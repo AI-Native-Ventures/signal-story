@@ -1,602 +1,131 @@
-name: CI
+name: ci
 
-# The gate for pull requests and for pushes to main and develop. It tests only
-# what a change touches: the "Plan" job (scripts/ci-plan.mjs) maps the changed
-# files to affected Rust crates, related desktop unit tests and mapped E2E specs,
-# and every job below runs only when the plan asks for it.
-#
-#   fast lane   Plan, Guards, Desktop lint/types/unit, Rust fmt+clippy, Rust
-#               unit tests, desktop native host (about 5 minutes)
-#   then        Desktop E2E, PostgreSQL tests, Mobile (only when the fast lane
-#               is green)
-#
-# Everything else (the full E2E suite, proofs, screenshots, canaries, mesh
-# lifecycle, auth and interop suites) is manual: Actions > "CI full suite" and
-# the individual workflows' "Run workflow" buttons. Release pull requests into
-# main also build the Mac and Windows app (electron-package.yml).
 on:
-  push:
-    branches: [main, release, develop]
   pull_request:
+  push:
+    branches: [develop]
 
 concurrency:
-  # A newer push to the same pull request cancels the older run.
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  CARGO_TERM_COLOR: always
-  BUZZ_TEST_POSTGRES_PASSWORD: buzz_dev
-  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+  NODE_VERSION: "24.15.0"
 
 jobs:
-  plan:
-    name: Plan
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      docs_only: ${{ steps.plan.outputs.docs_only }}
-      rust: ${{ steps.plan.outputs.rust }}
-      rust_package_args: ${{ steps.plan.outputs.rust_package_args }}
-      unit_test_crates: ${{ steps.plan.outputs.unit_test_crates }}
-      tauri: ${{ steps.plan.outputs.tauri }}
-      postgres: ${{ steps.plan.outputs.postgres }}
-      postgres_package_args: ${{ steps.plan.outputs.postgres_package_args }}
-      desktop_js: ${{ steps.plan.outputs.desktop_js }}
-      unit_mode: ${{ steps.plan.outputs.unit_mode }}
-      unit_files: ${{ steps.plan.outputs.unit_files }}
-      e2e_mode: ${{ steps.plan.outputs.e2e_mode }}
-      e2e_args: ${{ steps.plan.outputs.e2e_args }}
-      e2e_shards: ${{ steps.plan.outputs.e2e_shards }}
-      e2e_total_shards: ${{ steps.plan.outputs.e2e_total_shards }}
-      web: ${{ steps.plan.outputs.web }}
-      mobile: ${{ steps.plan.outputs.mobile }}
-      deny: ${{ steps.plan.outputs.deny }}
-      contracts: ${{ steps.plan.outputs.contracts }}
+      ui: ${{ steps.filter.outputs.ui }}
+      tools: ${{ steps.filter.outputs.tools }}
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Fetch the comparison base
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
-            git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
-          fi
-      - name: Plan the jobs this change needs
-        id: plan
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node scripts/ci-plan.mjs --base "$BASE_SHA" --github-output
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            ui:
+              - 'packages/ui/**'
+              - 'ui-refs/**'
+              - 'tools/refs/**'
+              - 'tools/pixel/**'
+            tools:
+              - 'tools/**'
 
-  guards:
-    name: Guards
-    needs: plan
-    if: needs.plan.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          fetch-depth: 2
-      - name: Dead token references
-        run: |
-          # Dead API token patterns must not reappear in client code. Relay
-          # crates are excluded: they still use token auth internally.
-          PATTERNS='TokenScope|MintTokenResponse|hasApiToken|spr_tok_'
-          PATHS='desktop/src/ desktop/tests/ mobile/test/ mobile/lib/ .env.example'
-          if grep -rn --exclude-dir=node_modules --exclude-dir=.dart_tool -E "$PATTERNS" $PATHS 2>/dev/null; then
-            echo "::error::Dead API token references found in client code. See above."
-            exit 1
-          fi
-      - name: File size policy
-        run: |
-          node --test scripts/check-file-sizes-core.test.mjs
-          node desktop/scripts/check-file-sizes.mjs
-          node web/scripts/check-file-sizes.mjs
-          node mobile/scripts/check-file-sizes.mjs
-
-  contracts:
-    name: Workflow contracts
-    needs: plan
-    if: needs.plan.outputs.contracts == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just node pnpm
-      - name: CI plan tests
-        run: node --test scripts/ci-plan.test.mjs
-      - name: CI retry wrapper contract
-        run: scripts/test-ci-bounded.sh
-      - name: Release workflow source contract
-        run: scripts/test-release-ref-contract.sh
-      - name: Relay image eligibility contract
-        run: scripts/test-relay-image-eligibility-workflow.sh
-      - name: Desktop release candidate contract
-        run: scripts/test-desktop-release-candidate.sh
-      - name: Rust cache contract
-        run: |
-          scripts/test-rust-cache-contract.sh
-          scripts/test-rust-cache-contract-regressions.sh
-
-  desktop-checks:
-    name: Desktop lint, types and unit tests
-    needs: plan
-    if: needs.plan.outputs.desktop_js == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just node pnpm
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore pnpm store cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Install desktop dependencies
-        run: scripts/ci-bounded.sh 240 3 just desktop-install-ci
-      - name: Lint and format
-        run: just desktop-check
-      - name: Type check
-        run: just desktop-typecheck
-      - name: Unit tests (all)
-        if: needs.plan.outputs.unit_mode == 'all'
-        run: just desktop-test
-      - name: Unit tests (related to the change)
-        if: needs.plan.outputs.unit_mode == 'related'
-        env:
-          UNIT_FILES: ${{ needs.plan.outputs.unit_files }}
-        run: |
-          read -r -a files <<<"$UNIT_FILES"
-          echo "Running ${#files[@]} related unit test files"
-          pnpm -C desktop test:files "${files[@]}"
-      - name: Save pnpm store cache
-        if: github.event_name == 'push'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-
-  rust-clippy:
-    name: Rust fmt and clippy
-    needs: plan
-    if: needs.plan.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'push' && 'READ_WRITE' || 'READ_ONLY' }}
-      RUSTC_WRAPPER: sccache
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just rustup
-      # rust-cache cannot save the root workspace's target here (the cache came
-      # back 1 KB), so compiled crates are cached with sccache instead. Pushes
-      # to main and develop write; pull requests only read.
-      - name: Set up sccache
-        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 # zizmor: ignore[cache-poisoning] pull requests only read the cache; pushes to main and develop write it.
-        with:
-          version: v0.16.0
-      - name: Format check
-        run: just fmt-check
-      - name: Clippy (affected crates)
-        env:
-          PACKAGE_ARGS: ${{ needs.plan.outputs.rust_package_args }}
-        run: |
-          read -r -a packages <<<"$PACKAGE_ARGS"
-          cargo clippy "${packages[@]}" --all-targets -- -D warnings
-      - name: Cache statistics
-        if: always()
-        run: sccache --show-stats
-
-  rust-tests:
-    name: Rust unit tests
-    needs: plan
-    if: needs.plan.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'push' && 'READ_WRITE' || 'READ_ONLY' }}
-      RUSTC_WRAPPER: sccache
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just rustup
-      - uses: rui314/setup-mold@7e4f20ad28a2e8ca6fd0892ccf72e2abb706b9c3 # v1
-      # rust-cache cannot save the root workspace's target here (the cache came
-      # back 1 KB), so compiled crates are cached with sccache instead. Pushes
-      # to main and develop write; pull requests only read.
-      - name: Set up sccache
-        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 # zizmor: ignore[cache-poisoning] pull requests only read the cache; pushes to main and develop write it.
-        with:
-          version: v0.16.0
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@0fd46367812ee04360509b4169d9f659d6892bb2 # v2.79.15
-        with:
-          tool: cargo-nextest@0.9.136
-      - name: Unit tests (affected crates)
-        env:
-          UNIT_TEST_CRATES: ${{ needs.plan.outputs.unit_test_crates }}
-        run: just test-unit
-      - name: Cache statistics
-        if: always()
-        run: sccache --show-stats
-
-  tauri-host:
-    name: Desktop native host
-    needs: plan
-    if: needs.plan.outputs.tauri == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just node pnpm rustup
-      - uses: rui314/setup-mold@7e4f20ad28a2e8ca6fd0892ccf72e2abb706b9c3 # v1
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32
-        with:
-          workspaces: desktop/src-tauri
-          save-if: ${{ github.event_name == 'push' }}
-      - name: Install Tauri dependencies (Linux)
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30
-          sudo apt-get install -y --no-install-recommends \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30 \
-            -o DPkg::Lock::Timeout=120 \
-            build-essential \
-            curl \
-            file \
-            libasound2-dev \
-            libayatana-appindicator3-dev \
-            libgtk-3-dev \
-            librsvg2-dev \
-            libssl-dev \
-            libwebkit2gtk-4.1-dev \
-            libxdo-dev \
-            patchelf \
-            wget
-      - name: Install desktop dependencies
-        run: scripts/ci-bounded.sh 240 3 just desktop-install-ci
-      - name: Build the front end the host embeds
-        run: just desktop-build
-      - name: Format check
-        run: just desktop-tauri-fmt-check
-      - name: Clippy
-        run: just desktop-tauri-clippy
-      - name: Tests
-        run: just desktop-tauri-test
-
-  # Only when the fast lane above is green.
-  desktop-e2e:
-    name: Desktop E2E (${{ matrix.shard }}/${{ needs.plan.outputs.e2e_total_shards }})
-    needs: [plan, desktop-checks, rust-clippy, rust-tests, tauri-host]
-    if: >-
-      always() && needs.plan.result == 'success' &&
-      needs.plan.outputs.e2e_mode != 'none' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-24.04  # Playwright has no Chromium build for ubuntu-26.04 yet
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.e2e_shards) }}
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just node pnpm
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore pnpm store cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Install desktop dependencies
-        run: scripts/ci-bounded.sh 240 3 just desktop-install-ci
-      - name: Get Playwright version
-        id: pw-version
-        run: echo "version=$(cd desktop && node -e "console.log(require('@playwright/test/package.json').version)")" >> "$GITHUB_OUTPUT"
-      - name: Restore Playwright browser cache
-        id: playwright-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
-      - name: Install Playwright Chromium
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: cd desktop && pnpm exec playwright install chromium
-      - name: Install Playwright system dependencies
-        run: cd desktop && pnpm exec playwright install-deps chromium
-      - name: Save Playwright browser cache
-        if: steps.playwright-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && matrix.shard == 1
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
-      - name: Desktop E2E build
-        run: pnpm -C desktop build:e2e
-      - name: Desktop E2E (${{ needs.plan.outputs.e2e_mode }})
-        env:
-          E2E_ARGS: ${{ needs.plan.outputs.e2e_args }}
-          SHARD: ${{ matrix.shard }}
-          TOTAL_SHARDS: ${{ needs.plan.outputs.e2e_total_shards }}
-        run: |
-          read -r -a args <<<"$E2E_ARGS"
-          cd desktop && pnpm exec playwright test "${args[@]}" --shard="$SHARD/$TOTAL_SHARDS"
-      - name: Upload failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: desktop-e2e-artifacts-${{ matrix.shard }}
-          path: |
-            desktop/playwright-report
-            desktop/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # Only when the fast lane above is green.
-  postgres-tests:
-    name: PostgreSQL tests
-    needs: [plan, desktop-checks, rust-clippy, rust-tests, tauri-host]
-    if: >-
-      always() && needs.plan.result == 'success' &&
-      needs.plan.outputs.postgres == 'true' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: buzz
-          POSTGRES_PASSWORD: ${{ env.BUZZ_TEST_POSTGRES_PASSWORD }}
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U buzz -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    env:
-      PGHOST: localhost
-      PGPORT: "5432"
-      PGUSER: buzz
-      PG_BIN_DIR: /usr/bin
-      REDIS_URL: redis://localhost:6379
-      PGSCHEMA_PLAN_HOST: localhost
-      PGSCHEMA_PLAN_PORT: "5432"
-      PGSCHEMA_PLAN_USER: buzz
-      PGSCHEMA_PLAN_PASSWORD: buzz_dev
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'push' && 'READ_WRITE' || 'READ_ONLY' }}
-      RUSTC_WRAPPER: sccache
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just rustup
-      - uses: rui314/setup-mold@7e4f20ad28a2e8ca6fd0892ccf72e2abb706b9c3 # v1
-      # rust-cache cannot save the root workspace's target here (the cache came
-      # back 1 KB), so compiled crates are cached with sccache instead. Pushes
-      # to main and develop write; pull requests only read.
-      - name: Set up sccache
-        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 # zizmor: ignore[cache-poisoning] pull requests only read the cache; pushes to main and develop write it.
-        with:
-          version: v0.16.0
-      - name: Validate PostgreSQL test discovery
-        run: |
-          scripts/test-postgres-test-discovery.sh
-          scripts/test-postgres-test-wrapper.sh
-      - name: Tune disposable PostgreSQL
-        env:
-          PGPASSWORD: ${{ env.BUZZ_TEST_POSTGRES_PASSWORD }}
-        run: |
-          # Database-per-test cloning forces checkpoints. Durability is redundant
-          # for this disposable service and makes runtime depend on runner disk I/O.
-          psql --dbname postgres --set ON_ERROR_STOP=1 <<'SQL'
-          ALTER SYSTEM SET fsync = off;
-          ALTER SYSTEM SET full_page_writes = off;
-          ALTER SYSTEM SET synchronous_commit = off;
-          SELECT pg_reload_conf();
-          SQL
-          psql --dbname postgres --tuples-only --no-align --command \
-            "SELECT bool_and(setting = 'off') FROM pg_settings WHERE name IN ('fsync', 'full_page_writes', 'synchronous_commit')" \
-            | grep --fixed-strings --line-regexp t
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@0fd46367812ee04360509b4169d9f659d6892bb2 # v2.79.15
-        with:
-          tool: cargo-nextest@0.9.136
-      - name: PostgreSQL-backed tests (affected packages)
-        env:
-          BUZZ_POSTGRES_ADMIN_URL: postgres://buzz:${{ env.BUZZ_TEST_POSTGRES_PASSWORD }}@localhost:5432/postgres
-          PGPASSWORD: ${{ env.BUZZ_TEST_POSTGRES_PASSWORD }}
-          PACKAGE_ARGS: ${{ needs.plan.outputs.postgres_package_args }}
-        run: |
-          read -r -a packages <<<"$PACKAGE_ARGS"
-          # The optimized "ci" profile, as before: unoptimized test binaries made
-          # the pool-timeout tests flaky.
-          scripts/postgres-test-run.sh "${packages[@]}" --cargo-profile ci --lib --tests
-      - name: Cache statistics
-        if: always()
-        run: sccache --show-stats
-
-  web:
-    name: Web
-    needs: plan
-    if: needs.plan.outputs.web == 'true'
+  ui:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          fetch-depth: 2
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Install Hermit tools
-        run: scripts/ci-hermit-ready.sh just node pnpm
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Restore pnpm store cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - name: Install dependencies
-        run: scripts/ci-bounded.sh 240 3 pnpm install --frozen-lockfile
-      - name: Web lint and format
-        run: just web-check
-      - name: Web unit tests
-        run: just web-test
-      - name: Web build
-        run: just web-build
-
-  # Only when the fast lane is green.
-  mobile:
-    name: Mobile
-    needs: [plan, desktop-checks, rust-clippy, rust-tests, tauri-host]
-    if: >-
-      always() && needs.plan.result == 'success' &&
-      needs.plan.outputs.mobile == 'true' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-latest
-    # A cold Hermit cache spends ~14 minutes priming Flutter before the ~15
-    # minutes of checks, tests and the APK build (see ci-cache-warm.yml).
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          fetch-depth: 2
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: Compute Hermit cache key
-        id: hermit-bin-hash
+      - uses: actions/checkout@v4
+      - name: Detect packages/ui
+        id: detect
         run: |
-          hash="$(find ./bin ! -type d | sort | xargs openssl sha256 | openssl sha256 -r | cut -d' ' -f1)"
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
-      - name: Restore Hermit package cache
-        id: hermit-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+          if [ -f packages/ui/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "packages/ui/package.json not found yet, skipping ui steps"
+          fi
+      - uses: pnpm/action-setup@v4
+        if: steps.detect.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
         with:
-          path: ~/.cache/hermit/pkg
-          key: ${{ runner.os }}-hermit-cache-${{ steps.hermit-bin-hash.outputs.hash }}
-          restore-keys: ${{ runner.os }}-hermit-cache-
-      - name: Prime Flutter SDK
-        run: flutter --version
-      - name: Save Hermit package cache
-        if: always() && steps.hermit-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        continue-on-error: true
-        with:
-          path: ~/.cache/hermit/pkg
-          key: ${{ runner.os }}-hermit-cache-${{ steps.hermit-bin-hash.outputs.hash }}
-      - name: Restore pub cache
-        id: pub-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('mobile/pubspec.lock') }}
-          restore-keys: pub-${{ runner.os }}-
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
       - name: Install dependencies
-        run: cd mobile && flutter pub get
-      - name: Save pub cache
-        if: always() && steps.pub-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        continue-on-error: true
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile --filter @signal-story/ui...
+      - name: Unit tests
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm -C packages/ui test
+      - name: Cache Playwright Chromium
+        if: steps.detect.outputs.present == 'true'
+        id: playwright-cache
+        uses: actions/cache@v4
         with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('mobile/pubspec.lock') }}
-      - name: Format check
-        run: cd mobile && dart format --output=none --set-exit-if-changed .
-      - name: Analyze
-        run: cd mobile && flutter analyze
-      - name: Test
-        run: cd mobile && flutter test --dart-define=BUZZ_PUSH_GATEWAY_URL=https://push.example
-      - name: Test mobile without push configuration
-        run: cd mobile && flutter test test/shared/push/push_unconfigured_build_test.dart
-      - name: Test mobile recipe argument forwarding
-        run: /bin/bash scripts/test-mobile-gateway-recipes.sh
-      - name: Build Android debug APK
-        env:
-          COLONY_GOOGLE_SERVER_CLIENT_ID: ${{ vars.COLONY_GOOGLE_WEB_CLIENT_ID }}
-        run: just mobile-build-android
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium
+        if: steps.detect.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm -C packages/ui exec playwright install --with-deps chromium
+      - name: Install Playwright system dependencies
+        if: steps.detect.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm -C packages/ui exec playwright install-deps chromium
+      - name: Visual tests
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm -C packages/ui test:visual --changed
 
-  security:
-    name: Dependency policy
-    needs: plan
-    if: needs.plan.outputs.deny == 'true'
+  tools:
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - uses: cashapp/activate-hermit@cea9af7913204a965fd488637a8d1811bba2e616 # v1
-      - name: cargo-deny
-        run: cargo-deny check
+      - uses: actions/checkout@v4
+      - name: Detect tools/package.json
+        id: detect
+        run: |
+          if [ -f tools/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@v4
+        if: steps.detect.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: ${{ steps.detect.outputs.present == 'true' && 'pnpm' || '' }}
+      - name: Install tools dependencies
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile --filter "./tools..."
+      - name: Install Playwright Chromium
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm -C tools exec playwright install --with-deps chromium
+      - name: Tools tests
+        run: node --test "tools/**/*.test.mjs"
 
   ci:
-    name: CI
+    name: ci
     if: always()
-    needs:
-      - plan
-      - guards
-      - contracts
-      - desktop-checks
-      - rust-clippy
-      - rust-tests
-      - tauri-host
-      - desktop-e2e
-      - postgres-tests
-      - web
-      - mobile
-      - security
+    needs: [changes, ui, tools]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - name: Every job that ran passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+      - name: Fail when a needed job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
-          echo "Job results: $RESULTS"
-          if [[ "$RESULTS" == *failure* || "$RESULTS" == *cancelled* ]]; then
-            exit 1
-          fi
+          echo "A needed job failed or was cancelled"
+          exit 1
+      - name: All needed jobs passed or were skipped
+        run: echo "ok"
