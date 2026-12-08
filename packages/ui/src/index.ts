@@ -65,3 +65,14 @@ export { ListRow, type ListRowProps } from "./lists/ListRow.tsx";
 export { PageTitle, type PageTitleProps } from "./lists/PageTitle.tsx";
 export { SectionTitle, type SectionTitleProps } from "./lists/SectionTitle.tsx";
 export { Table, type TableColumn, type TableProps, type TableRow } from "./lists/Table.tsx";
+// Shells (Task 16)
+export { AdminNav, type AdminNavId, type AdminNavProps } from "./shells/AdminNav.tsx";
+export { AdminShell, type AdminShellProps } from "./shells/AdminShell.tsx";
+export { Brand, type BrandProps } from "./shells/Brand.tsx";
+export { NavItem, type NavItemProps } from "./shells/NavItem.tsx";
+export { PhoneShell, type PhoneBodyGap, type PhoneShellProps } from "./shells/PhoneShell.tsx";
+export { PhoneTopBar, type PhoneTopBarProps } from "./shells/PhoneTopBar.tsx";
+export { StickyFooter, type StickyFooterProps } from "./shells/StickyFooter.tsx";
+export { SubNav, SubNavItem, type SubNavItemProps, type SubNavLink, type SubNavProps } from "./shells/SubNav.tsx";
+export { TabBar, TabBarItem, type TabBarItemProps, type TabBarLink, type TabBarProps } from "./shells/TabBar.tsx";
+export { Tab, UnderlineTabs, type TabLink, type TabProps, type UnderlineTabsProps } from "./shells/UnderlineTabs.tsx";

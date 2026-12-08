@@ -1,0 +1,62 @@
+/* Admin sub-nav (inventory 2.2, admin.subnav-item): a column 220 wide, rows 2 apart. */
+.ss-sub-nav {
+  flex: 0 0 var(--ss-layout-admin-sub-nav-width);
+}
+
+.ss-sub-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-sub-nav-item {
+  display: var(--ss-admin-subnav-item-display);
+  align-items: var(--ss-admin-subnav-item-align-items);
+  align-self: var(--ss-admin-subnav-item-align-self);
+  height: var(--ss-admin-subnav-item-height);
+  padding: var(--ss-admin-subnav-item-padding);
+  border-radius: var(--ss-admin-subnav-item-border-radius);
+  font-size: var(--ss-admin-subnav-item-font-size);
+  font-weight: var(--ss-admin-subnav-item-font-weight);
+  color: var(--ss-admin-subnav-item-color);
+  text-decoration: var(--ss-admin-subnav-item-text-decoration);
+}
+
+.ss-sub-nav-item[data-preview="hover"] {
+  background: var(--ss-admin-subnav-item-hover-background);
+}
+
+@media (hover: hover) {
+  .ss-sub-nav-item:not([aria-disabled="true"], [aria-current="page"]):hover {
+    background: var(--ss-admin-subnav-item-hover-background);
+  }
+}
+
+.ss-sub-nav-item[data-preview="pressed"] {
+  background: var(--ss-admin-subnav-item-pressed-background);
+  transform: var(--ss-admin-subnav-item-pressed-transform);
+}
+
+.ss-sub-nav-item:not([aria-disabled="true"], [aria-current="page"]):active {
+  background: var(--ss-admin-subnav-item-pressed-background);
+  transform: var(--ss-admin-subnav-item-pressed-transform);
+}
+
+.ss-sub-nav-item:focus-visible,
+.ss-sub-nav-item[data-preview="focus"] {
+  outline: var(--ss-admin-subnav-item-focus-outline);
+  outline-offset: var(--ss-admin-subnav-item-focus-outline-offset);
+}
+
+.ss-sub-nav-item[aria-current="page"] {
+  background: var(--ss-admin-subnav-item-selected-background);
+  color: var(--ss-admin-subnav-item-selected-color);
+}
+
+.ss-sub-nav-item[aria-disabled="true"] {
+  color: var(--ss-admin-subnav-item-disabled-color);
+  cursor: var(--ss-admin-subnav-item-disabled-cursor);
+}

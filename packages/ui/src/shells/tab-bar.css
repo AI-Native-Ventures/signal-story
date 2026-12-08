@@ -1,0 +1,89 @@
+/* Phone tab bar (inventory 2.5, phone.tab-bar-item). Equal items on a hairline; the open one gets a 32 x 3 accent bar on top. */
+.ss-tab-bar {
+  flex: none;
+  border-top: var(--ss-border-hairline);
+  background: var(--ss-color-surface);
+}
+
+.ss-tab-bar__list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-tab-bar__cell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* In the bar the items share the width; on their own (the states board) they are the token width. */
+.ss-tab-bar__cell > .ss-tab-bar-item {
+  flex: 1;
+  width: auto;
+}
+
+.ss-tab-bar-item {
+  position: var(--ss-phone-tab-bar-item-position);
+  box-sizing: var(--ss-phone-tab-bar-item-box-sizing);
+  display: var(--ss-phone-tab-bar-item-display);
+  flex-direction: var(--ss-phone-tab-bar-item-flex-direction);
+  align-items: var(--ss-phone-tab-bar-item-align-items);
+  justify-content: var(--ss-phone-tab-bar-item-justify-content);
+  gap: var(--ss-phone-tab-bar-item-gap);
+  width: var(--ss-phone-tab-bar-item-width);
+  height: var(--ss-phone-tab-bar-item-height);
+  text-decoration: var(--ss-phone-tab-bar-item-text-decoration);
+  color: var(--ss-phone-tab-bar-item-color);
+  font-size: var(--ss-phone-tab-bar-item-font-size);
+  font-weight: var(--ss-phone-tab-bar-item-font-weight);
+}
+
+.ss-tab-bar-item[data-preview="hover"] {
+  background: var(--ss-phone-tab-bar-item-hover-background);
+}
+
+@media (hover: hover) {
+  .ss-tab-bar-item:not([aria-disabled="true"], [aria-current="page"]):hover {
+    background: var(--ss-phone-tab-bar-item-hover-background);
+  }
+}
+
+.ss-tab-bar-item[data-preview="pressed"] {
+  background: var(--ss-phone-tab-bar-item-pressed-background);
+  transform: var(--ss-phone-tab-bar-item-pressed-transform);
+}
+
+.ss-tab-bar-item:not([aria-disabled="true"], [aria-current="page"]):active {
+  background: var(--ss-phone-tab-bar-item-pressed-background);
+  transform: var(--ss-phone-tab-bar-item-pressed-transform);
+}
+
+.ss-tab-bar-item:focus-visible,
+.ss-tab-bar-item[data-preview="focus"] {
+  outline: var(--ss-phone-tab-bar-item-focus-outline);
+  outline-offset: var(--ss-phone-tab-bar-item-focus-outline-offset);
+}
+
+.ss-tab-bar-item[aria-current="page"] {
+  color: var(--ss-phone-tab-bar-item-selected-color);
+  font-weight: var(--ss-phone-tab-bar-item-selected-font-weight);
+}
+
+/* The accent bar: 32 wide, 3 high, centred on the top edge. */
+.ss-tab-bar-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--ss-space-32) / 2);
+  width: var(--ss-space-32);
+  height: var(--ss-space-3);
+  border-radius: var(--ss-radius-2);
+  background: var(--ss-color-accent);
+}
+
+.ss-tab-bar-item[aria-disabled="true"] {
+  color: var(--ss-phone-tab-bar-item-disabled-color);
+  cursor: var(--ss-phone-tab-bar-item-disabled-cursor);
+}

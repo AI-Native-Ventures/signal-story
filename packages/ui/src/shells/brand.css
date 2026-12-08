@@ -1,0 +1,30 @@
+/* Logo mark and wordmark, shared by the admin nav and the phone top bar. */
+.ss-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-8);
+}
+
+.ss-brand__mark {
+  flex: none;
+  width: var(--ss-icon-18);
+  height: var(--ss-icon-22);
+}
+
+.ss-brand__bar--orange {
+  fill: var(--ss-color-logo-orange);
+}
+
+.ss-brand__bar--blue {
+  fill: var(--ss-color-logo-blue);
+}
+
+.ss-brand__bar--green {
+  fill: var(--ss-color-logo-green);
+}
+
+.ss-brand__name {
+  font-family: var(--ss-font-logo);
+  font-size: var(--ss-type-wordmark-size);
+  font-weight: var(--ss-type-wordmark-weight);
+}

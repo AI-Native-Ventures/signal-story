@@ -314,6 +314,16 @@ export const tokens = {
       "lineHeight": "normal",
       "weight": 600
     },
+    "phone-meta": {
+      "size": 14,
+      "lineHeight": "normal",
+      "weight": 500
+    },
+    "wordmark": {
+      "size": 17,
+      "lineHeight": "normal",
+      "weight": 600
+    },
     "timestamp": {
       "size": 12,
       "lineHeight": "normal",
@@ -645,6 +655,7 @@ export const tokens = {
     "admin": {
       "boardWidth": 1440,
       "navWidth": 232,
+      "subNavWidth": 220,
       "pagePadding": "28px 32px 40px",
       "pageGap": 20,
       "cardPadding": 20,

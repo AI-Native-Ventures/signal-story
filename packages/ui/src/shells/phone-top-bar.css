@@ -1,0 +1,28 @@
+/* Phone top bar (inventory 2.5): 56 high on every screen, padding 20 at the sides, a hairline under it. */
+.ss-phone-top-bar {
+  flex: none;
+  height: var(--ss-layout-phone-top-bar-height);
+  padding: 0 var(--ss-space-20);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: var(--ss-border-hairline);
+}
+
+/* The 44 px back target sits 12 px outside the padding, so the arrow lines up with the screen's left edge. */
+.ss-phone-top-bar__back {
+  display: flex;
+  margin-left: calc(-1 * var(--ss-space-12));
+}
+
+.ss-phone-top-bar__meta {
+  font-size: var(--ss-type-phone-meta-size);
+  font-weight: var(--ss-type-phone-meta-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-phone-top-bar__end {
+  display: flex;
+  align-items: center;
+  margin-right: calc(-1 * var(--ss-space-8));
+}

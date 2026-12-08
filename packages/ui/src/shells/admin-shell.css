@@ -1,0 +1,20 @@
+/* Admin page frame (inventory 5.1). The designed board is 900 high at least; in the app the frame fills the window. */
+.ss-admin-shell {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-admin-shell__main {
+  flex: 999 1 35rem;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-layout-admin-page-gap);
+  padding: var(--ss-layout-admin-page-padding);
+  background: var(--ss-color-page);
+}

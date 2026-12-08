@@ -1,0 +1,21 @@
+/* Phone frame (inventory 5.2): 390 x 844, a column that clips what does not fit. */
+.ss-phone-shell {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: var(--ss-layout-phone-board-width);
+  height: var(--ss-layout-phone-board-height);
+  overflow: hidden;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-phone-shell__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--ss-layout-phone-body-padding);
+}

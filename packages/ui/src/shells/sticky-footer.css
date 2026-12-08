@@ -1,0 +1,10 @@
+/* Sticky footer (inventory 2.5): padding 12 20 16, a hairline above, children stacked 4 apart. */
+.ss-sticky-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-4);
+  padding: var(--ss-layout-phone-footer-padding);
+  border-top: var(--ss-border-hairline);
+  background: var(--ss-color-surface);
+}
