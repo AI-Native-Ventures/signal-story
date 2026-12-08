@@ -26,6 +26,10 @@ jobs:
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
       tools: ${{ steps.filter.outputs.tools }}
+      # JSON list of visual shard numbers ("[1,2,3,4]", or "[1]" for a small change, "[]" for none), and the story
+      # files they run ("" means every story). Decided once here so that every shard runs the same selection.
+      visual_shards: ${{ steps.plan.outputs.shards }}
+      visual_story_files: ${{ steps.plan.outputs.story_files }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -40,6 +44,39 @@ jobs:
               - 'tools/pixel/**'
             tools:
               - 'tools/**'
+      # The plan reads only node built-ins and git, so it needs no install. It is the `--changed` decision of
+      # packages/ui/scripts/test-visual.mjs: which story files are affected and so how many shards to start.
+      # actions/checkout is shallow and has no origin/develop. --changed compares trees against it (two-dot
+      # diff, no merge base), so one commit of depth is enough. If the fetch fails the plan is every story.
+      - uses: actions/setup-node@v4
+        if: steps.filter.outputs.ui == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Plan visual shards
+        id: plan
+        if: steps.filter.outputs.ui == 'true'
+        # Fail closed. An empty output is read as "no plan" and skips every visual test, so a planner that crashed
+        # must fail this step and never leave it green with nothing written:
+        #  - `shell: bash` is `bash -eo pipefail`, and there is no pipe: the plan goes to a file, so the exit status
+        #    of node is the status of the command;
+        #  - the file is checked to be exactly the two expected lines before it is appended to $GITHUB_OUTPUT. That
+        #    also stops a story file name with a newline in it from writing extra output keys.
+        # "No story affected" is `shards=[]`, which is a different thing from no output at all: the `ci` job
+        # fails on the second.
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin +develop:refs/remotes/origin/develop || echo "could not fetch origin/develop"
+          plan="$RUNNER_TEMP/visual-plan.txt"
+          node packages/ui/scripts/test-visual.mjs --plan > "$plan"
+          cat "$plan"
+          name='[A-Za-z0-9._-]+\.stories\.tsx'
+          if [ "$(awk 'END{print NR}' "$plan")" != 2 ] \
+            || ! sed -n 1p "$plan" | grep -Eq '^shards=\[([0-9]+(,[0-9]+)*)?\]$' \
+            || ! sed -n 2p "$plan" | grep -Eq "^story_files=($name(,$name)*)?\$"; then
+            echo "::error::the visual plan is not exactly a shards= line and a story_files= line"
+            exit 1
+          fi
+          cat "$plan" >> "$GITHUB_OUTPUT"
 
   ui:
     needs: changes
@@ -87,15 +124,46 @@ jobs:
       - name: Typecheck
         if: steps.detect.outputs.present == 'true'
         run: pnpm -C packages/ui typecheck
+
+  # The pixel and interaction specs in a browser, split into shards that run side by side. A full run is about 860
+  # Playwright tests and took 6 to 8 minutes in one job. Playwright splits the sorted list into 4 contiguous slices
+  # of equal test count; the slowest slice holds about a third of the work (the slices differ because a pixel test
+  # costs about twice a semantics test). MAX_SHARDS in packages/ui/scripts/test-visual.mjs sets the count.
+  # The static checks (refs manifest, unit, i18n, typecheck) stay in `ui` and are not repeated here: they need no
+  # browser and take under a minute, so repeating them in four jobs would cost more than it saves.
+  # `needs: changes` only: the shards start as soon as the plan is known, they do not wait for `ui`.
+  ui-visual:
+    name: ui-visual (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards != '' && needs.changes.outputs.visual_shards != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      # Let every shard finish: each one uploads its own diff images when it fails.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.visual_shards) }}
+    env:
+      SHARD_TOTAL: ${{ strategy.job-total }}
+      STORY_FILES: ${{ needs.changes.outputs.visual_story_files }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      # @signal-story/ui depends on @signal-story/tools (workspace:*) for the pixel helpers, so the
+      # `...` filter installs playwright, pixelmatch and pngjs for tools/pixel/ as well.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter @signal-story/ui...
       # The browser build depends on the Playwright version only, so key the cache on that and not on the
       # whole lockfile (any dependency change anywhere used to miss it and cost a 10 minute install).
       # Headless tests use the headless shell, so only that is installed and cached.
       - name: Read Playwright version
-        if: steps.detect.outputs.present == 'true'
         id: playwright-version
         run: echo "version=$(node -p "require('./packages/ui/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright Chromium
-        if: steps.detect.outputs.present == 'true'
         id: playwright-cache
         uses: actions/cache@v4
         with:
@@ -104,26 +172,30 @@ jobs:
           restore-keys: |
             playwright-chromium-shell-${{ runner.os }}-
       - name: Install Playwright Chromium
-        if: steps.detect.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm -C packages/ui exec playwright install --with-deps chromium --only-shell
       - name: Install Playwright system dependencies
-        if: steps.detect.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm -C packages/ui exec playwright install-deps chromium
-      # actions/checkout is shallow and has no origin/develop. --changed compares trees against it
-      # (two-dot diff, no merge base), so one commit of depth is enough. If this fails the script
-      # runs every story and says so.
-      - name: Fetch develop for --changed
-        if: steps.detect.outputs.present == 'true'
-        run: git fetch --no-tags --depth=1 origin +develop:refs/remotes/origin/develop || echo "could not fetch origin/develop"
+      # The selection (every story, or the story files the plan named) comes from the `changes` job, so all
+      # shards split the same list: Playwright's --shard=i/N takes the i-th contiguous slice of it. Every test
+      # is in exactly one shard. No git fetch here on purpose, see test-visual.mjs.
       - name: Visual tests
-        if: steps.detect.outputs.present == 'true'
-        run: pnpm -C packages/ui test:visual --changed
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          if [ -n "$STORY_FILES" ]; then
+            pnpm -C packages/ui test:visual --story-files "$STORY_FILES" --shard="$SHARD_INDEX/$SHARD_TOTAL"
+          else
+            pnpm -C packages/ui test:visual --shard="$SHARD_INDEX/$SHARD_TOTAL"
+          fi
       # The diff images and Playwright artifacts of a failed visual run, so a mismatch can be looked at.
+      # One artifact per shard: the same name twice would be an upload conflict.
       - name: Upload visual test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-test-results
+          name: visual-test-results-${{ matrix.shard }}-of-${{ strategy.job-total }}
           path: packages/ui/test-results/
           retention-days: 7
           if-no-files-found: ignore
@@ -161,7 +233,8 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, ui, tools]
+    # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
+    needs: [changes, ui, ui-visual, tools]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -169,6 +242,14 @@ jobs:
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
           echo "A needed job failed or was cancelled"
+          exit 1
+      # `ui-visual` is skipped when the plan is `[]` (no story affected), and a skipped job counts as ok above. An
+      # EMPTY plan is not that: the plan step writes `shards=[]` or `shards=[1,...]` or it fails, so when ui files
+      # changed and the output is missing, the planner did not run, and every visual test would be skipped silently.
+      - name: Fail when the visual plan is missing
+        if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards == ''
+        run: |
+          echo "ui files changed but the changes job produced no visual plan: visual tests did not run"
           exit 1
       - name: All needed jobs passed or were skipped
         run: echo "ok"

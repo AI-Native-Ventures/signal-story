@@ -1,13 +1,19 @@
-// `pnpm -C packages/ui test:visual [--changed] [playwright args]`
+// `pnpm -C packages/ui test:visual [--changed | --story-files a.stories.tsx,b.stories.tsx] [playwright args]`
 //
 // Runs the visual and focus specs against the gallery. With `--changed`, only stories whose story file
 // or imported component files differ from the base ref run (see changed-stories.mjs). If the base ref is
-// not available, every story runs and one line says why.
+// not available, every story runs and one line says why. `--story-files` runs exactly the named story files
+// (what CI passes to every shard). Playwright's own `--shard=i/N` passes straight through in every mode.
+//
+// CI shards the run. The `changes` job runs `test-visual.mjs --plan` ONCE and gives every shard job its answer:
+// how many shards and which story files. A shard must not work that out itself: each would fetch develop at its
+// own moment, and if develop moved in between, two shards could pick different stories and leave a gap.
 //
 // "No tests found" is a failure, except for a `--changed` run that was narrowed to a selection of story
 // files (those may legitimately hold no testable story). A full run with zero tests means story discovery
 // is broken and must not go green.
 import { execFileSync, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +23,24 @@ const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const defaultGit = (cwd, ...a) =>
   execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/** How many shards a full run is split into. Chosen from the measurement in the CI workflow. */
+export const MAX_SHARDS = 4;
+
+/** `--name value` or `--name=value`: the value and the args without it. */
+function takeOption(args, name) {
+  const rest = [];
+  let value;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === name) {
+      value = args[++i];
+      if (value === undefined) throw new Error(`${name} needs a value`);
+    } else if (a.startsWith(`${name}=`)) value = a.slice(name.length + 1);
+    else rest.push(a);
+  }
+  return { value, rest };
+}
 
 function changedFiles(git, root, baseRef) {
   // Two-dot tree compare against the base: no merge base needed, so a shallow clone is enough.
@@ -32,7 +56,8 @@ function changedFiles(git, root, baseRef) {
  */
 export function planRun({ args, env, git = defaultGit, select = selectStories }) {
   const changedMode = args.includes("--changed");
-  const passthrough = args.filter((a) => a !== "--changed");
+  const { value: explicitFiles, rest } = takeOption(args, "--story-files");
+  const passthrough = rest.filter((a) => a !== "--changed");
   const baseRef = env.VISUAL_BASE_REF || "origin/develop";
   const childEnv = { ...env };
   delete childEnv.SS_STORY_FILES;
@@ -43,6 +68,18 @@ export function planRun({ args, env, git = defaultGit, select = selectStories })
     args: ["test", ...passthrough],
   });
 
+  if (explicitFiles !== undefined) {
+    if (changedMode) throw new Error("--story-files and --changed cannot be combined");
+    const files = explicitFiles.split(",").filter(Boolean);
+    if (files.length === 0) throw new Error("--story-files needs at least one story file name");
+    // Named files, like a narrowed --changed run: one of them may hold no story with a ref.
+    return {
+      run: true,
+      message: `visual: ${files.join(", ")} (story files named on the command line)`,
+      env: { ...childEnv, SS_STORY_FILES: files.join(",") },
+      args: ["test", "--pass-with-no-tests", ...passthrough],
+    };
+  }
   if (!changedMode) return full(undefined);
 
   let root;
@@ -71,8 +108,33 @@ export function planRun({ args, env, git = defaultGit, select = selectStories })
   };
 }
 
+/**
+ * How CI splits a plan: one shard per selected story file, at most MAX_SHARDS, so a small change does not pay for
+ * four job start-ups. A full run (every story, no narrowing) always uses MAX_SHARDS. Nothing to run is no shard.
+ * @param {ReturnType<typeof planRun>} plan
+ * @returns {{ shards: number[], storyFiles: string, message: string }}
+ */
+export function planShards(plan, max = MAX_SHARDS) {
+  if (!plan.run) return { shards: [], storyFiles: "", message: plan.message ?? "" };
+  const storyFiles = plan.env.SS_STORY_FILES ?? "";
+  const count = storyFiles ? storyFiles.split(",").length : max;
+  const total = Math.max(1, Math.min(max, count));
+  return { shards: Array.from({ length: total }, (_, i) => i + 1), storyFiles, message: plan.message ?? "" };
+}
+
+/** `--plan`: the `--changed` decision as `key=value` lines for $GITHUB_OUTPUT (the message goes to stderr). */
+function printPlan(args) {
+  const plan = planRun({ args: [...args.filter((a) => a !== "--plan"), "--changed"], env: process.env });
+  const { shards, storyFiles, message } = planShards(plan);
+  if (message) console.error(message);
+  console.log(`shards=${JSON.stringify(shards)}`);
+  console.log(`story_files=${storyFiles}`);
+}
+
 function main() {
-  const plan = planRun({ args: process.argv.slice(2), env: process.env });
+  const argv = process.argv.slice(2);
+  if (argv.includes("--plan")) return printPlan(argv);
+  const plan = planRun({ args: argv, env: process.env });
   if (plan.message) console.log(plan.message);
   if (!plan.run) process.exit(plan.code);
   const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
@@ -80,4 +142,6 @@ function main() {
   process.exit(run.status ?? 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// import.meta.url is the real path (symlinks resolved), argv[1] is as typed: compare real paths, or a run through a
+// symlinked directory (macOS /var, a linked checkout) would do nothing and exit 0 with no output.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main();

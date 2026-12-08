@@ -9,7 +9,7 @@ for (const surface of ["admin", "phone"] as const) {
     test.use({ viewport: viewports[surface], deviceScaleFactor: 1 });
 
     for (const story of stories.filter((s) => s.surface === surface)) {
-      test(`matches board: ${story.id}`, async ({ page }) => {
+      test(`matches board: ${story.id}`, async ({ page, browser }) => {
         const ref = story.ref;
         if (!ref) throw new Error(`story ${story.id} has no ref`);
         const blocked = await blockRemote(page);
@@ -34,7 +34,8 @@ for (const surface of ["admin", "phone"] as const) {
         expect(width, "story width is the declared board width").toBe(story.width);
 
         const actual = await snappedScreenshot(page, page.locator("[data-story] > *").first());
-        const refPng = await cropRef(cropArgs(story));
+        // The worker's own Chromium is reused for the crop: launching one per story was a third of the crop time.
+        const refPng = await cropRef({ ...cropArgs(story), browser });
         const { result, message } = compareStory(story.id, refPng, actual);
         if (process.env.SS_VISUAL_VERBOSE) console.log(`${story.id} ${JSON.stringify(result)}`);
         // On a size mismatch the message names both sizes and both crops are saved (see compareStory).

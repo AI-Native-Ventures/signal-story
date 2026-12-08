@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { chromium } from "playwright";
 import { cropRef } from "./crop-ref.mjs";
 import { pngSize } from "./png-helpers.mjs";
 
@@ -104,6 +105,25 @@ test("cropRef crops an element below the first screen", async () => {
     const png = await cropRef({ surface: "admin", board: "Frac", selector: "#low", htmlRoot: dir });
     assert.deepEqual(pngSize(png), { width: 50, height: 40 });
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cropRef in a browser passed in gives the same pixels, leaves that browser open and the next crop clean", async () => {
+  const dir = board(`${box("frac", 147.75, 10.5, 147.75, 20)}${box("whole", 0, 60, 90, 20)}`);
+  const shared = await chromium.launch();
+  try {
+    const own = { frac: await cropRef({ surface: "admin", board: "Frac", selector: "#frac", htmlRoot: dir }) };
+    own.whole = await cropRef({ surface: "admin", board: "Frac", selector: "#whole", htmlRoot: dir });
+    // The fractional box is cropped first: its offset shift must not leak into the crop after it.
+    const frac = await cropRef({ surface: "admin", board: "Frac", selector: "#frac", htmlRoot: dir, browser: shared });
+    const whole = await cropRef({ surface: "admin", board: "Frac", selector: "#whole", htmlRoot: dir, browser: shared });
+    assert.ok(frac.equals(own.frac), "fractional crop differs in a shared browser");
+    assert.ok(whole.equals(own.whole), "whole-pixel crop after a shifted one differs in a shared browser");
+    assert.equal(shared.isConnected(), true, "cropRef closed a browser it was given");
+    assert.equal(shared.contexts().length, 0, "cropRef left a context open in a browser it was given");
+  } finally {
+    await shared.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -64,7 +64,7 @@ export async function snappedScreenshot(page, locator) {
 
 /**
  * Element screenshot of a board, as a PNG Buffer.
- * @param {{ surface: string, board: string, selector: string, nth?: number, pinWidth?: number, htmlRoot?: string }} args
+ * @param {{ surface: string, board: string, selector: string, nth?: number, pinWidth?: number, htmlRoot?: string, browser?: import("playwright").Browser }} args
  *   htmlRoot defaults to "ui-refs/html", resolved from the repo root.
  *   pinWidth (px) is for a board element whose width depends on a sibling's text, such as a search box that fills the
  *   space its toggle leaves: that text is a different width on each platform, so the box is too. After the board
@@ -72,13 +72,17 @@ export async function snappedScreenshot(page, locator) {
  *   width <pinWidth>px (in this throwaway page only; the board file is not touched), so the crop has the width the
  *   story declares. The element keeps its own box-sizing: forcing border-box on a content-box element with a fixed
  *   height (the boards draw most of their boxes that way) would shrink its height by the padding and border.
+ *   browser: a running Chromium to crop in (a Playwright test's `browser` fixture). Without it every call launches and
+ *   closes its own Chromium, which costs about a third of a crop. Either way the crop runs in a context and page made
+ *   for this one call, so one crop cannot leak into the next and the pixels are the same.
  * @returns {Promise<Buffer>}
  */
-export async function cropRef({ surface, board, selector, nth = 0, pinWidth, htmlRoot = "ui-refs/html" }) {
+export async function cropRef({ surface, board, selector, nth = 0, pinWidth, htmlRoot = "ui-refs/html", browser: shared }) {
   const file = path.resolve(repoRoot, htmlRoot, surface, `${board}.html`);
-  const browser = await chromium.launch();
+  const browser = shared ?? (await chromium.launch());
+  let context;
   try {
-    const context = await browser.newContext({
+    context = await browser.newContext({
       viewport: viewportFor(surface),
       deviceScaleFactor: 1,
       serviceWorkers: "block",
@@ -103,6 +107,8 @@ export async function cropRef({ surface, board, selector, nth = 0, pinWidth, htm
     }
     return await snappedScreenshot(page, target);
   } finally {
-    await browser.close();
+    // A browser that was passed in belongs to the caller: close only the context made here.
+    if (shared) await context?.close();
+    else await browser.close();
   }
 }

@@ -9,7 +9,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
+  // A GitHub runner has 4 vCPUs. One worker (a test page plus the crop context, both in the same Chromium) plus its
+  // share of the Vite server used about 1.4 cores when measured, so 2 workers left a core idle and 3 fill it.
+  // More than that only makes tests wait on each other for the CPU.
+  workers: process.env.CI ? 3 : undefined,
   // Quiet on success in CI: one dot per test, details only for failures.
   reporter: process.env.CI ? "dot" : "list",
   use: {

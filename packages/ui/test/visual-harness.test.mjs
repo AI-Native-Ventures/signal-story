@@ -59,7 +59,7 @@ test("a pass saves no crops and has no message", () => {
 
 test("the visual spec builds its crop arguments and failure message through these helpers", () => {
   const spec = read("test", "visual.spec.ts");
-  assert.match(spec, /cropRef\(cropArgs\(story\)\)/);
+  assert.match(spec, /cropRef\(\{ \.\.\.cropArgs\(story\), browser \}\)/);
   assert.match(spec, /compareStory\(story\.id, refPng, actual\)/);
   assert.match(spec, /expect\(result, message\)/);
 });
