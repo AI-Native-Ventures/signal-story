@@ -3,8 +3,8 @@
 //
 // Library: p90(durationsMinutes) and overBudget(durationsMinutes, budget = 10).
 // CLI: node tools/ci/ci-time.mjs
-//   Reads the last 7 days of pull_request runs of ci.yml through `gh`, prints
-//   the p90 and the slowest 5 runs, exits 1 when p90 is over the budget.
+//   Reads the last 7 days of pull_request runs of ci.yml through `gh` (the latest attempt of each run, by its own
+//   duration), prints the p90 and the slowest 5 runs, exits 1 when p90 is over the budget.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -25,16 +25,27 @@ export function overBudget(durationsMinutes, budget = BUDGET_MINUTES) {
   return p90(durationsMinutes) > budget;
 }
 
-/** Keep finished runs from the last `days` days, with a duration in minutes. */
+/**
+ * Keep finished run attempts from the last `days` days, with the attempt's own duration in minutes.
+ *
+ * A rerun keeps the run's `createdAt` and moves `updatedAt` to the end of the rerun, so `updatedAt - createdAt` counts
+ * the hours somebody waited before pressing "re-run" as CI time (PR 17, attempt 2: 37 minutes for a 1.4 minute run).
+ * The attempt's own start is `startedAt` (GitHub's `run_started_at`, which restarts with each attempt), so the
+ * duration is `updatedAt - startedAt`. `createdAt` is only the fallback for a record that has no `startedAt`.
+ * Cancelled and unfinished attempts are skipped. `gh run list` returns the latest attempt of each run, so an earlier
+ * attempt that was replaced by a rerun is not in the list.
+ */
 export function toDurations(runs, now = Date.now(), days = 7) {
   const cutoff = now - days * 24 * 60 * 60 * 1000;
   return runs
     .filter((r) => r.conclusion && r.conclusion !== "cancelled")
-    .filter((r) => Date.parse(r.createdAt) >= cutoff)
+    .map((r) => ({ ...r, start: r.startedAt || r.createdAt }))
+    .filter((r) => Date.parse(r.start) >= cutoff)
     .map((r) => ({
-      createdAt: r.createdAt,
+      createdAt: r.start,
       url: r.url,
-      minutes: (Date.parse(r.updatedAt) - Date.parse(r.createdAt)) / 60000,
+      attempt: r.attempt,
+      minutes: (Date.parse(r.updatedAt) - Date.parse(r.start)) / 60000,
     }))
     .filter((r) => Number.isFinite(r.minutes) && r.minutes >= 0);
 }
@@ -47,7 +58,7 @@ export function report(durations) {
     `CI runs in the last 7 days: ${durations.length}`,
     `p90: ${p90(minutes).toFixed(1)} min (budget ${BUDGET_MINUTES} min): ${over ? "OVER BUDGET" : "ok"}`,
     "Slowest 5 runs:",
-    ...slowest.map((d) => `  ${d.minutes.toFixed(1)} min  ${d.createdAt}  ${d.url ?? ""}`.trimEnd()),
+    ...slowest.map((d) => `  ${d.minutes.toFixed(1)} min  ${d.createdAt}  ${d.url ?? ""}${d.attempt > 1 ? ` (attempt ${d.attempt})` : ""}`.trimEnd()),
   ];
   return { text: lines.join("\n"), over };
 }
@@ -60,7 +71,7 @@ function main() {
       "--workflow", "ci.yml",
       "--event", "pull_request",
       "--limit", "100",
-      "--json", "createdAt,updatedAt,conclusion,url",
+      "--json", "attempt,createdAt,startedAt,updatedAt,conclusion,url",
     ],
     { encoding: "utf8" },
   );
