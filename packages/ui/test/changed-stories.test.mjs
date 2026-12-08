@@ -28,7 +28,8 @@ test("shared harness files run every story", () => {
 test("a component file selects only the stories that import it", () => {
   const pick = selectStories(["packages/ui/src/icons/paths.ts"], root);
   assert.equal(pick.all, false);
-  assert.deepEqual(pick.files, ["icons.stories.tsx"]);
+  // Every family story that draws an Icon imports paths.ts too, so more files may follow; unrelated ones may not.
+  assert.ok(pick.files.includes("icons.stories.tsx"));
 });
 
 test("a story file selects itself", () => {
@@ -76,6 +77,30 @@ test("resolved imports are followed and unrelated changes select nothing", () =>
   try {
     assert.deepEqual(selectStories(["packages/ui/src/x.ts"], dir).files, ["a.stories.tsx"]);
     assert.deepEqual(selectStories(["packages/ui/src/y.ts"], dir).files, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a changed component CSS file selects the stories that import its directory", () => {
+  // No story imports Button.css (the gallery loads it with a glob), but buttons.stories.tsx imports Button.tsx.
+  const pick = selectStories(["packages/ui/src/buttons/Button.css"], root);
+  assert.equal(pick.all, false);
+  assert.ok(pick.files.includes("buttons.stories.tsx"), pick.files.join(","));
+  assert.ok(!pick.files.includes("icons.stories.tsx"));
+});
+
+test("component CSS in a directory no story imports runs every story, never none", () => {
+  const dir = fixture('import { x } from "../../src/x/x.ts";\nexport const stories = [x];\n');
+  mkdirSync(path.join(dir, "packages/ui/src/x"), { recursive: true });
+  mkdirSync(path.join(dir, "packages/ui/src/orphan"), { recursive: true });
+  writeFileSync(path.join(dir, "packages/ui/src/x/x.ts"), "export const x = 1;\n");
+  try {
+    assert.deepEqual(selectStories(["packages/ui/src/x/x.css"], dir).files, ["a.stories.tsx"]);
+    const orphan = selectStories(["packages/ui/src/orphan/o.css"], dir);
+    assert.equal(orphan.all, true);
+    assert.match(orphan.reason, /no story imports its directory/);
+    assert.deepEqual(orphan.files, ["a.stories.tsx"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

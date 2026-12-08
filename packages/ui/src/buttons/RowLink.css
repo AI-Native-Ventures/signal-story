@@ -1,0 +1,58 @@
+/* Row link (phone.link.row-site, phone.link.row-messages). */
+
+.ss-row-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--ss-phone-link-row-site-width);
+  border-top: var(--ss-phone-link-row-site-border-top);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ss-row-link[data-tone="site"] {
+  height: var(--ss-phone-link-row-site-height);
+  gap: var(--ss-phone-link-row-site-gap);
+  font-size: var(--ss-phone-link-row-site-font-size);
+  font-weight: var(--ss-phone-link-row-site-font-weight);
+  color: var(--ss-phone-link-row-site-color);
+}
+
+.ss-row-link[data-tone="messages"] {
+  height: var(--ss-phone-link-row-messages-height);
+  gap: var(--ss-phone-link-row-messages-gap);
+  font-size: var(--ss-phone-link-row-messages-font-size);
+  font-weight: var(--ss-phone-link-row-messages-font-weight);
+  color: var(--ss-phone-link-row-messages-color);
+}
+
+.ss-row-link[data-loading="true"][data-tone="site"] {
+  gap: var(--ss-phone-link-row-site-loading-gap);
+}
+
+.ss-row-link[data-loading="true"][data-tone="messages"] {
+  gap: var(--ss-phone-link-row-messages-loading-gap);
+}
+
+.ss-row-link:hover:not([aria-disabled="true"]),
+.ss-row-link[data-preview="hover"],
+.ss-row-link[data-preview="pressed"] {
+  background: var(--ss-color-fill);
+}
+
+.ss-row-link:active:not([aria-disabled="true"]),
+.ss-row-link[data-preview="pressed"] {
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-row-link:focus-visible,
+.ss-row-link[data-preview="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-row-link[aria-disabled="true"] {
+  color: var(--ss-color-disabled);
+  cursor: not-allowed;
+}

@@ -1,0 +1,121 @@
+/* Icon button. One look per size name, from component-states.json (admin.icon-button.*, phone.icon-button.*).
+   Every value is a --ss-* variable. Light theme only. */
+
+.ss-icon-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  -webkit-appearance: none;
+  appearance: none;
+  border-style: solid;
+  border-width: var(--_bw, 0);
+  border-color: var(--_border, transparent);
+  background: var(--_bg, transparent);
+  color: var(--_color, var(--ss-color-ink));
+}
+
+/* ---------- looks ---------- */
+
+.ss-icon-button[data-size="small"] {
+  --_bw: var(--ss-border-width-hairline);
+  --_border: var(--ss-color-hairline);
+  --_bg: var(--ss-color-surface);
+  --_hover-bg: var(--ss-color-fill);
+  width: var(--ss-admin-icon-button-small-width);
+  height: var(--ss-admin-icon-button-small-height);
+  border-radius: var(--ss-admin-icon-button-small-border-radius);
+}
+
+.ss-icon-button[data-size="round-dark"] {
+  --_bg: var(--ss-color-ink);
+  --_color: var(--ss-color-surface);
+  --_hover-bg: var(--ss-color-dark-panel);
+  width: var(--ss-admin-icon-button-round-dark-width);
+  height: var(--ss-admin-icon-button-round-dark-height);
+  border-radius: var(--ss-admin-icon-button-round-dark-border-radius);
+}
+
+.ss-icon-button[data-size="plain"] {
+  --_hover-bg: var(--ss-color-fill);
+  width: var(--ss-phone-icon-button-plain-width);
+  height: var(--ss-phone-icon-button-plain-height);
+}
+
+.ss-icon-button[data-size="accent"] {
+  --_bg: var(--ss-color-accent);
+  --_hover-bg: var(--ss-color-logo-orange);
+  width: var(--ss-phone-icon-button-accent-width);
+  height: var(--ss-phone-icon-button-accent-height);
+  border-radius: var(--ss-phone-icon-button-accent-border-radius);
+}
+
+.ss-icon-button[data-size="filled"] {
+  --_bw: var(--ss-border-width-control);
+  --_border: var(--ss-color-ink);
+  --_bg: var(--ss-color-surface);
+  --_hover-bg: var(--ss-color-fill);
+  width: var(--ss-phone-icon-button-filled-width);
+  height: var(--ss-phone-icon-button-filled-height);
+  border-radius: var(--ss-phone-icon-button-filled-border-radius);
+}
+
+.ss-icon-button[data-size="record"] {
+  --_bg: var(--ss-color-accent);
+  --_hover-bg: var(--ss-color-logo-orange);
+  width: var(--ss-phone-icon-button-record-width);
+  height: var(--ss-phone-icon-button-record-height);
+  border-radius: var(--ss-phone-icon-button-record-border-radius);
+}
+
+/* The plain button is square until it has a fill (hover, press, disabled), then it rounds. */
+.ss-icon-button[data-size="plain"]:hover:not([aria-disabled="true"]),
+.ss-icon-button[data-size="plain"][data-preview="hover"],
+.ss-icon-button[data-size="plain"][data-preview="pressed"],
+.ss-icon-button[data-size="plain"][aria-disabled="true"] {
+  border-radius: var(--ss-phone-icon-button-plain-disabled-border-radius);
+}
+
+/* The filled play triangle draws in the text colour. */
+.ss-icon-button svg path[fill] {
+  fill: currentColor;
+}
+
+/* ---------- states ---------- */
+
+.ss-icon-button:hover:not([aria-disabled="true"]),
+.ss-icon-button[data-preview="hover"],
+.ss-icon-button[data-preview="pressed"] {
+  background: var(--_hover-bg);
+}
+
+.ss-icon-button:active:not([aria-disabled="true"]),
+.ss-icon-button[data-preview="pressed"] {
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-icon-button:focus-visible,
+.ss-icon-button[data-preview="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-icon-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--ss-color-disabled);
+  background: var(--ss-color-fill);
+}
+
+/* The dark button's triangle is a lighter grey than the tile's text colour (board). */
+.ss-icon-button[data-size="round-dark"][aria-disabled="true"] svg path[fill] {
+  fill: var(--ss-color-input-border);
+}
+
+.ss-icon-button[data-size="filled"][aria-disabled="true"] {
+  --_border: var(--ss-color-hairline);
+}

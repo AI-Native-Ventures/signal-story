@@ -1,0 +1,67 @@
+/* Card link (admin.card-link, phone.card-link). The card is the link, so the whole box is the target. */
+
+.ss-card-link {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  cursor: pointer;
+  border-style: solid;
+  border-width: var(--_bw);
+  border-color: var(--_border);
+  background: var(--_bg);
+  color: var(--ss-color-ink);
+}
+
+.ss-card-link[data-surface="admin"] {
+  --_bw: var(--ss-border-width-hairline);
+  --_border: var(--ss-color-hairline);
+  --_bg: var(--ss-color-surface);
+  align-self: var(--ss-admin-card-link-align-self);
+  gap: var(--ss-admin-card-link-gap);
+  padding: var(--ss-admin-card-link-padding);
+  border-radius: var(--ss-admin-card-link-border-radius);
+}
+
+.ss-card-link[data-surface="phone"] {
+  --_bw: var(--ss-border-width-control);
+  --_border: var(--ss-color-hairline);
+  --_bg: var(--ss-color-surface);
+  box-sizing: border-box;
+  width: var(--ss-phone-card-link-width);
+  gap: var(--ss-phone-card-link-gap);
+  padding: var(--ss-phone-card-link-padding);
+  border-radius: var(--ss-phone-card-link-border-radius);
+}
+
+.ss-card-link[data-selected="true"] {
+  --_bw: var(--ss-border-width-control);
+  --_border: var(--ss-color-accent);
+  --_bg: var(--ss-color-accent-tint);
+}
+
+.ss-card-link:hover:not([aria-disabled="true"]),
+.ss-card-link[data-preview="hover"],
+.ss-card-link[data-preview="pressed"] {
+  background: var(--ss-color-fill);
+}
+
+.ss-card-link[data-selected="true"]:hover:not([aria-disabled="true"]) {
+  background: var(--ss-color-accent-tint);
+}
+
+.ss-card-link:active:not([aria-disabled="true"]),
+.ss-card-link[data-preview="pressed"] {
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-card-link:focus-visible,
+.ss-card-link[data-preview="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-card-link[aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--ss-color-disabled);
+  background: var(--ss-color-fill);
+}

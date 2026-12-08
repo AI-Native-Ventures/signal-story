@@ -5,6 +5,10 @@ import "../src/tokens/tokens.css";
 import "./gallery.css";
 import type { Story } from "./types.ts";
 
+// Component styles. Components do not import their own CSS: the story files are also loaded by Node (the
+// Playwright specs read ids and refs from them), and Node cannot import .css.
+import.meta.glob("../src/**/*.css", { eager: true });
+
 const modules = import.meta.glob<{ stories: Story[] }>("./stories/*.stories.tsx", { eager: true });
 const stories = Object.values(modules).flatMap((m) => m.stories);
 
@@ -37,6 +41,9 @@ async function main() {
   await document.fonts.ready;
   const id = decodeURIComponent(window.location.hash.slice(1));
   const story = stories.find((s) => s.id === id);
+  // The page behind the story is the board's colour too: a pressed control moves 1px down and must not
+  // leave the story's box onto white when it sits on a dark bar.
+  if (story) document.body.style.background = story.background;
   const root = createRoot(document.getElementById("root") as HTMLElement);
   root.render(<StrictMode>{story ? <StoryView story={story} /> : <Index />}</StrictMode>);
 }

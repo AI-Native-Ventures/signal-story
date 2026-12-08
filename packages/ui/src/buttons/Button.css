@@ -1,0 +1,260 @@
+/* Button. Geometry per size and colour per variant, every value from a --ss-* variable.
+   Light theme only. The states follow component-states.json (admin.button.*, phone.button.*).
+   Admin buttons are drawn as links with the border width added to the height, so they are content-box
+   and measure height + border on the boards; phone buttons are border-box. Loading is border-box (tokens). */
+
+.ss-button {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  line-height: normal;
+  -webkit-appearance: none;
+  appearance: none;
+  border-style: solid;
+  border-width: var(--_bw, var(--ss-border-width-control));
+  border-color: var(--_border);
+  background: var(--_bg);
+  color: var(--_color);
+}
+
+/* ---------- sizes ---------- */
+
+.ss-button[data-size="admin-40"],
+.ss-button[data-size="admin-36"],
+.ss-button[data-size="admin-34"] {
+  display: inline-flex;
+  box-sizing: content-box;
+  font-family: var(--ss-font-text);
+}
+
+.ss-button[data-size="admin-40"] {
+  height: var(--ss-admin-button-primary-height);
+  padding: var(--ss-admin-button-primary-padding);
+  border-radius: var(--ss-admin-button-primary-border-radius);
+  font-size: var(--ss-admin-button-primary-font-size);
+  font-weight: var(--ss-admin-button-primary-font-weight);
+  gap: var(--ss-admin-button-primary-gap);
+}
+
+.ss-button[data-size="admin-36"] {
+  height: var(--ss-admin-button-quiet-height);
+  padding: var(--ss-admin-button-quiet-padding);
+  border-radius: var(--ss-admin-button-quiet-border-radius);
+  font-size: var(--ss-admin-button-quiet-font-size);
+  font-weight: var(--ss-admin-button-quiet-font-weight);
+  gap: var(--ss-admin-button-quiet-gap);
+}
+
+.ss-button[data-size="admin-34"] {
+  height: var(--ss-admin-table-row-action-height);
+  padding: var(--ss-admin-table-row-action-padding);
+  border-radius: var(--ss-admin-table-row-action-border-radius);
+  font-size: var(--ss-admin-table-row-action-font-size);
+  font-weight: var(--ss-admin-table-row-action-font-weight);
+  gap: var(--ss-admin-table-row-action-gap);
+}
+
+.ss-button[data-size="phone-56"],
+.ss-button[data-size="phone-48"],
+.ss-button[data-size="phone-44"],
+.ss-button[data-size="phone-text"] {
+  display: flex;
+  box-sizing: border-box;
+  padding: 0;
+}
+
+.ss-button[data-size="phone-56"] {
+  width: var(--ss-phone-button-primary-width);
+  height: var(--ss-phone-button-primary-height);
+  border-radius: var(--ss-phone-button-primary-border-radius);
+  font: var(--ss-phone-button-primary-font);
+  gap: var(--ss-phone-button-primary-gap);
+}
+
+.ss-button[data-size="phone-48"] {
+  width: var(--ss-phone-button-quiet-48-width);
+  height: var(--ss-phone-button-quiet-48-height);
+  border-radius: var(--ss-phone-button-quiet-48-border-radius);
+  font: var(--ss-phone-button-quiet-48-font);
+  gap: var(--ss-phone-button-quiet-48-gap);
+}
+
+.ss-button[data-size="phone-44"] {
+  flex: var(--ss-phone-button-secondary-flex);
+  width: var(--ss-phone-button-secondary-width);
+  height: var(--ss-phone-button-secondary-height);
+  padding: var(--ss-phone-button-secondary-padding);
+  border-radius: var(--ss-phone-button-secondary-border-radius);
+  font: var(--ss-phone-button-secondary-font);
+  gap: var(--ss-phone-button-secondary-gap);
+}
+
+.ss-button[data-size="phone-text"] {
+  width: var(--ss-phone-button-text-width);
+  height: var(--ss-phone-button-text-height);
+  border-radius: var(--ss-phone-button-text-border-radius);
+  font: var(--ss-phone-button-text-font);
+  gap: var(--ss-phone-button-text-gap);
+}
+
+.ss-button[data-full-width="true"] {
+  display: flex;
+  width: 100%;
+}
+
+/* ---------- variants ---------- */
+
+.ss-button[data-variant="primary"] {
+  --_bg: var(--ss-color-accent);
+  --_color: var(--ss-color-ink);
+  --_border: var(--ss-color-accent);
+  --_hover-bg: var(--ss-color-logo-orange);
+  --_hover-border: var(--ss-color-logo-orange);
+  --_off-bg: var(--ss-color-fill);
+  --_off-border: var(--ss-color-fill);
+}
+
+.ss-button[data-variant="secondary"] {
+  --_bg: var(--ss-color-surface);
+  --_color: var(--ss-color-ink);
+  --_border: var(--ss-color-ink);
+  --_hover-bg: var(--ss-color-fill);
+  --_hover-border: var(--ss-color-ink);
+  --_off-bg: var(--ss-color-fill);
+  --_off-border: var(--ss-color-hairline);
+}
+
+.ss-button[data-variant="quiet"] {
+  --_bg: var(--ss-color-surface);
+  --_color: var(--ss-color-ink);
+  --_border: var(--ss-color-hairline);
+  --_hover-bg: var(--ss-color-fill);
+  --_hover-border: var(--ss-color-hairline);
+  --_off-bg: var(--ss-color-fill);
+  --_off-border: var(--ss-color-hairline);
+}
+
+.ss-button[data-variant="onDark"] {
+  --_bg: transparent;
+  --_color: var(--ss-color-surface);
+  --_border: var(--ss-color-surface);
+  --_hover-bg: var(--ss-color-dark-panel);
+  --_hover-border: var(--ss-color-surface);
+  --_off-bg: var(--ss-color-dark-panel);
+  --_off-border: var(--ss-color-input-border);
+  --_off-color: var(--ss-color-input-border);
+}
+
+.ss-button[data-variant="ghost"],
+.ss-button[data-variant="dangerText"] {
+  --_bw: 0;
+  --_bg: transparent;
+  --_color: var(--ss-color-ink);
+  --_border: transparent;
+  --_hover-bg: var(--ss-color-fill);
+  --_hover-border: transparent;
+  --_off-bg: transparent;
+  --_off-border: transparent;
+  text-decoration: underline;
+}
+
+.ss-button[data-variant="dangerText"] {
+  --_color: var(--ss-color-danger);
+}
+
+/* The phone CTA is a flat fill: no border. */
+.ss-button[data-variant="primary"][data-size^="phone"] {
+  --_bw: 0;
+}
+
+/* ---------- states ---------- */
+
+.ss-button:hover:not([aria-disabled="true"]),
+.ss-button[data-preview="hover"],
+.ss-button[data-preview="pressed"] {
+  background: var(--_hover-bg);
+  border-color: var(--_hover-border);
+}
+
+.ss-button:active:not([aria-disabled="true"]),
+.ss-button[data-preview="pressed"] {
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-button:focus-visible,
+.ss-button[data-preview="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--_off-color, var(--ss-color-disabled));
+  background: var(--_off-bg);
+  border-color: var(--_off-border);
+}
+
+/* ---------- loading ---------- */
+
+.ss-button[data-loading="true"] {
+  position: relative;
+  box-sizing: border-box;
+}
+
+.ss-button[data-loading="true"][data-size^="admin"],
+.ss-button[data-loading="true"][data-size="phone-44"] {
+  padding: 0;
+}
+
+.ss-button[data-loading="true"][data-size="admin-40"][data-variant="primary"] {
+  gap: var(--ss-admin-button-primary-loading-gap);
+  width: var(--ss-admin-button-primary-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="admin-40"][data-variant="secondary"] {
+  gap: var(--ss-admin-button-secondary-loading-gap);
+  width: var(--ss-admin-button-secondary-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="admin-40"][data-variant="onDark"] {
+  gap: var(--ss-admin-button-on-dark-loading-gap);
+  width: var(--ss-admin-button-on-dark-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="admin-36"] {
+  width: var(--ss-admin-button-quiet-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="admin-34"] {
+  width: var(--ss-admin-table-row-action-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="phone-56"] {
+  gap: var(--ss-phone-button-primary-loading-gap);
+}
+
+.ss-button[data-loading="true"][data-size="phone-48"] {
+  gap: var(--ss-phone-button-quiet-48-loading-gap);
+}
+
+.ss-button[data-loading="true"][data-size="phone-44"] {
+  width: var(--ss-phone-button-secondary-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="phone-text"] {
+  gap: var(--ss-phone-button-text-loading-gap);
+}
+
+/* The label stays in the page for screen readers while the ring stands in for it. */
+.ss-button__label--hidden {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
