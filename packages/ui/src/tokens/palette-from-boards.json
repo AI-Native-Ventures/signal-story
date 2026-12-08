@@ -1,0 +1,261 @@
+{
+ "source": "design/canvases/{admin,client,entrepreneur}/*.dc.html after corrections rev2, states boards and code-box change (8 Dec 2026). Journey board excluded.",
+ "count": 51,
+ "colors": [
+  {
+   "value": "#4B4B54",
+   "uses": 5586,
+   "role": "**Muted text**: Secondary text, idle nav, table header text, idle icons"
+  },
+  {
+   "value": "#E2E2E7",
+   "uses": 3892,
+   "role": "**Hairline**: All dividers, card borders, table rules, tab-bar and top-bar borders"
+  },
+  {
+   "value": "#0B0B0E",
+   "uses": 3542,
+   "role": "**Ink**: Primary text, dark button fill, dark banner, selected chip, active checkbox"
+  },
+  {
+   "value": "#FFFFFF",
+   "uses": 1919,
+   "role": "**Surface**: Cards, nav, inputs, light buttons, bubbles"
+  },
+  {
+   "value": "#F4F4F6",
+   "uses": 802,
+   "role": "**Fill**: Quiet surface: segmented track, progress track, summary boxes, icon tiles, neutral badge"
+  },
+  {
+   "value": "#2F5A1F",
+   "uses": 495,
+   "role": "**Success**: Success text, switch-on track, check icon stroke, progress fill on training"
+  },
+  {
+   "value": "#8A8A94",
+   "uses": 489,
+   "role": "**Input border**: Input and unselected-choice border, disabled-looking text, placeholder-grade grey"
+  },
+  {
+   "value": "#FF6709",
+   "uses": 445,
+   "role": "**Accent**: Primary button fill, active tab underline, progress fill, unread dot, selected-choice border, step \"current\""
+  },
+  {
+   "value": "#EAF6E3",
+   "uses": 299,
+   "role": "**Success tint**: Success badge bg, done-step circle, success notice"
+  },
+  {
+   "value": "#8E1B1B",
+   "uses": 220,
+   "role": "**Danger**: Danger text, nav count badge bg, error notice border, danger dot"
+  },
+  {
+   "value": "#F27B35",
+   "uses": 220,
+   "role": "**Logo orange**: Logo mark only"
+  },
+  {
+   "value": "#FFF1E7",
+   "uses": 213,
+   "role": "**Accent tint**: Active nav item, selected choice, attention badge and notice bg, sent chat bubble"
+  },
+  {
+   "value": "#29ABE2",
+   "uses": 206,
+   "role": "**Logo blue**: Logo mark only"
+  },
+  {
+   "value": "#7AC943",
+   "uses": 206,
+   "role": "**Logo green**: Logo mark only"
+  },
+  {
+   "value": "#A64306",
+   "uses": 108,
+   "role": "**Accent ink**: Text on accent tint (attention badge, \"25 Dec\" dates, step numbers)"
+  },
+  {
+   "value": "#6A6A75",
+   "uses": 97,
+   "role": "**Disabled text**: disabled button and control text and icons (client Verify, VerifyWrong, StartUsed; states boards)"
+  },
+  {
+   "value": "#C9C9D1",
+   "uses": 85,
+   "role": "**Faint**: Off-state switch track, dim dots, sheet grabber, empty-field text, bar-chart idle, decorative stroke"
+  },
+  {
+   "value": "#FAFAFB",
+   "uses": 84,
+   "role": "**Page**: Admin main-area background"
+  },
+  {
+   "value": "#C2500A",
+   "uses": 69,
+   "role": "**Chart accent**: Highlight bar in bar charts (today)"
+  },
+  {
+   "value": "#0B4F66",
+   "uses": 56,
+   "role": "**Info (admin)**: Text on #DDEEF4"
+  },
+  {
+   "value": "#DDEEF4",
+   "uses": 54,
+   "role": "**Info tint (admin)**: Info badge bg (\"Building\", \"Chat handed over\")"
+  },
+  {
+   "value": "#FDECEC",
+   "uses": 53,
+   "role": "**Danger tint**: Danger badge bg, danger notice bg"
+  },
+  {
+   "value": "#4B2E8F",
+   "uses": 46,
+   "role": "**Person (purple)**: Text on #ECE6F8"
+  },
+  {
+   "value": "#ECE6F8",
+   "uses": 44,
+   "role": "**Person tint (purple)**: Entrepreneur avatar (TM) bg and tag"
+  },
+  {
+   "value": "rgba(11,11,14,0.18)",
+   "uses": 28,
+   "role": "**Shadow ink**: Shadow colour at 8/12/15/18/22% alpha"
+  },
+  {
+   "value": "#FFD2B0",
+   "uses": 22,
+   "role": "**Accent tint border**: Border of attention notice and the owner chat bubble"
+  },
+  {
+   "value": "#F2B38C",
+   "uses": 18,
+   "role": "**Chart bar**: Idle bars in bar charts"
+  },
+  {
+   "value": "rgba(11,11,14,0.08)",
+   "uses": 16,
+   "role": "**Shadow ink**: Shadow colour at 8/12/15/18/22% alpha"
+  },
+  {
+   "value": "#0B6BCB",
+   "uses": 14,
+   "role": "**WhatsApp link blue**: WhatsApp mock link text"
+  },
+  {
+   "value": "rgba(194,80,10,0.67)",
+   "uses": 13,
+   "role": "**Heat-map orange**: Orange at 21/30/49/67% alpha, heat-map cells in Outreach/Campaign charts"
+  },
+  {
+   "value": "#00639B",
+   "uses": 12,
+   "role": "**Link blue (mini-site)**: Link in mock site"
+  },
+  {
+   "value": "#D9D9DE",
+   "uses": 9,
+   "role": "**Modal scrim (admin)**: Backdrop behind admin modal cards (solid, not translucent)"
+  },
+  {
+   "value": "#EFEFF2",
+   "uses": 7,
+   "role": "**Kanban lane**: Pipeline lane background"
+  },
+  {
+   "value": "#FFE8D6",
+   "uses": 7,
+   "role": "**Peach avatar**: Admin person avatar bg (BP/EM), paired with #A64306"
+  },
+  {
+   "value": "#2A2A35",
+   "uses": 6,
+   "role": "**Dark panel alt**: 1 use, admin (Browser agent view)"
+  },
+  {
+   "value": "#1C1917",
+   "uses": 5,
+   "role": "**Mini-site ink**: Colour inside the Kasi Coals mini-site preview (client preview boards)"
+  },
+  {
+   "value": "#F5B84A",
+   "uses": 5,
+   "role": "**Mini-site gold**: Kasi Coals mini-site"
+  },
+  {
+   "value": "#FFF7ED",
+   "uses": 4,
+   "role": "**Mini-site cream**: Kasi Coals mini-site"
+  },
+  {
+   "value": "rgba(11,11,14,0.12)",
+   "uses": 4,
+   "role": "**Shadow ink**: Shadow colour at 8/12/15/18/22% alpha"
+  },
+  {
+   "value": "rgba(194,80,10,0.21)",
+   "uses": 3,
+   "role": "**Heat-map orange**: Orange at 21/30/49/67% alpha, heat-map cells in Outreach/Campaign charts"
+  },
+  {
+   "value": "rgba(194,80,10,0.30)",
+   "uses": 3,
+   "role": "**Heat-map orange**: Orange at 21/30/49/67% alpha, heat-map cells in Outreach/Campaign charts"
+  },
+  {
+   "value": "#075E54",
+   "uses": 2,
+   "role": "**WhatsApp header**: WhatsApp mock only (not app UI)"
+  },
+  {
+   "value": "#8A1C4A",
+   "uses": 2,
+   "role": "**Pink**: Text on #FBE8F0 (1 board)"
+  },
+  {
+   "value": "#C2410C",
+   "uses": 2,
+   "role": "**Mini-site burnt orange**: Kasi Coals mini-site"
+  },
+  {
+   "value": "#ECE5DD",
+   "uses": 2,
+   "role": "**WhatsApp chat bg**: WhatsApp mock only"
+  },
+  {
+   "value": "#FBE8F0",
+   "uses": 2,
+   "role": "**Pink tint**: Entrepreneur NB avatar bg (1 board)"
+  },
+  {
+   "value": "rgba(11,11,14,0.22)",
+   "uses": 2,
+   "role": "**Shadow ink**: Shadow colour at 8/12/15/18/22% alpha"
+  },
+  {
+   "value": "rgba(11,11,14,0.62)",
+   "uses": 2,
+   "role": "**Scrim (phone)**: Translucent ink behind phone sheets and coach marks"
+  },
+  {
+   "value": "rgba(194,80,10,0.49)",
+   "uses": 2,
+   "role": "**Heat-map orange**: Orange at 21/30/49/67% alpha, heat-map cells in Outreach/Campaign charts"
+  },
+  {
+   "value": "#DDF3D3",
+   "uses": 1,
+   "role": "**WhatsApp sent bubble**: WhatsApp mock only"
+  },
+  {
+   "value": "#EFEAE2",
+   "uses": 1,
+   "role": "**WhatsApp chat bg 2**: WhatsApp mock (client Main). Different from #ECE5DD"
+  }
+ ]
+}

@@ -3,6 +3,8 @@ packages:
   - "web"
   - "admin-web"
   - "tools"
+  - "packages/ui"
+  - "packages/i18n"
 allowBuilds:
   electron-winstaller: false
   esbuild: true
