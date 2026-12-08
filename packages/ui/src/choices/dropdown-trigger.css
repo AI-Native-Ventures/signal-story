@@ -46,12 +46,16 @@
 
 .ss-dropdown-trigger[data-ss-state="pressed"] {
   background: var(--ss-admin-field-select-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-dropdown-trigger[aria-busy="true"] {
+  cursor: progress;
 }
 
 .ss-dropdown-trigger:not([aria-disabled="true"], [aria-busy="true"]):active {
   background: var(--ss-admin-field-select-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-dropdown-trigger:focus-visible,

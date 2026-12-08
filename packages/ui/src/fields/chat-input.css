@@ -23,9 +23,15 @@
   font-weight: var(--ss-type-phone-input-chat-weight);
 }
 
-.ss-chat-input:hover:not(:disabled),
 .ss-chat-input[data-preview="hover"]:not(:disabled) {
   border: var(--ss-phone-field-text-hover-border);
+}
+
+/* A real hover only where a pointer can hover: a tap on a phone must not leave the hover look behind. */
+@media (hover: hover) {
+  .ss-chat-input:hover:not(:disabled) {
+    border: var(--ss-phone-field-text-hover-border);
+  }
 }
 
 .ss-chat-input:active:not(:disabled),

@@ -12,9 +12,15 @@
   font: var(--ss-admin-field-text-font);
 }
 
-.ss-text-field:hover:not(:disabled):not([aria-invalid="true"]),
 .ss-text-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
   border: var(--ss-admin-field-text-hover-border);
+}
+
+/* A real hover only where a pointer can hover: a tap on a phone must not leave the hover look behind. */
+@media (hover: hover) {
+  .ss-text-field:hover:not(:disabled):not([aria-invalid="true"]) {
+    border: var(--ss-admin-field-text-hover-border);
+  }
 }
 
 .ss-text-field:active:not(:disabled):not([aria-invalid="true"]),

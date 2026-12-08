@@ -62,12 +62,12 @@
 
 .ss-choice-pill[data-ss-state="pressed"] {
   background: var(--ss-color-fill);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-choice-pill:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-color-fill);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-choice-pill:focus-visible,

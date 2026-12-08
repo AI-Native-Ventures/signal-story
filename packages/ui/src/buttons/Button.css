@@ -191,14 +191,21 @@
 
 /* ---------- states ---------- */
 
-.ss-button:hover:not([aria-disabled="true"]),
 .ss-button[data-preview="hover"],
 .ss-button[data-preview="pressed"] {
   background: var(--_hover-bg);
   border-color: var(--_hover-border);
 }
 
-.ss-button:active:not([aria-disabled="true"]),
+/* A real hover only where a pointer can hover (a tap on a phone must not stick), and never while busy or disabled. */
+@media (hover: hover) {
+  .ss-button:hover:not([aria-disabled="true"]):not([aria-busy="true"]) {
+    background: var(--_hover-bg);
+    border-color: var(--_hover-border);
+  }
+}
+
+.ss-button:active:not([aria-disabled="true"]):not([aria-busy="true"]),
 .ss-button[data-preview="pressed"] {
   transform: var(--ss-phone-button-primary-pressed-transform);
 }
@@ -217,6 +224,10 @@
 }
 
 /* ---------- loading ---------- */
+
+.ss-button[aria-busy="true"] {
+  cursor: progress;
+}
 
 .ss-button[data-loading="true"] {
   position: relative;

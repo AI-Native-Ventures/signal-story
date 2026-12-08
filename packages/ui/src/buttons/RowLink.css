@@ -35,13 +35,23 @@
   gap: var(--ss-phone-link-row-messages-loading-gap);
 }
 
-.ss-row-link:hover:not([aria-disabled="true"]),
 .ss-row-link[data-preview="hover"],
 .ss-row-link[data-preview="pressed"] {
   background: var(--ss-color-fill);
 }
 
-.ss-row-link:active:not([aria-disabled="true"]),
+/* A real hover only where a pointer can hover (a tap on a phone must not stick), and never while busy or disabled. */
+@media (hover: hover) {
+  .ss-row-link:hover:not([aria-disabled="true"]):not([aria-busy="true"]) {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-row-link[aria-busy="true"] {
+  cursor: progress;
+}
+
+.ss-row-link:active:not([aria-disabled="true"]):not([aria-busy="true"]),
 .ss-row-link[data-preview="pressed"] {
   transform: var(--ss-phone-button-primary-pressed-transform);
 }

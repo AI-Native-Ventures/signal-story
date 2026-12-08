@@ -13,9 +13,15 @@
   text-align: var(--ss-phone-field-code-digit-text-align);
 }
 
-.ss-code-digit:hover:not(:disabled):not([data-status="error"]):not([data-status="confirmed"]):not([data-current]),
 .ss-code-digit[data-preview="hover"]:not(:disabled) {
   border: var(--ss-phone-field-code-digit-hover-border);
+}
+
+/* A real hover only where a pointer can hover: a tap on a phone must not leave the hover look behind. */
+@media (hover: hover) {
+  .ss-code-digit:hover:not(:disabled):not([data-status="error"]):not([data-status="confirmed"]):not([data-current]) {
+    border: var(--ss-phone-field-code-digit-hover-border);
+  }
 }
 
 .ss-code-digit:active:not(:disabled):not([data-status="error"]):not([data-status="confirmed"]),

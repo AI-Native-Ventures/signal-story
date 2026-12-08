@@ -51,7 +51,7 @@
 
 .ss-month-tile:not([aria-disabled="true"]):active,
 .ss-month-tile[data-ss-state="pressed"] {
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-month-tile:focus-visible,

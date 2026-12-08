@@ -42,9 +42,9 @@ export const paths = {
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/>',
   "pause-circle": '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>',
-  "play-filled": '<path d="M8 5v14l11-7z" fill="#FFFFFF"/>',
+  "play-filled": '<path d="M8 5v14l11-7z" fill="currentColor"/>',
   // Not drawn on a board: the pause glyph of the voice note player, the same solid style as play-filled.
-  "pause-filled": '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="#FFFFFF"/>',
+  "pause-filled": '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',

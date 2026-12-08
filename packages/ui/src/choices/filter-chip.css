@@ -35,12 +35,12 @@
 
 .ss-filter-chip[data-ss-state="pressed"] {
   background: var(--ss-admin-filter-chip-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-filter-chip:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-admin-filter-chip-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-filter-chip:focus-visible,

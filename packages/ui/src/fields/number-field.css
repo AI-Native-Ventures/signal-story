@@ -18,9 +18,15 @@
   --ss-number-field-width: var(--ss-admin-field-number-wide-width);
 }
 
-.ss-number-field:hover:not(:disabled):not([aria-invalid="true"]),
 .ss-number-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
   border: var(--ss-admin-field-number-hover-border);
+}
+
+/* A real hover only where a pointer can hover: a tap on a phone must not leave the hover look behind. */
+@media (hover: hover) {
+  .ss-number-field:hover:not(:disabled):not([aria-invalid="true"]) {
+    border: var(--ss-admin-field-number-hover-border);
+  }
 }
 
 .ss-number-field:active:not(:disabled):not([aria-invalid="true"]),

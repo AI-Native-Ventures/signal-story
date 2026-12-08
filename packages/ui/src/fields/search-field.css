@@ -103,9 +103,15 @@
   appearance: none;
 }
 
-.ss-search-field:hover:not([aria-disabled="true"]),
 .ss-search-field[data-preview="hover"]:not([aria-disabled="true"]) {
   background: var(--ss-admin-field-search-hover-background);
+}
+
+/* A real hover only where a pointer can hover: a tap on a phone must not leave the hover look behind. */
+@media (hover: hover) {
+  .ss-search-field:hover:not([aria-disabled="true"]) {
+    background: var(--ss-admin-field-search-hover-background);
+  }
 }
 
 .ss-search-field:active:not([aria-disabled="true"]),
