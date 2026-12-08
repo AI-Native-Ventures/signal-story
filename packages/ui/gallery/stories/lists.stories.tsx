@@ -16,6 +16,7 @@ import { ProgressBar } from "../../src/status/ProgressBar.tsx";
 import type { Story, StoryRef } from "../types.ts";
 import { type CellState, cellStory, forced } from "./choices.kit.tsx";
 import { ADMIN_MAIN, CARD_INSET, Fit, NameCell, PHONE_BODY, flexWidths, record } from "./lists.kit.tsx";
+import { coverageStories } from "./lists.coverage.tsx";
 import { liveStories } from "./lists.live.tsx";
 
 // Lists and text family (inventory 2.13 to 2.15). Story ids all start with `lists-`, so
@@ -730,5 +731,6 @@ export const stories: Story[] = [
   ...listRows,
   ...bubbles,
   ...titles,
+  ...coverageStories,
   ...liveStories,
 ];

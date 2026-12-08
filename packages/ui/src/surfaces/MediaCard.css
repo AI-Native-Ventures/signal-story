@@ -1,0 +1,135 @@
+/* Media card (admin/Leads, admin/Industry): a 118 high picture over a title and subtitle, in a 14 radius card.
+   The link kind is a CardLink (media look) and gets its box from there; the choice kind draws its own box.
+   The page sets the width (a flex-basis column). */
+
+.ss-media-card {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: var(--ss-border-hairline);
+  border-radius: var(--ss-radius-14);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-media-card[data-selected="true"] {
+  border: var(--ss-border-choice-selected);
+}
+
+.ss-media-card__photo {
+  display: block;
+  height: var(--ss-layout-admin-media-card-photo-height);
+  overflow: hidden;
+  border-radius: var(--ss-radius-panel-top);
+  background: var(--ss-color-fill);
+}
+
+.ss-media-card__photo > img {
+  display: block;
+}
+
+.ss-media-card__overlay {
+  position: absolute;
+  top: var(--ss-space-10);
+  left: var(--ss-space-10);
+  display: flex;
+}
+
+.ss-media-card__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-media-card__body[data-layout="link"] {
+  gap: var(--ss-space-2);
+  padding: var(--ss-space-12) var(--ss-space-14) var(--ss-space-14);
+}
+
+.ss-media-card__body[data-layout="choice"] {
+  flex: 1;
+  gap: var(--ss-space-10);
+  padding: var(--ss-space-14);
+}
+
+.ss-media-card__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+}
+
+.ss-media-card__eyebrow {
+  font-size: var(--ss-type-eyebrow-card-size);
+  font-weight: var(--ss-type-eyebrow-card-weight);
+  letter-spacing: var(--ss-type-eyebrow-card-tracking);
+  text-transform: var(--ss-type-eyebrow-card-transform);
+  color: var(--ss-color-muted);
+}
+
+.ss-media-card__title {
+  font-size: var(--ss-type-media-title-size);
+  line-height: var(--ss-type-media-title-line-height);
+  font-weight: var(--ss-type-media-title-weight);
+}
+
+.ss-media-card__title[data-style="link"] {
+  font-size: var(--ss-type-card-title-size);
+  line-height: var(--ss-type-card-title-line-height);
+  font-weight: var(--ss-type-card-title-weight);
+}
+
+.ss-media-card__subtitle {
+  font-size: var(--ss-type-admin-caption-size);
+  color: var(--ss-color-muted);
+}
+
+.ss-media-card__text .ss-media-card__subtitle {
+  line-height: var(--ss-type-admin-caption-lh-line-height);
+}
+
+.ss-media-card__actions {
+  display: flex;
+  gap: var(--ss-space-8);
+}
+
+/* The Select toggle: 32 high, border box. Off: ink outline, muted text. On: ink fill, white text and a tick. */
+.ss-media-card__select {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-6);
+  height: var(--ss-layout-admin-media-card-select-height);
+  margin: 0;
+  padding: 0 var(--ss-space-12);
+  border: var(--ss-border-outline);
+  border-radius: var(--ss-radius-8);
+  background: none;
+  color: var(--ss-color-muted);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-th-size);
+  font-weight: var(--ss-type-admin-th-weight);
+  cursor: pointer;
+}
+
+.ss-media-card__select[aria-pressed="true"] {
+  border: 0;
+  background: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+}
+
+@media (hover: hover) {
+  .ss-media-card__select[aria-pressed="false"]:hover {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-media-card__select:active {
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-media-card__select:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}

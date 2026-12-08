@@ -1,0 +1,29 @@
+/* Crop target (admin/Photo): a 200 tile, radius 16, with a 160 circle drawn as a 2px dashed line. */
+
+.ss-crop-target {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-layout-admin-crop-tile);
+  height: var(--ss-layout-admin-crop-tile);
+  border-radius: var(--ss-radius-16);
+  background: var(--ss-color-fill);
+  font-family: var(--ss-font-text);
+}
+
+.ss-crop-target__circle {
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-layout-admin-crop-circle);
+  height: var(--ss-layout-admin-crop-circle);
+  border: var(--ss-border-width-strong) dashed var(--ss-color-input-border);
+  /* The board's 80 radius on a 160 circle (its 2px border sits outside the 160). */
+  border-radius: calc(var(--ss-layout-admin-crop-circle) / 2);
+  font-size: var(--ss-type-admin-chip-size);
+  font-weight: var(--ss-type-admin-chip-weight);
+  color: var(--ss-color-muted);
+  text-align: center;
+}

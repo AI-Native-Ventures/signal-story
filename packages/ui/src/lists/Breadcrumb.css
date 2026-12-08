@@ -1,0 +1,21 @@
+/* Breadcrumb: a row of 14 bold muted items, 8 apart; each link and its "/" are 8 apart too. */
+
+.ss-breadcrumb {
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-breadcrumb__list {
+  display: flex;
+  gap: var(--ss-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-breadcrumb__item {
+  display: flex;
+  gap: var(--ss-space-8);
+}

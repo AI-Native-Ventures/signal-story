@@ -33,20 +33,35 @@
   border-radius: var(--ss-phone-card-link-border-radius);
 }
 
+/* A photo card: the picture runs to the edges, the page sets the width (a flex-basis column). */
+.ss-card-link[data-surface="admin"][data-media="true"] {
+  position: relative;
+  min-width: 0;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--ss-radius-14);
+}
+
 .ss-card-link[data-selected="true"] {
   --_bw: var(--ss-border-width-control);
   --_border: var(--ss-color-accent);
   --_bg: var(--ss-color-accent-tint);
 }
 
-.ss-card-link:hover:not([aria-disabled="true"]),
 .ss-card-link[data-preview="hover"],
 .ss-card-link[data-preview="pressed"] {
   background: var(--ss-color-fill);
 }
 
-.ss-card-link[data-selected="true"]:hover:not([aria-disabled="true"]) {
-  background: var(--ss-color-accent-tint);
+/* A real hover only where a pointer can hover: touch screens keep a tap from sticking. */
+@media (hover: hover) {
+  .ss-card-link:hover:not([aria-disabled="true"]) {
+    background: var(--ss-color-fill);
+  }
+
+  .ss-card-link[data-selected="true"]:hover:not([aria-disabled="true"]) {
+    background: var(--ss-color-accent-tint);
+  }
 }
 
 .ss-card-link:active:not([aria-disabled="true"]),

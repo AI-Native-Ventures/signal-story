@@ -10,6 +10,7 @@ import { Notice } from "../../src/surfaces/Notice.tsx";
 import { Panel } from "../../src/surfaces/Panel.tsx";
 import { StatTile } from "../../src/surfaces/StatTile.tsx";
 import type { Story } from "../types.ts";
+import { coverageStories } from "./surfaces.coverage.tsx";
 import {
   Bar,
   DayFigure,
@@ -950,4 +951,5 @@ export const stories: Story[] = [
   livePhone,
   lab,
   tones,
+  ...coverageStories,
 ];

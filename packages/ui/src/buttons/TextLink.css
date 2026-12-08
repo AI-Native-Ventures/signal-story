@@ -13,11 +13,23 @@
   text-decoration: var(--ss-admin-link-muted-text-decoration);
 }
 
-.ss-text-link:hover:not([aria-disabled="true"]),
+.ss-text-link[data-text="inherit"] {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 .ss-text-link[data-preview="hover"],
 .ss-text-link[data-preview="pressed"] {
   background: var(--ss-admin-link-ink-hover-background);
   box-shadow: var(--ss-shadow-halo-3);
+}
+
+/* A real hover only where a pointer can hover: touch screens keep a tap from sticking. */
+@media (hover: hover) {
+  .ss-text-link:hover:not([aria-disabled="true"]) {
+    background: var(--ss-admin-link-ink-hover-background);
+    box-shadow: var(--ss-shadow-halo-3);
+  }
 }
 
 .ss-text-link:active:not([aria-disabled="true"]),

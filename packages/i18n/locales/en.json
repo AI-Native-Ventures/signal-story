@@ -21,11 +21,24 @@
     }
   },
   "lists": {
+    "breadcrumb": {
+      "label": "Breadcrumb",
+      "separator": "/"
+    },
+    "channels": {
+      "label": "Channels",
+      "withCount": "{label}, {count}"
+    },
     "chat": {
       "agent": "Assistant said",
       "me": "You said",
       "separator": ":",
       "them": "They said"
+    },
+    "message": {
+      "list": "Messages",
+      "replyMany": "{count} replies",
+      "replyOne": "{count} reply"
     }
   },
   "shells": {
@@ -99,6 +112,11 @@
     "standingBy": "Standing by"
   },
   "surfaces": {
+    "media": {
+      "details": "Details",
+      "select": "Select",
+      "selected": "Selected"
+    },
     "modal": {
       "close": "Close"
     },

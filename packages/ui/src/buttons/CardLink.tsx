@@ -5,6 +5,11 @@ export type CardLinkProps = {
   href: string;
   /** admin: 12 padding, 12 radius, 1px hairline. phone: 14 16 padding, 16 radius, 1.5px hairline. */
   surface: "admin" | "phone";
+  /**
+   * A photo card (admin only): no padding and a 14 radius, so a picture can run to the edges, and the card is the
+   * positioning box for a badge laid over the picture. `MediaCard` uses it.
+   */
+  media?: boolean;
   /** The open item in a list: accent tint and accent border. Sets `aria-current="true"`. */
   selected?: boolean;
   /** Looks disabled and cannot be followed (no `href`, `aria-disabled`). */
@@ -19,6 +24,7 @@ export type CardLinkProps = {
 export function CardLink({
   href,
   surface,
+  media = false,
   selected = false,
   disabled = false,
   onClick,
@@ -29,6 +35,7 @@ export function CardLink({
     <a
       className="ss-card-link"
       data-surface={surface}
+      data-media={media ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-preview={previewState}
       href={disabled ? undefined : href}
