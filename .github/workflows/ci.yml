@@ -34,6 +34,7 @@ jobs:
           filters: |
             ui:
               - 'packages/ui/**'
+              - 'packages/i18n/**'
               - 'ui-refs/**'
               - 'tools/refs/**'
               - 'tools/pixel/**'
@@ -74,10 +75,13 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         if: steps.detect.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile --filter @signal-story/ui...
+        run: pnpm install --frozen-lockfile --filter @signal-story/ui... --filter @signal-story/i18n...
       - name: Unit tests
         if: steps.detect.outputs.present == 'true'
         run: pnpm -C packages/ui test
+      - name: i18n tests
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm -C packages/i18n test
       - name: Cache Playwright Chromium
         if: steps.detect.outputs.present == 'true'
         id: playwright-cache
