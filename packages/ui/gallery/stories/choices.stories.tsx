@@ -809,6 +809,7 @@ const monthStories: Story[] = [
   variantStory({
     id: "choices-month-tile-default",
     surface: "phone",
+    interactive: true,
     board: "client",
     page: "Months",
     selector: MONTH_TILES,
@@ -819,6 +820,7 @@ const monthStories: Story[] = [
   variantStory({
     id: "choices-month-tile-selected",
     surface: "phone",
+    interactive: true,
     board: "client",
     page: "Months",
     selector: MONTH_TILES,
@@ -841,6 +843,7 @@ const monthStories: Story[] = [
   variantStory({
     id: "choices-month-grid-current-year",
     surface: "phone",
+    interactive: true,
     board: "client",
     page: "Months",
     selector: MONTH_YEAR,
@@ -859,6 +862,7 @@ const monthStories: Story[] = [
   variantStory({
     id: "choices-month-grid-joined-year",
     surface: "phone",
+    interactive: true,
     board: "client",
     page: "Months",
     selector: MONTH_YEAR,

@@ -99,6 +99,97 @@ test.describe("month tiles", () => {
   });
 });
 
+test.describe("month tile focus, hover and press", () => {
+  const ID = "choices-month-grid-current-year";
+  const read = (page: Page, label: string) =>
+    page.getByRole("link", { name: label }).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        background: cs.backgroundColor,
+        transform: cs.transform,
+        outlineStyle: cs.outlineStyle,
+        outlineWidth: cs.outlineWidth,
+        outlineColor: cs.outlineColor,
+        outlineOffset: cs.outlineOffset,
+      };
+    });
+
+  test("keyboard focus draws the 3px focus ring, offset 3px", async ({ page }) => {
+    await open(page, ID);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(":focus")).toHaveText("Jan");
+    expect(await read(page, "Jan")).toMatchObject({
+      outlineStyle: "solid",
+      outlineWidth: "3px",
+      outlineColor: "rgb(194, 80, 10)",
+      outlineOffset: "3px",
+    });
+    // The selected month takes the ring too.
+    await page.getByRole("link", { name: "Dec" }).focus();
+    expect(await read(page, "Dec")).toMatchObject({ outlineStyle: "solid", outlineWidth: "3px" });
+  });
+
+  test("on a hover device the default tile fills on hover; the selected tile keeps its accent", async ({ page }) => {
+    await open(page, ID);
+    expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(true);
+    expect((await read(page, "Jan")).background).toBe("rgb(255, 255, 255)");
+    await page.getByRole("link", { name: "Jan" }).hover();
+    expect((await read(page, "Jan")).background).toBe("rgb(244, 244, 246)");
+    await page.getByRole("link", { name: "Dec" }).hover();
+    expect((await read(page, "Dec")).background).toBe("rgb(255, 103, 9)");
+  });
+
+  test("a press shifts the tile 1px down", async ({ page }) => {
+    await open(page, ID);
+    const jan = page.getByRole("link", { name: "Jan" });
+    expect((await read(page, "Jan")).transform).toBe("none");
+    await jan.hover();
+    await page.mouse.down();
+    expect((await read(page, "Jan")).transform).toBe("matrix(1, 0, 0, 1, 0, 1)");
+    await page.mouse.up();
+  });
+
+  test("an unavailable month shows no hover, press or focus look", async ({ page }) => {
+    await open(page, "choices-month-grid-joined-year");
+    const jan = page.getByText("Jan", { exact: true });
+    const look = () =>
+      jan.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { background: cs.backgroundColor, transform: cs.transform, outline: cs.outlineStyle };
+      });
+    const idle = await look();
+    await jan.hover({ force: true });
+    await page.mouse.down();
+    expect(await look()).toEqual(idle);
+    await page.mouse.up();
+    expect(idle).toEqual({ background: "rgba(0, 0, 0, 0)", transform: "none", outline: "none" });
+  });
+
+  test.describe("on a touch device", () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("a tap leaves no hover look behind", async ({ page }) => {
+      await open(page, ID);
+      expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false);
+      await page.getByRole("link", { name: "Jan" }).hover();
+      expect((await read(page, "Jan")).background).toBe("rgb(255, 255, 255)");
+    });
+  });
+});
+
+test.describe("derived icon", () => {
+  test("pause-filled is two solid white bars, 18 px, drawn like play-filled", async ({ page }) => {
+    await open(page, "icon-pause-filled-18");
+    const svg = page.locator("[data-story] svg");
+    expect(await svg.evaluate((el) => el.getBoundingClientRect().width)).toBe(18);
+    expect(await svg.getAttribute("aria-hidden")).toBe("true");
+    const path = svg.locator("path");
+    expect(await path.getAttribute("d")).toBe("M7 5h3.5v14H7zM13.5 5H17v14h-3.5z");
+    expect(await path.evaluate((el) => getComputedStyle(el).fill)).toBe("rgb(255, 255, 255)");
+    expect(await svg.evaluate((el) => getComputedStyle(el).stroke)).toBe("none");
+  });
+});
+
 test.describe("filter chips with a count", () => {
   test.use({ viewport: viewports.admin });
 
@@ -254,18 +345,76 @@ test.describe("voice note player", () => {
     await expect(slider).toHaveAttribute("aria-valuenow", "0");
   });
 
-  test("a press on the bars jumps there, and the played bars follow", async ({ page }) => {
+  test("a press on a bar lands on that bar: first, middle and last", async ({ page }) => {
     await open(page, ID);
     const slider = page.getByRole("slider");
-    const box = await slider.boundingBox();
-    if (!box) throw new Error("no slider box");
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    const now = Number(await slider.getAttribute("aria-valuenow"));
-    expect(now).toBeGreaterThanOrEqual(15);
-    expect(now).toBeLessThanOrEqual(16);
-    // Half the note is played: 20 of the 40 bars are dark.
-    expect(await page.locator('.ss-audio-player__bar[data-played="true"]').count()).toBeGreaterThanOrEqual(19);
-    expect(await page.locator('.ss-audio-player__bar[data-played="true"]').count()).toBeLessThanOrEqual(21);
+    const bars = page.locator(".ss-audio-player__bar");
+    const dark = page.locator('.ss-audio-player__bar[data-played="true"]');
+    const pressBar = async (index: number) => {
+      const box = await bars.nth(index).boundingBox();
+      if (!box) throw new Error(`no box for bar ${index}`);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    // The 40 bars are 237 px wide inside a much wider box: the mapping follows the bars, not the box.
+    const wave = await slider.boundingBox();
+    const last = await bars.nth(39).boundingBox();
+    if (!wave || !last) throw new Error("no boxes");
+    expect(wave.width).toBeGreaterThan(last.x + last.width - wave.x + 100);
+
+    await pressBar(0);
+    await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await expect(dark).toHaveCount(0);
+    await pressBar(20);
+    // Bar 20 centre is (20 x 6 + 1.5) / 237 = 51.3% of 31 s: 16 s, and the bars up to and including it are dark.
+    await expect(slider).toHaveAttribute("aria-valuenow", "16");
+    await expect(dark).toHaveCount(21);
+    await pressBar(39);
+    await expect(slider).toHaveAttribute("aria-valuenow", "31");
+    await expect(dark).toHaveCount(40);
+    expect(await page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(30);
+    // A press in the empty space right of the bars is the end, and one left of the first bar is the start.
+    await page.mouse.click(wave.x + wave.width - 4, wave.y + wave.height / 2);
+    await expect(slider).toHaveAttribute("aria-valuenow", "31");
+  });
+
+  test("a drag scrubs along the bars", async ({ page }) => {
+    await open(page, ID);
+    const slider = page.getByRole("slider");
+    const bars = page.locator(".ss-audio-player__bar");
+    const from = await bars.nth(4).boundingBox();
+    const to = await bars.nth(30).boundingBox();
+    if (!from || !to) throw new Error("no boxes");
+    await page.mouse.move(from.x + 1.5, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 1.5, to.y + 10, { steps: 5 });
+    await page.mouse.up();
+    // Bar 30 centre: (30 x 6 + 1.5) / 237 = 76.6% of 31 s.
+    await expect(slider).toHaveAttribute("aria-valuenow", "24");
+    await expect(page.locator('.ss-audio-player__bar[data-played="true"]')).toHaveCount(31);
+  });
+
+  test("modified arrow keys are left to the browser", async ({ page }) => {
+    await open(page, ID);
+    const slider = page.getByRole("slider");
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveAttribute("aria-valuenow", "5");
+    type KeyInit = { key: string; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean };
+    const prevented = (init: KeyInit) =>
+      slider.evaluate((el: HTMLElement, eventInit: KeyInit) => {
+        const event = new KeyboardEvent("keydown", { ...eventInit, bubbles: true, cancelable: true });
+        el.dispatchEvent(event);
+        return event.defaultPrevented;
+      }, init);
+    expect(await prevented({ key: "ArrowLeft", altKey: true })).toBe(false);
+    expect(await prevented({ key: "ArrowLeft", metaKey: true })).toBe(false);
+    expect(await prevented({ key: "ArrowLeft", ctrlKey: true })).toBe(false);
+    expect(await prevented({ key: "ArrowRight", shiftKey: true })).toBe(false);
+    expect(await prevented({ key: "Home", metaKey: true })).toBe(false);
+    await expect(slider).toHaveAttribute("aria-valuenow", "5");
+    // The bare key still scrubs, and is handled.
+    expect(await prevented({ key: "ArrowLeft" })).toBe(true);
+    await expect(slider).toHaveAttribute("aria-valuenow", "0");
   });
 
   test("the bars are hidden from assistive technology, and the slider is the one stop", async ({ page }) => {

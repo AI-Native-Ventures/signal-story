@@ -54,6 +54,8 @@ export function AudioPlayer({ src, duration, peaks, startAt = 0 }: AudioPlayerPr
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Alt+Left, Cmd+Left and the like belong to the browser (back, forward); only the bare keys scrub.
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const keys: Record<string, number> = {
       ArrowRight: time + STEP,
       ArrowUp: time + STEP,
@@ -68,10 +70,16 @@ export function AudioPlayer({ src, duration, peaks, startAt = 0 }: AudioPlayerPr
     seek(next);
   };
 
+  // A press maps onto the bars' own extent (first bar's left edge to last bar's right edge), not the wider box that holds
+  // them, so pressing a bar lands on that bar's time and the dark bars follow the pointer.
   const seekFromPointer = (event: PointerEvent<HTMLElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    if (box.width === 0) return;
-    seek(((event.clientX - box.left) / box.width) * duration);
+    const wave = event.currentTarget;
+    const first = wave.firstElementChild?.getBoundingClientRect();
+    const last = wave.lastElementChild?.getBoundingClientRect();
+    const left = first?.left ?? wave.getBoundingClientRect().left;
+    const width = (last?.right ?? wave.getBoundingClientRect().right) - left;
+    if (width <= 0) return;
+    seek(Math.min(Math.max((event.clientX - left) / width, 0), 1) * duration);
   };
 
   const played = Math.round((time / duration) * peaks.length);

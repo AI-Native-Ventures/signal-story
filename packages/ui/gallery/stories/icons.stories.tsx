@@ -147,4 +147,17 @@ export const stories: Story[] = [
       selector: 'svg[width="18"]:has(> path[d="M8 5v14l11-7z"])',
     },
   }),
+  // Not drawn on any board: the pause glyph of the voice note player, derived from the play triangle (same solid style, same
+  // 18 px, white on the ink circle). No ref; test/controls.spec.ts pins its drawing.
+  {
+    id: "icon-pause-filled-18",
+    surface: "admin",
+    width: 18,
+    background: INK,
+    render: () => (
+      <span style={{ color: "#FFFFFF", display: "flex" }}>
+        <Icon name="pause-filled" size={18} />
+      </span>
+    ),
+  },
 ];
