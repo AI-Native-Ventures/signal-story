@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import type { Story } from "../gallery/types.ts";
+import { GALLERY_PORT } from "./gallery-port.ts";
 
 const uiRoot = path.resolve(import.meta.dirname, "..");
 const storiesDir = path.join(uiRoot, "gallery", "stories");
@@ -59,7 +60,7 @@ export function inkMismatch(refPng: Buffer, actualPng: Buffer): string | null {
   return `reason ink: ref ${ref.toFixed(1)}, actual ${actual.toFixed(1)}, ratio ${ratio} (limit ${INK_TOLERANCE * 100}%)`;
 }
 
-const GALLERY_ORIGIN = "http://127.0.0.1:4173/";
+const GALLERY_ORIGIN = `http://127.0.0.1:${GALLERY_PORT}/`;
 
 /**
  * Aborts every request that is not to the local gallery, so a story cannot quietly pull from a CDN.

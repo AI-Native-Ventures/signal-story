@@ -1,6 +1,5 @@
 import { defineConfig } from "@playwright/test";
-
-const PORT = 4173;
+import { GALLERY_PORT as PORT } from "./test/gallery-port.ts";
 
 // Run through `pnpm -C packages/ui test:visual` (scripts/test-visual.mjs), which also handles `--changed`.
 export default defineConfig({
