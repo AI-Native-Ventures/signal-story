@@ -1,0 +1,107 @@
+/* Lane and queue card (inventory 2.12: the Lane component, and the kanban card with the soft shadow).
+   Values come from the --ss-* variables only. The page sets the lane's width (a flex column of its row). */
+
+.ss-lane {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-10);
+  padding: var(--ss-space-12);
+  border-radius: var(--ss-radius-16);
+  background: var(--ss-color-kanban-lane);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-lane__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-8);
+  padding: var(--ss-space-2) var(--ss-space-4) var(--ss-space-4);
+}
+
+.ss-lane__dot {
+  flex: none;
+  width: var(--ss-space-10);
+  height: var(--ss-space-10);
+  border-radius: var(--ss-radius-round);
+  background: var(--ss-color-input-border);
+}
+
+.ss-lane__dot[data-dot="info"] {
+  background: var(--ss-color-info);
+}
+
+.ss-lane__dot[data-dot="success"] {
+  background: var(--ss-color-success);
+}
+
+.ss-lane__dot[data-dot="person"] {
+  background: var(--ss-color-person);
+}
+
+.ss-lane__dot[data-dot="danger"] {
+  background: var(--ss-color-danger);
+}
+
+.ss-lane__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--ss-type-h2-admin-size);
+  line-height: var(--ss-type-h2-admin-line-height);
+  font-weight: var(--ss-type-h2-admin-weight);
+}
+
+.ss-lane__count {
+  font-size: var(--ss-type-h2-admin-size);
+  font-weight: var(--ss-type-h2-admin-weight);
+}
+
+.ss-lane__more {
+  padding: var(--ss-space-6) var(--ss-space-4);
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+  color: var(--ss-color-muted);
+  text-decoration: none;
+}
+
+.ss-lane__more:focus-visible,
+.ss-queue-card:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-6);
+  padding: var(--ss-space-12) var(--ss-space-14);
+  border-radius: var(--ss-radius-12);
+  background: var(--ss-color-surface);
+  box-shadow: var(--ss-shadow-card);
+  text-decoration: none;
+  color: var(--ss-color-ink);
+}
+
+.ss-queue-card__title {
+  font-size: var(--ss-type-card-title-size);
+  line-height: var(--ss-type-card-title-line-height);
+  font-weight: var(--ss-type-card-title-weight);
+}
+
+.ss-queue-card__subtitle {
+  font-size: var(--ss-type-admin-caption-lh-size);
+  line-height: var(--ss-type-admin-caption-lh-line-height);
+  color: var(--ss-color-muted);
+}
+
+.ss-queue-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ss-space-8);
+  font-size: var(--ss-type-micro-size);
+  font-weight: var(--ss-type-admin-meta-strong-weight);
+  color: var(--ss-color-muted);
+}

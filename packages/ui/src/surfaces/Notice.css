@@ -1,0 +1,109 @@
+/* Notice (inventory 2.12, disagreement 20: one recipe per surface).
+   Phone: padding 16, radius 16. Admin: padding 12 14, radius 12; the danger and dark bands are 14 18, radius 14.
+   Values come from the --ss-* variables only. The tone is also said in words (.ss-notice__lead, hidden). */
+
+.ss-notice {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-10);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+/* The word that names the tone for screen readers. Out of the layout, so it adds no gap. */
+.ss-notice__lead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ss-notice[data-layout="row"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ss-space-12);
+}
+
+.ss-notice__title {
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-8);
+  font-size: var(--ss-type-phone-strong-size);
+  font-weight: var(--ss-type-phone-strong-weight);
+}
+
+/* ---------- phone ---------- */
+
+.ss-notice[data-surface="phone"] {
+  padding: var(--ss-space-16);
+  border-radius: var(--ss-radius-16);
+}
+
+.ss-notice[data-surface="phone"][data-tone="danger"] {
+  border: var(--ss-border-danger);
+  background: var(--ss-color-danger-tint);
+}
+
+.ss-notice[data-surface="phone"][data-tone="attention"] {
+  border: var(--ss-border-attention-tint);
+  background: var(--ss-color-accent-tint);
+}
+
+.ss-notice[data-surface="phone"][data-tone="success"] {
+  background: var(--ss-color-success-tint);
+}
+
+.ss-notice[data-surface="phone"][data-tone="info"] {
+  background: var(--ss-color-info-tint);
+}
+
+/* ---------- admin ---------- */
+
+.ss-notice[data-surface="admin"] {
+  padding: var(--ss-space-12) var(--ss-space-14);
+  border-radius: var(--ss-radius-12);
+}
+
+.ss-notice[data-surface="admin"][data-tone="attention"] {
+  border: var(--ss-border-attention-tint);
+  background: var(--ss-color-accent-tint);
+}
+
+.ss-notice[data-surface="admin"][data-tone="danger"] {
+  padding: var(--ss-space-14) var(--ss-space-18);
+  border: var(--ss-border-width-hairline) solid var(--ss-color-danger);
+  border-radius: var(--ss-radius-14);
+  background: var(--ss-color-danger-tint);
+}
+
+/* The unsaved-changes bar: ink, white text, buttons on the right. */
+.ss-notice[data-surface="admin"][data-tone="dark"] {
+  flex-wrap: wrap;
+  padding: var(--ss-space-14) var(--ss-space-18);
+  border-radius: var(--ss-radius-14);
+  background: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+}
+
+/* ---------- tone colours of the title ---------- */
+
+.ss-notice[data-tone="danger"] .ss-notice__title {
+  color: var(--ss-color-danger);
+}
+
+.ss-notice[data-tone="success"] .ss-notice__title {
+  color: var(--ss-color-success);
+}
+
+.ss-notice[data-tone="info"] .ss-notice__title {
+  color: var(--ss-color-info);
+}

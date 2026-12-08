@@ -49,3 +49,11 @@ export {
   type StatusBadgeStatus,
 } from "./status/StatusBadge.tsx";
 export { StepMarker, type StepMarkerProps, type StepMarkerState, type StepMarkerSurface } from "./status/StepMarker.tsx";
+// Surfaces (Task 14)
+export { Card, type CardProps, type CardVariant } from "./surfaces/Card.tsx";
+export { EmptyState, type EmptyStateProps } from "./surfaces/EmptyState.tsx";
+export { Lane, QueueCard, type LaneDot, type LaneProps, type QueueCardProps } from "./surfaces/Lane.tsx";
+export { Modal, ModalSurface, type ModalProps, type ModalSurfaceProps } from "./surfaces/Modal.tsx";
+export { Notice, type NoticeProps, type NoticeTone } from "./surfaces/Notice.tsx";
+export { Panel, type PanelGap, type PanelProps } from "./surfaces/Panel.tsx";
+export { StatTile, type StatTileProps, type StatTileTone } from "./surfaces/StatTile.tsx";

@@ -1,0 +1,130 @@
+/* Modal (inventory 2.12). admin: a white radius-20 card with 28 padding over a solid #D9D9DE page (the page behind
+   is not dimmed with a see-through layer). phone: a sheet with rounded top corners, a grabber and a scrim.
+   Values come from the --ss-* variables only. */
+
+.ss-modal {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-modal:focus {
+  outline: none;
+}
+
+.ss-modal[data-surface="admin"] {
+  max-width: var(--ss-layout-admin-modal-max-width);
+  padding: var(--ss-space-28);
+  border-radius: var(--ss-radius-20);
+  box-shadow: var(--ss-shadow-modal);
+  gap: var(--ss-space-20);
+}
+
+.ss-modal[data-surface="phone"] {
+  padding: var(--ss-space-10) var(--ss-space-20) var(--ss-space-20);
+  border-radius: var(--ss-radius-sheet-top);
+  gap: var(--ss-space-16);
+}
+
+.ss-modal__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-4);
+}
+
+.ss-modal[data-surface="phone"] .ss-modal__head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0;
+}
+
+.ss-modal__eyebrow {
+  font-size: var(--ss-type-admin-th-size);
+  font-weight: var(--ss-type-admin-th-weight);
+  letter-spacing: var(--ss-type-eyebrow-tracking);
+  text-transform: var(--ss-type-eyebrow-transform);
+  color: var(--ss-color-accent-ink);
+}
+
+.ss-modal__title {
+  margin: 0;
+  font-size: var(--ss-type-h1-admin-size);
+  line-height: var(--ss-type-h1-admin-line-height);
+  font-weight: var(--ss-type-h1-admin-weight);
+  letter-spacing: var(--ss-type-h1-admin-tracking);
+}
+
+.ss-modal[data-surface="phone"] .ss-modal__title {
+  font-size: var(--ss-type-stat-sm-size);
+  line-height: normal;
+  letter-spacing: normal;
+}
+
+.ss-modal__grabber {
+  align-self: center;
+  width: var(--ss-space-40);
+  height: var(--ss-layout-phone-sheet-grabber-height);
+  border-radius: var(--ss-radius-full);
+  background: var(--ss-color-faint);
+}
+
+.ss-modal__close {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: var(--ss-layout-phone-min-touch-target);
+  height: var(--ss-layout-phone-min-touch-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--ss-type-phone-body-sm-size);
+  font-weight: var(--ss-type-phone-body-sm-weight);
+  color: var(--ss-color-ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ss-modal__close:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ss-space-10);
+  padding-top: var(--ss-space-16);
+  border-top: var(--ss-border-hairline);
+}
+
+/* ---------- the live overlay ---------- */
+
+.ss-modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  display: flex;
+  overflow-y: auto;
+}
+
+.ss-modal-layer[data-surface="admin"] {
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--ss-space-40) var(--ss-space-20);
+  background: var(--ss-color-scrim-admin);
+}
+
+.ss-modal-layer[data-surface="phone"] {
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--ss-color-scrim-phone);
+}
