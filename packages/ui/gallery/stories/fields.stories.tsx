@@ -59,17 +59,22 @@ const variants: Story[] = [
     ),
     ref: { surface: "admin", board: "Lead", selector: "div:has(> #nt)" },
   },
-  // The two search variants below have no ref. admin/Clients and admin/Campaign draw an unstyled
-  // <input type="search"> whose browser padding (2px a side) pushes the text 2px right; the approved
-  // Component states cell (checked by the fields-admin-field-search-* stories) draws none, and the component follows it.
+  // The two 36 high search looks. The Clients box is `flex: 1 1 240` in a wrapping row, so its width depends on the text of the
+  // controls beside it (780.7 on macOS); the ref pins the board box to the story width, so both sides agree on every platform.
   {
     id: "fields-admin-search-fill",
     surface: "admin",
-    width: 780.703125,
+    width: 780,
     background: WHITE,
     render: () => (
       <SearchField ariaLabel="Search clients" value="" placeholder="Client name or number" onChange={noop} />
     ),
+    ref: {
+      surface: "admin",
+      board: "Clients",
+      selector: 'label:has(input[aria-label="Search clients"])',
+      pinWidth: true,
+    },
   },
   {
     id: "fields-admin-search-fixed",
@@ -85,6 +90,7 @@ const variants: Story[] = [
         onChange={noop}
       />
     ),
+    ref: { surface: "admin", board: "Campaign", selector: 'label:has(input[aria-label="Search prospects"])' },
   },
   // The larger search looks the boards draw, one story each with its own board element as the ref.
   {
@@ -244,8 +250,9 @@ const variants: Story[] = [
     surface: "phone",
     width: 316,
     background: WHITE,
-    render: () => <OtpField value="731188" status="error" />,
-    ref: { surface: "client", board: "VerifyWrong", selector: '[role="group"][aria-label="Code"]', nth: 1 },
+    render: () => <OtpField value="731188" status="error" error="That code is not right. 2 tries left." />,
+    // The boxes and the 13/18 message 6px under them (corrected board).
+    ref: { surface: "client", board: "VerifyWrong", selector: 'div:has(> [role="group"][aria-label="Code"])', nth: 1 },
   },
   {
     id: "fields-otp-entrepreneur-code",

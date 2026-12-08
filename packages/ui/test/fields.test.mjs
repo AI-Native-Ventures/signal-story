@@ -65,3 +65,25 @@ test("fields have no spinner of their own: no keyframes or time literal in the C
   assert.match(search, /import \{ Spinner \} from "\.\.\/buttons\/Spinner\.tsx"/);
   assert.doesNotMatch(read(path.join(fieldsDir, "FieldShell.tsx")), /spinner/i);
 });
+
+test("every field style sheet gets its placeholder colour from the token, and the token is #6A6A75", () => {
+  assert.match(tokensCss, /--ss-color-placeholder: #6A6A75;/);
+  const shell = read(path.join(fieldsDir, "field-shell.css"));
+  const rule = shell.match(/([^{}]*::placeholder[^{}]*)\{([^}]*)\}/);
+  assert.ok(rule, "field-shell.css has a ::placeholder rule");
+  for (const klass of [".ss-text-field", ".ss-number-field", ".ss-text-area", ".ss-search-field__input", ".ss-phone-field", ".ss-chat-input"]) {
+    assert.ok(rule[1].includes(`${klass}::placeholder`), `${klass} has the shared placeholder rule`);
+  }
+  assert.match(rule[2], /color: var\(--ss-color-placeholder\)/);
+  // No other field style sheet sets its own placeholder colour, or leaves the browser's.
+  for (const file of cssFiles.filter((f) => !f.endsWith("field-shell.css"))) {
+    assert.doesNotMatch(read(file), /::placeholder/, `${path.basename(file)} has its own placeholder rule`);
+    assert.doesNotMatch(read(file), /keeps the browser colour/, `${path.basename(file)} keeps the browser placeholder`);
+  }
+});
+
+test("the search field leaves the browser's 2px input padding out at every size", () => {
+  const css = read(path.join(fieldsDir, "search-field.css")).replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(css, /padding:\s*0 var\(--ss-space-2\)/);
+  assert.doesNotMatch(css, /:not\(\[data-size="36"\]\) \.ss-search-field__input/);
+});

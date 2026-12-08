@@ -70,6 +70,38 @@ test.describe("fields admin", () => {
     await expect(page.getByLabel("Search clients")).toHaveValue("kasi");
   });
 
+  test("every field's placeholder is #6A6A75, and the larger search sizes have no input padding", async ({ page }) => {
+    const placeholderColor = (selector: string) =>
+      page.locator(selector).first().evaluate((el) => {
+        const s = getComputedStyle(el, "::placeholder");
+        return { color: s.color, fill: s.webkitTextFillColor, opacity: s.opacity };
+      });
+    const grey = { color: "rgb(106, 106, 117)", fill: "rgb(106, 106, 117)", opacity: "1" };
+    for (const [id, selector, surface] of [
+      ["fields-admin-text-placeholder", "input", "admin"],
+      ["fields-admin-textarea-labelled", "textarea", "admin"],
+      ["fields-admin-search-fill", "input", "admin"],
+      ["fields-admin-search-industry", "input", "admin"],
+      ["fields-admin-search-leads", "input", "admin"],
+      ["fields-phone-text-placeholder", "input", "phone"],
+      ["fields-phone-textarea", "textarea", "phone"],
+      ["fields-chat-client", "input", "phone"],
+    ] as const) {
+      await page.setViewportSize(viewports[surface]);
+      await open(page, id);
+      expect(await placeholderColor(`[data-story] ${selector}`), id).toEqual(grey);
+    }
+    await page.setViewportSize(viewports.admin);
+    for (const id of ["fields-admin-search-industry", "fields-admin-search-main", "fields-admin-search-leads", "fields-admin-search-page"]) {
+      await open(page, id);
+      const padding = await page.locator("[data-story] input").evaluate((el) => {
+        const s = getComputedStyle(el);
+        return [s.paddingLeft, s.paddingRight];
+      });
+      expect(padding, id).toEqual(["0px", "0px"]);
+    }
+  });
+
   test("the focus ring shows on every field, also where the board sets outline 0 on the input", async ({ page }) => {
     for (const [id, selector] of [
       ["fields-live-text", "input"],

@@ -11,6 +11,7 @@ export const tokens = {
     "ink": "#0B0B0E",
     "muted": "#4B4B54",
     "disabled": "#6A6A75",
+    "placeholder": "#6A6A75",
     "input-border": "#8A8A94",
     "faint": "#C9C9D1",
     "hairline": "#E2E2E7",

@@ -267,24 +267,19 @@ const dropdownStates = (): Story[] =>
     });
   });
 
-// admin.switch.disabled-on: the extra reference row, the disabled switch drawn on. The board draws the knob ring
-// in #E2E2E7 on this row, but #8A8A94 on the disabled-off cell beside it, and the owner decision (tokens,
-// R3) is #8A8A94 for both. The component follows the owner, so this story has no pixel ref (it would differ
-// by the 44 ring pixels); the knob position and ring colour are asserted in choices.spec.ts instead.
-const disabledOn: Story = {
-  ...cellStory({
-    id: "choices-switch-admin-disabled-on",
-    surface: "admin",
-    board: "admin",
-    cid: "admin.switch.disabled-on",
-    state: "disabled",
-    height: 36,
-    render: () => (
-      <Switch surface="admin" checked onChange={record("choices-switch-admin-disabled-on")} label="On or off" disabled />
-    ),
-  }),
-  ref: undefined,
-};
+// admin.switch.disabled-on: the extra reference row, the disabled switch drawn on. The corrected board draws the knob ring
+// in #8A8A94 here too (owner decision, tokens, R3), so this story has its own pixel ref like every other state.
+const disabledOn: Story = cellStory({
+  id: "choices-switch-admin-disabled-on",
+  surface: "admin",
+  board: "admin",
+  cid: "admin.switch.disabled-on",
+  state: "disabled",
+  height: 36,
+  render: () => (
+    <Switch surface="admin" checked onChange={record("choices-switch-admin-disabled-on")} label="On or off" disabled />
+  ),
+});
 
 // Variants: the controls as real screens draw them, each compared with that element on a board.
 const noop = () => {};
@@ -292,9 +287,6 @@ const noop = () => {};
 const AGENT_RULES_TRACK =
   'div[style*="padding: 3px"][style*="border-radius: 10px"][style*="background: #F4F4F6"]';
 
-// Not here: the active filter chip on admin/AgentWork has no border (85.875 wide), the approved Component states
-// board draws it with a 1px ink border (87.875 wide, no width change when it toggles). The component follows the
-// approved board; the selected state story covers it.
 const variants: Story[] = [
   variantStory({
     id: "choices-segmented-admin-three-first",
@@ -387,6 +379,20 @@ const variants: Story[] = [
         ]}
       />
     ),
+  }),
+  // The active chip carries the approved 1px ink border (corrected board, same as the Component states cell), so it is as
+  // wide as the idle chip beside it would be with the same text.
+  variantStory({
+    id: "choices-filter-chip-admin-active",
+    surface: "admin",
+    board: "admin",
+    page: "AgentWork",
+    selector: 'a[style*="border-radius: 18px"]',
+    nth: 0,
+    width: 600,
+    fit: true,
+    background: "#FFFFFF",
+    render: () => <FilterChip label="Today" count={5} selected onChange={noop} />,
   }),
   variantStory({
     id: "choices-filter-chip-admin-idle",

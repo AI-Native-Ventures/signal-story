@@ -53,8 +53,6 @@
   resize: none;
 }
 
-/* Placeholder text keeps the browser colour, as the boards draw it. */
-
 .ss-text-area:hover:not(:disabled):not([aria-invalid="true"]),
 .ss-text-area[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
   border: var(--ss-ta-hover-border);
