@@ -1,0 +1,28 @@
+{
+  "boards": [
+    {
+      "surface": "admin",
+      "board": "SignIn",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "dc93669018e0c63b9f1cc516e636756ba9e6bb0603bda8fbba9e1a53085b6eff",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Main",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d4024d2cc08ffdd1a9414f6fee6c3c51f7cb79e353594decda9b6fd2735ba852",
+      "referenceOnly": true
+    },
+    {
+      "surface": "client",
+      "board": "Start",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "5ae78e206d65bd675206c1d475e24b41cacc1901397dfb167c248edf1ee0c60a",
+      "referenceOnly": false
+    }
+  ]
+}
