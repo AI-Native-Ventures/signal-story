@@ -48,14 +48,20 @@
   --_bg: var(--ss-color-accent-tint);
 }
 
-.ss-card-link:hover:not([aria-disabled="true"]),
 .ss-card-link[data-preview="hover"],
 .ss-card-link[data-preview="pressed"] {
   background: var(--ss-color-fill);
 }
 
-.ss-card-link[data-selected="true"]:hover:not([aria-disabled="true"]) {
-  background: var(--ss-color-accent-tint);
+/* A real hover only where a pointer can hover: touch screens keep a tap from sticking. */
+@media (hover: hover) {
+  .ss-card-link:hover:not([aria-disabled="true"]) {
+    background: var(--ss-color-fill);
+  }
+
+  .ss-card-link[data-selected="true"]:hover:not([aria-disabled="true"]) {
+    background: var(--ss-color-accent-tint);
+  }
 }
 
 .ss-card-link:active:not([aria-disabled="true"]),

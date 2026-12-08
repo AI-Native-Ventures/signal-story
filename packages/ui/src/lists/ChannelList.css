@@ -18,6 +18,12 @@
   list-style: none;
 }
 
+/* The initials are decoration (the name is written beside them): the box only keeps the avatar's own size. */
+.ss-channel-item__avatar {
+  display: flex;
+  flex: none;
+}
+
 .ss-channel-list__items:empty {
   display: none;
 }

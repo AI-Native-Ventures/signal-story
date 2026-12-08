@@ -110,7 +110,9 @@ export function ChannelListItem(props: ChannelListItemProps) {
   } else if (props.kind === "person") {
     content = (
       <>
-        <Avatar initials={props.initials} size={36} shape="square" />
+        <span aria-hidden="true" className="ss-channel-item__avatar">
+          <Avatar initials={props.initials} size={36} shape="square" />
+        </span>
         {name}
       </>
     );

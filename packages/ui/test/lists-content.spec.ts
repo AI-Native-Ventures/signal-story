@@ -97,6 +97,11 @@ test.describe("channel list", () => {
     expect(blocked).toEqual([]);
   });
 
+  test("the person row is named by the person, not by the initials drawn beside it", async ({ page }) => {
+    await open(page, "lists-channel-person");
+    await expect(page.getByRole("link")).toHaveAccessibleName("Edmund M.");
+  });
+
   test("the # and the portraits are decoration: no image and no hash in any name", async ({ page }) => {
     await open(page, "lists-channel-sidebar");
     const links = page.getByRole("navigation", { name: "Channels" }).getByRole("link");
@@ -236,10 +241,12 @@ test.describe("message row", () => {
 });
 
 test.describe("divider", () => {
-  test("is a separator one pixel high across the column, in the hairline colour", async ({ page }) => {
+  test("is decoration (not a separator in the accessibility tree), one pixel high across the column, in the hairline colour", async ({ page }) => {
     await open(page, "lists-divider-client-invoice");
-    const rule = page.getByRole("separator");
-    await expect(rule).toHaveCount(1);
+    // Decoration: hidden from the accessibility tree, so it is not announced as a separator.
+    await expect(page.getByRole("separator")).toHaveCount(0);
+    const rule = page.locator("hr.ss-divider");
+    await expect(rule).toHaveAttribute("aria-hidden", "true");
     const look = await rule.evaluate((e) => {
       const r = e.getBoundingClientRect();
       return { h: r.height, w: r.width, bg: getComputedStyle(e).backgroundColor, border: getComputedStyle(e).borderTopWidth };

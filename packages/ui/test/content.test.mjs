@@ -48,8 +48,7 @@ test("C2 CSS is light only and reads only variables that exist", () => {
 });
 
 test("every real :hover rule sits inside @media (hover: hover) and skips the selected row", () => {
-  // The two button family files are older (Task 10) and keep their own hover rules; only the C2 files are checked here.
-  for (const parts of cssFiles.filter((p) => p[1] !== "buttons")) {
+  for (const parts of cssFiles) {
     const text = strip(read(...parts));
     const outside = text.replace(/@media \(hover: hover\) \{(?:[^{}]|\{[^{}]*\})*\}/g, "");
     assert.doesNotMatch(outside, /:hover/, `${parts.join("/")} has a :hover rule outside the hover media query`);
