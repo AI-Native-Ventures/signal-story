@@ -1,0 +1,27 @@
+/* Check badge (inventory 2.10): a tick on a green tint circle. Sizes from the `check-badge` ladder. */
+
+.ss-check-badge {
+  --check-size: var(--ss-check-badge-22-size);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--check-size);
+  height: var(--check-size);
+  border-radius: var(--ss-radius-round);
+  background: var(--ss-color-success-tint);
+  color: var(--ss-color-success);
+}
+
+.ss-check-badge[data-size="22"] {
+  --check-size: var(--ss-check-badge-22-size);
+}
+
+.ss-check-badge[data-size="28"] {
+  --check-size: var(--ss-check-badge-28-size);
+}
+
+.ss-check-badge[data-size="64"] {
+  --check-size: var(--ss-check-badge-64-size);
+}

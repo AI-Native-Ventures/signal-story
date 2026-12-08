@@ -1,0 +1,37 @@
+/* Progress bar (inventory 2.11): an 8 high track with a fill of the same height, radius 4. */
+
+.ss-progress-bar {
+  height: var(--ss-progress-bar-height);
+  border-radius: var(--ss-radius-4);
+  background: var(--ss-color-fill);
+}
+
+.ss-progress-bar[data-track="white"] {
+  background: var(--ss-color-surface);
+}
+
+.ss-progress-bar[data-track="dark"] {
+  background: var(--ss-color-dark-panel);
+}
+
+.ss-progress-bar__fill {
+  height: var(--ss-progress-bar-height);
+  border-radius: var(--ss-radius-4);
+  background: var(--ss-color-accent);
+}
+
+.ss-progress-bar__fill[data-tone="muted"] {
+  background: var(--ss-color-input-border);
+}
+
+.ss-progress-bar__fill[data-tone="ink"] {
+  background: var(--ss-color-ink);
+}
+
+.ss-progress-bar__fill[data-tone="strong"] {
+  background: var(--ss-color-chart-accent);
+}
+
+.ss-progress-bar__fill[data-tone="success"] {
+  background: var(--ss-color-success);
+}

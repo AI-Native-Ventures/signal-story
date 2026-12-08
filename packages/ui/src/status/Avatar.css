@@ -1,0 +1,98 @@
+/* Avatar (inventory 2.10): initials on a colour pair, 700 weight. Size and initials size come from the `avatar` ladder. */
+
+.ss-avatar {
+  --avatar-size: var(--ss-avatar-36-size);
+  --avatar-font: var(--ss-avatar-36-font);
+  --avatar-fill: var(--ss-color-fill);
+  --avatar-ink: var(--ss-color-ink);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: var(--ss-radius-round);
+  background: var(--avatar-fill);
+  color: var(--avatar-ink);
+  font-size: var(--avatar-font);
+  font-weight: var(--ss-type-micro-weight);
+}
+
+.ss-avatar[data-shape="square"] {
+  border-radius: var(--ss-radius-12);
+}
+
+.ss-avatar[data-size="28"] {
+  --avatar-size: var(--ss-avatar-28-size);
+  --avatar-font: var(--ss-avatar-28-font);
+}
+
+.ss-avatar[data-size="32"] {
+  --avatar-size: var(--ss-avatar-32-size);
+  --avatar-font: var(--ss-avatar-32-font);
+}
+
+.ss-avatar[data-size="36"] {
+  --avatar-size: var(--ss-avatar-36-size);
+  --avatar-font: var(--ss-avatar-36-font);
+}
+
+.ss-avatar[data-size="40"] {
+  --avatar-size: var(--ss-avatar-40-size);
+  --avatar-font: var(--ss-avatar-40-font);
+}
+
+.ss-avatar[data-size="44"] {
+  --avatar-size: var(--ss-avatar-44-size);
+  --avatar-font: var(--ss-avatar-44-font);
+}
+
+.ss-avatar[data-size="52"] {
+  --avatar-size: var(--ss-avatar-52-size);
+  --avatar-font: var(--ss-avatar-52-font);
+}
+
+.ss-avatar[data-size="56"] {
+  --avatar-size: var(--ss-avatar-56-size);
+  --avatar-font: var(--ss-avatar-56-font);
+}
+
+.ss-avatar[data-size="72"] {
+  --avatar-size: var(--ss-avatar-72-size);
+  --avatar-font: var(--ss-avatar-72-font);
+}
+
+.ss-avatar[data-size="88"] {
+  --avatar-size: var(--ss-avatar-88-size);
+  --avatar-font: var(--ss-avatar-88-font);
+}
+
+.ss-avatar[data-size="200"] {
+  --avatar-size: var(--ss-avatar-200-size);
+  --avatar-font: var(--ss-avatar-200-font);
+}
+
+.ss-avatar[data-tone="person"] {
+  --avatar-fill: var(--ss-color-person-tint);
+  --avatar-ink: var(--ss-color-person);
+}
+
+.ss-avatar[data-tone="peach"] {
+  --avatar-fill: var(--ss-color-peach);
+  --avatar-ink: var(--ss-color-accent-ink);
+}
+
+.ss-avatar[data-tone="info"] {
+  --avatar-fill: var(--ss-color-info-tint);
+  --avatar-ink: var(--ss-color-info);
+}
+
+.ss-avatar[data-tone="pink"] {
+  --avatar-fill: var(--ss-color-pink-tint);
+  --avatar-ink: var(--ss-color-pink);
+}
+
+.ss-avatar[data-tone="accent"] {
+  --avatar-fill: var(--ss-color-accent-tint);
+  --avatar-ink: var(--ss-color-accent-ink);
+}

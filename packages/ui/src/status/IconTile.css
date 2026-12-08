@@ -1,0 +1,83 @@
+/* Icon tile (inventory 2.10): one icon centred on a round or rounded-square fill. Sizes from the `icon-tile` ladder. */
+
+.ss-icon-tile {
+  --tile-size: var(--ss-icon-tile-44-size);
+  --tile-fill: var(--ss-color-fill);
+  --tile-ink: var(--ss-color-ink);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tile-size);
+  height: var(--tile-size);
+  border-radius: var(--ss-radius-round);
+  background: var(--tile-fill);
+  color: var(--tile-ink);
+}
+
+.ss-icon-tile[data-shape="square"] {
+  border-radius: var(--ss-radius-12);
+}
+
+.ss-icon-tile[data-size="28"] {
+  --tile-size: var(--ss-icon-tile-28-size);
+}
+
+.ss-icon-tile[data-size="36"] {
+  --tile-size: var(--ss-icon-tile-36-size);
+}
+
+.ss-icon-tile[data-size="40"] {
+  --tile-size: var(--ss-icon-tile-40-size);
+}
+
+.ss-icon-tile[data-size="44"] {
+  --tile-size: var(--ss-icon-tile-44-size);
+}
+
+.ss-icon-tile[data-size="48"] {
+  --tile-size: var(--ss-icon-tile-48-size);
+}
+
+.ss-icon-tile[data-size="64"] {
+  --tile-size: var(--ss-icon-tile-64-size);
+}
+
+.ss-icon-tile[data-size="72"] {
+  --tile-size: var(--ss-icon-tile-72-size);
+}
+
+.ss-icon-tile[data-size="96"] {
+  --tile-size: var(--ss-icon-tile-96-size);
+}
+
+.ss-icon-tile[data-tone="accent-tint"] {
+  --tile-fill: var(--ss-color-accent-tint);
+  --tile-ink: var(--ss-color-accent-ink);
+}
+
+.ss-icon-tile[data-tone="info-tint"] {
+  --tile-fill: var(--ss-color-info-tint);
+  --tile-ink: var(--ss-color-info);
+}
+
+.ss-icon-tile[data-tone="white"] {
+  --tile-fill: var(--ss-color-surface);
+}
+
+.ss-icon-tile[data-tone="ink"] {
+  --tile-fill: var(--ss-color-ink);
+  --tile-ink: var(--ss-color-surface);
+}
+
+.ss-icon-tile[data-tone="danger"] {
+  --tile-fill: var(--ss-color-danger);
+  --tile-ink: var(--ss-color-surface);
+}
+
+/* The outlined tile has no fill. The board draws it content-box, so the 1.5px line sits outside the 48. */
+.ss-icon-tile[data-tone="outline"] {
+  background: none;
+  border: var(--ss-border-outline);
+  border-radius: var(--ss-radius-24);
+}

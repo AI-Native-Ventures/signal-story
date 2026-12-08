@@ -1,0 +1,49 @@
+/* Status dot (inventory 2.10): 10 high, or the 9 high unread dot with an optional white ring. */
+
+.ss-dot {
+  --dot-size: var(--ss-dot-10-size);
+  --dot-fill: var(--ss-color-ink);
+  flex: none;
+  display: inline-block;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--ss-radius-round);
+  background: var(--dot-fill);
+}
+
+.ss-dot[data-size="9"] {
+  --dot-size: var(--ss-dot-9-size);
+}
+
+/* The ring sits outside the dot (content box), so the dot keeps its size. */
+.ss-dot[data-ring="true"] {
+  border: var(--ss-border-ring);
+}
+
+.ss-dot[data-tone="faint"] {
+  --dot-fill: var(--ss-color-faint);
+}
+
+.ss-dot[data-tone="success"] {
+  --dot-fill: var(--ss-color-success);
+}
+
+.ss-dot[data-tone="muted"] {
+  --dot-fill: var(--ss-color-input-border);
+}
+
+.ss-dot[data-tone="danger"] {
+  --dot-fill: var(--ss-color-danger);
+}
+
+.ss-dot[data-tone="info"] {
+  --dot-fill: var(--ss-color-info);
+}
+
+.ss-dot[data-tone="person"] {
+  --dot-fill: var(--ss-color-person);
+}
+
+.ss-dot[data-tone="accent"] {
+  --dot-fill: var(--ss-color-accent);
+}

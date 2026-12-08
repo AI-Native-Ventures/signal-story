@@ -1,0 +1,52 @@
+/* Badge (inventory 2.10, 2.16): 13/700 on a 3 x 10 pill with radius 8, in one of five colour pairs.
+   The loading ring in "Checking" is the shared Spinner, sized here. Light theme only. */
+
+.ss-badge {
+  --badge-fill: var(--ss-color-fill);
+  --badge-ink: var(--ss-color-muted);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ss-space-6);
+  padding: var(--ss-space-3) var(--ss-space-10);
+  border-radius: var(--ss-radius-8);
+  background: var(--badge-fill);
+  color: var(--badge-ink);
+  font-size: var(--ss-type-badge-size);
+  line-height: var(--ss-type-badge-line-height);
+  font-weight: var(--ss-type-badge-weight);
+  white-space: nowrap;
+  --spinner-size: var(--ss-badge-ring-size);
+  --spinner-stroke: var(--ss-border-width-strong);
+}
+
+.ss-badge[data-tone="success"] {
+  --badge-fill: var(--ss-color-success-tint);
+  --badge-ink: var(--ss-color-success);
+}
+
+.ss-badge[data-tone="attention"] {
+  --badge-fill: var(--ss-color-accent-tint);
+  --badge-ink: var(--ss-color-accent-ink);
+}
+
+.ss-badge[data-tone="info"] {
+  --badge-fill: var(--ss-color-info-tint);
+  --badge-ink: var(--ss-color-info);
+}
+
+.ss-badge[data-tone="danger"] {
+  --badge-fill: var(--ss-color-danger-tint);
+  --badge-ink: var(--ss-color-danger);
+}
+
+.ss-badge[data-surface="white"] {
+  --badge-fill: var(--ss-color-surface);
+}
+
+.ss-badge[data-size="small"] {
+  padding: var(--ss-space-3) var(--ss-space-9);
+  font-size: var(--ss-type-micro-size);
+  line-height: var(--ss-type-micro-line-height);
+  font-weight: var(--ss-type-micro-weight);
+}

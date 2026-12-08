@@ -8,6 +8,25 @@
   "signIn": {
     "title": "Sign in"
   },
+  "status": {
+    "agents": {
+      "bookkeeper": "Bookkeeper",
+      "designer": "Designer",
+      "messenger": "Messenger",
+      "publisher": "Publisher",
+      "scout": "Scout",
+      "success": "Success",
+      "support": "Support"
+    },
+    "checking": "Checking",
+    "connected": "Connected",
+    "done": "Done",
+    "needsAttention": "Needs attention",
+    "notConnected": "Not connected",
+    "offline": "Offline",
+    "online": "Online",
+    "standingBy": "Standing by"
+  },
   "test": {
     "hello": "Hello {name}"
   }
