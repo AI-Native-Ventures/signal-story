@@ -1,0 +1,28 @@
+/* Pill nav: a wrapping row of filter-chip looking links, 8 apart. The chip's own CSS draws the pill; this file adds the
+   link parts (no underline) and the selected look for `aria-current` in place of the chip's `aria-pressed`. */
+.ss-pill-nav__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ss-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-pill-nav__link {
+  text-decoration: var(--ss-admin-filter-chip-text-decoration);
+}
+
+.ss-pill-nav__link.ss-filter-chip[aria-current="page"],
+.ss-pill-nav__link.ss-filter-chip[aria-current="page"]:active {
+  border: var(--ss-admin-filter-chip-selected-border);
+  background: var(--ss-admin-filter-chip-selected-background);
+  color: var(--ss-admin-filter-chip-selected-color);
+  transform: none;
+}
+
+@media (hover: hover) {
+  .ss-pill-nav__link.ss-filter-chip[aria-current="page"]:hover {
+    background: var(--ss-admin-filter-chip-selected-background);
+  }
+}

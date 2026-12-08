@@ -1,0 +1,21 @@
+/* Count pill: 22 high, at least 22 wide, white 12/700 on a solid fill. */
+.ss-count {
+  --count-fill: var(--ss-color-danger);
+  box-sizing: border-box;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ss-count-22-size);
+  min-width: var(--ss-count-22-size);
+  padding: 0 var(--ss-space-6);
+  border-radius: var(--ss-radius-11);
+  background: var(--count-fill);
+  color: var(--ss-color-surface);
+  font-size: var(--ss-type-micro-size);
+  font-weight: var(--ss-type-micro-weight);
+}
+
+.ss-count[data-tone="ink"] {
+  --count-fill: var(--ss-color-ink);
+}

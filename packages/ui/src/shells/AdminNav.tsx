@@ -1,6 +1,7 @@
 import { t } from "@signal-story/i18n";
-import { type MouseEvent, type ReactNode, useId } from "react";
+import { type MouseEvent, useId } from "react";
 import type { IconName } from "../icons/Icon.tsx";
+import { Count } from "../status/Count.tsx";
 import { Brand } from "./Brand.tsx";
 import { NavItem } from "./NavItem.tsx";
 
@@ -69,8 +70,11 @@ const GROUPS: readonly Group[] = [
 export type AdminNavProps = {
   /** The destination of the page on screen. Exactly one item is current. */
   active: AdminNavId;
-  /** Content for the right end of a row, by destination (the "Needs a person" count). The nav draws no badge look itself. */
-  badges?: Partial<Record<AdminNavId, ReactNode>>;
+  /**
+   * The number at the right end of a row, by destination (the red "Needs a person" count). Zero or missing draws nothing.
+   * The link is named "<label>, <number>" so a screen reader does not run the two together.
+   */
+  counts?: Partial<Record<AdminNavId, number>>;
   /** Destinations that look disabled and cannot be followed. */
   disabled?: readonly AdminNavId[];
   /** Where a destination goes. Default `#<id>`. */
@@ -83,8 +87,12 @@ export type AdminNavProps = {
  * The left rail of the admin portal: brand, then 15 links in 4 groups. A `nav` landmark named "Admin"; the current page
  * is marked with `aria-current="page"`. Each group is a list, and the three headed groups are named by their heading.
  */
-export function AdminNav({ active, badges, disabled = [], href = (id) => `#${id}`, onNavigate }: AdminNavProps) {
+export function AdminNav({ active, counts, disabled = [], href = (id) => `#${id}`, onNavigate }: AdminNavProps) {
   const prefix = useId();
+  const countOf = (id: AdminNavId) => {
+    const value = counts?.[id];
+    return value !== undefined && value > 0 ? value : undefined;
+  };
   return (
     <nav className="ss-admin-nav" aria-label={t("shells.adminNav.label")}>
       <div className="ss-admin-nav__brand">
@@ -93,20 +101,25 @@ export function AdminNav({ active, badges, disabled = [], href = (id) => `#${id}
       {GROUPS.map((group) => {
         const list = (
           <ul className="ss-admin-nav__list" aria-labelledby={group.heading ? `${prefix}-${group.heading}` : undefined}>
-            {group.items.map((item) => (
-              <li key={item.id}>
-                <NavItem
-                  icon={item.icon}
-                  href={href(item.id)}
-                  current={item.id === active}
-                  disabled={disabled.includes(item.id)}
-                  badge={badges?.[item.id]}
-                  onClick={(event) => onNavigate?.(item.id, event)}
-                >
-                  {t(`shells.adminNav.items.${item.id}`)}
-                </NavItem>
-              </li>
-            ))}
+            {group.items.map((item) => {
+              const label = t(`shells.adminNav.items.${item.id}`);
+              const count = countOf(item.id);
+              return (
+                <li key={item.id}>
+                  <NavItem
+                    icon={item.icon}
+                    href={href(item.id)}
+                    current={item.id === active}
+                    disabled={disabled.includes(item.id)}
+                    badge={count !== undefined ? <Count value={count} /> : undefined}
+                    ariaLabel={count !== undefined ? t("shells.adminNav.withCount", { label, count }) : undefined}
+                    onClick={(event) => onNavigate?.(item.id, event)}
+                  >
+                    {label}
+                  </NavItem>
+                </li>
+              );
+            })}
           </ul>
         );
         if (!group.heading) return <div key="first" className="ss-admin-nav__group">{list}</div>;

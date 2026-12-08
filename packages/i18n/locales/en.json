@@ -37,7 +37,8 @@
         "settings": "Settings",
         "setup": "Setup"
       },
-      "label": "Admin"
+      "label": "Admin",
+      "withCount": "{label}, {count}"
     },
     "brand": {
       "name": "Signal Story"
@@ -46,7 +47,12 @@
       "label": "Main"
     },
     "topBar": {
-      "back": "Back"
+      "account": "My account",
+      "alerts": "Alerts",
+      "alertsUnread": "Alerts, {count} new",
+      "back": "Back",
+      "call": "Call",
+      "help": "Help with this screen"
     }
   },
   "signIn": {

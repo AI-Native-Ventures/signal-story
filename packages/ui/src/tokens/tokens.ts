@@ -319,6 +319,16 @@ export const tokens = {
       "lineHeight": "normal",
       "weight": 500
     },
+    "phone-bar-title": {
+      "size": 17,
+      "lineHeight": 22,
+      "weight": 700
+    },
+    "phone-bar-subtitle": {
+      "size": 13,
+      "lineHeight": "normal",
+      "weight": 400
+    },
     "wordmark": {
       "size": 17,
       "lineHeight": "normal",
@@ -583,6 +593,11 @@ export const tokens = {
       "64": {
         "size": 64,
         "icon": 34
+      }
+    },
+    "count": {
+      "22": {
+        "size": 22
       }
     },
     "dot": {

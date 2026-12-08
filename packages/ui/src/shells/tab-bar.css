@@ -66,6 +66,13 @@
   outline-offset: var(--ss-phone-tab-bar-item-focus-outline-offset);
 }
 
+/* In the bar the first and last items touch the edge of the phone, which clips an outside ring (the shell hides
+   overflow). The ring is drawn just inside the item instead, so all four sides show on every item. */
+.ss-tab-bar__cell > .ss-tab-bar-item:focus-visible,
+.ss-tab-bar__cell > .ss-tab-bar-item[data-preview="focus"] {
+  outline-offset: calc(-1 * var(--ss-focus-ring-width));
+}
+
 .ss-tab-bar-item[aria-current="page"] {
   color: var(--ss-phone-tab-bar-item-selected-color);
   font-weight: var(--ss-phone-tab-bar-item-selected-font-weight);

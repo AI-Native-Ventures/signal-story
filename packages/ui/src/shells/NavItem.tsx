@@ -10,10 +10,12 @@ export type NavItemProps = {
   /** Looks disabled and cannot be followed (no `href`, `aria-disabled`). */
   disabled?: boolean;
   /**
-   * Drawn at the right end of the row, for example a count. The look of what goes here belongs to the status family:
-   * the nav only gives it a slot and pushes it to the edge.
+   * Drawn at the right end of the row, for example a `Count`. The look of what goes here belongs to the status family:
+   * the row only gives it a slot and pushes it to the edge.
    */
   badge?: ReactNode;
+  /** The link's name when the row's words alone read badly, for example "Needs a person, 5". Must contain the visible label. */
+  ariaLabel?: string;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Story only: draws hover, pressed or focus without the pointer or keyboard. */
   previewState?: PreviewState;
@@ -21,10 +23,21 @@ export type NavItemProps = {
 };
 
 /** One row of the admin nav (admin.nav-item): a 20 px icon and a label, 44 high. */
-export function NavItem({ icon, href, current = false, disabled = false, badge, onClick, previewState, children }: NavItemProps) {
+export function NavItem({
+  icon,
+  href,
+  current = false,
+  disabled = false,
+  badge,
+  ariaLabel,
+  onClick,
+  previewState,
+  children,
+}: NavItemProps) {
   return (
     <a
       className="ss-nav-item"
+      aria-label={ariaLabel}
       data-preview={previewState}
       href={disabled ? undefined : href}
       aria-current={current && !disabled ? "page" : undefined}

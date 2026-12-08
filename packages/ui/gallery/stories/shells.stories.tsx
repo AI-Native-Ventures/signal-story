@@ -1,18 +1,20 @@
 import type { MouseEvent, ReactElement } from "react";
 import { Button } from "../../src/buttons/Button.tsx";
 import { IconButton } from "../../src/buttons/IconButton.tsx";
-import { Icon } from "../../src/icons/Icon.tsx";
+import { ChatInput } from "../../src/fields/ChatInput.tsx";
+import { Icon, type IconName } from "../../src/icons/Icon.tsx";
 import { AdminNav, type AdminNavId } from "../../src/shells/AdminNav.tsx";
 import { AdminShell } from "../../src/shells/AdminShell.tsx";
 import { NavItem } from "../../src/shells/NavItem.tsx";
 import { PhoneShell } from "../../src/shells/PhoneShell.tsx";
 import { PhoneTopBar } from "../../src/shells/PhoneTopBar.tsx";
+import { PillNav, type PillLink } from "../../src/shells/PillNav.tsx";
 import { StickyFooter } from "../../src/shells/StickyFooter.tsx";
 import { SubNav, SubNavItem, type SubNavLink } from "../../src/shells/SubNav.tsx";
 import { TabBar, TabBarItem, type TabBarLink } from "../../src/shells/TabBar.tsx";
+import { TopBarActions } from "../../src/shells/TopBarActions.tsx";
 import { Tab, UnderlineTabs, type TabLink } from "../../src/shells/UnderlineTabs.tsx";
-import { Avatar } from "../../src/status/Avatar.tsx";
-import { Dot } from "../../src/status/Dot.tsx";
+import { Count } from "../../src/status/Count.tsx";
 import type { Story, StoryRef } from "../types.ts";
 import { type CellState, cellStory, forced, record, variantStory } from "./choices.kit.tsx";
 
@@ -38,32 +40,8 @@ declare global {
 
 const STATES: CellState[] = ["default", "hover", "focus", "pressed", "selected", "disabled"];
 
-// ---------------------------------------------------------------------------------------------------------
-// Story-only content copied from the boards. The count on "Needs a person" is a nav-specific red pill: Task 13
-// has no component for it (Badge is a tinted label, Dot has no number), so it is drawn from the board markup here
-// and passed in through the nav's slot. The nav itself draws no badge.
-// ---------------------------------------------------------------------------------------------------------
-
-const NEEDS_COUNT = (
-  <span
-    style={{
-      minWidth: 22,
-      height: 22,
-      padding: "0 6px",
-      boxSizing: "border-box",
-      borderRadius: 11,
-      background: "#8E1B1B",
-      color: "#FFFFFF",
-      fontSize: 12,
-      fontWeight: 700,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-    }}
-  >
-    5
-  </span>
-);
+/** The "Needs a person" count the boards draw on every admin nav. */
+const NAV_COUNTS = { needs: 5 };
 
 const SETTINGS_PAGES: SubNavLink[] = [
   ["plans", "Plans and prices"],
@@ -83,6 +61,14 @@ const SETTINGS_PAGES: SubNavLink[] = [
   ["profile", "My profile"],
 ].map(([id, label]) => ({ id: id as string, label: label as string, href: `#${id}` }));
 
+const BROWSER_PAGES: PillLink[] = [
+  { id: "now", label: "Now", href: "#now", count: 3 },
+  { id: "approvals", label: "Approvals", href: "#approvals", count: 16 },
+  { id: "sites", label: "Sites and sign-ins", href: "#sites" },
+  { id: "rules", label: "Rules", href: "#rules" },
+  { id: "history", label: "History", href: "#history" },
+];
+
 const tabs = (labels: string[]): TabLink[] => labels.map((label) => ({ id: label, label, href: `#${label}` }));
 
 const CLIENT_TABS: TabBarLink[] = [
@@ -99,36 +85,8 @@ const ENTREPRENEUR_TABS: TabBarLink[] = [
   { id: "Guide", label: "Guide", icon: "book", href: "#guide" },
 ];
 
-/**
- * The help, alerts and account cluster at the right of the entrepreneur top bar. Help and alerts are phone plain icon
- * buttons (Task 10); the unread dot is a Dot and the account is an Avatar (Task 13), each in its 44 px link.
- */
-function EntrepreneurCluster() {
-  const link = {
-    flex: "none",
-    position: "relative",
-    width: 44,
-    height: 44,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    textDecoration: "none",
-  } as const;
-  return (
-    <>
-      <IconButton icon="help-circle" label="Help with this screen" size="plain" href="#help" />
-      <a href="#alerts" aria-label="Alerts, 2 new" style={{ ...link, color: "#0B0B0E" }}>
-        <Icon name="bell" size={22} />
-        <span style={{ position: "absolute", top: 9, right: 9, display: "flex" }}>
-          <Dot tone="accent" size={9} ring />
-        </span>
-      </a>
-      <a href="#me" aria-label="My account" style={link}>
-        <Avatar initials="TM" size={32} tone="person" />
-      </a>
-    </>
-  );
-}
+/** The help, alerts and account cluster the entrepreneur boards draw, with 2 unread alerts. */
+const cluster = <TopBarActions helpHref="#help" alertsHref="#alerts" accountHref="#me" unread={2} initials="TM" />;
 
 /** A story's nav handler: stops the hash change (the gallery reloads on it) and logs `<story>:<item>`. */
 function navigate(story: string) {
@@ -274,7 +232,7 @@ function navVariant(id: string, board: string, active: AdminNavId): Story {
     width: 232,
     stretchTo: 900,
     background: WHITE,
-    render: () => <AdminNav active={active} badges={{ needs: NEEDS_COUNT }} />,
+    render: () => <AdminNav active={active} counts={NAV_COUNTS} />,
   });
 }
 
@@ -323,6 +281,44 @@ const variants: Story[] = [
       render: () => <UnderlineTabs label="Pages" items={tabs([...labels])} active={active} />,
     }),
   ),
+  // The Browser pages: a row of page links, "Now" selected (6 boards).
+  variantStory({
+    id: "shells-pill-nav-browser",
+    surface: "admin",
+    board: "admin",
+    page: "Browser",
+    selector: 'div:has(> a[href="BrowserApprovals.dc.html"])',
+    width: 1144,
+    background: PAGE,
+    render: () => <PillNav label="Browser pages" items={BROWSER_PAGES} active="now" />,
+  }),
+  variantStory({
+    id: "shells-pill-nav-history",
+    surface: "admin",
+    board: "admin",
+    page: "BrowserRun",
+    selector: 'div:has(> a[href="BrowserApprovals.dc.html"])',
+    width: 1144,
+    background: PAGE,
+    render: () => <PillNav label="Browser pages" items={BROWSER_PAGES} active="history" />,
+  }),
+  // The red count pill, as on the admin nav. The ink tone (channel list rows) has no board ref yet: those rows are
+  // drawn 20 high at 11 px and are being corrected to this 22 high pill, so a pixel ref would compare the old drawing.
+  {
+    id: "status-count-danger",
+    surface: "admin",
+    width: 22,
+    background: WHITE,
+    render: () => <Count value={5} />,
+    ref: { surface: "admin", board: "Channels", selector: `${NAV} span[style*="border-radius: 11px"]` },
+  },
+  {
+    id: "status-count-ink",
+    surface: "admin",
+    width: 60,
+    background: WHITE,
+    render: () => <Count value={3} tone="ink" />,
+  },
 ];
 
 // Phone top bars. The board element is the first child of the 390 x 844 board (390 wide, 56 + 1 hairline high).
@@ -338,13 +334,28 @@ const phoneBar = (id: string, surface: "client" | "entrepreneur", page: string, 
 const topBars: Story[] = [
   phoneBar("shells-phone-top-bar-account", "client", "Account", <PhoneTopBar backHref="#back" meta="Kasi Coals" />),
   phoneBar("shells-phone-top-bar-sign-in", "client", "SignIn", <PhoneTopBar />),
+  // Back and logo, no name at the right: the logo sits at the right edge (7 boards).
+  phoneBar("shells-phone-top-bar-sign-in-code", "client", "Code", <PhoneTopBar backHref="#back" />),
+  // The chat bar: back, a two line title, the call link (entrepreneur ChatClient and ChatLead).
+  phoneBar(
+    "shells-phone-top-bar-chat-client",
+    "entrepreneur",
+    "ChatClient",
+    <PhoneTopBar backHref="#back" title="Nomsa" subtitle="Nomsa Beauty. You look after her." callHref="#call" />,
+  ),
+  phoneBar(
+    "shells-phone-top-bar-chat-lead",
+    "entrepreneur",
+    "ChatLead",
+    <PhoneTopBar backHref="#back" title="Ma Dlamini" subtitle="Corner Bakery. She sees this in her preview." callHref="#call" />,
+  ),
   phoneBar("shells-phone-top-bar-lesson", "entrepreneur", "Lesson", <PhoneTopBar backHref="#back" meta="3 of 5" />),
-  phoneBar("shells-phone-top-bar-calls", "entrepreneur", "Calls", <PhoneTopBar end={<EntrepreneurCluster />} />),
+  phoneBar("shells-phone-top-bar-calls", "entrepreneur", "Calls", <PhoneTopBar end={cluster} />),
   phoneBar(
     "shells-phone-top-bar-brief",
     "entrepreneur",
     "Brief",
-    <PhoneTopBar backHref="#back" wordmark={false} end={<EntrepreneurCluster />} />,
+    <PhoneTopBar backHref="#back" wordmark={false} end={cluster} />,
   ),
 ];
 
@@ -361,6 +372,65 @@ const tabBars: Story[] = [
   render: () => <TabBar items={items as TabBarLink[]} active={active as string} />,
   ref: { surface: surface as StoryRef["surface"], board: page as string, selector: LAST_CHILD },
 }));
+
+const noop = () => {};
+
+/** The caption under a footer button: a 16 icon and 14 text, centred, 6 apart and 6 below the button. */
+const CAPTION_ROW = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "var(--ss-space-6)",
+  marginTop: "var(--ss-space-6)",
+  fontSize: "var(--ss-type-phone-meta-size)",
+  color: "var(--ss-color-muted)",
+} as const;
+
+/** One call control: a 64 round tile with a 26 icon and a 13 label under it. Story markup, see the footer story. */
+function CallControl({ icon, label, end = false, href }: { icon: IconName; label: string; end?: boolean; href?: string }) {
+  const style = {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "var(--ss-space-6)",
+    border: 0,
+    background: "none",
+    // The browser's own button padding: the boards leave it, and space-around spreads the controls by their width.
+    padding: href ? 0 : "1px 6px",
+    fontFamily: "inherit",
+    fontSize: "var(--ss-type-admin-caption-size)",
+    fontWeight: 600,
+    textDecoration: "none",
+    color: "var(--ss-color-ink)",
+  } as const;
+  const tile = (
+    <span
+      style={{
+        width: 64,
+        height: 64,
+        borderRadius: "var(--ss-radius-round)",
+        background: end ? "var(--ss-color-danger)" : "var(--ss-color-fill)",
+        color: end ? "var(--ss-color-surface)" : "var(--ss-color-ink)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Icon name={icon} size={26} />
+    </span>
+  );
+  return href ? (
+    <a href={href} style={style}>
+      {tile}
+      {label}
+    </a>
+  ) : (
+    <button type="button" style={style}>
+      {tile}
+      {label}
+    </button>
+  );
+}
 
 const footers: Story[] = [
   {
@@ -394,6 +464,95 @@ const footers: Story[] = [
     ),
     ref: { surface: "client", board: "AddConfirm", selector: LAST_CHILD },
   },
+  // A primary button and a caption under it (client Buy, Pay, Plans).
+  {
+    id: "shells-sticky-footer-caption",
+    surface: "phone",
+    width: 390,
+    background: WHITE,
+    render: () => (
+      <StickyFooter>
+        <Button size="phone-56" variant="primary" href="#pay">
+          Pay R5,000
+        </Button>
+        <div style={CAPTION_ROW}>
+          <Icon name="lock" size={16} />
+          <span>Secure payment by PayFast.</span>
+        </div>
+      </StickyFooter>
+    ),
+    ref: { surface: "client", board: "Buy", selector: LAST_CHILD },
+  },
+  // One 44 high text button alone (entrepreneur Declined, MyLink, Waiting).
+  {
+    id: "shells-sticky-footer-text-only",
+    surface: "phone",
+    width: 390,
+    background: WHITE,
+    render: () => (
+      <StickyFooter>
+        <Button size="phone-44" variant="secondary" fullWidth href="#example">
+          Hear a good example
+        </Button>
+      </StickyFooter>
+    ),
+    ref: { surface: "entrepreneur", board: "Declined", selector: LAST_CHILD },
+  },
+  // The chat composer: a row, gap 10, centred (client CallBack, CallDone, ChatPerson). The input and the send button
+  // are Task 11 and Task 10 parts.
+  {
+    id: "shells-sticky-footer-composer",
+    surface: "phone",
+    width: 390,
+    background: WHITE,
+    render: () => (
+      <StickyFooter direction="row" gap={10} align="center">
+        <ChatInput ariaLabel="Your message" value="" placeholder="Type your question" onChange={noop} />
+        <IconButton icon="send" label="Send" size="accent" onClick={noop} />
+      </StickyFooter>
+    ),
+    ref: { surface: "client", board: "ChatPerson", selector: LAST_CHILD },
+  },
+  // Chips, then the composer, in a column with gap 10 (entrepreneur ChatClient, ChatLead).
+  {
+    id: "shells-sticky-footer-chat-actions",
+    surface: "phone",
+    width: 390,
+    background: WHITE,
+    render: () => (
+      <StickyFooter gap={10}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--ss-space-8)" }}>
+          <Button size="phone-44" variant="secondary" onClick={noop}>
+            Pass to Signal Story
+          </Button>
+          <Button size="phone-44" variant="secondary" onClick={noop}>
+            Offer her more
+          </Button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--ss-space-8)" }}>
+          <ChatInput ariaLabel="Message" weight="medium" value="" placeholder="Write to Nomsa" onChange={noop} />
+          <IconButton icon="chevron-right" label="Send" size="accent" onClick={noop} />
+        </div>
+      </StickyFooter>
+    ),
+    ref: { surface: "entrepreneur", board: "ChatClient", selector: LAST_CHILD },
+  },
+  // Three round call controls spread across the width (entrepreneur PracticeLive). The controls are story markup:
+  // no component draws a 64 px labelled round control yet.
+  {
+    id: "shells-sticky-footer-call-controls",
+    surface: "phone",
+    width: 390,
+    background: WHITE,
+    render: () => (
+      <StickyFooter direction="row" gap="none" justify="space-around">
+        <CallControl icon="mic" label="Mute" />
+        <CallControl icon="help-circle" label="Hint" />
+        <CallControl icon="phone" label="End" end href="#end" />
+      </StickyFooter>
+    ),
+    ref: { surface: "entrepreneur", board: "PracticeLive", selector: LAST_CHILD },
+  },
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -404,7 +563,7 @@ const footers: Story[] = [
 // that starts at x 264 (nav 232 + main padding 32) and y 82 (padding 28 + title row 34 + gap 20). The title row is a
 // 34 px spacer here: the page title belongs to Task 15.
 const adminShell = (
-  <AdminShell nav={<AdminNav active="settings" badges={{ needs: NEEDS_COUNT }} />}>
+  <AdminShell nav={<AdminNav active="settings" counts={NAV_COUNTS} />}>
     <div style={{ height: 34 }} />
     <div style={{ display: "flex", gap: 28, alignItems: "flex-start" }}>
       <SubNav label="Settings" items={SETTINGS_PAGES} active="people" />
@@ -468,7 +627,7 @@ const live: Story[] = [
     interactive: true,
     render: () => (
       <div style={{ display: "flex", height: 900 }}>
-        <AdminNav active="settings" badges={{ needs: NEEDS_COUNT }} onNavigate={navigate("shells-live-admin-nav")} />
+        <AdminNav active="settings" counts={NAV_COUNTS} onNavigate={navigate("shells-live-admin-nav")} />
       </div>
     ),
   },
@@ -480,7 +639,7 @@ const live: Story[] = [
     interactive: true,
     render: () => (
       <div style={{ display: "flex", height: 900 }}>
-        <AdminNav active="home" disabled={["pipeline"]} onNavigate={navigate("shells-live-admin-nav-disabled")} />
+        <AdminNav active="home" disabled={["pipeline"]} counts={{ needs: 0 }} onNavigate={navigate("shells-live-admin-nav-disabled")} />
       </div>
     ),
   },
@@ -518,6 +677,31 @@ const live: Story[] = [
     background: WHITE,
     interactive: true,
     render: () => <TabBar items={CLIENT_TABS} active="Posts" onNavigate={navigate("shells-live-tab-bar")} />,
+  },
+  {
+    // No unread alerts: the bell has no dot and its name drops "new". Also the chat bar's keyboard order.
+    id: "shells-live-phone-top-bars",
+    surface: "phone",
+    width: 390,
+    background: WHITE,
+    interactive: true,
+    render: () => (
+      <div>
+        <PhoneTopBar
+          backHref="#back"
+          wordmark={false}
+          onBack={(e) => navigate("shells-live-phone-top-bars")("back", e)}
+          end={<TopBarActions helpHref="#help" alertsHref="#alerts" accountHref="#me" initials="TM" />}
+        />
+        <PhoneTopBar
+          backHref="#back2"
+          title="Nomsa"
+          subtitle="Nomsa Beauty. You look after her."
+          callHref="#call"
+          onCall={(e) => navigate("shells-live-phone-top-bars")("call", e)}
+        />
+      </div>
+    ),
   },
   {
     id: "shells-live-phone-shell",

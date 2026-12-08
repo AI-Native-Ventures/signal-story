@@ -7,17 +7,26 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const shellsDir = path.join(root, "src", "shells");
 const read = (file) => readFileSync(file, "utf8");
-const cssFiles = readdirSync(shellsDir)
-  .filter((f) => f.endsWith(".css"))
-  .map((f) => path.join(shellsDir, f));
-const tsxFiles = readdirSync(shellsDir)
-  .filter((f) => f.endsWith(".tsx"))
-  .map((f) => path.join(shellsDir, f));
+const cssFiles = [
+  ...readdirSync(shellsDir)
+    .filter((f) => f.endsWith(".css"))
+    .map((f) => path.join(shellsDir, f)),
+  // The count pill is a status component, drawn by the nav: it follows the same rules.
+  path.join(root, "src", "status", "count.css"),
+];
+const tsxFiles = [
+  ...readdirSync(shellsDir)
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => path.join(shellsDir, f)),
+  path.join(root, "src", "status", "Count.tsx"),
+];
 const tokensCss = read(path.join(root, "src", "tokens", "tokens.css"));
 const en = JSON.parse(read(path.join(root, "..", "i18n", "locales", "en.json")));
 
 const sourceFiles = [
   ...readdirSync(shellsDir).map((f) => path.join(shellsDir, f)),
+  path.join(root, "src", "status", "Count.tsx"),
+  path.join(root, "src", "status", "count.css"),
   path.join(root, "gallery", "stories", "shells.stories.tsx"),
   path.join(root, "test", "shells.spec.ts"),
   path.join(root, "test", "shells.test.mjs"),
@@ -78,6 +87,34 @@ test("every string the shells draw themselves is in the catalogue", () => {
   for (const key of [en.shells.adminNav.label, en.shells.brand.name, en.shells.tabBar.label, en.shells.topBar.back]) {
     assert.equal(typeof key, "string");
   }
+  // The count name and the top bar cluster and chat bar names.
+  assert.equal(en.shells.adminNav.withCount, "{label}, {count}");
+  for (const key of ["account", "alerts", "alertsUnread", "call", "help"]) assert.equal(typeof en.shells.topBar[key], "string", key);
+  assert.match(en.shells.topBar.alertsUnread, /\{count\}/);
+});
+
+test("the nav owns its count: a counts prop drawn with Count, and no hand-written pill in the stories", () => {
+  const nav = read(path.join(shellsDir, "AdminNav.tsx"));
+  assert.match(nav, /counts\?: Partial<Record<AdminNavId, number>>/);
+  assert.match(nav, /<Count value=/);
+  assert.doesNotMatch(nav, /badges/);
+  const stories = read(path.join(root, "gallery", "stories", "shells.stories.tsx"));
+  assert.doesNotMatch(stories, /8E1B1B|NEEDS_COUNT|borderRadius: 11/i, "the count pill is the Count component, not story markup");
+  // The pill is drawn from variables: 22 high, white on the danger fill, the micro type.
+  const css = read(path.join(root, "src", "status", "count.css"));
+  for (const v of ["--ss-count-22-size", "--ss-color-danger", "--ss-color-surface", "--ss-type-micro-size", "--ss-radius-11", "--ss-space-6"]) {
+    assert.ok(css.includes(`var(${v})`), `count.css uses ${v}`);
+  }
+});
+
+test("the tab bar draws its focus ring inside the item, so the shell cannot clip it", () => {
+  const css = read(path.join(shellsDir, "tab-bar.css")).replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\.ss-tab-bar__cell > \.ss-tab-bar-item:focus-visible[^{]*\{\s*outline-offset: calc\(-1 \* var\(--ss-focus-ring-width\)\);/);
+});
+
+test("the footer layouts are props, not new CSS per screen", () => {
+  const footer = read(path.join(shellsDir, "StickyFooter.tsx"));
+  for (const prop of ["direction", "gap", "justify", "align"]) assert.match(footer, new RegExp(`${prop}\\?:`), prop);
 });
 
 test("components keep literal text out of the markup", () => {

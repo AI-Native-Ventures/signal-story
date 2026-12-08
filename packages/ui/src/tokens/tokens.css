@@ -126,6 +126,12 @@
   --ss-type-micro-size: 0.75rem;
   --ss-type-micro-line-height: normal;
   --ss-type-micro-weight: 700;
+  --ss-type-phone-bar-subtitle-size: 0.8125rem;
+  --ss-type-phone-bar-subtitle-line-height: normal;
+  --ss-type-phone-bar-subtitle-weight: 400;
+  --ss-type-phone-bar-title-size: 1.0625rem;
+  --ss-type-phone-bar-title-line-height: 1.375rem;
+  --ss-type-phone-bar-title-weight: 700;
   --ss-type-phone-body-size: 1rem;
   --ss-type-phone-body-line-height: 1.5rem;
   --ss-type-phone-body-weight: 400;
@@ -317,6 +323,7 @@
   --ss-check-badge-28-size: 1.75rem;
   --ss-check-badge-64-icon: 2.125rem;
   --ss-check-badge-64-size: 4rem;
+  --ss-count-22-size: 1.375rem;
   --ss-dot-9-size: 0.5625rem;
   --ss-dot-10-size: 0.625rem;
   --ss-icon-tile-28-icon: 1rem;

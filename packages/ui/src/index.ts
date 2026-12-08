@@ -37,6 +37,7 @@ export { AgentPortrait, type AgentName, type AgentPortraitProps, type AgentPortr
 export { Avatar, type AvatarProps, type AvatarSize, type AvatarTone } from "./status/Avatar.tsx";
 export { Badge, type BadgeProps, type BadgeTone } from "./status/Badge.tsx";
 export { CheckBadge, type CheckBadgeProps, type CheckBadgeSize } from "./status/CheckBadge.tsx";
+export { Count, type CountProps, type CountTone } from "./status/Count.tsx";
 export { DatePill, type DatePillProps } from "./status/DatePill.tsx";
 export { Dot, type DotProps, type DotTone } from "./status/Dot.tsx";
 export { IconTile, type IconTileProps, type IconTileSize, type IconTileTone } from "./status/IconTile.tsx";
@@ -71,6 +72,8 @@ export { AdminShell, type AdminShellProps } from "./shells/AdminShell.tsx";
 export { Brand, type BrandProps } from "./shells/Brand.tsx";
 export { NavItem, type NavItemProps } from "./shells/NavItem.tsx";
 export { PhoneShell, type PhoneBodyGap, type PhoneShellProps } from "./shells/PhoneShell.tsx";
+export { PillNav, type PillLink, type PillNavProps } from "./shells/PillNav.tsx";
+export { TopBarActions, type TopBarActionsProps } from "./shells/TopBarActions.tsx";
 export { PhoneTopBar, type PhoneTopBarProps } from "./shells/PhoneTopBar.tsx";
 export { StickyFooter, type StickyFooterProps } from "./shells/StickyFooter.tsx";
 export { SubNav, SubNavItem, type SubNavItemProps, type SubNavLink, type SubNavProps } from "./shells/SubNav.tsx";
