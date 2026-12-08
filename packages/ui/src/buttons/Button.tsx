@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Icon, type IconName } from "../icons/Icon.tsx";
 import { Spinner } from "./Spinner.tsx";
+import { linkProps } from "./link.ts";
 import { type PreviewState, swallowClick, useLoadingBox } from "./state.ts";
 
 /**
@@ -51,6 +52,7 @@ export type ButtonProps = {
   disabled?: boolean;
   /** Fills the width of its container. The phone CTA sizes always do. */
   fullWidth?: boolean;
+  /** Gets the raw click. When `href` is set, call `preventDefault()` only if `isPlainLeftClick(event)`, so Cmd-click and Ctrl-click still open a new tab. */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Renders a link (`<a>`) that looks like the button. Dropped while disabled, so the link cannot be followed. */
   href?: string;
@@ -104,7 +106,7 @@ export function Button({
 
   if (href !== undefined) {
     return (
-      <a {...common} href={disabled ? undefined : href}>
+      <a {...common} {...linkProps({ href, disabled, blocked, onClick })}>
         {content}
       </a>
     );

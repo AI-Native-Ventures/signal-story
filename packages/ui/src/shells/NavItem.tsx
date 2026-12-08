@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
-import { type PreviewState, swallowClick } from "../buttons/state.ts";
+import { linkProps } from "../buttons/link.ts";
+import type { PreviewState } from "../buttons/state.ts";
 import { Icon, type IconName } from "../icons/Icon.tsx";
 
 export type NavItemProps = {
@@ -39,13 +40,8 @@ export function NavItem({
       className="ss-nav-item"
       aria-label={ariaLabel}
       data-preview={previewState}
-      href={disabled ? undefined : href}
       aria-current={current && !disabled ? "page" : undefined}
-      aria-disabled={disabled ? true : undefined}
-      onClick={(event) => {
-        if (swallowClick(event, disabled)) return;
-        onClick?.(event);
-      }}
+      {...linkProps({ href, disabled, onClick })}
     >
       <Icon name={icon} size={20} />
       <span className="ss-nav-item__label">{children}</span>

@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
-import { type PreviewState, swallowClick } from "../buttons/state.ts";
+import { linkProps, navigateClick } from "../buttons/link.ts";
+import type { PreviewState } from "../buttons/state.ts";
 
 export type SubNavItemProps = {
   href: string;
@@ -19,13 +20,8 @@ export function SubNavItem({ href, current = false, disabled = false, onClick, p
     <a
       className="ss-sub-nav-item"
       data-preview={previewState}
-      href={disabled ? undefined : href}
       aria-current={current && !disabled ? "page" : undefined}
-      aria-disabled={disabled ? true : undefined}
-      onClick={(event) => {
-        if (swallowClick(event, disabled)) return;
-        onClick?.(event);
-      }}
+      {...linkProps({ href, disabled, onClick })}
     >
       {children}
     </a>
@@ -40,6 +36,7 @@ export type SubNavProps = {
   items: readonly SubNavLink[];
   /** The `id` of the page on screen. */
   active: string;
+  /** Called for a plain left click on a link; a Cmd, Ctrl or Shift click is left to the browser (a new tab). Call `preventDefault()` here to navigate without a page load. */
   onNavigate?: (id: string, event: MouseEvent<HTMLElement>) => void;
 };
 
@@ -54,7 +51,7 @@ export function SubNav({ label, items, active, onNavigate }: SubNavProps) {
               href={item.href}
               current={item.id === active}
               disabled={item.disabled}
-              onClick={(event) => onNavigate?.(item.id, event)}
+              onClick={navigateClick(item.id, onNavigate)}
             >
               {item.label}
             </SubNavItem>

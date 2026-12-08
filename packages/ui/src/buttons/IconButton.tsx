@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 import { Icon, type IconName } from "../icons/Icon.tsx";
 import { tokens } from "../tokens/tokens.ts";
 import { Spinner } from "./Spinner.tsx";
+import { linkProps } from "./link.ts";
 import { type PreviewState, swallowClick } from "./state.ts";
 
 /**
@@ -29,6 +30,7 @@ export type IconButtonProps = {
   loading?: boolean;
   /** Looks disabled and ignores clicks. Stays focusable (`aria-disabled`). */
   disabled?: boolean;
+  /** Gets the raw click. When `href` is set, call `preventDefault()` only if `isPlainLeftClick(event)`, so Cmd-click and Ctrl-click still open a new tab. */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Renders a link (`<a>`) with the same look, for example the back arrow. Dropped while disabled. */
   href?: string;
@@ -68,7 +70,7 @@ export function IconButton({
 
   if (href !== undefined) {
     return (
-      <a {...common} href={disabled ? undefined : href}>
+      <a {...common} {...linkProps({ href, disabled, blocked, onClick })}>
         {content}
       </a>
     );

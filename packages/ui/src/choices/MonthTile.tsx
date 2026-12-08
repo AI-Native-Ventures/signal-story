@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { linkProps } from "../buttons/link.ts";
 import { type ForcedState, classes } from "./shared.ts";
 
 export type MonthTileProps = {
@@ -26,19 +27,10 @@ export function MonthTile({ label, name, href, selected = false, unavailable = f
   return (
     <a
       className={classes("ss-month-tile", selected && !unavailable && "ss-month-tile--selected")}
-      href={unavailable ? undefined : href}
-      role={unavailable ? "link" : undefined}
       aria-label={name}
       aria-current={selected && !unavailable ? "date" : undefined}
-      aria-disabled={unavailable ? "true" : undefined}
       data-ss-state={forcedState}
-      onClick={(event) => {
-        if (unavailable) {
-          event.preventDefault();
-          return;
-        }
-        onClick?.(event);
-      }}
+      {...linkProps({ href, disabled: unavailable, onClick })}
     >
       {label}
     </a>

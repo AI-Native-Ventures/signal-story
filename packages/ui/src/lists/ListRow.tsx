@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { linkProps } from "../buttons/link.ts";
 import { type PreviewState, swallowClick } from "../buttons/state.ts";
 import { Icon, type IconName } from "../icons/Icon.tsx";
 
@@ -68,7 +69,7 @@ export function ListRow(props: ListRowProps) {
     );
   }
   return (
-    <a {...common} href={disabled ? undefined : props.href}>
+    <a {...common} {...linkProps({ href: props.href, disabled, onClick: props.onClick })}>
       {body}
     </a>
   );

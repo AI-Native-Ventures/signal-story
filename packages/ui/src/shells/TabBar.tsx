@@ -1,6 +1,7 @@
 import { t } from "@signal-story/i18n";
 import type { MouseEvent, ReactNode } from "react";
-import { type PreviewState, swallowClick } from "../buttons/state.ts";
+import { linkProps, navigateClick } from "../buttons/link.ts";
+import type { PreviewState } from "../buttons/state.ts";
 import { Icon, type IconName } from "../icons/Icon.tsx";
 
 export type TabBarItemProps = {
@@ -22,13 +23,8 @@ export function TabBarItem({ icon, href, current = false, disabled = false, onCl
     <a
       className="ss-tab-bar-item"
       data-preview={previewState}
-      href={disabled ? undefined : href}
       aria-current={current && !disabled ? "page" : undefined}
-      aria-disabled={disabled ? true : undefined}
-      onClick={(event) => {
-        if (swallowClick(event, disabled)) return;
-        onClick?.(event);
-      }}
+      {...linkProps({ href, disabled, onClick })}
     >
       <Icon name={icon} size={24} />
       {children}
@@ -45,6 +41,7 @@ export type TabBarProps = {
   active: string;
   /** The landmark name. Default "Main". */
   label?: string;
+  /** Called for a plain left click on a link; a Cmd, Ctrl or Shift click is left to the browser (a new tab). Call `preventDefault()` here to navigate without a page load. */
   onNavigate?: (id: string, event: MouseEvent<HTMLElement>) => void;
 };
 
@@ -60,7 +57,7 @@ export function TabBar({ items, active, label = t("shells.tabBar.label"), onNavi
               href={item.href}
               current={item.id === active}
               disabled={item.disabled}
-              onClick={(event) => onNavigate?.(item.id, event)}
+              onClick={navigateClick(item.id, onNavigate)}
             >
               {item.label}
             </TabBarItem>
