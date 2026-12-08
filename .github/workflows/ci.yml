@@ -54,10 +54,29 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Plan visual shards
         id: plan
-        if: steps.filter.outputs.ui == 'true' && hashFiles('packages/ui/scripts/test-visual.mjs') != ''
+        if: steps.filter.outputs.ui == 'true'
+        # Fail closed. An empty output is read as "no plan" and skips every visual test, so a planner that crashed
+        # must fail this step and never leave it green with nothing written:
+        #  - `shell: bash` is `bash -eo pipefail`, and there is no pipe: the plan goes to a file, so the exit status
+        #    of node is the status of the command;
+        #  - the file is checked to be exactly the two expected lines before it is appended to $GITHUB_OUTPUT. That
+        #    also stops a story file name with a newline in it from writing extra output keys.
+        # "No story affected" is `shards=[]`, which is a different thing from no output at all: the `ci` job
+        # fails on the second.
+        shell: bash
         run: |
           git fetch --no-tags --depth=1 origin +develop:refs/remotes/origin/develop || echo "could not fetch origin/develop"
-          node packages/ui/scripts/test-visual.mjs --plan | tee -a "$GITHUB_OUTPUT"
+          plan="$RUNNER_TEMP/visual-plan.txt"
+          node packages/ui/scripts/test-visual.mjs --plan > "$plan"
+          cat "$plan"
+          name='[A-Za-z0-9._-]+\.stories\.tsx'
+          if [ "$(awk 'END{print NR}' "$plan")" != 2 ] \
+            || ! sed -n 1p "$plan" | grep -Eq '^shards=\[([0-9]+(,[0-9]+)*)?\]$' \
+            || ! sed -n 2p "$plan" | grep -Eq "^story_files=($name(,$name)*)?\$"; then
+            echo "::error::the visual plan is not exactly a shards= line and a story_files= line"
+            exit 1
+          fi
+          cat "$plan" >> "$GITHUB_OUTPUT"
 
   ui:
     needs: changes
@@ -223,6 +242,14 @@ jobs:
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
           echo "A needed job failed or was cancelled"
+          exit 1
+      # `ui-visual` is skipped when the plan is `[]` (no story affected), and a skipped job counts as ok above. An
+      # EMPTY plan is not that: the plan step writes `shards=[]` or `shards=[1,...]` or it fails, so when ui files
+      # changed and the output is missing, the planner did not run, and every visual test would be skipped silently.
+      - name: Fail when the visual plan is missing
+        if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards == ''
+        run: |
+          echo "ui files changed but the changes job produced no visual plan: visual tests did not run"
           exit 1
       - name: All needed jobs passed or were skipped
         run: echo "ok"

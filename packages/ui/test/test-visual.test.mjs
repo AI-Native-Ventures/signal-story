@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -124,6 +126,107 @@ test("a missing base ref plans every story in MAX_SHARDS shards", () => {
   const plan = planShards(planRun({ args: ["--changed"], env: {}, git: fakeGit({ base: false }) }));
   assert.equal(plan.shards.length, MAX_SHARDS);
   assert.equal(plan.storyFiles, "");
+});
+
+// `--plan` is what the `changes` job appends to $GITHUB_OUTPUT. These tests run it as a child process, the way the
+// workflow does, because the workflow depends on the exact lines, on the message staying off stdout, and on a
+// non-zero exit (with nothing on stdout) when planning throws: a green plan step with empty output would skip
+// every visual test.
+const SCRIPT = path.join(uiDir, "scripts", "test-visual.mjs");
+
+function runPlan(cwdScript, args, env) {
+  const childEnv = { ...process.env, GITHUB_EVENT_NAME: "pull_request", ...env };
+  delete childEnv.SS_STORY_FILES;
+  return spawnSync(process.execPath, [cwdScript, "--plan", ...args], { encoding: "utf8", env: childEnv, timeout: 60_000 });
+}
+
+/** The two lines the workflow reads: `shards=<json list>` and `story_files=<csv>`, and nothing else on stdout. */
+function parsePlan(run) {
+  assert.equal(run.status, 0, `plan exited ${run.status}\n${run.stderr}`);
+  const lines = run.stdout.split("\n");
+  assert.equal(lines.pop(), "", "stdout ends with a newline");
+  assert.equal(lines.length, 2, `stdout is exactly two lines, got: ${JSON.stringify(run.stdout)}`);
+  assert.match(lines[0], /^shards=\[[0-9,]*\]$/);
+  assert.match(lines[1], /^story_files=[^\n]*$/);
+  return { shards: JSON.parse(lines[0].slice("shards=".length)), storyFiles: lines[1].slice("story_files=".length) };
+}
+
+// A scratch git repo with the script copied in under packages/ui/scripts and three story files, so the real
+// selection (git diff and the import scan) runs without depending on this checkout's history.
+function scratchRepo() {
+  const root = mkdtempSync(path.join(tmpdir(), "plan-"));
+  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root, stdio: "pipe" });
+  mkdirSync(path.join(root, "packages", "ui", "scripts"), { recursive: true });
+  mkdirSync(path.join(root, "packages", "ui", "gallery", "stories"), { recursive: true });
+  for (const f of ["test-visual.mjs", "changed-stories.mjs"]) {
+    copyFileSync(path.join(uiDir, "scripts", f), path.join(root, "packages", "ui", "scripts", f));
+  }
+  for (const s of ["alpha", "beta", "gamma"]) {
+    writeFileSync(path.join(root, "packages", "ui", "gallery", "stories", `${s}.stories.tsx`), "export const stories = [];\n");
+  }
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const touch = (s) => appendFileSync(path.join(root, "packages", "ui", "gallery", "stories", `${s}.stories.tsx`), "// changed\n");
+  return { root, script: path.join(root, "packages", "ui", "scripts", "test-visual.mjs"), touch };
+}
+
+test("--plan on a full run prints the two output lines, with the reason on stderr only", () => {
+  const run = runPlan(SCRIPT, [], { VISUAL_BASE_REF: "no-such-ref/zz" });
+  const plan = parsePlan(run);
+  assert.deepEqual(plan.shards, Array.from({ length: MAX_SHARDS }, (_, i) => i + 1));
+  assert.equal(plan.storyFiles, "");
+  assert.match(run.stderr, /not available, running every story/);
+  assert.equal(run.stdout.includes("running every story"), false);
+});
+
+test("--plan on a narrowed run names the story files and one shard each", () => {
+  const repo = scratchRepo();
+  try {
+    repo.touch("alpha");
+    repo.touch("gamma");
+    const run = runPlan(repo.script, [], { VISUAL_BASE_REF: "HEAD" });
+    const plan = parsePlan(run);
+    assert.deepEqual(plan.shards, [1, 2]);
+    assert.equal(plan.storyFiles, "alpha.stories.tsx,gamma.stories.tsx");
+    assert.match(run.stderr, /alpha\.stories\.tsx, gamma\.stories\.tsx/);
+  } finally {
+    rmSync(repo.root, { recursive: true, force: true });
+  }
+});
+
+test("--plan with no affected story prints an empty list, not nothing", () => {
+  const repo = scratchRepo();
+  try {
+    const run = runPlan(repo.script, [], { VISUAL_BASE_REF: "HEAD" });
+    const plan = parsePlan(run);
+    assert.deepEqual(plan.shards, []);
+    assert.equal(plan.storyFiles, "");
+    assert.match(run.stderr, /nothing to run/);
+  } finally {
+    rmSync(repo.root, { recursive: true, force: true });
+  }
+});
+
+test("--plan that throws exits non-zero with nothing on stdout", () => {
+  // --story-files cannot be combined with the --changed that --plan adds: planRun throws, uncaught.
+  const run = runPlan(SCRIPT, ["--story-files=alpha.stories.tsx"], { VISUAL_BASE_REF: "HEAD" });
+  assert.notEqual(run.status, 0);
+  assert.equal(run.stdout, "", "a failed plan must not write output lines");
+  assert.match(run.stderr, /cannot be combined/);
+});
+
+test("--plan with a script that cannot load its import exits non-zero with nothing on stdout", () => {
+  // The crash shape the review reproduced: the script alone in a directory, so changed-stories.mjs is missing.
+  const dir = mkdtempSync(path.join(tmpdir(), "plan-alone-"));
+  try {
+    copyFileSync(SCRIPT, path.join(dir, "test-visual.mjs"));
+    const run = runPlan(path.join(dir, "test-visual.mjs"), [], {});
+    assert.notEqual(run.status, 0);
+    assert.equal(run.stdout, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a full run that finds no tests fails (real run, nothing matches)", () => {

@@ -13,6 +13,7 @@
 // files (those may legitimately hold no testable story). A full run with zero tests means story discovery
 // is broken and must not go green.
 import { execFileSync, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,4 +142,6 @@ function main() {
   process.exit(run.status ?? 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// import.meta.url is the real path (symlinks resolved), argv[1] is as typed: compare real paths, or a run through a
+// symlinked directory (macOS /var, a linked checkout) would do nothing and exit 0 with no output.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main();
