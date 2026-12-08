@@ -8,6 +8,8 @@ import { DayBars } from "../../src/frames/DayBars.tsx";
 import { LineChart } from "../../src/frames/LineChart.tsx";
 import { MonthBars } from "../../src/frames/MonthBars.tsx";
 import { PostPreviewCard } from "../../src/frames/PostPreviewCard.tsx";
+import { Icon } from "../../src/icons/Icon.tsx";
+import { ThumbPlaceholder } from "../../src/surfaces/Thumb.tsx";
 import {
   WhatsAppBubble,
   WhatsAppDate,
@@ -144,10 +146,6 @@ const lineChart = story(
 const FRAME_SELECTOR = 'div[style*="border-radius: 14px; overflow: hidden"]';
 const BROWSER_PAGE_SELECTOR = `${FRAME_SELECTOR} > div[style*="padding: 20px"]`;
 
-const tile = (height: number) => (
-  <div style={{ height, borderRadius: 10, background: "#F4F4F6" }} />
-);
-
 const browserStrip = story(
   "browser-strip",
   "admin",
@@ -169,13 +167,13 @@ function PlannerPage() {
         <span style={{ fontSize: 13, color: "#4B4B54" }}>Week of 14 December</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-        <PostPreviewCard when="Mon, 15:00" picture={tile(64)}>
+        <PostPreviewCard when="Mon, 15:00" picture={<ThumbPlaceholder height={64} />}>
           We are here day and night.
         </PostPreviewCard>
-        <PostPreviewCard when="Wed, 15:00" picture={tile(64)}>
+        <PostPreviewCard when="Wed, 15:00" picture={<ThumbPlaceholder height={64} />}>
           Plan ahead. It spares your family.
         </PostPreviewCard>
-        <PostPreviewCard when="Fri, 15:00" picture={tile(64)}>
+        <PostPreviewCard when="Fri, 15:00" picture={<ThumbPlaceholder height={64} />}>
           Thank you, Tembisa, for 20 years.
         </PostPreviewCard>
       </div>
@@ -473,6 +471,65 @@ const waBubbleMe = story(
   () => <WhatsAppBubble from="me">Build it</WhatsAppBubble>,
 );
 
+const KASI_SITE = new URL("../../../../ui-refs/fixtures/images/sample-site-kasi-coals.webp", import.meta.url).href;
+const MAIN_PICTURE = { src: KASI_SITE, alt: "A picture of the new Kasi Coals website" };
+const MAIN_TEXT = "Hi Thabo. Your new website for Kasi Coals is ready, with your first week of posts. Have a look. Nothing to pay yet.";
+const SEE_WEBSITE = (
+  <>
+    <Icon name="globe" size={20} />
+    See my website
+  </>
+);
+
+// client/Main: the received bubble with a picture, 150 high across the top, then the words, the time and the link. The
+// board's picture is a file in ui-refs/fixtures/images, so the crop shows the real picture and the story loads the same file.
+const waBubblePicture = story(
+  "whatsapp-bubble-picture",
+  "phone",
+  CHAT,
+  WALLPAPER,
+  { surface: "client", board: "Main", selector: 'div[style*="border-radius: 4px 12px 12px 12px"]' },
+  () => (
+    <WhatsAppBubble picture={MAIN_PICTURE} time="09:14" action={SEE_WEBSITE}>
+      {MAIN_TEXT}
+    </WhatsAppBubble>
+  ),
+  { interactive: false },
+);
+
+const waMockMain = story(
+  "whatsapp-mock-main",
+  "phone",
+  390,
+  WHITE,
+  { surface: "client", board: "Main", selector: "body > div" },
+  () => (
+    <div
+      style={{
+        width: 390,
+        height: 844,
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        background: "#FFFFFF",
+        overflow: "hidden",
+      }}
+    >
+      <WhatsAppMock
+        name="Signal Story"
+        status="Business account"
+        alternative="A WhatsApp message from Signal Story: Hi Thabo. Your new website for Kasi Coals is ready, with your first week of posts. It has a picture of the website and a button, See my website."
+      >
+        <WhatsAppDate>Today</WhatsAppDate>
+        <WhatsAppBubble from="me">Build it</WhatsAppBubble>
+        <WhatsAppBubble picture={MAIN_PICTURE} time="09:14" action={SEE_WEBSITE}>
+          {MAIN_TEXT}
+        </WhatsAppBubble>
+      </WhatsAppMock>
+    </div>
+  ),
+);
+
 const waMock = story(
   "whatsapp-mock",
   "phone",
@@ -522,5 +579,7 @@ export const stories: Story[] = [
   waBubbleThem,
   waBubbleUtility,
   waBubbleMe,
+  waBubblePicture,
   waMock,
+  waMockMain,
 ];

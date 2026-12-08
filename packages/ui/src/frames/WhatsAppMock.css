@@ -89,6 +89,15 @@
   line-height: var(--ss-type-mock-body-line-height);
 }
 
+.ss-wa-bubble__picture {
+  display: block;
+  width: 100%;
+  height: var(--ss-layout-phone-wa-picture-height);
+  border-radius: var(--ss-radius-10);
+  object-fit: cover;
+  object-position: top;
+}
+
 .ss-wa-bubble[data-from="them"] .ss-wa-bubble__text {
   font-size: var(--ss-type-mock-body-size);
   line-height: var(--ss-type-mock-body-line-height);

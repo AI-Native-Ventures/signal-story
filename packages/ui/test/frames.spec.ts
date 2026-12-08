@@ -416,6 +416,28 @@ test.describe("whatsapp mock", () => {
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   });
 
+  test("a bubble picture is a named image across the top; the time and the link follow the words", async ({ page }) => {
+    await open(page, "frames-whatsapp-bubble-picture");
+    const picture = page.getByRole("img", { name: "A picture of the new Kasi Coals website" });
+    await expect(picture).toHaveCount(1);
+    expect(await picture.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
+    const look = await picture.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const bubble = el.parentElement?.getBoundingClientRect();
+      return { height: r.height, radius: s.borderTopLeftRadius, fit: s.objectFit, position: s.objectPosition, fills: r.width === (bubble?.width ?? 0) - 24 };
+    });
+    expect(look).toEqual({ height: 150, radius: "10px", fit: "cover", position: "50% 0%", fills: true });
+    // Order in the bubble: picture, words, time, link.
+    const order = await page
+      .locator(".ss-wa-bubble")
+      .evaluate((el) => [...el.children].map((c) => c.className.replace("ss-wa-bubble__", "")));
+    expect(order).toEqual(["picture", "text", "time", "action"]);
+    // A sent bubble never draws a picture.
+    await open(page, "frames-whatsapp-bubble-me");
+    await expect(page.locator(".ss-wa-bubble__picture")).toHaveCount(0);
+  });
+
   test("colours come from WhatsApp's own: green header, wallpaper, white and green bubbles", async ({ page }) => {
     await open(page, "frames-whatsapp-mock");
     expect(await style(page, ".ss-wa__header", "background-color")).toBe("rgb(7, 94, 84)");
