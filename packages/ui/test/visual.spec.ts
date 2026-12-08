@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { comparePng } from "../../../tools/pixel/compare.mjs";
-import { cropRef } from "../../../tools/pixel/crop-ref.mjs";
+import { cropRef, snappedScreenshot } from "../../../tools/pixel/crop-ref.mjs";
 import { allStories, assertSingleRoot, blockRemote, diffPath, inkMismatch, viewports } from "./helpers.ts";
 
 const stories = (await allStories()).filter((s) => s.ref);
@@ -32,7 +32,7 @@ for (const surface of ["admin", "phone"] as const) {
         const width = await page.locator("[data-story]").evaluate((el) => el.getBoundingClientRect().width);
         expect(width, "story width is the declared board width").toBe(story.width);
 
-        const actual = await page.locator("[data-story] > *").first().screenshot({ animations: "disabled" });
+        const actual = await snappedScreenshot(page, page.locator("[data-story] > *").first());
         const refPng = await cropRef(ref);
         const result = comparePng(refPng, actual, { diffOut: diffPath(story.id) });
         if (process.env.SS_VISUAL_VERBOSE) console.log(`${story.id} ${JSON.stringify(result)}`);
