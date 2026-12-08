@@ -12,11 +12,6 @@ export function useFieldIds(idProp?: string) {
   return { inputId: id, labelId: `${id}-label`, messageId: `${id}-message` };
 }
 
-/** The loading ring. Decorative: the control that shows it also sets `aria-busy`. */
-export function FieldSpinner() {
-  return <span className="ss-field-spinner" aria-hidden="true" />;
-}
-
 type FieldMessageProps = { id: string; children: ReactNode };
 
 /** The error line under a field: 13/600 in the danger colour. The field points at it with `aria-describedby`. */

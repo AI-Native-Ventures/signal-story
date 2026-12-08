@@ -45,6 +45,11 @@
   color: var(--ss-color-ink);
 }
 
+/* The shared loading ring, drawn muted in place of the icon (16 high, 2 thick: its defaults). */
+.ss-search-field[aria-busy="true"] {
+  --spinner-color: var(--ss-color-muted);
+}
+
 .ss-search-field__icon {
   display: flex;
   flex: none;

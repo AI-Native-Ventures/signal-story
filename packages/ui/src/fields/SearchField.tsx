@@ -1,5 +1,6 @@
 import { Icon } from "../icons/Icon.tsx";
-import { FieldSpinner, type PreviewState } from "./FieldShell.tsx";
+import { Spinner } from "../buttons/Spinner.tsx";
+import type { PreviewState } from "./FieldShell.tsx";
 
 /**
  * The heights the admin boards draw: 36 is the approved search cell (Campaign, Clients, Payments), 38 the
@@ -53,7 +54,7 @@ export function SearchField({
       data-preview={previewState}
     >
       {loading ? (
-        <FieldSpinner />
+        <Spinner />
       ) : (
         <span className="ss-search-field__icon">
           <Icon name="search" size={size === 56 ? 22 : 16} />

@@ -55,3 +55,13 @@ test("components do not import CSS (the gallery loads src/**/*.css)", () => {
     assert.doesNotMatch(read(path.join(fieldsDir, f)), /import\s+["'][^"']+\.css["']/, f);
   }
 });
+
+test("fields have no spinner of their own: no keyframes or time literal in the CSS, the shared Spinner in the markup", () => {
+  for (const file of cssFiles) {
+    const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(text, /@keyframes|animation\s*:|\d(\.\d+)?m?s\b/, `${path.basename(file)} animates or has a time literal`);
+  }
+  const search = read(path.join(fieldsDir, "SearchField.tsx"));
+  assert.match(search, /import \{ Spinner \} from "\.\.\/buttons\/Spinner\.tsx"/);
+  assert.doesNotMatch(read(path.join(fieldsDir, "FieldShell.tsx")), /spinner/i);
+});

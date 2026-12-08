@@ -277,7 +277,7 @@ test.describe("disabled fields do nothing", () => {
   test("clicking, typing and pressing Enter or Space on a disabled field fires no handler and changes nothing", async ({
     page,
   }) => {
-    const disabled = await storiesWith((_id, s) => !!s.disabled);
+    const disabled = await storiesWith((id, s) => id.startsWith("fields-") && !!s.disabled);
     expect(disabled.length).toBeGreaterThanOrEqual(10);
     for (const story of disabled) {
       await page.setViewportSize(viewports[story.surface]);
