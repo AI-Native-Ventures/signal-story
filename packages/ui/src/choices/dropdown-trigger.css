@@ -1,0 +1,75 @@
+/* Dropdown trigger (admin): the select look from the boards. */
+.ss-dropdown-trigger {
+  /* The boards draw it content-box: 36 px of content plus the 1 px border, 38 px in all. */
+  box-sizing: content-box;
+  display: inline-flex;
+  align-items: var(--ss-admin-field-select-align-items);
+  gap: var(--ss-admin-field-select-gap);
+  height: var(--ss-admin-field-select-height);
+  margin: 0;
+  padding: var(--ss-admin-field-select-padding);
+  border: var(--ss-admin-field-select-border);
+  border-radius: var(--ss-admin-field-select-border-radius);
+  background: var(--ss-admin-field-select-background);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-admin-field-select-font-size);
+  font-weight: var(--ss-admin-field-select-font-weight);
+  color: var(--ss-admin-field-select-color);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-dropdown-trigger svg {
+  color: var(--ss-color-muted);
+}
+
+.ss-dropdown-trigger--loading {
+  gap: var(--ss-admin-field-select-loading-gap);
+}
+
+/* The loading ring is the shared Spinner (buttons family); this sets its colour, size and stroke hooks. */
+.ss-dropdown-trigger--loading {
+  --spinner-size: var(--ss-icon-16);
+  --spinner-stroke: var(--ss-border-width-strong);
+  --spinner-color: var(--ss-color-muted);
+}
+
+.ss-dropdown-trigger[data-ss-state="hover"] {
+  background: var(--ss-admin-field-select-hover-background);
+}
+
+@media (hover: hover) {
+  .ss-dropdown-trigger:not([aria-disabled="true"], [aria-busy="true"]):hover {
+    background: var(--ss-admin-field-select-hover-background);
+  }
+}
+
+.ss-dropdown-trigger[data-ss-state="pressed"] {
+  background: var(--ss-admin-field-select-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-dropdown-trigger:not([aria-disabled="true"], [aria-busy="true"]):active {
+  background: var(--ss-admin-field-select-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-dropdown-trigger:focus-visible,
+.ss-dropdown-trigger[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-dropdown-trigger[aria-invalid="true"] {
+  border: var(--ss-admin-field-select-error-border);
+}
+
+.ss-dropdown-trigger[aria-disabled="true"] {
+  background: var(--ss-admin-field-select-disabled-background);
+  color: var(--ss-admin-field-select-disabled-color);
+  cursor: not-allowed;
+}
+
+.ss-dropdown-trigger[aria-disabled="true"] svg {
+  color: var(--ss-admin-field-select-disabled-chevron-stroke);
+}

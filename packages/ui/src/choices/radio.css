@@ -1,0 +1,79 @@
+/* Radio circle: a button on its own (Radio) or a bare mark inside a ChoiceCard (RadioMark). Phone only. */
+.ss-radio {
+  box-sizing: border-box;
+  flex: none;
+  display: var(--ss-phone-radio-display);
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-phone-radio-width);
+  height: var(--ss-phone-radio-height);
+  margin: 0;
+  padding: 0;
+  border: var(--ss-phone-radio-border);
+  border-radius: var(--ss-phone-radio-border-radius);
+}
+
+.ss-radio--button {
+  background: var(--ss-phone-radio-background);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-radio[data-checked="true"] {
+  border: var(--ss-phone-radio-selected-border);
+}
+
+/* The dot is 10 px on the 22 px circle. */
+.ss-radio__dot {
+  width: var(--ss-space-10);
+  height: var(--ss-space-10);
+  border-radius: var(--ss-radius-round);
+  background: var(--ss-color-ink);
+}
+
+.ss-radio[aria-invalid="true"],
+.ss-radio[data-invalid="true"] {
+  border: var(--ss-phone-radio-error-border);
+}
+
+.ss-radio--button[data-ss-state="hover"] {
+  box-shadow: var(--ss-shadow-halo-4);
+}
+
+@media (hover: hover) {
+  .ss-radio--button:not([aria-disabled="true"], [aria-busy="true"]):hover {
+    box-shadow: var(--ss-shadow-halo-4);
+  }
+}
+
+.ss-radio--button[data-ss-state="pressed"] {
+  box-shadow: var(--ss-shadow-halo-4);
+  transform: translateY(1px);
+}
+
+.ss-radio--button:not([aria-disabled="true"], [aria-busy="true"]):active {
+  box-shadow: var(--ss-shadow-halo-4);
+  transform: translateY(1px);
+}
+
+.ss-radio--button:focus-visible,
+.ss-radio--button[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+/* Disabled outline is the input-border grey (owner) on the pale fill. */
+.ss-radio--button[aria-disabled="true"],
+.ss-radio--mark[data-disabled="true"] {
+  border: var(--ss-phone-radio-disabled-border);
+  background: var(--ss-phone-radio-disabled-background);
+}
+
+.ss-radio--button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.ss-radio[data-disabled="true"] .ss-radio__dot,
+.ss-radio[aria-disabled="true"] .ss-radio__dot {
+  background: var(--ss-color-input-border);
+}

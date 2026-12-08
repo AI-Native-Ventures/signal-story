@@ -1,0 +1,114 @@
+/* Segmented control: a pale track holding the options. Admin picks with an ink fill, phone with a raised white tile. */
+.ss-segmented {
+  box-sizing: border-box;
+  display: flex;
+  background: var(--ss-color-fill);
+}
+
+.ss-segmented--admin {
+  padding: var(--ss-space-3);
+  border-radius: var(--ss-radius-10);
+}
+
+.ss-segmented--phone {
+  gap: var(--ss-space-4);
+  width: 100%;
+  padding: var(--ss-space-4);
+  border-radius: var(--ss-radius-14);
+}
+
+.ss-segmented--stretch {
+  width: 100%;
+}
+
+.ss-segmented__option {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.ss-segmented--admin .ss-segmented__option {
+  flex: none;
+  height: var(--ss-admin-segmented-option-height);
+  padding: 0 var(--ss-space-12);
+  border-radius: var(--ss-admin-segmented-option-border-radius);
+  font: var(--ss-admin-segmented-option-font);
+  color: var(--ss-admin-segmented-option-color);
+}
+
+.ss-segmented--admin.ss-segmented--wide .ss-segmented__option {
+  padding: 0 var(--ss-space-16);
+}
+
+/* Equal-width options sit edge to edge in the track, as on the Component states board. */
+.ss-segmented--admin.ss-segmented--stretch .ss-segmented__option {
+  flex: 1;
+  padding: 0;
+}
+
+.ss-segmented--phone .ss-segmented__option {
+  flex: var(--ss-phone-segmented-option-flex);
+  display: var(--ss-phone-segmented-option-display);
+  align-items: var(--ss-phone-segmented-option-align-items);
+  justify-content: var(--ss-phone-segmented-option-justify-content);
+  height: var(--ss-phone-segmented-option-height);
+  padding: 0 var(--ss-space-6);
+  border-radius: var(--ss-phone-segmented-option-border-radius);
+  font-family: var(--ss-phone-segmented-option-font-family);
+  font-size: var(--ss-phone-segmented-option-font-size);
+  font-weight: var(--ss-phone-segmented-option-font-weight);
+  color: var(--ss-phone-segmented-option-color);
+}
+
+.ss-segmented__option[data-ss-state="hover"] {
+  background: var(--ss-color-hairline);
+}
+
+@media (hover: hover) {
+  .ss-segmented__option:not([aria-disabled="true"], [aria-busy="true"], [aria-checked="true"]):hover {
+    background: var(--ss-color-hairline);
+  }
+}
+
+.ss-segmented__option[data-ss-state="pressed"] {
+  background: var(--ss-color-hairline);
+  transform: translateY(1px);
+}
+
+.ss-segmented__option:not([aria-disabled="true"], [aria-busy="true"], [aria-checked="true"]):active {
+  background: var(--ss-color-hairline);
+  transform: translateY(1px);
+}
+
+.ss-segmented__option:focus-visible,
+.ss-segmented__option[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-segmented--admin .ss-segmented__option[aria-checked="true"] {
+  background: var(--ss-admin-segmented-option-selected-background);
+  color: var(--ss-admin-segmented-option-selected-color);
+}
+
+.ss-segmented--phone .ss-segmented__option[aria-checked="true"] {
+  background: var(--ss-phone-segmented-option-selected-background);
+  color: var(--ss-phone-segmented-option-selected-color);
+  box-shadow: var(--ss-phone-segmented-option-selected-box-shadow);
+}
+
+/* Disabled mutes the picked option too: pale grey fill, grey text, no raise. */
+.ss-segmented__option[aria-disabled="true"] {
+  color: var(--ss-color-disabled);
+  cursor: not-allowed;
+}
+
+.ss-segmented--admin .ss-segmented__option[aria-disabled="true"][aria-checked="true"],
+.ss-segmented--phone .ss-segmented__option[aria-disabled="true"][aria-checked="true"] {
+  background: var(--ss-color-hairline);
+  color: var(--ss-color-disabled);
+  box-shadow: none;
+}

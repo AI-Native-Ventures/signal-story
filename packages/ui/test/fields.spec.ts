@@ -74,7 +74,7 @@ test.describe("fields admin", () => {
     // fields-otp-error is the red row without its message (the board crop is the row only); the message
     // link for code entry is checked on fields-live-otp-error below.
     const errorStories = await storiesWith(
-      (id, s) => /-error(-entrepreneur)?$/.test(id) && !!s.ref && id !== "fields-otp-error",
+      (id, s) => id.startsWith("fields-") && /-error(-entrepreneur)?$/.test(id) && !!s.ref && id !== "fields-otp-error",
     );
     expect(errorStories.length).toBeGreaterThanOrEqual(9);
     for (const story of errorStories) {

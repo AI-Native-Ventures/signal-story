@@ -1,0 +1,94 @@
+/* Choice pill. Admin and phone differ in size and in the picked look. */
+.ss-choice-pill--admin {
+  --cp-box: var(--ss-admin-choice-pill-box-sizing);
+  --cp-height: var(--ss-admin-choice-pill-height);
+  --cp-padding: var(--ss-admin-choice-pill-padding);
+  --cp-radius: var(--ss-admin-choice-pill-border-radius);
+  --cp-font: var(--ss-admin-choice-pill-font);
+  --cp-fill: var(--ss-admin-choice-pill-background);
+  --cp-color: var(--ss-admin-choice-pill-color);
+  --cp-border: var(--ss-admin-choice-pill-border);
+  --cp-picked-fill: var(--ss-admin-choice-pill-selected-background);
+  --cp-picked-color: var(--ss-admin-choice-pill-selected-color);
+  --cp-picked-border: var(--ss-admin-choice-pill-selected-border);
+  --cp-error-border: var(--ss-admin-choice-pill-error-border);
+  --cp-disabled-border: var(--ss-border-choice);
+}
+
+.ss-choice-pill--phone {
+  --cp-box: var(--ss-phone-choice-pill-box-sizing);
+  --cp-height: var(--ss-phone-choice-pill-height);
+  --cp-padding: var(--ss-phone-choice-pill-padding);
+  --cp-radius: var(--ss-phone-choice-pill-border-radius);
+  --cp-font: var(--ss-phone-choice-pill-font);
+  --cp-fill: var(--ss-phone-choice-pill-background);
+  --cp-color: var(--ss-phone-choice-pill-color);
+  --cp-border: var(--ss-phone-choice-pill-border);
+  --cp-picked-fill: var(--ss-phone-choice-pill-selected-background);
+  --cp-picked-color: var(--ss-color-ink);
+  --cp-picked-border: var(--ss-phone-choice-pill-selected-border);
+  --cp-error-border: var(--ss-phone-choice-pill-error-border);
+  --cp-disabled-border: var(--ss-border-choice);
+}
+
+.ss-choice-pill {
+  box-sizing: var(--cp-box);
+  height: var(--cp-height);
+  margin: 0;
+  padding: var(--cp-padding);
+  border: var(--cp-border);
+  border-radius: var(--cp-radius);
+  background: var(--cp-fill);
+  color: var(--cp-color);
+  font: var(--cp-font);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-choice-pill--fill {
+  width: 100%;
+  padding: 0;
+}
+
+.ss-choice-pill[data-ss-state="hover"] {
+  background: var(--ss-color-fill);
+}
+
+@media (hover: hover) {
+  .ss-choice-pill:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):hover {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-choice-pill[data-ss-state="pressed"] {
+  background: var(--ss-color-fill);
+  transform: translateY(1px);
+}
+
+.ss-choice-pill:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
+  background: var(--ss-color-fill);
+  transform: translateY(1px);
+}
+
+.ss-choice-pill:focus-visible,
+.ss-choice-pill[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-choice-pill[aria-invalid="true"] {
+  border: var(--cp-error-border);
+}
+
+.ss-choice-pill[aria-pressed="true"] {
+  border: var(--cp-picked-border);
+  background: var(--cp-picked-fill);
+  color: var(--cp-picked-color);
+}
+
+.ss-choice-pill[aria-disabled="true"] {
+  border: var(--cp-disabled-border);
+  background: var(--ss-color-fill);
+  color: var(--ss-color-disabled);
+  cursor: not-allowed;
+}
