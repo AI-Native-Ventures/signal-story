@@ -1041,7 +1041,8 @@ export const tokens = {
         "padding": "0 12px",
         "border-radius": "10px",
         "border": "1px solid #E2E2E7",
-        "background": "#FFFFFF"
+        "background": "#FFFFFF",
+        "placeholder": "#6A6A75"
       },
       "hover": {
         "background": "#F4F4F6"
@@ -2645,7 +2646,8 @@ export const tokens = {
     "status-badges": "admin.badge.* are static looks: default only, all other states null.",
     "loading": "Buttons 36px tall or less and label-sized phone Secondary: ring replaces the label (label kept visually hidden), width pinned to the default width. Larger buttons: ring before the label.",
     "error": "Phone fields: border 2px #8E1B1B. Admin: 1.5px #8E1B1B. Message below in #8E1B1B 13px/600.",
-    "sign-in field note": "client/SignIn field is the standard phone text field with 20/600 type (52 high, radius 14, 1.5px #8A8A94)."
+    "sign-in field note": "client/SignIn field is the standard phone text field with 20/600 type (52 high, radius 14, 1.5px #8A8A94).",
+    "placeholder": "Every field placeholder is #6A6A75 (owner, 8 Dec 2026), on every board and every state. admin.field.search draws it as the placeholder text colour."
   }
 } as const;
 

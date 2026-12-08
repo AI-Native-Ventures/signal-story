@@ -601,6 +601,7 @@
   --ss-admin-field-search-gap: 0.5rem;
   --ss-admin-field-search-height: 2.25rem;
   --ss-admin-field-search-padding: 0 0.75rem;
+  --ss-admin-field-search-placeholder: #6A6A75;
   --ss-admin-field-search-hover-background: #F4F4F6;
   --ss-admin-field-search-focus-outline: 3px solid #C2500A;
   --ss-admin-field-search-focus-outline-offset: 3px;
