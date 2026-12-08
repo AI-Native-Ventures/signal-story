@@ -179,6 +179,16 @@ export const tokens = {
       "lineHeight": 24,
       "weight": 400
     },
+    "phone-input-large": {
+      "size": 20,
+      "lineHeight": "normal",
+      "weight": 600
+    },
+    "phone-input-chat": {
+      "size": 16,
+      "lineHeight": "normal",
+      "weight": 500
+    },
     "phone-bubble": {
       "size": 16,
       "lineHeight": 23,
@@ -218,6 +228,11 @@ export const tokens = {
       "size": 15,
       "lineHeight": 20,
       "weight": 700
+    },
+    "admin-input-page": {
+      "size": 18,
+      "lineHeight": "normal",
+      "weight": 600
     },
     "admin-label": {
       "size": 14,
@@ -463,7 +478,11 @@ export const tokens = {
       "pagePadding": "28px 32px 40px",
       "pageGap": 20,
       "cardPadding": 20,
-      "statTilePadding": 18
+      "statTilePadding": 18,
+      "searchHeightIndustry": 38,
+      "searchHeightMain": 44,
+      "searchHeightLeads": 48,
+      "searchHeightPage": 56
     },
     "phone": {
       "boardWidth": 390,

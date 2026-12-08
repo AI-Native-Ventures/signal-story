@@ -1,0 +1,55 @@
+/* Phone text field: phone.field.text. The client sign-in field is the same box with larger type. */
+.ss-phone-field {
+  box-sizing: var(--ss-phone-field-text-box-sizing);
+  width: var(--ss-phone-field-text-width);
+  height: var(--ss-phone-field-text-height);
+  margin: 0;
+  padding: var(--ss-phone-field-text-padding);
+  border: var(--ss-phone-field-text-border);
+  border-radius: var(--ss-phone-field-text-border-radius);
+  background: var(--ss-phone-field-text-background);
+  color: var(--ss-phone-field-text-color);
+  font: var(--ss-phone-field-text-font);
+}
+
+.ss-phone-field[data-size="large"] {
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-phone-input-large-size);
+  font-weight: var(--ss-type-phone-input-large-weight);
+  line-height: var(--ss-type-phone-input-large-line-height);
+}
+
+/* Placeholder text keeps the browser colour, as the boards draw it. */
+
+.ss-phone-field:hover:not(:disabled):not([aria-invalid="true"]),
+.ss-phone-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-phone-field-text-hover-border);
+}
+
+.ss-phone-field:active:not(:disabled):not([aria-invalid="true"]),
+.ss-phone-field[data-preview="pressed"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-phone-field-text-pressed-border);
+}
+
+.ss-phone-field:active:not(:disabled),
+.ss-phone-field[data-preview="pressed"]:not(:disabled) {
+  transform: var(--ss-phone-field-text-pressed-transform);
+}
+
+.ss-phone-field:focus-visible,
+.ss-phone-field[data-preview="focus"] {
+  outline: var(--ss-phone-field-text-focus-outline);
+  outline-offset: var(--ss-phone-field-text-focus-outline-offset);
+}
+
+.ss-phone-field[aria-invalid="true"] {
+  border: var(--ss-phone-field-text-error-border);
+}
+
+.ss-phone-field:disabled {
+  border: var(--ss-phone-field-text-disabled-border);
+  background: var(--ss-phone-field-text-disabled-background);
+  color: var(--ss-phone-field-text-disabled-color);
+  -webkit-text-fill-color: var(--ss-phone-field-text-disabled-color);
+  cursor: var(--ss-phone-field-text-disabled-cursor);
+}
