@@ -10,6 +10,14 @@
     },
     {
       "surface": "admin",
+      "board": "AcceptExpired",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "bf3f66c0c9ac35d91ae9d7f98970f09cb7239c33361a00ec8164c1cfe39fb8d1",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
       "board": "AddLead",
       "width": 1440,
       "height": 760,
@@ -234,6 +242,14 @@
     },
     {
       "surface": "admin",
+      "board": "ComponentStates",
+      "width": 1440,
+      "height": 3490,
+      "htmlSha256": "864958a7849542bbfde76bda9791f6ee22dee6f41c8305a28ad40b2d8cd26700",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
       "board": "Computer",
       "width": 1440,
       "height": 1500,
@@ -282,6 +298,14 @@
     },
     {
       "surface": "admin",
+      "board": "ConnectionsLater",
+      "width": 1440,
+      "height": 2094,
+      "htmlSha256": "f90a1630714e8b462e089d3e1f964c8f7586891429a7b6c6613c520815332cef",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
       "board": "Credits",
       "width": 1440,
       "height": 940,
@@ -314,6 +338,14 @@
     },
     {
       "surface": "admin",
+      "board": "FirstRunUnhealthy",
+      "width": 1440,
+      "height": 800,
+      "htmlSha256": "64fbc9ee24de0a766815c6bc8d18e99a663418a2898e4f0c80df0ddd35d26d03",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
       "board": "Industry",
       "width": 1440,
       "height": 1720,
@@ -334,6 +366,14 @@
       "width": 1440,
       "height": 760,
       "htmlSha256": "5b8e0e505c9bef589f0aeb217673ae52be74e37496f9951c755c8fb447fbe302",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "InviteEmail",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "ab4a1f9daab2b8cd86d0d126a276129b3eda140a48b99419ae4c1ca143751445",
       "referenceOnly": false
     },
     {
@@ -374,6 +414,14 @@
       "width": 1440,
       "height": 900,
       "htmlSha256": "8120bcdfff6e0244387eaa19d764ad6d7e64f1040e65a2ee2a63d1c2f3c49a4f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "LinkPage",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "6279fea8d0d6343a53e189a090631722a412440746091b2f34072505a40fe03f",
       "referenceOnly": false
     },
     {
@@ -642,6 +690,30 @@
     },
     {
       "surface": "admin",
+      "board": "SignInEmail",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "3e3c6b443647ef5d93d7d00e05beea1b274268e08668d58e8a6cbcf44f33b199",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SignInExpired",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "a63f446aebea0260ea03c859814c8164df56ca24f9ae0b57a653e726e545a14a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SignInSent",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "df973a6084dc72d363f18ded852d1c19ff107dab74ce250b339171d9ce6c9d19",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
       "board": "StopList",
       "width": 1440,
       "height": 860,
@@ -814,6 +886,14 @@
       "width": 390,
       "height": 844,
       "htmlSha256": "e35b05446fb2a10909f174d79bdfaa32dd61ada0da78ef00e4833b0bd97b800b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "ComponentStates",
+      "width": 1440,
+      "height": 2837,
+      "htmlSha256": "6fc9b40f4192a996b353953df07eb10f04fdf3a7db26d553d69e22d0d3c3a7ce",
       "referenceOnly": false
     },
     {
@@ -1254,6 +1334,14 @@
       "width": 390,
       "height": 844,
       "htmlSha256": "8f03c3300e2582c94c9cf77054f74fe6a1144b2e7f1728bdefbc5383eeb1b488",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ComponentStates",
+      "width": 1440,
+      "height": 3034,
+      "htmlSha256": "74615440cab5b2c3c255d0b0d788c66857e70a02d10f4d33a8086badcd91ba9a",
       "referenceOnly": false
     },
     {
