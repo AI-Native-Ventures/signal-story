@@ -19,8 +19,6 @@
   line-height: var(--ss-type-phone-input-large-line-height);
 }
 
-/* Placeholder text keeps the browser colour, as the boards draw it. */
-
 .ss-phone-field:hover:not(:disabled):not([aria-invalid="true"]),
 .ss-phone-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
   border: var(--ss-phone-field-text-hover-border);

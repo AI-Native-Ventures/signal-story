@@ -46,6 +46,7 @@
   --ss-color-person-tint: #ECE6F8;
   --ss-color-pink: #8A1C4A;
   --ss-color-pink-tint: #FBE8F0;
+  --ss-color-placeholder: #6A6A75;
   --ss-color-scrim-admin: #D9D9DE;
   --ss-color-scrim-phone: rgba(11,11,14,0.62);
   --ss-color-shadow-ink-08: rgba(11,11,14,0.08);
@@ -601,6 +602,7 @@
   --ss-admin-field-search-gap: 0.5rem;
   --ss-admin-field-search-height: 2.25rem;
   --ss-admin-field-search-padding: 0 0.75rem;
+  --ss-admin-field-search-placeholder: #6A6A75;
   --ss-admin-field-search-hover-background: #F4F4F6;
   --ss-admin-field-search-focus-outline: 3px solid #C2500A;
   --ss-admin-field-search-focus-outline-offset: 3px;

@@ -111,11 +111,6 @@
   background: var(--ss-color-fill);
 }
 
-/* The dark button's triangle is a lighter grey than the tile's text colour (board). */
-.ss-icon-button[data-size="round-dark"][aria-disabled="true"] svg path[fill] {
-  fill: var(--ss-color-input-border);
-}
-
 .ss-icon-button[data-size="filled"][aria-disabled="true"] {
   --_border: var(--ss-color-hairline);
 }

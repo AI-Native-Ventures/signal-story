@@ -12,8 +12,6 @@
   font: var(--ss-admin-field-text-font);
 }
 
-/* Placeholder text keeps the browser colour, as the boards draw it. */
-
 .ss-text-field:hover:not(:disabled):not([aria-invalid="true"]),
 .ss-text-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
   border: var(--ss-admin-field-text-hover-border);

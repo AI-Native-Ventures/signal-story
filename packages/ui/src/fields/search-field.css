@@ -12,8 +12,7 @@
   background: var(--ss-admin-field-search-background);
 }
 
-/* The larger looks. Their input keeps the 2px side padding the boards leave on it (the boards give the input
-   no padding rule, so the browser's applies); the 36 look is the approved cell and has none. */
+/* The larger looks. Their input has no padding, as on every other size (the boards set padding 0 on it). */
 .ss-search-field[data-size="38"] {
   --ss-search-field-height: var(--ss-layout-admin-search-height-industry);
 }
@@ -72,10 +71,6 @@
   line-height: normal;
 }
 
-.ss-search-field:not([data-size="36"]) .ss-search-field__input {
-  padding: 0 var(--ss-space-2);
-}
-
 .ss-search-field[data-size="38"] .ss-search-field__input {
   font-size: var(--ss-type-admin-meta-size);
   font-weight: var(--ss-type-admin-meta-weight);
@@ -106,12 +101,6 @@
 
 .ss-search-field__input::-webkit-search-cancel-button {
   appearance: none;
-}
-
-.ss-search-field[data-size="36"] .ss-search-field__input::placeholder {
-  color: var(--ss-color-input-border);
-  -webkit-text-fill-color: var(--ss-color-input-border);
-  opacity: 1;
 }
 
 .ss-search-field:hover:not([aria-disabled="true"]),

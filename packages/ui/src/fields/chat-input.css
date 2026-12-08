@@ -23,8 +23,6 @@
   font-weight: var(--ss-type-phone-input-chat-weight);
 }
 
-/* Placeholder text keeps the browser colour, as the boards draw it. */
-
 .ss-chat-input:hover:not(:disabled),
 .ss-chat-input[data-preview="hover"]:not(:disabled) {
   border: var(--ss-phone-field-text-hover-border);

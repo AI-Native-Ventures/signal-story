@@ -1,6 +1,6 @@
 // Pixel compare: a board crop against an app screenshot.
 // Pass at 0.5% or fewer differing pixels (pixelmatch threshold 0.1, AA counted as same).
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pixelmatch from "pixelmatch";
@@ -13,7 +13,8 @@ const DEFAULT_MAX_RATIO = 0.005;
  * @param {Buffer} refPng
  * @param {Buffer} actualPng
  * @param {{ maxRatio?: number, diffOut?: string }} [opts]
- * @returns {{ width: number, height: number, diffPixels: number, ratio: number, pass: boolean, reason?: "size" | "pixels" }}
+ * @returns {{ width: number, height: number, diffPixels: number, ratio: number, pass: boolean, reason?: "size" | "pixels", refSize?: { width: number, height: number }, actualSize?: { width: number, height: number } }}
+ *   On a size mismatch width and height are the ref's, and refSize and actualSize carry both sizes.
  */
 export function comparePng(refPng, actualPng, opts = {}) {
   const { maxRatio = DEFAULT_MAX_RATIO, diffOut } = opts;
@@ -22,7 +23,16 @@ export function comparePng(refPng, actualPng, opts = {}) {
   const { width, height } = ref;
 
   if (ref.width !== actual.width || ref.height !== actual.height) {
-    return { width, height, diffPixels: width * height, ratio: 1, pass: false, reason: "size" };
+    return {
+      width,
+      height,
+      diffPixels: width * height,
+      ratio: 1,
+      pass: false,
+      reason: "size",
+      refSize: { width: ref.width, height: ref.height },
+      actualSize: { width: actual.width, height: actual.height },
+    };
   }
 
   const diff = new PNG({ width, height });
@@ -37,6 +47,27 @@ export function comparePng(refPng, actualPng, opts = {}) {
   return pass
     ? { width, height, diffPixels, ratio, pass }
     : { width, height, diffPixels, ratio, pass, reason: "pixels" };
+}
+
+/**
+ * The failure message for a comparison, and the evidence a size failure needs. A pixel failure already leaves a diff
+ * image; a size failure has none (the sizes differ, so there is nothing to diff), so this saves both crops
+ * as `<id>.ref.png` and `<id>.actual.png` in `dir` and names both sizes in the message.
+ * @param {ReturnType<typeof comparePng>} result
+ * @param {Buffer} refPng
+ * @param {Buffer} actualPng
+ * @param {{ dir: string, id: string }} where
+ * @returns {string}
+ */
+export function describeComparison(result, refPng, actualPng, { dir, id }) {
+  if (result.reason !== "size") return JSON.stringify(result);
+  mkdirSync(dir, { recursive: true });
+  const refOut = path.join(dir, `${id}.ref.png`);
+  const actualOut = path.join(dir, `${id}.actual.png`);
+  writeFileSync(refOut, refPng);
+  writeFileSync(actualOut, actualPng);
+  const { refSize, actualSize } = result;
+  return `reason size: ref ${refSize?.width}x${refSize?.height}, actual ${actualSize?.width}x${actualSize?.height} (crops saved: ${refOut}, ${actualOut})`;
 }
 
 function main(argv) {

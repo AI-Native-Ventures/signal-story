@@ -41,3 +41,16 @@
   font-weight: var(--ss-admin-field-text-error-message-font-weight);
   line-height: var(--ss-type-admin-caption-lh-line-height);
 }
+
+/* Every field's placeholder is one colour (owner, 8 Dec 2026), whatever the field or its state. The browser's own placeholder
+   colour is not a palette colour. */
+.ss-text-field::placeholder,
+.ss-number-field::placeholder,
+.ss-text-area::placeholder,
+.ss-search-field__input::placeholder,
+.ss-phone-field::placeholder,
+.ss-chat-input::placeholder {
+  color: var(--ss-color-placeholder);
+  -webkit-text-fill-color: var(--ss-color-placeholder);
+  opacity: 1;
+}
