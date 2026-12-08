@@ -1,0 +1,62 @@
+/* Admin select trigger: admin.field.select. Height is the content height (36), the 1px border sits outside it, as drawn. */
+.ss-select-field {
+  display: var(--ss-admin-field-select-display);
+  align-items: var(--ss-admin-field-select-align-items);
+  gap: var(--ss-admin-field-select-gap);
+  box-sizing: content-box;
+  height: var(--ss-admin-field-select-height);
+  margin: 0;
+  padding: var(--ss-admin-field-select-padding);
+  border: var(--ss-admin-field-select-border);
+  border-radius: var(--ss-admin-field-select-border-radius);
+  background: var(--ss-admin-field-select-background);
+  color: var(--ss-admin-field-select-color);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-admin-field-select-font-size);
+  font-weight: var(--ss-admin-field-select-font-weight);
+  line-height: normal;
+  text-align: start;
+  text-decoration: var(--ss-admin-field-select-text-decoration);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The chevron is drawn in the muted colour. */
+.ss-select-field > svg {
+  color: var(--ss-color-muted);
+}
+
+.ss-select-field[aria-busy="true"] {
+  gap: var(--ss-admin-field-select-loading-gap);
+}
+
+.ss-select-field:hover:not(:disabled),
+.ss-select-field[data-preview="hover"]:not(:disabled) {
+  background: var(--ss-admin-field-select-hover-background);
+}
+
+.ss-select-field:active:not(:disabled),
+.ss-select-field[data-preview="pressed"]:not(:disabled) {
+  background: var(--ss-admin-field-select-pressed-background);
+  transform: var(--ss-admin-field-select-pressed-transform);
+}
+
+.ss-select-field:focus-visible,
+.ss-select-field[data-preview="focus"] {
+  outline: var(--ss-admin-field-select-focus-outline);
+  outline-offset: var(--ss-admin-field-select-focus-outline-offset);
+}
+
+.ss-select-field[aria-invalid="true"] {
+  border: var(--ss-admin-field-select-error-border);
+}
+
+.ss-select-field:disabled {
+  background: var(--ss-admin-field-select-disabled-background);
+  color: var(--ss-admin-field-select-disabled-color);
+  cursor: var(--ss-admin-field-select-disabled-cursor);
+}
+
+.ss-select-field:disabled > svg {
+  color: var(--ss-admin-field-select-disabled-chevron-stroke);
+}

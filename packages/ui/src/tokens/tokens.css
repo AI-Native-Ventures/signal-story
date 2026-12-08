@@ -134,6 +134,12 @@
   --ss-type-phone-caption-size: 0.875rem;
   --ss-type-phone-caption-line-height: 1.25rem;
   --ss-type-phone-caption-weight: 400;
+  --ss-type-phone-input-chat-size: 1rem;
+  --ss-type-phone-input-chat-line-height: normal;
+  --ss-type-phone-input-chat-weight: 500;
+  --ss-type-phone-input-large-size: 1.25rem;
+  --ss-type-phone-input-large-line-height: normal;
+  --ss-type-phone-input-large-weight: 600;
   --ss-type-phone-item-title-size: 1.0625rem;
   --ss-type-phone-item-title-line-height: 1.5rem;
   --ss-type-phone-item-title-weight: 600;

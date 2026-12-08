@@ -1,0 +1,51 @@
+/* Chat composer input. The corrected boards draw it as the phone text field (52 high, radius 14) at 16px. */
+.ss-chat-input {
+  box-sizing: var(--ss-phone-field-text-box-sizing);
+  display: block;
+  flex: 1;
+  min-width: 0;
+  width: var(--ss-phone-field-text-width);
+  height: var(--ss-phone-field-text-height);
+  margin: 0;
+  padding: var(--ss-phone-field-text-padding);
+  border: var(--ss-phone-field-text-border);
+  border-radius: var(--ss-phone-field-text-border-radius);
+  background: var(--ss-phone-field-text-background);
+  color: var(--ss-phone-field-text-color);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-phone-body-size);
+  font-weight: var(--ss-type-phone-body-weight);
+  line-height: normal;
+}
+
+.ss-chat-input[data-weight="medium"] {
+  font-size: var(--ss-type-phone-input-chat-size);
+  font-weight: var(--ss-type-phone-input-chat-weight);
+}
+
+/* Placeholder text keeps the browser colour, as the boards draw it. */
+
+.ss-chat-input:hover:not(:disabled),
+.ss-chat-input[data-preview="hover"]:not(:disabled) {
+  border: var(--ss-phone-field-text-hover-border);
+}
+
+.ss-chat-input:active:not(:disabled),
+.ss-chat-input[data-preview="pressed"]:not(:disabled) {
+  border: var(--ss-phone-field-text-pressed-border);
+  transform: var(--ss-phone-field-text-pressed-transform);
+}
+
+.ss-chat-input:focus-visible,
+.ss-chat-input[data-preview="focus"] {
+  outline: var(--ss-phone-field-text-focus-outline);
+  outline-offset: var(--ss-phone-field-text-focus-outline-offset);
+}
+
+.ss-chat-input:disabled {
+  border: var(--ss-phone-field-text-disabled-border);
+  background: var(--ss-phone-field-text-disabled-background);
+  color: var(--ss-phone-field-text-disabled-color);
+  -webkit-text-fill-color: var(--ss-phone-field-text-disabled-color);
+  cursor: var(--ss-phone-field-text-disabled-cursor);
+}

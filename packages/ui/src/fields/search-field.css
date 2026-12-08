@@ -1,0 +1,77 @@
+/* Admin search field: admin.field.search. The height is the content height (36), the 1px border sits outside it, as drawn. */
+.ss-search-field {
+  display: var(--ss-admin-field-search-display);
+  align-items: var(--ss-admin-field-search-align-items);
+  align-self: var(--ss-admin-field-search-align-self);
+  gap: var(--ss-admin-field-search-gap);
+  box-sizing: content-box;
+  height: var(--ss-admin-field-search-height);
+  padding: var(--ss-admin-field-search-padding);
+  border: var(--ss-admin-field-search-border);
+  border-radius: var(--ss-admin-field-search-border-radius);
+  background: var(--ss-admin-field-search-background);
+}
+
+.ss-search-field__icon {
+  display: flex;
+  flex: none;
+  color: var(--ss-color-muted);
+}
+
+.ss-search-field__input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  appearance: none;
+  background: none;
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-meta-size);
+  font-weight: var(--ss-type-admin-meta-weight);
+  line-height: normal;
+}
+
+.ss-search-field__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.ss-search-field__input::placeholder {
+  color: var(--ss-color-input-border);
+  -webkit-text-fill-color: var(--ss-color-input-border);
+  opacity: 1;
+}
+
+.ss-search-field:hover:not([aria-disabled="true"]),
+.ss-search-field[data-preview="hover"]:not([aria-disabled="true"]) {
+  background: var(--ss-admin-field-search-hover-background);
+}
+
+.ss-search-field:active:not([aria-disabled="true"]),
+.ss-search-field[data-preview="pressed"]:not([aria-disabled="true"]) {
+  background: var(--ss-admin-field-search-pressed-background);
+  transform: var(--ss-admin-field-search-pressed-transform);
+}
+
+.ss-search-field:has(.ss-search-field__input:focus-visible),
+.ss-search-field[data-preview="focus"] {
+  outline: var(--ss-admin-field-search-focus-outline);
+  outline-offset: var(--ss-admin-field-search-focus-outline-offset);
+}
+
+.ss-search-field[aria-disabled="true"] {
+  background: var(--ss-admin-field-search-disabled-background);
+  cursor: var(--ss-admin-field-search-disabled-cursor);
+}
+
+.ss-search-field[aria-disabled="true"] .ss-search-field__icon {
+  color: var(--ss-admin-field-search-disabled-icon-stroke);
+}
+
+.ss-search-field__input:disabled {
+  color: var(--ss-admin-field-search-disabled-text);
+  -webkit-text-fill-color: var(--ss-admin-field-search-disabled-text);
+  cursor: var(--ss-admin-field-search-disabled-cursor);
+}

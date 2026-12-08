@@ -1,4 +1,10 @@
 {
+  "fields": {
+    "otp": {
+      "digit": "Digit {n}",
+      "group": "Code"
+    }
+  },
   "signIn": {
     "title": "Sign in"
   },

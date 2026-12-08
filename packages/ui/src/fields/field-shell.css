@@ -1,0 +1,68 @@
+/* The column around a field: label, control, error message. Values come from --ss-* variables only. */
+.ss-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: stretch;
+  color: var(--ss-color-ink);
+}
+
+/* A control at its own width (number field, select trigger): the column hugs it instead of stretching. */
+.ss-field[data-align="start"] {
+  align-items: flex-start;
+  align-self: auto;
+}
+
+.ss-field-label {
+  margin-bottom: var(--ss-space-6);
+  color: var(--ss-color-ink);
+}
+
+.ss-field[data-surface="admin"] > .ss-field-label {
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+  line-height: var(--ss-type-admin-label-line-height);
+}
+
+.ss-field[data-surface="phone"] > .ss-field-label {
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-item-size);
+  font-weight: var(--ss-type-admin-item-weight);
+  line-height: var(--ss-type-admin-item-line-height);
+}
+
+.ss-field-message {
+  display: block;
+  margin-top: var(--ss-admin-field-text-error-message-margin-top);
+  color: var(--ss-admin-field-text-error-message-color);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-admin-field-text-error-message-font-size);
+  font-weight: var(--ss-admin-field-text-error-message-font-weight);
+  line-height: var(--ss-type-admin-caption-lh-line-height);
+}
+
+/* The loading ring that replaces an icon or a chevron: 16 wide, 2 thick, muted, open at the top. */
+.ss-field-spinner {
+  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--ss-icon-16);
+  height: var(--ss-icon-16);
+  border: var(--ss-border-width-strong) solid var(--ss-color-muted);
+  border-top-color: transparent;
+  border-radius: var(--ss-radius-round);
+  animation: ss-field-spin 0.8s linear infinite;
+}
+
+@keyframes ss-field-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-field-spinner {
+    animation: none;
+  }
+}

@@ -1,0 +1,89 @@
+/* Text area: admin.field.textarea (88, radius 10) and phone.field.textarea (96, radius 14). One rule set, two variable sets. */
+.ss-text-area[data-surface="admin"] {
+  --ss-ta-background: var(--ss-admin-field-textarea-background);
+  --ss-ta-border: var(--ss-admin-field-textarea-border);
+  --ss-ta-radius: var(--ss-admin-field-textarea-border-radius);
+  --ss-ta-color: var(--ss-admin-field-textarea-color);
+  --ss-ta-font: var(--ss-admin-field-textarea-font);
+  --ss-ta-height: var(--ss-admin-field-textarea-height);
+  --ss-ta-padding: var(--ss-admin-field-textarea-padding);
+  --ss-ta-hover-border: var(--ss-admin-field-textarea-hover-border);
+  --ss-ta-focus-outline: var(--ss-admin-field-textarea-focus-outline);
+  --ss-ta-focus-offset: var(--ss-admin-field-textarea-focus-outline-offset);
+  --ss-ta-pressed-border: var(--ss-admin-field-textarea-pressed-border);
+  --ss-ta-pressed-transform: var(--ss-admin-field-textarea-pressed-transform);
+  --ss-ta-disabled-background: var(--ss-admin-field-textarea-disabled-background);
+  --ss-ta-disabled-border: var(--ss-admin-field-textarea-disabled-border);
+  --ss-ta-disabled-color: var(--ss-admin-field-textarea-disabled-color);
+  --ss-ta-disabled-cursor: var(--ss-admin-field-textarea-disabled-cursor);
+  --ss-ta-error-border: var(--ss-admin-field-textarea-error-border);
+}
+
+.ss-text-area[data-surface="phone"] {
+  --ss-ta-background: var(--ss-phone-field-textarea-background);
+  --ss-ta-border: var(--ss-phone-field-textarea-border);
+  --ss-ta-radius: var(--ss-phone-field-textarea-border-radius);
+  --ss-ta-color: var(--ss-phone-field-textarea-color);
+  --ss-ta-font: var(--ss-phone-field-textarea-font);
+  --ss-ta-height: var(--ss-phone-field-textarea-height);
+  --ss-ta-padding: var(--ss-phone-field-textarea-padding);
+  --ss-ta-hover-border: var(--ss-phone-field-textarea-hover-border);
+  --ss-ta-focus-outline: var(--ss-phone-field-textarea-focus-outline);
+  --ss-ta-focus-offset: var(--ss-phone-field-textarea-focus-outline-offset);
+  --ss-ta-pressed-border: var(--ss-phone-field-textarea-pressed-border);
+  --ss-ta-pressed-transform: var(--ss-phone-field-textarea-pressed-transform);
+  --ss-ta-disabled-background: var(--ss-phone-field-textarea-disabled-background);
+  --ss-ta-disabled-border: var(--ss-phone-field-textarea-disabled-border);
+  --ss-ta-disabled-color: var(--ss-phone-field-textarea-disabled-color);
+  --ss-ta-disabled-cursor: var(--ss-phone-field-textarea-disabled-cursor);
+  --ss-ta-error-border: var(--ss-phone-field-textarea-error-border);
+}
+
+.ss-text-area {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ss-ta-height);
+  margin: 0;
+  padding: var(--ss-ta-padding);
+  border: var(--ss-ta-border);
+  border-radius: var(--ss-ta-radius);
+  background: var(--ss-ta-background);
+  color: var(--ss-ta-color);
+  font: var(--ss-ta-font);
+  resize: none;
+}
+
+/* Placeholder text keeps the browser colour, as the boards draw it. */
+
+.ss-text-area:hover:not(:disabled):not([aria-invalid="true"]),
+.ss-text-area[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-ta-hover-border);
+}
+
+.ss-text-area:active:not(:disabled):not([aria-invalid="true"]),
+.ss-text-area[data-preview="pressed"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-ta-pressed-border);
+}
+
+.ss-text-area:active:not(:disabled),
+.ss-text-area[data-preview="pressed"]:not(:disabled) {
+  transform: var(--ss-ta-pressed-transform);
+}
+
+.ss-text-area:focus-visible,
+.ss-text-area[data-preview="focus"] {
+  outline: var(--ss-ta-focus-outline);
+  outline-offset: var(--ss-ta-focus-offset);
+}
+
+.ss-text-area[aria-invalid="true"] {
+  border: var(--ss-ta-error-border);
+}
+
+.ss-text-area:disabled {
+  border: var(--ss-ta-disabled-border);
+  background: var(--ss-ta-disabled-background);
+  color: var(--ss-ta-disabled-color);
+  -webkit-text-fill-color: var(--ss-ta-disabled-color);
+  cursor: var(--ss-ta-disabled-cursor);
+}

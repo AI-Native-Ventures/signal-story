@@ -1,0 +1,18 @@
+/* Phone code entry: six phone.field.code-digit boxes, flex 1, 8px apart. */
+.ss-otp-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--ss-color-ink);
+}
+
+.ss-otp {
+  display: flex;
+  gap: var(--ss-space-8);
+}
+
+.ss-otp > .ss-code-digit {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}

@@ -1,0 +1,48 @@
+/* Admin text field. Looks from the approved states: admin.field.text. */
+.ss-text-field {
+  box-sizing: var(--ss-admin-field-text-box-sizing);
+  width: var(--ss-admin-field-text-width);
+  height: var(--ss-admin-field-text-height);
+  margin: 0;
+  padding: var(--ss-admin-field-text-padding);
+  border: var(--ss-admin-field-text-border);
+  border-radius: var(--ss-admin-field-text-border-radius);
+  background: var(--ss-admin-field-text-background);
+  color: var(--ss-admin-field-text-color);
+  font: var(--ss-admin-field-text-font);
+}
+
+/* Placeholder text keeps the browser colour, as the boards draw it. */
+
+.ss-text-field:hover:not(:disabled):not([aria-invalid="true"]),
+.ss-text-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-admin-field-text-hover-border);
+}
+
+.ss-text-field:active:not(:disabled):not([aria-invalid="true"]),
+.ss-text-field[data-preview="pressed"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-admin-field-text-pressed-border);
+}
+
+.ss-text-field:active:not(:disabled),
+.ss-text-field[data-preview="pressed"]:not(:disabled) {
+  transform: var(--ss-admin-field-text-pressed-transform);
+}
+
+.ss-text-field:focus-visible,
+.ss-text-field[data-preview="focus"] {
+  outline: var(--ss-admin-field-text-focus-outline);
+  outline-offset: var(--ss-admin-field-text-focus-outline-offset);
+}
+
+.ss-text-field[aria-invalid="true"] {
+  border: var(--ss-admin-field-text-error-border);
+}
+
+.ss-text-field:disabled {
+  border: var(--ss-admin-field-text-disabled-border);
+  background: var(--ss-admin-field-text-disabled-background);
+  color: var(--ss-admin-field-text-disabled-color);
+  -webkit-text-fill-color: var(--ss-admin-field-text-disabled-color);
+  cursor: var(--ss-admin-field-text-disabled-cursor);
+}

@@ -1,0 +1,55 @@
+/* One code box: phone.field.code-digit (54 high, radius 12, 24/700). The client Verify look is the only one. */
+.ss-code-digit {
+  box-sizing: var(--ss-phone-field-code-digit-box-sizing);
+  width: var(--ss-phone-field-code-digit-width);
+  height: var(--ss-phone-field-code-digit-height);
+  margin: 0;
+  padding: 0;
+  border: var(--ss-phone-field-code-digit-border);
+  border-radius: var(--ss-phone-field-code-digit-border-radius);
+  background: var(--ss-phone-field-code-digit-background);
+  color: var(--ss-phone-field-code-digit-color);
+  font: var(--ss-phone-field-code-digit-font);
+  text-align: var(--ss-phone-field-code-digit-text-align);
+}
+
+.ss-code-digit:hover:not(:disabled):not([data-status="error"]):not([data-status="confirmed"]):not([data-current]),
+.ss-code-digit[data-preview="hover"]:not(:disabled) {
+  border: var(--ss-phone-field-code-digit-hover-border);
+}
+
+.ss-code-digit:active:not(:disabled):not([data-status="error"]):not([data-status="confirmed"]),
+.ss-code-digit[data-preview="pressed"]:not(:disabled) {
+  border: var(--ss-phone-field-code-digit-pressed-border);
+}
+
+.ss-code-digit:active:not(:disabled),
+.ss-code-digit[data-preview="pressed"]:not(:disabled) {
+  transform: var(--ss-phone-field-code-digit-pressed-transform);
+}
+
+.ss-code-digit[data-current="true"] {
+  border: var(--ss-phone-field-code-digit-selected-border);
+}
+
+.ss-code-digit[data-status="confirmed"] {
+  border: var(--ss-phone-field-code-digit-selected-confirmed-border);
+}
+
+.ss-code-digit[data-status="error"] {
+  border: var(--ss-phone-field-code-digit-error-border);
+}
+
+.ss-code-digit:focus-visible,
+.ss-code-digit[data-preview="focus"] {
+  outline: var(--ss-phone-field-code-digit-focus-outline);
+  outline-offset: var(--ss-phone-field-code-digit-focus-outline-offset);
+}
+
+.ss-code-digit:disabled {
+  border: var(--ss-phone-field-code-digit-disabled-border);
+  background: var(--ss-phone-field-code-digit-disabled-background);
+  color: var(--ss-phone-field-code-digit-disabled-color);
+  -webkit-text-fill-color: var(--ss-phone-field-code-digit-disabled-color);
+  cursor: var(--ss-phone-field-code-digit-disabled-cursor);
+}

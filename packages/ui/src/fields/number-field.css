@@ -1,0 +1,52 @@
+/* Admin number field: admin.field.number (64 wide) and admin.field.number-wide (120 wide). Only the width differs. */
+.ss-number-field {
+  --ss-number-field-width: var(--ss-admin-field-number-width);
+  box-sizing: var(--ss-admin-field-number-box-sizing);
+  width: var(--ss-number-field-width);
+  height: var(--ss-admin-field-number-height);
+  margin: 0;
+  padding: var(--ss-admin-field-number-padding);
+  border: var(--ss-admin-field-number-border);
+  border-radius: var(--ss-admin-field-number-border-radius);
+  background: var(--ss-admin-field-number-background);
+  color: var(--ss-admin-field-number-color);
+  font: var(--ss-admin-field-number-font);
+  text-align: var(--ss-admin-field-number-text-align);
+}
+
+.ss-number-field[data-width="wide"] {
+  --ss-number-field-width: var(--ss-admin-field-number-wide-width);
+}
+
+.ss-number-field:hover:not(:disabled):not([aria-invalid="true"]),
+.ss-number-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-admin-field-number-hover-border);
+}
+
+.ss-number-field:active:not(:disabled):not([aria-invalid="true"]),
+.ss-number-field[data-preview="pressed"]:not(:disabled):not([aria-invalid="true"]) {
+  border: var(--ss-admin-field-number-pressed-border);
+}
+
+.ss-number-field:active:not(:disabled),
+.ss-number-field[data-preview="pressed"]:not(:disabled) {
+  transform: var(--ss-admin-field-number-pressed-transform);
+}
+
+.ss-number-field:focus-visible,
+.ss-number-field[data-preview="focus"] {
+  outline: var(--ss-admin-field-number-focus-outline);
+  outline-offset: var(--ss-admin-field-number-focus-outline-offset);
+}
+
+.ss-number-field[aria-invalid="true"] {
+  border: var(--ss-admin-field-number-error-border);
+}
+
+.ss-number-field:disabled {
+  border: var(--ss-admin-field-number-disabled-border);
+  background: var(--ss-admin-field-number-disabled-background);
+  color: var(--ss-admin-field-number-disabled-color);
+  -webkit-text-fill-color: var(--ss-admin-field-number-disabled-color);
+  cursor: var(--ss-admin-field-number-disabled-cursor);
+}
