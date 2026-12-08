@@ -2,6 +2,10 @@
 //
 // A story file is affected when it, or any file it imports (followed through relative imports inside
 // packages/ui), is in the changed list. A change to shared harness files affects every story.
+//
+// Component CSS is not imported by any story (the gallery loads src/**/*.css with a glob, because Node cannot
+// import .css from the story files). So a changed src/<dir>/*.css selects the stories that import any file in
+// that same directory; a changed CSS file that no story shares a directory with runs every story, never none.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -81,13 +85,26 @@ export function selectStories(changed, root) {
   const shared = changed.find(runsEverything);
   if (shared) return { all: true, reason: `${shared} changed`, files: storyFiles };
   const files = [];
+  const cssChanged = changed.filter((f) => f.startsWith("packages/ui/src/") && f.endsWith(".css"));
+  const cssDirs = new Set(cssChanged.map((f) => path.posix.dirname(f)));
+  const cssDirsUsed = new Set();
   for (const name of storyFiles) {
     const { seen, unresolved } = storyDependencies(STORIES + name, root);
     // An import the scanner cannot follow could hide a dependency: do not guess, run everything.
     if (unresolved.length > 0 && changed.length > 0) {
       return { all: true, reason: `cannot follow import: ${unresolved[0]}`, files: storyFiles };
     }
-    if (changed.some((f) => seen.has(f))) files.push(name);
+    let affected = changed.some((f) => seen.has(f));
+    for (const dep of seen) {
+      const dir = path.posix.dirname(dep);
+      if (cssDirs.has(dir)) {
+        affected = true;
+        cssDirsUsed.add(dir);
+      }
+    }
+    if (affected) files.push(name);
   }
+  const orphan = cssChanged.find((f) => !cssDirsUsed.has(path.posix.dirname(f)));
+  if (orphan) return { all: true, reason: `${orphan} changed and no story imports its directory`, files: storyFiles };
   return { all: false, reason: "story or component files changed", files };
 }
