@@ -305,12 +305,52 @@ test.describe("coach mark", () => {
     expect(await activeId(page)).toBe("opener");
   });
 
-  test("a press on the cover does nothing: a stray tap does not end the tour", async ({ page }) => {
+  test("a press on the cover does nothing and focus stays in the card, not on the body", async ({ page }) => {
     await open(page, LIVE);
     await page.locator("#opener").click();
+    await expect(page.getByRole("button", { name: "Skip" })).toBeFocused();
     await page.mouse.click(2, 600);
     await expect(page.getByRole("dialog")).toBeVisible();
     expect(await coachCounts(page)).toEqual({ skipped: 0, next: 0 });
+    // The press must not pull focus to the body (Modal guards the same).
+    await expect(page.getByRole("button", { name: "Skip" })).toBeFocused();
+    expect(await insideDialog(page), "focus is still inside the card").toBe(true);
+  });
+
+  test("the dialog's description is the step count and the words, so the open announcement has them", async ({
+    page,
+  }) => {
+    await open(page, LIVE);
+    await page.locator("#opener").click();
+    const dialog = page.getByRole("dialog", { name: "Start at the top" });
+    // The accessible description is computed from aria-describedby: step first, then the words.
+    await expect(dialog).toHaveAccessibleDescription(
+      "1 of 4 The business that has waited longest for a person is first. Tap it to see what to say.",
+    );
+    // After Next the description follows the new step.
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(dialog).toHaveAccessibleDescription(/^2 of 4 /);
+  });
+
+  test("a step change is announced: the changing text sits in a polite, atomic live region", async ({ page }) => {
+    await open(page, LIVE);
+    await page.locator("#opener").click();
+    const live = page.locator('.ss-coach [aria-live="polite"]');
+    await expect(live).toHaveCount(1);
+    await expect(live).toHaveAttribute("aria-atomic", "true");
+    // The region holds the step, the title and the words, so one change reads all three.
+    await expect(live.locator(".ss-coach__step")).toHaveCount(1);
+    await expect(live.getByRole("heading", { name: "Start at the top" })).toHaveCount(1);
+    await expect(live.locator(".ss-coach__text")).toHaveCount(1);
+    const before = await live.textContent();
+    expect(before).toContain("1 of 4");
+    await page.getByRole("button", { name: "Next" }).click();
+    // Same region element, new text: that change is what a screen reader speaks.
+    await expect(live).toHaveCount(1);
+    await expect(live).toContainText("2 of 4");
+    expect(await live.textContent()).not.toBe(before);
+    // The buttons are outside the region: pressing Next must not make it read its own button.
+    await expect(live.getByRole("button")).toHaveCount(0);
   });
 
   test("the cover is the phone scrim and starts where it is told, the card sits inside it", async ({ page }) => {

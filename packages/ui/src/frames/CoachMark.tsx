@@ -24,14 +24,30 @@ export type CoachMarkCardProps = {
  * it alone to compare with the board. The last step says Done instead of Next.
  */
 export function CoachMarkCard({ step, total, title, titleId, onSkip, onNext, ref, children, ...rest }: CoachMarkCardProps) {
+  const stepId = useId();
+  const textId = useId();
   return (
-    <section ref={ref} className="ss-coach" aria-labelledby={titleId} {...rest}>
+    <section
+      ref={ref}
+      className="ss-coach"
+      aria-labelledby={titleId}
+      // The name is the title; the description is the step count and the words, read when the card opens.
+      aria-describedby={`${stepId} ${textId}`}
+      {...rest}
+    >
       <span className="ss-coach__arrow" aria-hidden="true" />
-      <span className="ss-coach__step">{t("frames.coach.step", { n: step, total })}</span>
-      <h2 id={titleId} className="ss-coach__title">
-        {title}
-      </h2>
-      <span className="ss-coach__text">{children}</span>
+      {/* One polite live region around what changes from step to step, so Next is heard, not silent. */}
+      <div className="ss-coach__content" aria-live="polite" aria-atomic="true">
+        <span id={stepId} className="ss-coach__step">
+          {t("frames.coach.step", { n: step, total })}
+        </span>
+        <h2 id={titleId} className="ss-coach__title">
+          {title}
+        </h2>
+        <span id={textId} className="ss-coach__text">
+          {children}
+        </span>
+      </div>
       <div className="ss-coach__actions">
         <span className="ss-coach__action">
           <Button size="phone-44" variant="secondary" fullWidth onClick={onSkip}>
@@ -71,6 +87,10 @@ export function CoachMark({ open, onSkip, top, children, ...props }: CoachMarkPr
       ref={layerRef}
       className="ss-modal-layer ss-coach-layer"
       style={top === undefined ? undefined : { top }}
+      onMouseDown={(event) => {
+        // A press on the cover does nothing, and must not move focus to the body either (as Modal guards it).
+        if (event.target === event.currentTarget) event.preventDefault();
+      }}
     >
       <CoachMarkCard
         {...props}

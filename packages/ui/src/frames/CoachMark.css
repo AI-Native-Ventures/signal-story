@@ -26,6 +26,13 @@
   outline: none;
 }
 
+/* Same stack and gap as the card itself, so grouping the changing text in a live region moves nothing. */
+.ss-coach__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-10);
+}
+
 .ss-coach__arrow {
   position: absolute;
   top: var(--ss-layout-phone-coach-arrow-top);
