@@ -1,4 +1,5 @@
 import { type ForcedState, classes, controlAttributes } from "./shared.ts";
+import { type Labelling, useLabelling } from "./labelling.tsx";
 
 export type RadioMarkProps = {
   checked: boolean;
@@ -28,23 +29,39 @@ export type RadioProps = {
   checked: boolean;
   /** Called when it is picked. A radio does not un-pick itself: the screen un-picks it by picking another. */
   onSelect: () => void;
-  /** The option this radio stands for, read by screen readers. */
-  label: string;
+  /** Forwarded to the button, so a screen's own `<label htmlFor>` or `aria-labelledby` can point at it. */
+  id?: string;
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
   /** Story-only, see ForcedState. */
   forcedState?: ForcedState;
-};
+} & Labelling;
 
-/** One option of a pick-one group, phone only. Space or Enter picks it, like a click. */
-export function Radio({ checked, onSelect, label, disabled, invalid, describedBy, forcedState }: RadioProps) {
-  return (
+/**
+ * One option of a pick-one group, phone only. Space or Enter picks it, like a click.
+ * Name it with exactly one of `label` (no visible text), `labelledBy` (text the screen draws) or
+ * `visibleLabel` (text drawn here as a real `<label>`, which also picks the option when clicked).
+ */
+export function Radio({
+  checked,
+  onSelect,
+  id,
+  label,
+  labelledBy,
+  visibleLabel,
+  disabled,
+  invalid,
+  describedBy,
+  forcedState,
+}: RadioProps) {
+  const { attrs, wrap } = useLabelling({ id, label, labelledBy, visibleLabel, disabled });
+  return wrap(
     <button
       type="button"
       role="radio"
       aria-checked={checked}
-      aria-label={label}
+      {...attrs}
       className={classes("ss-radio", "ss-radio--button")}
       data-checked={checked ? "true" : undefined}
       data-disabled={disabled ? "true" : undefined}
@@ -54,6 +71,6 @@ export function Radio({ checked, onSelect, label, disabled, invalid, describedBy
       }}
     >
       {checked ? <span className="ss-radio__dot" /> : null}
-    </button>
+    </button>,
   );
 }

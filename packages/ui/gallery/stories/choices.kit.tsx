@@ -26,37 +26,18 @@ export function record(id: string): (...args: unknown[]) => void {
 /** Every state cell on the boards is this box: 6 px of padding, content stacked from the top left. */
 export const CELL_WIDTH = 159.75;
 
-/**
- * The board lays the state columns out on a grid of 159.75 px cells, so every column starts a fraction of a
- * pixel in (0, .75, .5, .25 ...). Chrome rasterises edges and text relative to that offset, so a story only
- * matches the board pixel for pixel when it starts at the same fraction. Columns are the same on every board.
- */
-const COLUMN_OFFSET: Record<string, number> = {
-  default: 0,
-  hover: 0.75,
-  focus: 0.5,
-  pressed: 0.25,
-  selected: 0,
-  disabled: 0.75,
-  error: 0.5,
-  loading: 0.25,
-};
-
 export function Cell({
   height,
   width = CELL_WIDTH,
-  state = "default",
   children,
 }: {
   height: number;
   width?: number;
-  state?: string;
   children: ReactNode;
 }) {
   return (
     <div
       style={{
-        marginLeft: COLUMN_OFFSET[state] ?? 0,
         boxSizing: "border-box",
         width,
         height,
@@ -101,7 +82,7 @@ export function cellStory(a: CellStoryArgs): Story {
     width: CELL_WIDTH,
     background: a.background ?? "#FFFFFF",
     render: () => (
-      <Cell height={a.height} state={a.state}>
+      <Cell height={a.height}>
         {a.render()}
       </Cell>
     ),
@@ -127,14 +108,14 @@ type VariantStoryArgs = {
   width: number;
   /** Colour behind the element on the board. */
   background: string;
-  /** Fraction of a pixel the element starts in on the board (see COLUMN_OFFSET). */
-  fx?: number;
+  /** The board parent stretches the element to this height (the Leads track is stretched to 50 by its row). */
+  stretchTo?: number;
   render: () => ReactNode;
 };
 
 /**
  * One story per variant: the control as a real screen draws it, compared with that element on its board.
- * The wrapper puts the control at the board's sub-pixel position and is as wide as the board element.
+ * The wrapper is as wide as the board element; the crop puts both at the page origin.
  */
 export function variantStory(a: VariantStoryArgs): Story {
   return {
@@ -143,7 +124,14 @@ export function variantStory(a: VariantStoryArgs): Story {
     width: a.width,
     background: a.background,
     render: () => (
-      <div style={{ display: "flex", alignItems: "flex-start", width: a.width, marginLeft: a.fx ?? 0 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: a.stretchTo ? "stretch" : "flex-start",
+          width: a.width,
+          height: a.stretchTo,
+        }}
+      >
         {a.render()}
       </div>
     ),

@@ -10,7 +10,7 @@ import { Segmented } from "../../src/choices/Segmented.tsx";
 import { Switch } from "../../src/choices/Switch.tsx";
 import type { Story } from "../types.ts";
 import { type CellState, cellStory, forced, record, variantStory } from "./choices.kit.tsx";
-import { PlanBody, PriceTag } from "./choices.content.tsx";
+import { BrandOption, PlanBody, PriceTag } from "./choices.content.tsx";
 import { liveStories } from "./choices.live.tsx";
 
 // Component states: one story per approved state, each compared with its cell on the Component states board
@@ -302,7 +302,6 @@ const variants: Story[] = [
     page: "AgentRules",
     selector: AGENT_RULES_TRACK,
     width: 204.015625,
-    fx: 0.3125,
     background: "#FFFFFF",
     render: () => (
       <Segmented
@@ -326,7 +325,6 @@ const variants: Story[] = [
     selector: AGENT_RULES_TRACK,
     nth: 3,
     width: 204.015625,
-    fx: 0.3125,
     background: "#FFFFFF",
     render: () => (
       <Segmented
@@ -394,7 +392,6 @@ const variants: Story[] = [
     selector: 'a[style*="border-radius: 18px"]',
     nth: 1,
     width: 111.46875,
-    fx: 0.875,
     background: "#FFFFFF",
     render: () => <FilterChip label="Held back" count={1} selected={false} onChange={noop} />,
   }),
@@ -405,7 +402,6 @@ const variants: Story[] = [
     page: "Agents",
     selector: 'a[style*="border-radius: 10px"][style*="height: 36px"]',
     width: 86.53125,
-    fx: 0.921875,
     background: "#FAFAFB",
     render: () => <DropdownTrigger onClick={noop}>Today</DropdownTrigger>,
   }),
@@ -416,7 +412,6 @@ const variants: Story[] = [
     page: "Batch",
     selector: 'a[style*="border-radius: 10px"][style*="height: 36px"]',
     width: 129.015625,
-    fx: 0.3125,
     background: "#FFFFFF",
     render: () => <DropdownTrigger onClick={noop}>Sort: best fit</DropdownTrigger>,
   }),
@@ -437,7 +432,6 @@ const variants: Story[] = [
     page: "Agent",
     selector: '[style*="width: 40px"][style*="height: 24px"]',
     width: 40,
-    fx: 0.15625,
     background: "#FFFFFF",
     render: () => <Switch surface="admin" checked onChange={noop} label="Working" />,
   }),
@@ -592,7 +586,6 @@ const variants: Story[] = [
     selector: 'button[style*="border-radius: 19px"]',
     nth: 1,
     width: 111.390625,
-    fx: 0.9375,
     background: "#FFFFFF",
     render: () => (
       <ChoicePill surface="admin" selected={false} onChange={noop}>
@@ -622,7 +615,6 @@ const variants: Story[] = [
     selector: 'button[style*="border-radius: 22px"]',
     nth: 2,
     width: 76.203125,
-    fx: 0.640625,
     background: "#FFFFFF",
     render: () => (
       <ChoicePill surface="phone" selected={false} onChange={noop}>
@@ -657,6 +649,112 @@ const variants: Story[] = [
       <ChoicePill surface="phone" selected={false} fill onChange={noop}>
         1 week
       </ChoicePill>
+    ),
+  }),
+  // entrepreneur/CallBackPick: five tiles share the row (flex 1), so they are 65.19 (picked, 2px border) and
+  // 63.20 wide. The fifth tile ("Other", a calendar icon in the date line) is a plain DayTile with an icon the
+  // component does not take, so it is not drawn here.
+  variantStory({
+    id: "choices-day-tile-phone-fill-selected",
+    surface: "phone",
+    board: "entrepreneur",
+    page: "CallBackPick",
+    selector: 'button[style*="height: 64px"]',
+    width: 65.1875,
+    background: "#FFFFFF",
+    render: () => <DayTile weekday="Today" date="8" selected fill onChange={noop} />,
+  }),
+  variantStory({
+    id: "choices-day-tile-phone-fill-unselected",
+    surface: "phone",
+    board: "entrepreneur",
+    page: "CallBackPick",
+    selector: 'button[style*="height: 64px"]',
+    nth: 1,
+    width: 63.203125,
+    background: "#FFFFFF",
+    render: () => <DayTile weekday="Wed" date="9" selected={false} fill onChange={noop} />,
+  }),
+  // client/Plans: the optional extra under the plan cards.
+  variantStory({
+    id: "choices-choice-card-addon",
+    surface: "phone",
+    board: "client",
+    page: "Plans",
+    selector: 'button[style*="dashed"]',
+    width: 350,
+    background: "#FFFFFF",
+    render: () => (
+      <ChoiceCard variant="addon" selected={false} onChange={noop}>
+        <ChoiceCardText title="Too busy? We post for you" detail="R500 a month more" />
+      </ChoiceCard>
+    ),
+  }),
+  // client/BrandPick: logo options in compact cards (artwork block, then the name).
+  variantStory({
+    id: "choices-choice-card-compact-brand-selected",
+    surface: "phone",
+    board: "client",
+    page: "BrandPick",
+    selector: "button[aria-pressed]",
+    width: 350,
+    background: "#FFFFFF",
+    render: () => (
+      <ChoiceCard variant="compact" selected onChange={noop}>
+        <BrandOption
+          background="#1C1917"
+          color="#F5B84A"
+          name="KASI COALS"
+          tagline="SHISA NYAMA"
+          title="Option A, your pick"
+        />
+      </ChoiceCard>
+    ),
+  }),
+  variantStory({
+    id: "choices-choice-card-compact-brand-unselected",
+    surface: "phone",
+    board: "client",
+    page: "BrandPick",
+    selector: "button[aria-pressed]",
+    nth: 2,
+    width: 350,
+    background: "#FFFFFF",
+    render: () => (
+      <ChoiceCard variant="compact" selected={false} onChange={noop}>
+        <BrandOption
+          background="#FFF7ED"
+          color="#1C1917"
+          name="KASI COALS"
+          nameStyle={{ fontSize: "2rem", letterSpacing: "0" }}
+          tagline="BUTCHERY AND BRAAI"
+          title="Option C"
+        />
+      </ChoiceCard>
+    ),
+  }),
+  // admin/Leads: the same track as AgentRules, 16 px option padding, stretched to the 50 px search row.
+  variantStory({
+    id: "choices-segmented-admin-leads",
+    surface: "admin",
+    board: "admin",
+    page: "Leads",
+    selector: AGENT_RULES_TRACK,
+    width: 184.4375,
+    stretchTo: 50,
+    background: "#FFFFFF",
+    render: () => (
+      <Segmented
+        surface="admin"
+        label="Show"
+        wide
+        value="businesses"
+        onChange={noop}
+        options={[
+          { value: "businesses", label: "Businesses" },
+          { value: "people", label: "People" },
+        ]}
+      />
     ),
   }),
 ];

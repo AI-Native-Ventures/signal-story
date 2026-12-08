@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { allStories, blockRemote, viewports } from "./helpers.ts";
 
 // Choice controls: keyboard and pointer behaviour. The pixel checks are in visual.spec.ts (stories "choices-*").
@@ -222,7 +222,169 @@ test.describe("choices disabled looks", () => {
   });
 });
 
-const errorStories = (await allStories()).filter((s) => s.id.startsWith("choices-") && s.id.endsWith("-error"));
+// A selected control keeps its selected look under the pointer and while pressed (review I1).
+const lookOf = (control: Locator) =>
+  control.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      background: s.backgroundColor,
+      color: s.color,
+      borderColor: s.borderTopColor,
+      borderWidth: s.borderTopWidth,
+    };
+  });
+
+type SelectedCase = {
+  story: string;
+  surface: "admin" | "phone";
+  role: "button" | "radio" | "switch" | "checkbox";
+  name: string;
+  /** The look changes on hover when the control is not selected (a sanity check that hover rules still apply). */
+  hoverChangesIdle: boolean;
+};
+
+const selectedCases: SelectedCase[] = [
+  { story: "choices-live-filter-chip", surface: "admin", role: "button", name: "Live chip 3", hoverChangesIdle: true },
+  { story: "choices-live-choice-pill-admin", surface: "admin", role: "button", name: "Live pill", hoverChangesIdle: true },
+  { story: "choices-live-choice-pill", surface: "phone", role: "button", name: "Live pill", hoverChangesIdle: true },
+  { story: "choices-live-day-tile", surface: "phone", role: "button", name: "Wed 9", hoverChangesIdle: true },
+  { story: "choices-live-choice-card", surface: "phone", role: "button", name: "Live card Pick me", hoverChangesIdle: true },
+  { story: "choices-live-segmented-admin", surface: "admin", role: "radio", name: "Three", hoverChangesIdle: true },
+  { story: "choices-live-segmented-phone", surface: "phone", role: "radio", name: "Three", hoverChangesIdle: true },
+  { story: "choices-live-switch-admin", surface: "admin", role: "switch", name: "Live switch", hoverChangesIdle: false },
+  { story: "choices-live-switch-phone", surface: "phone", role: "switch", name: "Live switch", hoverChangesIdle: false },
+  { story: "choices-live-checkbox", surface: "phone", role: "checkbox", name: "Live checkbox", hoverChangesIdle: false },
+];
+
+test.describe("choices selected look under hover and press", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  for (const c of selectedCases) {
+    test(`selected look holds on hover and press: ${c.story}`, async ({ page }) => {
+      await page.setViewportSize(viewports[c.surface]);
+      await open(page, c.story);
+      const control = page.getByRole(c.role, { name: c.name });
+      // The pointer starts elsewhere, so the idle looks are measured un-hovered.
+      await page.mouse.move(1, 1);
+      const idle = await lookOf(control);
+      if (c.hoverChangesIdle) {
+        await control.hover();
+        expect(await lookOf(control), "hover must still change an unselected control").not.toEqual(idle);
+        await page.mouse.move(1, 1);
+      }
+      await control.click();
+      await page.mouse.move(1, 1);
+      const selected = await lookOf(control);
+      await control.hover();
+      expect(await lookOf(control), "hovered").toEqual(selected);
+      await page.mouse.down();
+      expect(await lookOf(control), "pressed").toEqual(selected);
+      // Release away from the control so the press is not a second click.
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+      expect(await lookOf(control), "released").toEqual(selected);
+    });
+  }
+
+  test("a loading dropdown trigger ignores hover and press", async ({ page }) => {
+    await page.setViewportSize(viewports.admin);
+    await open(page, "choices-dropdown-trigger-admin-loading");
+    const trigger = page.getByRole("button", { name: "Today" });
+    await page.mouse.move(1, 1);
+    const idle = await lookOf(trigger);
+    await trigger.hover();
+    expect(await lookOf(trigger), "hovered").toEqual(idle);
+    await page.mouse.down();
+    expect(await lookOf(trigger), "pressed").toEqual(idle);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  });
+
+  test("a disabled filter chip ignores hover and press", async ({ page }) => {
+    await page.setViewportSize(viewports.admin);
+    await open(page, "choices-filter-chip-admin-disabled");
+    const chip = page.locator('[data-story] [aria-disabled="true"]');
+    await page.mouse.move(1, 1);
+    const idle = await lookOf(chip);
+    await chip.hover({ force: true });
+    expect(await lookOf(chip), "hovered").toEqual(idle);
+    await page.mouse.down();
+    expect(await lookOf(chip), "pressed").toEqual(idle);
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+  });
+});
+
+// Visible labels (review I2): one owner per label, and the label text is part of the click target.
+test.describe("choices labels", () => {
+  test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });
+
+  test("clicking a visible label toggles the control, and the name has one owner", async ({ page }) => {
+    await open(page, "choices-live-labelled");
+    const sw = page.getByRole("switch", { name: "Reminders" });
+    await expect(sw).toHaveCount(1);
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+    // The name comes from the real <label for>, not from a second attribute.
+    await expect(sw).not.toHaveAttribute("aria-label", /.*/);
+    await expect(sw).not.toHaveAttribute("aria-labelledby", /.*/);
+    const id = await sw.getAttribute("id");
+    expect(id).toBeTruthy();
+    await expect(page.locator(`label[for="${id}"]`)).toHaveText("Reminders");
+    await expect(page.getByLabel("Reminders")).toHaveCount(1);
+    await page.locator("label", { hasText: "Reminders" }).click();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    // Announced once: one switch with that name in the accessibility tree.
+    const tree = await page.locator("[data-story]").ariaSnapshot();
+    expect(tree.match(/switch "Reminders"/g)).toHaveLength(1);
+    expect(tree).not.toContain('"Reminders Reminders"');
+  });
+
+  test("a checkbox forwards its id and a click on its label ticks it", async ({ page }) => {
+    await open(page, "choices-live-labelled");
+    const box = page.getByRole("checkbox", { name: "I agree" });
+    await expect(box).toHaveAttribute("id", "agree-box");
+    await expect(box).toHaveAttribute("aria-checked", "false");
+    await page.locator('label[for="agree-box"]').click();
+    await expect(box).toHaveAttribute("aria-checked", "true");
+    // The keyboard still works on the control itself.
+    await box.focus();
+    await page.keyboard.press("Space");
+    await expect(box).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("labelledBy points at the screen's own text and adds no aria-label", async ({ page }) => {
+    await open(page, "choices-live-labelled");
+    const sw = page.getByRole("switch", { name: "Weekly digest" });
+    await expect(sw).toHaveAttribute("aria-labelledby", "digest-text");
+    await expect(sw).not.toHaveAttribute("aria-label", /.*/);
+    await expect(page.getByLabel("Weekly digest")).toHaveCount(1);
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("clicking the label of a disabled control does nothing", async ({ page }) => {
+    await open(page, "choices-live-labelled");
+    const sw = page.getByRole("switch", { name: "Locked" });
+    await expect(sw).toHaveAttribute("aria-disabled", "true");
+    // Playwright treats a label of an aria-disabled control as not enabled: force the click through.
+    await page.locator("label", { hasText: "Locked" }).click({ force: true });
+    await expect(sw).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("clicking a radio's label picks it and never un-picks it", async ({ page }) => {
+    await open(page, "choices-live-labelled");
+    const email = page.getByRole("radio", { name: "Email" });
+    const sms = page.getByRole("radio", { name: "SMS" });
+    await expect(email).toHaveAttribute("aria-checked", "true");
+    await page.locator("label", { hasText: "SMS" }).click();
+    await expect(sms).toHaveAttribute("aria-checked", "true");
+    await expect(email).toHaveAttribute("aria-checked", "false");
+    await page.locator("label", { hasText: "SMS" }).click();
+    await expect(sms).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+const errorStories =(await allStories()).filter((s) => s.id.startsWith("choices-") && s.id.endsWith("-error"));
 
 test.describe("choices error", () => {
   test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });

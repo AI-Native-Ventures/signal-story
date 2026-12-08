@@ -1,0 +1,16 @@
+/* A control with its own visible label: the control and a real <label> side by side. */
+.ss-labelled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ss-space-10);
+}
+
+.ss-labelled__text {
+  cursor: pointer;
+  color: var(--ss-color-ink);
+}
+
+.ss-labelled__text[data-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--ss-color-disabled);
+}

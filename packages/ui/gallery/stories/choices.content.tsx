@@ -104,3 +104,63 @@ export function PlanBody({
     </>
   );
 }
+
+/**
+ * A logo option inside a compact card (client/BrandPick): the artwork block, then the option name. The artwork
+ * colours are the sample logo's own, not interface colours.
+ */
+export function BrandOption({
+  background,
+  color,
+  tagline,
+  name,
+  nameStyle,
+  title,
+}: {
+  background: string;
+  color: string;
+  tagline: string;
+  name: string;
+  nameStyle?: { fontSize: string; letterSpacing: string };
+  title: string;
+}) {
+  return (
+    <span style={{ display: "flex", flexDirection: "column", gap: "var(--ss-space-8)" }}>
+      <span
+        style={{
+          height: "6.875rem",
+          borderRadius: "var(--ss-radius-16)",
+          background,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "var(--ss-space-4)",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: "var(--ss-font-logo)",
+            fontWeight: "var(--ss-font-logo-weight)",
+            fontSize: nameStyle?.fontSize ?? "1.875rem",
+            letterSpacing: nameStyle?.letterSpacing ?? "0.04em",
+            color,
+          }}
+        >
+          {name}
+        </span>
+        <span style={{ fontSize: "0.75rem", fontWeight: 600, letterSpacing: "0.2em", color }}>{tagline}</span>
+      </span>
+      <span
+        style={{
+          fontSize: "var(--ss-type-phone-body-sm-size)",
+          fontWeight: 700,
+          color: "var(--ss-color-ink)",
+          padding: "0 var(--ss-space-6)",
+        }}
+      >
+        {title}
+      </span>
+    </span>
+  );
+}

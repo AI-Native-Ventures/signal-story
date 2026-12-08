@@ -48,13 +48,22 @@
   color: var(--ss-color-muted);
 }
 
-.ss-choice-card:hover:not([aria-disabled="true"]),
 .ss-choice-card[data-ss-state="hover"] {
   background: var(--ss-phone-choice-card-hover-background);
 }
 
-.ss-choice-card:active:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-choice-card:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):hover {
+    background: var(--ss-phone-choice-card-hover-background);
+  }
+}
+
 .ss-choice-card[data-ss-state="pressed"] {
+  background: var(--ss-phone-choice-card-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-choice-card:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-phone-choice-card-pressed-background);
   transform: translateY(1px);
 }
@@ -97,4 +106,42 @@
 
 .ss-choice-card .ss-radio--mark[data-invalid="true"] {
   border-color: var(--ss-phone-choice-card-error-radio-border);
+}
+
+/* Add-on card: the row card with a dashed outline and a square mark. Picked, it goes solid like the others. */
+.ss-choice-card--addon {
+  border: var(--ss-border-dashed);
+}
+
+.ss-choice-card--addon .ss-choice-card__title {
+  font-size: var(--ss-type-phone-option-title-size);
+  line-height: var(--ss-type-phone-option-title-line-height);
+  font-weight: var(--ss-type-phone-option-title-weight);
+}
+
+.ss-choice-card__square {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-phone-radio-width);
+  height: var(--ss-phone-radio-height);
+  border: var(--ss-border-width-strong) solid var(--ss-color-input-border);
+  border-radius: var(--ss-radius-6);
+  color: var(--ss-color-surface);
+}
+
+.ss-choice-card[aria-pressed="true"] .ss-choice-card__square {
+  border-color: var(--ss-phone-checkbox-selected-background);
+  background: var(--ss-phone-checkbox-selected-background);
+}
+
+.ss-choice-card[aria-invalid="true"] .ss-choice-card__square {
+  border-color: var(--ss-phone-choice-card-error-radio-border);
+}
+
+.ss-choice-card[aria-disabled="true"] .ss-choice-card__square {
+  border-color: var(--ss-phone-choice-card-disabled-radio-border);
+  background: var(--ss-phone-choice-card-disabled-radio-fill);
 }

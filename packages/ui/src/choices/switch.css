@@ -53,13 +53,22 @@
   background: var(--sw-on);
 }
 
-.ss-switch:hover:not([aria-disabled="true"]),
 .ss-switch[data-ss-state="hover"] {
   box-shadow: var(--ss-shadow-halo-4);
 }
 
-.ss-switch:active:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-switch:not([aria-disabled="true"], [aria-busy="true"]):hover {
+    box-shadow: var(--ss-shadow-halo-4);
+  }
+}
+
 .ss-switch[data-ss-state="pressed"] {
+  box-shadow: var(--ss-shadow-halo-4);
+  transform: translateY(1px);
+}
+
+.ss-switch:not([aria-disabled="true"], [aria-busy="true"]):active {
   box-shadow: var(--ss-shadow-halo-4);
   transform: translateY(1px);
 }

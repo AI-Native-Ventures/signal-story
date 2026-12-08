@@ -39,6 +39,10 @@
   color: var(--ss-admin-segmented-option-color);
 }
 
+.ss-segmented--admin.ss-segmented--wide .ss-segmented__option {
+  padding: 0 var(--ss-space-16);
+}
+
 /* Equal-width options sit edge to edge in the track, as on the Component states board. */
 .ss-segmented--admin.ss-segmented--stretch .ss-segmented__option {
   flex: 1;
@@ -59,13 +63,22 @@
   color: var(--ss-phone-segmented-option-color);
 }
 
-.ss-segmented__option:hover:not([aria-disabled="true"]),
 .ss-segmented__option[data-ss-state="hover"] {
   background: var(--ss-color-hairline);
 }
 
-.ss-segmented__option:active:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-segmented__option:not([aria-disabled="true"], [aria-busy="true"], [aria-checked="true"]):hover {
+    background: var(--ss-color-hairline);
+  }
+}
+
 .ss-segmented__option[data-ss-state="pressed"] {
+  background: var(--ss-color-hairline);
+  transform: translateY(1px);
+}
+
+.ss-segmented__option:not([aria-disabled="true"], [aria-busy="true"], [aria-checked="true"]):active {
   background: var(--ss-color-hairline);
   transform: translateY(1px);
 }

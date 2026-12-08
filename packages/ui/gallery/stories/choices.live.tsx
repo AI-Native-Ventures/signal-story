@@ -45,11 +45,11 @@ function LiveChoiceCard() {
   );
 }
 
-function LiveChoicePill() {
+function LiveChoicePill({ surface = "phone" }: { surface?: "admin" | "phone" }) {
   const [on, setOn] = useState(false);
   return (
     <Row>
-      <ChoicePill surface="phone" selected={on} onChange={setOn}>
+      <ChoicePill surface={surface} selected={on} onChange={setOn}>
         Live pill
       </ChoicePill>
     </Row>
@@ -117,6 +117,33 @@ function LiveDropdown() {
   );
 }
 
+/**
+ * Controls named the three ways a screen can name them, for the label tests: text the component draws
+ * (`visibleLabel`), text the screen draws and points at (`labelledBy`), and a disabled one.
+ */
+function LiveLabelled() {
+  const [reminders, setReminders] = useState(false);
+  const [agree, setAgree] = useState(false);
+  const [digest, setDigest] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [channel, setChannel] = useState("email");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--ss-space-16)", padding: "var(--ss-space-16)" }}>
+      <Switch surface="phone" checked={reminders} onChange={setReminders} visibleLabel="Reminders" />
+      <Checkbox surface="phone" id="agree-box" checked={agree} onChange={setAgree} visibleLabel="I agree" />
+      <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--ss-space-10)" }}>
+        <Switch surface="phone" checked={digest} onChange={setDigest} labelledBy="digest-text" />
+        <span id="digest-text">Weekly digest</span>
+      </span>
+      <Switch surface="phone" checked={locked} onChange={setLocked} visibleLabel="Locked" disabled />
+      <div role="radiogroup" aria-label="Channel" style={{ display: "flex", gap: "var(--ss-space-16)" }}>
+        <Radio checked={channel === "email"} onSelect={() => setChannel("email")} visibleLabel="Email" />
+        <Radio checked={channel === "sms"} onSelect={() => setChannel("sms")} visibleLabel="SMS" />
+      </div>
+    </div>
+  );
+}
+
 const story = (id: string, surface: "admin" | "phone", width: number, render: Story["render"]): Story => ({
   id,
   surface,
@@ -131,6 +158,8 @@ export const liveStories: Story[] = [
   story("choices-live-checkbox", "phone", 300, () => <LiveCheckbox />),
   story("choices-live-choice-card", "phone", 350, () => <LiveChoiceCard />),
   story("choices-live-choice-pill", "phone", 300, () => <LiveChoicePill />),
+  story("choices-live-choice-pill-admin", "admin", 300, () => <LiveChoicePill surface="admin" />),
+  story("choices-live-labelled", "phone", 350, () => <LiveLabelled />),
   story("choices-live-day-tile", "phone", 300, () => <LiveDayTile />),
   story("choices-live-filter-chip", "admin", 300, () => <LiveFilterChip />),
   story("choices-live-radios", "phone", 300, () => <LiveRadios />),

@@ -29,13 +29,22 @@
   font-weight: var(--ss-type-phone-strong-weight);
 }
 
-.ss-day-tile:hover:not([aria-disabled="true"]),
 .ss-day-tile[data-ss-state="hover"] {
   background: var(--ss-phone-day-tile-hover-background);
 }
 
-.ss-day-tile:active:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-day-tile:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):hover {
+    background: var(--ss-phone-day-tile-hover-background);
+  }
+}
+
 .ss-day-tile[data-ss-state="pressed"] {
+  background: var(--ss-phone-day-tile-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-day-tile:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-phone-day-tile-pressed-background);
   transform: translateY(1px);
 }
@@ -64,4 +73,12 @@
 
 .ss-day-tile[aria-disabled="true"] .ss-day-tile__weekday {
   color: var(--ss-phone-day-tile-disabled-color);
+}
+
+/* In a row of tiles (call-back day picker) the tiles share the width; the button's own 6 px side padding stays, as on the board. */
+.ss-day-tile--fill {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 0 var(--ss-space-6);
 }

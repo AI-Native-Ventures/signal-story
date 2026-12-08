@@ -29,6 +29,7 @@ export { ChoicePill, type ChoicePillProps } from "./choices/ChoicePill.tsx";
 export { DayTile, type DayTileProps } from "./choices/DayTile.tsx";
 export { DropdownTrigger, type DropdownTriggerProps } from "./choices/DropdownTrigger.tsx";
 export { FilterChip, type FilterChipProps } from "./choices/FilterChip.tsx";
+export type { Labelling } from "./choices/labelling.tsx";
 export { Radio, RadioMark, type RadioMarkProps, type RadioProps } from "./choices/Radio.tsx";
 export { Segmented, type SegmentedOptionSpec, type SegmentedProps } from "./choices/Segmented.tsx";
 export { Switch, type SwitchProps } from "./choices/Switch.tsx";

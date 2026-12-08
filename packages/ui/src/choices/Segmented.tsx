@@ -22,6 +22,8 @@ export type SegmentedProps = {
   disabled?: boolean;
   /** Admin only: the options share the track's width equally instead of sizing to their text. */
   stretch?: boolean;
+  /** Admin only: 16 px of side padding on each option instead of 12 (the search row on the Leads screen). */
+  wide?: boolean;
 };
 
 /**
@@ -29,7 +31,7 @@ export type SegmentedProps = {
  * on the picked option, and the arrow keys (Home and End too) move to the next enabled option and pick it, as
  * native radios do. Click and Space pick the option under the pointer or focus.
  */
-export function Segmented({ surface, options, value, onChange, label, disabled, stretch }: SegmentedProps) {
+export function Segmented({ surface, options, value, onChange, label, disabled, stretch, wide }: SegmentedProps) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const isOff = (i: number) => Boolean(disabled || options[i]?.disabled);
   const enabled = options.map((_, i) => i).filter((i) => !isOff(i));
@@ -63,7 +65,7 @@ export function Segmented({ surface, options, value, onChange, label, disabled, 
       role="radiogroup"
       aria-label={label}
       aria-disabled={disabled ? "true" : undefined}
-      className={classes("ss-segmented", `ss-segmented--${surface}`, stretch && "ss-segmented--stretch")}
+      className={classes("ss-segmented", `ss-segmented--${surface}`, stretch && "ss-segmented--stretch", wide && "ss-segmented--wide")}
       onKeyDown={onKeyDown}
     >
       {options.map((option, i) => (

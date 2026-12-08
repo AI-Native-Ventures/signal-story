@@ -23,13 +23,22 @@
   opacity: 0.75;
 }
 
-.ss-filter-chip:hover:not([aria-disabled="true"]),
 .ss-filter-chip[data-ss-state="hover"] {
   background: var(--ss-admin-filter-chip-hover-background);
 }
 
-.ss-filter-chip:active:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-filter-chip:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):hover {
+    background: var(--ss-admin-filter-chip-hover-background);
+  }
+}
+
 .ss-filter-chip[data-ss-state="pressed"] {
+  background: var(--ss-admin-filter-chip-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-filter-chip:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-admin-filter-chip-pressed-background);
   transform: translateY(1px);
 }

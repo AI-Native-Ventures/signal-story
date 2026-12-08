@@ -36,13 +36,22 @@
   border: var(--ss-phone-radio-error-border);
 }
 
-.ss-radio--button:hover:not([aria-disabled="true"]),
 .ss-radio--button[data-ss-state="hover"] {
   box-shadow: var(--ss-shadow-halo-4);
 }
 
-.ss-radio--button:active:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-radio--button:not([aria-disabled="true"], [aria-busy="true"]):hover {
+    box-shadow: var(--ss-shadow-halo-4);
+  }
+}
+
 .ss-radio--button[data-ss-state="pressed"] {
+  box-shadow: var(--ss-shadow-halo-4);
+  transform: translateY(1px);
+}
+
+.ss-radio--button:not([aria-disabled="true"], [aria-busy="true"]):active {
   box-shadow: var(--ss-shadow-halo-4);
   transform: translateY(1px);
 }
