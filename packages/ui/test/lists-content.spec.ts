@@ -137,18 +137,13 @@ test.describe("channel list", () => {
     });
   });
 
-  test("row sizes: 34 channels, 36 agents and people, the summary 38 inside a 1px box, the count pill 22", async ({ page }) => {
+  test("row sizes: 34 channels, 36 agents and people, the summary 38 inside a 1px box", async ({ page }) => {
     await open(page, "lists-channel-sidebar");
     const heights = await page.locator("nav a").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     // summary (38 + 2 border), today, outreach, previews, Scout, Messenger, Edmund
     expect(heights).toEqual([40, 34, 34, 34, 36, 36, 36]);
-    const pill = await page.locator(".ss-count").first().evaluate((e) => {
-      const r = e.getBoundingClientRect();
-      return { h: r.height, w: r.width, font: getComputedStyle(e).fontSize };
-    });
-    // Count pills are 22 high and 12px, like the nav's. The board's own 20 and 11 pills move to this in board batch 2.
-    expect(pill).toMatchObject({ h: 22, font: "12px" });
-    expect(pill.w).toBeGreaterThanOrEqual(22);
+    // The count pill (22 high, 12px) is compared with admin/Channels by the pixel refs of lists-channel-row-count
+    // and lists-channel-row-selected.
   });
 
   test("selected row: peach, bold name; read rows are medium weight; unread rows are bold", async ({ page }) => {

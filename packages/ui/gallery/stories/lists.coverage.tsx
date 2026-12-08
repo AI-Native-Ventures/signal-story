@@ -19,9 +19,8 @@ import { ADMIN_MAIN, CARD_INSET, PHONE_BODY, flexWidths } from "./lists.kit.tsx"
 //   (`flex: 3 1 420`, 24 padding) and the thread (`flex: 2 1 340`, 1px border, 8 padding) side by side;
 // - the sidebar is 220 minus 12 padding on each side and its 1px right border: 195.
 //
-// Refs skipped until board batch 2 lands: the channel rows that end in a count pill (the board draws the pill 20
-// high with 11px text, the library draws it 22 and 12 like the nav). Those rows have stories without a ref
-// (`lists-channel-row-count`, `lists-channel-row-selected`); test/lists.spec.ts pins their geometry.
+// The channel rows that end in a count pill have pixel refs against admin/Channels (the pill is 22 high, 12px, since
+// board batch 2). The whole-sidebar story below has no ref: it is for the interaction tests.
 
 function ref(surface: StoryRef["surface"], board: string, selector: string, nth = 0): StoryRef {
   return { surface, board, selector, ...(nth ? { nth } : {}) };
@@ -201,12 +200,13 @@ const channels: Story[] = [
       </ChannelList>
     ),
   },
-  // No ref: the rows with a count pill (waiting for board batch 2, which moves the board's pill to 22 and 12).
+  // The rows with a count pill.
   {
     id: "lists-channel-row-count",
     surface: "admin",
     width: SIDEBAR_ROW,
     background: SIDEBAR,
+    ref: ref("admin", "Channels", 'a:has(> span:text-is("today"))'),
     render: () => (
       <ChannelList>
         <ChannelListItem href="#today" unread={2}>
@@ -220,6 +220,7 @@ const channels: Story[] = [
     surface: "admin",
     width: SIDEBAR_ROW,
     background: SIDEBAR,
+    ref: ref("admin", "Channels", 'a:has(> span:text-is("previews"))'),
     render: () => (
       <ChannelList>
         <ChannelListItem href="#previews" selected unread={3}>

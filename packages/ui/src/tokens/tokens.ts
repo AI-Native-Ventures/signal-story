@@ -58,7 +58,6 @@ export const tokens = {
     "mock-site-link": "#00639B",
     "mock-whatsapp-header": "#075E54",
     "mock-whatsapp-bg": "#ECE5DD",
-    "mock-whatsapp-bg-2": "#EFEAE2",
     "mock-whatsapp-bubble": "#DDF3D3",
     "mock-whatsapp-link": "#0B6BCB"
   },
@@ -112,8 +111,7 @@ export const tokens = {
     "rgba(11,11,14,0.22)": "Shadow ink",
     "rgba(11,11,14,0.62)": "Scrim (phone)",
     "rgba(194,80,10,0.49)": "Heat-map orange",
-    "#DDF3D3": "WhatsApp sent bubble",
-    "#EFEAE2": "WhatsApp chat bg 2"
+    "#DDF3D3": "WhatsApp sent bubble"
   },
   "type": {
     "display": {
@@ -425,6 +423,7 @@ export const tokens = {
     "bubble-left-phone": "4px 16px 16px 16px",
     "bubble-right-phone": "16px 4px 16px 16px",
     "bubble-left-mock": "4px 12px 12px 12px",
+    "bubble-right-mock": "12px 4px 12px 12px",
     "sheet-top": "22px 22px 0 0",
     "panel-top": "13px 13px 0 0",
     "tab-top": "8px 8px 0 0"
@@ -779,6 +778,7 @@ export const tokens = {
       "waBubbleMaxWidth": 300,
       "waSentBubbleMaxWidth": 240,
       "waActionHeight": 44,
+      "waPictureHeight": 150,
       "coachArrowSize": 16,
       "coachArrowTop": -8,
       "coachArrowLeft": 32,

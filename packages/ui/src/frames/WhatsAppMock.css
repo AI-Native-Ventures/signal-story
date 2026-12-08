@@ -82,11 +82,20 @@
 .ss-wa-bubble[data-from="me"] {
   align-self: flex-end;
   max-width: var(--ss-layout-phone-wa-sent-bubble-max-width);
-  padding: var(--ss-space-8) var(--ss-space-14);
-  border-radius: var(--ss-radius-bubble-right-phone);
+  padding: var(--ss-space-10) var(--ss-space-12);
+  border-radius: var(--ss-radius-bubble-right-mock);
   background: var(--ss-color-mock-whatsapp-bubble);
-  font-size: var(--ss-type-phone-bubble-size);
-  line-height: var(--ss-type-phone-bubble-line-height);
+  font-size: var(--ss-type-mock-body-size);
+  line-height: var(--ss-type-mock-body-line-height);
+}
+
+.ss-wa-bubble__picture {
+  display: block;
+  width: 100%;
+  height: var(--ss-layout-phone-wa-picture-height);
+  border-radius: var(--ss-radius-10);
+  object-fit: cover;
+  object-position: top;
 }
 
 .ss-wa-bubble[data-from="them"] .ss-wa-bubble__text {

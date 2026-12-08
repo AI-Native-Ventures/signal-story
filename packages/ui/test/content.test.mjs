@@ -115,7 +115,7 @@ test("the new sizes come from tokens, not from component CSS", () => {
     "--ss-layout-phone-thumb-large-height",
   ];
   for (const name of layout) assert.ok(tokensCss.includes(`  ${name}:`), name);
-  // The media card photo is the corrected 118 (board batch 2 moves admin/Industry from 130).
+  // The media card photo is the corrected 118 (admin/Industry since board batch 2).
   assert.match(tokensCss, /--ss-layout-admin-media-card-photo-height: 7\.375rem;/);
 });
 

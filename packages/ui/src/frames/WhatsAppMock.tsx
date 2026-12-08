@@ -52,9 +52,17 @@ export function WhatsAppDate({ children }: { children: ReactNode }) {
   return <span className="ss-wa-date">{children}</span>;
 }
 
+export type WhatsAppBubblePicture = {
+  src: string;
+  /** What the picture shows, for a screen reader. */
+  alt: string;
+};
+
 export type WhatsAppBubbleProps = {
   /** them: the business's message, white, with its time. me: the person's reply, green. */
   from?: "them" | "me";
+  /** A picture across the top of the message (them only), as wide as the text and 150 high, cropped from the top. */
+  picture?: WhatsAppBubblePicture;
   /** The time under the message (them only). */
   time?: string;
   /** A link-like row under the message, for example "Open my messages" (them only). It is drawn, not a link. */
@@ -63,9 +71,12 @@ export type WhatsAppBubbleProps = {
 };
 
 /** One bubble of the chat. */
-export function WhatsAppBubble({ from = "them", time, action, children }: WhatsAppBubbleProps) {
+export function WhatsAppBubble({ from = "them", picture, time, action, children }: WhatsAppBubbleProps) {
   return (
     <div className="ss-wa-bubble" data-from={from}>
+      {from === "them" && picture !== undefined ? (
+        <img className="ss-wa-bubble__picture" src={picture.src} alt={picture.alt} draggable={false} />
+      ) : null}
       <span className="ss-wa-bubble__text">{children}</span>
       {from === "them" && time !== undefined ? <span className="ss-wa-bubble__time">{time}</span> : null}
       {from === "them" && action !== undefined ? <span className="ss-wa-bubble__action">{action}</span> : null}

@@ -45,6 +45,12 @@
   background: var(--ss-color-danger);
 }
 
+.ss-lane__dot[data-dot="accent"] {
+  width: var(--ss-dot-9-size);
+  height: var(--ss-dot-9-size);
+  background: var(--ss-color-accent);
+}
+
 .ss-lane__title {
   flex: 1;
   margin: 0;

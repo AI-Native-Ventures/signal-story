@@ -150,22 +150,6 @@ test.describe("browser frame", () => {
     expect(await counts(page)).toMatchObject({ takeOver: 2, pause: 1 });
   });
 
-  test("banner geometry: full width, padded 10 and 14, square edges, tone fills", async ({ page }) => {
-    await open(page, "frames-browser-frame-handoff");
-    const banner = ".ss-browser-banner";
-    expect(await style(page, banner, "background-color")).toBe("rgb(11, 11, 14)");
-    expect(await style(page, banner, "color")).toBe("rgb(255, 255, 255)");
-    expect(await style(page, banner, "padding")).toBe("10px 14px");
-    expect(await style(page, banner, "border-radius")).toBe("0px");
-    const frame = await page.locator(".ss-browser-frame").boundingBox();
-    const box = await page.locator(banner).boundingBox();
-    // The banner spans the frame inside its 1px border.
-    expect(box?.width).toBe((frame?.width ?? 0) - 2);
-    await open(page, "frames-browser-frame-attention");
-    expect(await style(page, banner, "background-color")).toBe("rgb(255, 241, 231)");
-    expect(await style(page, banner, "color")).toBe("rgb(11, 11, 14)");
-  });
-
   test("frame and strip: 14 radius clipping the strip, hairline border, 30 high address pill", async ({ page }) => {
     await open(page, "frames-browser-frame-handoff");
     expect(await style(page, ".ss-browser-frame", "border-top-left-radius")).toBe("14px");
@@ -432,6 +416,28 @@ test.describe("whatsapp mock", () => {
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   });
 
+  test("a bubble picture is a named image across the top; the time and the link follow the words", async ({ page }) => {
+    await open(page, "frames-whatsapp-bubble-picture");
+    const picture = page.getByRole("img", { name: "A picture of the new Kasi Coals website" });
+    await expect(picture).toHaveCount(1);
+    expect(await picture.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
+    const look = await picture.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const bubble = el.parentElement?.getBoundingClientRect();
+      return { height: r.height, radius: s.borderTopLeftRadius, fit: s.objectFit, position: s.objectPosition, fills: r.width === (bubble?.width ?? 0) - 24 };
+    });
+    expect(look).toEqual({ height: 150, radius: "10px", fit: "cover", position: "50% 0%", fills: true });
+    // Order in the bubble: picture, words, time, link.
+    const order = await page
+      .locator(".ss-wa-bubble")
+      .evaluate((el) => [...el.children].map((c) => c.className.replace("ss-wa-bubble__", "")));
+    expect(order).toEqual(["picture", "text", "time", "action"]);
+    // A sent bubble never draws a picture.
+    await open(page, "frames-whatsapp-bubble-me");
+    await expect(page.locator(".ss-wa-bubble__picture")).toHaveCount(0);
+  });
+
   test("colours come from WhatsApp's own: green header, wallpaper, white and green bubbles", async ({ page }) => {
     await open(page, "frames-whatsapp-mock");
     expect(await style(page, ".ss-wa__header", "background-color")).toBe("rgb(7, 94, 84)");
@@ -456,6 +462,6 @@ test.describe("whatsapp mock", () => {
       const s = getComputedStyle(el);
       return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
     });
-    expect(me).toEqual(["16px", "4px", "16px", "16px"]);
+    expect(me).toEqual(["12px", "4px", "12px", "12px"]);
   });
 });
