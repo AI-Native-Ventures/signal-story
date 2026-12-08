@@ -22,7 +22,7 @@ const sourceFiles = [
 ];
 
 test("field CSS has no raw hex colours and no px font sizes", () => {
-  assert.ok(cssFiles.length >= 10);
+  assert.ok(cssFiles.length >= 9);
   for (const file of cssFiles) {
     const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b/, `${file} has a raw hex colour`);

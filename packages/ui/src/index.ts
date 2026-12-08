@@ -19,6 +19,5 @@ export { NumberField, type NumberFieldProps } from "./fields/NumberField.tsx";
 export { OtpField, type OtpFieldProps } from "./fields/OtpField.tsx";
 export { PhoneField, type PhoneFieldProps } from "./fields/PhoneField.tsx";
 export { SearchField, type SearchFieldProps } from "./fields/SearchField.tsx";
-export { SelectField, type SelectFieldProps } from "./fields/SelectField.tsx";
 export { TextArea, type TextAreaProps } from "./fields/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./fields/TextField.tsx";

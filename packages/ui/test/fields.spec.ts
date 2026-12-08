@@ -39,9 +39,9 @@ test.describe("fields admin", () => {
     // fields-otp-error is the red row without its message (the board crop is the row only); the message
     // link for code entry is checked on fields-live-otp-error below.
     const errorStories = await storiesWith(
-      (id, s) => id.endsWith("-error") && !!s.ref && id !== "fields-otp-error",
+      (id, s) => /-error(-entrepreneur)?$/.test(id) && !!s.ref && id !== "fields-otp-error",
     );
-    expect(errorStories.length).toBeGreaterThanOrEqual(8);
+    expect(errorStories.length).toBeGreaterThanOrEqual(9);
     for (const story of errorStories) {
       await open(page, story.id);
       const control = page.locator('[data-story] [aria-invalid="true"]').first();
@@ -70,25 +70,11 @@ test.describe("fields admin", () => {
     await expect(page.getByLabel("Search clients")).toHaveValue("kasi");
   });
 
-  test("select trigger: click, Enter and Space all open it, and aria-expanded follows", async ({ page }) => {
-    await open(page, "fields-live-select");
-    const trigger = page.getByRole("combobox", { name: "Period" });
-    await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await trigger.click();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await trigger.press("Enter");
-    await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await trigger.press("Space");
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByTestId("out")).toHaveText("3");
-  });
-
   test("the focus ring shows on every field, also where the board sets outline 0 on the input", async ({ page }) => {
     for (const [id, selector] of [
       ["fields-live-text", "input"],
       ["fields-live-number", "input"],
       ["fields-live-textarea", "textarea"],
-      ["fields-live-select", "button"],
       // The search input has outline 0 on the boards: the ring is drawn on the box around it.
       ["fields-live-search", "label.ss-search-field"],
     ] as const) {
@@ -204,6 +190,66 @@ test.describe("fields phone", () => {
       await expect.poll(() => activeLabel(page)).toBe("Digit 1");
       await box(page, 6).click();
       await expect.poll(() => activeLabel(page)).toBe("Digit 3");
+    });
+
+    test("Tab passes through the group: one tab stop, forward and back, with an empty and a part-filled code", async ({
+      page,
+    }) => {
+      await open(page, "fields-live-otp");
+      const next = page.getByRole("button", { name: "Continue" });
+      // Only the current box is a tab stop.
+      expect(await page.locator("[data-story] input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).tabIndex))).toEqual([
+        0, -1, -1, -1, -1, -1,
+      ]);
+      await page.keyboard.press("Tab");
+      await expect.poll(() => activeLabel(page)).toBe("Digit 1");
+      await page.keyboard.press("Tab");
+      await expect(next).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect.poll(() => activeLabel(page)).toBe("Digit 1");
+      // Part-filled: the tab stop moves with the current box, and Tab still leaves from it.
+      await page.keyboard.type("12");
+      await expect.poll(() => activeLabel(page)).toBe("Digit 3");
+      await page.keyboard.press("Tab");
+      await expect(next).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect.poll(() => activeLabel(page)).toBe("Digit 3");
+      // After an arrow key moves to an earlier box, Tab leaves from that box too.
+      await page.keyboard.press("ArrowLeft");
+      await expect.poll(() => activeLabel(page)).toBe("Digit 2");
+      await page.keyboard.press("Tab");
+      await expect(next).toBeFocused();
+    });
+
+    test("a confirmed code is read only: Backspace, Delete, typing and paste change nothing and call no handler", async ({
+      page,
+    }) => {
+      await open(page, "fields-live-otp-confirmed");
+      const before = await values(page);
+      expect(before).toEqual(["4", "8", "2", "9", "1", "3"]);
+      for (const n of [1, 3, 6]) {
+        await box(page, n).focus();
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Delete");
+        await page.keyboard.type("7");
+        await paste(page, n, "123456");
+      }
+      expect(await values(page)).toEqual(before);
+      expect(await page.evaluate(() => window.__ssCalls ?? 0)).toBe(0);
+      // No tab stop in a confirmed code: Tab goes from the page straight to the next control.
+      expect(await page.locator("[data-story] input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).tabIndex))).toEqual([
+        -1, -1, -1, -1, -1, -1,
+      ]);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Continue" })).toBeFocused();
+    });
+
+    test("two codes on one screen are told apart by their group names", async ({ page }) => {
+      await open(page, "fields-live-otp-two");
+      await expect(page.getByRole("group", { name: "Code from WhatsApp" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Code from email" })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Code", exact: true })).toHaveCount(0);
     });
 
     test("error state: every box is aria-invalid and points at the message", async ({ page }) => {

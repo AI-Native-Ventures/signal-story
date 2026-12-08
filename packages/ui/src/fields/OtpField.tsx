@@ -24,6 +24,8 @@ export type OtpFieldProps = {
   status?: CodeDigitStatus;
   /** The message under the boxes. The boxes point at it with `aria-describedby`. */
   error?: string;
+  /** The name of the group. A screen with two codes names each, for example "Code from WhatsApp". Default "Code". */
+  ariaLabel?: string;
   disabled?: boolean;
   autoFocus?: boolean;
   id?: string;
@@ -34,7 +36,8 @@ const onlyDigits = (text: string) => text.replace(/\D/g, "");
 /**
  * Phone code entry: one box per digit in a row that fills the width. Typing moves forward, paste fills
  * the boxes, Backspace on an empty box moves back and clears the one before. The code is a string, so
- * clearing a box closes the gap.
+ * clearing a box closes the gap. Only the current box is a tab stop, so Tab and Shift+Tab pass through the
+ * group in one step; the arrow keys move between boxes.
  */
 export function OtpField({
   length = 6,
@@ -44,6 +47,7 @@ export function OtpField({
   onComplete,
   status = "default",
   error,
+  ariaLabel,
   disabled,
   autoFocus,
   id,
@@ -68,7 +72,11 @@ export function OtpField({
     if (autoFocus) boxes.current[Math.min(codeRef.current.length, length - 1)]?.focus();
   }, [autoFocus, length]);
 
+  // A confirmed code is read only: no key, paste or change reaches the value.
+  const locked = status === "confirmed";
+
   function commit(next: string, focusIndex: number) {
+    if (locked) return;
     const target = Math.max(0, Math.min(focusIndex, length - 1));
     if (next === codeRef.current) {
       boxes.current[target]?.focus();
@@ -136,11 +144,14 @@ export function OtpField({
   }
 
   const current = focused ?? Math.min(code.length, length - 1);
+  // Roving tab stop: Tab enters the group at the current box and leaves it from there. A confirmed code has no
+  // tab stop (arrow keys and a screen reader's cursor still read it).
+  const tabStop = locked ? -1 : current;
   const invalid = status === "error";
 
   return (
     <div className="ss-otp-field">
-      <div className="ss-otp" role="group" aria-label={t("fields.otp.group")} data-status={status}>
+      <div className="ss-otp" role="group" aria-label={ariaLabel ?? t("fields.otp.group")} data-status={status}>
         {Array.from({ length }, (_, index) => (
           <CodeDigit
             // biome-ignore lint/suspicious/noArrayIndexKey: the boxes are fixed positions, never reordered
@@ -152,6 +163,7 @@ export function OtpField({
             disabled={disabled}
             describedBy={invalid && error ? ids.messageId : undefined}
             autoComplete={index === 0 ? "one-time-code" : "off"}
+            tabIndex={index === tabStop ? 0 : -1}
             inputRef={(el) => {
               boxes.current[index] = el;
             }}

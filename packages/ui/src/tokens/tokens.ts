@@ -229,6 +229,11 @@ export const tokens = {
       "lineHeight": 20,
       "weight": 700
     },
+    "admin-input-page": {
+      "size": 18,
+      "lineHeight": "normal",
+      "weight": 600
+    },
     "admin-label": {
       "size": 14,
       "lineHeight": "normal",
@@ -473,7 +478,11 @@ export const tokens = {
       "pagePadding": "28px 32px 40px",
       "pageGap": 20,
       "cardPadding": 20,
-      "statTilePadding": 18
+      "statTilePadding": 18,
+      "searchHeightIndustry": 38,
+      "searchHeightMain": 44,
+      "searchHeightLeads": 48,
+      "searchHeightPage": 56
     },
     "phone": {
       "boardWidth": 390,

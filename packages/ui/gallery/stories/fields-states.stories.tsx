@@ -3,7 +3,6 @@ import { CodeDigit } from "../../src/fields/CodeDigit.tsx";
 import { FieldMessage, type PreviewState } from "../../src/fields/FieldShell.tsx";
 import { NumberField } from "../../src/fields/NumberField.tsx";
 import { SearchField } from "../../src/fields/SearchField.tsx";
-import { SelectField } from "../../src/fields/SelectField.tsx";
 import { TextArea } from "../../src/fields/TextArea.tsx";
 import { TextField } from "../../src/fields/TextField.tsx";
 import { PhoneField } from "../../src/fields/PhoneField.tsx";
@@ -140,25 +139,6 @@ const specs: Spec[] = [
     ),
   },
   {
-    cid: "admin.field.select",
-    board: "admin",
-    width: 86.53125,
-    cellHeight: 74,
-    states: [...ALL, "loading"],
-    node: (state, preview) => (
-      <SelectField
-        ariaLabel="Period"
-        onClick={counted()}
-        previewState={preview}
-        disabled={state === "disabled"}
-        loading={state === "loading"}
-        error={state === "error" ? "Pick one" : undefined}
-      >
-        Today
-      </SelectField>
-    ),
-  },
-  {
     cid: "admin.field.search",
     board: "admin",
     width: 147.75,
@@ -258,21 +238,10 @@ export const stories: Story[] = [
       selector: '[data-cid="phone.field.code-digit.confirmed"][data-state="default"]',
     },
   },
-  // The entrepreneur Component states board draws the same text field and code box; checked once each.
-  ...build({
-    cid: "phone.field.text",
-    board: "entrepreneur",
-    width: 147.75,
-    cellHeight: 88,
-    states: ["default"],
-    node: () => <PhoneField ariaLabel="Name" value="Kasi Coals" onChange={noop} />,
-  }).map((s) => ({ ...s, id: `${s.id}-entrepreneur` })),
-  ...build({
-    cid: "phone.field.code-digit",
-    board: "entrepreneur",
-    width: 50,
-    cellHeight: 90,
-    states: ["default", "selected"],
-    node: (state) => <CodeDigit ariaLabel="Digit" value="" onChange={noop} current={state === "selected"} />,
-  }).map((s) => ({ ...s, id: `${s.id}-entrepreneur` })),
+  // The entrepreneur Component states board draws the same text field and code box as the client board, in
+  // every state (the cells are style-identical), so each state is checked against its own cell there too.
+  ...specs
+    .filter((spec) => spec.board === "client" && (spec.cid === "phone.field.text" || spec.cid === "phone.field.code-digit"))
+    .flatMap((spec) => build({ ...spec, board: "entrepreneur" }))
+    .map((s) => ({ ...s, id: `${s.id}-entrepreneur` })),
 ];

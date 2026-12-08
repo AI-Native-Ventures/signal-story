@@ -4,7 +4,6 @@ import { NumberField } from "../../src/fields/NumberField.tsx";
 import { OtpField } from "../../src/fields/OtpField.tsx";
 import { PhoneField } from "../../src/fields/PhoneField.tsx";
 import { SearchField } from "../../src/fields/SearchField.tsx";
-import { SelectField } from "../../src/fields/SelectField.tsx";
 import { TextArea } from "../../src/fields/TextArea.tsx";
 import { TextField } from "../../src/fields/TextField.tsx";
 import type { Story } from "../types.ts";
@@ -86,6 +85,71 @@ const variants: Story[] = [
         onChange={noop}
       />
     ),
+  },
+  // The larger search looks the boards draw, one story each with its own board element as the ref.
+  {
+    id: "fields-admin-search-industry",
+    surface: "admin",
+    width: 230,
+    background: WHITE,
+    render: () => (
+      <SearchField
+        ariaLabel="Search business types"
+        size={38}
+        value=""
+        placeholder="Search business types"
+        inputWidth={180}
+        onChange={noop}
+      />
+    ),
+    ref: { surface: "admin", board: "Industry", selector: 'label:has(input[aria-label="Search business types"])' },
+  },
+  {
+    id: "fields-admin-search-main",
+    surface: "admin",
+    width: 274,
+    background: WHITE,
+    render: () => (
+      <SearchField
+        ariaLabel="Search"
+        size={44}
+        value=""
+        placeholder="Find a business or a number"
+        inputWidth={220}
+        onChange={noop}
+      />
+    ),
+    ref: { surface: "admin", board: "Main", selector: 'label:has(input[aria-label="Search"])' },
+  },
+  {
+    id: "fields-admin-search-leads",
+    surface: "admin",
+    width: 905.5625,
+    background: WHITE,
+    render: () => (
+      <SearchField
+        ariaLabel="Search industries and business types"
+        size={48}
+        value=""
+        placeholder="Search 51 industries and 869 business types"
+        onChange={noop}
+      />
+    ),
+    ref: {
+      surface: "admin",
+      board: "Leads",
+      selector: 'label:has(input[aria-label="Search industries and business types"])',
+    },
+  },
+  {
+    id: "fields-admin-search-page",
+    surface: "admin",
+    width: 1144,
+    background: WHITE,
+    render: () => (
+      <SearchField ariaLabel="Search" size={56} value="bakery" trailingText="4 results" onChange={noop} />
+    ),
+    ref: { surface: "admin", board: "Search", selector: "div:has(> input#sq)" },
   },
   {
     id: "fields-phone-text-labelled",
@@ -241,26 +305,6 @@ function LiveSearch() {
   );
 }
 
-function LiveSelect() {
-  const [open, setOpen] = useState(false);
-  const [clicks, setClicks] = useState(0);
-  return (
-    <Live>
-      <SelectField
-        ariaLabel="Period"
-        expanded={open}
-        onClick={() => {
-          setOpen((o) => !o);
-          setClicks((c) => c + 1);
-        }}
-      >
-        Today
-      </SelectField>
-      <output data-testid="out">{clicks}</output>
-    </Live>
-  );
-}
-
 function LivePhone() {
   const [value, setValue] = useState("");
   return (
@@ -311,6 +355,28 @@ function LiveOtp({ failing }: { failing?: boolean }) {
         error={failing ? "Check the code" : undefined}
       />
       <output data-testid="out">{done}</output>
+      {/* The next control after the code, so a test can tell that Tab leaves the group. */}
+      <button type="button">Continue</button>
+    </Live>
+  );
+}
+
+// An uncontrolled, confirmed code: a test presses keys and pastes into it and reads the call count.
+function LiveOtpConfirmed() {
+  return (
+    <Live>
+      <OtpField defaultValue="482913" status="confirmed" onChange={counted()} onComplete={counted()} />
+      <button type="button">Continue</button>
+    </Live>
+  );
+}
+
+// Two codes on one screen (client/Verify): each group has its own name.
+function LiveOtpTwo() {
+  return (
+    <Live>
+      <OtpField ariaLabel="Code from WhatsApp" defaultValue="73" />
+      <OtpField ariaLabel="Code from email" defaultValue="" />
     </Live>
   );
 }
@@ -320,9 +386,6 @@ function LiveDisabled() {
     <Live>
       <TextField ariaLabel="Name" value="Kasi Coals" disabled onChange={counted()} />
       <SearchField ariaLabel="Search clients" placeholder="Client name" value="" disabled onChange={counted()} />
-      <SelectField ariaLabel="Period" disabled onClick={counted()}>
-        Today
-      </SelectField>
       <OtpField value="73" disabled onChange={counted()} onComplete={counted()} />
     </Live>
   );
@@ -338,12 +401,14 @@ export const stories: Story[] = [
   live("fields-live-number", "admin", 320, () => <LiveNumber />),
   live("fields-live-textarea", "admin", 320, () => <LiveTextArea />),
   live("fields-live-search", "admin", 320, () => <LiveSearch />),
-  live("fields-live-select", "admin", 320, () => <LiveSelect />),
   live("fields-live-phone", "phone", 350, () => <LivePhone />),
   live("fields-live-signin", "phone", 350, () => <LiveSignIn />),
   live("fields-live-chat", "phone", 350, () => <LiveChat />),
   live("fields-live-otp", "phone", 350, () => <LiveOtp />),
   live("fields-live-otp-error", "phone", 350, () => <LiveOtp failing />),
+  // A confirmed code has no tab stop, so the focus test (which tabs to the first control) does not apply.
+  live("fields-live-otp-confirmed", "phone", 350, () => <LiveOtpConfirmed />, false),
+  live("fields-live-otp-two", "phone", 350, () => <LiveOtpTwo />),
   // Not interactive for the focus test: nothing in it can take focus.
   { ...live("fields-live-disabled", "admin", 320, () => <LiveDisabled />, false), disabled: true },
 ];

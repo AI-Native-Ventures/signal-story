@@ -5,11 +5,44 @@
   align-self: var(--ss-admin-field-search-align-self);
   gap: var(--ss-admin-field-search-gap);
   box-sizing: content-box;
-  height: var(--ss-admin-field-search-height);
+  height: var(--ss-search-field-height, var(--ss-admin-field-search-height));
   padding: var(--ss-admin-field-search-padding);
   border: var(--ss-admin-field-search-border);
   border-radius: var(--ss-admin-field-search-border-radius);
   background: var(--ss-admin-field-search-background);
+}
+
+/* The larger looks. Their input keeps the 2px side padding the boards leave on it (the boards give the input
+   no padding rule, so the browser's applies); the 36 look is the approved cell and has none. */
+.ss-search-field[data-size="38"] {
+  --ss-search-field-height: var(--ss-layout-admin-search-height-industry);
+}
+
+.ss-search-field[data-size="44"] {
+  --ss-search-field-height: var(--ss-layout-admin-search-height-main);
+  padding: 0 var(--ss-space-14);
+  border-radius: var(--ss-radius-12);
+}
+
+.ss-search-field[data-size="48"] {
+  --ss-search-field-height: var(--ss-layout-admin-search-height-leads);
+  gap: var(--ss-space-10);
+  padding: 0 var(--ss-space-16);
+  border: var(--ss-border-outline);
+  border-radius: var(--ss-radius-12);
+  background: none;
+}
+
+.ss-search-field[data-size="56"] {
+  --ss-search-field-height: var(--ss-layout-admin-search-height-page);
+  gap: var(--ss-space-12);
+  padding: 0 var(--ss-space-18);
+  border: var(--ss-border-outline);
+  border-radius: var(--ss-radius-14);
+}
+
+.ss-search-field[data-size="56"] .ss-search-field__icon {
+  color: var(--ss-color-ink);
 }
 
 .ss-search-field__icon {
@@ -34,11 +67,43 @@
   line-height: normal;
 }
 
+.ss-search-field:not([data-size="36"]) .ss-search-field__input {
+  padding: 0 var(--ss-space-2);
+}
+
+.ss-search-field[data-size="38"] .ss-search-field__input {
+  font-size: var(--ss-type-admin-meta-size);
+  font-weight: var(--ss-type-admin-meta-weight);
+}
+
+.ss-search-field[data-size="44"] .ss-search-field__input {
+  font-size: var(--ss-type-admin-body-size);
+  font-weight: var(--ss-type-admin-body-weight);
+}
+
+.ss-search-field[data-size="48"] .ss-search-field__input {
+  font-size: var(--ss-type-phone-body-size);
+  font-weight: var(--ss-type-phone-body-weight);
+}
+
+.ss-search-field[data-size="56"] .ss-search-field__input {
+  font-size: var(--ss-type-admin-input-page-size);
+  font-weight: var(--ss-type-admin-input-page-weight);
+}
+
+.ss-search-field__trailing {
+  flex: none;
+  color: var(--ss-color-muted);
+  font-size: var(--ss-type-admin-caption-size);
+  font-weight: var(--ss-type-admin-caption-weight);
+  line-height: normal;
+}
+
 .ss-search-field__input::-webkit-search-cancel-button {
   appearance: none;
 }
 
-.ss-search-field__input::placeholder {
+.ss-search-field[data-size="36"] .ss-search-field__input::placeholder {
   color: var(--ss-color-input-border);
   -webkit-text-fill-color: var(--ss-color-input-border);
   opacity: 1;

@@ -70,6 +70,9 @@
   --ss-type-admin-emphasis-size: 0.9375rem;
   --ss-type-admin-emphasis-line-height: normal;
   --ss-type-admin-emphasis-weight: 700;
+  --ss-type-admin-input-page-size: 1.125rem;
+  --ss-type-admin-input-page-line-height: normal;
+  --ss-type-admin-input-page-weight: 600;
   --ss-type-admin-item-size: 0.9375rem;
   --ss-type-admin-item-line-height: normal;
   --ss-type-admin-item-weight: 600;
@@ -264,6 +267,10 @@
   --ss-layout-admin-nav-width: 14.5rem;
   --ss-layout-admin-page-gap: 1.25rem;
   --ss-layout-admin-page-padding: 1.75rem 2rem 2.5rem;
+  --ss-layout-admin-search-height-industry: 2.375rem;
+  --ss-layout-admin-search-height-leads: 3rem;
+  --ss-layout-admin-search-height-main: 2.75rem;
+  --ss-layout-admin-search-height-page: 3.5rem;
   --ss-layout-admin-stat-tile-padding: 1.125rem;
   --ss-layout-phone-board-height: 52.75rem;
   --ss-layout-phone-board-width: 24.375rem;

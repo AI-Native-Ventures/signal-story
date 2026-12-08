@@ -14,6 +14,8 @@ export type CodeDigitProps = {
   /** Id of the message that explains an error. */
   describedBy?: string;
   autoComplete?: string;
+  /** Roving tab stop: `0` for the one box a Tab lands on, `-1` for the rest. Omit it for a box on its own. */
+  tabIndex?: 0 | -1;
   inputRef?: Ref<HTMLInputElement>;
   onChange?: (raw: string) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -35,6 +37,7 @@ export function CodeDigit({
   disabled,
   describedBy,
   autoComplete = "off",
+  tabIndex,
   inputRef,
   onChange,
   onKeyDown,
@@ -51,6 +54,7 @@ export function CodeDigit({
       inputMode="numeric"
       pattern="[0-9]*"
       autoComplete={autoComplete}
+      tabIndex={tabIndex}
       value={value}
       disabled={disabled}
       readOnly={status === "confirmed"}
