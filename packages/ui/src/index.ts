@@ -79,3 +79,33 @@ export { StickyFooter, type StickyFooterProps } from "./shells/StickyFooter.tsx"
 export { SubNav, SubNavItem, type SubNavItemProps, type SubNavLink, type SubNavProps } from "./shells/SubNav.tsx";
 export { TabBar, TabBarItem, type TabBarItemProps, type TabBarLink, type TabBarProps } from "./shells/TabBar.tsx";
 export { Tab, UnderlineTabs, type TabLink, type TabProps, type UnderlineTabsProps } from "./shells/UnderlineTabs.tsx";
+// Frames and overlays (C3)
+export { useModalLayer } from "./surfaces/Modal.tsx";
+export { AgentTarget } from "./frames/AgentTarget.tsx";
+export { BrowserBanner, type BrowserBannerProps } from "./frames/BrowserBanner.tsx";
+export {
+  BrowserFrame,
+  BrowserPage,
+  BrowserStrip,
+  type BrowserFrameProps,
+  type BrowserStripProps,
+} from "./frames/BrowserFrame.tsx";
+export { ChartTable, type ChartRow, type ChartTableProps } from "./frames/ChartTable.tsx";
+export {
+  CoachMark,
+  CoachMarkCard,
+  type CoachMarkCardProps,
+  type CoachMarkProps,
+} from "./frames/CoachMark.tsx";
+export { DayBars, type DayBar, type DayBarsProps } from "./frames/DayBars.tsx";
+export { LineChart, type LineChartProps, type LinePoint } from "./frames/LineChart.tsx";
+export { MonthBars, type MonthBar, type MonthBarsProps } from "./frames/MonthBars.tsx";
+export { PostPreviewCard, type PostPreviewCardProps } from "./frames/PostPreviewCard.tsx";
+export {
+  WhatsAppBubble,
+  WhatsAppDate,
+  WhatsAppHeader,
+  WhatsAppMock,
+  type WhatsAppBubbleProps,
+  type WhatsAppMockProps,
+} from "./frames/WhatsAppMock.tsx";

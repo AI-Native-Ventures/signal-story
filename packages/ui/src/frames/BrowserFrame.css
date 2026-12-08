@@ -1,0 +1,58 @@
+/* Browser frame (admin Browser, BrowserHandoff): a bordered window with an address strip and the page below. */
+
+.ss-browser-frame {
+  box-sizing: content-box;
+  overflow: hidden;
+  border: var(--ss-border-hairline);
+  border-radius: var(--ss-radius-14);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-browser-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-10);
+  padding: var(--ss-space-10) var(--ss-space-14);
+  border-bottom: var(--ss-border-hairline);
+  background: var(--ss-color-fill);
+  font-family: var(--ss-font-text);
+}
+
+.ss-browser-strip__dots {
+  display: flex;
+  gap: var(--ss-space-6);
+}
+
+.ss-browser-strip__dots > span {
+  width: var(--ss-dot-10-size);
+  height: var(--ss-dot-10-size);
+  border-radius: var(--ss-radius-full);
+  background: var(--ss-color-faint);
+}
+
+.ss-browser-strip__url {
+  flex: 1;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--ss-layout-admin-browser-url-height);
+  padding: 0 var(--ss-space-12);
+  overflow: hidden;
+  border: var(--ss-border-hairline);
+  border-radius: var(--ss-radius-8);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-muted);
+  font-size: var(--ss-type-admin-caption-size);
+  font-weight: var(--ss-type-admin-caption-weight);
+  white-space: nowrap;
+}
+
+.ss-browser-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-14);
+  padding: var(--ss-space-20);
+}

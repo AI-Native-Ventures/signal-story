@@ -5,6 +5,21 @@
       "group": "Code"
     }
   },
+  "frames": {
+    "browser": {
+      "label": "Agent browser"
+    },
+    "chart": {
+      "period": "Period",
+      "value": "Value"
+    },
+    "coach": {
+      "done": "Done",
+      "next": "Next",
+      "skip": "Skip",
+      "step": "{n} of {total}"
+    }
+  },
   "lists": {
     "chat": {
       "agent": "Assistant said",

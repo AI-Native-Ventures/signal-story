@@ -161,13 +161,12 @@ function pushModal(entry: OpenModal): () => void {
 }
 
 /**
- * A dialog over the page. Focus moves into it on open and returns to the opener on close. Escape and a press on
- * the overlay close it. Everything else on the page is inert (no pointer, no Tab, hidden from screen readers)
- * and Tab cycles inside the dialog. Modals can stack: Escape and Tab go to the one on top, and the page stays
- * locked until the last one is gone, in whatever order they close.
+ * The behaviour of a modal layer, for any overlay that must act like a modal (the dialog, the coach mark): focus
+ * moves into `dialogRef` on open and returns to the opener on close, Escape calls `onClose`, Tab cycles inside the
+ * dialog, and the rest of the page is inert while the layer is open. Attach `layerRef` to the overlay (it must carry
+ * the `ss-modal-layer` class, so the page lock leaves it alone) and `dialogRef` to the box inside it.
  */
-export function Modal({ open, onClose, surface = "admin", children, ...props }: ModalProps) {
-  const titleId = useId();
+export function useModalLayer(open: boolean, onClose: () => void) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -190,6 +189,19 @@ export function Modal({ open, onClose, surface = "admin", children, ...props }: 
       if (opener?.isConnected) opener.focus();
     };
   }, [open]);
+
+  return { layerRef, dialogRef };
+}
+
+/**
+ * A dialog over the page. Focus moves into it on open and returns to the opener on close. Escape and a press on
+ * the overlay close it. Everything else on the page is inert (no pointer, no Tab, hidden from screen readers)
+ * and Tab cycles inside the dialog. Modals can stack: Escape and Tab go to the one on top, and the page stays
+ * locked until the last one is gone, in whatever order they close.
+ */
+export function Modal({ open, onClose, surface = "admin", children, ...props }: ModalProps) {
+  const titleId = useId();
+  const { layerRef, dialogRef } = useModalLayer(open, onClose);
 
   if (!open) return null;
   return createPortal(

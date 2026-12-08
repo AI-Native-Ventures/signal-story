@@ -1,0 +1,22 @@
+/* Day bars (admin Agent). A flex row, bars fill the width equally and stand on the bottom edge. */
+
+.ss-day-bars {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ss-space-6);
+  height: var(--ss-layout-admin-chart-bars-height);
+  margin: 0;
+}
+
+.ss-day-bars__bar {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--ss-radius-3);
+  background: var(--ss-color-chart-bar);
+}
+
+.ss-day-bars__bar[data-current="true"] {
+  background: var(--ss-color-chart-accent);
+}

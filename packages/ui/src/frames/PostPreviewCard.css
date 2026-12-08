@@ -1,0 +1,27 @@
+/* Post preview card: the 2px orange outline marks the posts the agent is about to act on. */
+
+.ss-post-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-6);
+  padding: var(--ss-space-10);
+  border: var(--ss-border-choice-selected);
+  border-radius: var(--ss-radius-10);
+  font-family: var(--ss-font-text);
+}
+
+.ss-post-preview__when {
+  font-size: var(--ss-type-micro-size);
+  font-weight: var(--ss-type-micro-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-post-preview__picture {
+  min-height: var(--ss-layout-admin-post-preview-picture-height);
+}
+
+.ss-post-preview__text {
+  font-size: var(--ss-type-admin-caption-lh-size);
+  line-height: var(--ss-type-admin-caption-lh-line-height);
+  font-weight: var(--ss-type-admin-caption-lh-weight);
+}
