@@ -48,9 +48,13 @@ function resolveImport(fromFile, spec, root) {
   return EXTENSIONS.map((e) => base + e).find((f) => isFile(path.join(root, f)));
 }
 
-/** Repo-relative files a story file depends on (itself included), limited to packages/ui. */
+/**
+ * Repo-relative files a story file depends on (itself included), limited to packages/ui, and the relative
+ * imports that did not resolve to a file (a directory index, a .js specifier for a .ts file, an alias).
+ */
 export function storyDependencies(storyFile, root) {
   const seen = new Set();
+  const unresolved = [];
   const visit = (file) => {
     if (seen.has(file)) return;
     seen.add(file);
@@ -58,11 +62,12 @@ export function storyDependencies(storyFile, root) {
     const source = readFileSync(path.join(root, file), "utf8");
     for (const match of source.matchAll(IMPORT_RE)) {
       const resolved = resolveImport(file, match[1], root);
-      if (resolved?.startsWith("packages/ui/")) visit(resolved);
+      if (!resolved) unresolved.push(`${file} imports ${match[1]}`);
+      else if (resolved.startsWith("packages/ui/")) visit(resolved);
     }
   };
   visit(storyFile);
-  return seen;
+  return { seen, unresolved };
 }
 
 /**
@@ -75,9 +80,14 @@ export function selectStories(changed, root) {
   const storyFiles = readdirSync(storiesDir).filter((f) => f.endsWith(".stories.tsx")).sort();
   const shared = changed.find(runsEverything);
   if (shared) return { all: true, reason: `${shared} changed`, files: storyFiles };
-  const files = storyFiles.filter((name) => {
-    const deps = storyDependencies(STORIES + name, root);
-    return changed.some((f) => deps.has(f));
-  });
+  const files = [];
+  for (const name of storyFiles) {
+    const { seen, unresolved } = storyDependencies(STORIES + name, root);
+    // An import the scanner cannot follow could hide a dependency: do not guess, run everything.
+    if (unresolved.length > 0 && changed.length > 0) {
+      return { all: true, reason: `cannot follow import: ${unresolved[0]}`, files: storyFiles };
+    }
+    if (changed.some((f) => seen.has(f))) files.push(name);
+  }
   return { all: false, reason: "story or component files changed", files };
 }

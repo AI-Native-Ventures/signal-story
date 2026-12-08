@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -44,4 +46,37 @@ test("a shared file selects every story", () => {
   const pick = selectStories(["packages/ui/gallery/main.tsx"], root);
   assert.equal(pick.all, true);
   assert.ok(pick.files.includes("icons.stories.tsx"));
+});
+
+function fixture(storySource) {
+  const dir = mkdtempSync(path.join(tmpdir(), "ss-stories-"));
+  mkdirSync(path.join(dir, "packages/ui/gallery/stories"), { recursive: true });
+  writeFileSync(path.join(dir, "packages/ui/gallery/stories/a.stories.tsx"), storySource);
+  return dir;
+}
+
+test("an import the scanner cannot follow runs every story", () => {
+  const dir = fixture('import { x } from "./missing.js";\nexport const stories = [x];\n');
+  try {
+    const pick = selectStories(["packages/ui/src/anything.ts"], dir);
+    assert.equal(pick.all, true);
+    assert.match(pick.reason, /cannot follow import/);
+    assert.deepEqual(pick.files, ["a.stories.tsx"]);
+    // Nothing changed: still nothing to run.
+    assert.deepEqual(selectStories([], dir).files, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolved imports are followed and unrelated changes select nothing", () => {
+  const dir = fixture('import { x } from "../../src/x.ts";\nexport const stories = [x];\n');
+  mkdirSync(path.join(dir, "packages/ui/src"), { recursive: true });
+  writeFileSync(path.join(dir, "packages/ui/src/x.ts"), "export const x = 1;\n");
+  try {
+    assert.deepEqual(selectStories(["packages/ui/src/x.ts"], dir).files, ["a.stories.tsx"]);
+    assert.deepEqual(selectStories(["packages/ui/src/y.ts"], dir).files, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

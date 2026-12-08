@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { comparePng } from "../../../tools/pixel/compare.mjs";
 import { cropRef } from "../../../tools/pixel/crop-ref.mjs";
-import { allStories, diffPath, viewports } from "./helpers.ts";
+import { allStories, assertSingleRoot, blockRemote, diffPath, inkMismatch, viewports } from "./helpers.ts";
 
 const stories = (await allStories()).filter((s) => s.ref);
 
@@ -13,8 +13,10 @@ for (const surface of ["admin", "phone"] as const) {
       test(`matches board: ${story.id}`, async ({ page }) => {
         const ref = story.ref;
         if (!ref) throw new Error(`story ${story.id} has no ref`);
+        const blocked = await blockRemote(page);
         await page.goto(`/#${story.id}`);
         await page.locator("[data-story]").waitFor();
+        await assertSingleRoot(page, story.id);
         await page.evaluate(() => document.fonts.ready);
         // The gallery loads every declared face up front. `document.fonts.check` alone is not enough (it is
         // true for faces that were never requested), so every declared face must also report "loaded".
@@ -31,9 +33,13 @@ for (const surface of ["admin", "phone"] as const) {
         expect(width, "story width is the declared board width").toBe(story.width);
 
         const actual = await page.locator("[data-story] > *").first().screenshot({ animations: "disabled" });
-        const result = comparePng(await cropRef(ref), actual, { diffOut: diffPath(story.id) });
+        const refPng = await cropRef(ref);
+        const result = comparePng(refPng, actual, { diffOut: diffPath(story.id) });
         if (process.env.SS_VISUAL_VERBOSE) console.log(`${story.id} ${JSON.stringify(result)}`);
         expect(result, JSON.stringify(result)).toMatchObject({ pass: true });
+        // pixelmatch ignores antialiased pixels, so a thin stroke can be off by a quarter pixel and still pass.
+        expect(inkMismatch(refPng, actual), "ink mass differs from the board").toBeNull();
+        expect(blocked, "story requested a remote URL").toEqual([]);
       });
     }
   });
