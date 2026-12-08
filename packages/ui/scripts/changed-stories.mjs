@@ -1,0 +1,83 @@
+// Which story files does a change affect? Used by `test:visual --changed`.
+//
+// A story file is affected when it, or any file it imports (followed through relative imports inside
+// packages/ui), is in the changed list. A change to shared harness files affects every story.
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+// Repo-relative prefixes and files that run every story when they change.
+export const RUN_ALL = [
+  "packages/ui/src/tokens/",
+  "packages/ui/src/fonts.css",
+  "packages/ui/assets/",
+  "packages/ui/test/",
+  "packages/ui/playwright.config.ts",
+  "packages/ui/vite.config.ts",
+  "packages/ui/tsconfig.json",
+  "packages/ui/package.json",
+  "packages/ui/scripts/test-visual.mjs",
+  "packages/ui/scripts/changed-stories.mjs",
+  "tools/pixel/",
+  "tools/package.json",
+  "ui-refs/",
+  "pnpm-lock.yaml",
+];
+
+const GALLERY = "packages/ui/gallery/";
+const STORIES = "packages/ui/gallery/stories/";
+
+/** The gallery shell (not the stories) is shared by every story. */
+export function runsEverything(file) {
+  if (file.startsWith(GALLERY) && !file.startsWith(STORIES)) return true;
+  return RUN_ALL.some((p) => (p.endsWith("/") ? file.startsWith(p) : file === p));
+}
+
+const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g;
+const EXTENSIONS = ["", ".ts", ".tsx", ".css", ".mjs"];
+
+function isFile(f) {
+  try {
+    return statSync(f).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function resolveImport(fromFile, spec, root) {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec));
+  return EXTENSIONS.map((e) => base + e).find((f) => isFile(path.join(root, f)));
+}
+
+/** Repo-relative files a story file depends on (itself included), limited to packages/ui. */
+export function storyDependencies(storyFile, root) {
+  const seen = new Set();
+  const visit = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (!/\.(tsx?|mjs)$/.test(file)) return;
+    const source = readFileSync(path.join(root, file), "utf8");
+    for (const match of source.matchAll(IMPORT_RE)) {
+      const resolved = resolveImport(file, match[1], root);
+      if (resolved?.startsWith("packages/ui/")) visit(resolved);
+    }
+  };
+  visit(storyFile);
+  return seen;
+}
+
+/**
+ * @param {string[]} changed repo-relative changed files
+ * @param {string} root repo root
+ * @returns {{ all: boolean, reason: string, files: string[] }} story file names (not paths) to run
+ */
+export function selectStories(changed, root) {
+  const storiesDir = path.join(root, STORIES);
+  const storyFiles = readdirSync(storiesDir).filter((f) => f.endsWith(".stories.tsx")).sort();
+  const shared = changed.find(runsEverything);
+  if (shared) return { all: true, reason: `${shared} changed`, files: storyFiles };
+  const files = storyFiles.filter((name) => {
+    const deps = storyDependencies(STORIES + name, root);
+    return changed.some((f) => deps.has(f));
+  });
+  return { all: false, reason: "story or component files changed", files };
+}

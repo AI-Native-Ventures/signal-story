@@ -73,6 +73,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+      # @signal-story/ui depends on @signal-story/tools (workspace:*) for the pixel helpers, so the
+      # `...` filter installs playwright, pixelmatch and pngjs for tools/pixel/ as well.
       - name: Install dependencies
         if: steps.detect.outputs.present == 'true'
         run: pnpm install --frozen-lockfile --filter @signal-story/ui... --filter @signal-story/i18n...
@@ -95,6 +97,12 @@ jobs:
       - name: Install Playwright system dependencies
         if: steps.detect.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm -C packages/ui exec playwright install-deps chromium
+      # actions/checkout is shallow and has no origin/develop. --changed compares trees against it
+      # (two-dot diff, no merge base), so one commit of depth is enough. If this fails the script
+      # runs every story and says so.
+      - name: Fetch develop for --changed
+        if: steps.detect.outputs.present == 'true'
+        run: git fetch --no-tags --depth=1 origin +develop:refs/remotes/origin/develop || echo "could not fetch origin/develop"
       - name: Visual tests
         if: steps.detect.outputs.present == 'true'
         run: pnpm -C packages/ui test:visual --changed

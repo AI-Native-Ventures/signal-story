@@ -6,10 +6,23 @@
   "type": "module",
   "scripts": {
     "build:tokens": "node scripts/build-tokens.mjs",
+    "gallery": "vite --config vite.config.ts",
     "test": "node --test \"test/*.test.mjs\"",
-    "test:visual": "node scripts/test-visual-placeholder.mjs"
+    "test:visual": "node scripts/test-visual.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.58.2"
+    "@playwright/test": "1.58.2",
+    "@signal-story/tools": "workspace:*",
+    "@types/node": "^25.6.0",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^6.0.0",
+    "typescript": "~6.0.0",
+    "vite": "^8.0.0"
   }
 }
