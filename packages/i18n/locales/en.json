@@ -8,6 +8,16 @@
   "signIn": {
     "title": "Sign in"
   },
+  "status": {
+    "checking": "Checking",
+    "connected": "Connected",
+    "done": "Done",
+    "needsAttention": "Needs attention",
+    "notConnected": "Not connected",
+    "offline": "Offline",
+    "online": "Online",
+    "standingBy": "Standing by"
+  },
   "test": {
     "hello": "Hello {name}"
   }

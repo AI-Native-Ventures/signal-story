@@ -1,0 +1,86 @@
+/* Step marker (inventory 2.10, disagreement 26). The done look on admin and phone is CheckBadge. Sizes from the `step` ladder.
+   Admin: 22 circle, current accent, todo a 2px faint ring. Phone: 32 circle, current accent, todo a 1.5px ring. */
+
+.ss-step-marker {
+  --step-size: var(--ss-step-phone-size);
+  --step-font: var(--ss-step-phone-font);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--step-size);
+  height: var(--step-size);
+  border-radius: var(--ss-radius-round);
+  font-size: var(--step-font);
+  font-weight: var(--ss-type-micro-weight);
+  background: var(--ss-color-accent);
+  color: var(--ss-color-ink);
+}
+
+.ss-step-marker[data-surface="admin"] {
+  --step-size: var(--ss-step-admin-size);
+  --step-font: var(--ss-step-admin-font);
+}
+
+.ss-step-marker[data-surface="wizard"] {
+  --step-size: var(--ss-step-wizard-size);
+  --step-font: var(--ss-step-wizard-font);
+}
+
+.ss-step-marker[data-surface="guide"] {
+  --step-size: var(--ss-step-guide-size);
+  --step-font: var(--ss-step-guide-font);
+  border-radius: var(--ss-radius-8);
+}
+
+/* todo: an open ring, the number in muted text */
+.ss-step-marker[data-state="todo"] {
+  background: none;
+  border: var(--ss-border-width-strong) solid var(--ss-color-faint);
+  color: var(--ss-color-muted);
+}
+
+.ss-step-marker[data-surface="phone"][data-state="todo"] {
+  border: var(--ss-border-input-phone);
+}
+
+/* plain: a numbered item with no progress */
+.ss-step-marker[data-state="plain"] {
+  background: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+}
+
+.ss-step-marker[data-surface="guide"][data-state="plain"] {
+  background: var(--ss-color-fill);
+  color: var(--ss-color-ink);
+}
+
+.ss-step-marker[data-state="alert"] {
+  background: var(--ss-color-danger-tint);
+  color: var(--ss-color-danger);
+  font-size: var(--ss-type-badge-size);
+}
+
+/* wizard: filled and ringed, 2px */
+.ss-step-marker[data-surface="wizard"] {
+  border: var(--ss-border-width-strong) solid transparent;
+}
+
+.ss-step-marker[data-surface="wizard"][data-state="done"] {
+  background: var(--ss-color-success);
+  border-color: var(--ss-color-success);
+  color: var(--ss-color-surface);
+}
+
+.ss-step-marker[data-surface="wizard"][data-state="current"] {
+  background: var(--ss-color-ink);
+  border-color: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+}
+
+.ss-step-marker[data-surface="wizard"][data-state="todo"] {
+  background: var(--ss-color-surface);
+  border-color: var(--ss-color-input-border);
+  color: var(--ss-color-input-border);
+}

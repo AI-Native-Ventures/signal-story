@@ -260,6 +260,11 @@ export const tokens = {
       "lineHeight": "normal",
       "weight": 700
     },
+    "badge": {
+      "size": 13,
+      "lineHeight": "normal",
+      "weight": 700
+    },
     "admin-chip": {
       "size": 13,
       "lineHeight": "normal",
@@ -346,6 +351,7 @@ export const tokens = {
     "4": 4,
     "6": 6,
     "8": 8,
+    "9": 9,
     "10": 10,
     "12": 12,
     "14": 14,
@@ -470,6 +476,138 @@ export const tokens = {
   "motion": {
     "duration": {
       "spinner": 0.8
+    }
+  },
+  "ladder": {
+    "avatar": {
+      "28": {
+        "size": 28,
+        "font": 9
+      },
+      "32": {
+        "size": 32,
+        "font": 12
+      },
+      "36": {
+        "size": 36,
+        "font": 12
+      },
+      "40": {
+        "size": 40,
+        "font": 13
+      },
+      "44": {
+        "size": 44,
+        "font": 14
+      },
+      "52": {
+        "size": 52,
+        "font": 18
+      },
+      "56": {
+        "size": 56,
+        "font": 18
+      },
+      "72": {
+        "size": 72,
+        "font": 24
+      },
+      "88": {
+        "size": 88,
+        "font": 29
+      },
+      "200": {
+        "size": 200,
+        "font": 64
+      }
+    },
+    "badge": {
+      "ring": {
+        "size": 12
+      }
+    },
+    "check-badge": {
+      "20": {
+        "size": 20,
+        "icon": 14
+      },
+      "22": {
+        "size": 22,
+        "icon": 14
+      },
+      "28": {
+        "size": 28,
+        "icon": 14
+      },
+      "64": {
+        "size": 64,
+        "icon": 34
+      }
+    },
+    "dot": {
+      "9": {
+        "size": 9
+      },
+      "10": {
+        "size": 10
+      }
+    },
+    "icon-tile": {
+      "28": {
+        "size": 28,
+        "icon": 16
+      },
+      "36": {
+        "size": 36,
+        "icon": 18
+      },
+      "40": {
+        "size": 40,
+        "icon": 18
+      },
+      "44": {
+        "size": 44,
+        "icon": 22
+      },
+      "48": {
+        "size": 48,
+        "icon": 22
+      },
+      "64": {
+        "size": 64,
+        "icon": 26
+      },
+      "72": {
+        "size": 72,
+        "icon": 32
+      },
+      "96": {
+        "size": 96,
+        "icon": 40
+      }
+    },
+    "progress": {
+      "bar": {
+        "height": 8
+      }
+    },
+    "step": {
+      "admin": {
+        "size": 22,
+        "font": 12
+      },
+      "guide": {
+        "size": 28,
+        "font": 14
+      },
+      "phone": {
+        "size": 32,
+        "font": 15
+      },
+      "wizard": {
+        "size": 26,
+        "font": 12
+      }
     }
   },
   "layout": {

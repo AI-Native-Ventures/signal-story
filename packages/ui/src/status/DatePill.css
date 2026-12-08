@@ -1,0 +1,12 @@
+/* Date pill (client/Notice, entrepreneur/Utility "Today"): 12/600 muted text on white, 4 x 12, radius 8. */
+
+.ss-date-pill {
+  align-self: center;
+  padding: var(--ss-space-4) var(--ss-space-12);
+  border-radius: var(--ss-radius-8);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-muted);
+  font-size: var(--ss-type-tab-label-size);
+  line-height: var(--ss-type-tab-label-line-height);
+  font-weight: var(--ss-type-tab-label-weight);
+}

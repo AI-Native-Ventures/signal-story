@@ -21,6 +21,8 @@
 //   --ss-shadow-<name>
 //   --ss-icon-<n> (size), --ss-icon-stroke-<name>
 //   --ss-motion-duration-<name> (seconds)
+//   --ss-<group>-<step>-<key>                 the size ladders (avatar, dot, icon-tile, check-badge, step,
+//                                             progress): one rem length per key, for example --ss-avatar-36-font
 //   --ss-layout-<admin|phone>-<name>
 //   Components, one entry per key of tokens.components (dots become dashes):
 //     --ss-<component>-<property>                  for the default look
@@ -240,6 +242,11 @@ export function buildVariables(tokens) {
 
   for (const n of sorted(tokens.motion.duration))
     add(`motion-duration-${n}`, `${fmt(tokens.motion.duration[n])}s`);
+
+  for (const group of sorted(tokens.ladder ?? {}))
+    for (const step of sorted(tokens.ladder[group]))
+      for (const key of sorted(tokens.ladder[group][step]))
+        add(`${group}-${step}-${key}`, rem(tokens.ladder[group][step][key]));
 
   for (const surface of sorted(tokens.layout)) {
     for (const key of sorted(tokens.layout[surface])) {

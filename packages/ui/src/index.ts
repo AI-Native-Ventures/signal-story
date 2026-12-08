@@ -33,3 +33,18 @@ export type { Labelling } from "./choices/labelling.tsx";
 export { Radio, RadioMark, type RadioMarkProps, type RadioProps } from "./choices/Radio.tsx";
 export { Segmented, type SegmentedOptionSpec, type SegmentedProps } from "./choices/Segmented.tsx";
 export { Switch, type SwitchProps } from "./choices/Switch.tsx";
+export { Avatar, type AvatarProps, type AvatarSize, type AvatarTone } from "./status/Avatar.tsx";
+export { Badge, type BadgeProps, type BadgeTone } from "./status/Badge.tsx";
+export { CheckBadge, type CheckBadgeProps, type CheckBadgeSize } from "./status/CheckBadge.tsx";
+export { DatePill, type DatePillProps } from "./status/DatePill.tsx";
+export { Dot, type DotProps, type DotTone } from "./status/Dot.tsx";
+export { IconTile, type IconTileProps, type IconTileSize, type IconTileTone } from "./status/IconTile.tsx";
+export { ProgressBar, type ProgressBarProps, type ProgressTone } from "./status/ProgressBar.tsx";
+export {
+  StatusBadge,
+  type ComputerStatus,
+  type ConnectionStatus,
+  type StatusBadgeProps,
+  type StatusBadgeStatus,
+} from "./status/StatusBadge.tsx";
+export { StepMarker, type StepMarkerProps, type StepMarkerState, type StepMarkerSurface } from "./status/StepMarker.tsx";
