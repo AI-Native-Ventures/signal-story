@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../src/buttons/Button.tsx";
 import { TextLink } from "../../src/buttons/TextLink.tsx";
 import { ChoicePill } from "../../src/choices/ChoicePill.tsx";
@@ -141,6 +141,8 @@ const darkCard = story(
 // ---------------------------------------------------------------------------------------------------------
 // Lane
 
+// One recipe: the Outreach lane (admin/Pipeline draws it too). admin/Previews draws a different "Building" lane and is
+// pending board correction (board batch 2), so there is no `quiet` variant and no story for it.
 const lane = story(
   "lane",
   "admin",
@@ -237,7 +239,8 @@ const panelAdminRow = story(
         <span style={{ fontSize: 13, fontWeight: 700, color: "#4B4B54" }}>Apply page, open to anyone</span>
         <span style={{ fontSize: 15, fontWeight: 700 }}>signalstory.co.za/join</span>
       </span>
-      {/* The board draws this button with no fill (transparent on the grey panel); Task 10's secondary is white. */}
+      {/* pending board batch 2 (secondary on tinted surface); replace with Button once the board is corrected.
+          The board draws this button with no fill (transparent on the grey panel); Task 10's secondary is white. */}
       <a
         href="#copy"
         style={{
@@ -259,6 +262,75 @@ const panelAdminRow = story(
     </Panel>
   ),
   { interactive: true },
+);
+
+/** admin/Main: the column is 761 wide (1144 - 16 - MAIN_SIDE); inside its card (20 padding, 1 border) the row is 719. */
+const STAT_PANEL_ROW = 719;
+
+// The board's tiles are the items of a wrapping flex row (`flex: 1 1 130px`), so their size follows the row. The
+// story draws that row with the same rule and the same text, and the ref is the row.
+const panelAdminStack = story(
+  "panel-admin-stack",
+  "admin",
+  STAT_PANEL_ROW,
+  WHITE,
+  { surface: "admin", board: "Main", selector: 'div:has(> div > span:text("new chats sent today"))' },
+  () => (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+      {(
+        [
+          ["30 of 60", "new chats sent today", "#0B0B0E"],
+          ["Green", "quality rating", "#2F5A1F"],
+          ["14", "replies today", "#0B0B0E"],
+          ["2", "blocked or reported this week", "#0B0B0E"],
+          ["11", "opted out this week", "#0B0B0E"],
+        ] as const
+      ).map(([value, caption, colour]) => (
+        <div key={caption} style={{ flex: "1 1 130px", minWidth: 0, display: "flex" }}>
+          <Panel surface="admin" gap={2} fill>
+            <span style={{ fontSize: 22, lineHeight: "28px", fontWeight: 700, color: colour }}>{value}</span>
+            <span style={{ fontSize: 13, lineHeight: "18px", color: "#4B4B54" }}>{caption}</span>
+          </Panel>
+        </div>
+      ))}
+    </div>
+  ),
+);
+
+/** admin/Outreach: two panels `flex: 1 1 260` in the 1144 column with a 12 gap, (1144 - 12) / 2. */
+const OUTLINED_PAIR = 566;
+
+const panelAdminOutlined = story(
+  "panel-admin-outlined",
+  "admin",
+  OUTLINED_PAIR,
+  PAGE,
+  { surface: "admin", board: "Outreach", selector: 'div[style*="gap: 8px; padding: 14px 16px; border-radius: 12px"]', nth: 0 },
+  () => (
+    <Panel surface="admin" tone="outlined" gap={8}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ fontSize: 15, fontWeight: 700 }}>
+          Number 1 <span style={{ fontWeight: 500, color: "#4B4B54" }}>Signal Story</span>
+        </span>
+        <span
+          style={{
+            flex: "none",
+            padding: "3px 10px",
+            borderRadius: 8,
+            background: "#DDEEF4",
+            fontSize: 13,
+            fontWeight: 700,
+            color: "#0B4F66",
+            whiteSpace: "nowrap",
+          }}
+        >
+          Cap reached
+        </span>
+      </div>
+      <Bar percent="100.0%" track="#F4F4F6" label="30 of 30 today" />
+      <span style={{ fontSize: 13, color: "#4B4B54" }}>30 of 30 today</span>
+    </Panel>
+  ),
 );
 
 const panelAdminDashed = story(
@@ -696,6 +768,100 @@ function LiveModal({ surface }: { surface: "admin" | "phone" }) {
   );
 }
 
+declare global {
+  interface Window {
+    /** Lets a test do what a parent does without a click: close or unmount modals that sit under another one. */
+    __ssLab?: {
+      setA: (open: boolean) => void;
+      setB: (open: boolean) => void;
+      setMounted: (mounted: boolean) => void;
+      closes: { a: number; b: number };
+    };
+  }
+}
+
+/**
+ * Four siblings of the gallery root, set up before any modal opens: one already `aria-hidden="true"`, one with
+ * `aria-hidden="false"`, one already `inert`, and a plain one. A modal must leave the first three as it found them.
+ */
+function useBodySiblings() {
+  useEffect(() => {
+    const made: HTMLElement[] = [];
+    const add = (id: string, setup: (el: HTMLElement) => void) => {
+      const el = document.createElement("div");
+      el.id = id;
+      el.textContent = id;
+      setup(el);
+      document.body.append(el);
+      made.push(el);
+    };
+    add("pre-hidden", (el) => el.setAttribute("aria-hidden", "true"));
+    add("pre-false", (el) => el.setAttribute("aria-hidden", "false"));
+    add("pre-inert", (el) => {
+      el.inert = true;
+    });
+    add("plain", () => {});
+    return () => {
+      for (const el of made) el.remove();
+    };
+  }, []);
+}
+
+/**
+ * Two modals, B opened from inside A, and the body siblings above. `window.__ssLab` closes or unmounts them from
+ * outside, as a parent would on a route change.
+ */
+function ModalLab() {
+  useBodySiblings();
+  const [a, setA] = useState(false);
+  const [b, setB] = useState(false);
+  const [mounted, setMounted] = useState(true);
+  const closes = useRef({ a: 0, b: 0 });
+  useEffect(() => {
+    window.__ssLab = { setA, setB, setMounted, closes: closes.current };
+    return () => {
+      window.__ssLab = undefined;
+    };
+  }, []);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 20 }}>
+      <button type="button" id="open-a" onClick={() => setA(true)}>
+        Open A
+      </button>
+      {mounted ? (
+        <>
+          <Modal
+            open={a}
+            title="Modal A"
+            onClose={() => {
+              closes.current.a += 1;
+              setA(false);
+            }}
+          >
+            <button type="button" id="open-b" onClick={() => setB(true)}>
+              Open B
+            </button>
+            <input id="a-field" aria-label="A field" type="text" />
+          </Modal>
+          <Modal
+            open={b}
+            title="Modal B"
+            onClose={() => {
+              closes.current.b += 1;
+              setB(false);
+            }}
+          >
+            <input id="b-field" aria-label="B field" type="text" />
+            <button type="button" id="b-last">
+              B last
+            </button>
+          </Modal>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /** One of each tone, so a test can read what a screen reader would. */
 function Tones() {
   return (
@@ -734,6 +900,15 @@ const livePhone: Story = {
   interactive: true,
 };
 
+const lab: Story = {
+  id: "surfaces-live-modal-lab",
+  surface: "admin",
+  width: 600,
+  background: WHITE,
+  render: () => <ModalLab />,
+  interactive: true,
+};
+
 const tones: Story = {
   id: "surfaces-notice-tones",
   surface: "phone",
@@ -752,6 +927,8 @@ export const stories: Story[] = [
   statTileDark,
   statTileAttention,
   panelAdminRow,
+  panelAdminStack,
+  panelAdminOutlined,
   panelAdminDashed,
   panelPhone,
   panelPhoneOutlined,
@@ -771,5 +948,6 @@ export const stories: Story[] = [
   emptyEarn,
   liveAdmin,
   livePhone,
+  lab,
   tones,
 ];

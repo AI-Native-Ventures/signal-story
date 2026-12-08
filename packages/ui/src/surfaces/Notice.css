@@ -85,14 +85,6 @@
   background: var(--ss-color-danger-tint);
 }
 
-.ss-notice[data-surface="admin"][data-tone="success"] {
-  background: var(--ss-color-success-tint);
-}
-
-.ss-notice[data-surface="admin"][data-tone="info"] {
-  background: var(--ss-color-info-tint);
-}
-
 /* The unsaved-changes bar: ink, white text, buttons on the right. */
 .ss-notice[data-surface="admin"][data-tone="dark"] {
   flex-wrap: wrap;

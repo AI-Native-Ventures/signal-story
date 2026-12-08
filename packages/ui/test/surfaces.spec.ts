@@ -106,6 +106,203 @@ for (const id of ["surfaces-live-modal-admin", "surfaces-live-modal-phone"]) {
   });
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// Modal page lock and stack. The `surfaces-live-modal-lab` story puts four siblings next to the gallery root
+// (`#pre-hidden` aria-hidden="true", `#pre-false` aria-hidden="false", `#pre-inert` inert, `#plain`) and has two
+// modals, B opened from inside A. `window.__ssLab` closes or unmounts them from outside, as a parent would.
+
+const LAB = "surfaces-live-modal-lab";
+const SIBLINGS = ["pre-hidden", "pre-false", "pre-inert", "plain"] as const;
+
+type Lab = {
+  setA: (open: boolean) => void;
+  setB: (open: boolean) => void;
+  setMounted: (mounted: boolean) => void;
+  closes: { a: number; b: number };
+};
+
+/** inert and aria-hidden of each sibling, as the page has them now. */
+const siblings = (page: Page) =>
+  page.evaluate((ids) => {
+    const out: Record<string, { inert: boolean; ariaHidden: string | null }> = {};
+    for (const id of ids) {
+      const el = document.getElementById(id) as HTMLElement;
+      out[id] = { inert: el.inert, ariaHidden: el.getAttribute("aria-hidden") };
+    }
+    return out;
+  }, SIBLINGS);
+const overflow = (page: Page) => page.evaluate(() => document.body.style.overflow);
+const labCloses = (page: Page) =>
+  page.evaluate(() => {
+    const { closes } = (window as unknown as { __ssLab: Lab }).__ssLab;
+    return { ...closes };
+  });
+const lab = (page: Page, call: "setA" | "setB" | "setMounted", value: boolean) =>
+  page.evaluate(([c, v]) => (window as unknown as { __ssLab: Lab }).__ssLab[c as "setA"](v as boolean), [call, value] as const);
+/** The title of the dialog that holds focus, "" when focus is in no dialog. */
+const activeDialogTitle = (page: Page) =>
+  page.evaluate(() => {
+    const dialog = document.activeElement?.closest('[role="dialog"]');
+    const id = dialog?.getAttribute("aria-labelledby");
+    return (id && document.getElementById(id)?.textContent) || "";
+  });
+/** True while a node of the page is under an inert ancestor. */
+const isInert = (page: Page, selector: string) =>
+  page.evaluate((s) => !!document.querySelector(s)?.closest("[inert]"), selector);
+
+const AS_FOUND = {
+  "pre-hidden": { inert: false, ariaHidden: "true" },
+  "pre-false": { inert: false, ariaHidden: "false" },
+  "pre-inert": { inert: true, ariaHidden: null },
+  plain: { inert: false, ariaHidden: null },
+};
+
+test.describe("modal page lock", () => {
+  test("while open, the page is inert and hidden; elements that were already inert are left alone", async ({
+    page,
+  }) => {
+    await open(page, LAB);
+    expect(await siblings(page)).toEqual(AS_FOUND);
+    await page.locator("#open-a").click();
+    await expect(page.getByRole("dialog", { name: "Modal A" })).toBeVisible();
+    expect(await siblings(page)).toEqual({
+      "pre-hidden": { inert: true, ariaHidden: "true" },
+      "pre-false": { inert: true, ariaHidden: "true" },
+      // Already inert: skipped, so it keeps no aria-hidden of ours and is not ours to undo.
+      "pre-inert": { inert: true, ariaHidden: null },
+      plain: { inert: true, ariaHidden: "true" },
+    });
+  });
+
+  test("on close, every sibling is back as it was: pre-existing aria-hidden values and inert", async ({ page }) => {
+    await open(page, LAB);
+    await page.locator("#open-a").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const after = await siblings(page);
+    expect(after.plain, "plain: inert off, aria-hidden removed").toEqual(AS_FOUND.plain);
+    expect(after["pre-hidden"], "pre-hidden keeps its own aria-hidden=true").toEqual(AS_FOUND["pre-hidden"]);
+    expect(after["pre-false"], "pre-false gets its aria-hidden=false back, not removed").toEqual(
+      AS_FOUND["pre-false"],
+    );
+    expect(after["pre-inert"], "pre-inert stays inert").toEqual(AS_FOUND["pre-inert"]);
+  });
+
+  test("body scroll is locked while open and goes back to what it was, even if that was set", async ({ page }) => {
+    await open(page, LAB);
+    await page.evaluate(() => {
+      document.body.style.overflow = "scroll";
+    });
+    await page.locator("#open-a").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await overflow(page)).toBe("hidden");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await overflow(page)).toBe("scroll");
+  });
+
+  test("unmounting a modal while it is open cleans up inert, aria-hidden, scroll lock and the key listener", async ({
+    page,
+  }) => {
+    await open(page, LAB);
+    // Count the keydown listeners that are added to the document and not yet removed.
+    await page.evaluate(() => {
+      const live = new Set<unknown>();
+      const add = document.addEventListener.bind(document);
+      const remove = document.removeEventListener.bind(document);
+      document.addEventListener = ((type: string, fn: never, o?: never) => {
+        if (type === "keydown") live.add(fn);
+        return add(type, fn, o);
+      }) as typeof document.addEventListener;
+      document.removeEventListener = ((type: string, fn: never, o?: never) => {
+        if (type === "keydown") live.delete(fn);
+        return remove(type, fn, o);
+      }) as typeof document.removeEventListener;
+      (window as unknown as { __keydownLive: Set<unknown> }).__keydownLive = live;
+    });
+    const listeners = () =>
+      page.evaluate(() => (window as unknown as { __keydownLive: Set<unknown> }).__keydownLive.size);
+    const before = await listeners();
+    await page.evaluate(() => {
+      document.body.style.overflow = "scroll";
+    });
+    await page.locator("#open-a").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await listeners(), "a listener is added while open").toBe(before + 1);
+
+    await lab(page, "setMounted", false);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await siblings(page)).toEqual(AS_FOUND);
+    expect(await overflow(page)).toBe("scroll");
+    expect(await isInert(page, "#open-a"), "the story page is usable again").toBe(false);
+    expect(await listeners(), "the listener is gone").toBe(before);
+    // And Escape now does nothing: no modal is left to close.
+    await page.keyboard.press("Escape");
+    expect(await labCloses(page)).toEqual({ a: 0, b: 0 });
+  });
+});
+
+test.describe("modal stack", () => {
+  async function openBoth(page: Page) {
+    await open(page, LAB);
+    await page.locator("#open-a").click();
+    await expect(page.getByRole("dialog", { name: "Modal A" })).toBeVisible();
+    await page.locator("#open-b").click();
+    await expect(page.getByRole("dialog", { name: "Modal B" })).toBeVisible();
+  }
+
+  test("only the top modal is live: A is inert under B, and Tab stays inside B", async ({ page }) => {
+    await openBoth(page);
+    expect(await isInert(page, '[aria-label="A field"]')).toBe(true);
+    expect(await isInert(page, '[aria-label="B field"]')).toBe(false);
+    expect(await activeId(page)).toBe("b-field");
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(await activeDialogTitle(page), `Tab ${i + 1}`).toBe("Modal B");
+    }
+  });
+
+  test("one Escape closes only the top modal; the next closes the one under it", async ({ page }) => {
+    await openBoth(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Modal B" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Modal A" })).toBeVisible();
+    expect(await labCloses(page)).toEqual({ a: 0, b: 1 });
+    // A is the top again: it takes part in the page, focus is back on the control that opened B, the page is still locked.
+    expect(await isInert(page, '[aria-label="A field"]')).toBe(false);
+    expect(await activeId(page)).toBe("open-b");
+    expect((await siblings(page)).plain.inert).toBe(true);
+    expect(await overflow(page)).toBe("hidden");
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await labCloses(page)).toEqual({ a: 1, b: 1 });
+    expect(await siblings(page)).toEqual(AS_FOUND);
+    expect(await overflow(page)).toBe("");
+    expect(await activeId(page)).toBe("open-a");
+  });
+
+  test("closing the lower modal first keeps the page locked until the top one is gone", async ({ page }) => {
+    await openBoth(page);
+    await lab(page, "setA", false);
+    await expect(page.getByRole("dialog", { name: "Modal A" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Modal B" })).toBeVisible();
+    // B is still on top and nothing of the page came back to life.
+    expect((await siblings(page)).plain).toEqual({ inert: true, ariaHidden: "true" });
+    expect(await overflow(page)).toBe("hidden");
+    expect(await isInert(page, "#open-a")).toBe(true);
+    expect(await isInert(page, '[aria-label="B field"]')).toBe(false);
+    expect(await insideDialog(page), "focus was not taken from B").toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await siblings(page)).toEqual(AS_FOUND);
+    expect(await overflow(page)).toBe("");
+    expect(await isInert(page, "#open-a")).toBe(false);
+  });
+});
+
 test("the phone sheet has a Close control that closes it", async ({ page }) => {
   await open(page, "surfaces-live-modal-phone");
   await page.locator("#opener").click();

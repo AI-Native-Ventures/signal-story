@@ -11,6 +11,10 @@
   font-family: var(--ss-font-text);
 }
 
+.ss-panel[data-fill="true"] {
+  flex: 1;
+}
+
 .ss-panel[data-layout="row"] {
   flex-direction: row;
   flex-wrap: wrap;
@@ -27,6 +31,13 @@
 .ss-panel[data-surface="phone"] {
   padding: var(--ss-space-16);
   border-radius: var(--ss-radius-16);
+}
+
+/* An outlined admin panel: no fill, a 1px hairline, a little more room than the grey one. */
+.ss-panel[data-surface="admin"][data-tone="outlined"] {
+  padding: var(--ss-space-14) var(--ss-space-16);
+  border: var(--ss-border-hairline);
+  background: none;
 }
 
 /* A dashed panel is an empty slot: no fill, 1px dashed in the input grey. */

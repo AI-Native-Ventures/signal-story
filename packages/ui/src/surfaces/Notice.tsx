@@ -4,19 +4,24 @@ import { Icon, type IconName } from "../icons/Icon.tsx";
 
 export type NoticeTone = "danger" | "attention" | "success" | "info" | "dark";
 
-export type NoticeProps = {
-  /**
-   * danger: red band, announced at once. attention: accent tint. success: green tint. info: blue tint.
-   * dark: the unsaved-changes bar (admin only). The meaning is also in text: a hidden lead-in word per tone.
-   */
-  tone: NoticeTone;
-  surface: "admin" | "phone";
+type NoticeBase = {
   /** Stack: children one under the other. Row: text on the left, actions on the right. */
   layout?: "stack" | "row";
   /** A bold first line in the tone's colour, with an icon for danger and success. */
   title?: string;
   children: ReactNode;
 };
+
+/**
+ * danger: red band, announced at once. attention: accent tint. success: green tint. info: blue tint.
+ * dark: the unsaved-changes bar. The meaning is also in text: a hidden lead-in word per tone.
+ * Only the looks the boards draw exist: admin has danger, attention and the dark bar; phone has the four tones.
+ */
+export type NoticeProps = NoticeBase &
+  (
+    | { surface: "admin"; tone: "danger" | "attention" | "dark" }
+    | { surface: "phone"; tone: "danger" | "attention" | "success" | "info" }
+  );
 
 const ICON: Partial<Record<NoticeTone, { name: IconName; size: number; stroke?: number }>> = {
   danger: { name: "alert-triangle", size: 22 },
