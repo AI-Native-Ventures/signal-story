@@ -69,7 +69,7 @@ test("a completed map hire keeps its direct chat only inside that company", () =
     employeePubkey: "employee-1",
     directChannelId: "direct-1",
     firstMessageEventId: "message-1",
-    firstMessage: "Hi Basheer. Send me one invoice you are happy with.",
+    firstMessage: "Hi Ada. Send me one invoice you are happy with.",
   };
   assert.equal(writePrebuiltHireCompletion("company-a", completion), true);
   assert.deepEqual(

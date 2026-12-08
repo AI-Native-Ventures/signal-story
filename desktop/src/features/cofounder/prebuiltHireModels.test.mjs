@@ -173,16 +173,16 @@ test("the channel introduction and owner-visible first message use distinct dura
   );
   assert.ok(specialist);
   assert.equal(
-    prebuiltIntroductionText(agent, "Basheer N."),
-    "Head of Sales here. I have joined to lead Sales. Basheer, I sent you a message to get started.",
+    prebuiltIntroductionText(agent, "Ada M."),
+    "Head of Sales here. I have joined to lead Sales. Ada, I sent you a message to get started.",
   );
   assert.equal(
-    prebuiltIntroductionText(specialist, "Basheer N."),
-    "Invoices specialist here. I have joined to do Invoices in Finance. Basheer, I sent you a message to get started.",
+    prebuiltIntroductionText(specialist, "Ada M."),
+    "Invoices specialist here. I have joined to do Invoices in Finance. Ada, I sent you a message to get started.",
   );
   assert.equal(
-    prebuiltFirstMessageText(agent, "Basheer N."),
-    `Hi Basheer. ${agent.firstMessage}`,
+    prebuiltFirstMessageText(agent, "Ada M."),
+    `Hi Ada. ${agent.firstMessage}`,
   );
   assert.equal(
     prebuiltHireIntroductionMarker("hire-id"),

@@ -907,7 +907,7 @@ test.describe("Outreach desk", () => {
     );
     await dialog
       .getByLabel("Assign to")
-      .selectOption({ label: "Basheer Phiri (you)" });
+      .selectOption({ label: "Ada Mokoena (you)" });
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
     expect((await contactUpdates()).at(-1)).toEqual({

@@ -2634,13 +2634,13 @@ mod tests {
             ready: true,
             business: "Acme Furniture",
             phone: "+27821234567",
-            giver: Some("Basheer"),
+            giver: Some("Ada"),
             link: Some("https://preview.example/acme"),
             note: Some("Wants the booking page first."),
         });
         assert_eq!(
             full,
-            "Ready to call: Acme Furniture (+27821234567). Basheer gave you this call.\n\
+            "Ready to call: Acme Furniture (+27821234567). Ada gave you this call.\n\
              Link: https://preview.example/acme\n\
              Brief: Wants the booking page first."
         );

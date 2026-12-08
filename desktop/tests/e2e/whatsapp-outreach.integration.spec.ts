@@ -157,7 +157,7 @@ test.describe("WhatsApp outreach conversations and approvals", () => {
     ).toBeVisible();
     await expect(page.getByText("Read", { exact: true }).first()).toBeVisible();
     await expect(
-      page.getByText("Approved by Basheer Phiri in a batch", { exact: true }),
+      page.getByText("Approved by Ada Mokoena in a batch", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText("Not delivered. WhatsApp only takes images up to 5 MB.", {

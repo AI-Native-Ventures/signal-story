@@ -501,11 +501,11 @@ async function openReference(
     referenceWorkspaceOutreachMentionBoard: options.outreachMentionBoard,
     referenceWorkspaceRestaurantsBoard: options.restaurantsBoard,
     referenceWorkspaceDisplayName: options.whatsappGuesthouses
-      ? "Basheer Phiri"
+      ? "Ada Mokoena"
       : options.outreachBoard ||
           options.outreachMentionBoard ||
           options.restaurantsBoard
-        ? "Basheer Phiri"
+        ? "Ada Mokoena"
         : undefined,
     colony3Sidebar:
       !options.outreachBoard &&

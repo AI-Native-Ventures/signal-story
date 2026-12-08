@@ -663,7 +663,7 @@ mod postgres_tests {
     fn lender() -> MacHands {
         MacHands {
             device_id: "7f3c9a52-0b1d-4e8a-9c64-2d5e1f0a8b37".to_string(),
-            device_name: "Basheer's MacBook".to_string(),
+            device_name: "Ada's MacBook".to_string(),
         }
     }
 

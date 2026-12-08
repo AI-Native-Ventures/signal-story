@@ -14,7 +14,7 @@ import {
 } from "./whatsappCallBrief.ts";
 
 const ZAINA = "ab".repeat(32);
-const BASHEER = "cd".repeat(32);
+const ADA = "cd".repeat(32);
 
 test("a call link is only ever an http or https address", () => {
   // GUARD: the link is rendered as a clickable address. Anything a relay or a person hands
@@ -45,14 +45,14 @@ test("a contact's call brief is read leniently and never keeps an unsafe link", 
       link: "https://preview.example/acme",
       note: "  Wants the booking page first.  ",
       assigneePubkey: ZAINA.toUpperCase(),
-      updatedBy: BASHEER,
+      updatedBy: ADA,
       updatedAt: "2026-11-28T10:00:00+00:00",
     }),
     {
       link: "https://preview.example/acme",
       note: "Wants the booking page first.",
       assigneePubkey: ZAINA,
-      updatedBy: BASHEER,
+      updatedBy: ADA,
       updatedAt: "2026-11-28T10:00:00+00:00",
     },
   );
@@ -79,7 +79,7 @@ test("the people a call can go to are read once each, with a role and a name", (
   assert.deepEqual(
     parseWhatsAppCallClosers({
       closers: [
-        { pubkey: BASHEER, role: "owner", name: "Basheer" },
+        { pubkey: ADA, role: "owner", name: "Ada" },
         { pubkey: ZAINA, role: "admin", name: "  " },
         { pubkey: ZAINA, role: "admin", name: "Zaina again" },
         { pubkey: "short", role: "admin", name: "No key" },
@@ -88,7 +88,7 @@ test("the people a call can go to are read once each, with a role and a name", (
       ],
     }),
     [
-      { pubkey: BASHEER, role: "owner", name: "Basheer" },
+      { pubkey: ADA, role: "owner", name: "Ada" },
       { pubkey: ZAINA, role: "admin", name: null },
       { pubkey: "ef".repeat(32), role: "member", name: null },
     ],
@@ -97,8 +97,8 @@ test("the people a call can go to are read once each, with a role and a name", (
   assert.throws(() => parseWhatsAppCallClosers(null), /unreadable list/u);
   // A person without a name is described by role. A key is never shown.
   assert.equal(
-    callCloserLabel({ pubkey: BASHEER, role: "owner", name: "Basheer" }),
-    "Basheer",
+    callCloserLabel({ pubkey: ADA, role: "owner", name: "Ada" }),
+    "Ada",
   );
   for (const role of ["owner", "admin", "member"]) {
     const label = callCloserLabel({ pubkey: ZAINA, role, name: null });
@@ -179,21 +179,21 @@ test("only the fields a person changed are sent, and clearing sends null", () =>
 test("who has the call is named, and a call waits for the right person", () => {
   const closers = [{ pubkey: ZAINA, role: "admin", name: "Zaina" }];
   const brief = parseWhatsAppCallBrief({ assigneePubkey: ZAINA });
-  assert.equal(callAssigneeName(brief, closers, BASHEER), "Zaina");
+  assert.equal(callAssigneeName(brief, closers, ADA), "Zaina");
   assert.equal(callAssigneeName(brief, closers, ZAINA.toUpperCase()), "you");
   // The list is still loading or no longer names them: the lead never looks unassigned.
-  assert.equal(callAssigneeName(brief, undefined, BASHEER), "a teammate");
-  assert.equal(callAssigneeName(null, closers, BASHEER), null);
+  assert.equal(callAssigneeName(brief, undefined, ADA), "a teammate");
+  assert.equal(callAssigneeName(null, closers, ADA), null);
 
   const ready = { stage: "ready_to_call", callBrief: brief };
   assert.equal(contactAwaitsCallFrom(ready, ZAINA), true);
-  assert.equal(contactAwaitsCallFrom(ready, BASHEER), false);
+  assert.equal(contactAwaitsCallFrom(ready, ADA), false);
   assert.equal(contactAwaitsCallFrom(ready, null), false);
   // Nobody has it yet: it waits for whoever looks.
   const open = { stage: "ready_to_call", callBrief: null };
-  assert.equal(contactAwaitsCallFrom(open, BASHEER), true);
+  assert.equal(contactAwaitsCallFrom(open, ADA), true);
   assert.equal(contactAwaitsCallFrom(open, undefined), true);
   // A lead that only asked for a call waits for everyone, as before.
-  assert.equal(contactAwaitsCallFrom({ stage: "wants_call" }, BASHEER), true);
+  assert.equal(contactAwaitsCallFrom({ stage: "wants_call" }, ADA), true);
   assert.equal(contactAwaitsCallFrom({ stage: "call_booked" }, ZAINA), false);
 });

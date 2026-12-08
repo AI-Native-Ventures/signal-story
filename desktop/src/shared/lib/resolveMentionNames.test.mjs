@@ -113,20 +113,20 @@ test("includes aliases from mention reference tags", () => {
 test("owner-qualified agent aliases leave one remaining Scout unambiguous", () => {
   const scout = PUBKEY;
   const teammateScout = OTHER_PUBKEY;
-  const basheer = "c".repeat(64);
+  const ada = "c".repeat(64);
   const zaina = "d".repeat(64);
   const profiles = {
     [scout]: profile({
       displayName: "Scout",
       isAgent: true,
-      ownerPubkey: basheer,
+      ownerPubkey: ada,
     }),
     [teammateScout]: profile({
       displayName: "Scout",
       isAgent: true,
       ownerPubkey: zaina,
     }),
-    [basheer]: profile({ displayName: "Basheer Khan" }),
+    [ada]: profile({ displayName: "Ada Khan" }),
     [zaina]: profile({ displayName: "Zaina Ali" }),
   };
   for (const tags of [

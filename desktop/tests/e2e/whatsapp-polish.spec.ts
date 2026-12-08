@@ -427,7 +427,7 @@ test.describe("WhatsApp owner view polish", () => {
     const secondCardText = await cards.nth(1).innerText();
     expect(firstCardText).not.toBe(secondCardText);
     await expect(cards.nth(0)).toContainText("Built a site for you");
-    await expect(cards.nth(0)).toContainText("Basheer Phiri");
+    await expect(cards.nth(0)).toContainText("Ada Mokoena");
     await expect(cards.nth(0)).toContainText("2 messages");
     await expect(cards.nth(1)).toContainText("4 messages");
 

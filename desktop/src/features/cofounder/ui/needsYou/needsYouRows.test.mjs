@@ -100,7 +100,7 @@ test("page rows expand each reply draft and deduplicate call requests", () => {
 
 test("a lead that is ready to call is a row for the person it was given to", () => {
   const zaina = "ab".repeat(32);
-  const basheer = "cd".repeat(32);
+  const ada = "cd".repeat(32);
   const ready = {
     waId: "wa-ready",
     e164: "+27821230001",
@@ -132,7 +132,7 @@ test("a lead that is ready to call is a row for the person it was given to", () 
   assert.equal(copy.yesLabel, "Open chat");
   assert.equal(copy.noLabel, null);
   // Given to someone else: not a row for this person.
-  assert.deepEqual(rowsFor(basheer), []);
+  assert.deepEqual(rowsFor(ada), []);
 });
 
 test("a design to approve and a failed design are rows, approvals first", () => {

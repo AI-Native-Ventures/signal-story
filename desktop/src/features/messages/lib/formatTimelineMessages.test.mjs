@@ -829,8 +829,8 @@ test("two viewers resolve the same published agent profile by ownership, never a
     isAgent: true,
   };
   const ownerProfile = {
-    displayName: "Basheer Khan",
-    name: "Basheer Khan",
+    displayName: "Ada Khan",
+    name: "Ada Khan",
     avatarUrl: null,
     nip05Handle: null,
     ownerPubkey: null,
@@ -862,7 +862,7 @@ test("two viewers resolve the same published agent profile by ownership, never a
     { [owner]: ownerProfile },
   );
 
-  assert.equal(seenByTeammate[0].author, "Scout (Basheer)");
+  assert.equal(seenByTeammate[0].author, "Scout (Ada)");
   assert.equal(seenByOwner[0].author, "Scout");
   assert.doesNotMatch(seenByTeammate[0].author, /(?:npub1|[0-9a-f]{40,})/i);
 });
@@ -901,8 +901,8 @@ test("a message keeps its same-owner Scout ordinal when its twin is offscreen", 
     undefined,
     {
       [owner]: {
-        displayName: "Basheer Phiri",
-        name: "Basheer Phiri",
+        displayName: "Ada Mokoena",
+        name: "Ada Mokoena",
         avatarUrl: null,
         nip05Handle: null,
         ownerPubkey: null,
@@ -910,7 +910,7 @@ test("a message keeps its same-owner Scout ordinal when its twin is offscreen", 
       },
     },
   );
-  assert.equal(row.author, "Scout (Basheer) 1");
+  assert.equal(row.author, "Scout (Ada) 1");
 });
 
 test("reaction tooltips share same-owner Scout ordinals", () => {
@@ -973,8 +973,8 @@ test("reaction tooltips share same-owner Scout ordinals", () => {
     undefined,
     {
       [owner]: {
-        displayName: "Basheer Phiri",
-        name: "Basheer Phiri",
+        displayName: "Ada Mokoena",
+        name: "Ada Mokoena",
         avatarUrl: null,
         nip05Handle: null,
         ownerPubkey: null,
@@ -985,7 +985,7 @@ test("reaction tooltips share same-owner Scout ordinals", () => {
 
   assert.deepEqual(
     row.reactions?.[0].users.map((user) => user.displayName),
-    ["Scout (Basheer) 1", "Scout (Basheer) 2"],
+    ["Scout (Ada) 1", "Scout (Ada) 2"],
   );
 });
 

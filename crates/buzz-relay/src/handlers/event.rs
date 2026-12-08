@@ -1560,7 +1560,7 @@ mod tests {
             .tags([
                 tag([OBSERVER_AGENT_TAG, &agent.public_key().to_hex()]),
                 tag(["device", device]),
-                tag(["device_name", "Basheer's MacBook"]),
+                tag(["device_name", "Ada's MacBook"]),
             ])
             .sign_with_keys(&owner)
             .expect("sign heartbeat");

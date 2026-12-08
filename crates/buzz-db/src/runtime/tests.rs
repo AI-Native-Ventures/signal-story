@@ -3672,7 +3672,7 @@ async fn dropping_mac_hands_removes_its_table_and_columns_and_keeps_the_agent() 
         "INSERT INTO cloud_agents (community_id, agent_pubkey, owner_pubkey, wrapped_dek, \
              sealed_nsec, nonce, kek_id, config, mac_hands_device_id, mac_hands_device_name, \
              mac_online) \
-         VALUES ($1, $2, $3, $4, $5, $6, 'k', '{}'::jsonb, 'dev-1', 'Basheer''s MacBook', true)",
+         VALUES ($1, $2, $3, $4, $5, $6, 'k', '{}'::jsonb, 'dev-1', 'Ada''s MacBook', true)",
     )
     .bind(community)
     .bind(vec![1u8; 32])

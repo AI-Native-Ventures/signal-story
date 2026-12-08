@@ -114,7 +114,7 @@ test("shared agent labels distinguish a teammate's Scout by owner", () => {
       ownerPubkey: OWNER_PUBKEY,
       fallbackName: "Scout",
       ownerProfiles: {
-        [OWNER_PUBKEY]: summary({ displayName: "Basheer Khan" }),
+        [OWNER_PUBKEY]: summary({ displayName: "Ada Khan" }),
       },
     },
     {
@@ -130,10 +130,10 @@ test("shared agent labels distinguish a teammate's Scout by owner", () => {
   ]);
 
   const teammateScout = labels.get(SCOUT_A);
-  assert.equal(teammateScout?.text, "Scout (Basheer)");
+  assert.equal(teammateScout?.text, "Scout (Ada)");
   assert.equal(teammateScout?.primary, "Scout");
-  assert.equal(teammateScout?.ownerSuffix, "Basheer");
-  assert.equal(teammateScout?.ownerTooltip, "Basheer Khan");
+  assert.equal(teammateScout?.ownerSuffix, "Ada");
+  assert.equal(teammateScout?.ownerTooltip, "Ada Khan");
   assert.equal(labels.get(SCOUT_B)?.text, "Scout");
 });
 

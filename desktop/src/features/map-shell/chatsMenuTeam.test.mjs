@@ -61,7 +61,7 @@ const members = [
   employee(SALES, "Head of Sales"),
   person(ZAINA),
 ];
-const names = { [ZAINA]: "Zaina Ramadhani", [ME]: "Basheer Phiri" };
+const names = { [ZAINA]: "Zaina Ramadhani", [ME]: "Ada Mokoena" };
 
 const summary = (rows) =>
   rows.map((row) =>

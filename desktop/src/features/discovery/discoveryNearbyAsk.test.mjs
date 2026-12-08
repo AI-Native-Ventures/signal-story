@@ -174,7 +174,7 @@ function harness(options = {}) {
     channelId: "sales-channel",
     communityId: "community-1",
     pubkey: OWNER,
-    displayName: "Basheer",
+    displayName: "Ada",
     existingProspectIds: new Set(),
     existingNames: new Set(),
   };

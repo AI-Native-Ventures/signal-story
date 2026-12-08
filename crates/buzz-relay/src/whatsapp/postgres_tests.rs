@@ -6629,7 +6629,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     let channel = fx.outreach_channel().await;
     let owner_hex = fx.owner.public_key().to_hex();
     let owner_bytes = fx.owner.public_key().to_bytes();
-    name_user(&fx, &fx.owner, "Basheer").await;
+    name_user(&fx, &fx.owner, "Ada").await;
 
     let closer = Keys::generate();
     let closer_hex = closer.public_key().to_hex();
@@ -6781,7 +6781,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     let (text, tags) = &notices[0];
     assert_eq!(
         text,
-        "Ready to call: Acme Furniture (+27821230401). Basheer gave you this call.\n\
+        "Ready to call: Acme Furniture (+27821230401). Ada gave you this call.\n\
          Link: https://preview.signalstory.example/acme\n\
          Brief: Site preview is ready.\nThey want the booking page first."
     );
@@ -6902,7 +6902,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     assert_eq!(
         told(
             &notices,
-            "Lead given to you: +27821230402. Basheer gave you this call."
+            "Lead given to you: +27821230402. Ada gave you this call."
         ),
         1,
         "{notices:?}"
@@ -6919,7 +6919,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     assert_eq!(
         told(
             &notices,
-            "Ready to call: +27821230402. Basheer gave you this call."
+            "Ready to call: +27821230402. Ada gave you this call."
         ),
         1,
         "{notices:?}"
@@ -9021,7 +9021,7 @@ async fn design_world() -> DesignWorld {
     let channel = fx.outreach_channel().await;
     let owner_hex = fx.owner.public_key().to_hex();
     let owner_bytes = fx.owner.public_key().to_bytes();
-    name_user(&fx, &fx.owner, "Basheer").await;
+    name_user(&fx, &fx.owner, "Ada").await;
     let admin = Keys::generate();
     fx.state
         .db

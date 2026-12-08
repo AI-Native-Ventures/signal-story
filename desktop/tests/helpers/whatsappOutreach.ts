@@ -723,7 +723,7 @@ const fixture = {
           waId: PLANE_TREE_WA_ID,
           direction: "out",
           kind: "text",
-          text: "Hi Thandeka, here’s what the new site includes: pages that work well on phones, a Book now button that comes straight to you, and your Google Business Profile set up. Basheer will call you at 14:00 to go through the options.",
+          text: "Hi Thandeka, here’s what the new site includes: pages that work well on phones, a Book now button that comes straight to you, and your Google Business Profile set up. Ada will call you at 14:00 to go through the options.",
           templateName: null,
           state: "draft",
           errorCode: null,
@@ -783,8 +783,8 @@ const deskFirstBatchRows = [
     : null;
   const preview =
     idx === 0
-      ? "Hi, I'm Basheer from Horizon Labs. I came across Jacaranda Lane Guesthouse on Google Maps and built you a website, to show you what's possible. If you'd like to see it, is it okay if I give you a call?"
-      : `Hi, I'm Basheer from Horizon Labs. I found ${name} while looking for guesthouses in Melville and built a website to show you what's possible. Would you be open to a quick call?`;
+      ? "Hi, I'm Ada from Horizon Labs. I came across Jacaranda Lane Guesthouse on Google Maps and built you a website, to show you what's possible. If you'd like to see it, is it okay if I give you a call?"
+      : `Hi, I'm Ada from Horizon Labs. I found ${name} while looking for guesthouses in Melville and built a website to show you what's possible. Would you be open to a quick call?`;
   return {
     idx,
     to,
@@ -1351,7 +1351,7 @@ export async function installWhatsAppMockBridge(
       profiles: [
         {
           pubkey: E2E_SELF_PUBKEY,
-          displayName: "Basheer Phiri",
+          displayName: "Ada Mokoena",
           isAgent: actor.profileIsAgent ?? false,
           ownerPubkey: actor.profileOwnerPubkey ?? null,
         },
@@ -2880,7 +2880,7 @@ export async function installWhatsAppRelayMock(
             ? designCoreContacts
             : [],
       callClosers: [
-        { pubkey: E2E_SELF_PUBKEY, role: "owner", name: "Basheer Phiri" },
+        { pubkey: E2E_SELF_PUBKEY, role: "owner", name: "Ada Mokoena" },
         {
           pubkey: E2E_CALL_CLOSER_PUBKEY,
           role: "admin",

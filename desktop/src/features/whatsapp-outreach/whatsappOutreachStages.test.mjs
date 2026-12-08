@@ -185,7 +185,7 @@ test("a lead that is ready to call needs the person it was given to", () => {
   // GUARD: `contactAwaitsCallFrom` in `getWhatsAppNeedsYouItems`. Without it every person
   // sees every ready lead as theirs, and the count on Needs you is wrong for the whole team.
   const zaina = "ab".repeat(32);
-  const basheer = "cd".repeat(32);
+  const ada = "cd".repeat(32);
   const mine = contact({
     waId: "27821230001",
     e164: "+27821230001",
@@ -221,12 +221,12 @@ test("a lead that is ready to call needs the person it was given to", () => {
     [nobodyYet.waId, "ready-to-call"],
     [wantsCall.waId, "wants-call"],
   ]);
-  // Basheer handed it over: it no longer needs him, until there is a reply to write.
-  assert.deepEqual(sections(basheer, [mine, nobodyYet, wantsCall]), [
+  // Ada handed it over: it no longer needs him, until there is a reply to write.
+  assert.deepEqual(sections(ada, [mine, nobodyYet, wantsCall]), [
     [nobodyYet.waId, "ready-to-call"],
     [wantsCall.waId, "wants-call"],
   ]);
-  assert.deepEqual(sections(basheer, [theirsWithReply]), [
+  assert.deepEqual(sections(ada, [theirsWithReply]), [
     [theirsWithReply.waId, "waiting-for-reply"],
   ]);
   assert.deepEqual(sections(zaina, [theirsWithReply]), [

@@ -8,7 +8,7 @@ function entry(id, createdAt, tags = [], summary = null) {
     message: {
       id,
       createdAt,
-      author: "Basheer",
+      author: "Ada",
       time: "09:00",
       body: id,
       depth: 0,

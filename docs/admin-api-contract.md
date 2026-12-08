@@ -145,7 +145,7 @@ Query: `q` (case-insensitive substring of business name or host or owner name), 
       "communityId": "uuid",
       "name": "Horizon Labs",             // name of the business channel; falls back to host when there is none
       "host": "horizonlabs.colony.global",
-      "ownerName": "Basheer Phiri",       // owner display name, null when unknown
+      "ownerName": "Ada Mokoena",       // owner display name, null when unknown
       "createdAt": "2026-10-03T08:00:00Z",
       "archived": false,
       "people": 4, "agents": 3,
@@ -169,7 +169,7 @@ Query: `q` (case-insensitive substring of business name or host or owner name), 
   "range": { "days": 30, "from": "...", "to": "..." },
   "business": {
     "communityId": "uuid", "name": "Horizon Labs", "host": "horizonlabs.colony.global",
-    "ownerName": "Basheer Phiri", "ownerPubkeyShort": "ab12cd34",
+    "ownerName": "Ada Mokoena", "ownerPubkeyShort": "ab12cd34",
     "createdAt": "...", "archived": false, "health": "ok"
   },
   "kpis": {

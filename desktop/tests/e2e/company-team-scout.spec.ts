@@ -38,7 +38,7 @@ async function setup(
     ],
     searchProfiles: [
       { pubkey, displayName: "Scout" },
-      { pubkey: TEST_IDENTITIES.tyler.pubkey, displayName: "Basheer Phiri" },
+      { pubkey: TEST_IDENTITIES.tyler.pubkey, displayName: "Ada Mokoena" },
     ],
     managedAgents: [
       {

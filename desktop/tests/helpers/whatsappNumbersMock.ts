@@ -54,7 +54,7 @@ export const NUMBERS_GOOD_ACCESS_KEY = "e2e-good-access-key";
 export const NUMBERS_WABA_HORIZON_LAB = "1194652243121511";
 export const NUMBERS_WABA_SIGNAL_AND_STORY = "4549488891980146";
 export const NUMBERS_WABA_SIGNAL_STORY = "1706960850845982";
-export const NUMBERS_WABA_BASHEER = "1533999798636956";
+export const NUMBERS_WABA_ADA = "1533999798636956";
 export const NUMBER_HORIZON = "+27 61 534 0627";
 export const NUMBER_SIGNAL_1 = "+27 65 074 5377";
 export const NUMBER_SIGNAL_2 = "+27 64 545 8994";
@@ -177,8 +177,8 @@ export async function installWhatsAppNumbersMock(
           4,
           seed.numbers.signal4,
           35,
-          own ? seed.wabas.basheer : sharedWaba,
-          own ? "Basheer" : "Signal Story",
+          own ? seed.wabas.ada : sharedWaba,
+          own ? "Ada" : "Signal Story",
         ),
       ];
       for (const entry of [horizon, ...others]) {
@@ -530,7 +530,7 @@ export async function installWhatsAppNumbersMock(
         horizonLab: NUMBERS_WABA_HORIZON_LAB,
         signalAndStory: NUMBERS_WABA_SIGNAL_AND_STORY,
         signalStory: NUMBERS_WABA_SIGNAL_STORY,
-        basheer: NUMBERS_WABA_BASHEER,
+        ada: NUMBERS_WABA_ADA,
       },
       freshAccounts: options.freshAccounts === true,
       perNumberCaps: options.perNumberCaps === true,
