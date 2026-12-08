@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { MAX_SHARDS, planRun, planShards } from "../scripts/test-visual.mjs";
+import { MAX_SHARDS, planRun, planShards, prepareProofEnv } from "../scripts/test-visual.mjs";
 
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -161,6 +161,9 @@ function scratchRepo() {
   for (const f of ["test-visual.mjs", "changed-stories.mjs"]) {
     copyFileSync(path.join(uiDir, "scripts", f), path.join(root, "packages", "ui", "scripts", f));
   }
+  // The script imports the opt-in proof capture helpers from tools/pixel (see SS_PROOF_DIR).
+  mkdirSync(path.join(root, "tools", "pixel"), { recursive: true });
+  copyFileSync(path.join(uiDir, "..", "..", "tools", "pixel", "proof-capture.mjs"), path.join(root, "tools", "pixel", "proof-capture.mjs"));
   for (const s of ["alpha", "beta", "gamma"]) {
     writeFileSync(path.join(root, "packages", "ui", "gallery", "stories", `${s}.stories.tsx`), "export const stories = [];\n");
   }
@@ -237,4 +240,46 @@ test("a full run that finds no tests fails (real run, nothing matches)", () => {
     timeout: 60_000,
   });
   assert.notEqual(run.status, 0, `${run.stdout}\n${run.stderr}`);
+});
+
+test("prepareProofEnv resolves a relative SS_PROOF_DIR once and clears that same absolute dir", () => {
+  const cleared = [];
+  const env = prepareProofEnv({ SS_PROOF_DIR: "rel/proof", KEEP: "1" }, (dir) => cleared.push(dir));
+  const abs = path.resolve("rel/proof");
+  assert.deepEqual(cleared, [abs]);
+  assert.equal(env.SS_PROOF_DIR, abs, "the child must get the dir that was cleared, not the relative path");
+  assert.equal(env.KEEP, "1");
+});
+
+test("prepareProofEnv leaves the env alone and clears nothing when SS_PROOF_DIR is unset or empty", () => {
+  for (const env of [{}, { SS_PROOF_DIR: "" }]) {
+    let called = false;
+    const out = prepareProofEnv(env, () => {
+      called = true;
+    });
+    assert.equal(out, env);
+    assert.equal(called, false);
+  }
+});
+
+test("run from another directory with a relative SS_PROOF_DIR, the script clears and the child writes the same dir", () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), "proofrel-"));
+  try {
+    mkdirSync(path.join(cwd, "raw"));
+    writeFileSync(path.join(cwd, "raw", "results.jsonl"), "old run\n");
+    writeFileSync(path.join(cwd, "raw", "old.ref.png"), "x");
+    writeFileSync(path.join(cwd, "raw", "keep.txt"), "x");
+    // `--list` loads the specs (visual.spec.ts writes stories.json when SS_PROOF_DIR is set) and runs no test.
+    const run = spawnSync(process.execPath, [SCRIPT, "--list"], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, SS_PROOF_DIR: "raw", SS_STORY_FILES: "" },
+      timeout: 120_000,
+    });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    assert.deepEqual(readdirSync(path.join(cwd, "raw")).sort(), ["keep.txt", "stories.json"], "old files cleared, the new run wrote here");
+    assert.equal(existsSync(path.join(uiDir, "raw")), false, "nothing was written under packages/ui");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

@@ -14,7 +14,11 @@ export default defineConfig({
   // More than that only makes tests wait on each other for the CPU.
   workers: process.env.CI ? 3 : undefined,
   // Quiet on success in CI: one dot per test, details only for failures.
-  reporter: process.env.CI ? "dot" : "list",
+  // SS_PROOF_DIR (opt-in, never set in CI) adds a reporter that records every test result for the proof page.
+  reporter: [
+    [process.env.CI ? "dot" : "list"],
+    ...(process.env.SS_PROOF_DIR ? ([["./test/proof-reporter.mjs"]] as [string][]) : []),
+  ],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     deviceScaleFactor: 1,

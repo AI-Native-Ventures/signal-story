@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { comparePng, describeComparison } from "../../../tools/pixel/compare.mjs";
+import { captureProof as writeProof, proofDirFromEnv, writeStoryIndex } from "../../../tools/pixel/proof-capture.mjs";
 import type { Story } from "../gallery/types.ts";
 import { GALLERY_PORT } from "./gallery-port.ts";
 
@@ -48,17 +49,22 @@ export function inkMass(png: Buffer): number {
 
 export const INK_TOLERANCE = 0.03;
 
+/** Actual ink over ref ink, or null when the ref has none (then both must be blank to agree). */
+export function inkRatio(refPng: Buffer, actualPng: Buffer): { ref: number; actual: number; ratio: number | null; ok: boolean } {
+  const ref = inkMass(refPng);
+  const actual = inkMass(actualPng);
+  const ok = ref === 0 ? actual === 0 : Math.abs(actual / ref - 1) <= INK_TOLERANCE;
+  return { ref, actual, ratio: ref === 0 ? null : actual / ref, ok };
+}
+
 /**
  * Catches what pixelmatch (antialiasing ignored) lets through, such as a stroke a quarter pixel too thick.
  * Returns null when the ink masses agree within 3%, else a message with both numbers.
  */
 export function inkMismatch(refPng: Buffer, actualPng: Buffer): string | null {
-  const ref = inkMass(refPng);
-  const actual = inkMass(actualPng);
-  const ok = ref === 0 ? actual === 0 : Math.abs(actual / ref - 1) <= INK_TOLERANCE;
+  const { ref, actual, ratio, ok } = inkRatio(refPng, actualPng);
   if (ok) return null;
-  const ratio = ref === 0 ? "n/a" : (actual / ref).toFixed(3);
-  return `reason ink: ref ${ref.toFixed(1)}, actual ${actual.toFixed(1)}, ratio ${ratio} (limit ${INK_TOLERANCE * 100}%)`;
+  return `reason ink: ref ${ref.toFixed(1)}, actual ${actual.toFixed(1)}, ratio ${ratio === null ? "n/a" : ratio.toFixed(3)} (limit ${INK_TOLERANCE * 100}%)`;
 }
 
 const GALLERY_ORIGIN = `http://127.0.0.1:${GALLERY_PORT}/`;
@@ -109,6 +115,28 @@ export function compareStory(id: string, refPng: Buffer, actualPng: Buffer, dir 
 /** Where a size failure saves both crops (`<id>.ref.png` and `<id>.actual.png`): next to the diffs, in the CI artifact. */
 export function evidenceDir(): string {
   return path.dirname(diffPath("_"));
+}
+
+/**
+ * Opt-in proof capture: when `SS_PROOF_DIR` is set (or `dir` is passed), saves the board crop, the render and the diff
+ * for this comparison and appends its numbers to results.jsonl (see tools/pixel/proof-capture.mjs). With the variable
+ * unset this does nothing at all: no file, no directory, no ink pass.
+ */
+export function captureProof(
+  story: Pick<Story, "id" | "ref">,
+  refPng: Buffer,
+  actualPng: Buffer,
+  result: ReturnType<typeof comparePng>,
+  dir: string | undefined = proofDirFromEnv(),
+) {
+  if (!dir) return null;
+  const ink = inkRatio(refPng, actualPng);
+  return writeProof({ dir, story, refPng, actualPng, result, diffPath: diffPath(story.id), ink: ink.ratio, inkPass: ink.ok });
+}
+
+/** Opt-in: writes stories.json (every story, with or without a ref) into the proof dir. No-op when unset. */
+export function captureStoryIndex(all: Story[], dir: string | undefined = proofDirFromEnv()) {
+  return writeStoryIndex(dir, all);
 }
 
 /** Where a story's diff PNG goes. packages/ui/test-results/ is git-ignored. */

@@ -17,6 +17,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { clearProofDir, proofDirFromEnv } from "../../../tools/pixel/proof-capture.mjs";
 import { selectStories } from "./changed-stories.mjs";
 
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -131,14 +132,28 @@ function printPlan(args) {
   console.log(`story_files=${storyFiles}`);
 }
 
+/**
+ * Opt-in proof capture (SS_PROOF_DIR): resolves the dir ONCE, against the caller's cwd, empties it of the files a capture
+ * run makes (so a rerun never mixes two runs) and returns the env for the Playwright child with the absolute path. The child
+ * runs in packages/ui, so a relative path left in its env would point somewhere other than the dir that was just cleared.
+ * With the variable unset or empty the env is returned as it is and nothing is touched.
+ */
+export function prepareProofEnv(env, clear = clearProofDir) {
+  const proofDir = proofDirFromEnv(env);
+  if (!proofDir) return env;
+  clear(proofDir);
+  return { ...env, SS_PROOF_DIR: proofDir };
+}
+
 function main() {
   const argv = process.argv.slice(2);
   if (argv.includes("--plan")) return printPlan(argv);
   const plan = planRun({ args: argv, env: process.env });
   if (plan.message) console.log(plan.message);
   if (!plan.run) process.exit(plan.code);
+  const env = prepareProofEnv(plan.env);
   const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
-  const run = spawnSync(process.execPath, [cli, ...plan.args], { cwd: uiDir, env: plan.env, stdio: "inherit" });
+  const run = spawnSync(process.execPath, [cli, ...plan.args], { cwd: uiDir, env, stdio: "inherit" });
   process.exit(run.status ?? 1);
 }
 
