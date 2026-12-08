@@ -57,7 +57,7 @@ test.describe("media card: link", () => {
     await expect(page.getByRole("link")).not.toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
-    expect(new URL(page.url()).hash).toBe("#industry");
+    await expect.poll(() => new URL(page.url()).hash).toBe("#industry");
   });
 
   test("the picture is 118 high with the top corners rounded; the badge sits 10 from the top left", async ({ page }) => {
@@ -242,7 +242,7 @@ test.describe("stat tiles", () => {
     await expect(link).toBeFocused();
     expect(await css(page, "a:focus-visible", ["outline-style", "outline-width"])).toEqual({ "outline-style": "solid", "outline-width": "3px" });
     await page.keyboard.press("Enter");
-    expect(new URL(page.url()).hash).toBe("#run");
+    await expect.poll(() => new URL(page.url()).hash).toBe("#run");
   });
 });
 

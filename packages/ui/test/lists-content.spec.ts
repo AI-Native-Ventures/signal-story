@@ -66,7 +66,7 @@ test.describe("breadcrumb", () => {
     await page.keyboard.press("Tab");
     await expect(links.nth(1)).toBeFocused();
     await page.keyboard.press("Enter");
-    expect(new URL(page.url()).hash).toBe("#designer");
+    await expect.poll(() => new URL(page.url()).hash).toBe("#designer");
   });
 
   test("a link is 14 bold muted with no underline, as the trail text", async ({ page }) => {
@@ -115,16 +115,16 @@ test.describe("channel list", () => {
 
   test("every link is a tab stop in reading order and Enter follows it", async ({ page }) => {
     await open(page, "lists-channel-sidebar");
-    const seen: string[] = [];
-    for (let i = 0; i < 7; i++) {
+    const order = ["#threads", "#today", "#outreach", "#previews", "#scout", "#messenger", "#edmund"];
+    for (const href of order) {
       await page.keyboard.press("Tab");
-      seen.push(await page.evaluate(() => document.activeElement?.getAttribute("href") ?? ""));
+      await expect(page.locator(":focus")).toHaveAttribute("href", href);
     }
-    expect(seen).toEqual(["#threads", "#today", "#outreach", "#previews", "#scout", "#messenger", "#edmund"]);
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
+    await expect(page.locator(":focus")).toHaveAttribute("href", "#scout");
     await page.keyboard.press("Enter");
-    expect(new URL(page.url()).hash).toBe("#scout");
+    await expect.poll(() => new URL(page.url()).hash).toBe("#scout");
   });
 
   test("the focus ring is 3px and sits outside the row", async ({ page }) => {
@@ -208,7 +208,7 @@ test.describe("message row", () => {
     // The link is inside the article, which is not itself a tab stop.
     expect(await page.locator("article").first().getAttribute("tabindex")).toBeNull();
     await page.keyboard.press("Enter");
-    expect(new URL(page.url()).hash).toBe("#reply-many");
+    await expect.poll(() => new URL(page.url()).hash).toBe("#reply-many");
   });
 
   test("the needs you row is peach with an accent hairline; the others have a transparent border", async ({ page }) => {
