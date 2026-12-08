@@ -397,13 +397,22 @@ const trainingRow: Story = spec({
 
 // ---- stories for the tests (no board ref) ----
 
-type Rendered = { id: string; surface: Surface; width?: number; background?: string; render: () => ReactElement };
+type Rendered = {
+  id: string;
+  surface: Surface;
+  width?: number;
+  background?: string;
+  /** Has focusable controls: the generic focus test tabs to the first one. */
+  interactive?: boolean;
+  render: () => ReactElement;
+};
 const plain = (s: Rendered): Story => ({
   id: `status-${s.id}`,
   surface: s.surface,
   width: s.width ?? 240,
   background: s.background ?? WHITE,
   render: s.render,
+  ...(s.interactive ? { interactive: true } : {}),
 });
 
 const ICON: IconName = "phone";
@@ -547,17 +556,20 @@ const VOICE_PEAKS = VOICE_HEIGHTS.map((h) => (h - 8) / 22);
 const audioStories: Story[] = [
   // The board shows the note stopped a little over a third in: 14 of 40 bars played, "0:31" total. The panel is 650.796875 wide:
   // the left column of a two column row whose flex bases are fixed (3 1 520 and 2 1 320), so no text decides it.
-  spec({
-    id: "audio-player-voice-note",
+  // The id is written in full, so a search for `status-audio-player-voice-note` finds the story.
+  {
+    id: "status-audio-player-voice-note",
     surface: "admin",
     width: 650.796875,
+    background: WHITE,
     ref: { surface: "admin", board: "Application", selector: 'div:has(> button[aria-label="Play"])' },
     render: () => <AudioPlayer src={silentWav(1)} duration={31} peaks={VOICE_PEAKS} startAt={10.85} />,
-  }),
+  },
   plain({
     id: "live-audio-player",
     surface: "admin",
     width: 650,
+    interactive: true,
     render: () => <AudioPlayer src={silentWav(31)} duration={31} peaks={VOICE_PEAKS} />,
   }),
 ];
