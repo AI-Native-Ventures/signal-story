@@ -17,6 +17,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  */
 export function checkManifest({ manifest = path.join(repoRoot, "ui-refs/manifest.json"), html } = {}) {
   const htmlDir = html ?? path.join(path.dirname(manifest), "html");
+  if (!existsSync(manifest)) {
+    // Board html with no manifest must fail, not pass for lack of anything to compare.
+    if (listHtml(htmlDir).length > 0) return ["manifest missing"];
+    throw new Error(`manifest not found: ${manifest}`);
+  }
   const { boards } = JSON.parse(readFileSync(manifest, "utf8"));
 
   const stale = [];
@@ -28,16 +33,21 @@ export function checkManifest({ manifest = path.join(repoRoot, "ui-refs/manifest
     const actual = existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : null;
     if (actual !== htmlSha256) stale.push(name);
   }
-  if (existsSync(htmlDir)) {
-    for (const dirent of readdirSync(htmlDir, { withFileTypes: true })) {
-      if (!dirent.isDirectory()) continue;
-      for (const file of readdirSync(path.join(htmlDir, dirent.name))) {
-        const name = `${dirent.name}/${file.replace(/\.html$/, "")}`;
-        if (file.endsWith(".html") && !listed.has(name)) stale.push(name);
-      }
+  for (const name of listHtml(htmlDir)) if (!listed.has(name)) stale.push(name);
+  return stale;
+}
+
+/** Names ("surface/Board") of every board html file under `htmlDir`. */
+function listHtml(htmlDir) {
+  if (!existsSync(htmlDir)) return [];
+  const names = [];
+  for (const dirent of readdirSync(htmlDir, { withFileTypes: true })) {
+    if (!dirent.isDirectory()) continue;
+    for (const file of readdirSync(path.join(htmlDir, dirent.name))) {
+      if (file.endsWith(".html")) names.push(`${dirent.name}/${file.slice(0, -5)}`);
     }
   }
-  return stale;
+  return names;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

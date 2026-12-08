@@ -11,6 +11,9 @@ import { chromium } from "playwright";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const NAV_TIMEOUT_MS = 30_000;
+const PHONE_SURFACES = new Set(["client", "entrepreneur"]);
+const PHONE_VIEWPORT = { width: 390, height: 844 };
+const ADMIN_WIDTH = 1440;
 
 function listBoards(htmlDir) {
   const boards = [];
@@ -98,7 +101,10 @@ export async function renderRefs({ html = path.join(repoRoot, "ui-refs/html"), o
   try {
     for (const { surface, board, file } of selected) {
       const name = `${surface}/${board}`;
-      const { width, height } = boardSize(readFileSync(file, "utf8"), name);
+      // Portal boards are phones: 390 x 844 whatever the file says. Admin and journey keep their own size.
+      const { width, height } = PHONE_SURFACES.has(surface)
+        ? PHONE_VIEWPORT
+        : boardSize(readFileSync(file, "utf8"), name);
       const context = await browser.newContext({
         viewport: { width, height },
         deviceScaleFactor: 1,
@@ -118,6 +124,9 @@ export async function renderRefs({ html = path.join(repoRoot, "ui-refs/html"), o
 
         // Admin boards grow with their content; phone boards are exactly the viewport.
         const png = await page.screenshot({ fullPage: surface === "admin", animations: "disabled", caret: "hide" });
+        if (surface === "admin" && pngSize(png).width !== ADMIN_WIDTH) {
+          throw new Error(`board wider than ${ADMIN_WIDTH}: ${name}`);
+        }
         const pngPath = path.join(path.resolve(out), surface, `${board}.png`);
         mkdirSync(path.dirname(pngPath), { recursive: true });
         writeFileSync(pngPath, png);

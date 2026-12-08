@@ -58,12 +58,12 @@ jobs:
           fi
       # Runs whenever the reference renders exist, independent of the packages/ui gate.
       - name: Set up Node for the refs check
-        if: hashFiles('ui-refs/manifest.json') != ''
+        if: hashFiles('ui-refs/manifest.json', 'ui-refs/html/**') != ''
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Check refs manifest
-        if: hashFiles('ui-refs/manifest.json') != ''
+        if: hashFiles('ui-refs/manifest.json', 'ui-refs/html/**') != ''
         run: node tools/refs/check-manifest.mjs
       - uses: pnpm/action-setup@v4
         if: steps.detect.outputs.present == 'true'

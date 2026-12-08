@@ -138,10 +138,10 @@ test("fails when DM Sans is not loaded", async () => {
 
 test("stored fonts are used: the render differs from a fallback-font render", async () => {
   const probe = (family) => `<p style="font: 400 40px ${family}; margin: 20px">Handgloves quickly 0123</p>`;
-  const withFont = writeBoard(probe("'DM Sans', serif"), "admin/Probe", "800x200");
-  const without = writeBoard(probe("serif"), "admin/Probe", "800x200");
-  const [a] = await renderRefs({ html: withFont, out: tmp("pa"), only: ["admin/Probe"] });
-  const [b] = await renderRefs({ html: without, out: tmp("pb"), only: ["admin/Probe"] });
+  const withFont = writeBoard(probe("'DM Sans', serif"), "journey/Probe", "800x200");
+  const without = writeBoard(probe("serif"), "journey/Probe", "800x200");
+  const [a] = await renderRefs({ html: withFont, out: tmp("pa"), only: ["journey/Probe"] });
+  const [b] = await renderRefs({ html: without, out: tmp("pb"), only: ["journey/Probe"] });
   assert.notEqual(a.pngSha256, b.pngSha256);
 });
 
@@ -206,4 +206,58 @@ test("check-manifest fails on a board html that is not in the manifest, or missi
   writeFileSync(join(copy, "html/client/Added.html"), "<!doctype html>");
   rmSync(join(copy, "html/client/Main.html"));
   assert.deepEqual(checkManifest({ manifest: join(copy, "manifest.json") }).sort(), ["client/Added", "client/Main"]);
+});
+
+test("a partial unwrap run merges into the existing manifest", async () => {
+  const out = tmp("merge");
+  const full = await unwrapBoards({ canvases: FIXTURE_CANVASES, out });
+  assert.equal(full.boards.length, 3);
+  const before = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
+
+  // Change one board's source so a replaced entry shows a new hash.
+  const canvases = tmp("merge-src");
+  cpSync(FIXTURE_CANVASES, canvases, { recursive: true });
+  const src = join(canvases, "admin/SignIn.dc.html");
+  writeFileSync(src, readFileSync(src, "utf8").replace("For Signal Story admins only.", "Admins only."));
+
+  const partial = await unwrapBoards({ canvases, out, only: ["admin/SignIn"] });
+  const after = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
+  const names = (m) => m.boards.map((b) => `${b.surface}/${b.board}`);
+
+  assert.deepEqual(names(after), ["admin/SignIn", "client/Main", "client/Start"]);
+  assert.deepEqual(names(partial), names(after));
+  assert.notEqual(byName(after.boards, "admin/SignIn").htmlSha256, byName(before.boards, "admin/SignIn").htmlSha256);
+  assert.deepEqual(byName(after.boards, "client/Main"), byName(before.boards, "client/Main"));
+  assert.deepEqual(byName(after.boards, "client/Start"), byName(before.boards, "client/Start"));
+  // Every html file on disk still matches the merged manifest.
+  assert.deepEqual(checkManifest({ manifest: join(out, "manifest.json") }), []);
+});
+
+test("check-manifest fails when the manifest is missing but board html exists", () => {
+  const copy = tmp("nomanifest");
+  cpSync(FIXTURE_HTML, join(copy, "html"), { recursive: true });
+  assert.deepEqual(checkManifest({ manifest: join(copy, "manifest.json") }), ["manifest missing"]);
+  const run = spawnSync(process.execPath, [CHECK_CLI, "--manifest", join(copy, "manifest.json")], { encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /refs out of date: manifest missing/);
+});
+
+test("the CI refs gate also runs when only ui-refs/html exists", () => {
+  const ci = readFileSync(join(here, "../../.github/workflows/ci.yml"), "utf8");
+  const gates = ci.match(/if: hashFiles\([^\n]*\) != ''/g) ?? [];
+  assert.equal(gates.length, 2);
+  for (const gate of gates) assert.match(gate, /'ui-refs\/manifest\.json', 'ui-refs\/html\/\*\*'/);
+});
+
+test("client and entrepreneur boards render at 390 x 844 whatever the board-size meta says", async () => {
+  for (const surface of ["client", "entrepreneur"]) {
+    const html = writeBoard("<p>x</p>", `${surface}/Probe`, "500x600");
+    const [r] = await renderRefs({ html, out: tmp("pin"), only: [`${surface}/Probe`] });
+    assert.deepEqual(size(r), [390, 844], surface);
+  }
+});
+
+test("an admin board wider than 1440 fails", async () => {
+  const html = writeBoard('<div style="width: 2000px; height: 10px"></div>');
+  await assert.rejects(renderRefs({ html, out: tmp("wide"), only: ["admin/Probe"] }), /board wider than 1440: admin\/Probe/);
 });

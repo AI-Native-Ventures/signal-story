@@ -6,7 +6,7 @@
 // stored woff2 files and rewrites /_blob/<id> through blob-map.json. Asset paths are relative to
 // the written file, so the output opens from disk with no server.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -111,7 +111,7 @@ function buildHtml({ title, styles, markup, width, height, outDir, blobMap, name
 /**
  * Unwrap every board listed in `<canvases>/<surface>/canvas.json` into `<out>/html/<surface>/<Board>.html`
  * and write `<out>/manifest.json`. `only` limits the run to names like "admin/SignIn"; the manifest then
- * lists only those boards.
+ * keeps its other entries and replaces just those boards.
  * @param {{ canvases: string, out: string, only?: string[] }} args
  * @returns {Promise<{ boards: { surface: string, board: string, width: number, height: number, htmlSha256: string, referenceOnly: boolean }[] }>}
  */
@@ -152,9 +152,19 @@ export async function unwrapBoards({ canvases, out, only }) {
   const missing = (only ?? []).filter((n) => !seen.has(n));
   if (missing.length) throw new Error(`board not found: ${missing.join(", ")}`);
 
+  // A partial run replaces just its own entries: the other boards' html stays on disk, so their
+  // manifest entries must stay too. Order is always by surface, then board.
+  const manifestPath = path.join(out, "manifest.json");
+  const kept = only && existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")).boards : [];
+  const merged = new Map(kept.map((b) => [`${b.surface}/${b.board}`, b]));
+  for (const b of boards) merged.set(`${b.surface}/${b.board}`, b);
+  const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const manifest = {
+    boards: [...merged.values()].sort((a, b) => compare(a.surface, b.surface) || compare(a.board, b.board)),
+  };
+
   mkdirSync(out, { recursive: true });
-  const manifest = { boards };
-  writeFileSync(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
 }
 
