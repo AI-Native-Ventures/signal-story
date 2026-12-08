@@ -669,7 +669,8 @@ export const tokens = {
       "sheetGrabberHeight": 5,
       "listRowTile": 44,
       "bubbleMaxWidthThem": 290,
-      "bubbleMaxWidthMe": 270
+      "bubbleMaxWidthMe": 270,
+      "chatColumnMaxWidth": 280
     }
   },
   "components": {

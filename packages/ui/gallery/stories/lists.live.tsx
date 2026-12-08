@@ -78,6 +78,24 @@ const liveListRow: Story = {
   ),
 };
 
+const liveListRowButton: Story = {
+  id: "lists-live-list-row-button",
+  surface: "phone",
+  width: 350,
+  background: "#FFFFFF",
+  interactive: true,
+  render: () => (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <ListRow icon="plus" caption="They sign in with their own number" onClick={record("lists-live-list-row-button")}>
+        Add a person
+      </ListRow>
+      <ListRow icon="file-text-2" disabled onClick={record("lists-live-list-row-button-disabled")}>
+        My agreement
+      </ListRow>
+    </div>
+  ),
+};
+
 const liveHeadings: Story = {
   id: "lists-live-headings",
   surface: "admin",
@@ -118,4 +136,21 @@ const liveChat: Story = {
   ),
 };
 
-export const liveStories: Story[] = [liveTable, liveListRow, liveHeadings, liveChat];
+const liveChatTime: Story = {
+  id: "lists-live-chat-time",
+  surface: "phone",
+  width: 350,
+  background: "#FFFFFF",
+  render: () => (
+    <div role="log" aria-label="Live chat with times" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ChatBubble from="them" surface="phone" time="08:05" dateTime="2026-12-08T08:05">
+        Hi Thabo. Can I get a page for my second branch?
+      </ChatBubble>
+      <ChatBubble from="me" surface="phone" time="09:33" dateTime="2026-12-08T09:33">
+        {LONG}
+      </ChatBubble>
+    </div>
+  ),
+};
+
+export const liveStories: Story[] = [liveTable, liveListRow, liveListRowButton, liveHeadings, liveChat, liveChatTime];

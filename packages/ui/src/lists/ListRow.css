@@ -9,10 +9,17 @@
   min-height: var(--ss-phone-list-row-min-height);
   padding: var(--ss-phone-list-row-padding);
   text-decoration: var(--ss-phone-list-row-text-decoration);
+  /* The button form: no box of its own, only the hairline. A no-op on the link form. */
+  border: 0;
+  background: none;
   border-bottom: var(--ss-phone-list-row-border-bottom);
   font-family: var(--ss-phone-list-row-font-family);
   color: var(--ss-color-ink);
   cursor: pointer;
+}
+
+.ss-list-row[data-ruled="false"] {
+  border-bottom: 0;
 }
 
 .ss-list-row__tile {

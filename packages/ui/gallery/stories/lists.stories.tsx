@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Button } from "../../src/buttons/Button.tsx";
 import { TextLink } from "../../src/buttons/TextLink.tsx";
+import { ChoicePill } from "../../src/choices/ChoicePill.tsx";
+import { Icon } from "../../src/icons/Icon.tsx";
 import { ChatBubble } from "../../src/lists/ChatBubble.tsx";
 import { HairlineRow } from "../../src/lists/HairlineRow.tsx";
 import { type HeatCell, Heatmap } from "../../src/lists/Heatmap.tsx";
@@ -8,9 +10,12 @@ import { ListRow } from "../../src/lists/ListRow.tsx";
 import { PageTitle } from "../../src/lists/PageTitle.tsx";
 import { SectionTitle } from "../../src/lists/SectionTitle.tsx";
 import { Table } from "../../src/lists/Table.tsx";
+import { Badge } from "../../src/status/Badge.tsx";
+import { IconTile } from "../../src/status/IconTile.tsx";
+import { ProgressBar } from "../../src/status/ProgressBar.tsx";
 import type { Story, StoryRef } from "../types.ts";
 import { type CellState, cellStory, forced } from "./choices.kit.tsx";
-import { ADMIN_MAIN, CARD_INSET, Fit, NameCell, PHONE_BODY, Pill, flexWidths, record } from "./lists.kit.tsx";
+import { ADMIN_MAIN, CARD_INSET, Fit, NameCell, PHONE_BODY, flexWidths, record } from "./lists.kit.tsx";
 import { liveStories } from "./lists.live.tsx";
 
 // Lists and text family (inventory 2.13 to 2.15). Story ids all start with `lists-`, so
@@ -109,6 +114,8 @@ const AGENT_COLUMNS = columns({ grow: 2, basis: 560 }, { grow: 1, basis: 320 });
 const MAIN_COLUMNS = columns({ grow: 3, basis: 560 }, { grow: 1, basis: 300 });
 const HISTORY_COLUMNS = columns({ grow: 3, basis: 480 }, { grow: 2, basis: 300 });
 const CHAT_COLUMNS = columns({ grow: 2, basis: 480 }, { grow: 1, basis: 260 });
+// admin/AgentsControl: three cards, each `flex: 1 1 320px`, in a wrapping row 16 apart.
+const THIRDS = columns({ grow: 1, basis: 320 }, { grow: 1, basis: 320 }, { grow: 1, basis: 320 });
 
 const openAction = (
   <Button size="admin-34" variant="secondary" onClick={noop}>
@@ -141,7 +148,7 @@ const tables: Story[] = [
             cells: {
               when: "09:31",
               business: <NameCell name="Zodwa Hair Studio" sub="Hair salon, Vosloorus" />,
-              result: <Pill tone="danger">Held back</Pill>,
+              result: <Badge tone="danger">Held back</Badge>,
               took: "3 h 50",
               cost: "R9",
               action: openAction,
@@ -152,7 +159,7 @@ const tables: Story[] = [
             cells: {
               when: "08:10",
               business: <NameCell name="Royal Furniture Repair" sub="Upholstery, Tembisa" />,
-              result: <Pill tone="success">Sent to owner</Pill>,
+              result: <Badge tone="success">Sent to owner</Badge>,
               took: "4 h 05",
               cost: "R8",
               action: openAction,
@@ -163,7 +170,7 @@ const tables: Story[] = [
             cells: {
               when: "Yesterday",
               business: <NameCell name="Bravo Upholstery" sub="Upholstery, Soweto" />,
-              result: <Pill tone="success">Owner opened it</Pill>,
+              result: <Badge tone="success">Owner opened it</Badge>,
               took: "3 h 40",
               cost: "R7",
               action: openAction,
@@ -174,7 +181,7 @@ const tables: Story[] = [
             cells: {
               when: "Yesterday",
               business: <NameCell name="Tembisa Spares" sub="Car parts, Tembisa" />,
-              result: <Pill tone="success">Owner paid</Pill>,
+              result: <Badge tone="success">Owner paid</Badge>,
               took: "4 h 20",
               cost: "R8",
               action: openAction,
@@ -346,14 +353,14 @@ const rows: Story[] = [
       </HairlineRow>
     ),
   }),
-  // admin/AgentHistory: a date column and a line of text.
+  // admin/AgentHistory: a date column and a line of text. The row sets no align-items, so its children stretch (23 admin rows).
   plain({
     id: "lists-row-admin-history",
     surface: "admin",
     width: inCard(HISTORY_COLUMNS[1]),
     ref: ref("admin", "AgentHistory", 'div:has(> span:text-is("5 Dec"))'),
     render: () => (
-      <HairlineRow surface="admin" align="start" justify="start">
+      <HairlineRow surface="admin" align="stretch" justify="start">
         <span style={{ flex: "0 0 64px", fontSize: 13, fontWeight: 700, color: "#4B4B54" }}>5 Dec</span>
         <span style={{ flex: 1, fontSize: 14, lineHeight: "20px" }}>You: never use stock photos of people.</span>
       </HairlineRow>
@@ -374,16 +381,107 @@ const rows: Story[] = [
       </HairlineRow>
     ),
   }),
-  // entrepreneur/BriefMore: a date and a sentence, top aligned.
+  // entrepreneur/BriefMore: a date and a sentence. No align-items on the board either: the children stretch.
   plain({
     id: "lists-row-phone-start",
     surface: "phone",
     width: PHONE_BODY,
     ref: ref("entrepreneur", "BriefMore", 'div[style*="display: flex; gap: 12px; padding: 12px 0; border-bottom"]'),
     render: () => (
-      <HairlineRow surface="phone" align="start" justify="start">
+      <HairlineRow surface="phone" align="stretch" justify="start">
         <span style={{ flex: "0 0 56px", fontSize: 13, fontWeight: 700, color: "#4B4B54", paddingTop: 2 }}>30 Nov</span>
         <span style={{ flex: 1, fontSize: 15, lineHeight: "22px" }}>Offer sent on WhatsApp.</span>
+      </HairlineRow>
+    ),
+  }),
+
+  // admin/AgentsControl "The agent": the common admin row (118 of them), `flex-wrap: wrap`. Here the card is 328 wide,
+  // so the 260 basis of the label and the two choice pills do not fit on one line and the pills drop under the label.
+  plain({
+    id: "lists-row-admin-wrap",
+    surface: "admin",
+    width: inCard(THIRDS[0]),
+    ref: ref("admin", "AgentsControl", 'div[style*="flex-wrap: wrap"][style*="padding: 10px 0"]:has(> span:text-is("The agent"))'),
+    render: () => (
+      <HairlineRow surface="admin" wrap>
+        <span style={{ flex: "1 1 260px", fontWeight: 600 }}>The agent</span>
+        <span style={{ display: "flex", gap: 8 }}>
+          <ChoicePill surface="admin" selected onChange={noop}>
+            Pauses and tells me
+          </ChoicePill>
+          <ChoicePill surface="admin" selected={false} onChange={noop}>
+            Keeps going
+          </ChoicePill>
+        </span>
+      </HairlineRow>
+    ),
+  }),
+  // admin/Main "Outreach number 1": wrap and 14 between (admin Main, 18 rows, and SettingsGuide).
+  plain({
+    id: "lists-row-admin-wrap-gap14",
+    surface: "admin",
+    width: inCard(MAIN_COLUMNS[0]),
+    ref: ref("admin", "Main", 'div[style*="flex-wrap: wrap"][style*="gap: 14px"][style*="border-bottom"]'),
+    render: () => (
+      <HairlineRow surface="admin" wrap gap={14}>
+        <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <span style={{ fontSize: 15, lineHeight: "22px", fontWeight: 700 }}>Outreach number 1</span>
+          <span style={{ fontSize: 13, lineHeight: "18px", color: "#4B4B54" }}>Signal Story</span>
+        </div>
+        <div style={{ flex: "2 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 13, color: "#4B4B54" }}>30 of 30 new chats today</span>
+          <ProgressBar value={100} label="30 of 30 new chats today" />
+        </div>
+        <Badge tone="info">Cap reached</Badge>
+      </HairlineRow>
+    ),
+  }),
+  // entrepreneur/QuizFail: a title over its answer, 2 apart, a column.
+  plain({
+    id: "lists-row-phone-column",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("entrepreneur", "QuizFail", 'div[style*="flex-direction: column; gap: 2px; padding: 12px 0"]'),
+    render: () => (
+      <HairlineRow surface="phone" direction="column">
+        <span style={{ fontSize: 15, fontWeight: 700 }}>When is the first payment?</span>
+        <span style={{ fontSize: 15, lineHeight: "22px", color: "#4B4B54" }}>Before the website goes live.</span>
+      </HairlineRow>
+    ),
+  }),
+  // admin/Search: the whole row is a link, with 12 padding (the admin rows without a link have 10).
+  plain({
+    id: "lists-row-admin-link",
+    surface: "admin",
+    width: inCard(ADMIN_MAIN),
+    ref: ref("admin", "Search", 'a[style*="padding: 12px 0"][style*="border-bottom"]'),
+    render: () => (
+      <HairlineRow as="a" href="#corner-bakery" surface="admin" padding={12} inheritText>
+        <span>
+          <span style={{ display: "block", fontWeight: 700 }}>Corner Bakery</span>
+          <span style={{ display: "block", fontSize: 13, color: "#4B4B54" }}>Tembisa. Paid today. Thabo M.</span>
+        </span>
+        <Badge tone="success">Client</Badge>
+      </HairlineRow>
+    ),
+  }),
+  // client/Payments: a phone row that is a link, with a tile, two lines, a badge and a chevron.
+  plain({
+    id: "lists-row-phone-link",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("client", "Payments", 'a[style*="padding: 12px 0"][style*="border-bottom"]'),
+    render: () => (
+      <HairlineRow as="a" href="#invoice" surface="phone">
+        <IconTile size={44} icon="file-text" />
+        <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+          <span style={{ fontSize: 17, lineHeight: "24px", fontWeight: 600 }}>25 November 2026</span>
+          <span style={{ fontSize: 14, lineHeight: "20px", color: "#4B4B54" }}>R500. Invoice and receipt</span>
+        </span>
+        <Badge tone="success">Paid</Badge>
+        <span style={{ flex: "none", display: "flex", color: "#4B4B54" }}>
+          <Icon name="chevron-right" size={20} />
+        </span>
       </HairlineRow>
     ),
   }),
@@ -414,6 +512,55 @@ const listRows: Story[] = [
       </ListRow>
     ),
   }),
+  // client/People: the row opens a sheet, so it is a button, not a link.
+  plain({
+    id: "lists-list-row-client-people",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("client", "People", 'button[style*="gap: 14px"][style*="border-bottom"]'),
+    render: () => (
+      <ListRow icon="plus" caption="They sign in with their own number" onClick={noop}>
+        Add a person
+      </ListRow>
+    ),
+  }),
+  // entrepreneur/Me: a button row with a document tile.
+  plain({
+    id: "lists-list-row-entrepreneur-me",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("entrepreneur", "Me", 'button[style*="gap: 14px"][style*="border-bottom"]'),
+    render: () => (
+      <ListRow icon="file-text-2" caption="Signed 12 October" onClick={noop}>
+        My agreement
+      </ListRow>
+    ),
+  }),
+  // entrepreneur/ClientCare: a button row with a pencil tile, the last row of its list, so no hairline.
+  plain({
+    id: "lists-list-row-entrepreneur-notes",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("entrepreneur", "ClientCare", 'button[style*="gap: 14px"]:not([style*="border-bottom"])'),
+    render: () => (
+      <ListRow icon="pencil" caption="Last: 2 December" ruled={false} onClick={noop}>
+        My notes
+      </ListRow>
+    ),
+  }),
+  // A disabled button row: the test clicks it and presses Enter and Space, and nothing may fire.
+  {
+    id: "lists-list-row-button-disabled",
+    surface: "phone",
+    width: PHONE_BODY,
+    background: "#FFFFFF",
+    disabled: true,
+    render: () => (
+      <ListRow icon="plus" caption="They sign in with their own number" disabled onClick={record("lists-list-row-button-disabled")}>
+        Add a person
+      </ListRow>
+    ),
+  },
 ];
 
 // Chat bubbles. Each bubble is its own root: it is as wide as its text up to its max width, like the flex item
@@ -477,15 +624,20 @@ const bubbles: Story[] = [
       </ChatBubble>
     ),
   }),
-  // entrepreneur/ChatLead: the board holds the bubble in a 280 wide column, so the text may be 252 wide
-  // (250 on mine, which has a 1px border on each side).
+  // entrepreneur/ChatLead and ChatClient: each bubble sits in a column at most 280 wide with the time 2 under it.
+  // The ref is the whole column, so the time is compared too.
   plain({
     id: "lists-bubble-entrepreneur-me",
     surface: "phone",
     width: PHONE_BODY,
-    ref: ref("entrepreneur", "ChatLead", 'div[style*="border-radius: 16px 4px 16px 16px"]', 1),
+    ref: ref(
+      "entrepreneur",
+      "ChatLead",
+      'div:has(> div[style*="border-radius: 16px 4px 16px 16px"]):has(> span[style*="font-size: 12px"])',
+      1,
+    ),
     render: () => (
-      <ChatBubble from="me" surface="phone" maxWidth={250}>
+      <ChatBubble from="me" surface="phone" time="09:33">
         No problem. Send me the new prices here and we change them today.
       </ChatBubble>
     ),
@@ -494,9 +646,13 @@ const bubbles: Story[] = [
     id: "lists-bubble-entrepreneur-them",
     surface: "phone",
     width: PHONE_BODY,
-    ref: ref("entrepreneur", "ChatClient", 'div[style*="border-radius: 4px 16px 16px 16px"]'),
+    ref: ref(
+      "entrepreneur",
+      "ChatClient",
+      'div:has(> div[style*="border-radius: 4px 16px 16px 16px"]):has(> span[style*="font-size: 12px"])',
+    ),
     render: () => (
-      <ChatBubble from="them" surface="phone" maxWidth={252}>
+      <ChatBubble from="them" surface="phone" time="08:05">
         Hi Thabo. Can I get a page for my second branch?
       </ChatBubble>
     ),

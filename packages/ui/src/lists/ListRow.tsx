@@ -2,37 +2,42 @@ import type { MouseEvent, ReactNode } from "react";
 import { type PreviewState, swallowClick } from "../buttons/state.ts";
 import { Icon, type IconName } from "../icons/Icon.tsx";
 
-export type ListRowProps = {
-  href: string;
+type ListRowCommon = {
   /** Drawn in the round tile at the start of the row. Decorative: the text names the row. */
   icon: IconName;
   /** A second, muted line under the title. */
   caption?: ReactNode;
-  /** Looks disabled and cannot be followed (no `href`, `aria-disabled`). */
+  /** Looks disabled and cannot be used (a link loses its `href`; a button stays focusable, with `aria-disabled`). */
   disabled?: boolean;
-  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  /** Draws the hairline under the row. The last row of a list leaves it off (entrepreneur ClientCare). Defaults to true. */
+  ruled?: boolean;
   /** Story only: draws hover, pressed or focus without the pointer or keyboard. */
   previewState?: PreviewState;
   /** The title. */
   children: ReactNode;
 };
 
+export type ListRowProps =
+  | (ListRowCommon & {
+      /** Where the row goes. Without `href` the row is a button (see below). */
+      href: string;
+      onClick?: (event: MouseEvent<HTMLElement>) => void;
+    })
+  | (ListRowCommon & {
+      /** No `href`: the row does something on this page (opens a sheet, starts an action), so it is a `button`. */
+      href?: undefined;
+      onClick: (event: MouseEvent<HTMLElement>) => void;
+    });
+
 /**
- * A phone list row that is one link (phone.list-row): a 44 round icon tile, a title with an optional caption, and a
- * chevron, with a hairline under it. At least 44 high. Hover and press grow the row 8 past the list on each side.
+ * A phone list row that is one link, or one button when it does something instead of going somewhere
+ * (phone.list-row): a 44 round icon tile, a title with an optional caption, and a chevron, with a hairline under
+ * it. At least 44 high. Hover and press grow the row 8 past the list on each side.
  */
-export function ListRow({ href, icon, caption, disabled = false, onClick, previewState, children }: ListRowProps) {
-  return (
-    <a
-      className="ss-list-row"
-      href={disabled ? undefined : href}
-      aria-disabled={disabled ? true : undefined}
-      data-preview={previewState}
-      onClick={(event) => {
-        if (swallowClick(event, disabled)) return;
-        onClick?.(event);
-      }}
-    >
+export function ListRow(props: ListRowProps) {
+  const { icon, caption, disabled = false, ruled = true, previewState, children } = props;
+  const body = (
+    <>
       <span className="ss-list-row__tile">
         <Icon name={icon} size={22} />
       </span>
@@ -43,6 +48,28 @@ export function ListRow({ href, icon, caption, disabled = false, onClick, previe
       <span className="ss-list-row__chevron">
         <Icon name="chevron-right" size={20} />
       </span>
+    </>
+  );
+  const common = {
+    className: "ss-list-row",
+    "aria-disabled": disabled ? true : undefined,
+    "data-preview": previewState,
+    "data-ruled": ruled ? undefined : "false",
+    onClick: (event: MouseEvent<HTMLElement>) => {
+      if (swallowClick(event, disabled)) return;
+      props.onClick?.(event);
+    },
+  } as const;
+  if (props.href === undefined) {
+    return (
+      <button type="button" {...common}>
+        {body}
+      </button>
+    );
+  }
+  return (
+    <a {...common} href={disabled ? undefined : props.href}>
+      {body}
     </a>
   );
 }

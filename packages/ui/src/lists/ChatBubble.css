@@ -68,3 +68,37 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The entrepreneur chat: a column at most 280 wide holds the bubble and the time 2 under it. The column sits at
+   the start or the end of the thread; inside it mine ends the column and theirs fills it, so the bubble is as
+   wide as its text up to the column's width (border and padding included), which is what the boards draw. */
+.ss-chat-message {
+  width: fit-content;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+  max-width: var(--ss-layout-phone-chat-column-max-width);
+}
+
+.ss-chat-message[data-from="them"],
+.ss-chat-message[data-from="agent"] {
+  align-self: flex-start;
+}
+
+.ss-chat-message[data-from="me"] {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.ss-chat-bubble[data-column="true"] {
+  align-self: auto;
+  width: auto;
+  max-width: none;
+}
+
+.ss-chat-message__time {
+  font-size: var(--ss-type-micro-size);
+  line-height: var(--ss-type-micro-line-height);
+  font-weight: var(--ss-type-phone-bubble-weight);
+  color: var(--ss-color-muted);
+}

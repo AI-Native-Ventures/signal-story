@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /** Chrome lays boxes out on a 1/64 px grid and drops the remainder. */
 const snap = (n: number) => Math.floor(n * 64) / 64;
@@ -13,6 +13,8 @@ export type FlexItem = { grow: number; basis: number };
  */
 export function flexWidths(total: number, gap: number, items: readonly FlexItem[]): number[] {
   const free = total - gap * (items.length - 1) - items.reduce((sum, i) => sum + i.basis, 0);
+  // With no free space the items would shrink (or the row wrap), and the shares below are not what Chrome draws.
+  if (free < 0) throw new Error(`flexWidths: ${total} is too narrow for these bases (free space ${free}), the row would shrink or wrap`);
   const growSum = items.reduce((sum, i) => sum + i.grow, 0);
   const widths = items.map((i) => snap(i.basis + (free * i.grow) / growSum));
   const lastIndex = widths.length - 1;
@@ -45,30 +47,6 @@ export function record(id: string): (...args: unknown[]) => void {
  */
 export function Fit({ children }: { children: ReactNode }) {
   return <div style={{ display: "flex", width: "fit-content" }}>{children}</div>;
-}
-
-const PILL: Record<string, { background: string; color: string }> = {
-  danger: { background: "#FDECEC", color: "#8E1B1B" },
-  success: { background: "#EAF6E3", color: "#2F5A1F" },
-};
-
-/**
- * The status pill a table cell draws on the board. Story-only markup copied from the board: Task 13 owns
- * the Badge component, so this one is not exported and not part of the library.
- */
-export function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {
-  const look = PILL[tone];
-  const style: CSSProperties = {
-    flex: "none",
-    padding: "3px 10px",
-    borderRadius: 8,
-    background: look?.background,
-    fontSize: 13,
-    fontWeight: 700,
-    color: look?.color,
-    whiteSpace: "nowrap",
-  };
-  return <span style={style}>{children}</span>;
 }
 
 /** The two-line first cell on the admin tables: a bold name over a muted 13px line. */

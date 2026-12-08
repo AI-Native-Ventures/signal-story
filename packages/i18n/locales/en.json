@@ -9,6 +9,7 @@
     "chat": {
       "agent": "Assistant said",
       "me": "You said",
+      "separator": ":",
       "them": "They said"
     }
   },

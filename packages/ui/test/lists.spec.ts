@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { flexWidths } from "../gallery/stories/lists.kit.tsx";
 import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
 
 // Interaction and semantics tests for the lists and text family (inventory 2.13 to 2.15). The pixel checks are in
@@ -285,7 +286,176 @@ test.describe("chat bubbles", () => {
   test("the sender label is the first line of the bubble", async ({ page }) => {
     await open(page, "lists-live-chat");
     const label = page.locator('[data-story] [role="log"] > *').nth(2).locator(".ss-chat-bubble__label");
-    await expect(label).toHaveText("Designer");
+    await expect(label).toContainText("Designer");
     expect(await label.evaluate((el) => getComputedStyle(el).display)).toBe("block");
+  });
+});
+
+test.describe("flexWidths", () => {
+  test("gives the widths the boards measure for a row of two growing cards", () => {
+    // admin Agent: `flex: 2 1 560px` next to `flex: 1 1 320px` in the 1144 column, 16 apart.
+    expect(flexWidths(1144, 16, [{ grow: 2, basis: 560 }, { grow: 1, basis: 320 }])).toEqual([725.328125, 402.671875]);
+  });
+
+  test("throws when the bases do not fit, because the row would shrink or wrap", () => {
+    expect(() => flexWidths(600, 16, [{ grow: 1, basis: 400 }, { grow: 1, basis: 400 }])).toThrow(/too narrow/);
+    // Exactly full is fine: no free space, every item keeps its basis.
+    expect(flexWidths(816, 16, [{ grow: 1, basis: 400 }, { grow: 1, basis: 400 }])).toEqual([400, 400]);
+  });
+});
+
+test.describe("list row as a button", () => {
+  test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });
+
+  test("a row without href is a button: Tab reaches it, Enter, Space and a click all fire", async ({ page }) => {
+    const blocked = await open(page, "lists-live-list-row-button");
+    const row = page.getByRole("button", { name: /Add a person/ });
+    await expect(row).toHaveCount(1);
+    await expect(row).not.toHaveAttribute("href", /.*/);
+    expect(await row.evaluate((el) => el.tagName)).toBe("BUTTON");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await row.click();
+    expect(await calls(page)).toEqual(["lists-live-list-row-button", "lists-live-list-row-button", "lists-live-list-row-button"]);
+    expect(blocked).toEqual([]);
+  });
+
+  test("the focus ring is the 3px orange ring", async ({ page }) => {
+    await open(page, "lists-live-list-row-button");
+    await page.keyboard.press("Tab");
+    const ring = await page.locator(".ss-list-row").first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset };
+    });
+    expect(ring).toEqual({ style: "solid", width: "3px", color: "rgb(194, 80, 10)", offset: "3px" });
+  });
+
+  test("a disabled button row stays focusable, says it is disabled and does nothing", async ({ page }) => {
+    await open(page, "lists-live-list-row-button");
+    const disabled = page.locator('button[aria-disabled="true"]');
+    await expect(disabled).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(disabled).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await disabled.click({ force: true });
+    expect(await calls(page)).toEqual([]);
+  });
+
+  test("the icon and the chevron are decorative: the button is named by its text", async ({ page }) => {
+    await open(page, "lists-live-list-row-button");
+    await expect(page.getByRole("button", { name: "Add a person They sign in with their own number" })).toHaveCount(1);
+    expect(await page.locator("[data-story] svg:not([aria-hidden='true'])").count()).toBe(0);
+  });
+});
+
+test.describe("hairline row variants", () => {
+  const style = async (page: Page, id: string, selector: string) => {
+    await open(page, id);
+    return page.locator(`[data-story] ${selector}`).first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        tag: el.tagName,
+        direction: s.flexDirection,
+        wrap: s.flexWrap,
+        align: s.alignItems,
+        justify: s.justifyContent,
+        gap: s.columnGap,
+        paddingTop: s.paddingTop,
+      };
+    });
+  };
+
+  test("wrap: the pills drop under the label when the card is too narrow", async ({ page }) => {
+    const row = await style(page, "lists-row-admin-wrap", ".ss-hairline-row");
+    expect(row.wrap).toBe("wrap");
+    const tops = await page
+      .locator("[data-story] .ss-hairline-row > *")
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops[1]).toBeGreaterThan(tops[0] ?? 0);
+  });
+
+  test("gap 14 and wrap together", async ({ page }) => {
+    const row = await style(page, "lists-row-admin-wrap-gap14", ".ss-hairline-row");
+    expect(row).toMatchObject({ wrap: "wrap", gap: "14px", paddingTop: "10px" });
+  });
+
+  test("column: a title over its text, 2 apart", async ({ page }) => {
+    const row = await style(page, "lists-row-phone-column", ".ss-hairline-row");
+    expect(row).toMatchObject({ direction: "column", gap: "2px", align: "stretch", paddingTop: "12px" });
+  });
+
+  test("stretch: the children are as tall as the row", async ({ page }) => {
+    const row = await style(page, "lists-row-admin-history", ".ss-hairline-row");
+    expect(row.align).toBe("stretch");
+  });
+
+  test("link: the whole row is one link with a 12 padding on admin and the focus ring", async ({ page }) => {
+    const row = await style(page, "lists-row-admin-link", ".ss-hairline-row");
+    expect(row).toMatchObject({ tag: "A", paddingTop: "12px" });
+    const link = page.getByRole("link", { name: /Corner Bakery/ });
+    await expect(link).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const ring = await link.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset };
+    });
+    expect(ring).toEqual({ style: "solid", width: "3px", color: "rgb(194, 80, 10)", offset: "3px" });
+  });
+});
+
+test.describe("chat bubble text for a screen reader", () => {
+  test("the sender is set off from the message by a colon and a space, with and without a label", async ({ page }) => {
+    await open(page, "lists-live-chat");
+    const bubbles = page.locator('[data-story] [role="log"] > *');
+    const text = await bubbles.evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+    expect(text[0]).toBe("You said: Short question from me");
+    expect(text[1]?.startsWith("They said: Two of the three")).toBe(true);
+    expect(text[2]).toBe("Designer: Short answer");
+    expect(text[3]?.startsWith("You: Two of the three")).toBe(true);
+  });
+
+  test("the accessibility tree keeps the separator", async ({ page }) => {
+    await open(page, "lists-live-chat");
+    const tree = await page.locator('[data-story] [role="log"]').ariaSnapshot();
+    expect(tree).toContain("You said: Short question from me");
+    // The hidden separator is its own element, so the tree may put a space before the colon: "Designer : Short answer".
+    expect(tree).toMatch(/Designer ?: Short answer/);
+    expect(tree).not.toMatch(/You saidShort/);
+    expect(tree).not.toMatch(/DesignerShort/);
+  });
+});
+
+test.describe("chat message column with a time", () => {
+  test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });
+
+  test("the time is a time element under the bubble, in a column at most 280 wide at the start or end", async ({ page }) => {
+    await open(page, "lists-live-chat-time");
+    const times = page.locator('[data-story] [role="log"] time');
+    await expect(times).toHaveCount(2);
+    await expect(times.nth(0)).toHaveAttribute("datetime", "2026-12-08T08:05");
+    await expect(times.nth(1)).toHaveText("09:33");
+    const columns = await page.locator('[data-story] [role="log"] > .ss-chat-message').evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        const bubble = e.querySelector(".ss-chat-bubble")?.getBoundingClientRect();
+        const time = e.querySelector("time")?.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width, bubbleRight: bubble?.right, bubbleBottom: bubble?.bottom, timeTop: time?.top };
+      }),
+    );
+    const log = await page.locator('[data-story] [role="log"]').evaluate((el) => el.getBoundingClientRect());
+    const [them, me] = columns;
+    // Theirs: starts the thread. Mine: ends it. The long message fills the whole 280 column.
+    expect(them?.left).toBeCloseTo(log.left, 0);
+    expect(me?.right).toBeCloseTo(log.right, 0);
+    expect(me?.width).toBeCloseTo(280, 0);
+    expect(them?.width).toBeLessThanOrEqual(280);
+    // The bubble ends where the column ends, the time is 2 under it.
+    expect(me?.bubbleRight).toBeCloseTo(me?.right ?? 0, 0);
+    expect((me?.timeTop ?? 0) - (me?.bubbleBottom ?? 0)).toBeCloseTo(2, 0);
   });
 });
