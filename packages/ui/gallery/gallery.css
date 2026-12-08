@@ -1,0 +1,23 @@
+/* Gallery page. Light theme only. Fonts and tokens come from src/fonts.css and src/tokens/tokens.css. */
+html {
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  background: #ffffff;
+  color: #0b0b0e;
+  font-family: var(--ss-font-text);
+}
+
+/* Exactly the board element's width, at the page origin, so text wraps and pixels land as on the board. */
+[data-story] {
+  display: flow-root;
+}
+
+.gallery-index {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
