@@ -1,0 +1,38 @@
+/* Text link (admin.link.ink, admin.link.muted). A soft grey halo on hover and press, like the board. */
+
+.ss-text-link {
+  color: var(--ss-admin-link-ink-color);
+  font-size: var(--ss-admin-link-ink-font-size);
+  font-weight: var(--ss-admin-link-ink-font-weight);
+  text-decoration: var(--ss-admin-link-ink-text-decoration);
+  border-radius: var(--ss-admin-link-ink-border-radius);
+}
+
+.ss-text-link[data-tone="muted"] {
+  color: var(--ss-admin-link-muted-color);
+  text-decoration: var(--ss-admin-link-muted-text-decoration);
+}
+
+.ss-text-link:hover:not([aria-disabled="true"]),
+.ss-text-link[data-preview="hover"],
+.ss-text-link[data-preview="pressed"] {
+  background: var(--ss-admin-link-ink-hover-background);
+  box-shadow: var(--ss-shadow-halo-3);
+}
+
+.ss-text-link:active:not([aria-disabled="true"]),
+.ss-text-link[data-preview="pressed"] {
+  display: inline-block;
+  transform: var(--ss-admin-link-ink-pressed-transform);
+}
+
+.ss-text-link:focus-visible,
+.ss-text-link[data-preview="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-text-link[aria-disabled="true"] {
+  color: var(--ss-admin-link-ink-disabled-color);
+  cursor: var(--ss-admin-link-ink-disabled-cursor);
+}
