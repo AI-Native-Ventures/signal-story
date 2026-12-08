@@ -13,6 +13,7 @@ export function testLine(test, result, testDir) {
     title: test.title,
     file: path.relative(testDir, test.location.file).replaceAll("\\", "/"),
     status: result.status,
+    retry: result.retry ?? 0,
     suite,
     duration: result.duration,
   };
@@ -31,6 +32,11 @@ export default class ProofReporter {
 
   onTestEnd(test, result) {
     if (!this.dir) return;
+    // A test that is about to be retried ends more than once: only its last attempt counts, so a flaky test is one
+    // passed line and not a failure plus a pass. (The config sets retries: 0 today; this keeps the counts right if that changes.)
+    if (result.retry < test.retries && result.status !== "passed" && result.status !== "skipped") return;
+    // A test that is about to be retried ends more than once: only its last attempt counts, so a flaky test is one
+    // passed line and not a failure plus a pass. (The config sets retries: 0 today; this keeps the counts right if that changes.)
     appendFileSync(path.join(this.dir, "tests.jsonl"), `${JSON.stringify(testLine(test, result, this.testDir))}\n`);
   }
 

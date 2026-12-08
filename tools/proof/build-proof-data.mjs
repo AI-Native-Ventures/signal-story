@@ -209,7 +209,8 @@ const browserHelpers = `
   };
 `;
 
-function parseArgs(argv) {
+/** The command line as options. Throws a usage message for an unknown flag or a missing --in/--out. */
+export function parseArgs(argv) {
   const opts = { maxFileMb: 12, skipShots: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
