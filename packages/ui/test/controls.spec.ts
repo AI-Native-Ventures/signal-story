@@ -1,15 +1,17 @@
 import { type Page, expect, test } from "@playwright/test";
-import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
+import { assertSingleRoot, blockRemote, byIdFrom, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("buttons.stories.tsx", "choices.stories.tsx", "status.stories.tsx")), "buttons.stories.tsx is not in this run");
 
 // Coverage C1: controls, marks and media controls. Keyboard, pointer and semantics tests for the month tiles, the pill filters
 // with a count, the photo action tiles, the logo choices, the step flow, the swatches and the voice note player. The pixel checks
 // for the same stories are in visual.spec.ts.
 
-const stories = await allStories();
+const byId = byIdFrom(await everyStory());
 
 async function open(page: Page, id: string) {
-  const story = stories.find((s) => s.id === id);
-  if (!story) throw new Error(`no story ${id}`);
+  const story = byId(id);
   await page.setViewportSize(viewports[story.surface]);
   const blocked = await blockRemote(page);
   await page.goto(`/#${id}`);
@@ -34,21 +36,26 @@ test.describe("month tiles", () => {
     expect(blocked).toEqual([]);
   });
 
-  test("unavailable months are not in the tab order and cannot be followed", async ({ page }) => {
+  test("unavailable months are dimmed links that Tab can reach and nothing can follow", async ({ page }) => {
     await open(page, "choices-month-grid-joined-year");
     const list = page.getByRole("list", { name: "2025" });
     const jan = list.getByText("Jan", { exact: true });
+    // A link for assistive technology (role, tabindex 0) that is disabled and has no href to follow.
+    await expect(jan).toHaveAttribute("role", "link");
     await expect(jan).toHaveAttribute("aria-disabled", "true");
+    await expect(jan).toHaveAttribute("tabindex", "0");
     expect(await jan.getAttribute("href")).toBeNull();
-    expect(await jan.getAttribute("tabindex")).toBeNull();
     const before = page.url();
-    await jan.click({ force: true });
-    expect(page.url()).toBe(before);
-    // Tab skips the eight unavailable months: the first stop is Sep, then Oct, Nov, Dec.
-    for (const label of ["Sep", "Oct", "Nov", "Dec"]) {
+    // Tab visits every month in order, the eight unavailable ones included, so a screen reader user finds them.
+    for (const label of ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]) {
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveText(label);
     }
+    // A click and Enter on a dimmed month do nothing.
+    await jan.click({ force: true });
+    await jan.focus();
+    await page.keyboard.press("Enter");
+    expect(page.url()).toBe(before);
   });
 
   test("Enter follows the focused month", async ({ page }) => {

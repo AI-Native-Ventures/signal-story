@@ -1,5 +1,8 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { allStories, blockRemote, viewports } from "./helpers.ts";
+import { allStories, blockRemote, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("choices.stories.tsx")), "choices.stories.tsx is not in this run");
 
 // Choice controls: keyboard and pointer behaviour. The pixel checks are in visual.spec.ts (stories "choices-*").
 

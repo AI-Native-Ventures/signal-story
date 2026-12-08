@@ -1,17 +1,15 @@
 import { type Page, expect, test } from "@playwright/test";
-import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
+import { assertSingleRoot, blockRemote, byIdFrom, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("surfaces.stories.tsx")), "surfaces.stories.tsx is not in this run");
 
 // Interaction and semantics tests for coverage task C2, surfaces family: media card, thumb, soft and outlined stat
 // tiles, the notice's leading icon and the crop target. The pixel checks are in visual.spec.ts (stories
 // "surfaces-media-*", "surfaces-thumb-*", "surfaces-stat-soft-*", "surfaces-stat-outlined", "surfaces-notice-icon-*",
 // "surfaces-crop-*").
 
-const all = (await allStories()).filter((s) => /^surfaces-(media|thumb|stat-soft|stat-outlined|notice-icon|crop)/.test(s.id));
-const byId = (id: string) => {
-  const story = all.find((s) => s.id === id);
-  if (!story) throw new Error(`no story ${id}`);
-  return story;
-};
+const byId = byIdFrom(await everyStory());
 
 async function open(page: Page, id: string) {
   const story = byId(id);

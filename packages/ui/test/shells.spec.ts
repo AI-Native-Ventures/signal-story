@@ -1,6 +1,9 @@
 import { type Page, expect, test } from "@playwright/test";
 import { PNG } from "pngjs";
-import { allStories, blockRemote, viewports } from "./helpers.ts";
+import { allStories, blockRemote, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("shells.stories.tsx")), "shells.stories.tsx is not in this run");
 
 // Shells: landmarks, keyboard order, the current item, disabled items, hover on touch, and the frame geometry.
 // The pixel checks are in visual.spec.ts (stories "shells-*"); the focus ring check is in interaction.spec.ts.
@@ -135,14 +138,16 @@ test.describe("admin nav", () => {
     expect(await followed(page)).toEqual(["shells-live-admin-nav:pipeline", "shells-live-admin-nav:home"]);
   });
 
-  test("a disabled item has no href, is skipped by Tab and does not fire", async ({ page }) => {
+  test("a disabled item has no href, is a dimmed link in the tab order and does not fire", async ({ page }) => {
     await open(page, "shells-live-admin-nav-disabled");
     const nav = page.getByRole("navigation", { name: "Admin" });
-    const pipeline = nav.locator("a", { hasText: "Pipeline" });
+    const pipeline = nav.getByRole("link", { name: "Pipeline", disabled: true });
     await expect(pipeline).toHaveAttribute("aria-disabled", "true");
     await expect(pipeline).not.toHaveAttribute("href", /.*/);
-    // Tab first: a click would move the starting point of keyboard navigation.
-    await expectTabOrder(page, "nav", ADMIN_ITEMS.filter((n) => n !== "Pipeline").map((n) => (n === "Needs a person5" ? "Needs a person" : n)));
+    // Tab first: a click would move the starting point of keyboard navigation. The dimmed item is a stop like the others.
+    await expectTabOrder(page, "nav", ADMIN_ITEMS.map((n) => (n === "Needs a person5" ? "Needs a person" : n)));
+    await pipeline.focus();
+    await page.keyboard.press("Enter");
     await pipeline.click({ force: true });
     expect(await followed(page)).toEqual([]);
   });

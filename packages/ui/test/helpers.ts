@@ -17,15 +17,16 @@ export const viewports = {
   phone: { width: 390, height: 844 },
 } as const;
 
-/**
- * Every story from gallery/stories/*.stories.tsx. `SS_STORY_FILES` (comma separated file names, set by
- * scripts/test-visual.mjs for `--changed`) narrows the list to those story files.
- */
-export async function allStories(): Promise<Story[]> {
+/** The story files named by `SS_STORY_FILES` (comma separated, set by scripts/test-visual.mjs), or null for a full run. */
+export function narrowedFiles(): Set<string> | null {
   const only = process.env.SS_STORY_FILES;
   const wanted = new Set((only ?? "").split(",").filter(Boolean));
+  return only ? wanted : null;
+}
+
+async function loadStories(wanted: Set<string> | null): Promise<Story[]> {
   const files = readdirSync(storiesDir)
-    .filter((f) => f.endsWith(".stories.tsx") && (!only || wanted.has(f)))
+    .filter((f) => f.endsWith(".stories.tsx") && (!wanted || wanted.has(f)))
     .sort();
   const all: Story[] = [];
   for (const file of files) {
@@ -35,6 +36,41 @@ export async function allStories(): Promise<Story[]> {
   const ids = new Set(all.map((s) => s.id));
   if (ids.size !== all.length) throw new Error("duplicate story id");
   return all;
+}
+
+/**
+ * The stories to test: every story from gallery/stories/*.stories.tsx. `SS_STORY_FILES` (comma separated file names, set by
+ * scripts/test-visual.mjs for `--changed` and for the CI plan) narrows the list to those story files.
+ */
+export async function allStories(): Promise<Story[]> {
+  return loadStories(narrowedFiles());
+}
+
+/**
+ * Every story, whatever `SS_STORY_FILES` says. The gallery always serves all of them, so a hand-written spec that opens a
+ * story by id (its own, or one from another family) must look it up here, or a narrowed run throws "no story <id>".
+ */
+export async function everyStory(): Promise<Story[]> {
+  return loadStories(null);
+}
+
+/** A lookup by id over a story list that throws when the id does not exist. Pass `everyStory()`, not the narrowed list. */
+export function byIdFrom(stories: readonly Story[]): (id: string) => Story {
+  return (id) => {
+    const story = stories.find((s) => s.id === id);
+    if (!story) throw new Error(`no story ${id}`);
+    return story;
+  };
+}
+
+/**
+ * True when a run is not narrowed, or when it includes at least one of these story files. A hand-written spec for a
+ * family calls `test.skip(!(await familySelected("buttons.stories.tsx")), ...)` at its top, so a run narrowed to other story
+ * files skips it cleanly instead of running tests about components nothing changed.
+ */
+export async function familySelected(...storyFiles: string[]): Promise<boolean> {
+  const wanted = narrowedFiles();
+  return !wanted || storyFiles.some((f) => wanted.has(f));
 }
 
 /** Ink mass of a PNG: the sum over pixels of 255 minus the mean of R, G and B. */

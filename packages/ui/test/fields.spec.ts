@@ -1,5 +1,8 @@
 import { type Page, expect, test } from "@playwright/test";
-import { allStories, blockRemote, viewports } from "./helpers.ts";
+import { blockRemote, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("fields.stories.tsx", "fields-states.stories.tsx")), "fields.stories.tsx is not in this run");
 
 // Interaction tests for the fields family. They open the gallery stories (see gallery/stories/fields*.stories.tsx).
 
@@ -16,7 +19,7 @@ async function open(page: Page, id: string) {
 const activeLabel = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null);
 
 const storiesWith = async (pick: (id: string, s: { ref?: unknown; disabled?: boolean }) => boolean) =>
-  (await allStories()).filter((s) => pick(s.id, s));
+  (await everyStory()).filter((s) => pick(s.id, s));
 
 test.describe("fields admin", () => {
   test.use({ viewport: viewports.admin, deviceScaleFactor: 1 });
