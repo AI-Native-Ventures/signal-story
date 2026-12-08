@@ -1,0 +1,42 @@
+/* Month bars (admin Payments). The picture scales with its box; text sizes are rem lengths that the
+   picture's scale then multiplies, as the board's drawing does. */
+
+.ss-month-bars {
+  position: relative;
+  margin: 0;
+}
+
+.ss-month-bars__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--ss-font-text);
+}
+
+.ss-month-bars__base {
+  stroke: var(--ss-color-hairline);
+}
+
+.ss-month-bars__bar {
+  fill: var(--ss-color-chart-bar);
+}
+
+.ss-month-bars__bar[data-state="current"] {
+  fill: var(--ss-color-chart-accent);
+}
+
+.ss-month-bars__bar[data-state="empty"] {
+  fill: var(--ss-color-hairline);
+}
+
+.ss-month-bars__value {
+  font-size: var(--ss-layout-admin-chart-value-font);
+  font-weight: var(--ss-type-micro-weight);
+  fill: var(--ss-color-ink);
+}
+
+.ss-month-bars__month {
+  font-size: var(--ss-type-timestamp-size);
+  font-weight: var(--ss-type-timestamp-weight);
+  fill: var(--ss-color-muted);
+}

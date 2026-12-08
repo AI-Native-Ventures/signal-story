@@ -1,0 +1,14 @@
+/* The hidden table that is every chart's text alternative. It sits out of the layout (absolute, one pixel,
+   clipped), so the chart's box is the picture's box. */
+
+.ss-chart-table {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

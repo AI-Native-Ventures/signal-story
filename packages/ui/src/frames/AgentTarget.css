@@ -1,0 +1,8 @@
+/* Agent click target: an outline in the accent colour (the focus ring is the darker orange, so the two read apart). */
+
+.ss-agent-target {
+  display: inline-flex;
+  border-radius: var(--ss-radius-10);
+  outline: var(--ss-focus-ring-width) solid var(--ss-color-accent);
+  outline-offset: var(--ss-focus-ring-offset);
+}

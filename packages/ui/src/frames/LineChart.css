@@ -1,0 +1,55 @@
+/* Line chart (admin Main). The picture scales with its box; text sizes are rem lengths that the picture's
+   scale then multiplies, as the board's drawing does. */
+
+.ss-line-chart {
+  position: relative;
+  margin: 0;
+}
+
+.ss-line-chart__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--ss-font-text);
+}
+
+.ss-line-chart__grid {
+  stroke: var(--ss-color-hairline);
+  stroke-width: var(--ss-border-width-hairline);
+}
+
+.ss-line-chart__today {
+  stroke: var(--ss-color-hairline);
+  stroke-width: var(--ss-border-width-hairline);
+  stroke-dasharray: 3 4;
+}
+
+.ss-line-chart__line {
+  fill: none;
+  stroke: var(--ss-color-chart-accent);
+  stroke-width: var(--ss-icon-stroke-heavy);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ss-line-chart__dot {
+  fill: var(--ss-color-chart-accent);
+  stroke: var(--ss-color-surface);
+  stroke-width: var(--ss-border-width-strong);
+}
+
+.ss-line-chart__axis {
+  font-size: var(--ss-type-timestamp-size);
+  font-weight: var(--ss-type-timestamp-weight);
+  fill: var(--ss-color-muted);
+}
+
+.ss-line-chart__mark {
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+  fill: var(--ss-color-ink);
+}
+
+.ss-line-chart__hit {
+  fill: transparent;
+}

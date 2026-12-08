@@ -1,0 +1,114 @@
+/* WhatsApp mock (client Notice, entrepreneur Utility, client Main). An illustration: WhatsApp's own colours are
+   the `mock-whatsapp-*` tokens. Text is rem; nothing here is interactive. */
+
+.ss-wa {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--ss-font-text);
+  color: var(--ss-color-ink);
+}
+
+.ss-wa__header {
+  flex: none;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-12);
+  height: var(--ss-layout-phone-wa-header-height);
+  padding: 0 var(--ss-space-16);
+  background: var(--ss-color-mock-whatsapp-header);
+  color: var(--ss-color-surface);
+}
+
+.ss-wa__who {
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-wa__name {
+  font-size: var(--ss-type-phone-button-size);
+  font-weight: var(--ss-type-phone-button-weight);
+}
+
+.ss-wa__status {
+  font-size: var(--ss-type-admin-caption-size);
+  font-weight: var(--ss-type-admin-caption-weight);
+  opacity: 0.85;
+}
+
+.ss-wa__wallpaper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-10);
+  padding: var(--ss-space-16) var(--ss-space-14);
+  background: var(--ss-color-mock-whatsapp-bg);
+}
+
+.ss-wa-date {
+  align-self: center;
+  width: fit-content;
+  padding: var(--ss-space-4) var(--ss-space-12);
+  border-radius: var(--ss-radius-8);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-muted);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-tab-label-size);
+  font-weight: var(--ss-type-tab-label-weight);
+}
+
+.ss-wa-bubble {
+  box-sizing: content-box;
+  width: fit-content;
+  box-shadow: var(--ss-shadow-bubble);
+  font-family: var(--ss-font-text);
+  color: var(--ss-color-ink);
+}
+
+.ss-wa-bubble[data-from="them"] {
+  align-self: flex-start;
+  max-width: var(--ss-layout-phone-wa-bubble-max-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-8);
+  padding: var(--ss-space-10) var(--ss-space-12) var(--ss-space-6);
+  border-radius: var(--ss-radius-bubble-left-mock);
+  background: var(--ss-color-surface);
+}
+
+.ss-wa-bubble[data-from="me"] {
+  align-self: flex-end;
+  max-width: var(--ss-layout-phone-wa-sent-bubble-max-width);
+  padding: var(--ss-space-8) var(--ss-space-14);
+  border-radius: var(--ss-radius-bubble-right-phone);
+  background: var(--ss-color-mock-whatsapp-bubble);
+  font-size: var(--ss-type-phone-bubble-size);
+  line-height: var(--ss-type-phone-bubble-line-height);
+}
+
+.ss-wa-bubble[data-from="them"] .ss-wa-bubble__text {
+  font-size: var(--ss-type-mock-body-size);
+  line-height: var(--ss-type-mock-body-line-height);
+}
+
+.ss-wa-bubble__time {
+  align-self: flex-end;
+  font-size: var(--ss-type-mock-time-size);
+  color: var(--ss-color-muted);
+}
+
+.ss-wa-bubble__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ss-space-8);
+  height: var(--ss-layout-phone-wa-action-height);
+  margin: 0 calc(-1 * var(--ss-space-12)) calc(-1 * var(--ss-space-6));
+  border-top: var(--ss-border-hairline);
+  color: var(--ss-color-mock-whatsapp-link);
+  font-size: var(--ss-type-phone-bubble-size);
+  font-weight: var(--ss-type-tab-label-weight);
+}

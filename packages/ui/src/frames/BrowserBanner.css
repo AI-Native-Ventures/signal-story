@@ -1,0 +1,34 @@
+/* Browser banner: a full-width band, square at the edges (the frame rounds and clips it). */
+
+.ss-browser-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ss-space-10);
+  padding: var(--ss-space-10) var(--ss-space-14);
+  font-family: var(--ss-font-text);
+}
+
+.ss-browser-banner[data-tone="attention"] {
+  background: var(--ss-color-accent-tint);
+  color: var(--ss-color-ink);
+}
+
+.ss-browser-banner[data-tone="dark"] {
+  background: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+}
+
+.ss-browser-banner__message {
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-10);
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+}
+
+.ss-browser-banner__actions {
+  display: flex;
+  gap: var(--ss-space-8);
+}

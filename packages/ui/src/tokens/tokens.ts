@@ -338,10 +338,26 @@ export const tokens = {
       "size": 12,
       "lineHeight": "normal",
       "weight": 400
+    },
+    "mock-body": {
+      "size": 16,
+      "lineHeight": 22,
+      "weight": 400
+    },
+    "mock-time": {
+      "size": 11,
+      "lineHeight": "normal",
+      "weight": 400
+    },
+    "coach-title": {
+      "size": 18,
+      "lineHeight": 25,
+      "weight": 700
     }
   },
   "radius": {
     "2": 2,
+    "3": 3,
     "4": 4,
     "6": 6,
     "8": 8,
@@ -681,7 +697,13 @@ export const tokens = {
       "searchHeightPage": 56,
       "modalMaxWidth": 620,
       "heatCellHeight": 36,
-      "bubbleMaxWidth": 440
+      "bubbleMaxWidth": 440,
+      "chartBarsHeight": 72,
+      "chartBarFloor": 4,
+      "chartBarRange": 63,
+      "chartValueFont": 11,
+      "postPreviewPictureHeight": 64,
+      "browserUrlHeight": 30
     },
     "phone": {
       "boardWidth": 390,
@@ -696,7 +718,14 @@ export const tokens = {
       "listRowTile": 44,
       "bubbleMaxWidthThem": 290,
       "bubbleMaxWidthMe": 270,
-      "chatColumnMaxWidth": 280
+      "chatColumnMaxWidth": 280,
+      "waHeaderHeight": 64,
+      "waBubbleMaxWidth": 300,
+      "waSentBubbleMaxWidth": 240,
+      "waActionHeight": 44,
+      "coachArrowSize": 16,
+      "coachArrowTop": -8,
+      "coachArrowLeft": 32
     }
   },
   "components": {

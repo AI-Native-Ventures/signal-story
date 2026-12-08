@@ -1,0 +1,76 @@
+/* Coach mark (entrepreneur Tip): a white card with an arrow, over a dark cover that starts below the thing being
+   explained. The live cover also carries `ss-modal-layer`, which gives it the fixed full-screen box and keeps it
+   out of the page lock. */
+
+.ss-coach-layer {
+  align-items: flex-start;
+  padding: var(--ss-space-16) var(--ss-space-20);
+  background: var(--ss-color-scrim-phone);
+}
+
+.ss-coach {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-10);
+  width: 100%;
+  padding: var(--ss-space-18);
+  border-radius: var(--ss-radius-16);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-coach:focus {
+  outline: none;
+}
+
+.ss-coach__arrow {
+  position: absolute;
+  top: var(--ss-layout-phone-coach-arrow-top);
+  left: var(--ss-layout-phone-coach-arrow-left);
+  width: var(--ss-layout-phone-coach-arrow-size);
+  height: var(--ss-layout-phone-coach-arrow-size);
+  background: var(--ss-color-surface);
+  transform: rotate(45deg);
+}
+
+.ss-coach__step {
+  font-size: var(--ss-type-admin-th-size);
+  font-weight: var(--ss-type-admin-th-weight);
+  color: var(--ss-color-muted);
+  text-transform: uppercase;
+}
+
+.ss-coach__title {
+  margin: 0;
+  font-size: var(--ss-type-coach-title-size);
+  line-height: var(--ss-type-coach-title-line-height);
+  font-weight: var(--ss-type-coach-title-weight);
+}
+
+.ss-coach__text {
+  font-size: var(--ss-type-phone-body-sm-size);
+  line-height: var(--ss-type-phone-body-sm-line-height);
+  font-weight: var(--ss-type-phone-body-sm-weight);
+}
+
+.ss-coach__actions {
+  display: flex;
+  gap: var(--ss-space-8);
+  margin-top: var(--ss-space-4);
+}
+
+/* Each button sits in a slot that grows equally. The board's Skip has a border on each side (the browser lays
+   out a 1.5px border as 1px) and its Next has none, and the row shares out what is left after those borders, so
+   Skip is 2px wider: the first slot starts from that border width. */
+.ss-coach__action {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.ss-coach__action:first-child {
+  flex-basis: calc(2 * var(--ss-border-width-hairline));
+}
