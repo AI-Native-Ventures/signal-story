@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** Chrome lays boxes out on a 1/64 px grid and drops the remainder. */
-const snap = (n: number) => Math.floor(n * 64) / 64;
+export const snap = (n: number) => Math.floor(n * 64) / 64;
 
 export type FlexItem = { grow: number; basis: number };
 

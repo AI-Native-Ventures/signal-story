@@ -1,0 +1,10 @@
+/* Divider: a 1px hairline across its column. The browser's own rule (inset border, margins) is reset. */
+
+.ss-divider {
+  flex: none;
+  box-sizing: border-box;
+  height: var(--ss-border-width-hairline);
+  margin: 0;
+  border: 0;
+  background: var(--ss-color-hairline);
+}

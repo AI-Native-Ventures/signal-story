@@ -13,6 +13,11 @@
   text-decoration: var(--ss-admin-link-muted-text-decoration);
 }
 
+.ss-text-link[data-text="inherit"] {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 .ss-text-link:hover:not([aria-disabled="true"]),
 .ss-text-link[data-preview="hover"],
 .ss-text-link[data-preview="pressed"] {

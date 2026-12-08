@@ -1,0 +1,108 @@
+/* Channel list (admin/Channels sidebar): rows 34 (channels), 36 (agents, people) and 38 (the boxed summary row),
+   8 radius, 10 padding at each side, 4 between rows. Selected is the peach row. */
+
+.ss-channel-list {
+  font-family: var(--ss-font-text);
+  /* The board's group labels sit in a 16px line, so their box is 21 high before the padding. */
+  font-size: var(--ss-type-phone-body-size);
+  line-height: normal;
+  color: var(--ss-color-ink);
+}
+
+.ss-channel-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-channel-list__items:empty {
+  display: none;
+}
+
+.ss-channel-list__row {
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-channel-list__row:has(> [data-kind="summary"]):not(:last-child) {
+  margin-bottom: var(--ss-space-8);
+}
+
+.ss-channel-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-4);
+}
+
+.ss-channel-group__label {
+  padding: var(--ss-space-14) var(--ss-space-10) var(--ss-space-4);
+}
+
+.ss-channel-group__text {
+  font-size: var(--ss-type-eyebrow-size);
+  font-weight: var(--ss-type-eyebrow-weight);
+  letter-spacing: var(--ss-type-eyebrow-tracking);
+  text-transform: var(--ss-type-eyebrow-transform);
+  color: var(--ss-color-muted);
+}
+
+.ss-channel-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-8);
+  height: var(--ss-layout-admin-channel-row-height);
+  padding: 0 var(--ss-space-10);
+  border-radius: var(--ss-radius-8);
+  font-size: var(--ss-type-channel-item-size);
+  font-weight: var(--ss-type-channel-item-weight);
+  color: var(--ss-color-ink);
+  text-decoration: none;
+}
+
+.ss-channel-item[data-bold="true"] {
+  font-weight: var(--ss-type-admin-label-weight);
+}
+
+.ss-channel-item[data-selected="true"] {
+  background: var(--ss-color-accent-tint);
+}
+
+.ss-channel-item[data-kind="agent"],
+.ss-channel-item[data-kind="person"] {
+  height: var(--ss-layout-admin-channel-agent-row-height);
+}
+
+.ss-channel-item[data-kind="person"] {
+  font-weight: var(--ss-type-admin-meta-weight);
+}
+
+/* The summary row: a 1px hairline box outside its 38, as the board's content-box link is. */
+.ss-channel-item[data-kind="summary"] {
+  box-sizing: content-box;
+  justify-content: space-between;
+  height: var(--ss-layout-admin-channel-summary-height);
+  border: var(--ss-border-hairline);
+}
+
+.ss-channel-item__hash {
+  color: var(--ss-color-muted);
+}
+
+.ss-channel-item__name {
+  flex: 1;
+}
+
+@media (hover: hover) {
+  .ss-channel-item:hover:not([data-selected="true"]) {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-channel-item:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}

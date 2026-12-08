@@ -150,6 +150,21 @@ export const tokens = {
       "lineHeight": 28,
       "weight": 700
     },
+    "stat-md": {
+      "size": 20,
+      "lineHeight": "normal",
+      "weight": 700
+    },
+    "channel-item": {
+      "size": 14,
+      "lineHeight": "normal",
+      "weight": 500
+    },
+    "media-title": {
+      "size": 16,
+      "lineHeight": 22,
+      "weight": 700
+    },
     "title-md": {
       "size": 20,
       "lineHeight": 26,
@@ -737,7 +752,14 @@ export const tokens = {
       "audioWaveHeight": 32,
       "audioBarMin": 8,
       "audioBarMax": 30,
-      "stepFlowItemBasis": 130
+      "stepFlowItemBasis": 130,
+      "channelRowHeight": 34,
+      "channelAgentRowHeight": 36,
+      "channelSummaryHeight": 38,
+      "mediaCardPhotoHeight": 118,
+      "mediaCardSelectHeight": 32,
+      "cropTile": 200,
+      "cropCircle": 160
     },
     "phone": {
       "boardWidth": 390,
@@ -765,7 +787,11 @@ export const tokens = {
       "swatchHeight": 56,
       "logoCardHeight": 140,
       "logoOptionHeight": 110,
-      "monthTileSelectedHeight": 56
+      "monthTileSelectedHeight": 56,
+      "thumbSmallWidth": 40,
+      "thumbSmallHeight": 50,
+      "thumbLargeWidth": 104,
+      "thumbLargeHeight": 130
     }
   },
   "components": {

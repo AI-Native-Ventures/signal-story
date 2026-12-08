@@ -41,6 +41,36 @@
   font-weight: var(--ss-type-phone-strong-weight);
 }
 
+/* With a leading icon: the icon, then a column of title and text, top aligned (client/CallDone). */
+.ss-notice[data-layout="icon"] {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--ss-space-12);
+}
+
+.ss-notice__icon {
+  flex: none;
+  display: flex;
+}
+
+.ss-notice[data-tone="success"] .ss-notice__icon {
+  color: var(--ss-color-success);
+}
+
+.ss-notice__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+  font-size: var(--ss-type-phone-body-sm-size);
+  line-height: var(--ss-type-phone-body-sm-line-height);
+}
+
+.ss-notice__content .ss-notice__title {
+  line-height: var(--ss-type-phone-strong-line-height);
+}
+
 /* ---------- phone ---------- */
 
 .ss-notice[data-surface="phone"] {

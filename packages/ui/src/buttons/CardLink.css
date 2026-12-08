@@ -33,6 +33,15 @@
   border-radius: var(--ss-phone-card-link-border-radius);
 }
 
+/* A photo card: the picture runs to the edges, the page sets the width (a flex-basis column). */
+.ss-card-link[data-surface="admin"][data-media="true"] {
+  position: relative;
+  min-width: 0;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--ss-radius-14);
+}
+
 .ss-card-link[data-selected="true"] {
   --_bw: var(--ss-border-width-control);
   --_border: var(--ss-color-accent);

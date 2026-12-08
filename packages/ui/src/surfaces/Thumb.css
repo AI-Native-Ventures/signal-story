@@ -1,0 +1,39 @@
+/* Thumb (client/AllWeeks, Approve, Posts): a post picture cropped to its box, and the grey placeholder tile that
+   stands in for it. Sizes come from the layout ladder; radius 6 on the small one, 10 on the others. */
+
+.ss-thumb {
+  display: block;
+  flex: none;
+  object-fit: cover;
+}
+
+.ss-thumb[data-size="small"] {
+  width: var(--ss-layout-phone-thumb-small-width);
+  height: var(--ss-layout-phone-thumb-small-height);
+  border-radius: var(--ss-radius-6);
+}
+
+.ss-thumb[data-size="large"] {
+  width: var(--ss-layout-phone-thumb-large-width);
+  height: var(--ss-layout-phone-thumb-large-height);
+  border-radius: var(--ss-radius-10);
+}
+
+.ss-thumb[data-size="fluid"] {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: var(--ss-radius-10);
+}
+
+.ss-thumb-placeholder {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ss-radius-10);
+  background: var(--ss-color-fill);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-chip-size);
+  font-weight: var(--ss-type-admin-chip-weight);
+  color: var(--ss-color-muted);
+}

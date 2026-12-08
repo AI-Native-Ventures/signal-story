@@ -114,3 +114,25 @@ export { MonthGrid, MonthTile, type MonthGridProps, type MonthTileProps } from "
 export { StepConnector, StepFlow, StepFlowItem, type StepFlowItemProps, type StepFlowProps } from "./status/StepFlow.tsx";
 export { LogoPreview, Swatch, SwatchRow, type LogoPreviewProps, type SwatchProps, type SwatchRowProps } from "./status/Swatch.tsx";
 export { AudioPlayer, formatDuration, type AudioPlayerProps } from "./status/AudioPlayer.tsx";
+// Coverage C2: content (lists and surfaces)
+export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from "./lists/Breadcrumb.tsx";
+export {
+  ChannelList,
+  ChannelListGroup,
+  ChannelListItem,
+  type ChannelListGroupProps,
+  type ChannelListItemProps,
+  type ChannelListProps,
+} from "./lists/ChannelList.tsx";
+export { Divider } from "./lists/Divider.tsx";
+export {
+  MessageDay,
+  MessageList,
+  MessageMention,
+  MessageRow,
+  type MessageListProps,
+  type MessageRowProps,
+} from "./lists/MessageRow.tsx";
+export { CropTarget, type CropTargetProps } from "./surfaces/CropTarget.tsx";
+export { MediaCard, type MediaCardProps } from "./surfaces/MediaCard.tsx";
+export { Thumb, ThumbPlaceholder, type ThumbPlaceholderProps, type ThumbProps, type ThumbSize } from "./surfaces/Thumb.tsx";

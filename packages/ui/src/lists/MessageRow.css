@@ -1,0 +1,89 @@
+/* Message row (admin/Channels): a 36 picture, then a column of name and time, text and footer, 12 apart.
+   The row has a 12 radius and a transparent 1px border so the "Needs you" look does not move anything. */
+
+.ss-message-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-6);
+  font-family: var(--ss-font-text);
+  color: var(--ss-color-ink);
+}
+
+.ss-message-list[data-gap="2"] {
+  gap: var(--ss-space-2);
+}
+
+.ss-message-day {
+  align-self: center;
+  display: flex;
+}
+
+.ss-message-row {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--ss-space-12);
+  padding: var(--ss-space-12);
+  border: var(--ss-border-width-hairline) solid transparent;
+  border-radius: var(--ss-radius-12);
+  font-family: var(--ss-font-text);
+  color: var(--ss-color-ink);
+}
+
+.ss-message-row[data-needs-you="true"] {
+  padding: var(--ss-space-12) var(--ss-space-14);
+  border-color: var(--ss-color-accent-tint-border);
+  background: var(--ss-color-accent-tint);
+}
+
+.ss-message-row__avatar {
+  flex: none;
+  display: flex;
+}
+
+.ss-message-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-6);
+}
+
+.ss-message-row__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ss-space-8);
+}
+
+.ss-message-row__author {
+  font-size: var(--ss-type-admin-emphasis-size);
+  font-weight: var(--ss-type-admin-emphasis-weight);
+}
+
+.ss-message-row__time {
+  font-size: var(--ss-type-timestamp-size);
+  font-weight: var(--ss-type-timestamp-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-message-row__text {
+  font-size: var(--ss-type-phone-body-sm-size);
+  line-height: var(--ss-type-phone-body-sm-line-height);
+  font-weight: var(--ss-type-phone-body-sm-weight);
+}
+
+.ss-message-mention {
+  font-weight: var(--ss-type-admin-emphasis-weight);
+  color: var(--ss-color-accent-ink);
+}
+
+.ss-message-row__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ss-space-10);
+}
+
+.ss-message-row__note {
+  font-size: var(--ss-type-admin-caption-size);
+  color: var(--ss-color-muted);
+}

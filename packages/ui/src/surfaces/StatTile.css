@@ -101,3 +101,70 @@
 .ss-stat-tile[data-tone="attention"] .ss-stat-tile__caption {
   color: var(--ss-color-ink);
 }
+
+/* ---------- soft and outlined: the compact tiles (admin/Main, Needs, Payments) ---------- */
+
+.ss-stat-tile[data-tone="soft"],
+.ss-stat-tile[data-tone="outlined"] {
+  gap: var(--ss-space-2);
+  padding: var(--ss-space-12) var(--ss-space-14);
+  border-radius: var(--ss-radius-12);
+}
+
+/* Soft: grey, no line. The value is drawn above its label, but the label comes first in the text. */
+.ss-stat-tile[data-tone="soft"] {
+  flex-direction: column-reverse;
+  border: 0;
+  background: var(--ss-color-fill);
+}
+
+.ss-stat-tile[data-tone="soft"] .ss-stat-tile__label {
+  font-size: var(--ss-type-admin-caption-lh-size);
+  line-height: var(--ss-type-admin-caption-lh-line-height);
+  font-weight: var(--ss-type-admin-caption-lh-weight);
+}
+
+.ss-stat-tile[data-tone="soft"] .ss-stat-tile__value {
+  font-size: var(--ss-type-stat-sm-size);
+  line-height: var(--ss-type-stat-sm-line-height);
+  font-weight: var(--ss-type-stat-sm-weight);
+  letter-spacing: normal;
+}
+
+.ss-stat-tile[data-tone="soft"][data-value-tone="success"] .ss-stat-tile__value {
+  color: var(--ss-color-success);
+}
+
+/* Outlined: white with a hairline, the label over a 20 value and a muted suffix. */
+.ss-stat-tile[data-tone="outlined"] .ss-stat-tile__label {
+  font-size: var(--ss-type-admin-caption-size);
+  font-weight: var(--ss-type-admin-caption-weight);
+}
+
+.ss-stat-tile[data-tone="outlined"] .ss-stat-tile__value {
+  font-size: var(--ss-type-stat-md-size);
+  line-height: var(--ss-type-stat-md-line-height);
+  font-weight: var(--ss-type-stat-md-weight);
+  letter-spacing: normal;
+}
+
+.ss-stat-tile[data-tone="outlined"] .ss-stat-tile__suffix {
+  font-size: var(--ss-type-admin-chip-size);
+  font-weight: var(--ss-type-admin-chip-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-stat-tile[data-link="true"] {
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .ss-stat-tile[data-link="true"]:hover {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-stat-tile[data-link="true"]:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}

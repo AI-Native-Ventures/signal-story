@@ -9,6 +9,11 @@ type NoticeBase = {
   layout?: "stack" | "row";
   /** A bold first line in the tone's colour, with an icon for danger and success. */
   title?: string;
+  /**
+   * A leading icon (24, in the tone's colour) beside the text, top aligned: the notice is then a row of the icon and a
+   * column of title and text. The title takes no icon of its own. Decorative: the lead-in word and the text say it.
+   */
+  icon?: IconName;
   children: ReactNode;
 };
 
@@ -29,8 +34,36 @@ const ICON: Partial<Record<NoticeTone, { name: IconName; size: number; stroke?: 
 };
 
 /** A coloured band that tells the person something about the page, or about a change they have not saved. */
-export function Notice({ tone, surface, layout = "stack", title, children }: NoticeProps) {
-  const icon = ICON[tone];
+export function Notice({ tone, surface, layout = "stack", title, icon: leadingIcon, children }: NoticeProps) {
+  const icon = leadingIcon ? undefined : ICON[tone];
+  const lead = <span className="ss-notice__lead">{t(`surfaces.notice.lead.${tone}`)}</span>;
+  const heading =
+    title !== undefined ? (
+      <div className="ss-notice__title">
+        {icon ? <Icon name={icon.name} size={icon.size} strokeWidth={icon.stroke} /> : null}
+        <span>{title}</span>
+      </div>
+    ) : null;
+  if (leadingIcon) {
+    return (
+      <div
+        className="ss-notice"
+        data-tone={tone}
+        data-surface={surface}
+        data-layout="icon"
+        role={tone === "danger" ? "alert" : "status"}
+      >
+        {lead}
+        <span className="ss-notice__icon">
+          <Icon name={leadingIcon} size={24} />
+        </span>
+        <div className="ss-notice__content">
+          {heading}
+          {children}
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       className="ss-notice"
@@ -40,13 +73,8 @@ export function Notice({ tone, surface, layout = "stack", title, children }: Not
       // Danger interrupts (the person must act); the rest wait for a pause in the reading.
       role={tone === "danger" ? "alert" : "status"}
     >
-      <span className="ss-notice__lead">{t(`surfaces.notice.lead.${tone}`)}</span>
-      {title !== undefined ? (
-        <div className="ss-notice__title">
-          {icon ? <Icon name={icon.name} size={icon.size} strokeWidth={icon.stroke} /> : null}
-          <span>{title}</span>
-        </div>
-      ) : null}
+      {lead}
+      {heading}
       {children}
     </div>
   );
