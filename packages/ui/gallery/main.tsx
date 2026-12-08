@@ -4,8 +4,6 @@ import "../src/fonts.css";
 import "../src/tokens/tokens.css";
 import "./gallery.css";
 import type { Story } from "./types.ts";
-import.meta.glob("../src/**/*.css", { eager: true });
-
 // Component styles. Components do not import their own CSS: the story files are also loaded by Node (the
 // Playwright specs read ids and refs from them), and Node cannot import .css.
 import.meta.glob("../src/**/*.css", { eager: true });

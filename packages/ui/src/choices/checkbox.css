@@ -1,0 +1,82 @@
+/* Checkbox. Sizes and colours come from the --ss-<surface>-checkbox-* variables. */
+.ss-checkbox--admin {
+  --cb-display: var(--ss-admin-checkbox-display);
+  --cb-size: var(--ss-admin-checkbox-width);
+  --cb-radius: var(--ss-admin-checkbox-border-radius);
+  --cb-border: var(--ss-admin-checkbox-border);
+  --cb-fill: var(--ss-admin-checkbox-background);
+  --cb-checked-fill: var(--ss-admin-checkbox-selected-background);
+  --cb-error-border: var(--ss-admin-checkbox-error-border);
+  --cb-disabled-fill: var(--ss-admin-checkbox-disabled-background);
+  --cb-disabled-border: var(--ss-admin-checkbox-disabled-border);
+}
+
+.ss-checkbox--phone {
+  --cb-display: var(--ss-phone-checkbox-display);
+  --cb-size: var(--ss-phone-checkbox-width);
+  --cb-radius: var(--ss-phone-checkbox-border-radius);
+  --cb-border: var(--ss-phone-checkbox-border);
+  --cb-fill: var(--ss-phone-checkbox-background);
+  --cb-checked-fill: var(--ss-phone-checkbox-selected-background);
+  --cb-error-border: var(--ss-phone-checkbox-error-border);
+  --cb-disabled-fill: var(--ss-phone-checkbox-disabled-background);
+  --cb-disabled-border: var(--ss-phone-checkbox-disabled-border);
+}
+
+.ss-checkbox {
+  box-sizing: border-box;
+  flex: none;
+  display: var(--cb-display);
+  align-items: center;
+  justify-content: center;
+  width: var(--cb-size);
+  height: var(--cb-size);
+  margin: 0;
+  padding: 0;
+  border: var(--cb-border);
+  border-radius: var(--cb-radius);
+  background: var(--cb-fill);
+  color: var(--ss-color-surface);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-checkbox[aria-invalid="true"] {
+  border: var(--cb-error-border);
+}
+
+.ss-checkbox[aria-checked="true"] {
+  border: 0;
+  background: var(--cb-checked-fill);
+}
+
+.ss-checkbox:hover:not([aria-disabled="true"]),
+.ss-checkbox[data-ss-state="hover"] {
+  box-shadow: var(--ss-shadow-halo-4);
+}
+
+.ss-checkbox:active:not([aria-disabled="true"]),
+.ss-checkbox[data-ss-state="pressed"] {
+  box-shadow: var(--ss-shadow-halo-4);
+  transform: translateY(1px);
+}
+
+.ss-checkbox:focus-visible,
+.ss-checkbox[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+/* Disabled outline is the input-border grey (owner), not the hairline grey the boxed components use. */
+.ss-checkbox[aria-disabled="true"] {
+  border: var(--cb-disabled-border);
+  background: var(--cb-disabled-fill);
+  color: var(--ss-color-disabled);
+  cursor: not-allowed;
+}
+
+.ss-checkbox[aria-disabled="true"][aria-checked="true"] {
+  border: 0;
+  background: var(--ss-color-disabled);
+  color: var(--ss-color-surface);
+}

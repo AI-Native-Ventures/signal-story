@@ -21,3 +21,14 @@ export { PhoneField, type PhoneFieldProps } from "./fields/PhoneField.tsx";
 export { SearchField, type SearchFieldProps } from "./fields/SearchField.tsx";
 export { TextArea, type TextAreaProps } from "./fields/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./fields/TextField.tsx";
+// Choice controls (Task 12)
+export { Checkbox, type CheckboxProps } from "./choices/Checkbox.tsx";
+export { ChoiceCard, ChoiceCardText, type ChoiceCardProps, type ChoiceCardTextProps } from "./choices/ChoiceCard.tsx";
+export { ChoiceError, type ChoiceErrorProps } from "./choices/ChoiceError.tsx";
+export { ChoicePill, type ChoicePillProps } from "./choices/ChoicePill.tsx";
+export { DayTile, type DayTileProps } from "./choices/DayTile.tsx";
+export { DropdownTrigger, type DropdownTriggerProps } from "./choices/DropdownTrigger.tsx";
+export { FilterChip, type FilterChipProps } from "./choices/FilterChip.tsx";
+export { Radio, RadioMark, type RadioMarkProps, type RadioProps } from "./choices/Radio.tsx";
+export { Segmented, type SegmentedOptionSpec, type SegmentedProps } from "./choices/Segmented.tsx";
+export { Switch, type SwitchProps } from "./choices/Switch.tsx";

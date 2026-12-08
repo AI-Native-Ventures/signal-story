@@ -1,0 +1,77 @@
+/* Dropdown trigger (admin): the select look from the boards. */
+.ss-dropdown-trigger {
+  /* The boards draw it content-box: 36 px of content plus the 1 px border, 38 px in all. */
+  box-sizing: content-box;
+  display: inline-flex;
+  align-items: var(--ss-admin-field-select-align-items);
+  gap: var(--ss-admin-field-select-gap);
+  height: var(--ss-admin-field-select-height);
+  margin: 0;
+  padding: var(--ss-admin-field-select-padding);
+  border: var(--ss-admin-field-select-border);
+  border-radius: var(--ss-admin-field-select-border-radius);
+  background: var(--ss-admin-field-select-background);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-admin-field-select-font-size);
+  font-weight: var(--ss-admin-field-select-font-weight);
+  color: var(--ss-admin-field-select-color);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-dropdown-trigger svg {
+  color: var(--ss-color-muted);
+}
+
+.ss-dropdown-trigger--loading {
+  gap: var(--ss-admin-field-select-loading-gap);
+}
+
+.ss-dropdown-trigger__ring {
+  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--ss-icon-16);
+  height: var(--ss-icon-16);
+  border: var(--ss-border-width-strong) solid var(--ss-color-muted);
+  border-top-color: transparent;
+  border-radius: var(--ss-radius-round);
+  animation: ss-dropdown-spin 0.8s linear infinite;
+}
+
+@keyframes ss-dropdown-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ss-dropdown-trigger:hover:not([aria-disabled="true"]),
+.ss-dropdown-trigger[data-ss-state="hover"] {
+  background: var(--ss-admin-field-select-hover-background);
+}
+
+.ss-dropdown-trigger:active:not([aria-disabled="true"]),
+.ss-dropdown-trigger[data-ss-state="pressed"] {
+  background: var(--ss-admin-field-select-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-dropdown-trigger:focus-visible,
+.ss-dropdown-trigger[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-dropdown-trigger[aria-invalid="true"] {
+  border: var(--ss-admin-field-select-error-border);
+}
+
+.ss-dropdown-trigger[aria-disabled="true"] {
+  background: var(--ss-admin-field-select-disabled-background);
+  color: var(--ss-admin-field-select-disabled-color);
+  cursor: not-allowed;
+}
+
+.ss-dropdown-trigger[aria-disabled="true"] svg {
+  color: var(--ss-admin-field-select-disabled-chevron-stroke);
+}

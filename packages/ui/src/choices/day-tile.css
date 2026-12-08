@@ -1,0 +1,67 @@
+/* Day tile (phone): 64 x 64, two lines. */
+.ss-day-tile {
+  box-sizing: var(--ss-phone-day-tile-box-sizing);
+  display: var(--ss-phone-day-tile-display);
+  flex-direction: var(--ss-phone-day-tile-flex-direction);
+  align-items: var(--ss-phone-day-tile-align-items);
+  justify-content: var(--ss-phone-day-tile-justify-content);
+  width: var(--ss-phone-day-tile-width);
+  height: var(--ss-phone-day-tile-height);
+  margin: 0;
+  padding: 0;
+  border: var(--ss-phone-day-tile-border);
+  border-radius: var(--ss-phone-day-tile-border-radius);
+  background: var(--ss-phone-day-tile-background);
+  font-family: var(--ss-phone-day-tile-font-family);
+  color: var(--ss-phone-day-tile-color);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-day-tile__weekday {
+  font-size: var(--ss-type-admin-chip-size);
+  font-weight: var(--ss-type-admin-chip-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-day-tile__date {
+  font-size: var(--ss-type-phone-strong-size);
+  font-weight: var(--ss-type-phone-strong-weight);
+}
+
+.ss-day-tile:hover:not([aria-disabled="true"]),
+.ss-day-tile[data-ss-state="hover"] {
+  background: var(--ss-phone-day-tile-hover-background);
+}
+
+.ss-day-tile:active:not([aria-disabled="true"]),
+.ss-day-tile[data-ss-state="pressed"] {
+  background: var(--ss-phone-day-tile-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-day-tile:focus-visible,
+.ss-day-tile[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-day-tile[aria-invalid="true"] {
+  border: var(--ss-phone-day-tile-error-border);
+}
+
+.ss-day-tile[aria-pressed="true"] {
+  border: var(--ss-phone-day-tile-selected-border);
+  background: var(--ss-phone-day-tile-selected-background);
+}
+
+.ss-day-tile[aria-disabled="true"] {
+  border: var(--ss-phone-day-tile-disabled-border);
+  background: var(--ss-phone-day-tile-disabled-background);
+  color: var(--ss-phone-day-tile-disabled-color);
+  cursor: not-allowed;
+}
+
+.ss-day-tile[aria-disabled="true"] .ss-day-tile__weekday {
+  color: var(--ss-phone-day-tile-disabled-color);
+}

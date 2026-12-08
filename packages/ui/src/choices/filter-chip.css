@@ -1,0 +1,53 @@
+/* Filter chip (admin): 36 px pill, ink fill when on. */
+.ss-filter-chip {
+  box-sizing: var(--ss-admin-filter-chip-box-sizing);
+  display: inline-flex;
+  align-items: var(--ss-admin-filter-chip-align-items);
+  gap: var(--ss-admin-filter-chip-gap);
+  height: var(--ss-admin-filter-chip-height);
+  margin: 0;
+  padding: var(--ss-admin-filter-chip-padding);
+  border: var(--ss-admin-filter-chip-border);
+  border-radius: var(--ss-admin-filter-chip-border-radius);
+  background: var(--ss-admin-filter-chip-background);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-admin-filter-chip-font-size);
+  font-weight: var(--ss-admin-filter-chip-font-weight);
+  color: var(--ss-admin-filter-chip-color);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-filter-chip__count {
+  font-weight: var(--ss-type-admin-chip-weight);
+  opacity: 0.75;
+}
+
+.ss-filter-chip:hover:not([aria-disabled="true"]),
+.ss-filter-chip[data-ss-state="hover"] {
+  background: var(--ss-admin-filter-chip-hover-background);
+}
+
+.ss-filter-chip:active:not([aria-disabled="true"]),
+.ss-filter-chip[data-ss-state="pressed"] {
+  background: var(--ss-admin-filter-chip-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-filter-chip:focus-visible,
+.ss-filter-chip[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-filter-chip[aria-pressed="true"] {
+  border: var(--ss-admin-filter-chip-selected-border);
+  background: var(--ss-admin-filter-chip-selected-background);
+  color: var(--ss-admin-filter-chip-selected-color);
+}
+
+.ss-filter-chip[aria-disabled="true"] {
+  background: var(--ss-admin-filter-chip-disabled-background);
+  color: var(--ss-admin-filter-chip-disabled-color);
+  cursor: not-allowed;
+}

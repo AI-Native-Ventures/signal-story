@@ -1,0 +1,100 @@
+/* Choice card (phone). Row: mark + text. Compact: stacked content in a rounder card. */
+.ss-choice-card {
+  box-sizing: var(--ss-phone-choice-card-box-sizing);
+  display: var(--ss-phone-choice-card-display);
+  width: var(--ss-phone-choice-card-width);
+  margin: 0;
+  border: var(--ss-phone-choice-card-border);
+  background: var(--ss-phone-choice-card-background);
+  font-family: var(--ss-phone-choice-card-font-family);
+  text-align: var(--ss-phone-choice-card-text-align);
+  color: var(--ss-color-ink);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-choice-card--row {
+  align-items: var(--ss-phone-choice-card-align-items);
+  gap: var(--ss-phone-choice-card-gap);
+  min-height: var(--ss-phone-choice-card-min-height);
+  padding: var(--ss-phone-choice-card-padding);
+  border-radius: var(--ss-phone-choice-card-border-radius);
+}
+
+/* Compact cards: padding 10, radius 18, content stacked with a 10 gap (inventory 2.9, boards Plans and BrandPick). */
+.ss-choice-card--compact {
+  flex-direction: column;
+  gap: var(--ss-space-10);
+  padding: var(--ss-space-10);
+  border-radius: var(--ss-radius-18);
+}
+
+.ss-choice-card__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-choice-card__title {
+  font-size: var(--ss-type-phone-item-title-size);
+  line-height: var(--ss-type-phone-item-title-line-height);
+  font-weight: var(--ss-type-phone-item-title-weight);
+  color: var(--ss-color-ink);
+}
+
+.ss-choice-card__detail {
+  font-size: var(--ss-type-phone-caption-size);
+  line-height: var(--ss-type-phone-caption-line-height);
+  color: var(--ss-color-muted);
+}
+
+.ss-choice-card:hover:not([aria-disabled="true"]),
+.ss-choice-card[data-ss-state="hover"] {
+  background: var(--ss-phone-choice-card-hover-background);
+}
+
+.ss-choice-card:active:not([aria-disabled="true"]),
+.ss-choice-card[data-ss-state="pressed"] {
+  background: var(--ss-phone-choice-card-pressed-background);
+  transform: translateY(1px);
+}
+
+.ss-choice-card:focus-visible,
+.ss-choice-card[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-choice-card[aria-invalid="true"] {
+  border: var(--ss-phone-choice-card-error-border);
+}
+
+.ss-choice-card[aria-pressed="true"] {
+  border: var(--ss-phone-choice-card-selected-border);
+  background: var(--ss-phone-choice-card-selected-background);
+}
+
+.ss-choice-card[aria-disabled="true"] {
+  background: var(--ss-phone-choice-card-disabled-background);
+  color: var(--ss-phone-choice-card-disabled-color);
+  cursor: not-allowed;
+}
+
+.ss-choice-card[aria-disabled="true"] .ss-choice-card__title,
+.ss-choice-card[aria-disabled="true"] .ss-choice-card__detail {
+  color: var(--ss-phone-choice-card-disabled-text);
+}
+
+/* The mark inside the card: transparent on the card fill, pale fill and input-border-grey outline when disabled. */
+.ss-choice-card .ss-radio--mark {
+  background: none;
+}
+
+.ss-choice-card .ss-radio--mark[data-disabled="true"] {
+  border-color: var(--ss-phone-choice-card-disabled-radio-border);
+  background: var(--ss-phone-choice-card-disabled-radio-fill);
+}
+
+.ss-choice-card .ss-radio--mark[data-invalid="true"] {
+  border-color: var(--ss-phone-choice-card-error-radio-border);
+}

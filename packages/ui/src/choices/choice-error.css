@@ -1,0 +1,9 @@
+/* Error message under a choice control. Same look on admin and phone (component-states.json, _notes.error). */
+.ss-choice-error {
+  margin-top: var(--ss-admin-checkbox-error-message-margin-top);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-admin-checkbox-error-message-font-size);
+  line-height: var(--ss-type-admin-caption-lh-line-height);
+  font-weight: var(--ss-admin-checkbox-error-message-font-weight);
+  color: var(--ss-admin-checkbox-error-message-color);
+}

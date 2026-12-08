@@ -1,0 +1,82 @@
+/* Switch. Sizes and colours come from the --ss-<surface>-switch-* variables. */
+.ss-switch--admin {
+  --sw-display: var(--ss-admin-switch-display);
+  --sw-width: var(--ss-admin-switch-width);
+  --sw-height: var(--ss-admin-switch-height);
+  --sw-padding: var(--ss-admin-switch-padding);
+  --sw-radius: var(--ss-admin-switch-border-radius);
+  --sw-off: var(--ss-admin-switch-background);
+  --sw-on: var(--ss-admin-switch-selected-background);
+  --sw-disabled-fill: var(--ss-admin-switch-disabled-background);
+  --sw-disabled-outline: var(--ss-admin-switch-disabled-box-shadow);
+}
+
+.ss-switch--phone {
+  --sw-display: var(--ss-phone-switch-display);
+  --sw-width: var(--ss-phone-switch-width);
+  --sw-height: var(--ss-phone-switch-height);
+  --sw-padding: var(--ss-phone-switch-padding);
+  --sw-radius: var(--ss-phone-switch-border-radius);
+  --sw-off: var(--ss-phone-switch-background);
+  --sw-on: var(--ss-phone-switch-selected-background);
+  --sw-disabled-fill: var(--ss-phone-switch-disabled-background);
+  --sw-disabled-outline: var(--ss-phone-switch-disabled-box-shadow);
+}
+
+.ss-switch {
+  box-sizing: border-box;
+  flex: none;
+  display: var(--sw-display);
+  justify-content: flex-start;
+  width: var(--sw-width);
+  height: var(--sw-height);
+  margin: 0;
+  padding: var(--sw-padding);
+  border: 0;
+  border-radius: var(--sw-radius);
+  background: var(--sw-off);
+  cursor: pointer;
+  appearance: none;
+}
+
+/* The knob fills the track minus its padding: 20 in 40 x 24 (padding 2), 26 in 52 x 32 (padding 3). */
+.ss-switch__knob {
+  flex: none;
+  width: calc(var(--sw-height) - 2 * var(--sw-padding));
+  height: calc(var(--sw-height) - 2 * var(--sw-padding));
+  border-radius: var(--ss-radius-round);
+  background: var(--ss-color-surface);
+}
+
+.ss-switch[aria-checked="true"] {
+  justify-content: flex-end;
+  background: var(--sw-on);
+}
+
+.ss-switch:hover:not([aria-disabled="true"]),
+.ss-switch[data-ss-state="hover"] {
+  box-shadow: var(--ss-shadow-halo-4);
+}
+
+.ss-switch:active:not([aria-disabled="true"]),
+.ss-switch[data-ss-state="pressed"] {
+  box-shadow: var(--ss-shadow-halo-4);
+  transform: translateY(1px);
+}
+
+.ss-switch:focus-visible,
+.ss-switch[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+/* Disabled, on or off: pale track with a 1px outline, white knob with a 1px ring so it shows on the track. */
+.ss-switch[aria-disabled="true"] {
+  background: var(--sw-disabled-fill);
+  box-shadow: var(--sw-disabled-outline);
+  cursor: not-allowed;
+}
+
+.ss-switch[aria-disabled="true"] .ss-switch__knob {
+  box-shadow: var(--ss-shadow-ring-input);
+}
