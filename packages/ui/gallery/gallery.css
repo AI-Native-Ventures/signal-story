@@ -21,3 +21,31 @@ body {
   flex-direction: column;
   gap: 8px;
 }
+
+/* The one-family page (/#family=<name>) used for the proof screenshots. */
+.gallery-family {
+  padding: 16px;
+}
+
+.gallery-family h1 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+
+.gallery-family-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.gallery-family-item {
+  margin: 0;
+  max-width: 100%;
+}
+
+.gallery-family-item figcaption {
+  font: 11px/16px ui-monospace, monospace;
+  color: #6b6b76;
+  margin-bottom: 4px;
+}

@@ -17,6 +17,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { clearProofDir, proofDirFromEnv } from "../../../tools/pixel/proof-capture.mjs";
 import { selectStories } from "./changed-stories.mjs";
 
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -137,6 +138,9 @@ function main() {
   const plan = planRun({ args: argv, env: process.env });
   if (plan.message) console.log(plan.message);
   if (!plan.run) process.exit(plan.code);
+  // Opt-in proof capture (SS_PROOF_DIR): start from an empty proof dir so a rerun never mixes two runs.
+  const proofDir = proofDirFromEnv(plan.env);
+  if (proofDir) clearProofDir(proofDir);
   const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
   const run = spawnSync(process.execPath, [cli, ...plan.args], { cwd: uiDir, env: plan.env, stdio: "inherit" });
   process.exit(run.status ?? 1);

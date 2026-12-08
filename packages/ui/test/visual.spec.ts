@@ -1,8 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { cropRef, snappedScreenshot } from "../../../tools/pixel/crop-ref.mjs";
-import { allStories, assertSingleRoot, blockRemote, compareStory, cropArgs, inkMismatch, viewports } from "./helpers.ts";
+import {
+  allStories,
+  assertSingleRoot,
+  blockRemote,
+  captureProof,
+  captureStoryIndex,
+  compareStory,
+  cropArgs,
+  inkMismatch,
+  viewports,
+} from "./helpers.ts";
 
-const stories = (await allStories()).filter((s) => s.ref);
+const everyStory = await allStories();
+// Opt-in (SS_PROOF_DIR): lets the proof builder count stories that have no board ref. Nothing happens when unset.
+captureStoryIndex(everyStory);
+const stories = everyStory.filter((s) => s.ref);
 
 for (const surface of ["admin", "phone"] as const) {
   test.describe(`visual ${surface}`, () => {
@@ -37,6 +50,8 @@ for (const surface of ["admin", "phone"] as const) {
         // The worker's own Chromium is reused for the crop: launching one per story was a third of the crop time.
         const refPng = await cropRef({ ...cropArgs(story), browser });
         const { result, message } = compareStory(story.id, refPng, actual);
+        // Opt-in (SS_PROOF_DIR): keeps ref, render and diff for the proof page, pass or fail. Nothing happens when unset.
+        captureProof(story, refPng, actual, result);
         if (process.env.SS_VISUAL_VERBOSE) console.log(`${story.id} ${JSON.stringify(result)}`);
         // On a size mismatch the message names both sizes and both crops are saved (see compareStory).
         expect(result, message).toMatchObject({ pass: true });

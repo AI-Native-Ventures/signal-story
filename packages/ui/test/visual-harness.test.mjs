@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { pngSize, solid } from "../../../tools/pixel/png-helpers.mjs";
-import { compareStory, cropArgs } from "./helpers.ts";
+import { pngSize, solid, withBlock } from "../../../tools/pixel/png-helpers.mjs";
+import { captureProof, captureStoryIndex, compareStory, cropArgs } from "./helpers.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (...parts) => readFileSync(path.join(here, "..", ...parts), "utf8");
@@ -71,4 +71,56 @@ test("the Leads search story has its board ref again, pinned to the story width"
   assert.match(block, /board: "Leads"/);
   assert.match(block, /pinWidth: true/);
   assert.match(block, /width: 900,/);
+});
+
+test("proof capture is opt-in: with no SS_PROOF_DIR a comparison writes nothing", () => {
+  const saved = process.env.SS_PROOF_DIR;
+  process.env.SS_PROOF_DIR = "";
+  const dir = mkdtempSync(path.join(tmpdir(), "visual-"));
+  try {
+    const png = solid(20, 20, "#FFFFFF");
+    const { result } = compareStory("fields-unset", png, png, dir);
+    assert.equal(captureProof({ id: "fields-unset", ref: board }, png, png, result), null);
+    assert.equal(captureStoryIndex([]), false);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    if (saved === undefined) delete process.env.SS_PROOF_DIR;
+    else process.env.SS_PROOF_DIR = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("proof capture with a dir saves ref, render and diff and appends a results line, pass or fail", () => {
+  const evidence = mkdtempSync(path.join(tmpdir(), "visual-"));
+  const proof = path.join(mkdtempSync(path.join(tmpdir(), "visual-")), "proof");
+  try {
+    const ref = solid(20, 20, "#FFFFFF");
+    const off = withBlock(20, 20, 10, 10, "#000000");
+    for (const [id, actual] of [
+      ["fields-same", ref],
+      ["fields-off", off],
+    ]) {
+      const { result } = compareStory(id, ref, actual, evidence);
+      const line = captureProof({ id, ref: board }, ref, actual, result, proof);
+      assert.equal(line.id, id);
+      assert.equal(line.family, "fields");
+      assert.equal(line.board, "Leads");
+      assert.equal(line.pass, id === "fields-same");
+      for (const kind of ["ref", "actual", "diff"]) assert.equal(existsSync(path.join(proof, `${id}.${kind}.png`)), true, `${id} ${kind}`);
+    }
+    const rows = readFileSync(path.join(proof, "results.jsonl"), "utf8").trim().split("\n");
+    assert.equal(rows.length, 2);
+    assert.equal(JSON.parse(rows[1]).pass, false);
+  } finally {
+    rmSync(evidence, { recursive: true, force: true });
+    rmSync(path.dirname(proof), { recursive: true, force: true });
+  }
+});
+
+test("the visual spec calls the opt-in capture for every comparison and the config adds the reporter only when set", () => {
+  const spec = read("test", "visual.spec.ts");
+  assert.match(spec, /captureProof\(story, refPng, actual, result\)/);
+  assert.match(spec, /captureStoryIndex\(everyStory\)/);
+  const config = read("playwright.config.ts");
+  assert.match(config, /process\.env\.SS_PROOF_DIR \? \(\[\["\.\/test\/proof-reporter\.mjs"\]\]/);
 });

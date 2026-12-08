@@ -161,6 +161,9 @@ function scratchRepo() {
   for (const f of ["test-visual.mjs", "changed-stories.mjs"]) {
     copyFileSync(path.join(uiDir, "scripts", f), path.join(root, "packages", "ui", "scripts", f));
   }
+  // The script imports the opt-in proof capture helpers from tools/pixel (see SS_PROOF_DIR).
+  mkdirSync(path.join(root, "tools", "pixel"), { recursive: true });
+  copyFileSync(path.join(uiDir, "..", "..", "tools", "pixel", "proof-capture.mjs"), path.join(root, "tools", "pixel", "proof-capture.mjs"));
   for (const s of ["alpha", "beta", "gamma"]) {
     writeFileSync(path.join(root, "packages", "ui", "gallery", "stories", `${s}.stories.tsx`), "export const stories = [];\n");
   }
