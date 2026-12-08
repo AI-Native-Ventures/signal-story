@@ -11,24 +11,43 @@ function viewportFor(surface) {
 }
 
 /**
- * Screenshot of one element, cropped at its pixel-snapped box.
+ * Screenshot of one element, cropped at its pixel-snapped box, with the element on the pixel grid.
  * Playwright's own element screenshot rounds the box outward, so an element at a fractional x or y (a grid
- * cell 147.75 wide, say) comes out one pixel larger than the same element drawn at a whole pixel. Chrome
- * paints boxes from round(left) to round(right), so this crops exactly that, for the board and the app alike.
+ * cell 147.75 wide, say) comes out one pixel larger than the same element drawn at a whole pixel. And Chrome
+ * paints a box from round(left) to round(right), so the same 147.75 wide box paints 147 or 148 wide depending
+ * on where its left edge falls. To compare a board element with an app element drawn at the page origin, both
+ * must sit on the same pixel phase: this first moves the page by the element's fractional offset (the board
+ * is only moved in this throwaway page), then crops round(left) to round(right) and round(top) to round(bottom).
  * @param {import("playwright").Page} page
  * @param {import("playwright").Locator} locator
  * @returns {Promise<Buffer>}
  */
 export async function snappedScreenshot(page, locator) {
-  const box = await locator.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return {
-      left: r.left + window.scrollX,
-      top: r.top + window.scrollY,
-      right: r.right + window.scrollX,
-      bottom: r.bottom + window.scrollY,
-    };
-  });
+  const measure = () =>
+    locator.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left + window.scrollX,
+        top: r.top + window.scrollY,
+        right: r.right + window.scrollX,
+        bottom: r.bottom + window.scrollY,
+      };
+    });
+  const first = await measure();
+  const dx = Math.round(first.left) - first.left;
+  const dy = Math.round(first.top) - first.top;
+  if (dx !== 0 || dy !== 0) {
+    await page.evaluate(
+      ([x, y]) => {
+        const root = document.documentElement;
+        root.style.position = "relative";
+        root.style.left = `${x}px`;
+        root.style.top = `${y}px`;
+      },
+      [dx, dy],
+    );
+  }
+  const box = await measure();
   const x = Math.round(box.left);
   const y = Math.round(box.top);
   return page.screenshot({
