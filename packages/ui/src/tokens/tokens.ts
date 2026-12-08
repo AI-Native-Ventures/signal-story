@@ -353,6 +353,34 @@ export const tokens = {
       "size": 18,
       "lineHeight": 25,
       "weight": 700
+    },
+    "phone-tile-label": {
+      "size": 16,
+      "lineHeight": "normal",
+      "weight": 700
+    },
+    "logo-wordmark": {
+      "size": 30,
+      "lineHeight": "normal",
+      "weight": 600,
+      "tracking": "0.04em"
+    },
+    "logo-wordmark-spaced": {
+      "size": 26,
+      "lineHeight": "normal",
+      "weight": 600,
+      "tracking": "0.12em"
+    },
+    "logo-wordmark-large": {
+      "size": 32,
+      "lineHeight": "normal",
+      "weight": 600
+    },
+    "logo-tagline": {
+      "size": 12,
+      "lineHeight": "normal",
+      "weight": 600,
+      "tracking": "0.2em"
     }
   },
   "radius": {
@@ -703,7 +731,13 @@ export const tokens = {
       "chartBarRange": 63,
       "chartValueFont": 11,
       "postPreviewPictureHeight": 64,
-      "browserUrlHeight": 30
+      "browserUrlHeight": 30,
+      "stepConnectorOffset": 19,
+      "stepConnectorMinWidth": 16,
+      "audioWaveHeight": 32,
+      "audioBarMin": 8,
+      "audioBarMax": 30,
+      "stepFlowItemBasis": 130
     },
     "phone": {
       "boardWidth": 390,
@@ -725,7 +759,13 @@ export const tokens = {
       "waActionHeight": 44,
       "coachArrowSize": 16,
       "coachArrowTop": -8,
-      "coachArrowLeft": 32
+      "coachArrowLeft": 32,
+      "monthTileHeight": 48,
+      "photoTileHeight": 120,
+      "swatchHeight": 56,
+      "logoCardHeight": 140,
+      "logoOptionHeight": 110,
+      "monthTileSelectedHeight": 56
     }
   },
   "components": {

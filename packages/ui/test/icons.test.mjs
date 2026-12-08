@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { heavyIcons, paths, unstrokedIcons } from "../src/icons/paths.ts";
 
 // The inventory (6.2 and 6.3) lists 46 path drawings. Disagreement 32 keeps one shared `users` icon,
-// so the entrepreneur `users-2` drawing is dropped: 45 icons.
-test("45 icons", () => {
-  assert.equal(Object.keys(paths).length, 45);
+// so the entrepreneur `users-2` drawing is dropped: 45 icons. The voice note player adds `pause-filled`
+// (not drawn on a board): 46.
+test("46 icons", () => {
+  assert.equal(Object.keys(paths).length, 46);
   assert.equal("users-2" in paths, false);
   assert.ok("users" in paths);
 });

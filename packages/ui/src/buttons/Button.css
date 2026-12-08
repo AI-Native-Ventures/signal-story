@@ -101,6 +101,24 @@
   gap: var(--ss-phone-button-text-gap);
 }
 
+/* Photo action tile (client/Photos): icon above the label, in a row of equal tiles. */
+.ss-button[data-size="phone-tile"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--ss-layout-phone-photo-tile-height);
+  padding: 0;
+  border-radius: var(--ss-radius-16);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-phone-tile-label-size);
+  font-weight: var(--ss-type-phone-tile-label-weight);
+  gap: var(--ss-space-8);
+  text-align: center;
+  white-space: normal;
+}
+
 .ss-button[data-full-width="true"] {
   display: flex;
   width: 100%;

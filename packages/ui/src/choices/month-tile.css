@@ -1,0 +1,87 @@
+/* Month tile (phone, client/Months), drawn as the board draws it. Default: 48 high plus the 1.5px hairline (content-box, like the
+   board), radius 12, white, 15/700. Selected (this month): 56 high, radius 14, accent fill, no border, 17/700, the same as the phone
+   primary button. Unavailable: 48 high, no box, 15/600 in the input-border grey. */
+.ss-month-tile {
+  box-sizing: content-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: var(--ss-layout-phone-month-tile-height);
+  margin: 0;
+  padding: 0;
+  border: var(--ss-border-choice);
+  border-radius: var(--ss-radius-12);
+  background: var(--ss-color-surface);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-phone-name-size);
+  font-weight: var(--ss-type-phone-name-weight);
+  color: var(--ss-color-ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ss-month-tile--selected {
+  height: var(--ss-layout-phone-month-tile-selected-height);
+  border: 0;
+  border-radius: var(--ss-radius-14);
+  background: var(--ss-color-accent);
+  font-size: var(--ss-type-phone-strong-size);
+  font-weight: var(--ss-type-phone-strong-weight);
+}
+
+.ss-month-tile[aria-disabled="true"] {
+  border: 0;
+  background: none;
+  font-weight: var(--ss-type-phone-item-title-weight);
+  color: var(--ss-color-input-border);
+  cursor: default;
+}
+
+.ss-month-tile[data-ss-state="hover"] {
+  background: var(--ss-color-fill);
+}
+
+@media (hover: hover) {
+  .ss-month-tile:not([aria-disabled="true"], .ss-month-tile--selected):hover {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-month-tile:not([aria-disabled="true"]):active,
+.ss-month-tile[data-ss-state="pressed"] {
+  transform: translateY(1px);
+}
+
+.ss-month-tile:focus-visible,
+.ss-month-tile[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+/* The grid: a year heading, then four equal columns with an 8 px gap (client/Months). */
+.ss-month-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-10);
+}
+
+.ss-month-grid__year {
+  font-size: var(--ss-type-phone-strong-size);
+  font-weight: var(--ss-type-phone-strong-weight);
+}
+
+.ss-month-grid__tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ss-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-month-grid__item {
+  display: flex;
+  min-width: 0;
+}

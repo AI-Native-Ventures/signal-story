@@ -119,4 +119,45 @@ export const stories: Story[] = [
       selector: svgWith(20, 'circle + path[d^="M3 20c0-3.5"]'),
     },
   }),
+  // Record button on the entrepreneur Component states board: the 44px mic on the accent circle.
+  iconStory({
+    id: "icon-mic-44",
+    name: "mic",
+    size: 44,
+    color: INK,
+    background: "#FF6709",
+    surface: "phone",
+    ref: {
+      surface: "entrepreneur",
+      board: "ComponentStates",
+      selector: svgWith(44, 'rect[x="9"]'),
+    },
+  }),
+  // Round play button on the admin Component states board: the solid white triangle on the ink circle.
+  iconStory({
+    id: "icon-play-filled-18",
+    name: "play-filled",
+    size: 18,
+    color: "#FFFFFF",
+    background: INK,
+    surface: "admin",
+    ref: {
+      surface: "admin",
+      board: "ComponentStates",
+      selector: 'svg[width="18"]:has(> path[d="M8 5v14l11-7z"])',
+    },
+  }),
+  // Not drawn on any board: the pause glyph of the voice note player, derived from the play triangle (same solid style, same
+  // 18 px, white on the ink circle). No ref; test/controls.spec.ts pins its drawing.
+  {
+    id: "icon-pause-filled-18",
+    surface: "admin",
+    width: 18,
+    background: INK,
+    render: () => (
+      <span style={{ color: "#FFFFFF", display: "flex" }}>
+        <Icon name="pause-filled" size={18} />
+      </span>
+    ),
+  },
 ];

@@ -11,6 +11,10 @@ import { IconTile, type IconTileProps } from "../../src/status/IconTile.tsx";
 import { ProgressBar, type ProgressBarProps } from "../../src/status/ProgressBar.tsx";
 import { StatusBadge, type StatusBadgeStatus } from "../../src/status/StatusBadge.tsx";
 import { StepMarker, type StepMarkerProps } from "../../src/status/StepMarker.tsx";
+import { AudioPlayer } from "../../src/status/AudioPlayer.tsx";
+import { StepFlow, StepFlowItem } from "../../src/status/StepFlow.tsx";
+import { LogoPreview, Swatch, SwatchRow } from "../../src/status/Swatch.tsx";
+import { NumberField } from "../../src/fields/NumberField.tsx";
 import type { Story, StoryRef } from "../types.ts";
 
 // Status and progress family (inventory 2.10, 2.11, 2.16). Story ids all start with `status-`, so
@@ -441,7 +445,119 @@ const testStories: Story[] = [
   }),
 ];
 
+// ---- Coverage C1: step flow, swatches, logo preview, voice note player ----
+
+const noop = () => undefined;
+
+/** A field and its unit, as admin/SettingsRules draws it ("72 hours"). */
+const Quantity = ({ value, unit }: { value: string; unit: string }) => (
+  <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--ss-space-6)" }}>
+    <NumberField ariaLabel="Value" value={value} onChange={noop} />
+    <span style={{ fontSize: "var(--ss-type-phone-caption-size)", color: "var(--ss-color-muted)" }}>{unit}</span>
+  </span>
+);
+
+// The page column is 854 wide (a layout rule of the board, not text); the steps share it equally (flex 1 1 130).
+const stepFlowStories: Story[] = [
+  spec({
+    id: "step-flow-rules",
+    surface: "admin",
+    width: 854,
+    ref: { surface: "admin", board: "SettingsRules", selector: 'div:has(> div[style*="flex: 1 1 130px"])' },
+    render: () => (
+      <StepFlow label="When an owner goes quiet">
+        <StepFlowItem title="Offer or preview sent">The agent sends the message</StepFlowItem>
+        <StepFlowItem control={<Quantity value="72" unit="hours" />}>With no reply, an entrepreneur gets the call</StepFlowItem>
+        <StepFlowItem control={<Quantity value="3" unit="calls" />}>Calls before giving up</StepFlowItem>
+        <StepFlowItem title="Lost" last>
+          The lead is closed
+        </StepFlowItem>
+      </StepFlow>
+    ),
+  }),
+];
+
+const BRAND = { ink: "var(--ss-color-mock-site-ink)", gold: "var(--ss-color-mock-site-gold)" };
+
+const brandStories: Story[] = [
+  spec({
+    id: "swatch-row",
+    surface: "phone",
+    width: 350,
+    ref: { surface: "client", board: "Brand", selector: 'div[style*="repeat(4"]:has(> div > div[style*="height: 56px"])' },
+    render: () => (
+      <SwatchRow label="My colours">
+        <Swatch name="Charcoal" color="var(--ss-color-mock-site-ink)" />
+        <Swatch name="Ember" color="var(--ss-color-mock-site-orange)" />
+        <Swatch name="Flame" color="var(--ss-color-mock-site-gold)" />
+        <Swatch name="Cream" color="var(--ss-color-mock-site-cream)" />
+      </SwatchRow>
+    ),
+  }),
+  spec({
+    id: "logo-preview-card",
+    surface: "phone",
+    width: 350,
+    ref: { surface: "client", board: "Brand", selector: 'div[style*="height: 140px"]' },
+    render: () => <LogoPreview name="KASI COALS" tagline="SHISA NYAMA" background={BRAND.ink} color={BRAND.gold} />,
+  }),
+];
+
+/** One second of silence as a WAV file, so the player has real audio to play without a network request. */
+function silentWav(seconds: number): string {
+  const rate = 8000;
+  const samples = seconds * rate;
+  const bytes = new Uint8Array(44 + samples).fill(128);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) bytes[offset + i] = value.charCodeAt(i);
+  };
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, "data");
+  view.setUint32(40, samples, true);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+/** The 40 bar heights admin/Application draws (8 to 30 px), as peaks from 0 to 1. */
+const VOICE_HEIGHTS = [
+  8, 14, 22, 12, 26, 18, 10, 24, 30, 16, 12, 22, 28, 14, 8, 18, 24, 12, 20, 26, 10, 16, 22, 8, 14, 20, 12, 24, 16, 10, 18, 26,
+  12, 8, 20, 14, 22, 10, 16, 8,
+];
+const VOICE_PEAKS = VOICE_HEIGHTS.map((h) => (h - 8) / 22);
+
+const audioStories: Story[] = [
+  // The board shows the note stopped a little over a third in: 14 of 40 bars played, "0:31" total. The panel is 650.796875 wide:
+  // the left column of a two column row whose flex bases are fixed (3 1 520 and 2 1 320), so no text decides it.
+  spec({
+    id: "audio-player-voice-note",
+    surface: "admin",
+    width: 650.796875,
+    ref: { surface: "admin", board: "Application", selector: 'div:has(> button[aria-label="Play"])' },
+    render: () => <AudioPlayer src={silentWav(1)} duration={31} peaks={VOICE_PEAKS} startAt={10.85} />,
+  }),
+  plain({
+    id: "live-audio-player",
+    surface: "admin",
+    width: 650,
+    render: () => <AudioPlayer src={silentWav(31)} duration={31} peaks={VOICE_PEAKS} />,
+  }),
+];
+
 export const stories: Story[] = [
+  ...stepFlowStories,
+  ...brandStories,
+  ...audioStories,
   ...stateStories,
   ...badgeStories,
   ...dotStories,

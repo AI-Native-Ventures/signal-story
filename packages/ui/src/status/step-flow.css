@@ -1,0 +1,43 @@
+/* Step flow (admin/SettingsRules): steps side by side, each a heading or field, a 2px line to the next step, and a sentence.
+   The line starts 19 px below the top of the heading row, which is where the middle of a 40 high field sits. */
+.ss-step-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ss-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-step-flow__item {
+  display: flex;
+  flex: 1 1 var(--ss-layout-admin-step-flow-item-basis);
+  flex-direction: column;
+  gap: var(--ss-space-8);
+  min-width: 0;
+}
+
+.ss-step-flow__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ss-space-8);
+}
+
+.ss-step-flow__title {
+  font-size: var(--ss-type-admin-emphasis-size);
+  font-weight: var(--ss-type-admin-emphasis-weight);
+}
+
+.ss-step-flow__text {
+  font-size: var(--ss-type-phone-caption-size);
+  line-height: var(--ss-type-phone-caption-line-height);
+  color: var(--ss-color-ink);
+}
+
+.ss-step-connector {
+  flex: 1;
+  min-width: var(--ss-layout-admin-step-connector-min-width);
+  height: var(--ss-border-width-strong);
+  margin-top: var(--ss-layout-admin-step-connector-offset);
+  background: var(--ss-color-hairline);
+}

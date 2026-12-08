@@ -117,6 +117,8 @@ type VariantStoryArgs = {
   fit?: boolean;
   /** Colour behind the element on the board. */
   background: string;
+  /** Has focusable controls: the focus test tabs to the first one and the screenshot must change. */
+  interactive?: boolean;
   /** The board parent stretches the element to this height (the Leads track is stretched to 50 by its row). */
   stretchTo?: number;
   render: () => ReactNode;
@@ -146,5 +148,6 @@ export function variantStory(a: VariantStoryArgs): Story {
       </div>
     ),
     ref: { surface: a.board, board: a.page, selector: a.selector, ...(a.nth ? { nth: a.nth } : {}) },
+    ...(a.interactive ? { interactive: true } : {}),
   };
 }

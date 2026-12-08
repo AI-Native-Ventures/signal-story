@@ -83,6 +83,12 @@
       "success": "Success",
       "support": "Support"
     },
+    "audio": {
+      "pause": "Pause",
+      "play": "Play",
+      "position": "Position in the voice note",
+      "positionText": "{time} of {total}"
+    },
     "checking": "Checking",
     "connected": "Connected",
     "done": "Done",

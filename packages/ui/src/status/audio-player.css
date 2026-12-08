@@ -1,0 +1,49 @@
+/* Voice note player (admin/Application): a fill panel with the play button, a waveform of 3 px bars, and the length.
+   Bars are 8 to 30 high by their peak (0 to 1); the played ones are ink, the rest the faint grey. */
+
+.ss-audio-player {
+  display: flex;
+  align-items: center;
+  gap: var(--ss-space-14);
+  padding: var(--ss-space-12) var(--ss-space-14);
+  border-radius: var(--ss-radius-12);
+  background: var(--ss-color-fill);
+}
+
+.ss-audio-player__wave {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ss-space-3);
+  min-width: 0;
+  height: var(--ss-layout-admin-audio-wave-height);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.ss-audio-player__wave:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-audio-player__bar {
+  flex: none;
+  width: var(--ss-space-3);
+  height: calc(
+    var(--ss-layout-admin-audio-bar-min) +
+      var(--peak) * (var(--ss-layout-admin-audio-bar-max) - var(--ss-layout-admin-audio-bar-min))
+  );
+  border-radius: var(--ss-radius-2);
+  background: var(--ss-color-faint);
+}
+
+.ss-audio-player__bar[data-played="true"] {
+  background: var(--ss-color-ink);
+}
+
+.ss-audio-player__duration {
+  flex: none;
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+}
