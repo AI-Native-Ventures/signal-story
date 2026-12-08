@@ -1,0 +1,60 @@
+/* Panel (inventory 2.12, disagreement 21: one recipe per surface, admin 12 14 radius 12, phone 16 radius 16).
+   Values come from the --ss-* variables only. The page sets the panel's width. */
+
+.ss-panel {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ss-color-fill);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-panel[data-layout="row"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ss-space-12);
+}
+
+.ss-panel[data-surface="admin"] {
+  padding: var(--ss-space-12) var(--ss-space-14);
+  border-radius: var(--ss-radius-12);
+}
+
+.ss-panel[data-surface="phone"] {
+  padding: var(--ss-space-16);
+  border-radius: var(--ss-radius-16);
+}
+
+/* A dashed panel is an empty slot: no fill, 1px dashed in the input grey. */
+.ss-panel[data-surface="admin"][data-tone="dashed"] {
+  padding: var(--ss-space-18) var(--ss-space-20);
+  border: var(--ss-border-width-hairline) dashed var(--ss-color-input-border);
+  border-radius: var(--ss-radius-16);
+  background: none;
+}
+
+.ss-panel[data-surface="phone"][data-tone="outlined"] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ss-space-12);
+  padding: var(--ss-space-14) var(--ss-space-16);
+  border: var(--ss-border-choice);
+  background: none;
+}
+
+/* The dark earnings card: fixed height, children spread top to bottom. */
+.ss-panel[data-surface="phone"][data-tone="hero"] {
+  position: relative;
+  height: var(--ss-layout-phone-hero-panel-height);
+  padding: var(--ss-space-20);
+  overflow: hidden;
+  justify-content: space-between;
+  border-radius: var(--ss-radius-22);
+  background: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+  box-shadow: var(--ss-shadow-hero);
+}

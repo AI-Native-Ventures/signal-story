@@ -128,6 +128,11 @@ export const tokens = {
       "weight": 700,
       "tracking": "-0.01em"
     },
+    "stat-caption": {
+      "size": 13,
+      "lineHeight": "normal",
+      "weight": 700
+    },
     "h1-admin": {
       "size": 28,
       "lineHeight": 34,
@@ -647,7 +652,8 @@ export const tokens = {
       "searchHeightIndustry": 38,
       "searchHeightMain": 44,
       "searchHeightLeads": 48,
-      "searchHeightPage": 56
+      "searchHeightPage": 56,
+      "modalMaxWidth": 620
     },
     "phone": {
       "boardWidth": 390,
@@ -655,7 +661,10 @@ export const tokens = {
       "topBarHeight": 56,
       "bodyPadding": "20px 20px 0",
       "footerPadding": "12px 20px 16px",
-      "minTouchTarget": 44
+      "minTouchTarget": 44,
+      "heroPanelHeight": 204,
+      "emptyStateTile": 72,
+      "sheetGrabberHeight": 5
     }
   },
   "components": {

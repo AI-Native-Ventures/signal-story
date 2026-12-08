@@ -1,0 +1,103 @@
+/* Stat tile (inventory 2.12, disagreement 9: one size, padding 18 and value 30/34, on every page including Home).
+   Values come from the --ss-* variables only. The page sets the tile's width (a flex-basis column). */
+
+.ss-stat-tile {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-12);
+  padding: var(--ss-layout-admin-stat-tile-padding);
+  border: var(--ss-border-hairline);
+  border-radius: var(--ss-radius-16);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-stat-tile dd {
+  margin: 0;
+}
+
+/* Blockified children, as the flex items they are on the board (an inline link would add line height). */
+.ss-stat-tile__extra {
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-stat-tile__label {
+  font-size: var(--ss-type-admin-meta-strong-size);
+  font-weight: var(--ss-type-admin-meta-strong-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-stat-tile__value {
+  font-size: var(--ss-type-stat-size);
+  line-height: var(--ss-type-stat-line-height);
+  font-weight: var(--ss-type-stat-weight);
+  letter-spacing: var(--ss-type-stat-tracking);
+}
+
+.ss-stat-tile__caption {
+  font-size: var(--ss-type-stat-caption-size);
+  line-height: var(--ss-type-stat-caption-line-height);
+  font-weight: var(--ss-type-stat-caption-weight);
+  color: var(--ss-color-muted);
+}
+
+/* ---------- dark: the goal tile ---------- */
+
+.ss-stat-tile[data-tone="dark"] {
+  border: 0;
+  background: var(--ss-color-ink);
+  color: var(--ss-color-surface);
+}
+
+.ss-stat-tile[data-tone="dark"] .ss-stat-tile__label {
+  color: var(--ss-color-faint);
+}
+
+.ss-stat-tile[data-tone="dark"] .ss-stat-tile__value {
+  letter-spacing: normal;
+}
+
+.ss-stat-tile[data-tone="dark"] .ss-stat-tile__suffix {
+  font-size: var(--ss-type-h2-admin-size);
+  font-weight: var(--ss-type-admin-meta-strong-weight);
+  color: var(--ss-color-faint);
+}
+
+.ss-stat-tile[data-tone="dark"] .ss-stat-tile__caption {
+  font-size: var(--ss-type-admin-meta-size);
+  line-height: var(--ss-type-card-title-line-height);
+  font-weight: var(--ss-type-admin-meta-weight);
+  color: var(--ss-color-faint);
+}
+
+/* ---------- attention: the accent tint tile ---------- */
+
+.ss-stat-tile[data-tone="attention"] {
+  gap: var(--ss-space-10);
+  border: var(--ss-border-attention-tint);
+  background: var(--ss-color-accent-tint);
+}
+
+.ss-stat-tile[data-tone="attention"] .ss-stat-tile__label {
+  font-weight: var(--ss-type-admin-label-weight);
+  color: var(--ss-color-accent-ink);
+}
+
+.ss-stat-tile[data-tone="attention"] .ss-stat-tile__value {
+  letter-spacing: normal;
+}
+
+.ss-stat-tile[data-tone="attention"] .ss-stat-tile__suffix {
+  font-size: var(--ss-type-phone-body-size);
+  font-weight: var(--ss-type-admin-meta-strong-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-stat-tile[data-tone="attention"] .ss-stat-tile__caption {
+  color: var(--ss-color-ink);
+}

@@ -27,6 +27,20 @@
     "online": "Online",
     "standingBy": "Standing by"
   },
+  "surfaces": {
+    "modal": {
+      "close": "Close"
+    },
+    "notice": {
+      "lead": {
+        "attention": "Heads up:",
+        "danger": "Problem:",
+        "dark": "Notice:",
+        "info": "Note:",
+        "success": "Done:"
+      }
+    }
+  },
   "test": {
     "hello": "Hello {name}"
   }

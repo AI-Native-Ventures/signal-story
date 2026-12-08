@@ -1,0 +1,52 @@
+/* Empty state (inventory 2.12 family; drawn on entrepreneur/CallsEmpty, ClientsEmpty and EarnEmpty).
+   Values come from the --ss-* variables only. It fills its parent (flex: 1) and centres what it holds. */
+
+.ss-empty-state {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ss-space-12);
+  padding: 0 var(--ss-space-12);
+  text-align: center;
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-empty-state__tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-layout-phone-empty-state-tile);
+  height: var(--ss-layout-phone-empty-state-tile);
+  border-radius: var(--ss-radius-round);
+  background: var(--ss-color-fill);
+}
+
+.ss-empty-state__title {
+  margin: 0;
+  font-size: var(--ss-type-title-md-size);
+  line-height: var(--ss-type-title-md-line-height);
+  font-weight: var(--ss-type-title-md-weight);
+}
+
+/* 16/23, the same as a chat bubble. */
+.ss-empty-state__description {
+  margin: 0;
+  font-size: var(--ss-type-phone-bubble-size);
+  line-height: var(--ss-type-phone-bubble-line-height);
+  color: var(--ss-color-muted);
+}
+
+.ss-empty-state__action {
+  align-self: stretch;
+  display: flex;
+  margin-top: var(--ss-space-8);
+}
+
+.ss-empty-state__action > * {
+  flex: 1;
+}
