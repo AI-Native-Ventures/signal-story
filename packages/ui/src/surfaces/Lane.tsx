@@ -1,8 +1,8 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useId } from "react";
 
-/** The colour of the dot before a lane's title: the stage's own colour, all from the palette. */
-export type LaneDot = "neutral" | "info" | "success" | "person" | "danger";
+/** The colour of the dot before a lane's title: the stage's own colour, all from the palette (accent is the 9 high dot). */
+export type LaneDot = "neutral" | "info" | "success" | "person" | "danger" | "accent";
 
 export type LaneProps = {
   title: string;

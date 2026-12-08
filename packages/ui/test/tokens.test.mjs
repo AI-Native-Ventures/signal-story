@@ -54,7 +54,7 @@ test("accent and fonts", () => {
 
 test("only board colours: the palette is the corrected boards snapshot", () => {
   const expected = snapshot.colors.map((c) => c.value);
-  assert.equal(snapshot.count, 51);
+  assert.equal(snapshot.count, 50);
   assert.equal(Object.keys(tokens.palette).length, expected.length);
   assert.deepEqual(new Set(Object.keys(tokens.palette)), new Set(expected));
 });

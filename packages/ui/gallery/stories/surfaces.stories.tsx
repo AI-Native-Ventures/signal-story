@@ -49,6 +49,10 @@ const PHONE_BODY = 350;
 const MAIN_SIDE = 367;
 /** admin/Outreach: five lanes `flex: 1 1 178` with a 12 gap, (1144 - 4 x 12) / 5 = 219.2, rounded down to 1/64. */
 const LANE = 219.1875;
+/** admin/Previews: six lanes `flex: 1 1 200` plus 24 padding (content-box) wrap four to a row in 1144, (1144 - 3 x 12) / 4. */
+const LANE_PREVIEWS = 277;
+/** The sixth Previews lane wraps to a second row beside the fifth, so it grows to (1144 - 12) / 2. */
+const LANE_PREVIEWS_LAST = 566;
 /** admin/Client: four tiles `flex: 1 1 200` with a 16 gap, (1144 - 3 x 16) / 4. */
 const STAT_ROW = 274;
 /** An admin modal: `max-width: 620` (the token) in a wider page. Inside it, content is 620 - 2 x 28. */
@@ -142,8 +146,7 @@ const darkCard = story(
 // ---------------------------------------------------------------------------------------------------------
 // Lane
 
-// One recipe: the Outreach lane (admin/Pipeline draws it too). admin/Previews draws a different "Building" lane and is
-// pending board correction (board batch 2), so there is no `quiet` variant and no story for it.
+// One recipe: the Outreach lane (admin/Pipeline and, since board batch 2, the six admin/Previews lanes draw it too).
 const lane = story(
   "lane",
   "admin",
@@ -155,6 +158,35 @@ const lane = story(
       <QueueCard href="#a" title="Sunrise Upholstery" subtitle="Upholstery, Soweto" footer={<span>Tomorrow 08:00</span>} />
       <QueueCard href="#b" title="Bongani Re-covers" subtitle="Upholstery, Tembisa" footer={<span>Tomorrow 08:04</span>} />
       <QueueCard href="#c" title="Lindiwe Tailoring" subtitle="Tailor, Vosloorus" footer={<span>Tomorrow 08:09</span>} />
+    </Lane>
+  ),
+  { interactive: true },
+);
+
+const lanePreviews = story(
+  "lane-previews",
+  "admin",
+  LANE_PREVIEWS,
+  PAGE,
+  { surface: "admin", board: "Previews", selector: 'section:has(h2:text-is("Building"))' },
+  () => (
+    <Lane title="Building" count={2} dot="info">
+      <QueueCard href="#a" title="Mpho Catering" subtitle="Catering, Soweto" footer={<span>Started 09:14</span>} />
+      <QueueCard href="#b" title="Jozi Glass" subtitle="Glass fitting, Tembisa" footer={<span>Started 09:40</span>} />
+    </Lane>
+  ),
+  { interactive: true },
+);
+
+const lanePreviewsChange = story(
+  "lane-previews-change",
+  "admin",
+  LANE_PREVIEWS_LAST,
+  PAGE,
+  { surface: "admin", board: "Previews", selector: 'section:has(h2:text-is("Change asked"))' },
+  () => (
+    <Lane title="Change asked" count={1} dot="accent">
+      <QueueCard href="#a" title="Sizwe Auto Trim" subtitle="Auto trimmer, Soweto" footer={<span>Wants own photos</span>} />
     </Lane>
   ),
   { interactive: true },
@@ -240,26 +272,9 @@ const panelAdminRow = story(
         <span style={{ fontSize: 13, fontWeight: 700, color: "#4B4B54" }}>Apply page, open to anyone</span>
         <span style={{ fontSize: 15, fontWeight: 700 }}>signalstory.co.za/join</span>
       </span>
-      {/* pending board batch 2 (secondary on tinted surface); replace with Button once the board is corrected.
-          The board draws this button with no fill (transparent on the grey panel); Task 10's secondary is white. */}
-      <a
-        href="#copy"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          height: 34,
-          padding: "0 12px",
-          borderRadius: 8,
-          border: "1.5px solid #0B0B0E",
-          fontSize: 13,
-          fontWeight: 700,
-          color: "#0B0B0E",
-          textDecoration: "none",
-          whiteSpace: "nowrap",
-        }}
-      >
+      <Button size="admin-34" variant="secondary" href="#copy">
         Copy link
-      </a>
+      </Button>
     </Panel>
   ),
   { interactive: true },
@@ -539,6 +554,24 @@ const noticePhoneAttention = story(
   ),
 );
 
+const noticePhoneAttentionBrand = story(
+  "notice-phone-attention-brand",
+  "phone",
+  PHONE_BODY,
+  WHITE,
+  { surface: "client", board: "Brand", selector: 'div[style*="background: #FFF1E7; border: 1px solid #FFD2B0"]' },
+  () => (
+    <Notice tone="attention" surface="phone">
+      <span style={{ fontSize: 17, lineHeight: "24px", fontWeight: 700 }}>Want a new logo and look?</span>
+      <NoticeText>A full rebrand comes with the R1,500 plan, along with a post every day.</NoticeText>
+      <Button size="phone-56" variant="primary" fullWidth href="#plan">
+        See the R1,500 plan
+      </Button>
+    </Notice>
+  ),
+  { interactive: true },
+);
+
 const noticePhoneInfo = story(
   "notice-phone-info",
   "phone",
@@ -552,9 +585,7 @@ const noticePhoneInfo = story(
       </div>
       <span style={{ fontSize: 17, lineHeight: "24px", fontWeight: 600 }}>Can I get a page for my second branch?</span>
       <div style={{ display: "flex", gap: 8 }}>
-        {/* The board's own rule: `flex: 1` on both, but the default padding of the first (a <button>) puts 15px
-            under its width, so it ends up 15px / 2 wider than the second. */}
-        <div style={{ flex: "1 1 15px", minWidth: 0, display: "flex" }}>
+        <div style={{ flex: 1, minWidth: 0, display: "flex" }}>
           <Button size="phone-44" variant="secondary" fullWidth onClick={noop}>
             Call her
           </Button>
@@ -923,6 +954,8 @@ export const stories: Story[] = [
   authCard,
   darkCard,
   lane,
+  lanePreviews,
+  lanePreviewsChange,
   statTile,
   statTileCaption,
   statTileDark,
@@ -941,6 +974,7 @@ export const stories: Story[] = [
   noticePhoneSuccess,
   noticePhoneSuccessRow,
   noticePhoneAttention,
+  noticePhoneAttentionBrand,
   noticePhoneInfo,
   modalAdmin,
   modalSheet,

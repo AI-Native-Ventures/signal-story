@@ -24,13 +24,8 @@ import type { Story } from "../types.ts";
 // measured on one machine (R16). The admin content column is 1440 - 232 (nav) - 2 x 32 (padding) = 1144 wide.
 // Each rule below says how the flex rows of its board split that 1144.
 //
-// Two refs pass only because the check is blind to a small difference, which the report lists:
-//  - the whole Browser frame: the board draws the Take over and Pause buttons with no fill on the tinted banner,
-//    the library's secondary button is white (board batch 2 corrects the board; the tint against white is under the
-//    check's colour threshold);
-//  - the whole BrowserHandoff frame: the board's "Hand back to Success" button is padded 12, every other 40 high
-//    primary button on the 208 boards is padded 16 (the library's value). The difference is 0.3% of the frame.
-// The banner geometry is also checked by computed-style tests in test/frames.spec.ts.
+// The whole Browser and BrowserHandoff frames are exact since board batch 2 (the banner buttons are white and the
+// 40 high primary is padded 16), so the banner geometry needs no computed-style stand-in.
 
 const WHITE = "#FFFFFF";
 /** The phone cover (rgba(11,11,14,0.62)) over a white page, for the corners of the coach card. */

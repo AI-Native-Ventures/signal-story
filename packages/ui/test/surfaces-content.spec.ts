@@ -85,7 +85,7 @@ test.describe("media card: link", () => {
 test.describe("media card: choice", () => {
   test("is a group named by its title, with a Select toggle and a Details link as separate stops", async ({ page }) => {
     const blocked = await open(page, "surfaces-media-choice");
-    const group = page.getByRole("group", { name: "Antique and vintage furniture dealers" });
+    const group = page.getByRole("group", { name: "Furniture manufacturers" });
     await expect(group).toHaveCount(1);
     const toggle = group.getByRole("button", { name: "Select" });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -139,16 +139,6 @@ test.describe("media card: choice", () => {
     expect(await button(on)).toEqual({ height: 32, background: "rgb(11, 11, 14)", color: "rgb(255, 255, 255)", border: "0px", tick: true });
     expect(await button(off)).toEqual({ height: 32, background: "rgba(0, 0, 0, 0)", color: "rgb(75, 75, 84)", border: "1px", tick: false });
     // (The 1.5px outline computes as 1px at a pixel ratio of 1, as it does on the board.)
-  });
-
-  test("the picture is 118 high (the corrected board value) and the Details link is a quiet 36 high admin button", async ({ page }) => {
-    await open(page, "surfaces-media-choice");
-    expect((await page.locator(".ss-media-card__photo").boundingBox())?.height).toBe(118);
-    const details = await page.getByRole("link", { name: "Details" }).evaluate((e) => {
-      const cs = getComputedStyle(e);
-      return { height: parseFloat(cs.height), border: cs.borderTopColor, radius: cs.borderTopLeftRadius };
-    });
-    expect(details).toEqual({ height: 36, border: "rgb(226, 226, 231)", radius: "9px" });
   });
 
   test("the toggle shows the focus ring and takes no hover or press look when on", async ({ page }) => {

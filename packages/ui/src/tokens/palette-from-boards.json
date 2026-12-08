@@ -1,6 +1,6 @@
 {
- "source": "design/canvases/{admin,client,entrepreneur}/*.dc.html after corrections rev2, states boards and code-box change (8 Dec 2026). Journey board excluded.",
- "count": 51,
+ "source": "design/canvases/{admin,client,entrepreneur}/*.dc.html after corrections rev2, states boards and code-box change and board corrections batch 2 (8 Dec 2026). Journey board excluded.",
+ "count": 50,
  "colors": [
   {
    "value": "#4B4B54",
@@ -251,11 +251,6 @@
    "value": "#DDF3D3",
    "uses": 1,
    "role": "**WhatsApp sent bubble**: WhatsApp mock only"
-  },
-  {
-   "value": "#EFEAE2",
-   "uses": 1,
-   "role": "**WhatsApp chat bg 2**: WhatsApp mock (client Main). Different from #ECE5DD"
   }
  ]
 }

@@ -302,8 +302,7 @@ const variants: Story[] = [
     background: PAGE,
     render: () => <PillNav label="Browser pages" items={BROWSER_PAGES} active="history" />,
   }),
-  // The red count pill, as on the admin nav. The ink tone (channel list rows) has no board ref yet: those rows are
-  // drawn 20 high at 11 px and are being corrected to this 22 high pill, so a pixel ref would compare the old drawing.
+  // The count pill: red on the admin nav, ink on the channel list rows (admin/Channels draws both 22 high).
   {
     id: "status-count-danger",
     surface: "admin",
@@ -315,9 +314,10 @@ const variants: Story[] = [
   {
     id: "status-count-ink",
     surface: "admin",
-    width: 60,
+    width: 22,
     background: WHITE,
     render: () => <Count value={3} tone="ink" />,
+    ref: { surface: "admin", board: "Channels", selector: 'span[style*="background: #0B0B0E"][style*="border-radius: 11px"]:text-is("3")' },
   },
 ];
 

@@ -35,7 +35,6 @@
   --ss-color-mock-site-link: #00639B;
   --ss-color-mock-site-orange: #C2410C;
   --ss-color-mock-whatsapp-bg: #ECE5DD;
-  --ss-color-mock-whatsapp-bg-2: #EFEAE2;
   --ss-color-mock-whatsapp-bubble: #DDF3D3;
   --ss-color-mock-whatsapp-header: #075E54;
   --ss-color-mock-whatsapp-link: #0B6BCB;
@@ -252,6 +251,7 @@
   --ss-radius-bubble-left-mock: 0.25rem 0.75rem 0.75rem 0.75rem;
   --ss-radius-bubble-left-phone: 0.25rem 1rem 1rem 1rem;
   --ss-radius-bubble-right-admin: 0.875rem 0.25rem 0.875rem 0.875rem;
+  --ss-radius-bubble-right-mock: 0.75rem 0.25rem 0.75rem 0.75rem;
   --ss-radius-bubble-right-phone: 1rem 0.25rem 1rem 1rem;
   --ss-radius-panel-top: 0.8125rem 0.8125rem 0 0;
   --ss-radius-sheet-top: 1.375rem 1.375rem 0 0;

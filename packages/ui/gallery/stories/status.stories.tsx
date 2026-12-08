@@ -127,6 +127,13 @@ const badgeStories: Story[] = [
   badge("phone-info", "phone", "entrepreneur", "Calls", "Asked for a person", { tone: "info" }),
   badge("phone-attention-on-white", "phone", "entrepreneur", "CareList", "1 question waiting", { tone: "attention", onWhite: true }, { background: "#FFF1E7" }),
   spec({
+    id: "date-pill-main",
+    surface: "phone",
+    background: "#ECE5DD",
+    ref: { surface: "client", board: "Main", selector: 'div:text-is("Today")' },
+    render: () => <DatePill>Today</DatePill>,
+  }),
+  spec({
     id: "date-pill",
     surface: "phone",
     background: "#ECE5DD",
@@ -201,6 +208,7 @@ const avatarStories: Story[] = [
   avatar("phone-40-pink", "phone", "entrepreneur", "Earn", "width: 40px; height: 40px; border-radius: 20px; background: #FBE8F0", { initials: "NB", size: 40, tone: "pink" }),
   avatar("phone-40-accent", "phone", "entrepreneur", "Earn", "width: 40px; height: 40px; border-radius: 20px; background: #FFF1E7", { initials: "MB", size: 40, tone: "accent" }),
   avatar("phone-44-neutral", "phone", "client", "People", "width: 44px; height: 44px; border-radius: 22px; background: #F4F4F6", { initials: "TM", size: 44 }),
+  avatar("admin-56-peach", "admin", "admin", "Photo", "width: 56px; height: 56px; border-radius: 28px; background: #FFE8D6", { initials: "BP", size: 56, tone: "peach" }),
   avatar("phone-56-person", "phone", "client", "MyPerson", "width: 56px; height: 56px; border-radius: 28px; background: #ECE6F8", { initials: "LK", size: 56, tone: "person" }),
   avatar("phone-200-person", "phone", "entrepreneur", "MyPhoto", "width: 200px; height: 200px; border-radius: 100px; background: #ECE6F8", { initials: "TM", size: 200, tone: "person" }, "div"),
 ];
@@ -265,7 +273,7 @@ const check = (
 
 const checkStories: Story[] = [
   check("admin-22", "admin", "admin", "FirstRun", 'span[role="img"][aria-label="Done"]', { size: 22 }),
-  check("phone-28", "phone", "client", "Building", el("span", "width: 28px; height: 28px; border-radius: 14px; background: #EAF6E3"), { size: 28, decorative: true }),
+  check("phone-28", "phone", "client", "Building", el("span", "width: 28px; height: 28px; margin: 0 2px; border-radius: 14px; background: #EAF6E3"), { size: 28, decorative: true }),
   check("phone-64", "phone", "client", "Building", el("span", "width: 64px; height: 64px; border-radius: 32px; background: #EAF6E3"), { size: 64, decorative: true }),
 ];
 
@@ -301,7 +309,7 @@ const stepStories: Story[] = [
   step("admin-current", "admin", "admin", "FirstRun", el("span", "width: 22px; height: 22px; border-radius: 11px; box-sizing: border-box", "2"), { state: "current", n: 2, surface: "admin" }),
   step("admin-todo", "admin", "admin", "FirstRun", el("span", "border: 2px solid #C9C9D1", "3"), { state: "todo", n: 3, surface: "admin" }),
   step("admin-alert", "admin", "admin", "ConnCloudflare", 'span[role="img"][aria-label="No"]', { state: "alert", surface: "admin", label: "No" }),
-  step("phone-done", "phone", "client", "Building", el("span", "width: 28px; height: 28px; border-radius: 14px; background: #EAF6E3"), { state: "done", surface: "phone" }),
+  step("phone-done", "phone", "client", "Building", el("span", "width: 28px; height: 28px; margin: 0 2px; border-radius: 14px; background: #EAF6E3"), { state: "done", surface: "phone" }),
   step("phone-current", "phone", "client", "Building", el("span", "width: 32px; height: 32px; border-radius: 16px; background: #FF6709", "2"), { state: "current", n: 2, surface: "phone" }),
   step("phone-todo", "phone", "client", "Building", el("span", "width: 32px; height: 32px; border-radius: 16px; border: 1.5px solid #8A8A94", "3"), { state: "todo", n: 3, surface: "phone" }),
   step("phone-plain", "phone", "entrepreneur", "GuideTopic", el("span", "width: 32px; height: 32px; border-radius: 16px; background: #0B0B0E", "1"), { state: "plain", n: 1, surface: "phone" }),

@@ -18,9 +18,8 @@ import { ADMIN_MAIN, PHONE_BODY, flexWidths, snap } from "./lists.kit.tsx";
 // - client/Posts: a three column grid 8 apart in the 350 body; admin/PreviewReview, BrowserApprovals and BrowserRun:
 //   grids of 7, 3 and 5 tiles, 8, 8 and 12 apart.
 //
-// Refs skipped until board batch 2 lands: the choice card of admin/Industry (its photo is drawn 130 high; the
-// library draws the corrected 118, as admin/Leads does). Its stories have no ref; test/surfaces.spec.ts pins the
-// geometry.
+// admin/Industry: the choice cards are `flex: 1 1 250` in a 1144 row with a 12 gap (277 wide), the photo 118 high. The
+// unselected card is the tallest of its row (an item stretched by a taller sibling would not match, R16).
 
 function ref(surface: StoryRef["surface"], board: string, selector: string, nth = 0): StoryRef {
   return { surface, board, selector, ...(nth ? { nth } : {}) };
@@ -151,19 +150,24 @@ const media: Story[] = [
       />
     ),
   },
-  // No ref: admin/Industry draws the photo 130 high (batch 2 moves it to 118). The tests pin the geometry.
+  // admin/Industry: four cards to a row, `flex: 1 1 250` in the 1144 column with a 12 gap, (1144 - 3 x 12) / 4 = 277.
   {
     id: "surfaces-media-choice",
     surface: "admin",
-    width: 340,
+    width: 277,
     background: PAGE,
     interactive: true,
+    ref: {
+      surface: "admin",
+      board: "Industry",
+      selector: 'div[style*="flex: 1 1 250px"]:has(span:text-is("Furniture manufacturers"))',
+    },
     render: () => (
       <MediaCard
-        photo={sprite(BUSINESS_TYPES, "500%", "-0%", "-0.0%")}
-        eyebrow="Shops & retailers"
-        title="Antique and vintage furniture dealers"
-        subtitle="antique furniture shops"
+        photo={sprite(BUSINESS_TYPES, "500%", "-0%", "-62.5%")}
+        eyebrow="Makers & manufacturers"
+        title="Furniture manufacturers"
+        subtitle="furniture makers, Manufacture of wooden furniture"
         selected={false}
         onSelect={() => {}}
         detailsHref="#details"
@@ -173,9 +177,14 @@ const media: Story[] = [
   {
     id: "surfaces-media-choice-selected",
     surface: "admin",
-    width: 340,
+    width: 277,
     background: PAGE,
     interactive: true,
+    ref: {
+      surface: "admin",
+      board: "Industry",
+      selector: 'div[style*="flex: 1 1 250px"]:has(span:text-is("Furniture & Upholstery Repair Businesses"))',
+    },
     render: () => (
       <MediaCard
         photo={sprite(BUSINESS_TYPES, "500%", "-400%", "-0.0%")}
