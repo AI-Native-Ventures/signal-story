@@ -126,6 +126,12 @@
   --ss-type-micro-size: 0.75rem;
   --ss-type-micro-line-height: normal;
   --ss-type-micro-weight: 700;
+  --ss-type-phone-bar-subtitle-size: 0.8125rem;
+  --ss-type-phone-bar-subtitle-line-height: normal;
+  --ss-type-phone-bar-subtitle-weight: 400;
+  --ss-type-phone-bar-title-size: 1.0625rem;
+  --ss-type-phone-bar-title-line-height: 1.375rem;
+  --ss-type-phone-bar-title-weight: 700;
   --ss-type-phone-body-size: 1rem;
   --ss-type-phone-body-line-height: 1.5rem;
   --ss-type-phone-body-weight: 400;
@@ -153,6 +159,9 @@
   --ss-type-phone-lede-size: 1.0625rem;
   --ss-type-phone-lede-line-height: 1.5rem;
   --ss-type-phone-lede-weight: 400;
+  --ss-type-phone-meta-size: 0.875rem;
+  --ss-type-phone-meta-line-height: normal;
+  --ss-type-phone-meta-weight: 500;
   --ss-type-phone-name-size: 0.9375rem;
   --ss-type-phone-name-line-height: 1.375rem;
   --ss-type-phone-name-weight: 700;
@@ -181,6 +190,9 @@
   --ss-type-title-md-size: 1.25rem;
   --ss-type-title-md-line-height: 1.625rem;
   --ss-type-title-md-weight: 700;
+  --ss-type-wordmark-size: 1.0625rem;
+  --ss-type-wordmark-line-height: normal;
+  --ss-type-wordmark-weight: 600;
   --ss-radius-2: 0.125rem;
   --ss-radius-4: 0.25rem;
   --ss-radius-6: 0.375rem;
@@ -311,6 +323,7 @@
   --ss-check-badge-28-size: 1.75rem;
   --ss-check-badge-64-icon: 2.125rem;
   --ss-check-badge-64-size: 4rem;
+  --ss-count-22-size: 1.375rem;
   --ss-dot-9-size: 0.5625rem;
   --ss-dot-10-size: 0.625rem;
   --ss-icon-tile-28-icon: 1rem;
@@ -351,6 +364,7 @@
   --ss-layout-admin-search-height-main: 2.75rem;
   --ss-layout-admin-search-height-page: 3.5rem;
   --ss-layout-admin-stat-tile-padding: 1.125rem;
+  --ss-layout-admin-sub-nav-width: 13.75rem;
   --ss-layout-phone-board-height: 52.75rem;
   --ss-layout-phone-board-width: 24.375rem;
   --ss-layout-phone-body-padding: 1.25rem 1.25rem 0;

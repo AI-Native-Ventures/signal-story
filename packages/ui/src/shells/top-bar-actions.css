@@ -1,0 +1,38 @@
+/* Top bar actions (entrepreneur help, alerts, account). Help and alerts are IconButtons; this file only places the
+   unread dot and sizes the account link to the same 44 px target. */
+.ss-top-bar-actions__alerts {
+  position: relative;
+  display: flex;
+}
+
+/* On the bell's top right corner. The ring is part of the Dot. */
+.ss-top-bar-actions__dot {
+  position: absolute;
+  top: var(--ss-space-9);
+  right: var(--ss-space-9);
+  display: flex;
+  pointer-events: none;
+}
+
+.ss-top-bar-actions__account {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-phone-icon-button-plain-width);
+  height: var(--ss-phone-icon-button-plain-height);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .ss-top-bar-actions__account:hover {
+    border-radius: var(--ss-phone-icon-button-plain-hover-border-radius);
+    background: var(--ss-phone-icon-button-plain-hover-background);
+  }
+}
+
+.ss-top-bar-actions__account:focus-visible {
+  outline: var(--ss-phone-icon-button-plain-focus-outline);
+  outline-offset: var(--ss-phone-icon-button-plain-focus-outline-offset);
+}

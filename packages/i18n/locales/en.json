@@ -13,6 +13,48 @@
       "them": "They said"
     }
   },
+  "shells": {
+    "adminNav": {
+      "groups": {
+        "gettingClients": "Getting clients",
+        "keepingClients": "Keeping clients",
+        "runningIt": "Running it"
+      },
+      "items": {
+        "agents": "Agents",
+        "channels": "Channels",
+        "clients": "Clients",
+        "entrepreneurs": "Entrepreneurs",
+        "home": "Home",
+        "leads": "Lead discovery",
+        "needs": "Needs a person",
+        "outreach": "Outreach",
+        "pipeline": "Pipeline",
+        "posts": "Posts",
+        "previews": "Previews",
+        "requests": "Requests",
+        "revenue": "Revenue",
+        "settings": "Settings",
+        "setup": "Setup"
+      },
+      "label": "Admin",
+      "withCount": "{label}, {count}"
+    },
+    "brand": {
+      "name": "Signal Story"
+    },
+    "tabBar": {
+      "label": "Main"
+    },
+    "topBar": {
+      "account": "My account",
+      "alerts": "Alerts",
+      "alertsUnread": "Alerts, {count} new",
+      "back": "Back",
+      "call": "Call",
+      "help": "Help with this screen"
+    }
+  },
   "signIn": {
     "title": "Sign in"
   },

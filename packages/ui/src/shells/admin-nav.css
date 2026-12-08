@@ -1,0 +1,40 @@
+/* Admin nav rail (inventory 2.1): 232 wide, brand on top, four groups of links 2 apart. */
+.ss-admin-nav {
+  flex: 0 0 var(--ss-layout-admin-nav-width);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+  padding: var(--ss-space-20) var(--ss-space-12);
+  border-right: var(--ss-border-hairline);
+  background: var(--ss-color-surface);
+}
+
+.ss-admin-nav__brand {
+  padding: 0 var(--ss-space-12) var(--ss-space-16);
+}
+
+.ss-admin-nav__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+}
+
+.ss-admin-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The heading is written in sentence case and drawn in capitals, so screen readers say it as words. */
+.ss-admin-nav__heading {
+  margin: var(--ss-space-14) var(--ss-space-12) var(--ss-space-4);
+  font-size: var(--ss-type-eyebrow-size);
+  font-weight: var(--ss-type-eyebrow-weight);
+  letter-spacing: var(--ss-type-eyebrow-tracking);
+  text-transform: var(--ss-type-eyebrow-transform);
+  color: var(--ss-color-muted);
+}

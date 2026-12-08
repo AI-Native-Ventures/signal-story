@@ -1,0 +1,59 @@
+/* Admin nav item (admin.nav-item). The icon takes the text colour, so selected and disabled recolour both. */
+.ss-nav-item {
+  display: var(--ss-admin-nav-item-display);
+  align-items: var(--ss-admin-nav-item-align-items);
+  align-self: var(--ss-admin-nav-item-align-self);
+  gap: var(--ss-admin-nav-item-gap);
+  height: var(--ss-admin-nav-item-height);
+  padding: var(--ss-admin-nav-item-padding);
+  border-radius: var(--ss-admin-nav-item-border-radius);
+  font-size: var(--ss-admin-nav-item-font-size);
+  font-weight: var(--ss-admin-nav-item-font-weight);
+  color: var(--ss-admin-nav-item-color);
+  text-decoration: var(--ss-admin-nav-item-text-decoration);
+}
+
+.ss-nav-item__slot {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.ss-nav-item[data-preview="hover"] {
+  background: var(--ss-admin-nav-item-hover-background);
+}
+
+/* Real hover only where the device hovers, so a tap on a phone does not leave the row grey. The row you are on
+   and a disabled row do not react. */
+@media (hover: hover) {
+  .ss-nav-item:not([aria-disabled="true"], [aria-current="page"]):hover {
+    background: var(--ss-admin-nav-item-hover-background);
+  }
+}
+
+.ss-nav-item[data-preview="pressed"] {
+  background: var(--ss-admin-nav-item-pressed-background);
+  transform: var(--ss-admin-nav-item-pressed-transform);
+}
+
+.ss-nav-item:not([aria-disabled="true"], [aria-current="page"]):active {
+  background: var(--ss-admin-nav-item-pressed-background);
+  transform: var(--ss-admin-nav-item-pressed-transform);
+}
+
+.ss-nav-item:focus-visible,
+.ss-nav-item[data-preview="focus"] {
+  outline: var(--ss-admin-nav-item-focus-outline);
+  outline-offset: var(--ss-admin-nav-item-focus-outline-offset);
+}
+
+.ss-nav-item[aria-current="page"] {
+  background: var(--ss-admin-nav-item-selected-background);
+  color: var(--ss-admin-nav-item-selected-color);
+  font-weight: var(--ss-admin-nav-item-selected-font-weight);
+}
+
+.ss-nav-item[aria-disabled="true"] {
+  color: var(--ss-admin-nav-item-disabled-color);
+  cursor: var(--ss-admin-nav-item-disabled-cursor);
+}

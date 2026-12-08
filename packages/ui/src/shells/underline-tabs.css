@@ -1,0 +1,74 @@
+/* Underline tabs (inventory 2.3, admin.tab): a row with a hairline under it, tabs 28 apart. A tab is 44 high plus its
+   3 px underline, so the box stays content-box as on the boards. */
+.ss-underline-tabs {
+  width: 100%;
+}
+
+.ss-underline-tabs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ss-space-28);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: var(--ss-border-hairline);
+}
+
+.ss-tab {
+  display: var(--ss-admin-tab-display);
+  align-items: var(--ss-admin-tab-align-items);
+  height: var(--ss-admin-tab-height);
+  font-size: var(--ss-admin-tab-font-size);
+  font-weight: var(--ss-admin-tab-font-weight);
+  color: var(--ss-admin-tab-color);
+  text-decoration: var(--ss-admin-tab-text-decoration);
+  border-bottom: var(--ss-admin-tab-border-bottom);
+}
+
+.ss-tab[data-preview="hover"] {
+  background: var(--ss-admin-tab-hover-background);
+  padding: var(--ss-admin-tab-hover-padding);
+  margin: var(--ss-admin-tab-hover-margin);
+  border-radius: var(--ss-admin-tab-hover-border-radius);
+}
+
+@media (hover: hover) {
+  .ss-tab:not([aria-disabled="true"], [aria-current="page"]):hover {
+    background: var(--ss-admin-tab-hover-background);
+    padding: var(--ss-admin-tab-hover-padding);
+    margin: var(--ss-admin-tab-hover-margin);
+    border-radius: var(--ss-admin-tab-hover-border-radius);
+  }
+}
+
+.ss-tab[data-preview="pressed"] {
+  background: var(--ss-admin-tab-pressed-background);
+  padding: var(--ss-admin-tab-pressed-padding);
+  margin: var(--ss-admin-tab-pressed-margin);
+  border-radius: var(--ss-admin-tab-pressed-border-radius);
+  transform: var(--ss-admin-tab-pressed-transform);
+}
+
+.ss-tab:not([aria-disabled="true"], [aria-current="page"]):active {
+  background: var(--ss-admin-tab-pressed-background);
+  padding: var(--ss-admin-tab-pressed-padding);
+  margin: var(--ss-admin-tab-pressed-margin);
+  border-radius: var(--ss-admin-tab-pressed-border-radius);
+  transform: var(--ss-admin-tab-pressed-transform);
+}
+
+.ss-tab:focus-visible,
+.ss-tab[data-preview="focus"] {
+  outline: var(--ss-admin-tab-focus-outline);
+  outline-offset: var(--ss-admin-tab-focus-outline-offset);
+}
+
+.ss-tab[aria-current="page"] {
+  color: var(--ss-admin-tab-selected-color);
+  border-bottom: var(--ss-admin-tab-selected-border-bottom);
+}
+
+.ss-tab[aria-disabled="true"] {
+  color: var(--ss-admin-tab-disabled-color);
+  cursor: var(--ss-admin-tab-disabled-cursor);
+}

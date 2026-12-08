@@ -314,6 +314,26 @@ export const tokens = {
       "lineHeight": "normal",
       "weight": 600
     },
+    "phone-meta": {
+      "size": 14,
+      "lineHeight": "normal",
+      "weight": 500
+    },
+    "phone-bar-title": {
+      "size": 17,
+      "lineHeight": 22,
+      "weight": 700
+    },
+    "phone-bar-subtitle": {
+      "size": 13,
+      "lineHeight": "normal",
+      "weight": 400
+    },
+    "wordmark": {
+      "size": 17,
+      "lineHeight": "normal",
+      "weight": 600
+    },
     "timestamp": {
       "size": 12,
       "lineHeight": "normal",
@@ -575,6 +595,11 @@ export const tokens = {
         "icon": 34
       }
     },
+    "count": {
+      "22": {
+        "size": 22
+      }
+    },
     "dot": {
       "9": {
         "size": 9
@@ -645,6 +670,7 @@ export const tokens = {
     "admin": {
       "boardWidth": 1440,
       "navWidth": 232,
+      "subNavWidth": 220,
       "pagePadding": "28px 32px 40px",
       "pageGap": 20,
       "cardPadding": 20,
