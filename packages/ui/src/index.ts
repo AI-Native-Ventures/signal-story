@@ -33,6 +33,7 @@ export type { Labelling } from "./choices/labelling.tsx";
 export { Radio, RadioMark, type RadioMarkProps, type RadioProps } from "./choices/Radio.tsx";
 export { Segmented, type SegmentedOptionSpec, type SegmentedProps } from "./choices/Segmented.tsx";
 export { Switch, type SwitchProps } from "./choices/Switch.tsx";
+export { AgentPortrait, type AgentName, type AgentPortraitProps, type AgentPortraitSize } from "./status/AgentPortrait.tsx";
 export { Avatar, type AvatarProps, type AvatarSize, type AvatarTone } from "./status/Avatar.tsx";
 export { Badge, type BadgeProps, type BadgeTone } from "./status/Badge.tsx";
 export { CheckBadge, type CheckBadgeProps, type CheckBadgeSize } from "./status/CheckBadge.tsx";

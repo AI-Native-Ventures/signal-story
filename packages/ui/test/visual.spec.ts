@@ -17,6 +17,8 @@ for (const surface of ["admin", "phone"] as const) {
         await page.locator("[data-story]").waitFor();
         await assertSingleRoot(page, story.id);
         await page.evaluate(() => document.fonts.ready);
+        // Pictures (agent portraits) must be decoded before the shot, or the crop holds an empty box.
+        await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => undefined))));
         // The gallery loads every declared face up front. `document.fonts.check` alone is not enough (it is
         // true for faces that were never requested), so every declared face must also report "loaded".
         const fonts = await page.evaluate(() => ({

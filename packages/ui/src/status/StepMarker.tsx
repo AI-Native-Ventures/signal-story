@@ -36,7 +36,7 @@ export function StepMarker({ state, n, surface = "phone", label }: StepMarkerPro
       {...(alert ? { role: "img", "aria-label": label ?? t("status.needsAttention") } : {})}
       {...(done ? { role: "img", "aria-label": t("status.done") } : {})}
     >
-      {done ? <Icon name="check" size={tokens.ladder["check-badge"]["20"].icon} /> : alert ? "!" : n}
+      {done ? <Icon name="check" size={tokens.ladder["check-badge"]["22"].icon} /> : alert ? "!" : n}
     </span>
   );
 }

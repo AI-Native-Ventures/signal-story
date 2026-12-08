@@ -97,14 +97,23 @@ test.describe("status meaning is not colour only", () => {
     await expect(page.locator(".ss-check-badge[aria-hidden='true']")).toHaveCount(1);
   });
 
+  test("an agent portrait is named by the agent, or hidden when the name is written beside it", async ({ page }) => {
+    const { blocked } = await open(page, "status-live-row");
+    await expect(page.getByRole("img", { name: "Designer", exact: true })).toHaveCount(1);
+    await expect(page.locator(".ss-agent-portrait[aria-hidden='true']")).toHaveCount(1);
+    // The pictures are the repo's own files, served by the gallery: both loaded, no outside request.
+    const loaded = await page.evaluate(() => [...document.images].map((i) => i.complete && i.naturalWidth > 0));
+    expect(loaded).toEqual([true, true]);
+    expect(blocked).toEqual([]);
+  });
+
   test("icon tiles are decoration", async ({ page }) => {
     await open(page, "status-live-row");
     await expect(page.locator(".ss-icon-tile")).toHaveAttribute("aria-hidden", "true");
   });
 });
 
-// "Fits us now" and the ring dot have no pixel ref (a photo and an icon sit behind their board crops). Their
-// own style is compared with the board's instead.
+// The ring dot has no pixel ref (an icon sits behind its board crop). Its own style is compared with the board's.
 const boardUrl = (surface: string, board: string) =>
   pathToFileURL(path.resolve(import.meta.dirname, "..", "..", "..", "ui-refs", "html", surface, `${board}.html`)).href;
 
@@ -115,6 +124,74 @@ async function styleOf(page: Page, selector: string, props: string[]): Promise<R
     return { ...Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(n)])), height: r.height };
   }, props);
 }
+
+/**
+ * Geometry and colour of one element: the corner radii (resolved to px and clamped as CSS does), padding, border widths,
+ * font, fill, text colour and box. A pale fill pair or a radius 8 against 6 is invisible to pixelmatch at threshold 0.1
+ * and to the ink check, so this makes the family's core geometry falsifiable.
+ */
+async function geometry(page: Page, selector: string, nth: number, child = false): Promise<Record<string, string | number>> {
+  return page.locator(selector).nth(nth).evaluate((root, wantChild) => {
+    const el = wantChild ? (root.firstElementChild as HTMLElement) : (root as HTMLElement);
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const px = (v: string) => (v.endsWith("%") ? (Number.parseFloat(v) / 100) * r.width : Number.parseFloat(v));
+    const radius = (corner: string) =>
+      Math.round(Math.min(px(cs.getPropertyValue(corner).split(" ")[0] ?? "0"), Math.min(r.width, r.height) / 2) * 100) / 100;
+    const out: Record<string, string | number> = {
+      "radius-tl": radius("border-top-left-radius"),
+      "radius-tr": radius("border-top-right-radius"),
+      "radius-br": radius("border-bottom-right-radius"),
+      "radius-bl": radius("border-bottom-left-radius"),
+      "padding-top": cs.paddingTop,
+      "padding-right": cs.paddingRight,
+      "padding-bottom": cs.paddingBottom,
+      "padding-left": cs.paddingLeft,
+      "background-color": cs.backgroundColor,
+      "border-top-width": cs.borderTopWidth,
+      "border-right-width": cs.borderRightWidth,
+      "border-bottom-width": cs.borderBottomWidth,
+      "border-left-width": cs.borderLeftWidth,
+      width: Math.round(r.width * 100) / 100,
+      height: Math.round(r.height * 100) / 100,
+    };
+    if (Number.parseFloat(cs.borderTopWidth) > 0) out["border-top-color"] = cs.borderTopColor;
+    // Text properties only where the element draws text itself: an icon box takes its stroke colour from the svg.
+    if (Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== "")) {
+      out["font-size"] = cs.fontSize;
+      out["font-weight"] = cs.fontWeight;
+      out.color = cs.color;
+    }
+    return out;
+  }, child);
+}
+
+test.describe("status geometry matches the board element each pixel ref crops", () => {
+  const withRef = all.filter((s) => s.ref);
+  for (const story of withRef) {
+    test(`radius, padding, font, fill and colour: ${story.id}`, async ({ page, browser }) => {
+      const ref = story.ref;
+      if (!ref) throw new Error("no ref");
+      // Progress bars: the fill's radius and colour are part of the look. (The training row's ref is the whole row.)
+      const fill = story.id.startsWith("status-progress-") && story.id !== "status-progress-success-row";
+      const boardPage = await browser.newPage({ viewport: viewports[ref.surface === "admin" ? "admin" : "phone"] });
+      await boardPage.goto(boardUrl(ref.surface, ref.board));
+      await boardPage.evaluate(() => document.fonts.ready);
+      const board = await geometry(boardPage, ref.selector, ref.nth ?? 0);
+      const boardFill = fill ? await geometry(boardPage, ref.selector, ref.nth ?? 0, true) : null;
+      await boardPage.close();
+      await open(page, story.id);
+      const mine = await geometry(page, "[data-story] > *", 0);
+      expect(mine, "story root against the board element").toEqual(board);
+      if (boardFill) {
+        expect(await geometry(page, "[data-story] > *", 0, true), "fill against the board's fill").toEqual({
+          ...boardFill,
+          // The fill's width is a percentage of the track, identical by construction.
+        });
+      }
+    });
+  }
+});
 
 test.describe("status looks with no pixel ref match the board's style", () => {
   test("Fits us now: small badge on white", async ({ page, browser }) => {

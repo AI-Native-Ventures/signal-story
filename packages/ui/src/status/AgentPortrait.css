@@ -1,0 +1,93 @@
+/* Agent portrait (inventory 2.10): a face in a rounded square on a grey fill. Size and corner radius come from the
+   `agent-portrait` ladder. The six faces are cells of one sheet: the picture is drawn 390% of the box wide and moved
+   by a percentage of the box, so every size shows the same crop. Success is its own picture, drawn to the box. */
+
+.ss-agent-portrait {
+  --portrait-size: var(--ss-agent-portrait-40-size);
+  --portrait-radius: var(--ss-agent-portrait-40-radius);
+  flex: none;
+  display: block;
+  width: var(--portrait-size);
+  height: var(--portrait-size);
+  border-radius: var(--portrait-radius);
+  overflow: hidden;
+  background: var(--ss-color-fill);
+}
+
+.ss-agent-portrait > img {
+  display: block;
+  width: 390%;
+  max-width: none;
+  margin-left: var(--portrait-x, 0%);
+  margin-top: var(--portrait-y, 0%);
+}
+
+.ss-agent-portrait[data-size="24"] {
+  --portrait-size: var(--ss-agent-portrait-24-size);
+  --portrait-radius: var(--ss-agent-portrait-24-radius);
+}
+
+.ss-agent-portrait[data-size="28"] {
+  --portrait-size: var(--ss-agent-portrait-28-size);
+  --portrait-radius: var(--ss-agent-portrait-28-radius);
+}
+
+.ss-agent-portrait[data-size="32"] {
+  --portrait-size: var(--ss-agent-portrait-32-size);
+  --portrait-radius: var(--ss-agent-portrait-32-radius);
+}
+
+.ss-agent-portrait[data-size="36"] {
+  --portrait-size: var(--ss-agent-portrait-36-size);
+  --portrait-radius: var(--ss-agent-portrait-36-radius);
+}
+
+.ss-agent-portrait[data-size="40"] {
+  --portrait-size: var(--ss-agent-portrait-40-size);
+  --portrait-radius: var(--ss-agent-portrait-40-radius);
+}
+
+.ss-agent-portrait[data-size="56"] {
+  --portrait-size: var(--ss-agent-portrait-56-size);
+  --portrait-radius: var(--ss-agent-portrait-56-radius);
+}
+
+.ss-agent-portrait[data-size="72"] {
+  --portrait-size: var(--ss-agent-portrait-72-size);
+  --portrait-radius: var(--ss-agent-portrait-72-radius);
+}
+
+/* Faces on the sheet: three across, two down. */
+.ss-agent-portrait[data-agent="scout"] {
+  --portrait-x: -15%;
+  --portrait-y: -2%;
+}
+
+.ss-agent-portrait[data-agent="support"] {
+  --portrait-x: -145%;
+  --portrait-y: -2%;
+}
+
+.ss-agent-portrait[data-agent="designer"] {
+  --portrait-x: -275%;
+  --portrait-y: -2%;
+}
+
+.ss-agent-portrait[data-agent="messenger"] {
+  --portrait-x: -15%;
+  --portrait-y: -132%;
+}
+
+.ss-agent-portrait[data-agent="bookkeeper"] {
+  --portrait-x: -145%;
+  --portrait-y: -132%;
+}
+
+.ss-agent-portrait[data-agent="publisher"] {
+  --portrait-x: -275%;
+  --portrait-y: -132%;
+}
+
+.ss-agent-portrait[data-agent="success"] > img {
+  width: 100%;
+}

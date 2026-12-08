@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 import { Icon, type IconName } from "../../src/icons/Icon.tsx";
+import { Checkbox } from "../../src/choices/Checkbox.tsx";
+import { AgentPortrait, type AgentName, type AgentPortraitSize } from "../../src/status/AgentPortrait.tsx";
 import { Avatar, type AvatarProps } from "../../src/status/Avatar.tsx";
 import { Badge, type BadgeProps } from "../../src/status/Badge.tsx";
 import { CheckBadge, type CheckBadgeProps } from "../../src/status/CheckBadge.tsx";
@@ -112,22 +114,14 @@ const badgeStories: Story[] = [
   badge("info", "admin", "admin", "AgentWork", "Building", { tone: "info" }),
   badge("danger", "admin", "admin", "Agent", "Needs a person", { tone: "danger" }),
   badge("neutral-tag", "admin", "admin", "Agent", "Google listing and photos", { tone: "neutral" }),
-  // "Fits us now" sits on a photo on admin/Leads: the crop's rounded corners hold photo pixels, so no pixel ref.
-  // test/status.spec.ts compares its computed style with the board's instead.
-  spec({
-    id: "badge-small-on-white",
-    surface: "admin",
-    render: () => (
-      <Badge tone="success" size="small" onWhite>
-        Fits us now
-      </Badge>
-    ),
-  }),
+  // "Fits us now": the pixel ref is the white card on admin/Industry. admin/Leads draws it on a photo, so the
+  // computed-style test in status.spec.ts also reads that instance.
+  badge("small-on-white", "admin", "admin", "Industry", "Fits us now", { tone: "success", size: "small", onWhite: true }),
   badge("phone-success", "phone", "client", "Invoice", "Paid", { tone: "success" }),
   badge("phone-neutral", "phone", "client", "Refer", "Preview ready", { tone: "neutral" }),
   badge("phone-attention", "phone", "client", "AddOns", "For food businesses", { tone: "attention" }),
   badge("phone-info", "phone", "entrepreneur", "Calls", "Asked for a person", { tone: "info" }),
-  badge("phone-attention-on-white", "phone", "entrepreneur", "CareList", "1 question waiting", { tone: "attention", onWhite: true }),
+  badge("phone-attention-on-white", "phone", "entrepreneur", "CareList", "1 question waiting", { tone: "attention", onWhite: true }, { background: "#FFF1E7" }),
   spec({
     id: "date-pill",
     surface: "phone",
@@ -269,8 +263,19 @@ const checkStories: Story[] = [
   check("admin-22", "admin", "admin", "FirstRun", 'span[role="img"][aria-label="Done"]', { size: 22 }),
   check("phone-28", "phone", "client", "Building", el("span", "width: 28px; height: 28px; border-radius: 14px; background: #EAF6E3"), { size: 28, decorative: true }),
   check("phone-64", "phone", "client", "Building", el("span", "width: 64px; height: 64px; border-radius: 32px; background: #EAF6E3"), { size: 64, decorative: true }),
-  check("dark-20", "admin", "admin", "Batch", 'span[style*="width: 20px; height: 20px; border-radius: 6px; box-sizing: border-box"][style*="background: #0B0B0E"]', { size: 20, tone: "dark" }),
 ];
+
+// The ink square with a white tick in admin/Batch is a selected row: the Task 12 Checkbox, not a CheckBadge.
+const batchCheckbox: Story = spec({
+  id: "batch-row-checkbox",
+  surface: "admin",
+  ref: {
+    surface: "admin",
+    board: "Batch",
+    selector: 'span[style*="width: 20px; height: 20px; border-radius: 6px; box-sizing: border-box"][style*="background: #0B0B0E"]',
+  },
+  render: () => <Checkbox surface="admin" checked onChange={() => {}} label="Select row" />,
+});
 
 const step = (
   id: string,
@@ -300,6 +305,40 @@ const stepStories: Story[] = [
   step("wizard-current", "admin", "admin", "ConnWhatsAppAdd", el("span", "width: 26px; height: 26px; border-radius: 13px; background: #0B0B0E", "3"), { state: "current", n: 3, surface: "wizard" }),
   step("wizard-todo", "admin", "admin", "ConnWhatsAppAdd", el("span", "width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF", "4"), { state: "todo", n: 4, surface: "wizard" }),
   step("guide-1", "admin", "admin", "SettingsGuide", el("span", "width: 28px; height: 28px; border-radius: 8px; background: #F4F4F6", "1"), { state: "plain", n: 1, surface: "guide" }),
+];
+
+// Agent portraits: the box is `span[role=img]` named by the agent, found by name and size.
+const portrait = (agent: AgentName, size: AgentPortraitSize, board: string): Story => {
+  const name = agent.charAt(0).toUpperCase() + agent.slice(1);
+  return spec({
+    id: `agent-portrait-${agent}-${size}`,
+    surface: "admin",
+    ref: { surface: "admin", board, selector: `span[role="img"][aria-label="${name}"][style*="width: ${size}px;"]` },
+    render: () => <AgentPortrait agent={agent} size={size} />,
+  });
+};
+
+const portraitStories: Story[] = [
+  // Every size the boards draw, on one face (the sprite crop is the same at each size).
+  portrait("designer", 24, "Channels"),
+  portrait("designer", 28, "BrowserRun"),
+  portrait("designer", 32, "AgentTools"),
+  portrait("designer", 36, "Agents"),
+  portrait("designer", 40, "Agents"),
+  portrait("designer", 56, "AgentProblem"),
+  portrait("designer", 72, "Agent"),
+  // Each face on the sheet.
+  portrait("scout", 40, "Agents"),
+  portrait("support", 40, "Agents"),
+  portrait("messenger", 40, "Agents"),
+  portrait("publisher", 40, "Agents"),
+  portrait("bookkeeper", 40, "Agents"),
+  // Success is its own picture, drawn to the box.
+  portrait("success", 24, "Channels"),
+  portrait("success", 28, "BrowserApprovals"),
+  portrait("success", 32, "AgentTools"),
+  portrait("success", 36, "Agents"),
+  portrait("success", 40, "Agents"),
 ];
 
 // Progress bars. Each ref is the track, found as the parent of a fill with a known width.
@@ -388,6 +427,8 @@ const testStories: Story[] = [
         <Avatar initials="NP" size={36} shape="square" label="Nandi P." />
         <Avatar initials="TM" size={32} tone="person" />
         <IconTile size={44} icon={ICON} />
+        <AgentPortrait agent="designer" size={32} />
+        <AgentPortrait agent="scout" size={32} decorative />
         <CheckBadge size={22} />
         <CheckBadge size={64} decorative />
         <StepMarker state="current" n={2} surface="admin" />
@@ -407,6 +448,8 @@ export const stories: Story[] = [
   ...avatarStories,
   ...tileStories,
   ...checkStories,
+  batchCheckbox,
+  ...portraitStories,
   ...stepStories,
   ...progressStories,
   trainingRow,

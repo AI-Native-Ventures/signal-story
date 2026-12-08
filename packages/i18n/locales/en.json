@@ -9,6 +9,15 @@
     "title": "Sign in"
   },
   "status": {
+    "agents": {
+      "bookkeeper": "Bookkeeper",
+      "designer": "Designer",
+      "messenger": "Messenger",
+      "publisher": "Publisher",
+      "scout": "Scout",
+      "success": "Success",
+      "support": "Support"
+    },
     "checking": "Checking",
     "connected": "Connected",
     "done": "Done",
