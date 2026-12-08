@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
+import { comparePng, describeComparison } from "../../../tools/pixel/compare.mjs";
 import type { Story } from "../gallery/types.ts";
 import { GALLERY_PORT } from "./gallery-port.ts";
 
@@ -83,6 +84,31 @@ export async function assertSingleRoot(page: Page, id: string): Promise<void> {
   if (count !== 1) {
     throw new Error(`story ${id} must render exactly one root element, it rendered ${count}`);
   }
+}
+
+/**
+ * The arguments for cropRef: the story's ref, with `pinWidth` (a flag on the story) turned into the story's width in px,
+ * so the board element is pinned to the width the story declares.
+ */
+export function cropArgs(story: Pick<Story, "ref" | "width" | "id">) {
+  if (!story.ref) throw new Error(`story ${story.id} has no ref`);
+  const { pinWidth, ...board } = story.ref;
+  return { ...board, pinWidth: pinWidth ? story.width : undefined };
+}
+
+/**
+ * Compares a board crop with the story screenshot. Returns the result and the failure message for `expect`. A size
+ * mismatch saves both crops (`<id>.ref.png`, `<id>.actual.png`) in `dir` and names both sizes in the message.
+ */
+export function compareStory(id: string, refPng: Buffer, actualPng: Buffer, dir = evidenceDir()) {
+  const result = comparePng(refPng, actualPng, { diffOut: diffPath(id) });
+  const message = result.pass ? "" : describeComparison(result, refPng, actualPng, { dir, id });
+  return { result, message };
+}
+
+/** Where a size failure saves both crops (`<id>.ref.png` and `<id>.actual.png`): next to the diffs, in the CI artifact. */
+export function evidenceDir(): string {
+  return path.dirname(diffPath("_"));
 }
 
 /** Where a story's diff PNG goes. packages/ui/test-results/ is git-ignored. */

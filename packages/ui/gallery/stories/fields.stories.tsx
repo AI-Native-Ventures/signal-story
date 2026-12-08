@@ -121,14 +121,13 @@ const variants: Story[] = [
     ),
     ref: { surface: "admin", board: "Main", selector: 'label:has(input[aria-label="Search"])' },
   },
-  // No pixel ref: the board's Leads box is `flex: 1 1 360` beside the Businesses / People toggle, so its width is the
-  // row width minus the toggle's, and the toggle's width is the width of its two words (905.5625 here, 904 on the
-  // Linux runner). No fixed box can match that on every platform, and the boards cannot change (ui-refs/manifest.json).
-  // test/fields.spec.ts compares the box, the icon and the input with the board's computed styles instead (all but the width).
+  // The board's Leads box is `flex: 1 1 360` beside the Businesses / People toggle, so its width is the row width minus the
+  // toggle's, and the toggle's width is the width of its two words (905.5625 on macOS, 904 on the Linux runner). The ref pins the
+  // board box to this story's width (`pinWidth`), so both sides have one width on every platform.
   {
     id: "fields-admin-search-leads",
     surface: "admin",
-    width: 905.5625,
+    width: 900,
     background: WHITE,
     render: () => (
       <SearchField
@@ -139,6 +138,12 @@ const variants: Story[] = [
         onChange={noop}
       />
     ),
+    ref: {
+      surface: "admin",
+      board: "Leads",
+      selector: 'label:has(input[aria-label="Search industries and business types"])',
+      pinWidth: true,
+    },
   },
   {
     id: "fields-admin-search-page",

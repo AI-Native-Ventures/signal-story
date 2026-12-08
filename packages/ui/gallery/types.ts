@@ -6,6 +6,12 @@ export type StoryRef = {
   board: string;
   selector: string;
   nth?: number;
+  /**
+   * For a board element whose width depends on a sibling's text (a search box that fills the space its toggle leaves):
+   * the visual test pins the board element to the story's width, in the throwaway page only, so both sides have one width
+   * on every platform. See cropRef.
+   */
+  pinWidth?: boolean;
 };
 
 export type Story = {

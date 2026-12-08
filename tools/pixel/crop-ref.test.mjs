@@ -63,6 +63,41 @@ test("cropRef at a fractional top snaps both edges", async () => {
   }
 });
 
+test("cropRef with pinWidth sets the element's width, whatever the flex row would give it", async () => {
+  // A search box that fills the space its sibling leaves, with a 1px border and 16px padding. The sibling's width
+  // stands for the width of a toggle's text, which differs between platforms.
+  const row = (sibling) =>
+    `<div style="position:absolute;left:0;top:10px;width:600px;display:flex"><label id="box" style="flex:1 1 360px;height:30px;padding:0 16px;border:1px solid #0B0B0E;box-sizing:content-box;background:#fff"></label><span style="flex:none;width:${sibling}px;height:30px"></span></div>`;
+  const wide = board(row(200));
+  const narrow = board(row(250));
+  try {
+    const args = { surface: "admin", board: "Frac", selector: "#box" };
+    // Not pinned: the width follows the sibling.
+    assert.deepEqual(pngSize(await cropRef({ ...args, htmlRoot: wide })), { width: 400, height: 32 });
+    assert.deepEqual(pngSize(await cropRef({ ...args, htmlRoot: narrow })), { width: 350, height: 32 });
+    // Pinned: one width on both boards, border and padding included (border-box).
+    assert.deepEqual(pngSize(await cropRef({ ...args, htmlRoot: wide, pinWidth: 300 })), { width: 300, height: 32 });
+    assert.deepEqual(pngSize(await cropRef({ ...args, htmlRoot: narrow, pinWidth: 300 })), { width: 300, height: 32 });
+    // A pin wider than the flex row would give also holds (flex: none, so it does not shrink or grow back).
+    assert.deepEqual(pngSize(await cropRef({ ...args, htmlRoot: wide, pinWidth: 440 })), { width: 440, height: 32 });
+  } finally {
+    rmSync(wide, { recursive: true, force: true });
+    rmSync(narrow, { recursive: true, force: true });
+  }
+});
+
+test("cropRef with pinWidth keeps a border-box element's height too", async () => {
+  const dir = board(
+    `<div style="position:absolute;left:0;top:10px;width:600px;display:flex"><label id="box" style="flex:1 1 360px;height:30px;padding:0 16px;border:1px solid #0B0B0E;box-sizing:border-box;background:#fff"></label><span style="flex:none;width:200px;height:30px"></span></div>`,
+  );
+  try {
+    const png = await cropRef({ surface: "admin", board: "Frac", selector: "#box", pinWidth: 300, htmlRoot: dir });
+    assert.deepEqual(pngSize(png), { width: 300, height: 30 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("cropRef crops an element below the first screen", async () => {
   const dir = board(box("low", 30.25, 2000.5, 50, 40));
   try {

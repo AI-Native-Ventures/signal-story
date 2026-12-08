@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { comparePng } from "./compare.mjs";
+import { comparePng, describeComparison } from "./compare.mjs";
 import { cropRef } from "./crop-ref.mjs";
 import { pngSize, solid, withBlock } from "./png-helpers.mjs";
 
@@ -39,6 +39,45 @@ test("different sizes fail with reason size", () => {
   const r = comparePng(solid(W, H, "#FFFFFF"), solid(W, H + 1, "#FFFFFF"));
   assert.equal(r.pass, false);
   assert.equal(r.reason, "size");
+});
+
+test("a size failure names both sizes in the result", () => {
+  const r = comparePng(solid(W, H, "#FFFFFF"), solid(W + 2, H + 1, "#FFFFFF"));
+  assert.equal(r.reason, "size");
+  assert.deepEqual(r.refSize, { width: W, height: H });
+  assert.deepEqual(r.actualSize, { width: W + 2, height: H + 1 });
+});
+
+test("describeComparison on a size failure saves both crops and prints both sizes", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pixel-"));
+  try {
+    const ref = solid(W, H, "#FFFFFF");
+    const actual = solid(W + 2, H + 1, "#FF6709");
+    const out = path.join(dir, "out");
+    const message = describeComparison(comparePng(ref, actual), ref, actual, { dir: out, id: "story-a" });
+    assert.match(message, /reason size/);
+    assert.match(message, new RegExp(`ref ${W}x${H}`));
+    assert.match(message, new RegExp(`actual ${W + 2}x${H + 1}`));
+    assert.match(message, /story-a\.ref\.png/);
+    assert.match(message, /story-a\.actual\.png/);
+    assert.deepEqual(pngSize(readFileSync(path.join(out, "story-a.ref.png"))), { width: W, height: H });
+    assert.deepEqual(pngSize(readFileSync(path.join(out, "story-a.actual.png"))), { width: W + 2, height: H + 1 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("describeComparison on a pixel failure keeps the JSON result and saves no crops", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pixel-"));
+  try {
+    const ref = solid(W, H, "#FFFFFF");
+    const actual = withBlock(W, H, 50, 40, "#FF6709");
+    const result = comparePng(ref, actual);
+    assert.equal(describeComparison(result, ref, actual, { dir, id: "story-b" }), JSON.stringify(result));
+    assert.equal(existsSync(path.join(dir, "story-b.ref.png")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("maxRatio option overrides the 0.005 default", () => {

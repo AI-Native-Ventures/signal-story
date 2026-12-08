@@ -1,6 +1,4 @@
 import { type Page, expect, test } from "@playwright/test";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { allStories, blockRemote, viewports } from "./helpers.ts";
 
 // Interaction tests for the fields family. They open the gallery stories (see gallery/stories/fields*.stories.tsx).
@@ -13,39 +11,6 @@ async function open(page: Page, id: string) {
   await page.locator("[data-story]").waitFor();
   await page.evaluate(() => document.fonts.ready);
   return blocked;
-}
-
-/** Runs in the page: the computed styles of the Leads search box (box, icon, input), with no width in them. The board leaves the input colour unset (browser black), so colour is not compared. */
-function probeSearchBox() {
-  const input = document.querySelector('input[aria-label="Search industries and business types"]') as HTMLInputElement;
-  const label = input.closest("label") as HTMLLabelElement;
-  const svg = label.querySelector("svg") as SVGElement;
-  const pick = (el: Element, names: string[]) => {
-    const cs = getComputedStyle(el);
-    return Object.fromEntries(names.map((n) => [n, cs.getPropertyValue(n)]));
-  };
-  const box = label.getBoundingClientRect();
-  const icon = svg.getBoundingClientRect();
-  return {
-    label: pick(label, [
-      "display",
-      "align-items",
-      "column-gap",
-      "padding-left",
-      "padding-right",
-      "border-top-width",
-      "border-top-style",
-      "border-top-color",
-      "border-top-left-radius",
-      "background-color",
-      "box-sizing",
-      "height",
-    ]),
-    input: pick(input, ["font-size", "font-weight", "padding-left", "padding-right", "border-top-width"]),
-    icon: { width: icon.width, height: icon.height, x: icon.x - box.x, stroke: getComputedStyle(svg).stroke },
-    inputX: input.getBoundingClientRect().x - box.x,
-    boxHeight: box.height,
-  };
 }
 
 const activeLabel = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null);
@@ -103,22 +68,6 @@ test.describe("fields admin", () => {
     await open(page, "fields-live-search");
     await page.getByLabel("Search clients").fill("kasi");
     await expect(page.getByLabel("Search clients")).toHaveValue("kasi");
-  });
-
-  test("the Leads search box has the board's box, icon and input styles (everything but the width, which the board takes from its toggle)", async ({
-    page,
-  }) => {
-    // Computed styles, not pixels: the board's width depends on the text width of the toggle beside it, which
-    // differs between platforms (see the comment on the story).
-    await open(page, "fields-admin-search-leads");
-    const boardFile = path.resolve(import.meta.dirname, "..", "..", "..", "ui-refs", "html", "admin", "Leads.html");
-    const board = await page.context().newPage();
-    await board.setViewportSize(viewports.admin);
-    await board.goto(pathToFileURL(boardFile).href);
-    const [story, ref] = [await page.evaluate(probeSearchBox), await board.evaluate(probeSearchBox)];
-    expect(story.label.height).toBe("48px");
-    expect(story).toEqual(ref);
-    await board.close();
   });
 
   test("the focus ring shows on every field, also where the board sets outline 0 on the input", async ({ page }) => {

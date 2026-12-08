@@ -64,11 +64,17 @@ export async function snappedScreenshot(page, locator) {
 
 /**
  * Element screenshot of a board, as a PNG Buffer.
- * @param {{ surface: string, board: string, selector: string, nth?: number, htmlRoot?: string }} args
+ * @param {{ surface: string, board: string, selector: string, nth?: number, pinWidth?: number, htmlRoot?: string }} args
  *   htmlRoot defaults to "ui-refs/html", resolved from the repo root.
+ *   pinWidth (px) is for a board element whose width depends on a sibling's text, such as a search box that fills the
+ *   space its toggle leaves: that text is a different width on each platform, so the box is too. After the board
+ *   loads and before the crop, the matched element gets `flex: none` and a width that makes its outer (border-box)
+ *   width <pinWidth>px (in this throwaway page only; the board file is not touched), so the crop has the width the
+ *   story declares. The element keeps its own box-sizing: forcing border-box on a content-box element with a fixed
+ *   height (the boards draw most of their boxes that way) would shrink its height by the padding and border.
  * @returns {Promise<Buffer>}
  */
-export async function cropRef({ surface, board, selector, nth = 0, htmlRoot = "ui-refs/html" }) {
+export async function cropRef({ surface, board, selector, nth = 0, pinWidth, htmlRoot = "ui-refs/html" }) {
   const file = path.resolve(repoRoot, htmlRoot, surface, `${board}.html`);
   const browser = await chromium.launch();
   try {
@@ -84,7 +90,18 @@ export async function cropRef({ surface, board, selector, nth = 0, htmlRoot = "u
     );
     await page.goto(pathToFileURL(file).href);
     await page.evaluate(() => document.fonts.ready);
-    return await snappedScreenshot(page, page.locator(selector).nth(nth));
+    const target = page.locator(selector).nth(nth);
+    if (pinWidth !== undefined) {
+      await target.evaluate((el, width) => {
+        const style = getComputedStyle(el);
+        const sides = ["padding-left", "padding-right", "border-left-width", "border-right-width"];
+        const extra =
+          style.boxSizing === "border-box" ? 0 : sides.reduce((sum, name) => sum + Number.parseFloat(style.getPropertyValue(name)), 0);
+        el.style.flex = "none";
+        el.style.width = `${width - extra}px`;
+      }, pinWidth);
+    }
+    return await snappedScreenshot(page, target);
   } finally {
     await browser.close();
   }

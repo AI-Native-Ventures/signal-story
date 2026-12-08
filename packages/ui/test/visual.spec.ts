@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { comparePng } from "../../../tools/pixel/compare.mjs";
 import { cropRef, snappedScreenshot } from "../../../tools/pixel/crop-ref.mjs";
-import { allStories, assertSingleRoot, blockRemote, diffPath, inkMismatch, viewports } from "./helpers.ts";
+import { allStories, assertSingleRoot, blockRemote, compareStory, cropArgs, inkMismatch, viewports } from "./helpers.ts";
 
 const stories = (await allStories()).filter((s) => s.ref);
 
@@ -33,10 +32,11 @@ for (const surface of ["admin", "phone"] as const) {
         expect(width, "story width is the declared board width").toBe(story.width);
 
         const actual = await snappedScreenshot(page, page.locator("[data-story] > *").first());
-        const refPng = await cropRef(ref);
-        const result = comparePng(refPng, actual, { diffOut: diffPath(story.id) });
+        const refPng = await cropRef(cropArgs(story));
+        const { result, message } = compareStory(story.id, refPng, actual);
         if (process.env.SS_VISUAL_VERBOSE) console.log(`${story.id} ${JSON.stringify(result)}`);
-        expect(result, JSON.stringify(result)).toMatchObject({ pass: true });
+        // On a size mismatch the message names both sizes and both crops are saved (see compareStory).
+        expect(result, message).toMatchObject({ pass: true });
         // pixelmatch ignores antialiased pixels, so a thin stroke can be off by a quarter pixel and still pass.
         expect(inkMismatch(refPng, actual), "ink mass differs from the board").toBeNull();
         expect(blocked, "story requested a remote URL").toEqual([]);
