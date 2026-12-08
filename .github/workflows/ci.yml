@@ -111,7 +111,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter "./tools..."
       - name: Install Playwright Chromium
         if: steps.detect.outputs.present == 'true'
-        run: npx playwright install --with-deps chromium
+        run: pnpm -C tools exec playwright install --with-deps chromium
       - name: Tools tests
         run: node --test "tools/**/*.test.mjs"
 
@@ -122,13 +122,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check needed jobs
-        env:
-          RESULTS: ${{ toJSON(needs) }}
+      - name: Fail when a needed job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
-          echo "$RESULTS"
-          if echo "$RESULTS" | grep -Eq '"result": "(failure|cancelled)"'; then
-            echo "A needed job failed or was cancelled"
-            exit 1
-          fi
-          echo "All needed jobs passed or were skipped"
+          echo "A needed job failed or was cancelled"
+          exit 1
+      - name: All needed jobs passed or were skipped
+        run: echo "ok"
