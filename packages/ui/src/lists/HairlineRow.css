@@ -1,0 +1,80 @@
+/* Hairline row (inventory 2.13, "Row"): admin 10 above and below, phone 12, 12 between children, 1px rule under it.
+   Variants the boards draw: 14 between, a column, children as tall as the row, 12 padding on the admin link rows,
+   wrapping, and a link root. */
+
+.ss-hairline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ss-space-12);
+}
+
+.ss-hairline-row[data-surface="admin"] {
+  padding: var(--ss-space-10) 0;
+  font-size: var(--ss-type-admin-body-size);
+}
+
+.ss-hairline-row[data-text="inherit"] {
+  font-size: inherit;
+}
+
+.ss-hairline-row[data-surface="phone"] {
+  padding: var(--ss-space-12) 0;
+}
+
+.ss-hairline-row[data-padding="10"] {
+  padding-top: var(--ss-space-10);
+  padding-bottom: var(--ss-space-10);
+}
+
+.ss-hairline-row[data-padding="12"] {
+  padding-top: var(--ss-space-12);
+  padding-bottom: var(--ss-space-12);
+}
+
+.ss-hairline-row[data-direction="column"] {
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.ss-hairline-row[data-align="start"] {
+  align-items: flex-start;
+}
+
+.ss-hairline-row[data-align="stretch"] {
+  align-items: stretch;
+}
+
+.ss-hairline-row[data-justify="start"] {
+  justify-content: flex-start;
+}
+
+.ss-hairline-row[data-gap="2"] {
+  gap: var(--ss-space-2);
+}
+
+.ss-hairline-row[data-gap="14"] {
+  gap: var(--ss-space-14);
+}
+
+.ss-hairline-row[data-wrap="true"] {
+  flex-wrap: wrap;
+}
+
+.ss-hairline-row[data-ruled="true"] {
+  border-bottom: var(--ss-border-hairline);
+}
+
+li.ss-hairline-row {
+  list-style: none;
+}
+
+a.ss-hairline-row {
+  color: var(--ss-color-ink);
+  text-decoration: none;
+}
+
+a.ss-hairline-row:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}

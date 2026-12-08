@@ -1,0 +1,8 @@
+/* Section title (h2): admin 18/24, bold. */
+
+.ss-section-title {
+  margin: 0;
+  font-size: var(--ss-type-h2-admin-size);
+  line-height: var(--ss-type-h2-admin-line-height);
+  font-weight: var(--ss-type-h2-admin-weight);
+}

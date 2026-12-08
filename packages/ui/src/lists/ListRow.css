@@ -1,0 +1,134 @@
+/* List row (phone.list-row): icon tile, title with an optional caption, chevron, hairline under it. */
+
+.ss-list-row {
+  display: var(--ss-phone-list-row-display);
+  align-items: var(--ss-phone-list-row-align-items);
+  gap: var(--ss-phone-list-row-gap);
+  box-sizing: var(--ss-phone-list-row-box-sizing);
+  width: var(--ss-phone-list-row-width);
+  min-height: var(--ss-phone-list-row-min-height);
+  padding: var(--ss-phone-list-row-padding);
+  text-decoration: var(--ss-phone-list-row-text-decoration);
+  /* The button form: no box of its own, only the hairline. A no-op on the link form. */
+  border: 0;
+  background: none;
+  border-bottom: var(--ss-phone-list-row-border-bottom);
+  font-family: var(--ss-phone-list-row-font-family);
+  color: var(--ss-color-ink);
+  cursor: pointer;
+}
+
+.ss-list-row[data-ruled="false"] {
+  border-bottom: 0;
+}
+
+.ss-list-row__tile {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ss-layout-phone-list-row-tile);
+  height: var(--ss-layout-phone-list-row-tile);
+  border-radius: var(--ss-radius-22);
+  background: var(--ss-color-fill);
+  color: var(--ss-color-ink);
+}
+
+.ss-list-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.ss-list-row__title {
+  font-size: var(--ss-type-phone-item-title-size);
+  line-height: var(--ss-type-phone-item-title-line-height);
+  font-weight: var(--ss-type-phone-item-title-weight);
+  color: var(--ss-color-ink);
+}
+
+.ss-list-row__caption {
+  font-size: var(--ss-type-phone-caption-size);
+  line-height: var(--ss-type-phone-caption-line-height);
+  font-weight: var(--ss-type-phone-caption-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-list-row__chevron {
+  flex: none;
+  display: flex;
+  color: var(--ss-color-muted);
+}
+
+/* Hover and pressed: the row grows 8 past the list on each side and takes a soft fill. */
+.ss-list-row[data-preview="hover"],
+.ss-list-row[data-preview="pressed"] {
+  width: var(--ss-phone-list-row-hover-width);
+  margin: var(--ss-phone-list-row-hover-margin);
+  padding: var(--ss-phone-list-row-hover-padding);
+  border-radius: var(--ss-phone-list-row-hover-border-radius);
+  background: var(--ss-phone-list-row-hover-background);
+}
+
+.ss-list-row[data-preview="hover"] .ss-list-row__tile,
+.ss-list-row[data-preview="pressed"] .ss-list-row__tile {
+  background: var(--ss-phone-list-row-hover-tile-fill);
+}
+
+@media (hover: hover) {
+  .ss-list-row:not([aria-disabled="true"]):hover {
+    width: var(--ss-phone-list-row-hover-width);
+    margin: var(--ss-phone-list-row-hover-margin);
+    padding: var(--ss-phone-list-row-hover-padding);
+    border-radius: var(--ss-phone-list-row-hover-border-radius);
+    background: var(--ss-phone-list-row-hover-background);
+  }
+
+  .ss-list-row:not([aria-disabled="true"]):hover .ss-list-row__tile {
+    background: var(--ss-phone-list-row-hover-tile-fill);
+  }
+}
+
+.ss-list-row[data-preview="pressed"] {
+  transform: var(--ss-phone-list-row-pressed-transform);
+}
+
+.ss-list-row:not([aria-disabled="true"]):active {
+  width: var(--ss-phone-list-row-pressed-width);
+  margin: var(--ss-phone-list-row-pressed-margin);
+  padding: var(--ss-phone-list-row-pressed-padding);
+  border-radius: var(--ss-phone-list-row-pressed-border-radius);
+  background: var(--ss-phone-list-row-pressed-background);
+  transform: var(--ss-phone-list-row-pressed-transform);
+}
+
+.ss-list-row:not([aria-disabled="true"]):active .ss-list-row__tile {
+  background: var(--ss-phone-list-row-hover-tile-fill);
+}
+
+.ss-list-row:focus-visible,
+.ss-list-row[data-preview="focus"] {
+  outline: var(--ss-phone-list-row-focus-outline);
+  outline-offset: var(--ss-phone-list-row-focus-outline-offset);
+}
+
+.ss-list-row[aria-disabled="true"] {
+  cursor: var(--ss-phone-list-row-disabled-cursor);
+  color: var(--ss-phone-list-row-disabled-text);
+}
+
+.ss-list-row[aria-disabled="true"] .ss-list-row__tile {
+  background: var(--ss-phone-list-row-disabled-tile-fill);
+  color: var(--ss-phone-list-row-disabled-icon-stroke);
+}
+
+.ss-list-row[aria-disabled="true"] .ss-list-row__title,
+.ss-list-row[aria-disabled="true"] .ss-list-row__caption {
+  color: var(--ss-phone-list-row-disabled-text);
+}
+
+.ss-list-row[aria-disabled="true"] .ss-list-row__chevron {
+  color: var(--ss-phone-list-row-disabled-icon-stroke);
+}

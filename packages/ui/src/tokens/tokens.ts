@@ -653,7 +653,9 @@ export const tokens = {
       "searchHeightMain": 44,
       "searchHeightLeads": 48,
       "searchHeightPage": 56,
-      "modalMaxWidth": 620
+      "modalMaxWidth": 620,
+      "heatCellHeight": 36,
+      "bubbleMaxWidth": 440
     },
     "phone": {
       "boardWidth": 390,
@@ -664,7 +666,11 @@ export const tokens = {
       "minTouchTarget": 44,
       "heroPanelHeight": 204,
       "emptyStateTile": 72,
-      "sheetGrabberHeight": 5
+      "sheetGrabberHeight": 5,
+      "listRowTile": 44,
+      "bubbleMaxWidthThem": 290,
+      "bubbleMaxWidthMe": 270,
+      "chatColumnMaxWidth": 280
     }
   },
   "components": {

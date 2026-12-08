@@ -339,7 +339,9 @@
   --ss-step-wizard-font: 0.75rem;
   --ss-step-wizard-size: 1.625rem;
   --ss-layout-admin-board-width: 90rem;
+  --ss-layout-admin-bubble-max-width: 27.5rem;
   --ss-layout-admin-card-padding: 1.25rem;
+  --ss-layout-admin-heat-cell-height: 2.25rem;
   --ss-layout-admin-modal-max-width: 38.75rem;
   --ss-layout-admin-nav-width: 14.5rem;
   --ss-layout-admin-page-gap: 1.25rem;
@@ -352,9 +354,13 @@
   --ss-layout-phone-board-height: 52.75rem;
   --ss-layout-phone-board-width: 24.375rem;
   --ss-layout-phone-body-padding: 1.25rem 1.25rem 0;
+  --ss-layout-phone-bubble-max-width-me: 16.875rem;
+  --ss-layout-phone-bubble-max-width-them: 18.125rem;
+  --ss-layout-phone-chat-column-max-width: 17.5rem;
   --ss-layout-phone-empty-state-tile: 4.5rem;
   --ss-layout-phone-footer-padding: 0.75rem 1.25rem 1rem;
   --ss-layout-phone-hero-panel-height: 12.75rem;
+  --ss-layout-phone-list-row-tile: 2.75rem;
   --ss-layout-phone-min-touch-target: 2.75rem;
   --ss-layout-phone-sheet-grabber-height: 0.3125rem;
   --ss-layout-phone-top-bar-height: 3.5rem;
