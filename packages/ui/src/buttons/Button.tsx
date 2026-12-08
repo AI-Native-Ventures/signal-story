@@ -6,6 +6,7 @@ import { type PreviewState, swallowClick, useLoadingBox } from "./state.ts";
 /**
  * The button geometries on the approved boards (component-states.json). The number is the drawn height.
  * Admin sizes are drawn at the height plus the border (an `<a>` with a 1.5px border), phone sizes include it.
+ * phone-tile is the photo action tile (client/Photos): 120 high, the icon above the label, tiles share a row equally.
  */
 export type ButtonSize =
   | "admin-40"
@@ -14,7 +15,8 @@ export type ButtonSize =
   | "phone-56"
   | "phone-48"
   | "phone-44"
-  | "phone-text";
+  | "phone-text"
+  | "phone-tile";
 
 /**
  * primary: accent fill, ink text. secondary: white, ink border. quiet: white, hairline border.
@@ -35,6 +37,7 @@ const ICON_PX: Record<ButtonSize, number> = {
   "phone-48": 20,
   "phone-44": 20,
   "phone-text": 20,
+  "phone-tile": 30,
 };
 
 export type ButtonProps = {

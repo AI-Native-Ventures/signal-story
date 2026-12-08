@@ -621,4 +621,27 @@ const testStories: Story[] = [
   },
 ];
 
-export const stories: Story[] = [...stateStories(), ...VARIANTS, ...focusStories, ...testStories];
+// Coverage C1: the photo action tiles on client/Photos (two buttons that open the camera and the photo picker).
+// The tiles share the 350 px body equally with a 12 px gap, so each is 169 wide on any platform.
+const tileStories: Story[] = [
+  {
+    id: "buttons-tile-photo-row",
+    surface: "phone",
+    width: 350,
+    background: WHITE,
+    interactive: true,
+    ref: { surface: "client", board: "Photos", selector: 'div:has(> button:text-is("Take a photo"))' },
+    render: () => (
+      <div style={{ display: "flex", gap: "var(--ss-space-12)" }}>
+        <Button size="phone-tile" variant="secondary" icon="camera" onClick={counter("buttons-tile-camera")}>
+          Take a photo
+        </Button>
+        <Button size="phone-tile" variant="secondary" icon="image" onClick={counter("buttons-tile-library")}>
+          Choose photos
+        </Button>
+      </div>
+    ),
+  },
+];
+
+export const stories: Story[] = [...stateStories(), ...VARIANTS, ...tileStories, ...focusStories, ...testStories];

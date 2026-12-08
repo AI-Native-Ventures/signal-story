@@ -6,6 +6,7 @@ import { DayTile } from "../../src/choices/DayTile.tsx";
 import { Icon } from "../../src/icons/Icon.tsx";
 import { DropdownTrigger } from "../../src/choices/DropdownTrigger.tsx";
 import { FilterChip } from "../../src/choices/FilterChip.tsx";
+import { MonthGrid, MonthTile } from "../../src/choices/MonthTile.tsx";
 import { Radio, RadioMark } from "../../src/choices/Radio.tsx";
 import { Segmented } from "../../src/choices/Segmented.tsx";
 import { Switch } from "../../src/choices/Switch.tsx";
@@ -740,9 +741,31 @@ const variants: Story[] = [
           background="#FFF7ED"
           color="#1C1917"
           name="KASI COALS"
-          nameStyle={{ fontSize: "2rem", letterSpacing: "0" }}
+          lettering="large"
           tagline="BUTCHERY AND BRAAI"
           title="Option C"
+        />
+      </ChoiceCard>
+    ),
+  }),
+  variantStory({
+    id: "choices-choice-card-compact-brand-spaced",
+    surface: "phone",
+    board: "client",
+    page: "BrandPick",
+    selector: "button[aria-pressed]",
+    nth: 1,
+    width: 350,
+    background: "#FFFFFF",
+    render: () => (
+      <ChoiceCard variant="compact" selected={false} onChange={noop}>
+        <BrandOption
+          background="var(--ss-color-mock-site-orange)"
+          color="var(--ss-color-mock-site-cream)"
+          name="KASI COALS"
+          lettering="spaced"
+          tagline="TEMBISA"
+          title="Option B"
         />
       </ChoiceCard>
     ),
@@ -774,7 +797,148 @@ const variants: Story[] = [
   }),
 ];
 
+// ---- Coverage C1: month tiles and pill filters with a count ----
+
+// client/Months: tiles share four columns of the 350 px body ((350 - 3 x 8) / 4 = 81.5), so one tile is 81.5 wide on any platform.
+const MONTH_TILE_WIDTH = 81.5;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_TILES = 'div[style*="repeat(4"] > a';
+const MONTH_YEAR = 'div:has(> span + div[style*="repeat(4"])';
+
+const monthStories: Story[] = [
+  variantStory({
+    id: "choices-month-tile-default",
+    surface: "phone",
+    board: "client",
+    page: "Months",
+    selector: MONTH_TILES,
+    width: MONTH_TILE_WIDTH,
+    background: "#FFFFFF",
+    render: () => <MonthTile label="Jan" href="#jan" />,
+  }),
+  variantStory({
+    id: "choices-month-tile-selected",
+    surface: "phone",
+    board: "client",
+    page: "Months",
+    selector: MONTH_TILES,
+    nth: 11,
+    width: MONTH_TILE_WIDTH,
+    background: "#FFFFFF",
+    render: () => <MonthTile label="Dec" href="#dec" selected />,
+  }),
+  variantStory({
+    id: "choices-month-tile-unavailable",
+    surface: "phone",
+    board: "client",
+    page: "Months",
+    selector: 'div[style*="repeat(4"] > span',
+    width: MONTH_TILE_WIDTH,
+    background: "#FFFFFF",
+    render: () => <MonthTile label="Jan" href="#jan" unavailable />,
+  }),
+  // The year blocks: heading, then twelve months, the current one selected (2026) or the first eight unavailable (2025).
+  variantStory({
+    id: "choices-month-grid-current-year",
+    surface: "phone",
+    board: "client",
+    page: "Months",
+    selector: MONTH_YEAR,
+    width: 350,
+    background: "#FFFFFF",
+    render: () => (
+      <div style={{ width: "100%" }}>
+        <MonthGrid year="2026">
+          {MONTHS.map((m) => (
+            <MonthTile key={m} label={m} href={`#${m}`} selected={m === "Dec"} />
+          ))}
+        </MonthGrid>
+      </div>
+    ),
+  }),
+  variantStory({
+    id: "choices-month-grid-joined-year",
+    surface: "phone",
+    board: "client",
+    page: "Months",
+    selector: MONTH_YEAR,
+    nth: 1,
+    width: 350,
+    background: "#FFFFFF",
+    render: () => (
+      <div style={{ width: "100%" }}>
+        <MonthGrid year="2025">
+          {MONTHS.map((m, i) => (
+            <MonthTile key={m} label={m} href={`#${m}`} unavailable={i < 8} />
+          ))}
+        </MonthGrid>
+      </div>
+    ),
+  }),
+];
+
+// admin/Messages: the filter row. The board draws them as links (`href="#"`), the library as toggle buttons: same pills.
+const MESSAGES_CHIP = 'a[style*="border-radius: 18px"]';
+
+const chipStories: Story[] = [
+  variantStory({
+    id: "choices-filter-chip-count-idle",
+    surface: "admin",
+    board: "admin",
+    page: "Messages",
+    selector: MESSAGES_CHIP,
+    width: 600,
+    fit: true,
+    background: "#FAFAFB",
+    render: () => <FilterChip label="Needs you" count={2} selected={false} onChange={noop} />,
+  }),
+  variantStory({
+    id: "choices-filter-chip-count-two-digits",
+    surface: "admin",
+    board: "admin",
+    page: "Messages",
+    selector: MESSAGES_CHIP,
+    nth: 1,
+    width: 600,
+    fit: true,
+    background: "#FAFAFB",
+    render: () => <FilterChip label="Agents answering" count={14} selected={false} onChange={noop} />,
+  }),
+  variantStory({
+    id: "choices-filter-chip-count-on",
+    surface: "admin",
+    board: "admin",
+    page: "Messages",
+    selector: MESSAGES_CHIP,
+    nth: 2,
+    width: 600,
+    fit: true,
+    background: "#FAFAFB",
+    render: () => <FilterChip label="With entrepreneurs" count={5} selected onChange={noop} />,
+  }),
+  // The whole row: pills with an 8 px gap, wrapping inside the 1144 px page column (1440 - 232 nav - 2 x 32 padding).
+  variantStory({
+    id: "choices-filter-chip-count-row",
+    surface: "admin",
+    board: "admin",
+    page: "Messages",
+    selector: `div:has(> ${MESSAGES_CHIP})`,
+    width: 1144,
+    background: "#FAFAFB",
+    render: () => (
+      <div role="group" aria-label="Filter" style={{ display: "flex", flexWrap: "wrap", gap: "var(--ss-space-8)", width: "100%" }}>
+        <FilterChip label="Needs you" count={2} selected={false} onChange={noop} />
+        <FilterChip label="Agents answering" count={14} selected={false} onChange={noop} />
+        <FilterChip label="With entrepreneurs" count={5} selected onChange={noop} />
+        <FilterChip label="Quiet" count={31} selected={false} onChange={noop} />
+      </div>
+    ),
+  }),
+];
+
 export const stories: Story[] = [
+  ...monthStories,
+  ...chipStories,
   ...switchStates("admin", "admin", 36),
   disabledOn,
   ...switchStates("phone", "client", 44),

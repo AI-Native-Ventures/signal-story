@@ -1,0 +1,69 @@
+/* Swatch and logo preview (client/Brand, client/BrandPick). The colours are the client's own, passed in as data through
+   --swatch-color, --logo-background and --logo-color; everything else is an interface value. */
+
+.ss-swatch-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ss-space-10);
+}
+
+.ss-swatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-6);
+  min-width: 0;
+}
+
+.ss-swatch__box {
+  box-sizing: content-box;
+  height: var(--ss-layout-phone-swatch-height);
+  border: var(--ss-border-hairline);
+  border-radius: var(--ss-radius-12);
+  background: var(--swatch-color);
+}
+
+.ss-swatch__name {
+  font-size: var(--ss-type-admin-chip-size);
+  font-weight: var(--ss-type-admin-chip-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-logo-preview {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ss-space-4);
+  height: var(--ss-layout-phone-logo-card-height);
+  border-radius: var(--ss-radius-16);
+  background: var(--logo-background);
+  color: var(--logo-color);
+}
+
+.ss-logo-preview[data-size="option"] {
+  height: var(--ss-layout-phone-logo-option-height);
+}
+
+.ss-logo-preview__name {
+  font-family: var(--ss-font-logo);
+  font-size: var(--ss-type-logo-wordmark-size);
+  font-weight: var(--ss-type-logo-wordmark-weight);
+  letter-spacing: var(--ss-type-logo-wordmark-tracking);
+}
+
+.ss-logo-preview[data-lettering="spaced"] .ss-logo-preview__name {
+  font-size: var(--ss-type-logo-wordmark-spaced-size);
+  letter-spacing: var(--ss-type-logo-wordmark-spaced-tracking);
+}
+
+.ss-logo-preview[data-lettering="large"] .ss-logo-preview__name {
+  font-size: var(--ss-type-logo-wordmark-large-size);
+  letter-spacing: 0;
+}
+
+.ss-logo-preview__tagline {
+  font-size: var(--ss-type-logo-tagline-size);
+  font-weight: var(--ss-type-logo-tagline-weight);
+  letter-spacing: var(--ss-type-logo-tagline-tracking);
+}

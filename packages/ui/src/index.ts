@@ -109,3 +109,8 @@ export {
   type WhatsAppBubbleProps,
   type WhatsAppMockProps,
 } from "./frames/WhatsAppMock.tsx";
+// Controls, marks and media controls (coverage C1)
+export { MonthGrid, MonthTile, type MonthGridProps, type MonthTileProps } from "./choices/MonthTile.tsx";
+export { StepConnector, StepFlow, StepFlowItem, type StepFlowItemProps, type StepFlowProps } from "./status/StepFlow.tsx";
+export { LogoPreview, Swatch, SwatchRow, type LogoPreviewProps, type SwatchProps, type SwatchRowProps } from "./status/Swatch.tsx";
+export { AudioPlayer, formatDuration, type AudioPlayerProps } from "./status/AudioPlayer.tsx";

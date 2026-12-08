@@ -119,4 +119,32 @@ export const stories: Story[] = [
       selector: svgWith(20, 'circle + path[d^="M3 20c0-3.5"]'),
     },
   }),
+  // Record button on the entrepreneur Component states board: the 44px mic on the accent circle.
+  iconStory({
+    id: "icon-mic-44",
+    name: "mic",
+    size: 44,
+    color: INK,
+    background: "#FF6709",
+    surface: "phone",
+    ref: {
+      surface: "entrepreneur",
+      board: "ComponentStates",
+      selector: svgWith(44, 'rect[x="9"]'),
+    },
+  }),
+  // Round play button on the admin Component states board: the solid white triangle on the ink circle.
+  iconStory({
+    id: "icon-play-filled-18",
+    name: "play-filled",
+    size: 18,
+    color: "#FFFFFF",
+    background: INK,
+    surface: "admin",
+    ref: {
+      surface: "admin",
+      board: "ComponentStates",
+      selector: 'svg[width="18"]:has(> path[d="M8 5v14l11-7z"])',
+    },
+  }),
 ];
