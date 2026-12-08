@@ -1,0 +1,1580 @@
+{
+  "boards": [
+    {
+      "surface": "admin",
+      "board": "Accept",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "ecd79d420b82a1f77b73add4f005451ff1e2376370e9a43aba297356137317e2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AddLead",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "8e9347d68db33768717c0b2488d387c700a77a4131663866faf32e7b362b41cb",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Agent",
+      "width": 1440,
+      "height": 1380,
+      "htmlSha256": "5a266f3ed7238581fa1799b4ee6fab90854ecca63f62eebcca5e8d94c157a407",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentChat",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "8be2503f9263229ddb443d6912bfbdc31073c74a9006117f45611c24c1db92c0",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentHistory",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "44d9e09296a0134ca116b92e1c3beb717cc58a40d071ad3a0b7ebf9ccc69cfb5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentProblem",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "c034fc6ae07ca0866264b07bdfa6561a8111d431f8263207450692fbd79a29f9",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentRules",
+      "width": 1440,
+      "height": 1420,
+      "htmlSha256": "4891b11674d7608823bfb31bca3bc597c6dd2ebd68ee5d63e4ecb9e3ed1a1cf3",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentTools",
+      "width": 1440,
+      "height": 1040,
+      "htmlSha256": "e42bc742087d65b772cb5ceaa234399d0bebf3f39eb74196b6783a400bc1de22",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentWork",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "2153c4aae9631d3adbb86e733163cb12f9278d61d7244e59567faa4487094a88",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Agents",
+      "width": 1440,
+      "height": 1260,
+      "htmlSha256": "733b35d567c8c84b2ffafc9e32ef409c627b430e0fa71633eb8ee877204ee7aa",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "AgentsControl",
+      "width": 1440,
+      "height": 1180,
+      "htmlSha256": "da894f480eb9a3afcdecc108a0865da13211b88a86bfebcc7cdb76718f4fc1b7",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Application",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "365f5cd52051d02916129f6ae6df94f5420de9c262f93ab34d25ee44a79c9602",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Applications",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "b0a67018c8a94d806ce6243ad069fc73bd3a56c30518d6119689657784925bd5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Autonomy",
+      "width": 1440,
+      "height": 1120,
+      "htmlSha256": "d62f28d7a16a9ec334fc5060a3dffda64f699a11ed0000cbe65de150610242ae",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Batch",
+      "width": 1440,
+      "height": 1040,
+      "htmlSha256": "9338723bc4b2836fb6b9a03cad6dd7128e7ca388dc4b09c0ec4a0f26cc1b4bfa",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Browser",
+      "width": 1440,
+      "height": 1160,
+      "htmlSha256": "c9f54a1d0b6ef10b9230286c7198efdf65241656d7a945adb74c57bb40c79fd2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "BrowserApprovals",
+      "width": 1440,
+      "height": 1120,
+      "htmlSha256": "f0e663a703727365935baf1edb512bb09e13aef4bda59c3fcc92e57bc486cc8e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "BrowserHandoff",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "ef76f96e3386de8d473566729e405619b664b2ef31bd618bfc1eed8cb46bbb00",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "BrowserRules",
+      "width": 1440,
+      "height": 1200,
+      "htmlSha256": "23c364f333087b94e97b9998edc126af2be2e8bda6625f314dc8502c8ba315a1",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "BrowserRun",
+      "width": 1440,
+      "height": 1180,
+      "htmlSha256": "66c339e91798c76de1a2f28ba6e23d5f0cc319fe8d8600db5db329d973ef9b0d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "BrowserSites",
+      "width": 1440,
+      "height": 1180,
+      "htmlSha256": "79954adb90373a47207dc9e48c828f72ece2fcadd80ff906832338d9cea3a515",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Campaign",
+      "width": 1440,
+      "height": 1180,
+      "htmlSha256": "5d7948d0435bfe6ef448e96ac4e8f45af168ba568abba44d022729a0df542b3b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Campaigns",
+      "width": 1440,
+      "height": 860,
+      "htmlSha256": "28f0c155379576b757fdc8d4c763da3464ac780ae1080aa9cc7bbdc62b799ffb",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "ChannelNew",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "f4201ce57b386f07887812f08e9e00f84f8d0abc0f10ff1d480169d6db74c834",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Channels",
+      "width": 1440,
+      "height": 940,
+      "htmlSha256": "1814aab35a810484ba691e1888a40b7016777463c57fe15194880bf46538c54e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Client",
+      "width": 1440,
+      "height": 1180,
+      "htmlSha256": "2bc61d99c7d358d5daf99984daa23f9aa55a31fdf64f3af03170e76712271d93",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "ClientAccounts",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "db673b66ec73a6b36a98208ddd6ad63e995ce060a4b94c854ed002b1965a8091",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Clients",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "134c5f8d98d1818ea79a49ef97cbcb4a999dd0872872846401c5ce31f8192808",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Commission",
+      "width": 1440,
+      "height": 1040,
+      "htmlSha256": "e1068d4b038b87a2c1fd4e20b96b96907c7aed74da0e42c25986c46510eee318",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Computer",
+      "width": 1440,
+      "height": 1500,
+      "htmlSha256": "00c07f24e20bb8429f4131ed77a357f0dc0d8d3cb40f2b423b4cb17c80bfc70b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "ConnCloudflare",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "df032d72b6c43b80b79a41847ec52bfad2db93021d54fe36b4cc0c8455e9f911",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "ConnGitHub",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "f8848c9715527f24eafb6874fb8af6cb52416f7f98dbf25fb6a3d3658b0c254e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "ConnWhatsApp",
+      "width": 1440,
+      "height": 1160,
+      "htmlSha256": "01fc29c170d0ccc8fc0ab2ac97fc6e878c5db88cb2953c2883f08904a9234128",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "ConnWhatsAppAdd",
+      "width": 1440,
+      "height": 800,
+      "htmlSha256": "d7557e05fdf30d2da2bb83830b9e7e64f1ca89387e281a451961ea8f36a08b35",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Connections",
+      "width": 1440,
+      "height": 1900,
+      "htmlSha256": "cfc6b40a9f2b25f89bbc00320b3507002d6bef90ae2060e03ce39ea15608ecdb",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Credits",
+      "width": 1440,
+      "height": 940,
+      "htmlSha256": "957d44035f55ed509073d324825cbb2428870872520bb4c34f242eca84a5ecb2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Entrepreneur",
+      "width": 1440,
+      "height": 1120,
+      "htmlSha256": "f7431796cabc631b3928bc51f150378db63f2fbd5410477dc83e18092d044cb8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Entrepreneurs",
+      "width": 1440,
+      "height": 1080,
+      "htmlSha256": "9251021351aa535145170bc5d94dcd8b78da0ce4d10875cd11670698e576fa32",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "FirstRun",
+      "width": 1440,
+      "height": 800,
+      "htmlSha256": "23d9347cd4532f275414bb6c525172f2e91d0cf58105c0534dfc5f06fd8e2aca",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Industry",
+      "width": 1440,
+      "height": 1720,
+      "htmlSha256": "4636984a0b9b8cf688e700882442b4f6cf1881ea345621fc9adc296206300bb2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Invite",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "e34aeff71ce78385eae165f1ceafe3606e24361cbe1a3eafef509a1821538dd4",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "InviteAdmin",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "5b8e0e505c9bef589f0aeb217673ae52be74e37496f9951c755c8fb447fbe302",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Job",
+      "width": 1440,
+      "height": 980,
+      "htmlSha256": "e7f9d0a3625398b87ac43334134d5f7d83c655194fb4a178840e6093f92e0b47",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Lead",
+      "width": 1440,
+      "height": 1100,
+      "htmlSha256": "14fa6b00055a98d330c02b022f72dd186a672c19dc3474a17c13af00c09dbca6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Leads",
+      "width": 1440,
+      "height": 2880,
+      "htmlSha256": "6eb2869514826c4a6c534329b0fbfc3768fce2eae87d6599177705397b0aa284",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "LeadsList",
+      "width": 1440,
+      "height": 960,
+      "htmlSha256": "cb7698773878cd234d7dfa4fb487d994ec087f6b75279066dffcc5476f6f0206",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Leaving",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "8120bcdfff6e0244387eaa19d764ad6d7e64f1040e65a2ee2a63d1c2f3c49a4f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Main",
+      "width": 1440,
+      "height": 2760,
+      "htmlSha256": "c59265ce3036a76fe2df3925521662a30f5c88ad377a41f18518b8ace982c5f8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Messages",
+      "width": 1440,
+      "height": 1180,
+      "htmlSha256": "50745672d7a31dfc8540f459c4e1ee8910ce162748fb188907d6ded25d3a8f8c",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Needs",
+      "width": 1440,
+      "height": 980,
+      "htmlSha256": "80131304e3e30cf16bd1882d431702f215aa21a6b64408354a5ae1f99bb7fcee",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "NewCampaign",
+      "width": 1440,
+      "height": 860,
+      "htmlSha256": "a2c1ecf96742ded5074aad530f5ae3eb9ce3542a34689f9eac269ae73172b406",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Outreach",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "c6484790c6b3133d23cf0b908009e58eeef754e0e80c2d690b7fff0f822ce37d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Payment",
+      "width": 1440,
+      "height": 860,
+      "htmlSha256": "5002ad5de091dd392c93b75305cf3418c3889db8f73cae237d284965606f1899",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Payments",
+      "width": 1440,
+      "height": 2060,
+      "htmlSha256": "a0b750189f36b216cccd9a34b5c654a562bc12f727b149f76d5a73f861b63721",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Payouts",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "e8d6a860c3f420a3976fe3fd7bcbc184b35197ccddd2f491114a4ab22a67daf1",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Photo",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "5d16864aa50052608d702133c74810643f9e41f5263f3c850f5789008d0e986c",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Pipeline",
+      "width": 1440,
+      "height": 2060,
+      "htmlSha256": "6a95b1ea2bbbb7e335d3ac34d09c1c09c6591f19a934e4bd033537d5c2c5372d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "PostQueue",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "1d10f559a2f0b901d0e26dc7b5bc9ca9577c94164b0578fbfcea3e5b533ce379",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Posts",
+      "width": 1440,
+      "height": 880,
+      "htmlSha256": "e1272de5e2ad9a3a0e9c67af0781496986e9ed9d2007b997b175467050fd558d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "PreviewReview",
+      "width": 1440,
+      "height": 980,
+      "htmlSha256": "a5b52aa900782611d253edd0b6d566fcbd656d1462d01ecc1ae749973104405f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Previews",
+      "width": 1440,
+      "height": 760,
+      "htmlSha256": "ba980afbed18f47ccf7e1fff7442d3d9c5e8ed1f33793680ef696b79a107545a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Profile",
+      "width": 1440,
+      "height": 1280,
+      "htmlSha256": "feb3580e75beaec852c696b86b0ddcda70079add9a190317a4ed1cbb3c82c267",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Requests",
+      "width": 1440,
+      "height": 940,
+      "htmlSha256": "e0d1cb9160a4141754d056fd7850c454419d9161a870b33244aaf274654a5594",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Roles",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "b18af91e41d220d2dfe51804d0d4ec08f4d9d427fcd48d2e444264e494be15ef",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Search",
+      "width": 1440,
+      "height": 860,
+      "htmlSha256": "2efedcc052ec76c381610483e9bdb57f0e9203968beb5a8d87cc466dded4d2c5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Settings",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "216ec655757060789889cfa0b0f98ade3afd7c07203fe80a3841e98ffa96d8b6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsAddons",
+      "width": 1440,
+      "height": 1100,
+      "htmlSha256": "d90daa69c3e424be33ccd8d126e1d17195f2f7369f5b9c02cd356cde6052c0b3",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsBiz",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "65623f7ec96cea493e441e70d2f6730f4fd23803382d0ba7cead763a608bfcee",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsGuide",
+      "width": 1440,
+      "height": 1500,
+      "htmlSha256": "17f40898e36f65a6a3d4372f93c03061938b33458abf08c17f7550fd0aee27a6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsLog",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "cb038c4d0adcafde1f89d44beeba49b8f643bf15bb6249fa869a65ba6f6f0f3b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsMsgs",
+      "width": 1440,
+      "height": 1200,
+      "htmlSha256": "2eebe8b928d2f3673fa89d0182137fb4282a73161815bd26f52bf15e6644ac3e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsNumbers",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "771d6c5af4c1845fbe4f276d0479fc32b77487684f47234d0964428ae1034d10",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsPay",
+      "width": 1440,
+      "height": 1280,
+      "htmlSha256": "82e515e6335f7192c8da67df936e908d8b45d9a59ad9cda6995f497d79872673",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsPayfast",
+      "width": 1440,
+      "height": 1000,
+      "htmlSha256": "e729262bf8ffe30e85c5ec65f1f750e29cdd65382975e803a40ab386d182c5b7",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsPeople",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "d10b473e35193b766344c9293cb32d64f98b6a0ae11e7bed12713abd445b3f0e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsRules",
+      "width": 1440,
+      "height": 1500,
+      "htmlSha256": "1dc4c5a2e92d533457278cffa33e02e1dc70fd47bc94545e1213aa77f7e4d382",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SettingsTeam",
+      "width": 1440,
+      "height": 1500,
+      "htmlSha256": "855192cf8aa4c255fe5ec841e5f6a1fedfb6546de4643b547c687d406949f2a3",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Setup",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "ce412d043e312671fd84105b831ab78651b0d9cc0bf7101c15fa5ed99cc47f00",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Setups",
+      "width": 1440,
+      "height": 860,
+      "htmlSha256": "52b1aedcb0da5d077bd3ec21589dbb4e07f8c3445dc2717803896830dc81c5a9",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "SignIn",
+      "width": 1440,
+      "height": 720,
+      "htmlSha256": "0ab05bf7ef54252d88ea70853493c79fc18f89c31ba3dd68cb8f80ac95cffc63",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "StopList",
+      "width": 1440,
+      "height": 860,
+      "htmlSha256": "baf3d77ce886b85b3b8da6da87e758113249113ec348b37e0837f3bc431b4936",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Support",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "b1951ca54396456ddff4a76281a091caf73e3cc3f5c9432091456723436bfb2b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "Threads",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "faa94ea9d6b805ab6e2e45b4cf7a8e13bae8336ee2361bd56d53c227d99c18d9",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "TrialReview",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "565ee8f81715226e9d7eabb2eac69b804bb3e35407a7a180a5fc1f464d0c1157",
+      "referenceOnly": false
+    },
+    {
+      "surface": "admin",
+      "board": "TypeDetails",
+      "width": 1440,
+      "height": 900,
+      "htmlSha256": "acbdbd8186d3097668f94bc7148d8588ec94f48ab493cdd1964aa3cd0970c54f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Account",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "f791cbea322636bad07e43ba1e20d5caffa4256e1678f35a71cde3ff658c1fa2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "AddConfirm",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "e866ce4917ef25eb4d089dd07032ae3de6a0f1ffe33dba9995a249b3ffbb3e47",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "AddOns",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "f9db30a97c3f2f33a36882e1ef2756502f5bb18651314a390aa291b1ef50ee09",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "AllWeeks",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "672a7c9501e15a575cce093dbc55919083f64719b1958eb37d34d0f88fa477b8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Approve",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2e304542505ad2e40cd78783c4c61f2ed93a18710ad63d3eaaf53d5450aa70f0",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Billing",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "08195766c257f7bc8927a3b29f011b7a38f62619b6bc0b547fbcf05e190ef26f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Brand",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d967659d6247b6c1c37153e4775b861910a6ce9143eb2e3a668da67117ef3c87",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "BrandPick",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "899b5a42bacc6479eeaa4a4df50a7457b1504a592fb25314e0899fa4d37224cf",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Building",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d8be6beaae2932d025e13e240757fe697e341786f8713f4d5228ef2eda3fbb33",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Buy",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "783fbe8a7bcb730ca507b33c9e82b860a4cee930e3057532fa856cc97acd2130",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "BuyDone",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "66e4528426722e6b8601028cde3220b22596b484e1ece6d8dbe27bfbfc504ccc",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "CallBack",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "7199a16aa082ecd358c735e6c8caca9e96da1954530b48662763724bcac889e5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "CallDone",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "91c03b2b413a44e779298211e953951d59cfb96241ac396cb1bc8bd3e57ddd4c",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Cancel",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "3873f7528a402cfd520d20de5e02a980f6c42b70f138cb4622117ddb5de9a4f0",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Change",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "57795df49b2776d349f39a569f5a23eca48d3641b57932e34d29e57017e8f43e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "ChatPerson",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2a46093267cbad011bc83c7d4676a3f3fbb59309351790fe3a1ca6fac06bdab7",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Code",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "31395ba46cd3d68519dc207eb66313a5d27348a3fb32ac53225f0f5b313df815",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Connect",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "7882eb1a3705c3d105aa95d608e45538d479de52981950e1ec5c20f4d41a27f6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Details",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "44a28d4c2e4660a066e5a0279e0b708702dac7a1156e8b6d3ab3f4336e02216d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Domain",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "6124f7c27b9fc963718030cd84746eedf7b4bdc12e93f36012e171503362e859",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "FixPay",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "593d268a2ddf4a985aaf2604c8eff63790d98f47ce33fac01d5ca66ef1a92625",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Home",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d15c6625a057157d59d239ee84b9e3e15d1268e7b9eb06e9c4b182402b18820b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "HomeFailed",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "3634782d7f4a1e728909ff4d5a88d7dc8f25fbda55cb1f8864ba54eb8e4143a7",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "HomePaused",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "27376809904abf5d31744bfc8642bddda10984a1169f096514bf59cc1610e037",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Invoice",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "1809ed085b524662160ce7abbbc3ed4fb014199f72494986928d7f6adc83662a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Language",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "7b9aafb9a410b7ce4010e5f2fa49ea105606fafaeb8d00cbcd62b173dcb3c7b9",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "LastWeek",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "756b2b94475f53a828ce56cb967287bec045d4e1b24a71aa485fc74c31b11879",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Main",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "3227fca033982487c968d6dfabb048987788b7b03c21cd3156801ea913b0f87e",
+      "referenceOnly": true
+    },
+    {
+      "surface": "client",
+      "board": "Months",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2639ac2e2ca3e55d55a62e9e1b4f281c206e60bb9dbebe440d49e888d7d91841",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "MyPerson",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "ed6aab6b270f111295fe4b4798a01d454ae7d42ba55611c40005b98e489a1214",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "NotForMe",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "eea20b25dc0947e0e83d3ee84fddab3f7b3da2c24edb214bc8d61b622beabe57",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Notice",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2ce37e8a9f9df6e8ca60935810b3a33f8a582b5914fae8e986f36359ff2d6796",
+      "referenceOnly": true
+    },
+    {
+      "surface": "client",
+      "board": "Notices",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "472cf9e4763dfae32fdca29e608470df1d1823d73b3df726e80462557790d191",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Paid",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "f51bc3ec6e6e4a20c7b6219411a4b531858169729595c66f1068f099a3d4faa4",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Pay",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "bc78d22dfac89afb96be41904c0173a7eaace445fda5bf907032c737d3333caf",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Payments",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "604ac562550ec738b3d66fa9bfe91cc81fae22349512cea6416476317440a231",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "People",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "9f9d814bc6a8757cc9d327aafa269db9030497cdff3e157a9d44f439da248dd3",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Photos",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "ced7c82a02f8e073ad9902dd0e52e76f73696135f3f16d0a08f47ef9cff7fde8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Plans",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "95f28860eecbea096bd20c08721764c41ecfbec23e5ab04d0723c7461d2d9913",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "PostSettings",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "a15ba2d7781b819de8335d8636644e3c925e55d8ea57a6914cb5fc9fc283c6c6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Posts",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2a96976ecbd39935c83f0d64d9800383c9f7ab3708105428aee435b9d1f4f435",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Preview",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "45b33bd8ce09c13b751d15683142a0902a514afc2c75d99da0f70e15bb4bb26a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "PreviewChange",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "94f1ace5f7fc8749528591209b9257edbe27e73347519d801677515b25268f69",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Refer",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "6e07f21eecd9a4768fb9308b77011994b73479884d6e5fbc5cd830f67e3803a6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "SignIn",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "9bd53acdc68166352bb0548587312e2f3ac0803819d53bf7c2819a282c9b9e37",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Start",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "8c1dffca97cf9dde392c90e44c42f01cf7d6d1a68f5252a3c4f9ea73119385cf",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "StartUsed",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "16bf478c4b8cf96805f64fedb4e2a72a3d2ecb23c86f1222e09260e2f7a8420d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Terms",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "1911aa4a1748d2fd95d9e47d13db050b4f2daf9c9e75754dc0880437815227ae",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "Verify",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "7bfc3740cea8e5aaebdf49fc7b94657f5412f6c5f76b167a5ccee49ebaa202e2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "VerifyWrong",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "1a54dc92533af2e5c311c9d7524ada7bd18ee17f32fde2ec5eff5d77dc358a2a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "client",
+      "board": "WeekPosts",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "9ec08cdd7f8abb966146123e9e00011db4fca40971cd165521e389e4e276fd0b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "AddBiz",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "71e1ad776d5acc58ae85e09e90df6e1a24e3afb557dbdf25dab44ff59221de88",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Agreement",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "7eae08968ff422aefedff1f9e0cf774322a806ae4ab6c1ab37206cb5320ed0c4",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Alerts",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "b32708813e0121fc71bc5cde22f0fb59338a01564140e0ab7371173c04c77c37",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Applied",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "0201ac844940a1a932289534ad3d5b473ea02da2474e3695033f71cca696b529",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ApplyForm",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2c65003871e099a05f07177095324ea14b2af08aa6d1854d621a23f8ebe1626a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Break",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "10f386ea86b7f689314c191adda0239bd633202d79caf221c2961f4f19e02daa",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Brief",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "be82fc975abb0b86731556ea9d239569dba95874573e7d11e60c17d5509d8e55",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "BriefMore",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "33adc42fa1e57ace6f42b52895e5fa163bba7f0cbaf10ff91eff98ea2c8413bf",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "CallBackPick",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "8b282a9aebd3526c45b1b8b28152161fd50a2d04832d35a0a8166a8b8a9b8e58",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "CallBacks",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "ef96881d906d3a344e200f53592df0bc512f4d4c2daa280a483b7f44e0ce7a51",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Calls",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "eb8163ec773cc885228ae5e253c6c9b9bd226cd4f142fd1c73239c2ce6aa6b68",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "CallsEmpty",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "523cd74d8bd23236ed1172524dde06ac906825173b7b656d4d78fbd88ea2b78f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "CareList",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "bb960e051695ef65755421539d22c29064dbfb01d65d5e73e7c6358d95cc2e7c",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ChangeNumber",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "28a797467eef4744213a078fd8be04396e59009fcdd4f527e4d7f397ba86b28a",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ChatClient",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "086deb7de5312364949f1a6ff6426af96fcba37ebe1dfea6a66fb6c8fbd4ecdc",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ChatLead",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "a49fc3faeba6a67e3a754e8a55c3e438dfd4641f35c55e2505f3f1ee7831abd5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ClientCare",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "8d9e8b8954cbfb1b4b3537c79c1c73010adedaf742c65e50fc41568550dfe7cf",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ClientView",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "313088983389c156b7dc043273d6d0b73f98d1bc69eb17a2f8d8e5e4e0f95ca7",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Clients",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "b18cd3b7a828758658a0b64cf6162e54315b7358e1d734aa25dcf82e1b7d9b38",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "ClientsEmpty",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "37286813419f0a10c203d9048276cbd5c10182f9b7256f064e26ce833f91565f",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Code",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d52a447333b61b4f8ab5e2649ec5b7d128110e4d2b68cbcb6deb342e821c0604",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Declined",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "ee60f8c1d50bc8d86dd98ff24d25858c2356c1456f0a691db1754c599f78ee01",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Done",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "6f1255fe1a5850d86372bee359d35d26973baedb8a270fa660a34fb3ca5b617b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Earn",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "e7ac060a0e7544415788473eaaace0464e62e9291d29ddfc4c7029a0826c6a60",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "EarnEmpty",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "5fcb60c2591d28da6b98822a26d9de1cd659ec98d4bbcef21e53111acebf57f8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Guide",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "62793c92752835096a1cfa593a29be656f32e924f744be6ded1d41ae077aff69",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "GuideTopic",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "8f2f9eaacf02a4a05b5873c81c4ffd522b74ae1d341c86e82162f30b98dfdaa8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "HelpSheet",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "cd7cac64e8322fbe01ed02f2cc7d899d735c4eaf50072a53bf08d204c68faf5d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Hours",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "a4e6a2b419b28d17fc4009b2dc025f0bbcbef78d73690198083580e67bad6a2e",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Language",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "f3548f5c3b1f0cf3ebb2319c58553fcc178b3910a193a7bacb1ede0d4a7257c3",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Leave",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "e8cc167e59c9b28cf0c7bf1a7ebd76295e7d914b5686737b0c8a8ff0704f8dae",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Lesson",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "b709fb62da2bf25a3ccf8df2e9736603903e412a1f118bbeb10275a2a032f252",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Lesson1",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "77c202665cb535d184724810ad8e2ef84c36a04d672d7c171d8808676d1f4f53",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Lesson2",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "fee0de9eead347b72814609496440981c79a5e1286bfca97668932b9d513aa98",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Main",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "91fc5751e676852bc1ec929e24789c9bae86078badef776a04a9791e6d3e59e3",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Me",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "2605a2e9c68e23e3414542a5aae726da1a60d5eb379db0729885408e9d9e78ef",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "MyLink",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "c27c953f2f4be55309eba897c72515f62d6ff828ec541a09410e779044b45947",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "MyPhoto",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "b3d2e24fa1bd7aeaa5378be96d54da1fc9d1d2dd04318c999aefa34110e6ce97",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "OfferMore",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "57502bfd055b9e241a34c8fe1e54c10c17fe5ff7dfd3d4bb13ea7787af27439b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Paused",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "172307557ed4f43ad3bc7e934a40f8fb4a8d4d1e5cc86068cc34747fa52e39bb",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Payout",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "da7807376d4336700a0ad8bac1e6ab7f31e8e4fa98cecded34865367571129b6",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Practice",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "801fa2b63892f777b866a7ca48094f2580c24f61ee7c5740c96a3dc491ebe8c5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "PracticeLive",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "59b2b196504c6ec63e24424a578b02e0a7e2e7da568d4921a6f4419aad198ea8",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Query",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "6913e621376037ff3362fe9f330808954e419eb063deccfc04b722b93578519b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "QuerySent",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "40ac0178c300c5670b6f64404d75fa67c22cd014d8a7880aab630c846d87c709",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Quiz",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "3bc6452454885e829bc05dd661aae4a3e052410c6e00cc8f3b5411efc10c3ebd",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "QuizFail",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "13901d218703f3575ad8f0cb00ff0d4f49d4a79f65ce7e58aed26415ea6c2f37",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Result",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "58643b64973c2f0f5ab1a5cd5154ff92da67cbc4d727ff4787a7a94e336056dd",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "SentLink",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "a1a03b39f1b12eccd10f9758c22c5edaa798775203542dfbb41c37fc756d91c0",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "SignCode",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "87ba0ddf51387d1aecafc13029bbbd4437bfe5c1a1e501dbbfedfa3bbce9ccd9",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "SignIn",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "b4dd05015c3edf507da0481efe91d90efe0d3a4e86b51061e351f000c0f1a3ba",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Statements",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "abc22b24d6520ef55325b0c4f4456ebc83ef6d25236c4839a2643821e3182ce2",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Tip",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "afe17e9d7cbec0cc3fd1badf38a9efc12dd1a5e6ac40c1af29602978c4a8997d",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Training",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "bae5e68a1ba2195125e4fcbadbe372dc63d39505808315debab0e7cb8f97b937",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Trial",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "5f67864ee8edda10c2a7ffb7f8a6d5fb38f624f632503236071af7bb5a9d04b5",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "TrialFeedback",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d3c675cbc17f910659cf87ed6977b9911fa9589fc2252947441123713ccd425b",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Utility",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "1fc069223a076e0ebc6f1b17997821826ba4f8fdc2104d7a438aefc540019178",
+      "referenceOnly": true
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Voice",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "25149d91e7fa581f176847a69bcb4706e54d3a01fcaf13ef7ccacb91b541b032",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Waiting",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "d4cf82abb58472cb42d114ec885cd38554a6fc7d280aca68534dcccec347a293",
+      "referenceOnly": false
+    },
+    {
+      "surface": "entrepreneur",
+      "board": "Won",
+      "width": 390,
+      "height": 844,
+      "htmlSha256": "a3ae4d6f4ebe118608838b33b106e933081922be3489e4d52024a6509142ac51",
+      "referenceOnly": false
+    },
+    {
+      "surface": "journey",
+      "board": "Main",
+      "width": 2952,
+      "height": 1344,
+      "htmlSha256": "3b852054dca15e11773812f04d720c0a5cef0758e2b8207695e5ca13cda19987",
+      "referenceOnly": true
+    }
+  ]
+}
