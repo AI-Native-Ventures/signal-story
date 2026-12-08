@@ -384,7 +384,7 @@ test.describe("choices labels", () => {
   });
 });
 
-const errorStories =(await allStories()).filter((s) => s.id.startsWith("choices-") && s.id.endsWith("-error"));
+const errorStories = (await allStories()).filter((s) => s.id.startsWith("choices-") && s.id.endsWith("-error"));
 
 test.describe("choices error", () => {
   test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });

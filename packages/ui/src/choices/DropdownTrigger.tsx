@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Spinner } from "../buttons/Spinner.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import { type ForcedState, classes, controlAttributes } from "./shared.ts";
 
@@ -47,7 +48,7 @@ export function DropdownTrigger({
     >
       {children}
       {loading ? (
-        <span aria-hidden="true" className="ss-dropdown-trigger__ring" />
+        <Spinner />
       ) : (
         <Icon name="chevron-down" size={14} />
       )}

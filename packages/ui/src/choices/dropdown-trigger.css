@@ -27,22 +27,11 @@
   gap: var(--ss-admin-field-select-loading-gap);
 }
 
-.ss-dropdown-trigger__ring {
-  flex: none;
-  display: inline-block;
-  box-sizing: border-box;
-  width: var(--ss-icon-16);
-  height: var(--ss-icon-16);
-  border: var(--ss-border-width-strong) solid var(--ss-color-muted);
-  border-top-color: transparent;
-  border-radius: var(--ss-radius-round);
-  animation: ss-dropdown-spin 0.8s linear infinite;
-}
-
-@keyframes ss-dropdown-spin {
-  to {
-    transform: rotate(360deg);
-  }
+/* The loading ring is the shared Spinner (buttons family); this sets its colour, size and stroke hooks. */
+.ss-dropdown-trigger--loading {
+  --spinner-size: var(--ss-icon-16);
+  --spinner-stroke: var(--ss-border-width-strong);
+  --spinner-color: var(--ss-color-muted);
 }
 
 .ss-dropdown-trigger[data-ss-state="hover"] {
