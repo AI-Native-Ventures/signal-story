@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import { type ForcedState, classes, controlAttributes } from "./shared.ts";
 
 export type DayTileProps = {
   /** Top line, for example "Wed" or "Today". */
   weekday: string;
-  /** Bottom line, for example "9". */
-  date: string;
+  /** Bottom line, for example "9", or an icon (the "Other" tile shows a calendar). */
+  date: ReactNode;
   selected: boolean;
   /** Called with the new value. Not called while disabled. */
   onChange: (selected: boolean) => void;

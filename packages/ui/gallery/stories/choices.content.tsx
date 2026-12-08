@@ -54,7 +54,8 @@ export function PlanBody({
             style={{
               display: "block",
               fontSize: "var(--ss-type-stat-sm-size)",
-              lineHeight: "var(--ss-type-stat-sm-line-height)",
+              // The board draws the 22px price on a 26px line (title-md), not the 28px stat-sm line.
+              lineHeight: "var(--ss-type-title-md-line-height)",
               fontWeight: "var(--ss-type-stat-sm-weight)",
             }}
           >

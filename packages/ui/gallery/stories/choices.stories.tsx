@@ -3,6 +3,7 @@ import { ChoiceCard, ChoiceCardText } from "../../src/choices/ChoiceCard.tsx";
 import { ChoiceError } from "../../src/choices/ChoiceError.tsx";
 import { ChoicePill } from "../../src/choices/ChoicePill.tsx";
 import { DayTile } from "../../src/choices/DayTile.tsx";
+import { Icon } from "../../src/icons/Icon.tsx";
 import { DropdownTrigger } from "../../src/choices/DropdownTrigger.tsx";
 import { FilterChip } from "../../src/choices/FilterChip.tsx";
 import { Radio, RadioMark } from "../../src/choices/Radio.tsx";
@@ -301,7 +302,8 @@ const variants: Story[] = [
     board: "admin",
     page: "AgentRules",
     selector: AGENT_RULES_TRACK,
-    width: 204.015625,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <Segmented
@@ -324,7 +326,8 @@ const variants: Story[] = [
     page: "AgentRules",
     selector: AGENT_RULES_TRACK,
     nth: 3,
-    width: 204.015625,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <Segmented
@@ -346,7 +349,8 @@ const variants: Story[] = [
     board: "admin",
     page: "Payments",
     selector: AGENT_RULES_TRACK,
-    width: 330.265625,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <Segmented
@@ -391,7 +395,8 @@ const variants: Story[] = [
     page: "AgentWork",
     selector: 'a[style*="border-radius: 18px"]',
     nth: 1,
-    width: 111.46875,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => <FilterChip label="Held back" count={1} selected={false} onChange={noop} />,
   }),
@@ -401,7 +406,8 @@ const variants: Story[] = [
     board: "admin",
     page: "Agents",
     selector: 'a[style*="border-radius: 10px"][style*="height: 36px"]',
-    width: 86.53125,
+    width: 600,
+    fit: true,
     background: "#FAFAFB",
     render: () => <DropdownTrigger onClick={noop}>Today</DropdownTrigger>,
   }),
@@ -411,7 +417,8 @@ const variants: Story[] = [
     board: "admin",
     page: "Batch",
     selector: 'a[style*="border-radius: 10px"][style*="height: 36px"]',
-    width: 129.015625,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => <DropdownTrigger onClick={noop}>Sort: best fit</DropdownTrigger>,
   }),
@@ -570,7 +577,8 @@ const variants: Story[] = [
     board: "admin",
     page: "AgentsControl",
     selector: 'button[style*="border-radius: 19px"]',
-    width: 162.9375,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <ChoicePill surface="admin" selected onChange={noop}>
@@ -585,7 +593,8 @@ const variants: Story[] = [
     page: "AgentsControl",
     selector: 'button[style*="border-radius: 19px"]',
     nth: 1,
-    width: 111.390625,
+    width: 600,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <ChoicePill surface="admin" selected={false} onChange={noop}>
@@ -599,7 +608,8 @@ const variants: Story[] = [
     board: "entrepreneur",
     page: "ApplyForm",
     selector: 'button[style*="border-radius: 22px"]',
-    width: 87.203125,
+    width: 350,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <ChoicePill surface="phone" selected onChange={noop}>
@@ -614,7 +624,8 @@ const variants: Story[] = [
     page: "ApplyForm",
     selector: 'button[style*="border-radius: 22px"]',
     nth: 2,
-    width: 76.203125,
+    width: 350,
+    fit: true,
     background: "#FFFFFF",
     render: () => (
       <ChoicePill surface="phone" selected={false} onChange={noop}>
@@ -651,29 +662,26 @@ const variants: Story[] = [
       </ChoicePill>
     ),
   }),
-  // entrepreneur/CallBackPick: five tiles share the row (flex 1), so they are 65.19 (picked, 2px border) and
-  // 63.20 wide. The fifth tile ("Other", a calendar icon in the date line) is a plain DayTile with an icon the
-  // component does not take, so it is not drawn here.
+  // entrepreneur/CallBackPick: the whole day row. The five tiles share the 350 px row by flex (flex 1), so each
+  // tile's width comes from the same rule as on the board (picked tile 2px border, the others 1.5px), not from a
+  // pinned number. The fifth tile draws a calendar icon in its date line.
   variantStory({
-    id: "choices-day-tile-phone-fill-selected",
+    id: "choices-day-tile-phone-fill-row",
     surface: "phone",
     board: "entrepreneur",
     page: "CallBackPick",
-    selector: 'button[style*="height: 64px"]',
-    width: 65.1875,
+    selector: 'div:has(> button[style*="height: 64px"])',
+    width: 350,
     background: "#FFFFFF",
-    render: () => <DayTile weekday="Today" date="8" selected fill onChange={noop} />,
-  }),
-  variantStory({
-    id: "choices-day-tile-phone-fill-unselected",
-    surface: "phone",
-    board: "entrepreneur",
-    page: "CallBackPick",
-    selector: 'button[style*="height: 64px"]',
-    nth: 1,
-    width: 63.203125,
-    background: "#FFFFFF",
-    render: () => <DayTile weekday="Wed" date="9" selected={false} fill onChange={noop} />,
+    render: () => (
+      <div style={{ display: "flex", gap: "var(--ss-space-8)", width: "100%" }}>
+        <DayTile weekday="Today" date="8" selected fill onChange={noop} />
+        <DayTile weekday="Wed" date="9" selected={false} fill onChange={noop} />
+        <DayTile weekday="Thu" date="10" selected={false} fill onChange={noop} />
+        <DayTile weekday="Fri" date="11" selected={false} fill onChange={noop} />
+        <DayTile weekday="Other" date={<Icon name="calendar" size={20} />} selected={false} fill onChange={noop} />
+      </div>
+    ),
   }),
   // client/Plans: the optional extra under the plan cards.
   variantStory({
@@ -740,7 +748,8 @@ const variants: Story[] = [
     board: "admin",
     page: "Leads",
     selector: AGENT_RULES_TRACK,
-    width: 184.4375,
+    width: 600,
+    fit: true,
     stretchTo: 50,
     background: "#FFFFFF",
     render: () => (

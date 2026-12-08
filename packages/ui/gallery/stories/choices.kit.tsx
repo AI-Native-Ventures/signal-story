@@ -104,8 +104,17 @@ type VariantStoryArgs = {
   page: string;
   selector: string;
   nth?: number;
-  /** Width of the board element. */
+  /**
+   * Width of the board element when its width does not depend on text (a fixed size, or the page width minus
+   * padding). With `fit` it is instead the width of the area the element sits in, and the element sizes itself.
+   */
   width: number;
+  /**
+   * The board element is as wide as its own text (a toggle, chip, pill or trigger in a flex row). The wrapper
+   * then shrinks to the control, so both sides measure the same text on any platform; never pin a width that was
+   * measured on one machine.
+   */
+  fit?: boolean;
   /** Colour behind the element on the board. */
   background: string;
   /** The board parent stretches the element to this height (the Leads track is stretched to 50 by its row). */
@@ -115,7 +124,8 @@ type VariantStoryArgs = {
 
 /**
  * One story per variant: the control as a real screen draws it, compared with that element on its board.
- * The wrapper is as wide as the board element; the crop puts both at the page origin.
+ * The wrapper is as wide as the board element (with `fit`, as wide as the control's own content); the crop puts
+ * both at the page origin.
  */
 export function variantStory(a: VariantStoryArgs): Story {
   return {
@@ -128,7 +138,7 @@ export function variantStory(a: VariantStoryArgs): Story {
         style={{
           display: "flex",
           alignItems: a.stretchTo ? "stretch" : "flex-start",
-          width: a.width,
+          width: a.fit ? "fit-content" : a.width,
           height: a.stretchTo,
         }}
       >
