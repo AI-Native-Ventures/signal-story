@@ -1,0 +1,24 @@
+{
+  "v": 3,
+  "title": "Signal Story client portal",
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Start: the WhatsApp message"
+    },
+    "Start.dc.html": {
+      "x": 0,
+      "y": 1284,
+      "w": 390,
+      "h": 844,
+      "title": "A1. Start from the website"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Start.dc.html"
+  ]
+}
