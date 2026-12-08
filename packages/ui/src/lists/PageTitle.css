@@ -1,0 +1,19 @@
+/* Page title (h1): admin 28/34, phone 26/32, bold, -0.01em. */
+
+.ss-page-title {
+  margin: 0;
+}
+
+.ss-page-title[data-surface="admin"] {
+  font-size: var(--ss-type-h1-admin-size);
+  line-height: var(--ss-type-h1-admin-line-height);
+  font-weight: var(--ss-type-h1-admin-weight);
+  letter-spacing: var(--ss-type-h1-admin-tracking);
+}
+
+.ss-page-title[data-surface="phone"] {
+  font-size: var(--ss-type-h1-phone-size);
+  line-height: var(--ss-type-h1-phone-line-height);
+  font-weight: var(--ss-type-h1-phone-weight);
+  letter-spacing: var(--ss-type-h1-phone-tracking);
+}

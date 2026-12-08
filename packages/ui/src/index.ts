@@ -57,3 +57,11 @@ export { Modal, ModalSurface, type ModalProps, type ModalSurfaceProps } from "./
 export { Notice, type NoticeProps, type NoticeTone } from "./surfaces/Notice.tsx";
 export { Panel, type PanelGap, type PanelProps } from "./surfaces/Panel.tsx";
 export { StatTile, type StatTileProps, type StatTileTone } from "./surfaces/StatTile.tsx";
+// Lists and text (Task 15)
+export { ChatBubble, type ChatBubbleProps } from "./lists/ChatBubble.tsx";
+export { HairlineRow, type HairlineRowProps } from "./lists/HairlineRow.tsx";
+export { Heatmap, type HeatCell, type HeatLevel, type HeatmapProps, type HeatmapRow } from "./lists/Heatmap.tsx";
+export { ListRow, type ListRowProps } from "./lists/ListRow.tsx";
+export { PageTitle, type PageTitleProps } from "./lists/PageTitle.tsx";
+export { SectionTitle, type SectionTitleProps } from "./lists/SectionTitle.tsx";
+export { Table, type TableColumn, type TableProps, type TableRow } from "./lists/Table.tsx";

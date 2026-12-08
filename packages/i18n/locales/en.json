@@ -5,6 +5,13 @@
       "group": "Code"
     }
   },
+  "lists": {
+    "chat": {
+      "agent": "Assistant said",
+      "me": "You said",
+      "them": "They said"
+    }
+  },
   "signIn": {
     "title": "Sign in"
   },

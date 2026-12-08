@@ -1,0 +1,37 @@
+/* Hairline row (inventory 2.13, "Row"): admin 10 above and below, phone 12, 12 between children, 1px rule under it. */
+
+.ss-hairline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ss-space-12);
+}
+
+.ss-hairline-row[data-surface="admin"] {
+  padding: var(--ss-space-10) 0;
+  font-size: var(--ss-type-admin-body-size);
+}
+
+.ss-hairline-row[data-surface="phone"] {
+  padding: var(--ss-space-12) 0;
+}
+
+.ss-hairline-row[data-align="start"] {
+  align-items: flex-start;
+}
+
+.ss-hairline-row[data-justify="start"] {
+  justify-content: flex-start;
+}
+
+.ss-hairline-row[data-wrap="true"] {
+  flex-wrap: wrap;
+}
+
+.ss-hairline-row[data-ruled="true"] {
+  border-bottom: var(--ss-border-hairline);
+}
+
+li.ss-hairline-row {
+  list-style: none;
+}

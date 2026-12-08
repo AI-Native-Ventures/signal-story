@@ -1,0 +1,70 @@
+/* Chat bubble (inventory 2.14). One 4px corner points at the sender. Padding 10 14, content-box so the max width
+   is the text width, like the boards. */
+
+.ss-chat-bubble {
+  box-sizing: content-box;
+  width: fit-content;
+  max-width: var(--_max, var(--ss-layout-admin-bubble-max-width));
+  padding: var(--ss-space-10) var(--ss-space-14);
+  font-weight: 400;
+  overflow-wrap: break-word;
+}
+
+.ss-chat-bubble[data-surface="admin"] {
+  font-size: var(--ss-type-phone-body-sm-size);
+  line-height: var(--ss-type-phone-body-sm-line-height);
+}
+
+.ss-chat-bubble[data-surface="phone"] {
+  font-size: var(--ss-type-phone-bubble-size);
+  line-height: var(--ss-type-phone-bubble-line-height);
+}
+
+.ss-chat-bubble[data-from="them"],
+.ss-chat-bubble[data-from="agent"] {
+  align-self: flex-start;
+  background: var(--ss-color-fill);
+}
+
+.ss-chat-bubble[data-from="me"] {
+  align-self: flex-end;
+  background: var(--ss-color-accent-tint);
+  border: var(--ss-border-attention-tint);
+}
+
+.ss-chat-bubble[data-surface="admin"][data-from="them"],
+.ss-chat-bubble[data-surface="admin"][data-from="agent"] {
+  border-radius: var(--ss-radius-bubble-left-admin);
+}
+
+.ss-chat-bubble[data-surface="admin"][data-from="me"] {
+  border-radius: var(--ss-radius-bubble-right-admin);
+}
+
+.ss-chat-bubble[data-surface="phone"][data-from="them"],
+.ss-chat-bubble[data-surface="phone"][data-from="agent"] {
+  --_max: var(--ss-layout-phone-bubble-max-width-them);
+  border-radius: var(--ss-radius-bubble-left-phone);
+}
+
+.ss-chat-bubble[data-surface="phone"][data-from="me"] {
+  --_max: var(--ss-layout-phone-bubble-max-width-me);
+  border-radius: var(--ss-radius-bubble-right-phone);
+}
+
+.ss-chat-bubble__label {
+  display: block;
+  font-size: var(--ss-type-micro-size);
+  font-weight: var(--ss-type-micro-weight);
+  color: var(--ss-color-muted);
+}
+
+.ss-chat-bubble__sr-only {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  margin: -0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

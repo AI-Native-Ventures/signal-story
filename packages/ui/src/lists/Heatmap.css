@@ -1,0 +1,34 @@
+/* Heat map (inventory 2.13): the Table look, plus a 36 high tile in each heat column. */
+
+.ss-table.ss-heatmap td.ss-heatmap__slot {
+  padding: var(--ss-space-4);
+  border-bottom: 0;
+}
+
+.ss-heatmap__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ss-layout-admin-heat-cell-height);
+  border-radius: var(--ss-radius-8);
+  background: var(--ss-color-fill);
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+  color: var(--ss-color-ink);
+}
+
+.ss-heatmap__cell[data-level="21"] {
+  background: var(--ss-color-heat-21);
+}
+
+.ss-heatmap__cell[data-level="30"] {
+  background: var(--ss-color-heat-30);
+}
+
+.ss-heatmap__cell[data-level="49"] {
+  background: var(--ss-color-heat-49);
+}
+
+.ss-heatmap__cell[data-level="67"] {
+  background: var(--ss-color-heat-67);
+}
