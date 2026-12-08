@@ -1,0 +1,54 @@
+{
+  "create": {
+    "schemaVersion": 1,
+    "hireId": "00000000-0000-4000-8000-000000000022",
+    "action": "create",
+    "proposal": {
+      "hireId": "00000000-0000-4000-8000-000000000022",
+      "rolePack": {
+        "personaId": "persona-own-agent-designer",
+        "title": "Designer",
+        "job": "Designer",
+        "skills": ["Creates website designs for client projects."],
+        "tools": [],
+        "workerMenu": ["codex"]
+      },
+      "displayName": "Designer",
+      "title": "Designer",
+      "managerPubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "introductionChannelId": "00000000-0000-4000-8000-000000000023",
+      "runtimeId": "codex",
+      "providerId": "openai",
+      "modelId": "gpt-6"
+    }
+  },
+  "jobHireSet": {
+    "schemaVersion": 1,
+    "action": "hire_set",
+    "function": "operations",
+    "jobId": "00000000-0000-4000-8000-000000000021",
+    "jobName": "Designer",
+    "hireId": "00000000-0000-4000-8000-000000000022"
+  },
+  "approve": {
+    "schemaVersion": 1,
+    "hireId": "00000000-0000-4000-8000-000000000022",
+    "action": "approve",
+    "expectedHeadEventId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "attachEmployee": {
+    "schemaVersion": 1,
+    "hireId": "00000000-0000-4000-8000-000000000022",
+    "action": "attach_employee",
+    "expectedHeadEventId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "employeePubkey": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "complete": {
+    "schemaVersion": 1,
+    "hireId": "00000000-0000-4000-8000-000000000022",
+    "action": "complete",
+    "expectedHeadEventId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "employeePubkey": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "introductionEventId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  }
+}

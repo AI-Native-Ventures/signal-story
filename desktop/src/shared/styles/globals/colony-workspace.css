@@ -1,0 +1,102 @@
+:root:has([data-colony-workspace-route="true"]) {
+  --text-studio-title: calc(var(--buzz-type-rem) * 1.7);
+  --text-workspace-date: calc(var(--buzz-type-rem) * 0.8);
+  --colony-text-card-section: calc(var(--buzz-type-rem) * 0.98);
+  --colony-text-today-review: calc(var(--buzz-type-rem) * 0.99);
+  --colony-composer-hint-font-size: calc(var(--buzz-type-rem) * 0.63);
+  --colony-day-divider-font-size: calc(var(--buzz-type-rem) * 0.64);
+  --colony-workspace-link-color: #2655a0;
+}
+
+:root:has([data-colony-workspace-route="true"]) body {
+  -webkit-font-smoothing: antialiased;
+  font-variant-ligatures: normal;
+  text-rendering: auto;
+}
+
+:root.dark:has([data-colony-workspace-route="true"]) {
+  --colony-workspace-link-color: #9dc1fb;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-dock {
+  border-top: 1px solid hsl(var(--border));
+  padding: 10px 18px 15px;
+  --composer-dock-active-rail: 3.25rem;
+  --composer-dock-quiet-inset: 0.9375rem;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-dock--with-activity {
+  padding-bottom: var(--composer-dock-active-rail);
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-dock
+  > footer {
+  padding: 0;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-dock-quiet-spacer {
+  margin-bottom: -0.875rem;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-dock--with-activity
+  .composer-dock-quiet-spacer {
+  margin-bottom: 0;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  [data-testid="composer-dock-backdrop"] {
+  left: 18px;
+  right: 18px;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-overlay-corner-masks::before {
+  left: 18px;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  .composer-overlay-corner-masks::after {
+  right: 18px;
+}
+
+/* The channel drop overlay follows the common content surface corners, and
+   the Colony 3.0 main area is flat (see colony3-shell.css). */
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="drop-zone-overlay"] {
+  border-radius: 0;
+}
+
+.focus-thread-drawer-responsive {
+  left: 72px;
+}
+
+@media (min-width: 900px) and (max-width: 1023px) {
+  .focus-thread-drawer-responsive {
+    top: 21%;
+    right: 40px;
+    bottom: 8.5%;
+    left: auto;
+    width: min(510px, calc(100% - 112px));
+    border: 1px solid hsl(var(--border) / 0.6);
+    border-radius: 0.75rem;
+    box-shadow: 0 14px 38px rgb(38 30 50 / 18%);
+  }
+
+  :root.dark .focus-thread-drawer-responsive {
+    border-color: hsl(var(--border) / 0.8);
+    box-shadow: 0 14px 38px rgb(0 0 0 / 48%);
+  }
+}

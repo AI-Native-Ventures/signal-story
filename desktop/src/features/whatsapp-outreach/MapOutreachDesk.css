@@ -1,0 +1,132 @@
+.map-outreach-desk-header-chrome {
+  position: relative;
+  z-index: 40;
+  flex: none;
+}
+
+.map-outreach-desk-header {
+  --c3l-ink: hsl(var(--colony-fg));
+  --c3l-ink2: hsl(var(--colony-fg-secondary));
+  --c3l-line: hsl(var(--colony-border));
+  --c3l-surface: hsl(var(--colony-surface));
+  --c3l-wash: hsl(var(--colony-wash));
+  --c3l-card-shadow: 0 0 0 1px var(--c3l-line), 0 1px 2px rgb(40 20 60 / 4%);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.75rem;
+  border-bottom: 1px solid hsl(var(--colony-border));
+  background: hsl(var(--colony-surface));
+  color: hsl(var(--colony-fg));
+}
+
+.map-outreach-desk-primary-row {
+  display: flex;
+  min-width: 0;
+  height: 2.875rem;
+  align-items: center;
+  gap: 1rem;
+}
+
+.map-outreach-desk-title {
+  min-width: 0;
+  margin: 0;
+  color: inherit;
+  font-size: calc(30 * var(--colony-px));
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.map-outreach-desk-actions {
+  display: flex;
+  min-width: 0;
+  margin-left: auto;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.map-outreach-desk-action-outlet {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.map-outreach-desk-tabs {
+  position: relative;
+  overflow: visible;
+}
+
+.map-outreach-desk-tabs a {
+  gap: 0.375rem;
+}
+
+.map-outreach-desk-count {
+  display: inline-flex;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.3125rem;
+  border-radius: 999px;
+  background: hsl(var(--colony-need-bg));
+  color: hsl(var(--colony-need));
+  font-size: calc(11 * var(--colony-px));
+  font-weight: 800;
+  line-height: 1;
+}
+
+.map-outreach-desk-setup {
+  display: flex;
+  min-height: 18rem;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  padding: 2rem;
+  color: hsl(var(--colony-fg));
+  text-align: center;
+}
+
+.map-outreach-desk-setup h2,
+.map-outreach-desk-setup p {
+  margin: 0;
+}
+
+.map-outreach-desk-page {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Every tab of the desk starts at the left edge of the "Outreach" title. Leads and Lists used
+   to sit in a centred column while Needs you, Pipeline and Chats started at the left. */
+.c3l-page.map-outreach-desk-page .c3l-wrap {
+  flex: 1;
+  margin: 0;
+  padding: 1.5rem 1.75rem 3.5rem;
+}
+
+.map-outreach-desk-setup h2 {
+  font-size: calc(22 * var(--colony-px));
+  font-weight: 800;
+}
+
+.map-outreach-desk-setup p {
+  max-width: 34rem;
+  color: hsl(var(--colony-muted));
+  font-size: calc(15 * var(--colony-px));
+}
+
+@media (max-width: 44rem) {
+  .map-outreach-desk-header {
+    padding: 0.875rem 1rem;
+  }
+
+  .map-outreach-desk-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+}

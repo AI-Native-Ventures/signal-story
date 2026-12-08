@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "provinces": [
+    {
+      "name": "Gauteng",
+      "areas": [
+        { "name": "Johannesburg", "latitude": -26.205, "longitude": 28.049722 },
+        { "name": "Soweto", "latitude": -26.2485, "longitude": 27.854 },
+        { "name": "Sandton", "latitude": -26.1045525, "longitude": 28.0545147 },
+        { "name": "Randburg", "latitude": -26.09136, "longitude": 28.00211 },
+        { "name": "Roodepoort", "latitude": -26.15666, "longitude": 27.88556 },
+        { "name": "Midrand", "latitude": -25.99926, "longitude": 28.12591 },
+        {
+          "name": "Pretoria",
+          "latitude": -25.7459277,
+          "longitude": 28.1879101
+        },
+        { "name": "Centurion", "latitude": -25.8603, "longitude": 28.1894 },
+        { "name": "Kempton Park", "latitude": -26.098, "longitude": 28.232 },
+        { "name": "Benoni", "latitude": -26.188, "longitude": 28.32 },
+        { "name": "Boksburg", "latitude": -26.211, "longitude": 28.259 },
+        { "name": "Germiston", "latitude": -26.225, "longitude": 28.17 },
+        { "name": "Alberton", "latitude": -26.267, "longitude": 28.122 },
+        { "name": "Edenvale", "latitude": -26.14, "longitude": 28.152 },
+        { "name": "Springs", "latitude": -26.25, "longitude": 28.4 },
+        { "name": "Brakpan", "latitude": -26.236, "longitude": 28.37 },
+        { "name": "Nigel", "latitude": -26.431, "longitude": 28.477 },
+        { "name": "Krugersdorp", "latitude": -26.098, "longitude": 27.77 },
+        { "name": "Randfontein", "latitude": -26.184, "longitude": 27.703 },
+        { "name": "Westonaria", "latitude": -26.321, "longitude": 27.648 },
+        { "name": "Vanderbijlpark", "latitude": -26.711, "longitude": 27.837 },
+        { "name": "Vereeniging", "latitude": -26.673, "longitude": 27.926 },
+        { "name": "Meyerton", "latitude": -26.56, "longitude": 28.015 },
+        { "name": "Bronkhorstspruit", "latitude": -25.81, "longitude": 28.741 },
+        { "name": "Cullinan", "latitude": -25.67, "longitude": 28.523 }
+      ]
+    },
+    {
+      "name": "Western Cape",
+      "areas": [
+        {
+          "name": "Cape Town",
+          "latitude": -33.9288301,
+          "longitude": 18.4172197
+        },
+        { "name": "Stellenbosch", "latitude": -33.9321, "longitude": 18.8602 },
+        { "name": "Paarl", "latitude": -33.7342, "longitude": 18.9621 },
+        { "name": "George", "latitude": -33.963, "longitude": 22.4617 },
+        { "name": "Mossel Bay", "latitude": -34.1831, "longitude": 22.146 },
+        { "name": "Worcester", "latitude": -33.6465, "longitude": 19.4485 },
+        { "name": "Oudtshoorn", "latitude": -33.588, "longitude": 22.202 },
+        { "name": "Knysna", "latitude": -34.036, "longitude": 23.047 },
+        { "name": "Hermanus", "latitude": -34.4187, "longitude": 19.2345 },
+        { "name": "Swellendam", "latitude": -34.0226, "longitude": 20.4417 },
+        { "name": "Beaufort West", "latitude": -32.3567, "longitude": 22.583 },
+        { "name": "Saldanha", "latitude": -33.0117, "longitude": 17.9442 },
+        { "name": "Malmesbury", "latitude": -33.4608, "longitude": 18.727 },
+        { "name": "Ceres", "latitude": -33.368, "longitude": 19.31 },
+        { "name": "Robertson", "latitude": -33.804, "longitude": 19.885 }
+      ]
+    },
+    {
+      "name": "KwaZulu-Natal",
+      "areas": [
+        { "name": "Durban", "latitude": -29.8618145, "longitude": 31.009909 },
+        {
+          "name": "Pietermaritzburg",
+          "latitude": -29.6006068,
+          "longitude": 30.3794118
+        },
+        { "name": "Newcastle", "latitude": -27.757, "longitude": 29.932 },
+        { "name": "Richards Bay", "latitude": -28.7807, "longitude": 32.0383 },
+        { "name": "Ladysmith", "latitude": -28.5569, "longitude": 29.7829 },
+        { "name": "Port Shepstone", "latitude": -30.741, "longitude": 30.454 },
+        { "name": "Vryheid", "latitude": -27.769, "longitude": 30.791 },
+        { "name": "Estcourt", "latitude": -29.012, "longitude": 29.87 },
+        { "name": "Howick", "latitude": -29.488, "longitude": 30.23 },
+        { "name": "Empangeni", "latitude": -28.746, "longitude": 31.894 },
+        { "name": "Ulundi", "latitude": -28.335, "longitude": 31.416 },
+        { "name": "Dundee", "latitude": -28.166, "longitude": 30.233 },
+        { "name": "Kokstad", "latitude": -30.55, "longitude": 29.43 },
+        { "name": "Margate", "latitude": -30.86, "longitude": 30.37 },
+        { "name": "Ballito", "latitude": -29.538, "longitude": 31.214 },
+        { "name": "Pinetown", "latitude": -29.816, "longitude": 30.86 },
+        { "name": "Amanzimtoti", "latitude": -30.05, "longitude": 30.88 },
+        { "name": "KwaDukuza", "latitude": -29.328, "longitude": 31.29 }
+      ]
+    },
+    {
+      "name": "Eastern Cape",
+      "areas": [
+        {
+          "name": "Gqeberha",
+          "latitude": -33.9608369,
+          "longitude": 25.6022423
+        },
+        {
+          "name": "East London",
+          "latitude": -33.015285,
+          "longitude": 27.911637
+        },
+        { "name": "Mthatha", "latitude": -31.5889, "longitude": 28.7844 },
+        { "name": "Komani", "latitude": -31.8976, "longitude": 26.8753 },
+        { "name": "Makhanda", "latitude": -33.3117, "longitude": 26.5263 },
+        { "name": "Qonce", "latitude": -32.88, "longitude": 27.394 },
+        { "name": "Kariega", "latitude": -33.765, "longitude": 25.397 },
+        { "name": "Cradock", "latitude": -32.164, "longitude": 25.619 },
+        { "name": "Port Alfred", "latitude": -33.5906, "longitude": 26.891 },
+        { "name": "Jeffreys Bay", "latitude": -34.05, "longitude": 24.92 },
+        { "name": "Graaff-Reinet", "latitude": -32.253, "longitude": 24.533 }
+      ]
+    },
+    {
+      "name": "Free State",
+      "areas": [
+        {
+          "name": "Bloemfontein",
+          "latitude": -29.1182537,
+          "longitude": 26.2299128
+        },
+        { "name": "Welkom", "latitude": -27.98, "longitude": 26.73 },
+        { "name": "Bethlehem", "latitude": -28.23, "longitude": 28.31 },
+        { "name": "Kroonstad", "latitude": -27.65, "longitude": 27.23 },
+        { "name": "Sasolburg", "latitude": -26.81, "longitude": 27.83 },
+        { "name": "Parys", "latitude": -26.9, "longitude": 27.46 },
+        { "name": "Virginia", "latitude": -28.1, "longitude": 26.87 },
+        { "name": "Harrismith", "latitude": -28.27, "longitude": 29.13 },
+        { "name": "Phuthaditjhaba", "latitude": -28.53, "longitude": 28.82 },
+        { "name": "Ficksburg", "latitude": -28.87, "longitude": 27.87 },
+        { "name": "Odendaalsrus", "latitude": -27.87, "longitude": 26.68 },
+        { "name": "Heilbron", "latitude": -27.28, "longitude": 27.97 },
+        { "name": "Bothaville", "latitude": -27.37, "longitude": 26.62 }
+      ]
+    },
+    {
+      "name": "Limpopo",
+      "areas": [
+        { "name": "Polokwane", "latitude": -23.9045, "longitude": 29.4689 },
+        { "name": "Thohoyandou", "latitude": -22.945, "longitude": 30.485 },
+        { "name": "Tzaneen", "latitude": -23.833, "longitude": 30.163 },
+        { "name": "Mokopane", "latitude": -24.194, "longitude": 29.01 },
+        { "name": "Makhado", "latitude": -23.0439, "longitude": 29.904 },
+        { "name": "Musina", "latitude": -22.35, "longitude": 30.04 },
+        { "name": "Lephalale", "latitude": -23.666, "longitude": 27.744 },
+        { "name": "Giyani", "latitude": -23.302, "longitude": 30.718 },
+        { "name": "Phalaborwa", "latitude": -23.943, "longitude": 31.141 },
+        { "name": "Hoedspruit", "latitude": -24.351, "longitude": 30.953 },
+        { "name": "Bela-Bela", "latitude": -24.883, "longitude": 28.29 },
+        { "name": "Modimolle", "latitude": -24.7, "longitude": 28.4 },
+        { "name": "Thabazimbi", "latitude": -24.59, "longitude": 27.41 },
+        { "name": "Seshego", "latitude": -23.85, "longitude": 29.39 }
+      ]
+    },
+    {
+      "name": "Mpumalanga",
+      "areas": [
+        { "name": "Mbombela", "latitude": -25.4753, "longitude": 30.9694 },
+        { "name": "Emalahleni", "latitude": -25.8713, "longitude": 29.2332 },
+        { "name": "Secunda", "latitude": -26.55, "longitude": 29.17 },
+        { "name": "Middelburg", "latitude": -25.775, "longitude": 29.465 },
+        { "name": "Ermelo", "latitude": -26.51, "longitude": 29.98 },
+        { "name": "Standerton", "latitude": -26.94, "longitude": 29.24 },
+        { "name": "Barberton", "latitude": -25.787, "longitude": 31.052 },
+        { "name": "White River", "latitude": -25.33, "longitude": 31.02 },
+        { "name": "Komatipoort", "latitude": -25.44, "longitude": 31.95 },
+        { "name": "Mashishing", "latitude": -25.09, "longitude": 30.45 },
+        { "name": "Hazyview", "latitude": -25.04, "longitude": 31.13 },
+        { "name": "Malelane", "latitude": -25.49, "longitude": 31.51 },
+        { "name": "eMkhondo", "latitude": -27.0, "longitude": 30.8 },
+        { "name": "Carolina", "latitude": -26.07, "longitude": 30.12 },
+        { "name": "Bethal", "latitude": -26.46, "longitude": 29.47 }
+      ]
+    },
+    {
+      "name": "North West",
+      "areas": [
+        { "name": "Rustenburg", "latitude": -25.667, "longitude": 27.242 },
+        { "name": "Potchefstroom", "latitude": -26.714, "longitude": 27.097 },
+        { "name": "Klerksdorp", "latitude": -26.854, "longitude": 26.666 },
+        { "name": "Mahikeng", "latitude": -25.865, "longitude": 25.644 },
+        { "name": "Brits", "latitude": -25.634, "longitude": 27.781 },
+        { "name": "Vryburg", "latitude": -26.956, "longitude": 24.728 },
+        { "name": "Lichtenburg", "latitude": -26.15, "longitude": 26.16 },
+        { "name": "Orkney", "latitude": -26.98, "longitude": 26.67 },
+        { "name": "Hartbeespoort", "latitude": -25.731, "longitude": 27.87 },
+        { "name": "Zeerust", "latitude": -25.539, "longitude": 26.075 },
+        {
+          "name": "Schweizer-Reneke",
+          "latitude": -27.188,
+          "longitude": 25.329
+        },
+        { "name": "Taung", "latitude": -27.55, "longitude": 24.78 },
+        { "name": "Koster", "latitude": -25.87, "longitude": 26.9 }
+      ]
+    },
+    {
+      "name": "Northern Cape",
+      "areas": [
+        { "name": "Kimberley", "latitude": -28.7282, "longitude": 24.7499 },
+        { "name": "Upington", "latitude": -28.4478, "longitude": 21.2561 },
+        { "name": "Kathu", "latitude": -27.7, "longitude": 23.05 },
+        { "name": "Kuruman", "latitude": -27.46, "longitude": 23.43 },
+        { "name": "De Aar", "latitude": -30.65, "longitude": 24.01 },
+        { "name": "Springbok", "latitude": -29.664, "longitude": 17.886 },
+        { "name": "Postmasburg", "latitude": -28.33, "longitude": 23.07 },
+        { "name": "Prieska", "latitude": -29.67, "longitude": 22.75 },
+        { "name": "Colesberg", "latitude": -30.72, "longitude": 25.1 },
+        { "name": "Calvinia", "latitude": -31.47, "longitude": 19.78 },
+        { "name": "Carnarvon", "latitude": -30.97, "longitude": 22.13 },
+        { "name": "Victoria West", "latitude": -31.4, "longitude": 23.12 },
+        { "name": "Port Nolloth", "latitude": -29.25, "longitude": 16.87 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+@layer base {
+  :root {
+    /*
+     * Two independent dials compose here:
+     *
+     * - Cmd +/- zoom scales the real root font-size (see
+     *   useWebviewZoomShortcuts), so every rem in the app, including text,
+     *   gaps, widths, and radii, grows and shrinks together. True zoom.
+     * - The Font size preference sets `data-font-size` on the root; it nudges
+     *   only the type scale below, so text changes without moving layout.
+     *
+     * Every text token derives from this virtual typography rem, which is
+     * rem-relative so it rides on top of zoom automatically. At the default
+     * preference and zoom it makes `text-sm` 15px. The launch owner
+     * requested one larger step throughout the interface.
+     */
+    --buzz-type-scale: calc(15 / 14);
+    --buzz-type-rem: calc(1rem * var(--buzz-type-scale));
+    --colony-font-sans:
+      "Manrope Variable", "Inter Variable", Inter, "Avenir Next", "Segoe UI",
+      sans-serif;
+    --colony-text-body: calc(16 * var(--colony-px));
+    --colony-text-compact: calc(14 * var(--colony-px));
+    --colony-text-field: calc(var(--buzz-type-rem) * 0.9);
+    --colony-text-label: calc(var(--buzz-type-rem) * 0.79);
+    --colony-text-workspace-button: calc(var(--buzz-type-rem) * 0.74);
+    --colony-text-channel-action: calc(var(--buzz-type-rem) * 0.68);
+    --colony-text-channel-header: calc(var(--buzz-type-rem) * 1.05);
+    --colony-text-message-author: var(--text-xs);
+    --colony-text-message-timestamp: calc(var(--buzz-type-rem) * 0.625);
+    --colony-text-onboarding-button: calc(var(--buzz-type-rem) * 0.81);
+    --colony-display-tracking: -0.042em;
+    --colony-onboarding-heading-size: 2.15rem;
+    --colony-onboarding-display-size: clamp(2.5rem, 3.8vw, 4rem);
+    /*
+     * Colony 3.0 type ramp ("Soft Field", Foundations board). One design px
+     * is --colony-px: 1px at the default font size and zoom, and it follows
+     * both dials above. The stock Tailwind steps land on the design ramp:
+     * label 13, meta 14, UI 16, message 17, section 21, page title 36.
+     */
+    --colony-px: calc(var(--buzz-type-rem) / 17.142857);
+    --text-3xs: calc(11 * var(--colony-px));
+    --text-2xs: calc(13 * var(--colony-px));
+    --text-xs: calc(14 * var(--colony-px));
+    --text-sm: calc(16 * var(--colony-px));
+    --text-base: calc(17 * var(--colony-px));
+    --text-lg: calc(19 * var(--colony-px));
+    --text-xl: calc(21 * var(--colony-px));
+    --text-2xl: calc(28 * var(--colony-px));
+    --text-3xl: calc(36 * var(--colony-px));
+    --text-4xl: calc(40 * var(--colony-px));
+    --text-5xl: calc(52 * var(--colony-px));
+    --text-6xl: calc(64 * var(--colony-px));
+    /* The design leaves line height at the font's own (normal) unless a block
+       sets one, so the ramp does too. */
+    --text-3xs--line-height: normal;
+    --text-2xs--line-height: normal;
+    --text-xs--line-height: normal;
+    --text-sm--line-height: normal;
+    --text-base--line-height: normal;
+    --text-lg--line-height: normal;
+    --text-xl--line-height: normal;
+    --text-2xl--line-height: normal;
+    --text-3xl--line-height: normal;
+    --text-4xl--line-height: normal;
+    --text-5xl--line-height: normal;
+    --text-6xl--line-height: normal;
+
+    /*
+     * Default conversation type and comfy spacing for channels, DMs, threads,
+     * Inbox, and the composer. Font size changes the type tokens only;
+     * Conversation density overrides only spacing.
+     */
+    --conversation-message-font-size: calc(17 * var(--colony-px));
+    --conversation-message-line-height: calc(27.2 * var(--colony-px));
+    --conversation-author-line-height: calc(20 * var(--colony-px));
+    --conversation-body-gap: 0.125rem;
+    --conversation-row-padding-block: 0.25rem;
+    --conversation-paragraph-gap: 0.5rem;
+    --conversation-list-item-gap: 0.375rem;
+    --conversation-timestamp-font-size: calc(14 * var(--colony-px));
+    --conversation-timestamp-line-height: calc(20 * var(--colony-px));
+  }
+
+  /* Conversation text contract: 16 / 17 / 18px before keyboard zoom. */
+  /* Appearance > Typeface: Manrope is the default; Inter and the system face
+     replace it everywhere the stack is used. */
+  :root[data-typeface="inter"] {
+    --colony-font-sans:
+      "Inter Variable", Inter, "Avenir Next", "Segoe UI", sans-serif;
+  }
+
+  :root[data-typeface="system"] {
+    --colony-font-sans:
+      -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+
+  :root[data-font-size="smaller"] {
+    --buzz-type-scale: 1;
+  }
+
+  :root[data-font-size="larger"] {
+    --buzz-type-scale: calc(16 / 14);
+  }
+
+  :root[data-conversation-density="compact"] {
+    --conversation-body-gap: 0rem;
+    --conversation-row-padding-block: 0.25rem;
+    --conversation-paragraph-gap: 0.375rem;
+    --conversation-list-item-gap: 0.25rem;
+  }
+
+  :root[data-conversation-density="spacious"] {
+    --conversation-body-gap: 0.25rem;
+    --conversation-row-padding-block: 0.5rem;
+    --conversation-paragraph-gap: 0.625rem;
+    --conversation-list-item-gap: 0.5rem;
+  }
+
+  body {
+    font-synthesis-weight: none;
+    font-variant-emoji: unicode;
+    font-variant-ligatures: no-contextual;
+    text-rendering: optimizeLegibility;
+  }
+}

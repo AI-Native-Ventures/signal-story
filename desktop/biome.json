@@ -1,0 +1,6 @@
+{
+  "extends": ["../biome.json"],
+  "files": {
+    "includes": ["**", "!src/features/discovery/data/south-african-places.json"]
+  }
+}

@@ -1,0 +1,19 @@
+.business-logo-mark {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+
+.business-logo-mark > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.business-logo-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+}

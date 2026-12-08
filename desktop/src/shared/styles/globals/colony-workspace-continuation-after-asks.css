@@ -1,0 +1,61 @@
+:root.dark:has([data-colony-workspace-route="true"])
+  .colony-today-card-heading
+  > span {
+  color: #9dc1fb;
+}
+
+.colony-today-card > p {
+  margin: 1.625rem 0 0;
+  border-bottom: 1px solid hsl(var(--border));
+  padding-bottom: 0.875rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.colony-today-workflow-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  padding: 0.625rem 0.125rem 1rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.6875rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  .composer-dock {
+  --composer-dock-quiet-inset: 0.9375rem;
+  --composer-dock-active-rail: 3.25rem;
+  border-top: 1px solid hsl(var(--border));
+  width: calc(100% - 1px);
+  margin-left: 1px;
+  padding: 10px 0 15px;
+}
+
+/* The notice below the thread composer (agent working, someone typing) gets
+   the timeline's 24px of breathing room after the "Also send to" row. */
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  .composer-dock--with-activity {
+  padding-bottom: var(--composer-dock-active-rail);
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  .composer-dock-quiet-spacer {
+  margin-bottom: -0.875rem;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  .composer-dock--with-activity
+  .composer-dock-quiet-spacer {
+  margin-bottom: 0;
+}

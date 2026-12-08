@@ -1,0 +1,843 @@
+/*
+ * Conversation work area dock, drawn as the ChannelWorkArea board draws it
+ * (Colony 3.0): a 72px header holding the tabs, a one pixel line between the
+ * conversation and the dock, and a white reading surface. Geometry is in rem
+ * and text sizes use `--colony-px`, so Cmd +/- zoom scales the dock with the
+ * conversation.
+ */
+@layer components {
+  .colony-work-area-layout {
+    position: relative;
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+    /* The conversation inside uses its own z-index layers (header, tab strip);
+       keep them below the overlay panel without touching anything outside. */
+    isolation: isolate;
+  }
+
+  .colony-work-area-layout[data-open="true"][data-overlay="false"] {
+    grid-template-columns:
+      minmax(min(21.25rem, calc(100% - 23.8125rem)), 1fr) 1px
+      minmax(
+        23.75rem,
+        min(var(--colony-work-area-size, 68.85%), calc(100% - 21.25rem - 1px))
+      );
+  }
+
+  .colony-work-area-conversation {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .colony-work-area-divider {
+    position: relative;
+    z-index: 3;
+    cursor: col-resize;
+    touch-action: none;
+    background: hsl(var(--colony-border));
+  }
+
+  /* A wider grab area than the one pixel line that is drawn. */
+  .colony-work-area-divider::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: -0.25rem;
+  }
+
+  .colony-work-area-divider:hover::after,
+  .colony-work-area-divider:focus-visible::after,
+  .colony-work-area-divider[data-dragging="true"]::after {
+    background: hsl(var(--ring) / 0.45);
+  }
+
+  .colony-work-area-divider:focus-visible {
+    outline: none;
+  }
+
+  .colony-work-area-panel {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex-direction: column;
+    overflow: hidden;
+    background: hsl(var(--colony-dock-head));
+  }
+
+  .colony-work-area-layout[data-overlay="true"] > .colony-work-area-panel {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 2000;
+    width: min(100%, 30rem);
+    border-inline-start: 1px solid hsl(var(--border));
+    box-shadow: -12px 0 32px hsl(var(--foreground) / 0.08);
+  }
+
+  .colony-work-area-head {
+    display: flex;
+    flex: none;
+    height: 4.5rem;
+    box-sizing: border-box;
+    align-items: flex-end;
+    gap: 0.25rem;
+    padding: 0 0.75rem 0 0.875rem;
+    border-bottom: 1px solid hsl(var(--colony-border));
+    background: hsl(var(--colony-dock-head));
+  }
+
+  .colony-work-area-tabs {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: flex-end;
+    gap: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .colony-work-area-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .colony-work-area-tablist {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 0.25rem;
+  }
+
+  .colony-work-area-tab {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding: 0 0.625rem 0 0.875rem;
+    border-radius: 0.75rem 0.75rem 0 0;
+    color: hsl(var(--colony-fg-secondary));
+    font-size: calc(15 * var(--colony-px));
+    font-weight: 600;
+  }
+
+  .colony-work-area-tab:hover {
+    background: hsl(var(--colony-fg) / 0.05);
+  }
+
+  .colony-work-area-tab[data-selected="true"] {
+    height: 2.875rem;
+    padding: 0 0.375rem 0 0.875rem;
+    background: var(--colony-pop);
+    box-shadow:
+      0 -1px 0 hsl(var(--colony-border)),
+      1px 0 0 hsl(var(--colony-border)),
+      -1px 0 0 hsl(var(--colony-border));
+    color: hsl(var(--colony-fg));
+    font-weight: 800;
+  }
+
+  .colony-work-area-tab-select {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  /* The whole tab selects it, not just the label. */
+  .colony-work-area-tab-select::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  .colony-work-area-tab-select > span {
+    max-width: 20rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .colony-work-area-tab-select svg {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+  }
+
+  .colony-work-area-tab-count {
+    position: relative;
+    z-index: 1;
+    color: hsl(var(--colony-accent-ink));
+    font-size: calc(12.5 * var(--colony-px));
+    font-weight: 800;
+    pointer-events: none;
+  }
+
+  /* Kept to the person (a closed lock) or shared with the business's AI
+     employees (an open lock). Quiet until the tab is pointed at, always there
+     when the tab is private. */
+  .colony-work-area-tab-private {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+    place-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    color: hsl(var(--colony-fg-secondary));
+    cursor: pointer;
+    opacity: 0.55;
+  }
+
+  /* Only the open tab carries the switch, so adding a tab moves the strip no
+     further than it always did. A tab kept private always shows its lock. */
+  .colony-work-area-tab:not([data-selected="true"])
+  .colony-work-area-tab-private[data-private="false"] {
+    display: none;
+  }
+
+  .colony-work-area-tab-private svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+  }
+
+  .colony-work-area-tab-private[data-private="true"],
+  .colony-work-area-tab:hover .colony-work-area-tab-private,
+  .colony-work-area-tab:focus-within .colony-work-area-tab-private,
+  .colony-work-area-tab[data-selected="true"] .colony-work-area-tab-private {
+    opacity: 1;
+  }
+
+  .colony-work-area-tab-private:hover,
+  .colony-work-area-tab-private:focus-visible {
+    background: hsl(var(--colony-fg) / 0.07);
+    color: hsl(var(--colony-fg));
+  }
+
+  .colony-work-area-tab-private:focus-visible {
+    outline: 2px solid hsl(var(--colony-focus));
+    outline-offset: -2px;
+  }
+
+  /* An AI employee is using this page. A dot, not a picture: the page is not
+     brought forward, the person chooses to look. */
+  .colony-work-area-tab-agent {
+    position: relative;
+    z-index: 1;
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: none;
+    border-radius: 9999px;
+    background: hsl(var(--colony-accent));
+    animation: colony-work-area-agent-pulse 1.4s ease-in-out infinite;
+  }
+
+  .colony-work-area-tab-agent[data-state="needs-you"] {
+    background: hsl(var(--colony-browser-attention));
+    animation: none;
+  }
+
+  @keyframes colony-work-area-agent-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .colony-work-area-tab-agent {
+      animation: none;
+    }
+  }
+
+  .colony-work-area-tab-close {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+    place-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    color: hsl(var(--colony-fg-secondary));
+    cursor: pointer;
+  }
+
+  .colony-work-area-whatsapp-badge {
+    display: inline-flex;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: hsl(var(--destructive));
+    color: hsl(var(--destructive-foreground));
+    font-size: var(--text-3xs);
+    font-weight: 800;
+    line-height: 1;
+    padding-inline: 0.25rem;
+  }
+
+  .colony-work-area-whatsapp-badge[data-count="0"] {
+    display: none;
+  }
+
+  .colony-work-area-tab-close svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+  }
+
+  .colony-work-area-tab-close:hover,
+  .colony-work-area-tab-close:focus-visible {
+    background: hsl(var(--colony-fg) / 0.07);
+    color: hsl(var(--colony-fg));
+  }
+
+  /* Only the open tab shows its close control, as on the board; the others
+     show theirs over their right edge while pointed at or focused. */
+  .colony-work-area-tab:not([data-selected="true"])
+  .colony-work-area-tab-close {
+    position: absolute;
+    top: 50%;
+    right: 0.1875rem;
+    transform: translateY(-50%);
+    background: hsl(var(--colony-dock-head));
+    opacity: 0;
+  }
+
+  .colony-work-area-tab:not([data-selected="true"]):hover
+    .colony-work-area-tab-close,
+  .colony-work-area-tab:not([data-selected="true"]):focus-within
+    .colony-work-area-tab-close {
+    opacity: 1;
+  }
+
+  .colony-work-area-tab-select:focus-visible,
+  .colony-work-area-icon-button:focus-visible,
+  .colony-work-area-add:focus-visible,
+  .colony-work-area-close:focus-visible,
+  .colony-work-area-tab-close:focus-visible {
+    outline: 2px solid hsl(var(--colony-focus));
+    outline-offset: -2px;
+  }
+
+  .colony-work-area-tab-select:focus-visible::after {
+    outline: 2px solid hsl(var(--colony-focus));
+    outline-offset: -2px;
+  }
+
+  .colony-work-area-tab-select:focus-visible {
+    outline: none;
+  }
+
+  .colony-work-area-add,
+  .colony-work-area-close {
+    display: grid;
+    width: 2.375rem;
+    height: 2.375rem;
+    flex: none;
+    place-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0.625rem;
+    background: none;
+    color: hsl(var(--colony-fg-secondary));
+    cursor: pointer;
+  }
+
+  .colony-work-area-add {
+    margin: 0 0 0.25rem 0.125rem;
+  }
+
+  .colony-work-area-close {
+    margin-bottom: 1.0625rem;
+  }
+
+  .colony-work-area-add svg,
+  .colony-work-area-close svg {
+    width: 1.0625rem;
+    height: 1.0625rem;
+  }
+
+  .colony-work-area-add:hover,
+  .colony-work-area-close:hover {
+    background: hsl(var(--colony-track));
+    color: hsl(var(--colony-fg));
+  }
+
+  .colony-work-area-icon-button {
+    display: grid;
+    width: 1.625rem;
+    height: 1.75rem;
+    flex: none;
+    place-content: center;
+    border: 0;
+    border-radius: 0.375rem;
+    background: none;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .colony-work-area-icon-button svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+  }
+
+  .colony-work-area-icon-button:hover,
+  .colony-work-area-icon-button:focus-visible {
+    background: hsl(var(--foreground) / 0.06);
+    color: hsl(var(--foreground));
+  }
+
+  .colony-work-area-actions {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+  }
+
+  .colony-work-area-body {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    background: var(--colony-pop);
+  }
+
+  .colony-work-area-tabpanel {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .colony-work-area-tabpanel[hidden] {
+    display: none;
+  }
+
+  .colony-work-area-empty {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 2rem;
+    text-align: center;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .colony-work-area-empty h2 {
+    color: hsl(var(--foreground));
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+
+  .colony-work-area-empty p {
+    max-width: 22.5rem;
+    font-size: var(--text-sm);
+  }
+
+  .colony-work-area-choices {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .colony-work-area-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.375rem;
+    background: hsl(var(--background));
+    padding: 0.375rem 0.625rem;
+    color: hsl(var(--foreground));
+    font-size: var(--text-sm);
+  }
+
+  .colony-work-area-choice:hover {
+    background: hsl(var(--foreground) / 0.05);
+  }
+
+  .colony-work-area-choice:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 1px;
+  }
+
+  .colony-work-area-choice svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+  }
+}
+
+@layer components {
+  /* ---------------------------------------------------------- file reader -- */
+
+  .colony-doc-reader {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    background: var(--colony-pop);
+  }
+
+  .colony-doc-head {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.875rem 1.75rem;
+    border-bottom: 1px solid hsl(var(--colony-border));
+  }
+
+  .colony-doc-back {
+    display: inline-flex;
+    height: 2.25rem;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: 0.625rem;
+    background: hsl(var(--colony-track));
+    color: hsl(var(--colony-fg));
+    cursor: pointer;
+    font-size: calc(14 * var(--colony-px));
+    font-weight: 700;
+  }
+
+  .colony-doc-back:hover {
+    background: hsl(var(--colony-border));
+  }
+
+  .colony-doc-back:focus-visible {
+    outline: 2px solid hsl(var(--colony-focus));
+    outline-offset: 2px;
+  }
+
+  .colony-doc-back svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+  }
+
+  .colony-doc-path,
+  .colony-doc-author {
+    margin: 0;
+    color: hsl(var(--colony-muted));
+    font-size: calc(14 * var(--colony-px));
+    font-weight: 600;
+  }
+
+  .colony-doc-path {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .colony-doc-author {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+
+  .colony-doc-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+  }
+
+  .colony-doc-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 1.75rem;
+    color: hsl(var(--colony-muted));
+    font-size: calc(15 * var(--colony-px));
+  }
+
+  .colony-doc-text {
+    margin: 0;
+    padding: 2rem 1.75rem 3rem;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: calc(14 * var(--colony-px));
+  }
+
+  .colony-doc {
+    box-sizing: content-box;
+    display: flex;
+    max-width: 45rem;
+    flex-direction: column;
+    gap: 1.125rem;
+    padding: 2rem 1.75rem 3rem;
+    overflow-wrap: anywhere;
+    color: hsl(var(--colony-fg));
+  }
+
+  .colony-doc > * {
+    margin: 0;
+  }
+
+  .colony-doc h1 {
+    font-size: calc(34 * var(--colony-px));
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+  }
+
+  .colony-doc h2,
+  .colony-doc h3,
+  .colony-doc h4 {
+    margin-top: 0.625rem;
+    font-size: calc(21 * var(--colony-px));
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: normal;
+  }
+
+  .colony-doc p {
+    margin: 0;
+    font-size: calc(17 * var(--colony-px));
+    line-height: 1.65;
+  }
+
+  .colony-doc h1 + p {
+    color: hsl(var(--colony-fg-secondary));
+    line-height: 1.6;
+  }
+
+  .colony-doc ul,
+  .colony-doc ol {
+    display: flex;
+    margin: 0;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-left: 1.375rem;
+    font-size: calc(17 * var(--colony-px));
+    line-height: 1.6;
+  }
+
+  .colony-doc ul {
+    list-style: disc;
+  }
+
+  .colony-doc ol {
+    list-style: decimal;
+  }
+
+  .colony-doc pre {
+    margin: 0;
+    padding: 0.75rem;
+    overflow: auto;
+    border-radius: 0.5rem;
+    background: hsl(var(--colony-surface-raised));
+  }
+
+  .colony-doc code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.9em;
+  }
+
+  .colony-doc table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .colony-doc td,
+  .colony-doc th {
+    padding: 0.5rem;
+    border: 1px solid hsl(var(--colony-border));
+    text-align: left;
+  }
+
+  /* A section headed "Open questions". */
+  .colony-doc-callout {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1.125rem 1.25rem;
+    border-radius: 1rem;
+    background: hsl(var(--colony-wash));
+  }
+
+  .colony-doc-callout > * {
+    margin: 0;
+  }
+
+  .colony-doc .colony-doc-callout :is(h1, h2, h3, h4) {
+    margin: 0;
+    color: hsl(var(--colony-muted));
+    font-size: calc(13 * var(--colony-px));
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .colony-doc-callout p {
+    font-size: calc(16.5 * var(--colony-px));
+    line-height: 1.55;
+  }
+
+  /* Inline code in a heading is a status chip. */
+  .colony-doc-chip {
+    display: inline;
+    padding: 3px 0.625rem;
+    border-radius: 999px;
+    background: hsl(var(--colony-idle-bg));
+    color: hsl(var(--colony-fg-secondary));
+    font-size: calc(14 * var(--colony-px));
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: normal;
+    vertical-align: middle;
+  }
+
+  .colony-doc-chip[data-tone="ok"] {
+    background: hsl(var(--colony-success-bg));
+    color: hsl(var(--colony-success));
+  }
+
+  .colony-doc-chip[data-tone="need"] {
+    background: hsl(var(--colony-need-bg));
+    color: hsl(var(--colony-need));
+  }
+
+  .colony-doc-chip[data-tone="bad"] {
+    background: hsl(var(--colony-danger-bg));
+    color: hsl(var(--colony-danger));
+  }
+
+  /* -------------------------------------------------- message file card -- */
+
+  .colony-file-card {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    padding: 0.625rem 0.875rem 0.625rem 0.625rem;
+    border-radius: 0.875rem;
+    background: var(--colony-pop);
+    box-shadow: 0 0 0 1px hsl(var(--colony-border));
+    color: hsl(var(--colony-fg));
+    text-decoration: none;
+  }
+
+  .colony-file-card:hover {
+    box-shadow: 0 0 0 1px hsl(var(--colony-border-strong));
+  }
+
+  .colony-file-card:focus-visible {
+    outline: 2px solid hsl(var(--colony-focus));
+    outline-offset: 2px;
+  }
+
+  .colony-file-card-icon {
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    place-items: center;
+    border-radius: 0.625rem;
+    background: hsl(var(--colony-wash));
+    color: hsl(var(--colony-fg-secondary));
+  }
+
+  .colony-file-card-icon svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .colony-file-card-text {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  .colony-file-card-name {
+    font-size: calc(15 * var(--colony-px));
+    font-weight: 800;
+    overflow-wrap: anywhere;
+  }
+
+  .colony-file-card-hint {
+    color: hsl(var(--colony-muted));
+    font-size: calc(13.5 * var(--colony-px));
+    font-weight: 600;
+  }
+
+  /* While its file is open in the work area the card is the lilac pill. */
+  .colony-file-card[data-active="true"] {
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    background: hsl(var(--colony-accent-soft));
+    box-shadow: inset 0 0 0 1.5px var(--colony-accent-line);
+  }
+
+  .colony-file-card[data-active="true"] .colony-file-card-icon {
+    width: auto;
+    height: auto;
+    background: none;
+    color: hsl(var(--colony-accent-ink));
+  }
+
+  .colony-file-card[data-active="true"] .colony-file-card-icon svg {
+    width: 1.0625rem;
+    height: 1.0625rem;
+  }
+
+  .colony-file-card[data-active="true"] .colony-file-card-name {
+    font-size: calc(14.5 * var(--colony-px));
+  }
+
+  .colony-file-card[data-active="true"] .colony-file-card-hint {
+    color: hsl(var(--colony-accent-ink));
+    font-size: calc(13 * var(--colony-px));
+    font-weight: 700;
+  }
+}
+
+/* Outside the layer on purpose: the topbar rule that sets this button's
+   background is unlayered and would otherwise win. Open state reads as pressed. */
+.colony-workspace-topbar-actions
+.colony-work-area-button[aria-expanded="true"] {
+  background: hsl(var(--foreground) / 0.07);
+}

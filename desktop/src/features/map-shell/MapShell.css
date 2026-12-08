@@ -1,0 +1,937 @@
+.map-shell-bar {
+  position: relative;
+  z-index: 30;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 64px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  border-bottom: 1px solid hsl(var(--colony-border));
+  background: hsl(var(--colony-surface));
+  color: hsl(var(--colony-fg));
+  font-family: var(--colony-font-sans), sans-serif;
+}
+
+.map-shell-left,
+.map-shell-company-trigger,
+.map-shell-desktop-actions,
+.map-shell-mobile-actions,
+.map-shell-company-nav,
+.map-shell-nav-button,
+.map-shell-map-button,
+.map-shell-icon-button,
+.map-shell-needs-button,
+.map-shell-update-button {
+  display: flex;
+  align-items: center;
+}
+
+.map-shell-left {
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 12px;
+}
+
+.map-shell-spacer {
+  width: 12px;
+  flex: 0 0 12px;
+}
+
+.map-shell-company-trigger {
+  min-width: 0;
+  height: 44px;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: hsl(var(--colony-fg));
+  cursor: pointer;
+  text-align: left;
+}
+
+.map-shell-company-trigger:focus-visible,
+.map-shell-map-button:focus-visible,
+.map-shell-nav-button:focus-visible,
+.map-shell-icon-button:focus-visible,
+.map-shell-needs-button:focus-visible,
+.map-shell-update-button:focus-visible,
+.map-shell-chat-row:focus-visible {
+  outline: 2px solid hsl(var(--colony-accent));
+  outline-offset: 2px;
+}
+
+.map-shell-company-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--colony-ink-button);
+  color: hsl(var(--colony-surface));
+  font-size: calc(17 * var(--colony-px));
+  font-weight: 800;
+}
+
+.map-shell-company-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.map-shell-company-trigger {
+  position: relative;
+}
+
+/* The unread dot for other workspaces: it floats on a corner and never takes
+   room, so the button keeps its width and nothing beside it moves. */
+.map-shell-unread-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: hsl(var(--colony-accent));
+  box-shadow: 0 0 0 2px hsl(var(--colony-surface));
+  pointer-events: none;
+}
+
+.map-shell-unread-dot-trigger {
+  top: -1px;
+  left: 31px;
+}
+
+.map-shell-map-button {
+  position: relative;
+}
+
+/* On the button's own corner, clear of the map mark's dots. */
+.map-shell-unread-dot-map {
+  top: 2px;
+  right: 2px;
+}
+
+.map-shell-unread-dot-choice {
+  top: -3px;
+  right: -3px;
+}
+
+.map-shell-company-name {
+  overflow: hidden;
+  color: hsl(var(--colony-fg));
+  font-size: calc(17 * var(--colony-px));
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-shell-workspace-choice-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: hsl(var(--colony-track));
+  color: hsl(var(--colony-fg));
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 800;
+}
+
+.map-shell-map-button {
+  box-sizing: border-box;
+  height: 44px;
+  flex: none;
+  gap: 8px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: hsl(var(--colony-track));
+  color: hsl(var(--colony-fg));
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(15 * var(--colony-px));
+  font-weight: 700;
+}
+
+.map-shell-map-mark {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+
+.map-shell-trail {
+  display: flex;
+  min-width: 0;
+  height: 44px;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.map-shell-trail-part,
+.map-shell-trail-job,
+.map-shell-trail-screen {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-shell-trail-part,
+.map-shell-trail-screen {
+  color: hsl(var(--colony-fg));
+  font-size: calc(16 * var(--colony-px));
+  font-weight: 800;
+}
+
+.map-shell-trail-job {
+  color: hsl(var(--colony-fg-secondary));
+  font-size: calc(16 * var(--colony-px));
+  font-weight: 600;
+}
+
+.map-shell-trail-separator {
+  color: hsl(var(--colony-muted));
+  font-size: calc(16 * var(--colony-px));
+  font-weight: 600;
+}
+
+.map-shell-desktop-actions {
+  flex: none;
+  gap: 12px;
+}
+
+.map-shell-company-nav {
+  gap: 2px;
+}
+
+.map-shell-nav-button {
+  box-sizing: border-box;
+  height: 44px;
+  justify-content: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: hsl(var(--colony-fg-secondary));
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(15 * var(--colony-px));
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.map-shell-nav-button:hover,
+.map-shell-icon-button:hover {
+  background: hsl(var(--colony-hover));
+  color: hsl(var(--colony-fg));
+}
+
+.map-shell-chats-trigger,
+.map-shell-channels-trigger {
+  gap: 8px;
+  padding: 0 12px;
+  color: hsl(var(--colony-fg));
+}
+
+.map-shell-chats-trigger[aria-expanded="true"],
+.map-shell-channels-trigger[aria-expanded="true"] {
+  border: 2px solid hsl(var(--colony-accent));
+  border-radius: 10px;
+  background: hsl(var(--colony-surface));
+}
+
+.map-shell-chats-trigger > svg,
+.map-shell-channels-trigger > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.map-shell-chat-dot,
+.map-shell-channel-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: hsl(var(--colony-accent));
+}
+
+/*
+ * In a text item the dot follows the word. The Channels dot once kept the
+ * shared `position: absolute` and, with nothing to place it, sat on the
+ * middle of the word.
+ */
+.map-shell-chat-dot,
+.map-shell-channel-dot {
+  position: static;
+}
+
+.map-shell-icon-button {
+  position: relative;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: hsl(var(--colony-fg-secondary));
+  cursor: pointer;
+}
+
+.map-shell-icon-button > svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.1;
+}
+
+.map-shell-needs-button {
+  box-sizing: border-box;
+  height: 44px;
+  flex: none;
+  justify-content: center;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: hsl(var(--colony-need-bg));
+  color: hsl(var(--colony-need));
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(15 * var(--colony-px));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.map-shell-needs-button[data-empty="true"] {
+  background: hsl(var(--colony-track));
+  color: hsl(var(--colony-muted));
+}
+
+/* The update prompt: the sidebar card's place in a layout with no sidebar. */
+.map-shell-update-button {
+  box-sizing: border-box;
+  height: 44px;
+  flex: none;
+  justify-content: center;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: hsl(var(--colony-accent-soft));
+  color: hsl(var(--colony-accent));
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(15 * var(--colony-px));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.map-shell-update-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.map-shell-update-button[data-state="error"] {
+  background: hsl(var(--colony-track));
+  color: hsl(var(--colony-fg));
+}
+
+.map-shell-avatar-trigger {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--colony-person);
+  cursor: pointer;
+}
+
+.map-shell-avatar-image {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 800;
+}
+
+.map-shell-mobile-actions {
+  display: none;
+  flex: none;
+  gap: 8px;
+}
+
+.map-shell-search {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+}
+
+.map-shell-search [data-testid="open-search"] {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border-radius: 10px;
+  color: hsl(var(--colony-fg-secondary));
+}
+
+.map-shell-search [data-testid="open-search"]:hover {
+  background: hsl(var(--colony-hover));
+  color: hsl(var(--colony-fg));
+}
+
+.map-shell-search [data-testid="open-search"] svg {
+  width: 19px;
+  height: 19px;
+}
+
+.map-shell-chats-popover {
+  --map-shell-chats-max-height: min(408px, calc(100dvh - 80px));
+  box-sizing: border-box;
+  width: 340px;
+  max-height: var(--map-shell-chats-max-height);
+  overflow: hidden;
+  padding: 12px;
+  border: 0;
+  border-radius: 20px;
+  color: hsl(var(--colony-fg));
+}
+
+.map-shell-channels-popover {
+  --map-shell-channels-max-height: min(408px, calc(100dvh - 80px));
+  box-sizing: border-box;
+  width: 340px;
+  max-height: var(--map-shell-channels-max-height);
+  overflow: hidden;
+  padding: 12px;
+  border: 0;
+  border-radius: 20px;
+  color: hsl(var(--colony-fg));
+}
+
+.map-shell-chats-list {
+  max-height: calc(var(--map-shell-chats-max-height) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.map-shell-channels-list {
+  max-height: calc(var(--map-shell-channels-max-height) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The team sits above the customers, with a rule between the two. */
+.map-shell-chats-divider {
+  height: 1px;
+  margin: 8px 8px 10px;
+  border: 0;
+  background: hsl(var(--colony-border));
+}
+
+.map-shell-group-heading {
+  margin: 8px 0 6px 8px;
+  color: hsl(var(--colony-muted));
+  font-size: calc(13 * var(--colony-px));
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+/* A control on a group heading's own line: it floats at the right edge, centred on the
+   same line as the rows' "more" buttons below, and adds no row. */
+.map-shell-group-heading-row {
+  position: relative;
+}
+
+.map-shell-heading-plus {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: hsl(var(--colony-muted-fg));
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.map-shell-heading-plus > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.map-shell-heading-plus:hover,
+.map-shell-heading-plus:focus-visible {
+  background: hsl(var(--colony-hover));
+  color: hsl(var(--colony-fg));
+}
+
+/* In the phone sheet the control is a full finger wide. */
+.map-shell-mobile-sheet .map-shell-heading-plus {
+  right: 0;
+  width: 44px;
+  height: 44px;
+}
+
+.map-shell-chat-row {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: hsl(var(--colony-fg));
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.map-shell-chat-row:hover {
+  background: hsl(var(--colony-hover));
+}
+
+.map-shell-chat-row + .map-shell-chat-row {
+  margin-top: 2px;
+}
+
+.map-shell-row-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: hsl(var(--colony-fg));
+  font-size: calc(14.5 * var(--colony-px));
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-shell-row-label.is-unread {
+  font-weight: 800;
+}
+
+.map-shell-icon-tile {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: hsl(var(--colony-track));
+  color: hsl(var(--colony-fg-secondary));
+}
+
+.map-shell-icon-tile > svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.1;
+}
+
+.map-shell-person-avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.map-shell-count {
+  display: inline-flex;
+  min-width: 20px;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: hsl(var(--colony-accent));
+  color: hsl(var(--colony-surface));
+  font-size: calc(12 * var(--colony-px));
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* A chat that can be removed: the row, and beside it (never inside it) the control that
+   removes it. The control waits out of sight until the row is pointed at or reached by
+   keyboard; where there is no pointer to hover with, it is always there. */
+.map-shell-chat-item {
+  position: relative;
+}
+
+.map-shell-chat-row + .map-shell-chat-item,
+.map-shell-chat-item + .map-shell-chat-item,
+.map-shell-chat-item + .map-shell-chat-row {
+  margin-top: 2px;
+}
+
+.map-shell-chat-remove {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: hsl(var(--colony-surface));
+  color: hsl(var(--colony-muted-fg));
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.map-shell-chat-item:hover .map-shell-chat-remove,
+.map-shell-chat-item:focus-within .map-shell-chat-remove {
+  opacity: 1;
+}
+
+.map-shell-chat-remove:hover,
+.map-shell-chat-remove:focus-visible {
+  background: hsl(var(--colony-hover));
+  color: hsl(var(--colony-fg));
+}
+
+/* The unread count gives way to the control instead of sitting under it. */
+.map-shell-chat-item:hover .map-shell-count,
+.map-shell-chat-item:focus-within .map-shell-count {
+  visibility: hidden;
+}
+
+@media (hover: none) {
+  .map-shell-chat-item .map-shell-chat-row {
+    padding-right: 52px;
+  }
+
+  .map-shell-chat-remove {
+    opacity: 1;
+  }
+
+  .map-shell-chat-item:hover .map-shell-count,
+  .map-shell-chat-item:focus-within .map-shell-count {
+    visibility: visible;
+  }
+}
+
+/* A row with a menu: the "more" control sits beside the row (never in it), left of the
+   remove control on a chat. Its room is always reserved, so nothing shifts when the
+   controls appear and the unread count stays readable beside them. */
+.map-shell-chat-item[data-has-menu] .map-shell-chat-row {
+  padding-right: 44px;
+}
+
+.map-shell-chat-item[data-has-menu][data-removable] .map-shell-chat-row {
+  padding-right: 80px;
+}
+
+.map-shell-chat-more {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: hsl(var(--colony-surface));
+  color: hsl(var(--colony-muted-fg));
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.map-shell-chat-item[data-removable] .map-shell-chat-more {
+  right: 42px;
+}
+
+.map-shell-chat-more > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.map-shell-chat-item:hover .map-shell-chat-more,
+.map-shell-chat-item:focus-within .map-shell-chat-more,
+.map-shell-chat-item[data-state="open"] .map-shell-chat-more {
+  opacity: 1;
+}
+
+.map-shell-chat-more:hover,
+.map-shell-chat-more:focus-visible {
+  background: hsl(var(--colony-hover));
+  color: hsl(var(--colony-fg));
+}
+
+/* The count stays put beside the controls on a row that has a menu. */
+.map-shell-chat-item[data-has-menu]:hover .map-shell-count,
+.map-shell-chat-item[data-has-menu]:focus-within .map-shell-count {
+  visibility: visible;
+}
+
+/* Muted, as the sidebar shows it: a bell-off mark, and a quieter row unless unread. */
+/* The sidebar's cloud mark on a chat with an agent that runs elsewhere. It sits
+   with the other row marks, after the name and before any count. */
+.map-shell-provenance-mark {
+  color: hsl(var(--colony-muted-fg));
+}
+
+.map-shell-muted-mark {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: hsl(var(--colony-muted-fg));
+  opacity: 0.7;
+}
+
+.map-shell-chat-row[data-muted="true"]:not([data-unread="true"]) {
+  opacity: 0.5;
+}
+
+.dark .map-shell-chat-row[data-muted="true"]:not([data-unread="true"]) {
+  opacity: 0.45;
+}
+
+@media (hover: none) {
+  .map-shell-chat-more {
+    opacity: 1;
+  }
+}
+
+.map-shell-empty {
+  padding: 4px 8px 8px;
+  color: hsl(var(--colony-muted));
+  font-size: calc(13 * var(--colony-px));
+}
+
+.map-shell-mobile-sheet {
+  display: flex;
+  max-height: 86dvh;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 12px 16px calc(env(safe-area-inset-bottom) + 24px);
+  border-color: hsl(var(--colony-border));
+  border-radius: 24px 24px 0 0;
+  background: hsl(var(--colony-surface));
+}
+
+.map-shell-mobile-sheet button {
+  min-height: 44px;
+}
+
+/* A full sheet scrolls. Nothing in it is squeezed to make room: the Close button used to
+   shrink below a finger's width once the team list grew. */
+.map-shell-mobile-sheet > * {
+  flex-shrink: 0;
+}
+
+.map-shell-mobile-sheet > button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.map-shell-sheet-handle {
+  width: 40px;
+  height: 6px;
+  flex: none;
+  align-self: center;
+  border-radius: 999px;
+  background: hsl(var(--colony-border-strong));
+}
+
+.map-shell-sheet-header {
+  padding: 0 4px;
+  text-align: left;
+}
+
+.map-shell-mobile-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.map-shell-mobile-nav button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: hsl(var(--colony-track));
+  color: hsl(var(--colony-fg));
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 700;
+  text-align: left;
+}
+
+.map-shell-mobile-search-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.map-shell-mobile-channels,
+.map-shell-mobile-chats {
+  min-height: 0;
+}
+
+.map-shell-mobile-channels .map-shell-channels-list,
+.map-shell-mobile-chats .map-shell-chats-list {
+  max-height: 42dvh;
+  padding-bottom: 4px;
+}
+
+/* In the phone sheet every control is a full finger wide and tall, and always shown. */
+.map-shell-mobile-chats .map-shell-chat-item .map-shell-chat-row {
+  padding-right: 56px;
+}
+
+.map-shell-mobile-chats .map-shell-chat-remove {
+  right: 0;
+  width: 44px;
+  height: 44px;
+  opacity: 1;
+}
+
+.map-shell-mobile-chats .map-shell-chat-item:hover .map-shell-count,
+.map-shell-mobile-chats .map-shell-chat-item:focus-within .map-shell-count {
+  visibility: visible;
+}
+
+/* The row menu's control in the phone sheet: a full finger wide, always shown, and the
+   room for it reserved beside the remove control. */
+.map-shell-mobile-chats .map-shell-chat-item[data-has-menu] .map-shell-chat-row,
+.map-shell-mobile-channels
+  .map-shell-chat-item[data-has-menu]
+  .map-shell-chat-row {
+  padding-right: 56px;
+}
+
+.map-shell-mobile-chats
+  .map-shell-chat-item[data-has-menu][data-removable]
+  .map-shell-chat-row {
+  padding-right: 100px;
+}
+
+.map-shell-mobile-chats .map-shell-chat-more,
+.map-shell-mobile-channels .map-shell-chat-more {
+  right: 0;
+  width: 44px;
+  height: 44px;
+  opacity: 1;
+}
+
+.map-shell-mobile-chats
+  .map-shell-chat-item[data-removable]
+  .map-shell-chat-more {
+  right: 44px;
+}
+
+.map-shell-mobile-account {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.map-shell-mobile-account .map-shell-avatar-trigger {
+  width: 44px;
+  height: 44px;
+}
+
+.pm-menu[data-large-touch-targets="true"] .pm-chip {
+  height: 44px;
+}
+
+@media (max-width: 767px) {
+  .map-shell-bar {
+    height: 56px;
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .map-shell-left {
+    flex: 1 1 auto;
+    gap: 8px;
+  }
+
+  .map-shell-spacer,
+  .map-shell-desktop-actions {
+    display: none;
+  }
+
+  .map-shell-mobile-actions {
+    display: flex;
+  }
+
+  .map-shell-company-trigger {
+    width: 44px;
+    justify-content: flex-start;
+  }
+
+  .map-shell-company-name {
+    display: none;
+  }
+
+  .map-shell-map-button {
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .map-shell-map-button > span:not(.map-shell-unread-dot),
+  .map-shell-map-button > svg:last-of-type {
+    display: none;
+  }
+
+  .map-shell-needs-button {
+    max-width: 160px;
+    height: 44px;
+    padding: 0 12px;
+    font-size: calc(13 * var(--colony-px));
+  }
+
+  .map-shell-update-button {
+    height: 44px;
+    padding: 0 12px;
+    font-size: calc(13 * var(--colony-px));
+  }
+}

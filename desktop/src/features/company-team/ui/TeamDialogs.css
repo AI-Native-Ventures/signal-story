@@ -1,0 +1,243 @@
+/*
+ * Team dialogs (`TeamDialogs.dc.html`): Edit role and reporting, Terminate
+ * employee, Review rehire. 400px cards, 28px padding, 18px between rows.
+ */
+
+.team-dialog {
+  width: 25rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.team-dialog-form {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: 1.75rem;
+  border-radius: 1.5rem;
+  background: var(--colony-overlay);
+  box-shadow: 0 30px 80px -30px rgb(40 20 60 / 45%);
+  color: hsl(var(--colony-fg));
+}
+
+.team-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.team-dialog-heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.team-dialog-title {
+  margin: 0;
+  font-size: calc(24 * var(--colony-px));
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.team-dialog-subtitle {
+  margin: 0;
+  color: hsl(var(--colony-muted));
+  font-size: calc(15 * var(--colony-px));
+  font-weight: 600;
+}
+
+.team-dialog-close {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: hsl(var(--colony-fg-secondary));
+  cursor: pointer;
+}
+
+.team-dialog-close:hover {
+  background: hsl(var(--colony-track));
+}
+
+.team-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  color: hsl(var(--colony-fg-secondary));
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 700;
+}
+
+.team-dialog-input {
+  box-sizing: border-box;
+  height: 2.875rem;
+  padding: 0 0.875rem;
+  border: 1px solid hsl(var(--colony-border-strong));
+  border-radius: 0.75rem;
+  background: var(--colony-overlay);
+  color: hsl(var(--colony-fg));
+  font-family: inherit;
+  font-size: calc(16 * var(--colony-px));
+  font-weight: 400;
+}
+
+.team-dialog-input:focus-visible {
+  border-color: hsl(var(--colony-accent));
+  outline: none;
+}
+
+.team-dialog-input[data-readonly="true"] {
+  border-color: hsl(var(--colony-border));
+  background: hsl(var(--colony-surface-raised));
+  color: hsl(var(--colony-fg-secondary));
+}
+
+.team-dialog-select {
+  padding: 0 0.75rem;
+}
+
+.team-dialog-textarea {
+  height: auto;
+  padding: 0.75rem 0.875rem;
+  line-height: 1.5;
+  resize: none;
+}
+
+.team-dialog-note {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+  background: hsl(var(--colony-wash));
+  color: hsl(var(--colony-fg-secondary));
+  font-size: calc(14.5 * var(--colony-px));
+  line-height: 1.5;
+}
+
+.team-dialog-warning {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+  background: hsl(var(--colony-danger-bg));
+  color: var(--colony-danger-deepest-ink);
+  font-size: calc(14.5 * var(--colony-px));
+  line-height: 1.5;
+}
+
+.team-dialog-warning svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.team-dialog-error {
+  margin: 0;
+  color: hsl(var(--colony-danger));
+  font-size: calc(14.5 * var(--colony-px));
+  font-weight: 600;
+}
+
+.team-dialog-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: var(--colony-warm-surface-alt);
+}
+
+.team-dialog-summary-avatar {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+}
+
+.team-dialog-summary dl {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 1fr;
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+  font-size: calc(14.5 * var(--colony-px));
+}
+
+.team-dialog-summary dt {
+  color: hsl(var(--colony-muted));
+  font-weight: 600;
+}
+
+.team-dialog-summary dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.team-dialog-body {
+  margin: 0;
+  color: hsl(var(--colony-fg-secondary));
+  font-size: calc(15 * var(--colony-px));
+  line-height: 1.5;
+}
+
+.team-dialog-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: calc(15.5 * var(--colony-px));
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.team-dialog-check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  margin: 0.125rem 0 0;
+  accent-color: hsl(var(--colony-accent));
+}
+
+.team-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+.team-dialog-button {
+  height: 2.875rem;
+  padding: 0 1.125rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--colony-overlay);
+  box-shadow: inset 0 0 0 1px hsl(var(--colony-border-strong));
+  color: hsl(var(--colony-fg));
+  cursor: pointer;
+  font-family: inherit;
+  font-size: calc(15.5 * var(--colony-px));
+  font-weight: 700;
+}
+
+.team-dialog-button[data-variant="primary"] {
+  background: hsl(var(--colony-fg));
+  box-shadow: none;
+  color: hsl(var(--colony-surface));
+}
+
+.team-dialog-button[data-variant="danger"] {
+  background: hsl(var(--colony-danger));
+  box-shadow: none;
+  color: var(--colony-state-foreground);
+}
+
+.team-dialog-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

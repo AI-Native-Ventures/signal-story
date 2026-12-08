@@ -1,0 +1,89 @@
+/* Shared launch shell variables and the conversation gutters. The sidebar,
+   top bar and main area live in `colony3-shell.css`. */
+:root:has([data-colony-full-app-shell="true"]) {
+  --colony-shell-inset: 0.5rem;
+  --colony-shell-radius: 0.6875rem;
+  --colony-sidebar-label-size: var(--colony-text-compact);
+  --colony-sidebar-icon-size: 1.125rem;
+  --colony-conversation-gutter: 1.5rem;
+  --colony-composer-gutter: 1.5rem;
+  --colony-composer-input-padding: 0.75rem 0.75rem 0.4375rem;
+}
+
+/* Equal reading and composing gutters, including a thread with cross-posting. */
+:root:has([data-colony-workspace-route="true"])
+  :is(
+    [data-testid="channel-composer-overlay"],
+    [data-testid="thread-composer-overlay"]
+  )
+  .composer-dock {
+  padding-top: 0.625rem;
+  padding-inline: var(--colony-composer-gutter, 1.5rem);
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  .composer-dock
+  > footer {
+  padding-inline: 0;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="channel-composer-overlay"]
+  [data-testid="composer-dock-backdrop"] {
+  left: var(--colony-composer-gutter, 1.5rem);
+  right: var(--colony-composer-gutter, 1.5rem);
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  [data-testid="composer-dock-backdrop"] {
+  left: var(--colony-composer-gutter, 1.5rem);
+  right: var(--colony-composer-gutter, 1.5rem);
+}
+
+:root:has([data-colony-full-app-shell="true"]) .buzz-huddle-app-surface {
+  border: 0;
+}
+
+/* Keep the corner masks on the composer edges after the shared gutter change. */
+:root:has([data-colony-workspace-route="true"])
+  :is(
+    [data-testid="channel-composer-overlay"],
+    [data-testid="thread-composer-overlay"]
+  )
+  .composer-overlay-corner-masks::before {
+  left: var(--colony-composer-gutter, 1.5rem);
+}
+
+:root:has([data-colony-workspace-route="true"])
+  :is(
+    [data-testid="channel-composer-overlay"],
+    [data-testid="thread-composer-overlay"]
+  )
+  .composer-overlay-corner-masks::after {
+  right: var(--colony-composer-gutter, 1.5rem);
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-testid="thread-composer-overlay"]
+  .composer-dock-activity {
+  padding-inline: var(--colony-composer-gutter, 1.5rem);
+}
+
+/* Settings page content keeps its own layout inside the shared frame. */
+:root:has(.w20-settings-shell) .w20-settings-shell {
+  padding: 0;
+  margin: var(--colony-shell-inset, 0.5rem);
+  border-radius: var(--colony-shell-radius, 0.6875rem);
+  background: hsl(var(--background));
+}
+
+:root:has(.w20-settings-shell) [data-testid="settings-content-surface"] {
+  margin: 0;
+  background: transparent;
+}
+
+:root:has(.w20-settings-shell) .w20-nav-person small {
+  color: hsl(var(--foreground));
+}

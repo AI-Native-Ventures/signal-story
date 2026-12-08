@@ -1,0 +1,388 @@
+:root:has([data-colony-workspace-route="true"]) .colony-agent-badge {
+  border: 1px solid rgb(146 115 159 / 22%);
+  border-radius: 999px;
+  background: rgb(146 115 159 / 10%);
+  padding: 0 0.25rem;
+  color: #72587f;
+  font-size: var(--text-3xs);
+  line-height: 1rem;
+}
+
+.colony-updates-route {
+  flex: 1;
+}
+
+.colony-updates-route
+  .pulse-composer
+  .colony-today-updates-avatar
+  [data-testid$="-fallback"] {
+  background: #ece5ed;
+  color: #796782;
+}
+
+:root.dark
+  .colony-updates-route
+  .pulse-composer
+  .colony-today-updates-avatar
+  [data-testid$="-fallback"] {
+  background: #453a4a;
+  color: #d1bfd8;
+}
+
+.colony-updates-heading {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.375rem;
+  margin-bottom: 1.625rem;
+  padding: 1.75rem 2.25rem 1.375rem;
+}
+
+.colony-updates-heading h1 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.colony-updates-tabs {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 1.5rem;
+  min-height: 3rem;
+  border-bottom: 1px solid hsl(var(--border));
+  padding-inline: 2.25rem;
+}
+
+.colony-updates-tabs :is(button, span) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 0 0.125rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.colony-updates-tabs button {
+  cursor: pointer;
+}
+
+.colony-updates-tabs [aria-current="page"] {
+  border-color: var(--colony-workspace-link-color);
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.colony-updates-content {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 1.5rem 2.25rem 2.5rem;
+}
+
+.colony-updates-layout {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 45rem) minmax(11.25rem, 16.25rem);
+  justify-content: space-between;
+  gap: 3.75rem;
+}
+
+.colony-updates-primary {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.colony-updates-info {
+  align-self: start;
+  padding-top: 0.9375rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.6875rem;
+  line-height: 1.55;
+}
+
+.colony-updates-info h2 {
+  margin: 0;
+  color: hsl(var(--foreground));
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.colony-updates-info p {
+  margin: 0.9375rem 0 1.5625rem;
+  font-size: 0.82rem;
+  line-height: 1.75;
+}
+
+.colony-updates-info button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  background: transparent;
+  margin: 0.8125rem 0;
+  padding: 0;
+  color: var(--colony-workspace-link-color);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.colony-updates-info button svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.colony-today-updates {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.colony-today-updates [data-pulse-layout="today-updates"] > div:first-child {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.colony-today-updates [data-pulse-layout="today-updates"] [role="tabpanel"] {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+.colony-today-updates
+  [data-pulse-layout="today-updates"]
+  [role="tabpanel"]
+  > div:first-child {
+  position: relative;
+  margin: 0 0 1rem;
+  border-bottom: 1px solid hsl(var(--border));
+  padding: 0.9375rem 0 1.3125rem;
+}
+
+.colony-today-updates [data-pulse-layout="today-updates"] .pulse-composer {
+  border-color: hsl(var(--border));
+  border-radius: 0.5rem;
+  background: hsl(var(--card));
+  padding: 0.375rem 0.5rem;
+}
+
+.colony-today-updates [data-pulse-tab-layout="today-updates"] {
+  margin-bottom: 1rem;
+  border-bottom: 0;
+}
+
+.colony-today-updates [data-pulse-tab-layout="today-updates"] [role="tablist"] {
+  width: 100%;
+  gap: 1.125rem;
+}
+
+.colony-today-updates [data-pulse-tab-layout="today-updates"] [role="tab"] {
+  height: 1.5625rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0 0.125rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.colony-today-updates
+  [data-pulse-tab-layout="today-updates"]
+  [role="tab"][data-active="true"] {
+  border-bottom-color: var(--colony-workspace-link-color);
+  background: transparent;
+  color: hsl(var(--foreground));
+  box-shadow: none;
+}
+
+.colony-today-updates
+  [data-pulse-tab-layout="today-updates"]
+  [role="tab"]
+  span {
+  border-radius: 999px;
+}
+
+.colony-today-updates
+  [data-pulse-layout="today-updates"]
+  [role="tabpanel"]
+  > div:last-child {
+  padding-top: 0.125rem;
+}
+
+.colony-today-updates [data-testid="today-team-updates"] {
+  scrollbar-width: none;
+}
+
+.colony-update-compose {
+  display: flex;
+  align-items: center;
+  gap: 0.9375rem;
+}
+
+.colony-today-updates
+  [data-pulse-layout="today-updates"]
+  .colony-update-compose
+  > .pulse-composer {
+  min-width: 0;
+  flex: 1;
+  height: 3.25rem;
+  min-height: 3.25rem;
+  border-color: hsl(var(--border));
+  border-radius: 0.625rem;
+  background: hsl(var(--muted));
+  padding: 0.375rem 0.9375rem;
+}
+
+.colony-update-compose > .pulse-composer [data-testid="send-message"] {
+  display: none;
+}
+
+:root:has([data-colony-workspace-route="true"]) .colony-today-updates-avatar,
+:root:has([data-colony-workspace-route="true"]) .colony-update-avatar {
+  border-radius: 0.5rem;
+}
+
+.colony-update-avatar [data-slot="avatar-fallback"] {
+  background: #eee8f1;
+  color: #766681;
+}
+
+:root.dark .colony-update-avatar [data-slot="avatar-fallback"] {
+  background: #453a4a;
+  color: #d1bfd8;
+}
+
+.colony-update-row > .colony-update-card {
+  gap: 0.9375rem;
+  border-bottom: 1px solid hsl(var(--border));
+  border-radius: 0;
+  padding: 1.5625rem 0;
+}
+
+.colony-update-content {
+  min-width: 0;
+}
+
+.colony-update-header {
+  min-height: 1.5625rem;
+  gap: 0.75rem;
+  line-height: 1.5;
+}
+
+.colony-update-author {
+  color: hsl(var(--foreground));
+  line-height: 1.5;
+}
+
+.colony-update-timestamp {
+  color: hsl(var(--muted-foreground));
+  line-height: 1.5;
+}
+
+.colony-update-follow {
+  display: inline-flex;
+  min-height: 1.5625rem;
+  align-items: center;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--colony-workspace-link-color);
+  font-size: var(--text-update-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.colony-update-follow:disabled {
+  cursor: default;
+}
+
+.colony-update-body {
+  color: hsl(var(--foreground));
+  line-height: 1.8;
+}
+
+.colony-update-body p {
+  margin: 0.8125rem 0;
+}
+
+.colony-update-actions {
+  margin-top: 1.1875rem;
+}
+
+.colony-update-action {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0.25rem 0;
+  color: var(--colony-workspace-link-color);
+  font-size: var(--text-update-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.colony-update-action:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+@media (max-width: 900px) {
+  .colony-today-scroll {
+    padding-inline: 1.5rem;
+  }
+
+  .colony-today-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .colony-today-secondary {
+    overflow: visible;
+  }
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-avatar-shape="squircle"]:not(.colony-update-avatar)
+  [data-slot="avatar-fallback"] {
+  background-color: #e3ebf4 !important;
+  color: #617fa1 !important;
+  font-size: var(--text-2xs) !important;
+}
+
+:root:has([data-colony-workspace-route="true"])
+  [data-avatar-shape="circle"]:not(.colony-update-avatar)
+  [data-slot="avatar-fallback"] {
+  background-color: #ece5ed !important;
+  color: #796782 !important;
+  font-size: var(--text-2xs) !important;
+}
+
+:root.dark:has([data-colony-workspace-route="true"])
+  [data-avatar-shape="squircle"]:not(.colony-update-avatar)
+  [data-slot="avatar-fallback"] {
+  background-color: #29394d !important;
+  color: #9bb4d1 !important;
+}
+
+:root.dark:has([data-colony-workspace-route="true"])
+  [data-avatar-shape="circle"]:not(.colony-update-avatar)
+  [data-slot="avatar-fallback"] {
+  background-color: #453a4a !important;
+  color: #d1bfd8 !important;
+}

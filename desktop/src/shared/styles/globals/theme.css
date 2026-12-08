@@ -1,0 +1,968 @@
+@layer base {
+  :root {
+    /* Colony workspace palette, stored as HSL channels for Tailwind alpha utilities. */
+    --colony-fg: 258 12.821% 15.294%;
+    --colony-fg-secondary: 261.429 9.091% 30.196%;
+    --colony-muted: 267.692 6.22% 40.98%;
+    --colony-faint: 267.692 7.104% 64.118%;
+    --colony-border: 285 20% 92.157%;
+    --colony-border-strong: 276.923 20% 87.255%;
+    --colony-surface: 36 100% 99.02%;
+    --colony-surface-raised: 30 30% 96.078%;
+    --colony-wash: 274.286 33.333% 95.882%;
+    --colony-track: 288 18.519% 94.706%;
+    --colony-hover: 288 18.519% 94.706%;
+    --colony-accent: 250.909 48.207% 50.784%;
+    --colony-accent-ink: 250.714 50.909% 43.137%;
+    --colony-accent-soft: 257.647 68% 95.098%;
+    --colony-info: 215.455 56.122% 38.431%;
+    --colony-info-bg: 214.737 61.29% 93.922%;
+    --colony-success: 150.833 45.57% 30.98%;
+    --colony-success-bg: 144 36.585% 91.961%;
+    --colony-danger: 344 56.604% 41.569%;
+    --colony-danger-bg: 342.857 72.414% 94.314%;
+    --colony-need: 36.087 100% 27.059%;
+    --colony-need-bg: 39.07 100% 91.569%;
+    --colony-idle-bg: 285 13.333% 94.118%;
+    /* Colony 3.0 compatibility colors. These preserve the approved light
+       screenshots while giving the same semantic surfaces a dark value. */
+    --colony-overlay: #ffffff;
+    --colony-agent-picker-surface: #ffffff;
+    --colony-agent-picker-ink: #000000;
+    --colony-agent-picker-disabled: #a6a6a6;
+    --colony-agent-picker-hover: rgb(0 0 0 / 5%);
+    --colony-agent-picker-focus: rgb(0 0 0 / 30%);
+    --colony-discovery-tile-rose: #fbeaf2;
+    --colony-discovery-tile-amber: #fff1e3;
+    --colony-discovery-tile-blue: #e9f0fc;
+    --colony-discovery-tile-violet: #efeafb;
+    --colony-discovery-tile-green: #e5f5ef;
+    --colony-discovery-tile-gold: #fff6dc;
+    --colony-discovery-action-surface: rgb(255 255 255 / 12%);
+    --colony-discovery-action-hover: rgb(255 255 255 / 20%);
+    --colony-composer-tile-toolbar: rgb(255 255 255 / 92%);
+    --colony-activity-list-surface: #fbf8f6;
+    --colony-activity-row-hover: rgb(255 255 255 / 70%);
+    --colony-activity-tools-surface: rgb(255 255 255 / 92%);
+    --colony-accent-foreground: #fffdfa;
+    --colony-state-foreground: #ffffff;
+    --colony-selection-bar: #25232a;
+    --colony-selection-bar-foreground: #ffffff;
+    --colony-selection-bar-action: rgb(255 255 255 / 12%);
+    --colony-selection-bar-primary: #ffffff;
+    --colony-selection-bar-primary-foreground: #25232a;
+    --colony-selection-bar-primary-border: #ffffff;
+    --colony-warning-ink: #5f3a00;
+    --colony-warning-surface: #fff6e6;
+    --colony-warning-line: #f0d9a8;
+    --colony-success-ink: #2b7350;
+    --colony-danger-ink: #a62e4e;
+    --colony-info-ink: #1f4377;
+    --colony-heart: #c2416a;
+    --colony-placeholder: #757575;
+    --colony-row-hover: #f7f3fa;
+    --colony-accent-line: #d9cff5;
+    --colony-line-soft: #e9e4ec;
+    --colony-warm-surface: #fbf8f5;
+    --colony-warm-surface-alt: #fbf8f6;
+    --colony-cool-surface: #fbf9f7;
+    --colony-danger-surface: #fdf4f7;
+    --colony-danger-line: #e3afbf;
+    --colony-review-surface: #fffbf3;
+    --colony-warning-strong-ink: #8a5300;
+    --colony-warning-light-surface: #fff8ec;
+    --colony-info-light-ink: #2b5899;
+    --colony-brand-ink: #36257f;
+    --colony-link-ink: #23497f;
+    --colony-ok-ink: #1f5c3e;
+    --colony-info-deep-ink: #23497f;
+    --colony-ok-deep-ink: #1f5c3e;
+    --colony-need-deep-ink: #6b4000;
+    --colony-danger-deep-ink: #8a2340;
+    --colony-danger-deepest-ink: #7a2039;
+    --colony-pale-neutral: #f1eef2;
+    --colony-pale-border: #cfc6da;
+    --colony-rust: #f3e5d8;
+    --colony-rose-strong: #f4d5df;
+    --colony-success-soft: #f2faf5;
+    --colony-warning-soft: #fff8e8;
+    --colony-danger-soft: #fdf3f6;
+    --colony-danger-pale-surface: #fff8fa;
+    --colony-info-soft: #e6eef9;
+    --colony-info-alt-surface: #e4ecf6;
+    --colony-focus-soft: #b9a9ee;
+    --colony-legacy-neutral: #e6e0ec;
+    --colony-skeleton: #e8e2ec;
+    --colony-warm-chip: #f8f4f8;
+    --colony-warm-raised: #f8f5f2;
+    --colony-soft-raised: #f5f1f8;
+    --colony-soft-track: #f3eff4;
+    --colony-soft-chip: #f1eef2;
+    --colony-onboarding-danger-ink: #a62e4e;
+    --colony-onboarding-danger-bg: #fbe6ec;
+    --colony-onboarding-success-ink: #2b7350;
+    --colony-onboarding-success-bg: #e3f2e9;
+    --colony-onboarding-warning: #8a5300;
+    --colony-onboarding-warning-bg: #fff0d4;
+    --colony-onboarding-info: #23497f;
+    --colony-onboarding-info-bg: #e4ecf6;
+    --colony-onboarding-brand: #36257f;
+    --colony-onboarding-surface-soft: #fbf9fe;
+    --colony-onboarding-surface-alt: #f1edf5;
+    --colony-onboarding-tint: #f7f4fd;
+    --colony-onboarding-tint-strong: #e6deea;
+    --colony-onboarding-marker: #f6f9e780;
+    --colony-onboarding-marker-edge: #44593475;
+    --colony-field-peach: #ffc2a6;
+    --colony-info-solid: #536d9c;
+    --colony-info-solid-foreground: #ffffff;
+    --colony-warning-solid: #ad843c;
+    --colony-focus-line: #d8c3ec;
+    --colony-focus-line-strong: #d3c2ee;
+    --colony-danger-pale-line: #f1c9d5;
+    --colony-ask-muted: #a39daa;
+    --colony-ask-line: #ece7ef;
+    --colony-appearance-green-start: #9fe3d6;
+    --colony-appearance-green-stop: #bfe9a8;
+    --colony-soft-cool: #fbf8fc;
+    --colony-contrast-ring: #ffffff;
+    --colony-ink-button: #25222c;
+    --colony-focus-thread-scrim: rgb(251 248 246 / 78%);
+    --colony-focus-thread-scrim-hover: rgb(251 248 246 / 68%);
+    --colony-onboarding-security-field: #ffffff;
+    --colony-onboarding-security-ink: #333333;
+    --colony-onboarding-security-muted: #737373;
+    --colony-onboarding-security-line: rgb(0 0 0 / 20%);
+    --colony-onboarding-security-focus: rgb(0 0 0 / 35%);
+    --colony-onboarding-security-hover: rgb(0 0 0 / 5%);
+    --colony-onboarding-security-cta: #ffffff;
+    --colony-onboarding-security-cta-hover: rgb(255 255 255 / 90%);
+    --colony-onboarding-security-cta-ink: rgb(0 0 0 / 80%);
+    --colony-onboarding-security-cta-ink-hover: #000000;
+    --colony-onboarding-glass-avatar: linear-gradient(
+      140deg,
+      rgb(255 255 255 / 72%),
+      var(--colony-onboarding-marker)
+    );
+    --colony-onboarding-glass-avatar-line: rgb(255 255 255 / 50%);
+    --colony-onboarding-glass-status: rgb(255 255 255 / 78%);
+    --colony-onboarding-glass-bubble: rgb(255 255 255 / 82%);
+    --colony-onboarding-glass-card: rgb(255 255 255 / 84%);
+    --colony-onboarding-glass-progress: rgb(255 255 255 / 75%);
+    --colony-onboarding-glass-note: rgb(255 255 255 / 70%);
+    --colony-dock-head: 24 38.5% 97.45%;
+    --colony-browser-attention: 38 92% 50%;
+    --colony-agent-tile: #fbf8f6;
+    --colony-agent-line-soft: #f1ecf3;
+    --colony-field-top: #f5a4d5;
+    --colony-field-middle: #c6b3f4;
+    --colony-field-bottom: #94b4fa;
+    --colony-field-wall: #f8f4f8;
+    --colony-field-wall-fallback: #f4edf5;
+    --colony-field-veil-top: rgb(255 255 255 / 34%);
+    --colony-field-veil-middle: rgb(255 255 255 / 20%);
+    --colony-field-veil-bottom: rgb(255 255 255 / 36%);
+    --colony-field-blob-opacity: 0.85;
+    --colony-field-blob-opacity-middle: 0.8;
+    --colony-field-grain-opacity: 0.14;
+    --colony-rail-top: #e7b9d6;
+    --colony-rail-middle: #cbbdf0;
+    --colony-rail-bottom: #afc5f5;
+    --colony-rail-shade: rgb(37 34 44 / 7%);
+    --colony-sidebar-ink: #25222c;
+    --colony-sidebar-ink-soft: #4a4453;
+    --colony-sidebar-line: rgb(255 255 255 / 75%);
+    --colony-sidebar-line-soft: rgb(255 255 255 / 60%);
+    --colony-sidebar-glass: rgb(255 255 255 / 62%);
+    --colony-sidebar-active: rgb(255 255 255 / 84%);
+    --colony-sidebar-active-shadow:
+      0 1px 2px rgb(70 40 90 / 10%), 0 8px 20px -10px rgb(70 40 90 / 22%);
+    --colony-sidebar-pill: rgb(255 255 255 / 80%);
+    --colony-sidebar-kbd: rgb(255 255 255 / 75%);
+    --colony-sidebar-search-ring: rgb(255 255 255 / 70%);
+    --colony-sidebar-online: #2e9a62;
+    --colony-sidebar-avatar: #efe7e1;
+    --colony-sidebar-avatar-ring: #f3ecf6;
+    --colony-notice-surface: rgb(255 255 255 / 82%);
+    --colony-notice-shadow: 0 8px 20px -12px rgb(70 40 90 / 35%);
+    --colony-canvas: 36 100% 99.02%;
+    --colony-person: #efe7e1;
+    --colony-pop: #ffffff;
+    --colony-scrim: rgb(37 34 44 / 40%);
+    --colony-presence-online: #2e9a62;
+    --colony-presence-away: #c9861a;
+    --colony-focus: 250.909 48.207% 50.784%;
+    --colony-field: var(--colony-surface);
+    --colony-sidebar-foreground: 264 9.934% 29.608%;
+    --colony-sidebar-selected-foreground: 258 12.821% 15.294%;
+    --colony-sidebar-active-indicator: #9c7cb5;
+    --colony-sidebar-active-surface: rgb(255 255 255 / 53.3%);
+    --colony-sidebar-hover-surface: rgb(255 255 255 / 53.3%);
+
+    /* Business Records retains its approved light palette in this route. */
+    --colony-records-bg: #fbfafb;
+    --colony-records-paper: #ffffff;
+    --colony-records-panel: #f5f2f6;
+    --colony-records-ink: #382f3b;
+    --colony-records-muted: #817986;
+    --colony-records-faint: #a9a2ad;
+    --colony-records-line: #e8e3ea;
+    --colony-records-accent: #92769e;
+    --colony-records-accent-wash: #f4eff6;
+    --colony-records-hover-line: #cbbbd4;
+    --colony-records-primary-line: #725b7b;
+    --colony-records-primary: #66506f;
+    --colony-records-primary-foreground: #ffffff;
+    --colony-records-primary-hover: #584361;
+    --colony-records-green-bg: #eaf2ed;
+    --colony-records-green-ink: #55775f;
+    --colony-records-blue-bg: #edf0f8;
+    --colony-records-blue-ink: #667ba6;
+    --colony-records-red-bg: #f8edf0;
+    --colony-records-red-ink: #a16d7b;
+    --colony-records-amber-bg: #f8f2e7;
+    --colony-records-amber-ink: #927744;
+    --colony-records-catalogue-line: #d6ccdd;
+    --colony-records-metric-blue: #d8e1f25c;
+    --colony-records-metric-rose: #ead4d952;
+    --colony-records-error: #a14e61;
+    --colony-records-campaign-start: #fcf9fb;
+    --colony-records-campaign-line: #cfbfd7;
+    --colony-records-campaign-symbol-start: #eedce6;
+    --colony-records-campaign-symbol-stop: #e1e5f7;
+    --colony-records-campaign-symbol-ink: #a484a9;
+    --colony-records-toggle-shadow: 0 0.12rem 0.2rem #352b4205;
+    --colony-records-search-shadow: 0 0.2rem 0.55rem #37204d03;
+    --colony-records-search-focus-line: #a086b4;
+    --colony-records-search-focus-shadow: 0 0 0 0.18rem #bba6d012;
+    --colony-records-failed-line: #d8c3c7;
+    --colony-records-score: #7c9a82;
+
+    /* Base field colors come from the frozen field artwork. The separate SVG
+       blooms, ribbon, and grain remain available as material tokens below. */
+    --buzz-gradient-light-top: #fae7ed;
+    --buzz-gradient-light-middle: #f3e8f7;
+    --buzz-gradient-light-bottom: #94b4fa;
+    --buzz-gradient-dark-top: #38273f;
+    --buzz-gradient-dark-middle: #29264a;
+    --buzz-gradient-dark-bottom: #223570;
+    --colony-field-base-light: linear-gradient(
+      139.4deg,
+      var(--buzz-gradient-light-top) 0%,
+      var(--buzz-gradient-light-middle) 44%,
+      var(--buzz-gradient-light-bottom) 100%
+    );
+    --colony-field-base-dark: linear-gradient(
+      141.3deg,
+      var(--buzz-gradient-dark-top) 0%,
+      var(--buzz-gradient-dark-middle) 50%,
+      var(--buzz-gradient-dark-bottom) 100%
+    );
+    --colony-field-light-rose-start: #f5a4d5;
+    --colony-field-light-rose-middle: rgb(247 180 224 / 90%);
+    --colony-field-light-blue-start: #5289f2;
+    --colony-field-light-blue-middle: rgb(130 166 255 / 85%);
+    --colony-field-light-ribbon: #ffffff;
+    --colony-field-light-ribbon-opacity: 0.88;
+    --colony-field-light-ribbon-blur: 4.875rem;
+    --colony-field-light-grain-opacity: 0.055;
+    --colony-field-light-grain-blend-mode: multiply;
+    --colony-field-dark-rose: rgb(158 77 131 / 82%);
+    --colony-field-dark-blue: rgb(68 108 220 / 90%);
+    --colony-field-dark-ribbon: #bc99d1;
+    --colony-field-dark-ribbon-opacity: 0.28;
+    --colony-field-dark-ribbon-blur: 6.25rem;
+    --colony-field-dark-grain-opacity: 0.07;
+    --colony-field-dark-grain-blend-mode: soft-light;
+
+    /* Onboarding keeps its distinct values from the workspace shell. */
+    --colony-onboarding-fg: 258.46 13.98% 18.24%;
+    --colony-onboarding-muted: 270 6.96% 45.1%;
+    --colony-onboarding-border: 280 16.98% 89.61%;
+    --colony-onboarding-surface: 30 100% 99.61%;
+    --colony-onboarding-field: 30 100% 99.61%;
+    --colony-onboarding-wash: 280 30% 96.08%;
+    --colony-onboarding-accent: 265.71 35.81% 42.16%;
+    --colony-onboarding-focus: 263.9 55.66% 58.43%;
+    --colony-onboarding-danger: 344 46.26% 44.51%;
+    --colony-onboarding-success: 163.28 35.67% 33.53%;
+    --colony-onboarding-shadow: 0 30px 80px -45px #58416b60;
+    --colony-onboarding-cta-gradient: linear-gradient(
+      112deg,
+      #775080 0%,
+      #614994 46%,
+      #4757a1 100%
+    );
+    --colony-appearance-frame-gradient: linear-gradient(
+      155deg,
+      var(--ap-t1) 8%,
+      var(--ap-t2) 95%
+    );
+
+    /* Preserve the semantic slots used throughout existing features. */
+    --radius: 1rem;
+    --background: var(--colony-canvas);
+    --foreground: var(--colony-fg);
+    --card: var(--colony-surface);
+    --card-foreground: var(--colony-fg);
+    --popover: var(--colony-surface);
+    --popover-foreground: var(--colony-fg);
+    --primary: var(--colony-accent);
+    --primary-foreground: var(--colony-accent-foreground);
+    --secondary: var(--colony-surface-raised);
+    --secondary-foreground: var(--colony-fg);
+    --muted: var(--colony-surface-raised);
+    --muted-foreground: var(--colony-muted);
+    --huddle-drawer-surface: 0 0% 0%;
+    --huddle-control-surface: 0 0% 20%;
+    --huddle-control-hover-surface: 0 0% 24%;
+    --huddle-control-chevron-surface: 0 0% 16%;
+    --huddle-control-chevron-hover-surface: 0 0% 22%;
+    --huddle-control-foreground: 0 0% 98%;
+    --huddle-popover-surface: 0 0% 16%;
+    --huddle-popover-border: 0 0% 24%;
+    --huddle-tooltip-surface: 0 0% 20%;
+    --huddle-tooltip-foreground: 0 0% 98%;
+    --accent: var(--colony-hover);
+    --accent-foreground: var(--colony-fg);
+    --destructive: var(--colony-danger);
+    --destructive-foreground: var(--colony-surface);
+    --border: var(--colony-border);
+    --input: var(--colony-border);
+    --ring: var(--colony-focus);
+    --chart-1: 345 57.65% 74.12%;
+    --chart-2: 185 37.25% 70.59%;
+    --chart-3: 219 81.96% 78.43%;
+    --chart-4: 35 61.18% 76.86%;
+    --chart-5: 113 32.94% 73.33%;
+    --sidebar: var(--colony-canvas);
+    --sidebar-background: var(--colony-canvas);
+    --sidebar-foreground: var(--colony-sidebar-foreground);
+    --sidebar-primary: var(--colony-accent);
+    --sidebar-primary-foreground: var(--colony-surface);
+    --sidebar-active: var(--colony-accent-soft);
+    --sidebar-active-foreground: var(--colony-accent);
+    --sidebar-accent: var(--colony-hover);
+    --sidebar-accent-foreground: var(--colony-sidebar-selected-foreground);
+    --sidebar-border: var(--colony-border);
+    --sidebar-ring: var(--colony-focus);
+    --colony-radius-control: 0.625rem;
+    --colony-radius-control-medium: 0.75rem;
+    --colony-radius-toast: 1rem;
+    --colony-radius-frame: 1rem;
+    --colony-radius-card: 1rem;
+    --colony-radius-dialog: 1.5rem;
+    --colony-radius-onboarding-control: 0.625rem;
+    --colony-radius-onboarding-dialog: 1.125rem;
+    --colony-border-width: 1px;
+    --colony-focus-width: 2px;
+    --colony-focus-offset: 3px;
+    --colony-sidebar-width: 17.5rem;
+    --colony-sidebar-width-min: 15rem;
+    --colony-sidebar-width-max: 21.25rem;
+    --colony-sidebar-width-step: 1.25rem;
+    --colony-sidebar-width-collapsed: 4.75rem;
+    --colony-thread-width: 32.5rem;
+    --colony-thread-width-min: 20rem;
+    --colony-thread-width-max: 40.625rem;
+    --colony-detail-drawer-max-width: 28.125rem;
+    --colony-detail-drawer-width: min(28.125rem, 91%);
+    --colony-workspace-dialog-max-width: 33.75rem;
+    --colony-workspace-dialog-padding: 1.9375rem;
+    --colony-onboarding-dialog-max-width: 35rem;
+    --colony-workspace-button-min-height: 2.1875rem;
+    --colony-workspace-button-padding-block: 0.5rem;
+    --colony-workspace-button-padding-inline: 0.8125rem;
+    --colony-workspace-button-padding: var(
+        --colony-workspace-button-padding-block
+      )
+      var(--colony-workspace-button-padding-inline);
+    --colony-workspace-field-min-height: 2.5rem;
+    --colony-workspace-field-padding-block: 0.625rem;
+    --colony-workspace-field-padding-inline: 0.6875rem;
+    --colony-workspace-field-padding: var(
+        --colony-workspace-field-padding-block
+      )
+      var(--colony-workspace-field-padding-inline);
+    --colony-onboarding-control-min-height: 3.0625rem;
+    --colony-onboarding-control-padding-block: 0.875rem;
+    --colony-onboarding-control-padding-inline: 1.25rem;
+    --colony-onboarding-control-padding: var(
+        --colony-onboarding-control-padding-block
+      )
+      var(--colony-onboarding-control-padding-inline);
+    --colony-onboarding-field-padding-block: 0.8125rem;
+    --colony-onboarding-field-padding-inline: 0.9375rem;
+    --colony-onboarding-field-padding: var(
+        --colony-onboarding-field-padding-block
+      )
+      var(--colony-onboarding-field-padding-inline);
+    --colony-inbox-row-padding-block: 1rem;
+    --colony-inbox-row-padding-inline: 0.75rem;
+    --colony-workspace-tabs-height: 2.75rem;
+    --colony-workspace-tabs-gap: 1.375rem;
+    --colony-workspace-tabs-inset: 1.5625rem;
+    --colony-section-tabs-height: 3.1875rem;
+    --colony-section-tabs-gap: 1.625rem;
+    --colony-section-tabs-inset: 2.375rem;
+    --colony-work-row-padding-block: 0.9375rem;
+    --colony-work-row-gap: 0.8125rem;
+    --colony-inbox-row-padding: var(--colony-inbox-row-padding-block)
+      var(--colony-inbox-row-padding-inline);
+    --colony-line-height-body: normal;
+    --colony-shadow-menu:
+      0 0 0 1px #ede7ef, 0 30px 70px -28px rgb(40 20 60 / 45%);
+    --colony-shadow-dialog: 0 30px 80px -30px rgb(40 20 60 / 45%);
+    --colony-shadow-drawer: -15px 0 45px #3824420d;
+    --colony-shadow-frame: 0 0 0 1px #ede7ef, 0 1px 2px rgb(40 20 60 / 4%);
+    --colony-shadow-onboarding-card: 0 15px 25px -20px #5d447c35;
+    --colony-shadow-cta: 0 5px 10px -5px #4b2b6340;
+    --colony-shadow-field: 0 1px 2px #30103d03;
+    --buzz-content-dark: var(--colony-surface);
+    /* Hosted-community onboarding intentionally keeps this light palette in
+       both app themes; semantic tokens keep component code color-agnostic. */
+    --buzz-hosted-community-surface-fg: 23 23 23;
+    --buzz-hosted-community-divider-border: 150 150 10;
+    --buzz-hosted-community-action-bg: 240 240 205;
+    --buzz-hosted-community-action-bg-hover: 232 232 188;
+    --buzz-hosted-community-input-bg: 255 255 255;
+    --buzz-hosted-community-modal-action-fg: 255 255 255;
+    --buzz-hosted-community-modal-overlay-bg: 0 0 0;
+    --buzz-hosted-community-identity-bg: 255 255 255;
+  }
+
+  .dark {
+    --colony-fg: 266.67 33.33% 94.71%;
+    --colony-muted: 268.24 11.89% 71.96%;
+    --colony-faint: 263.08 7.34% 65.29%;
+    --colony-border: 270 5.45% 51.37%;
+    --colony-surface: 253.33 12.68% 13.92%;
+    --colony-surface-raised: 255 13.33% 17.65%;
+    --colony-hover: 255 11.76% 20%;
+    --colony-accent: 254.19 100% 81.76%;
+    --colony-accent-soft: 256.36 25.19% 25.69%;
+    --colony-info: 213.39 100% 75.69%;
+    --colony-success: 147.86 58.33% 62.35%;
+    --colony-danger: 347.07 100% 77.25%;
+    --colony-canvas: 248.57 12.28% 11.18%;
+    --colony-focus: 254.19 100% 81.76%;
+    --colony-field: 253.33 12.68% 13.92%;
+    --colony-fg-secondary: 268 19.48% 84.9%;
+    --colony-person: #3b3444;
+    --colony-pop: #302d39;
+    --colony-overlay: #302d39;
+    --colony-agent-picker-surface: var(--colony-overlay);
+    --colony-agent-picker-ink: var(--colony-fg);
+    --colony-agent-picker-disabled: var(--colony-muted);
+    --colony-agent-picker-hover: rgb(255 255 255 / 8%);
+    --colony-agent-picker-focus: #b8a2ff;
+    --colony-discovery-tile-rose: #472632;
+    --colony-discovery-tile-amber: #49371d;
+    --colony-discovery-tile-blue: #21334b;
+    --colony-discovery-tile-violet: #3a3152;
+    --colony-discovery-tile-green: #233b31;
+    --colony-discovery-tile-gold: #49371d;
+    --colony-discovery-action-surface: rgb(255 255 255 / 12%);
+    --colony-discovery-action-hover: rgb(255 255 255 / 20%);
+    --colony-composer-tile-toolbar: var(--colony-overlay);
+    --colony-activity-list-surface: var(--colony-surface);
+    --colony-activity-row-hover: var(--colony-row-hover);
+    --colony-activity-tools-surface: var(--colony-overlay);
+    --colony-scrim: rgb(0 0 0 / 64%);
+    --colony-presence-online: #67d79b;
+    --colony-presence-away: #ffc76e;
+    --colony-border-strong: 270 7.06% 52.94%;
+    --colony-wash: 255 13.33% 17.65%;
+    --colony-track: 255 11.76% 20%;
+    --colony-accent-ink: 255.48 100% 87.84%;
+    --colony-info-bg: 214.29 38.89% 21.18%;
+    --colony-success-bg: 155 25.53% 18.43%;
+    --colony-danger-bg: 338.18 30.28% 21.37%;
+    --colony-need: 36.83 100% 71.57%;
+    --colony-need-bg: 35.45 43.14% 20%;
+    --colony-idle-bg: 255 10% 19%;
+    --colony-accent-foreground: #1a1920;
+    --colony-state-foreground: #1a1920;
+    --colony-selection-bar: hsl(var(--colony-accent));
+    --colony-selection-bar-foreground: var(--colony-accent-foreground);
+    --colony-selection-bar-action: rgb(255 255 255 / 22%);
+    --colony-selection-bar-primary: #24212b;
+    --colony-selection-bar-primary-foreground: hsl(var(--colony-accent));
+    --colony-selection-bar-primary-border: #24212b;
+    --colony-warning-ink: #ffc76e;
+    --colony-warning-surface: #49371d;
+    --colony-warning-line: #846b46;
+    --colony-success-ink: #67d79b;
+    --colony-danger-ink: #ff8ba4;
+    --colony-info-ink: #83baff;
+    --colony-heart: #ff8ba4;
+    --colony-placeholder: #b7afc0;
+    --colony-row-hover: #302d39;
+    --colony-accent-line: #817b89;
+    --colony-line-soft: #605967;
+    --colony-warm-surface: #2a2733;
+    --colony-warm-surface-alt: #2a2733;
+    --colony-cool-surface: #2a2733;
+    --colony-danger-surface: #472632;
+    --colony-danger-line: #765362;
+    --colony-review-surface: #2a2733;
+    --colony-warning-strong-ink: #ffc76e;
+    --colony-warning-light-surface: #49371d;
+    --colony-info-light-ink: #83baff;
+    --colony-brand-ink: #d1c1ff;
+    --colony-link-ink: #83baff;
+    --colony-ok-ink: #67d79b;
+    --colony-info-deep-ink: #83baff;
+    --colony-ok-deep-ink: #67d79b;
+    --colony-need-deep-ink: #ffc76e;
+    --colony-danger-deep-ink: #ff8ba4;
+    --colony-danger-deepest-ink: #ff8ba4;
+    --colony-pale-neutral: #302d39;
+    --colony-pale-border: #817b89;
+    --colony-rust: #49371d;
+    --colony-rose-strong: #472632;
+    --colony-success-soft: #233b31;
+    --colony-warning-soft: #49371d;
+    --colony-danger-soft: #472632;
+    --colony-danger-pale-surface: #472632;
+    --colony-info-soft: #21334b;
+    --colony-info-alt-surface: #21334b;
+    --colony-focus-soft: #b8a2ff;
+    --colony-legacy-neutral: #302d39;
+    --colony-skeleton: #3b3644;
+    --colony-warm-chip: #2a2733;
+    --colony-warm-raised: #2a2733;
+    --colony-soft-raised: #2a2733;
+    --colony-soft-track: #302d39;
+    --colony-soft-chip: #302d39;
+    --colony-onboarding-danger-ink: #ff8ba4;
+    --colony-onboarding-danger-bg: #472632;
+    --colony-onboarding-success-ink: #67d79b;
+    --colony-onboarding-success-bg: #233b31;
+    --colony-onboarding-warning: #ffc76e;
+    --colony-onboarding-warning-bg: #49371d;
+    --colony-onboarding-info: #83baff;
+    --colony-onboarding-info-bg: #21334b;
+    --colony-onboarding-brand: #d1c1ff;
+    --colony-onboarding-surface-soft: #211f28;
+    --colony-onboarding-surface-alt: #2a2733;
+    --colony-onboarding-tint: #3a3152;
+    --colony-onboarding-tint-strong: #3a3152;
+    --colony-onboarding-marker: #3b4c30;
+    --colony-onboarding-marker-edge: #80986d;
+    --colony-field-peach: #4a342f;
+    --colony-info-solid: #344e6d;
+    --colony-info-solid-foreground: #f1edf6;
+    --colony-warning-solid: #49371d;
+    --colony-focus-line: #817b89;
+    --colony-focus-line-strong: #8a8293;
+    --colony-danger-pale-line: #765362;
+    --colony-ask-muted: #b7afc0;
+    --colony-ask-line: #605967;
+    --colony-appearance-green-start: #233b31;
+    --colony-appearance-green-stop: #334331;
+    --colony-soft-cool: #211f28;
+    --colony-contrast-ring: #b8a2ff;
+    --colony-ink-button: #b8a2ff;
+    --colony-focus-thread-scrim: rgb(10 8 15 / 78%);
+    --colony-focus-thread-scrim-hover: rgb(10 8 15 / 68%);
+    --colony-onboarding-security-field: var(--colony-surface-raised);
+    --colony-onboarding-security-ink: var(--colony-fg);
+    --colony-onboarding-security-muted: var(--colony-muted);
+    --colony-onboarding-security-line: var(--colony-border);
+    --colony-onboarding-security-focus: #b8a2ff;
+    --colony-onboarding-security-hover: rgb(255 255 255 / 8%);
+    --colony-onboarding-security-cta: var(--colony-accent);
+    --colony-onboarding-security-cta-hover: #c5b5ff;
+    --colony-onboarding-security-cta-ink: var(--colony-accent-foreground);
+    --colony-onboarding-security-cta-ink-hover: var(--colony-accent-foreground);
+    --colony-onboarding-glass-avatar: linear-gradient(
+      140deg,
+      rgb(255 255 255 / 8%),
+      var(--colony-onboarding-marker)
+    );
+    --colony-onboarding-glass-avatar-line: rgb(255 255 255 / 12%);
+    --colony-onboarding-glass-status: rgb(255 255 255 / 8%);
+    --colony-onboarding-glass-bubble: rgb(255 255 255 / 9%);
+    --colony-onboarding-glass-card: rgb(255 255 255 / 9%);
+    --colony-onboarding-glass-progress: rgb(255 255 255 / 12%);
+    --colony-onboarding-glass-note: rgb(255 255 255 / 8%);
+    --colony-dock-head: var(--colony-surface-raised);
+    --colony-browser-attention: 36.83 100% 71.57%;
+    --colony-agent-tile: #2a2733;
+    --colony-agent-line-soft: #605967;
+    --colony-field-top: #422638;
+    --colony-field-middle: #332b49;
+    --colony-field-bottom: #283a57;
+    --colony-field-wall: #211f28;
+    --colony-field-wall-fallback: #1a1920;
+    --colony-field-veil-top: rgb(20 16 28 / 66%);
+    --colony-field-veil-middle: rgb(20 16 28 / 58%);
+    --colony-field-veil-bottom: rgb(20 16 28 / 68%);
+    --colony-field-blob-opacity: 0.54;
+    --colony-field-blob-opacity-middle: 0.48;
+    --colony-field-grain-opacity: 0.08;
+    --colony-rail-top: #3a2d3a;
+    --colony-rail-middle: #302c45;
+    --colony-rail-bottom: #29374f;
+    --colony-rail-shade: rgb(0 0 0 / 22%);
+    --colony-sidebar-ink: #f1edf6;
+    --colony-sidebar-ink-soft: #d8d1e0;
+    --colony-sidebar-line: rgb(255 255 255 / 16%);
+    --colony-sidebar-line-soft: rgb(255 255 255 / 12%);
+    --colony-sidebar-glass: rgb(255 255 255 / 9%);
+    --colony-sidebar-active: rgb(255 255 255 / 15%);
+    --colony-sidebar-active-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+    --colony-sidebar-pill: rgb(255 255 255 / 14%);
+    --colony-sidebar-kbd: rgb(0 0 0 / 24%);
+    --colony-sidebar-search-ring: rgb(255 255 255 / 16%);
+    --colony-sidebar-online: #67d79b;
+    --colony-sidebar-avatar: #3b3444;
+    --colony-sidebar-avatar-ring: #9a94a1;
+    --colony-notice-surface: rgb(255 255 255 / 10%);
+    --colony-notice-shadow: 0 8px 20px -12px rgb(0 0 0 / 60%);
+    --colony-sidebar-foreground: 268 19.48% 84.9%;
+    --colony-sidebar-selected-foreground: 266.67 33.33% 94.71%;
+    --colony-sidebar-active-indicator: #b8a2ff;
+    --colony-sidebar-active-surface: rgb(184 162 255 / 15%);
+    --colony-sidebar-hover-surface: rgb(184 162 255 / 10%);
+
+    --colony-records-bg: var(--colony-canvas);
+    --colony-records-paper: var(--colony-surface);
+    --colony-records-panel: var(--colony-surface-raised);
+    --colony-records-ink: var(--colony-fg);
+    --colony-records-muted: var(--colony-muted);
+    --colony-records-faint: var(--colony-faint);
+    --colony-records-line: var(--colony-border);
+    --colony-records-accent: var(--colony-accent);
+    --colony-records-accent-wash: var(--colony-accent-soft);
+    --colony-records-hover-line: #605967;
+    --colony-records-primary-line: #b8a2ff;
+    --colony-records-primary: #b8a2ff;
+    --colony-records-primary-foreground: #1a1920;
+    --colony-records-primary-hover: #c5b5ff;
+    --colony-records-green-bg: #233b31;
+    --colony-records-green-ink: #67d79b;
+    --colony-records-blue-bg: #21334b;
+    --colony-records-blue-ink: #83baff;
+    --colony-records-red-bg: #472632;
+    --colony-records-red-ink: #ff8ba4;
+    --colony-records-amber-bg: #49371d;
+    --colony-records-amber-ink: #ffc76e;
+    --colony-records-catalogue-line: #605967;
+    --colony-records-metric-blue: rgb(131 186 255 / 8%);
+    --colony-records-metric-rose: rgb(184 162 255 / 8%);
+    --colony-records-error: #ff8ba4;
+    --colony-records-campaign-start: #2a2733;
+    --colony-records-campaign-line: #605967;
+    --colony-records-campaign-symbol-start: #3a2d3a;
+    --colony-records-campaign-symbol-stop: #29374f;
+    --colony-records-campaign-symbol-ink: #d1c1ff;
+    --colony-records-toggle-shadow: 0 0.12rem 0.2rem rgb(0 0 0 / 20%);
+    --colony-records-search-shadow: 0 0.2rem 0.55rem rgb(0 0 0 / 24%);
+    --colony-records-search-focus-line: #b8a2ff;
+    --colony-records-search-focus-shadow: 0 0 0 0.18rem rgb(184 162 255 / 20%);
+    --colony-records-failed-line: #765362;
+    --colony-records-score: #67d79b;
+    --colony-onboarding-fg: 266.67 33.33% 94.71%;
+    --colony-onboarding-muted: 268.24 11.89% 71.96%;
+    --colony-onboarding-border: 270 5.45% 51.37%;
+    --colony-onboarding-surface: 253.33 12.68% 13.92%;
+    --colony-onboarding-field: 255 11.76% 20%;
+    --colony-onboarding-wash: 255 13.33% 17.65%;
+    --colony-onboarding-accent: 254.19 100% 81.76%;
+    --colony-onboarding-focus: 254.19 100% 81.76%;
+    --colony-onboarding-danger: 347.07 100% 77.25%;
+    --colony-onboarding-success: 147.86 58.33% 62.35%;
+    --colony-onboarding-shadow: 0 30px 80px -40px #09040d70;
+    --colony-onboarding-cta-gradient: linear-gradient(
+      112deg,
+      #e0b3d7 0%,
+      #c5b2eb 46%,
+      #a9bcf6 100%
+    );
+    --colony-appearance-frame-gradient: linear-gradient(
+      155deg,
+      var(--ap-t1) 8%,
+      var(--ap-t2) 95%
+    );
+
+    --radius: 0.875rem;
+    --background: var(--colony-canvas);
+    --foreground: var(--colony-fg);
+    --card: var(--colony-surface);
+    --card-foreground: var(--colony-fg);
+    --popover: var(--colony-surface);
+    --popover-foreground: var(--colony-fg);
+    --primary: var(--colony-accent);
+    --primary-foreground: var(--colony-accent-foreground);
+    --secondary: var(--colony-surface-raised);
+    --secondary-foreground: var(--colony-fg);
+    --muted: var(--colony-surface-raised);
+    --muted-foreground: var(--colony-muted);
+    --huddle-drawer-surface: 230 18.8% 26.08%;
+    --huddle-control-surface: 231 15.61% 33.92%;
+    --huddle-control-hover-surface: 231 15.61% 38%;
+    --huddle-control-chevron-surface: 231 13.16% 29.8%;
+    --huddle-control-chevron-hover-surface: 231 15.61% 33.92%;
+    --huddle-control-foreground: 227 68.25% 87.65%;
+    --huddle-popover-surface: 231 13.16% 29.8%;
+    --huddle-popover-border: 231 15.61% 38%;
+    --huddle-tooltip-surface: 231 15.61% 33.92%;
+    --huddle-tooltip-foreground: 227 68.25% 87.65%;
+    --accent: var(--colony-hover);
+    --accent-foreground: var(--colony-fg);
+    --destructive: var(--colony-danger);
+    --destructive-foreground: var(--colony-surface);
+    --border: var(--colony-border);
+    --input: var(--colony-border);
+    --ring: var(--colony-focus);
+    --chart-1: 333 20.78% 38.04%;
+    --chart-2: 193 19.61% 38.04%;
+    --chart-3: 224 26.67% 41.18%;
+    --chart-4: 30 8.24% 42.35%;
+    --chart-5: 139 10.98% 38.82%;
+    --sidebar: var(--colony-canvas);
+    --sidebar-background: var(--colony-canvas);
+    --sidebar-foreground: var(--colony-sidebar-foreground);
+    --sidebar-primary: var(--colony-accent);
+    --sidebar-primary-foreground: var(--colony-surface);
+    --sidebar-active: var(--colony-accent-soft);
+    --sidebar-active-foreground: var(--colony-accent);
+    --sidebar-accent: var(--colony-hover);
+    --sidebar-accent-foreground: var(--colony-sidebar-selected-foreground);
+    --sidebar-border: var(--colony-border);
+    --sidebar-ring: var(--colony-focus);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-height: 100%;
+    width: 100%;
+  }
+
+  /*
+   * The app is a fixed-height shell. The document itself must never scroll
+   * or rubber-band. `overscroll-behavior: none` stops scroll chaining from
+   * inner containers reaching the viewport on both axes (the Magic Mouse
+   * horizontal pan escaped through here), and `overflow: hidden` removes any
+   * document-level scrollability. useWebviewScrollBoundaryLock handles the
+   * wheel-event side; this is the CSS backstop.
+   */
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  mark {
+    background-color: transparent;
+    color: inherit;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--colony-font-sans);
+    font-size: var(--colony-text-body);
+    line-height: var(--colony-line-height-body);
+  }
+
+  /*
+   * Tailwind v4's preflight no longer sets `cursor: pointer` on buttons.
+   * Restore it for clearly actionable elements so hover affordance is
+   * consistent across the app. Disabled / aria-disabled elements keep
+   * the default cursor; explicit `cursor-*` utility classes still win
+   * because utilities are in a later layer than base.
+   */
+  button:not(:disabled),
+  a[href],
+  summary,
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="menuitemcheckbox"]:not([aria-disabled="true"]),
+  [role="menuitemradio"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="link"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: default;
+  }
+}
+
+/*
+ * Keep Buzz's established production selected tint available independently
+ * from the optional prominent treatment.
+ */
+:root {
+  --sidebar-row-subtle-active-surface: rgb(0 0 0 / 7%);
+}
+
+:root.dark {
+  --sidebar-row-subtle-active-surface: rgb(255 255 255 / 16%);
+}
+
+/* The prominent treatment is exclusive to the branded field surface. */
+:root[data-buzz-sidebar] {
+  --sidebar-row-subtle-active-surface: var(--colony-sidebar-active-surface);
+  --sidebar-row-active-surface: hsl(var(--colony-accent-soft));
+}
+
+:root[data-buzz-sidebar].dark {
+  --sidebar-row-subtle-active-surface: var(--colony-sidebar-active-surface);
+  --sidebar-row-active-surface: hsl(var(--colony-accent-soft));
+}
+
+/*
+ * The sidebar field (three colours, veil, grain) is painted by `ColonyField`
+ * inside the sidebar, settings sidebar and community rail; see
+ * `colony3-shell.css`. Branded themes (`data-buzz-sidebar`) show it, every
+ * other named theme keeps its flat sidebar colour. The gradient tokens above
+ * stay for the Appearance previews.
+ */
+
+/*
+ * Use the Buzz primary color for the floating selection-formatting tray.
+ * Other themes retain the standard popover treatment.
+ */
+:root[data-buzz-sidebar] [data-buzz-selection-formatting-tray] {
+  border-color: hsl(var(--primary-foreground) / 0.18);
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+:root[data-buzz-sidebar] [data-buzz-selection-formatting-tray] button {
+  color: hsl(var(--primary-foreground));
+}
+
+:root[data-buzz-sidebar] [data-buzz-selection-formatting-tray] button:hover,
+:root[data-buzz-sidebar]
+  [data-buzz-selection-formatting-tray]
+  button[aria-pressed="true"] {
+  background-color: hsl(var(--primary-foreground) / 0.16);
+  color: hsl(var(--primary-foreground));
+}
+
+/*
+ * Navigation clicks stay spatially still. The subtle compression begins only
+ * after the sidebar's drag sensor crosses its reorder threshold and is removed
+ * entirely when the user prefers reduced motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-sidebar-drag-state="dragging"], [data-sidebar-drag-overlay]) {
+    transform: scale(0.985);
+  }
+}
+
+/* Follow Buzz's selected appearance, independent of the OS color scheme. */
+.dark .sidebar-muted-content {
+  opacity: 0.45;
+}
+
+/*
+ * Glass background.
+ *
+ * ThemeProvider installs native macOS vibrancy before toggling
+ * `data-glass-background`. The page canvas goes clear and the sidebar field
+ * fades to the glass opacity (`colony3-shell.css`); the main area stays
+ * opaque.
+ */
+/* Let the native transparent window show through behind the sidebar glass. */
+:root[data-glass-background],
+:root[data-glass-background] body,
+:root[data-glass-background] #root {
+  /* WebKit otherwise paints an opaque page canvas above native vibrancy. */
+  background: transparent;
+}
+
+/* The outer shell stays clear; the app surface owns the translucent tint. */
+:root[data-glass-background] .buzz-huddle-shell {
+  background: transparent;
+}
+
+:root[data-glass-background] .buzz-huddle-app-surface {
+  background-color: transparent;
+  background-image: none;
+  isolation: isolate;
+}
+
+:root[data-glass-background] .buzz-huddle-app-surface::after {
+  background: transparent;
+}
+
+:root[data-glass-background]
+  .buzz-huddle-shell[data-huddle-window="true"]
+  .buzz-huddle-app-surface-open::after {
+  background: hsl(var(--buzz-huddle-drawer-surface));
+}
+
+/* Keep the Buzz gradient in the lifted app surface. The shell beneath it is
+ * strictly the huddle drawer, so its dark surface is revealed at the rounded
+ * lower corners instead of the theme gradient bleeding through there. */
+:root[data-buzz-sidebar] .buzz-huddle-shell[data-huddle-open="true"] {
+  background-color: hsl(var(--buzz-huddle-drawer-surface));
+  background-image: none;
+}
+
+:root[data-buzz-sidebar][data-glass-background]
+  .buzz-huddle-shell[data-huddle-window="false"][data-huddle-open="true"] {
+  background-color: transparent;
+  background-image: none;
+}
+
+/* Keep an explicit black base at z-0 while the lifted app surface (and its
+ * two gradient layers) sits above it. This prevents the default gradient
+ * backing from ever replacing the huddle drawer at the exposed corners. */
+:root[data-buzz-sidebar] .buzz-huddle-shell[data-huddle-open="true"]::before {
+  background: hsl(var(--buzz-huddle-drawer-surface));
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+}
+
+/* In the main glass window, let vibrancy continue around the Huddle controls
+ * and present the tray as an inset four-corner surface. The dedicated Huddle
+ * window keeps the full-width dark control dock above. */
+:root[data-glass-background]
+  .buzz-huddle-shell[data-huddle-window="false"]
+  .buzz-huddle-drawer-backdrop {
+  background: transparent;
+}
+
+:root[data-buzz-sidebar][data-glass-background]
+  .buzz-huddle-shell[data-huddle-window="false"][data-huddle-open="true"]::before {
+  content: none;
+}
+
+:root[data-glass-background]
+  .buzz-huddle-shell[data-huddle-window="false"]
+  .buzz-huddle-drawer-slot {
+  padding: var(--buzz-huddle-drawer-inset);
+}
+
+:root[data-glass-background]
+  .buzz-huddle-shell[data-huddle-window="false"]
+  .buzz-huddle-drawer-slot
+  > .buzz-huddle-drawer {
+  border-radius: calc(
+    var(--buzz-huddle-drawer-radius) -
+    var(--buzz-huddle-drawer-inset)
+  );
+  height: 100%;
+  padding-block: var(--buzz-huddle-drawer-inset);
+  padding-inline: var(--buzz-huddle-drawer-inset);
+}

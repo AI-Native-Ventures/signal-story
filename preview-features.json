@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "agentManagedProfiles",
+      "name": "Agent-managed profiles",
+      "description": "Let agents manage their own relay name and avatar instead of restoring the desktop copy",
+      "platforms": ["desktop"]
+    },
+    {
+      "id": "map_home",
+      "name": "Map layout",
+      "description": "Experimental: the company map as home, with a top bar. The sidebar is the normal layout.",
+      "defaultEnabled": false,
+      "platforms": ["desktop"]
+    }
+  ]
+}

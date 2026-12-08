@@ -1,0 +1,461 @@
+/* Several WhatsApp numbers: the Settings list, the Add numbers dialog and the header pill.
+   Built from the approved boards with the app's existing tokens and rem text. */
+.c3wa-eyebrow {
+  margin: 0;
+  color: var(--c3wa-muted);
+  font-size: calc(12.5 * var(--colony-px));
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.c3wa-subnav-count {
+  display: inline-grid;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--c3wa-track);
+  color: var(--c3wa-ink2);
+  font-size: calc(12 * var(--colony-px));
+  font-weight: 800;
+}
+
+.c3wa-numbers {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.c3wa-numbers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.25rem;
+}
+
+.c3wa-number-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c3wa-number-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1.125rem;
+  border-top: 1px solid var(--c3wa-line);
+}
+
+.c3wa-number-row:first-child {
+  border-top: 0;
+}
+
+.c3wa-number-row .c3wa-number-mark,
+.c3wa-add-label .c3wa-number-mark {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--c3wa-track);
+  color: var(--c3wa-ink2);
+  font-size: calc(15 * var(--colony-px));
+}
+
+.c3wa-number-row .c3wa-number-copy,
+.c3wa-add-label .c3wa-number-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.c3wa-number-row .c3wa-number-copy strong,
+.c3wa-add-label .c3wa-number-copy strong {
+  font-size: calc(16 * var(--colony-px));
+  letter-spacing: -0.01em;
+}
+
+.c3wa-number-row .c3wa-number-copy span,
+.c3wa-add-label .c3wa-number-copy span {
+  color: var(--c3wa-muted);
+  font-size: calc(13.5 * var(--colony-px));
+  font-weight: 600;
+}
+
+.c3wa-number-today {
+  flex: none;
+  color: var(--c3wa-ink2);
+  font-size: calc(14.5 * var(--colony-px));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.c3wa-number-chip {
+  display: inline-flex;
+  min-height: 1.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--c3wa-track);
+  color: var(--c3wa-ink2);
+  font-size: calc(13 * var(--colony-px));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.c3wa-number-chip-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.c3wa-number-chip.is-green {
+  background: var(--c3wa-ok-bg);
+  color: var(--c3wa-ok);
+}
+
+.c3wa-number-chip.is-yellow {
+  background: var(--c3wa-need-bg);
+  color: var(--c3wa-need);
+}
+
+.c3wa-number-chip.is-red {
+  background: var(--c3wa-bad-bg);
+  color: var(--c3wa-bad);
+}
+
+.c3wa-number-menu-trigger {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--c3wa-line2);
+  border-radius: 0.625rem;
+  background: var(--c3wa-card);
+  color: var(--c3wa-ink2);
+  cursor: pointer;
+}
+
+.c3wa-number-menu-trigger:hover:not(:disabled) {
+  background: var(--c3wa-track);
+}
+
+.c3wa-number-menu-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.c3wa-number-menu-trigger:focus-visible {
+  outline: 2px solid var(--c3wa-accent);
+  outline-offset: 2px;
+}
+
+/* Add numbers dialog (portalled, so it wears its own token root). */
+.c3wa-add-numbers {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.c3wa-add-title {
+  margin: 0;
+  font-size: calc(22 * var(--colony-px));
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.c3wa-add-status {
+  margin: 0;
+  color: var(--c3wa-muted);
+  font-size: calc(14.5 * var(--colony-px));
+}
+
+.c3wa-add-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.c3wa-add-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--c3wa-line);
+  border-radius: 0.875rem;
+  list-style: none;
+}
+
+.c3wa-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--c3wa-line);
+}
+
+.c3wa-add-row:first-child {
+  border-top: 0;
+}
+
+.c3wa-add-label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.c3wa-add-note {
+  color: var(--c3wa-muted);
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 600;
+}
+
+.c3wa-add-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--c3wa-bad);
+  font-size: calc(14 * var(--colony-px));
+  line-height: 1.4;
+}
+
+.c3wa-add-result {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: 3.5rem;
+  color: var(--c3wa-ok);
+  font-size: calc(13.5 * var(--colony-px));
+  font-weight: 700;
+}
+
+.c3wa-add-ids {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.c3wa-add-error p {
+  margin: 0;
+}
+
+.c3wa-add-empty {
+  padding: 0.75rem 1rem;
+  color: var(--c3wa-muted);
+  font-size: calc(14 * var(--colony-px));
+}
+
+.c3wa-add-other {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.875rem;
+  background: var(--c3wa-wash);
+}
+
+.c3wa-add-other .cs-field {
+  width: 100%;
+}
+
+.c3wa-add-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+@media (min-width: 40rem) {
+  .c3wa-add-footer {
+    flex-wrap: nowrap;
+  }
+}
+
+/* Header pill and its popover. */
+.c3wa-numbers-pill {
+  display: inline-flex;
+  min-height: 2.25rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: hsl(var(--colony-need-bg));
+  color: hsl(var(--colony-need));
+  font-family: inherit;
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.c3wa-numbers-pill:focus-visible {
+  outline: 2px solid hsl(var(--colony-accent));
+  outline-offset: 2px;
+}
+
+.c3wa-numbers-pill-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.c3wa-numbers-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+
+.c3wa-numbers-popover-title {
+  margin: 0;
+  font-size: calc(17 * var(--colony-px));
+  font-weight: 800;
+}
+
+.c3wa-numbers-popover-note {
+  margin: 0;
+  color: var(--c3wa-ink2);
+  font-size: calc(14 * var(--colony-px));
+  line-height: 1.45;
+}
+
+.c3wa-numbers-popover-list {
+  margin: 0;
+  padding: 0.25rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--c3wa-wash);
+  list-style: none;
+}
+
+.c3wa-numbers-popover-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--c3wa-line);
+  font-size: calc(14.5 * var(--colony-px));
+}
+
+.c3wa-numbers-popover-list li:first-child {
+  border-top: 0;
+}
+
+.c3wa-numbers-popover-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c3wa-muted);
+}
+
+.c3wa-numbers-popover-dot.is-green {
+  background: var(--c3wa-ok);
+}
+
+.c3wa-numbers-popover-dot.is-yellow {
+  background: var(--c3wa-need);
+}
+
+.c3wa-numbers-popover-dot.is-red {
+  background: var(--c3wa-bad);
+}
+
+.c3wa-numbers-popover-number {
+  flex: 1;
+  font-weight: 700;
+}
+
+.c3wa-numbers-popover-today {
+  color: var(--c3wa-ink2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.c3wa-numbers-popover-reason {
+  font-weight: 800;
+}
+
+.c3wa-numbers-popover-reason.is-red {
+  color: var(--c3wa-bad);
+}
+
+.c3wa-numbers-popover-reason.is-yellow {
+  color: var(--c3wa-need);
+}
+
+.c3wa-numbers-popover-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 0.25rem;
+  color: var(--c3wa-ink2);
+  font-size: calc(14 * var(--colony-px));
+}
+
+.c3wa-numbers-popover-total strong {
+  color: var(--c3wa-ink);
+  font-weight: 800;
+}
+
+.c3wa-numbers-popover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 40rem) {
+  .c3wa-number-row {
+    flex-wrap: wrap;
+  }
+}
+
+.c3wa-cap-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.c3wa-cap-dialog-note {
+  margin: 0;
+  color: var(--c3wa-ink2);
+  font-size: calc(14.5 * var(--colony-px));
+  line-height: 1.45;
+}
+
+.c3wa-template-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.25rem;
+}
+
+.c3wa-template-number label {
+  color: var(--c3wa-ink2);
+  font-size: calc(14 * var(--colony-px));
+  font-weight: 800;
+}
+
+.c3wa-template-number select {
+  width: auto;
+  min-width: 16rem;
+  max-width: 100%;
+}
