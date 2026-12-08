@@ -252,6 +252,7 @@
   --ss-icon-stroke-default: 2;
   --ss-icon-stroke-heavy: 2.5;
   --ss-icon-stroke-on-dark: 3;
+  --ss-motion-duration-spinner: 0.8s;
   --ss-layout-admin-board-width: 90rem;
   --ss-layout-admin-card-padding: 1.25rem;
   --ss-layout-admin-nav-width: 14.5rem;

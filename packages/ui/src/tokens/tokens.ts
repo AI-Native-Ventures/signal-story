@@ -451,6 +451,11 @@ export const tokens = {
       "on-dark": 3
     }
   },
+  "motion": {
+    "duration": {
+      "spinner": 0.8
+    }
+  },
   "layout": {
     "admin": {
       "boardWidth": 1440,

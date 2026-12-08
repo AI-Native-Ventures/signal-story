@@ -20,6 +20,7 @@
 //   --ss-border-width-<name>, --ss-border-<preset>, --ss-focus-ring[-width|-offset|-color]
 //   --ss-shadow-<name>
 //   --ss-icon-<n> (size), --ss-icon-stroke-<name>
+//   --ss-motion-duration-<name> (seconds)
 //   --ss-layout-<admin|phone>-<name>
 //   Components, one entry per key of tokens.components (dots become dashes):
 //     --ss-<component>-<property>                  for the default look
@@ -236,6 +237,9 @@ export function buildVariables(tokens) {
     add(`icon-${n}`, rem(tokens.icon.size[n]));
   for (const n of sorted(tokens.icon.strokeWidth))
     add(`icon-stroke-${n}`, fmt(tokens.icon.strokeWidth[n]));
+
+  for (const n of sorted(tokens.motion.duration))
+    add(`motion-duration-${n}`, `${fmt(tokens.motion.duration[n])}s`);
 
   for (const surface of sorted(tokens.layout)) {
     for (const key of sorted(tokens.layout[surface])) {
