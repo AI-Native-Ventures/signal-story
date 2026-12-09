@@ -1,0 +1,13 @@
+{
+  "draft": {
+    "businessName": "Bravo Upholstery",
+    "contactName": "Vusi",
+    "whatsapp": "071 555 0133",
+    "email": "",
+    "website": "",
+    "industry": "Upholstery",
+    "location": "Soweto"
+  },
+  "needsAPerson": 5,
+  "duplicate": { "id": "bravo-upholstery" }
+}

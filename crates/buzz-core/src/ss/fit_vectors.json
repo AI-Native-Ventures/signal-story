@@ -1,0 +1,683 @@
+[
+  {
+    "name": "bravo_upholstery_maps_only",
+    "input": {
+      "rating_hundredths": 460,
+      "review_count": 38,
+      "observations": []
+    },
+    "expected": {
+      "score": 16,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.6 rating",
+          "points": 12,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "38 reviews",
+          "points": 4,
+          "maximum_points": 6
+        }
+      ]
+    }
+  },
+  {
+    "name": "maps_top_bands",
+    "input": {
+      "rating_hundredths": 450,
+      "review_count": 50,
+      "observations": []
+    },
+    "expected": {
+      "score": 18,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.5 rating",
+          "points": 12,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "50 reviews",
+          "points": 6,
+          "maximum_points": 6
+        }
+      ]
+    }
+  },
+  {
+    "name": "maps_second_bands",
+    "input": {
+      "rating_hundredths": 400,
+      "review_count": 20,
+      "observations": []
+    },
+    "expected": {
+      "score": 13,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.0 rating",
+          "points": 9,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "20 reviews",
+          "points": 4,
+          "maximum_points": 6
+        }
+      ]
+    }
+  },
+  {
+    "name": "maps_third_bands",
+    "input": {
+      "rating_hundredths": 350,
+      "review_count": 5,
+      "observations": []
+    },
+    "expected": {
+      "score": 8,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "3.5 rating",
+          "points": 6,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "5 reviews",
+          "points": 2,
+          "maximum_points": 6
+        }
+      ]
+    }
+  },
+  {
+    "name": "maps_fourth_band_no_reviews",
+    "input": {
+      "rating_hundredths": 300,
+      "review_count": 4,
+      "observations": []
+    },
+    "expected": {
+      "score": 3,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "3.0 rating",
+          "points": 3,
+          "maximum_points": 12
+        }
+      ]
+    }
+  },
+  {
+    "name": "maps_below_all_bands",
+    "input": {
+      "rating_hundredths": 299,
+      "review_count": 0,
+      "observations": []
+    },
+    "expected": {
+      "score": 0,
+      "parts": []
+    }
+  },
+  {
+    "name": "maps_unknown",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": []
+    },
+    "expected": {
+      "score": 0,
+      "parts": []
+    }
+  },
+  {
+    "name": "rating_tie_rounds_up_425",
+    "input": {
+      "rating_hundredths": 425,
+      "review_count": 1,
+      "observations": []
+    },
+    "expected": {
+      "score": 9,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.3 rating",
+          "points": 9,
+          "maximum_points": 12
+        }
+      ]
+    }
+  },
+  {
+    "name": "rating_label_435",
+    "input": {
+      "rating_hundredths": 435,
+      "review_count": 2,
+      "observations": []
+    },
+    "expected": {
+      "score": 9,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.3 rating",
+          "points": 9,
+          "maximum_points": 12
+        }
+      ]
+    }
+  },
+  {
+    "name": "no_website_full",
+    "input": {
+      "rating_hundredths": 380,
+      "review_count": 12,
+      "observations": [
+        {
+          "signal": "NO_WEBSITE",
+          "state": "observed",
+          "confidence": 1
+        }
+      ]
+    },
+    "expected": {
+      "score": 38,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "3.8 rating",
+          "points": 6,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "12 reviews",
+          "points": 2,
+          "maximum_points": 6
+        },
+        {
+          "key": "NO_WEBSITE",
+          "label": "No website",
+          "points": 30,
+          "maximum_points": 30,
+          "confidence": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "no_website_half_confidence",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": [
+        {
+          "signal": "NO_WEBSITE",
+          "state": "observed",
+          "confidence": 0.5
+        }
+      ]
+    },
+    "expected": {
+      "score": 15,
+      "parts": [
+        {
+          "key": "NO_WEBSITE",
+          "label": "No website",
+          "points": 15,
+          "maximum_points": 30,
+          "confidence": 0.5
+        }
+      ]
+    }
+  },
+  {
+    "name": "whatsapp_link_seven_tenths",
+    "input": {
+      "rating_hundredths": 410,
+      "review_count": 22,
+      "observations": [
+        {
+          "signal": "NO_WHATSAPP_LINK",
+          "state": "observed",
+          "confidence": 0.7
+        }
+      ]
+    },
+    "expected": {
+      "score": 27,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.1 rating",
+          "points": 9,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "22 reviews",
+          "points": 4,
+          "maximum_points": 6
+        },
+        {
+          "key": "NO_WHATSAPP_LINK",
+          "label": "No WhatsApp button found",
+          "points": 14,
+          "maximum_points": 20,
+          "confidence": 0.7
+        }
+      ]
+    }
+  },
+  {
+    "name": "zero_weight_signals",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": [
+        {
+          "signal": "HAS_WHATSAPP_LINK",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "PUBLIC_EMAIL",
+          "state": "observed",
+          "confidence": 1
+        }
+      ]
+    },
+    "expected": {
+      "score": 0,
+      "parts": []
+    }
+  },
+  {
+    "name": "confidence_above_one_is_clamped",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": [
+        {
+          "signal": "SITE_DOWN",
+          "state": "observed",
+          "confidence": 2
+        }
+      ]
+    },
+    "expected": {
+      "score": 25,
+      "parts": [
+        {
+          "key": "SITE_DOWN",
+          "label": "Website not loading",
+          "points": 25,
+          "maximum_points": 25,
+          "confidence": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "confidence_below_zero_scores_nothing",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": [
+        {
+          "signal": "NO_WEBSITE",
+          "state": "observed",
+          "confidence": -1
+        }
+      ]
+    },
+    "expected": {
+      "score": 0,
+      "parts": []
+    }
+  },
+  {
+    "name": "duplicate_signal_counts_once",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": [
+        {
+          "signal": "NO_HTTPS",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "NO_HTTPS",
+          "state": "observed",
+          "confidence": 1
+        }
+      ]
+    },
+    "expected": {
+      "score": 6,
+      "parts": [
+        {
+          "key": "NO_HTTPS",
+          "label": "Not secure (no padlock)",
+          "points": 6,
+          "maximum_points": 6,
+          "confidence": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "rounding_points",
+    "input": {
+      "rating_hundredths": null,
+      "review_count": null,
+      "observations": [
+        {
+          "signal": "NOT_MOBILE_FRIENDLY",
+          "state": "observed",
+          "confidence": 0.7
+        },
+        {
+          "signal": "STALE_SITE",
+          "state": "observed",
+          "confidence": 0.45
+        },
+        {
+          "signal": "SITE_BUILDER",
+          "state": "observed",
+          "confidence": 0.5
+        }
+      ]
+    },
+    "expected": {
+      "score": 25,
+      "parts": [
+        {
+          "key": "NOT_MOBILE_FRIENDLY",
+          "label": "Hard to use on a phone",
+          "points": 18,
+          "maximum_points": 25,
+          "confidence": 0.7
+        },
+        {
+          "key": "STALE_SITE",
+          "label": "Looks out of date",
+          "points": 5,
+          "maximum_points": 10,
+          "confidence": 0.45
+        },
+        {
+          "key": "SITE_BUILDER",
+          "label": "Built with a site builder",
+          "points": 2,
+          "maximum_points": 3,
+          "confidence": 0.5
+        }
+      ]
+    }
+  },
+  {
+    "name": "not_checked_means_no_score",
+    "input": {
+      "rating_hundredths": 460,
+      "review_count": 58,
+      "observations": [
+        {
+          "signal": "NO_WEBSITE",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "SITE_DOWN",
+          "state": "not_checked",
+          "confidence": 0
+        }
+      ]
+    },
+    "expected": null
+  },
+  {
+    "name": "all_signals_cap_at_100",
+    "input": {
+      "rating_hundredths": 460,
+      "review_count": 58,
+      "observations": [
+        {
+          "signal": "NO_WEBSITE",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "SITE_DOWN",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "NO_HTTPS",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "NOT_MOBILE_FRIENDLY",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "NO_ONLINE_BOOKING",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "NO_WHATSAPP_LINK",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "HAS_WHATSAPP_LINK",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "RUNNING_ADS",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "STALE_SITE",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "SITE_BUILDER",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "INCUMBENT_BUILDER",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "SOCIAL_LINKS",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "PUBLIC_EMAIL",
+          "state": "observed",
+          "confidence": 1
+        }
+      ]
+    },
+    "expected": {
+      "score": 100,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "4.6 rating",
+          "points": 12,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "58 reviews",
+          "points": 6,
+          "maximum_points": 6
+        },
+        {
+          "key": "NO_WEBSITE",
+          "label": "No website",
+          "points": 30,
+          "maximum_points": 30,
+          "confidence": 1
+        },
+        {
+          "key": "SITE_DOWN",
+          "label": "Website not loading",
+          "points": 25,
+          "maximum_points": 25,
+          "confidence": 1
+        },
+        {
+          "key": "NO_HTTPS",
+          "label": "Not secure (no padlock)",
+          "points": 6,
+          "maximum_points": 6,
+          "confidence": 1
+        },
+        {
+          "key": "NOT_MOBILE_FRIENDLY",
+          "label": "Hard to use on a phone",
+          "points": 25,
+          "maximum_points": 25,
+          "confidence": 1
+        },
+        {
+          "key": "NO_ONLINE_BOOKING",
+          "label": "No online booking found",
+          "points": 12,
+          "maximum_points": 12,
+          "confidence": 1
+        },
+        {
+          "key": "NO_WHATSAPP_LINK",
+          "label": "No WhatsApp button found",
+          "points": 20,
+          "maximum_points": 20,
+          "confidence": 1
+        },
+        {
+          "key": "RUNNING_ADS",
+          "label": "Paying for ads",
+          "points": 4,
+          "maximum_points": 4,
+          "confidence": 1
+        },
+        {
+          "key": "STALE_SITE",
+          "label": "Looks out of date",
+          "points": 10,
+          "maximum_points": 10,
+          "confidence": 1
+        },
+        {
+          "key": "SITE_BUILDER",
+          "label": "Built with a site builder",
+          "points": 3,
+          "maximum_points": 3,
+          "confidence": 1
+        },
+        {
+          "key": "INCUMBENT_BUILDER",
+          "label": "Built by another provider",
+          "points": 4,
+          "maximum_points": 4,
+          "confidence": 1
+        },
+        {
+          "key": "SOCIAL_LINKS",
+          "label": "Social pages found",
+          "points": 2,
+          "maximum_points": 2,
+          "confidence": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "mixed_site_with_ads",
+    "input": {
+      "rating_hundredths": 370,
+      "review_count": 9,
+      "observations": [
+        {
+          "signal": "NO_ONLINE_BOOKING",
+          "state": "observed",
+          "confidence": 0.9
+        },
+        {
+          "signal": "RUNNING_ADS",
+          "state": "observed",
+          "confidence": 1
+        },
+        {
+          "signal": "SOCIAL_LINKS",
+          "state": "observed",
+          "confidence": 0.6
+        }
+      ]
+    },
+    "expected": {
+      "score": 24,
+      "parts": [
+        {
+          "key": "maps_rating",
+          "label": "3.7 rating",
+          "points": 6,
+          "maximum_points": 12
+        },
+        {
+          "key": "maps_reviews",
+          "label": "9 reviews",
+          "points": 2,
+          "maximum_points": 6
+        },
+        {
+          "key": "NO_ONLINE_BOOKING",
+          "label": "No online booking found",
+          "points": 11,
+          "maximum_points": 12,
+          "confidence": 0.9
+        },
+        {
+          "key": "RUNNING_ADS",
+          "label": "Paying for ads",
+          "points": 4,
+          "maximum_points": 4,
+          "confidence": 1
+        },
+        {
+          "key": "SOCIAL_LINKS",
+          "label": "Social pages found",
+          "points": 1,
+          "maximum_points": 2,
+          "confidence": 0.6
+        }
+      ]
+    }
+  }
+]

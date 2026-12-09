@@ -1,0 +1,134 @@
+{
+  "filters": [
+    { "id": "range", "label": "Last 30 days" },
+    { "id": "campaign", "label": "All campaigns" },
+    { "id": "owner", "label": "Everyone" }
+  ],
+  "total": 53,
+  "monthlyValue": 26500,
+  "columns": [
+    {
+      "stage": "not_contacted",
+      "count": 1020,
+      "hidden": 1017,
+      "movePercent": 100,
+      "cards": [
+        { "id": "a1", "name": "Sunrise Upholstery", "sub": "Upholstery, Soweto", "note": "Found today" },
+        { "id": "a2", "name": "Bongani Re-covers", "sub": "Upholstery, Tembisa", "note": "Found today" },
+        { "id": "a3", "name": "Lindiwe Tailoring", "sub": "Tailor, Vosloorus", "note": "Found yesterday" }
+      ]
+    },
+    {
+      "stage": "offer_sent",
+      "count": 846,
+      "hidden": 842,
+      "movePercent": 15,
+      "stuck": 14,
+      "cards": [
+        { "id": "b1", "name": "Dube Funeral Home", "sub": "Funeral services, Soweto", "note": "Read 08:02" },
+        { "id": "b2", "name": "TL Reupholstery", "sub": "Upholstery, Soweto", "note": "Sent 08:15" },
+        { "id": "b3", "name": "Sunrise Locksmith", "sub": "Locksmith, Katlehong", "note": "Sipho N. calls" },
+        { "id": "b4", "name": "Mfura Upholstery", "sub": "Upholstery, Soweto", "note": "Thabo M. calls" }
+      ]
+    },
+    {
+      "stage": "said_build_it",
+      "count": 2,
+      "hidden": 0,
+      "movePercent": 94,
+      "cards": [
+        { "id": "c1", "name": "Mpho Catering", "sub": "Catering, Soweto", "note": "Building now" },
+        { "id": "c2", "name": "Royal Furniture Repair", "sub": "Upholstery, Tembisa", "note": "Building now" }
+      ]
+    },
+    {
+      "stage": "preview_sent",
+      "count": 12,
+      "hidden": 9,
+      "movePercent": 83,
+      "stuck": 7,
+      "cards": [
+        { "id": "d1", "name": "Dlamini Electrical", "sub": "Electrician, Soweto", "note": "Sent 6 hours ago" },
+        { "id": "d2", "name": "Mabena Welding", "sub": "Welding, Katlehong", "note": "72 hours soon" },
+        { "id": "d3", "name": "Corner Bakery", "sub": "Bakery, Tembisa", "note": "Thabo M. calls" }
+      ]
+    },
+    {
+      "stage": "opened_not_paying",
+      "count": 39,
+      "hidden": 36,
+      "movePercent": 38,
+      "stuck": 21,
+      "cards": [
+        { "id": "e1", "name": "Kasi Coals", "sub": "Shisa nyama, Tembisa", "note": "In chat" },
+        { "id": "e2", "name": "Bravo Upholstery", "sub": "Upholstery, Soweto", "note": "Lerato K. calls" },
+        { "id": "e3", "name": "Nandi Florist", "sub": "Florist, Vosloorus", "note": "Quiet 7 days" }
+      ]
+    },
+    {
+      "stage": "paying",
+      "count": 42,
+      "hidden": 39,
+      "joinedThisMonth": 9,
+      "cards": [
+        { "id": "f1", "name": "Jabu's Tyres", "sub": "Tyres, Tembisa", "note": "Joined today" },
+        { "id": "f2", "name": "Nomsa Beauty", "sub": "Beauty salon, Soweto", "note": "Joined Saturday" },
+        { "id": "f3", "name": "Khaya Locksmith", "sub": "Locksmith, Vosloorus", "note": "Joined Friday" }
+      ]
+    },
+    {
+      "stage": "lost",
+      "count": 148,
+      "hidden": 146,
+      "cards": [
+        { "id": "g1", "name": "Ace Tyres", "sub": "Tyres, Tembisa", "note": "No thanks" },
+        { "id": "g2", "name": "Corner Cafe", "sub": "Cafe, Tembisa", "note": "Not interested" }
+      ]
+    }
+  ],
+  "whereTheyStop": [
+    { "reason": "offerNotAnswered", "percent": 85 },
+    { "reason": "openedNotPaid", "percent": 62 },
+    { "reason": "previewNotOpened", "percent": 17 }
+  ],
+  "stuck": [
+    { "kind": "offerIgnored", "count": 14 },
+    { "kind": "previewUnopened", "count": 7 },
+    { "kind": "openedQuiet", "count": 21 }
+  ],
+  "campaigns": [
+    { "id": "upholstery", "name": "Upholstery", "sub": "Soweto and Tembisa", "found": 412, "offersSent": 380, "buildItPercent": 5.8, "previews": 22, "paying": 9, "offerToPayingPercent": 2.4, "costPerClient": 34 },
+    { "id": "shisa-nyama", "name": "Shisa nyama and restaurants", "sub": "Tembisa", "found": 260, "offersSent": 150, "buildItPercent": 6.0, "previews": 9, "paying": 4, "offerToPayingPercent": 2.7, "costPerClient": 48 },
+    { "id": "locksmiths", "name": "Locksmiths", "sub": "East Rand", "found": 180, "offersSent": 120, "buildItPercent": 5.0, "previews": 6, "paying": 3, "offerToPayingPercent": 2.5, "costPerClient": 51 },
+    { "id": "hair-beauty", "name": "Hair and beauty", "sub": "Vosloorus and Katlehong", "found": 300, "offersSent": 300, "buildItPercent": 7.0, "previews": 21, "paying": 8, "offerToPayingPercent": 2.7, "costPerClient": 29 },
+    { "id": "funeral", "name": "Funeral services", "sub": "Soweto", "found": 540, "offersSent": 540, "buildItPercent": 5.6, "previews": 30, "paying": 11, "offerToPayingPercent": 2.0, "costPerClient": 37 },
+    { "id": "came-to-us", "name": "Came to us", "sub": "Website, friends, entrepreneurs", "found": 48, "offersSent": null, "buildItPercent": null, "previews": 48, "paying": 5, "offerToPayingPercent": 10.4, "costPerClient": 0 }
+  ],
+  "keeping": {
+    "stayedPercent": 97,
+    "leftCount": 1,
+    "totalClients": 34,
+    "leftPercent": 3,
+    "leftTrend": "same",
+    "previousMonth": "November",
+    "stillHerePercent": 87,
+    "stillHereCount": 13,
+    "stillHereOf": 15,
+    "collectedPerClient": 1726,
+    "atRisk": { "failed": 3, "quiet": 4, "cancelling": 1 },
+    "cohorts": [
+      { "id": "jul", "month": "July", "clients": 4, "months": [100, 100, 100, 75, 75, 75] },
+      { "id": "aug", "month": "August", "clients": 5, "months": [100, 100, 80, 80, 80, null] },
+      { "id": "sep", "month": "September", "clients": 6, "months": [100, 100, 100, 100, null, null] },
+      { "id": "oct", "month": "October", "clients": 10, "months": [100, 90, 90, null, null, null] },
+      { "id": "nov", "month": "November", "clients": 11, "months": [100, 100, null, null, null, null] },
+      { "id": "dec", "month": "December", "clients": 9, "months": [100, null, null, null, null, null] }
+    ],
+    "whyTheyLeft": [
+      { "reason": "tooExpensive", "count": 1 },
+      { "reason": "closedBusiness", "count": 1 },
+      { "reason": "didNotUse", "count": 1 }
+    ]
+  },
+  "needsAPerson": 5
+}
