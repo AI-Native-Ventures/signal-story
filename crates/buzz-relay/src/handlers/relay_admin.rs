@@ -148,6 +148,16 @@ pub(super) enum RelayAdminError {
     /// Admission could not be decided because the restriction lookup failed —
     /// `error:` / HTTP 500.
     Internal(String),
+    /// The community's roster is closed to Colony writers (ruling R91: Signal Story), the
+    /// command is refused whoever sent it, `roster_closed:` / HTTP 400.
+    RosterClosed,
+}
+
+/// Whether `kind` writes the roster (add, remove or change the role of a member).
+fn writes_roster(kind: u32) -> bool {
+    kind == RELAY_ADMIN_ADD_MEMBER
+        || kind == RELAY_ADMIN_REMOVE_MEMBER
+        || kind == RELAY_ADMIN_CHANGE_ROLE
 }
 
 /// Decide whether a durable restriction state admits a relay-admin command.
@@ -181,6 +191,13 @@ pub(super) async fn handle_relay_admin_event(
     state: &Arc<AppState>,
     event: &Event,
 ) -> Result<(), RelayAdminError> {
+    // Signal Story's roster is written only by Signal Story code (ruling R91): kinds 9030, 9031
+    // and 9032 are refused for its community before anything else, whatever the sender's role.
+    if writes_roster(event.kind.as_u16() as u32) && crate::ss::roster::is_closed(tenant.community())
+    {
+        return Err(RelayAdminError::RosterClosed);
+    }
+
     // A ban is an admission boundary, not only a WebSocket-auth check. HTTP
     // NIP-98 requests and already-authenticated sockets reach this handler
     // without passing through a fresh NIP-42 challenge, and `ingest_event`
@@ -1062,6 +1079,59 @@ mod postgres_tests {
             .expect("set agent owner");
         assert!(was_set, "the agent must record its owner");
         agent.public_key().to_hex()
+    }
+
+    /// Ruling R91: kinds 9030 (add), 9031 (remove) and 9032 (change role) are refused in the
+    /// Signal Story community whoever sends them, even a key that holds an owner row there. The
+    /// refusal is `RosterClosed` (on the wire `roster_closed: ...`), and the roster is untouched.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_signal_story_roster_refuses_every_roster_command() {
+        let host = format!("roster-closed-{}.example", uuid::Uuid::new_v4().simple());
+        let (state, _other) = workspace_profile_test_state(&host, true).await;
+        let tenant = TenantContext::resolved(
+            buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID),
+            "signalstory.test",
+        );
+        let owner = Keys::generate();
+        let member = Keys::generate();
+        let newcomer = Keys::generate();
+        seed_member(&state, &tenant, &owner, "owner").await;
+        seed_member(&state, &tenant, &member, "member").await;
+
+        let role_of = |keys: &Keys| {
+            let state = Arc::clone(&state);
+            let hex = keys.public_key().to_hex();
+            let community = tenant.community();
+            async move {
+                state
+                    .db
+                    .get_relay_member(community, &hex)
+                    .await
+                    .expect("roster read")
+                    .map(|row| row.role)
+            }
+        };
+
+        let newcomer_hex = newcomer.public_key().to_hex();
+        let member_hex = member.public_key().to_hex();
+        for (kind, target) in [
+            (9030u16, &newcomer_hex),
+            (9031, &member_hex),
+            (9032, &member_hex),
+        ] {
+            let event = EventBuilder::new(Kind::Custom(kind), "")
+                .tags(vec![
+                    Tag::parse(["p", target]).expect("p tag"),
+                    Tag::parse(["role", "admin"]).expect("role tag"),
+                ])
+                .sign_with_keys(&owner)
+                .expect("sign");
+            let outcome = handle_relay_admin_event(&tenant, &state, &event).await;
+            assert_eq!(outcome, Err(RelayAdminError::RosterClosed), "kind {kind}");
+        }
+        assert_eq!(role_of(&newcomer).await, None, "nobody was added");
+        assert_eq!(role_of(&member).await.as_deref(), Some("member"));
     }
 
     async fn is_archived(state: &Arc<AppState>, tenant: &TenantContext, pubkey: &str) -> bool {

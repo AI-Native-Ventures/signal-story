@@ -17,6 +17,9 @@ pub mod devices;
 pub mod email;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
+/// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
+/// code. The refusal every inherited Colony roster writer returns, and the startup check.
+pub mod roster;
 /// The shared sign-in state and the layer that turns a signed request into a `CurrentAdmin`.
 pub mod session;
 /// Typed, versioned settings: read, change (with an activity line) and the HTTP routes.

@@ -375,6 +375,11 @@ pub async fn provision_community(
         .map_err(|e| format!("failed to create community: {e}"))?;
 
     if let Some(owner_hex) = &initial_owner {
+        // Signal Story's roster is written only by Signal Story code (ruling R91): an owner is
+        // never provisioned into its community, whichever host name reached it.
+        if crate::ss::roster::is_closed(record.id) {
+            return Err(crate::ss::roster::nostr_refusal());
+        }
         state
             .db
             .provision_owner(record.id, owner_hex)
