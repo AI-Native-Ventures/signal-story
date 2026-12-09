@@ -64,6 +64,20 @@ test.describe("fields admin", () => {
     await expect(page.locator(".ss-field-message")).toHaveText("Use numbers only");
   });
 
+  test("number field commits on Enter and on blur, never while typing", async ({ page }) => {
+    await open(page, "fields-live-number");
+    const input = page.getByLabel("Value");
+    const committed = page.getByTestId("committed");
+    await input.fill("9");
+    await input.pressSequentially("0");
+    await expect(committed).toHaveText("");
+    await input.press("Enter");
+    await expect(committed).toHaveText("90");
+    await input.fill("7");
+    await input.blur();
+    await expect(committed).toHaveText("90,7");
+  });
+
   test("text area and search take typing", async ({ page }) => {
     await open(page, "fields-live-textarea");
     await page.getByLabel("Reply").fill("hello");

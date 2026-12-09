@@ -286,14 +286,17 @@ function LiveText() {
 
 function LiveNumber() {
   const [value, setValue] = useState("100");
+  const [committed, setCommitted] = useState<string[]>([]);
   return (
     <Live>
       <NumberField
         ariaLabel="Value"
         value={value}
         onChange={setValue}
+        onCommit={(text) => setCommitted((all) => [...all, text])}
         error={/^\d*$/.test(value) ? undefined : "Use numbers only"}
       />
+      <output data-testid="committed">{committed.join(",")}</output>
     </Live>
   );
 }
