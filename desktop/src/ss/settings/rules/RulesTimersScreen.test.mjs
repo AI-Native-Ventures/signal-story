@@ -601,6 +601,61 @@ test("the next Save after that sends only what is still unsaved", async () => {
   ]);
 });
 
+for (const order of [
+  "the model's echo arrives before the save resolves",
+  "the save resolves before the model's echo arrives",
+]) {
+  test(`a field typed back to its old value while a save is pending keeps it: ${order}`, async () => {
+    const writes = [];
+    let release;
+    const t = await showScreen({
+      onSave: (patch) => {
+        writes.push(patch);
+        return writes.length === 1
+          ? new Promise((resolve) => (release = resolve))
+          : undefined;
+      },
+    });
+    type(t, "Calls to try", "5");
+    await press(t, saveButton(t)); // calls 5 is sent and pending
+    type(t, "Calls to try", "3"); // typed back to the value it had before the save
+    const echo = fromFixture("SettingsRules");
+    echo.quiet.callTries = 5;
+    const settle = () =>
+      t.act(async () => {
+        release();
+        await flush();
+      });
+    if (order.startsWith("the model's echo")) {
+      t.rerender({ vm: echo });
+      await settle();
+    } else {
+      await settle();
+      t.rerender({ vm: echo });
+    }
+    assert.equal(field(t, "Calls to try").value, "3");
+    assert.ok(bar(t), "the typed 3 is unsaved");
+    await press(t, saveButton(t));
+    await t.waitFor(() => assert.ok(!bar(t)));
+    assert.deepEqual(writes, [
+      { quiet: { callTries: 5 } },
+      { quiet: { callTries: 3 } },
+    ]);
+  });
+}
+
+test("an edit that a save covered takes the model's value when the model changes later", async () => {
+  const t = await showScreen({ onSave: async () => {} });
+  type(t, "Calls to try", "5");
+  await press(t, saveButton(t));
+  await t.waitFor(() => assert.ok(!bar(t)));
+  const other = fromFixture("SettingsRules");
+  other.quiet.callTries = 7; // another person changed it
+  t.rerender({ vm: other, onSave: async () => {} });
+  assert.equal(field(t, "Calls to try").value, "7");
+  assert.ok(!bar(t));
+});
+
 test("pills and the free previews switch are named, follow the model, and save their own values", async () => {
   const saved = [];
   const t = await showScreen({
