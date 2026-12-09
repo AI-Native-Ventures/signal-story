@@ -8,13 +8,18 @@
 //! stamp or an `h` tag) may narrow or authenticate authority but can never
 //! override the host-derived community.
 //!
+//! Signal Story is a single-community product: every host resolves to
+//! [`SS_COMMUNITY_ID`] (see [`resolve_tenant`] and the `HostResolver` impl for `Db`), so the
+//! per-request host lookup is gone. The empty-host fence below stays: a request with no host
+//! evidence is still refused by [`bind_community`].
+//!
 //! This module owns the *seam* (the [`HostResolver`] trait and the fail-closed
 //! [`bind_community`] helper) and the relay-side call site. The DB-backed
 //! implementation that queries the `communities` table lives in `buzz-db`
 //! (`Db::resolve_host`); the relay depends on the trait, not the query, so the
 //! binding is testable without a database.
 
-use buzz_core::tenant::{normalize_host, CommunityId, TenantContext};
+use buzz_core::tenant::{normalize_host, CommunityId, TenantContext, SS_COMMUNITY_ID};
 
 /// Resolves a normalized connection host to its community, or `None` when the
 /// host maps to no community on this deployment.
@@ -122,26 +127,37 @@ pub async fn bind_deployment_community<R: HostResolver>(
 /// `buzz-admin` CLI derive a byte-identical authority (same port/IPv6 handling).
 pub use buzz_core::tenant::relay_url_authority;
 
-/// Production [`HostResolver`]: the relay resolves hosts against the durable
-/// `communities` host map in Postgres.
+/// The tenant of a request in Signal Story: always the default community.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SsTenant {
+    /// The community id: always [`SS_COMMUNITY_ID`].
+    pub id: uuid::Uuid,
+    /// The request host in its normalized form (for NIP-05 and audit labelling only).
+    pub host: String,
+}
+
+/// Resolve any host to the one Signal Story community. Never fails and never queries.
+pub async fn resolve_tenant(raw_host: &str) -> SsTenant {
+    SsTenant {
+        id: SS_COMMUNITY_ID,
+        host: normalize_host(raw_host),
+    }
+}
+
+/// Production [`HostResolver`]: Signal Story has exactly one community, so every normalized host
+/// resolves to [`SS_COMMUNITY_ID`] without a database round trip.
 ///
-/// This is the *only* place the relay couples the row-zero seam to buzz-db. The
-/// trait keeps `bind_community` and every call site database-free and testable;
-/// this impl is the thin adapter from buzz-db's `lookup_community_by_host`
-/// (which returns a `CommunityRecord`) to the seam's `CommunityId`. A lookup
-/// that succeeds but finds no row is `Ok(None)` — fail-closed, never a default
-/// tenant; a lookup that *fails* (DB unreachable) is `Err`, also fail-closed.
+/// This replaces Colony's lookup against the `communities` host map (one query per request).
+/// Migration `1000_ss_default_community.sql` inserts the community row, so the fixed id is always
+/// a valid foreign key target. [`bind_community`] still refuses an empty host before calling this.
 impl HostResolver for buzz_db::Db {
     type Error = buzz_db::DbError;
 
     async fn resolve_host(
         &self,
-        normalized_host: &str,
+        _normalized_host: &str,
     ) -> Result<Option<CommunityId>, Self::Error> {
-        Ok(self
-            .lookup_community_by_host(normalized_host)
-            .await?
-            .map(|record| record.id))
+        Ok(Some(CommunityId::from_uuid(SS_COMMUNITY_ID)))
     }
 }
 
@@ -178,6 +194,43 @@ mod tests {
             CommunityId::from_uuid(Uuid::from_u128(id)),
         );
         MapResolver { map, fail: false }
+    }
+
+    #[tokio::test]
+    async fn every_host_resolves_to_the_default_community() {
+        assert_eq!(
+            resolve_tenant("api.canary.signalstory.co.za").await.id,
+            SS_COMMUNITY_ID
+        );
+        assert_eq!(resolve_tenant("anything.example").await.id, SS_COMMUNITY_ID);
+        // Even a missing Host header lands in the one community: there is no other to pick.
+        assert_eq!(resolve_tenant("").await.id, SS_COMMUNITY_ID);
+        let tenant = resolve_tenant("API.Canary.SignalStory.co.za:443").await;
+        assert_eq!(tenant.host, "api.canary.signalstory.co.za");
+    }
+
+    /// The production resolver (`Db`) must answer without a database round trip: a pool that can
+    /// never connect still binds every host to the default community, so a request costs no query.
+    #[tokio::test]
+    async fn production_resolver_binds_any_host_without_a_database_query() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+            .expect("lazy pool");
+        let db = buzz_db::Db::from_pool(pool);
+        for host in [
+            "api.canary.signalstory.co.za",
+            "anything.example",
+            "localhost:3000",
+        ] {
+            let ctx = bind_community(&db, host).await.expect("every host binds");
+            assert_eq!(ctx.community().as_uuid(), &SS_COMMUNITY_ID, "{host}");
+        }
+        // The empty-host fence stays: no host evidence still fails closed on this seam.
+        assert!(matches!(
+            bind_community(&db, "").await.unwrap_err(),
+            BindError::UnmappedHost
+        ));
     }
 
     #[tokio::test]

@@ -1,0 +1,411 @@
+//! Postgres-backed proofs for Signal Story typed settings and the default community.
+//!
+//! Each test names the guard it depends on; removing that guard makes the test fail.
+
+use axum::body::{to_bytes, Body};
+use axum::http::{Method, Request, StatusCode};
+use axum::Extension;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::activity::Actor;
+use super::auth::{AdminSession, Permission};
+use super::settings::{self, SettingError};
+use super::test_support::TestDb;
+
+#[tokio::test]
+async fn setting_versions_and_logs() {
+    let t = TestDb::new().await;
+    assert_eq!(
+        settings::get(&t.app, "computers.offline_alert_minutes")
+            .await
+            .unwrap(),
+        json!(15)
+    );
+    let v = settings::set_in_tx(
+        &t.app,
+        "computers.offline_alert_minutes",
+        json!(20),
+        Actor::admin(t.basheer),
+    )
+    .await
+    .unwrap();
+    assert_eq!(v, 2);
+    assert_eq!(
+        settings::get(&t.app, "computers.offline_alert_minutes")
+            .await
+            .unwrap(),
+        json!(20)
+    );
+    let log = t.last_activity().await;
+    assert_eq!(log.action, "setting.changed");
+    assert_eq!(
+        log.details,
+        json!({"key": "computers.offline_alert_minutes", "from": 15, "to": 20})
+    );
+    assert_eq!(log.actor_kind, "person");
+    assert_eq!(log.actor_id, Some(t.basheer));
+}
+
+#[tokio::test]
+async fn setting_type_is_enforced() {
+    let t = TestDb::new().await;
+    let actor = Actor::admin(t.basheer);
+    let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!("ten"), actor)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SettingError::TypeMismatch { .. }), "{err:?}");
+    let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!(0), actor)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SettingError::OutOfRange { .. }), "{err:?}");
+    let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!(121), actor)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SettingError::OutOfRange { .. }), "{err:?}");
+    // A refused value leaves no version and no activity line behind.
+    assert_eq!(
+        settings::get(&t.app, "computers.takeover_minutes")
+            .await
+            .unwrap(),
+        json!(10)
+    );
+    assert_eq!(t.activity_count().await, 0);
+}
+
+#[tokio::test]
+async fn unknown_key_is_refused_on_read_and_write() {
+    let t = TestDb::new().await;
+    let err = settings::get(&t.app, "nope.nothing").await.unwrap_err();
+    assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
+    let err = settings::set_in_tx(&t.app, "nope.nothing", json!(1), Actor::admin(t.basheer))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
+}
+
+/// Guard: migration 1001 seeds version 1 of every Phase 1 key with its default, so the first
+/// change is version 2 and the "from" in the activity line is never invented.
+#[tokio::test]
+async fn migration_seeds_every_phase_one_default_as_version_one() {
+    let t = TestDb::new().await;
+    for d in buzz_core::ss::settings::defs() {
+        assert_eq!(
+            settings::get(&t.app, d.key).await.unwrap(),
+            d.default,
+            "{}",
+            d.key
+        );
+    }
+    let seeded: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_settings WHERE version = 1")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(seeded as usize, buzz_core::ss::settings::defs().len());
+}
+
+/// Guard: `set_in_tx` joins the caller's transaction, so a rolled back caller leaves neither a
+/// new version nor an activity line.
+#[tokio::test]
+async fn change_and_activity_commit_or_roll_back_together() {
+    let t = TestDb::new().await;
+    let mut tx = t.app.begin().await.unwrap();
+    let v = settings::set_in_tx(
+        &mut *tx,
+        "computers.heartbeat_seconds",
+        json!(60),
+        Actor::admin(t.basheer),
+    )
+    .await
+    .unwrap();
+    assert_eq!(v, 2);
+    tx.rollback().await.unwrap();
+    assert_eq!(
+        settings::get(&t.app, "computers.heartbeat_seconds")
+            .await
+            .unwrap(),
+        json!(30)
+    );
+    assert_eq!(t.activity_count().await, 0);
+
+    let mut tx = t.app.begin().await.unwrap();
+    settings::set_in_tx(
+        &mut *tx,
+        "computers.heartbeat_seconds",
+        json!(60),
+        Actor::admin(t.basheer),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(t.activity_count().await, 1);
+}
+
+/// Guard: the per-key lock. Eight admins changing one setting at once must get eight distinct
+/// versions and no primary key error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_changes_get_distinct_versions() {
+    let t = TestDb::new().await;
+    let mut tasks = Vec::new();
+    for i in 0..8 {
+        let pool = t.app.clone();
+        let actor = Actor::admin(t.basheer);
+        tasks.push(tokio::spawn(async move {
+            settings::set_in_tx(
+                &pool,
+                "connections.check_interval_minutes",
+                json!(10 + i),
+                actor,
+            )
+            .await
+        }));
+    }
+    let mut versions = Vec::new();
+    for task in tasks {
+        versions.push(task.await.unwrap().expect("no change is lost"));
+    }
+    versions.sort_unstable();
+    assert_eq!(versions, (2..=9).collect::<Vec<i32>>());
+    assert_eq!(t.activity_count().await, 8);
+}
+
+/// Guard: migration 1002. The app role can read and append settings, but cannot rewrite history
+/// and cannot change the schema.
+#[tokio::test]
+async fn app_role_is_append_only_on_settings_and_cannot_change_schema() {
+    let t = TestDb::new().await;
+    sqlx::query("SELECT count(*) FROM ss_settings")
+        .fetch_one(&t.app)
+        .await
+        .expect("app can read settings");
+    for sql in [
+        "UPDATE ss_settings SET value = '99'::jsonb",
+        "DELETE FROM ss_settings",
+        "TRUNCATE ss_settings",
+        "CREATE TABLE ss_app_made_this (id int)",
+        "DROP TABLE ss_settings",
+    ] {
+        let err = sqlx::raw_sql(sql).execute(&t.app).await.expect_err(sql);
+        assert!(
+            err.to_string().contains("permission denied")
+                || err.to_string().contains("must be owner"),
+            "{sql}: {err}"
+        );
+    }
+    // Tables the relay already uses stay writable for the app role.
+    sqlx::query("SELECT count(*) FROM events")
+        .fetch_one(&t.app)
+        .await
+        .expect("app can read the existing relay tables");
+}
+
+/// Guard: migration 1000. Signal Story has exactly one community, with the fixed id.
+#[tokio::test]
+async fn default_community_row_exists() {
+    let t = TestDb::new().await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM communities")
+        .fetch_one(&t.app)
+        .await
+        .expect("exactly one community");
+    assert_eq!(id, buzz_core::tenant::SS_COMMUNITY_ID);
+    assert_eq!(id.to_string(), "5195e000-0000-4000-8000-000000000001");
+}
+
+// ---- HTTP ---------------------------------------------------------------------------------
+
+fn session(t: &TestDb, permissions: &[Permission]) -> AdminSession {
+    AdminSession::new(Actor::admin(t.basheer), permissions.to_vec())
+}
+
+async fn call(
+    t: &TestDb,
+    session: Option<AdminSession>,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut app = settings::router(t.app.clone());
+    if let Some(session) = session {
+        app = app.layer(Extension(session));
+    }
+    let mut request = Request::builder().method(method).uri(uri);
+    let body = match body {
+        Some(value) => {
+            request = request.header("content-type", "application/json");
+            Body::from(value.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app.oneshot(request.body(body).unwrap()).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, json)
+}
+
+#[tokio::test]
+async fn http_get_returns_value_and_version_and_needs_a_session() {
+    let t = TestDb::new().await;
+    let uri = "/api/ss/settings/computers.heartbeat_seconds";
+
+    let (status, _) = call(&t, None, Method::GET, uri, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let s = session(&t, &[]);
+    let (status, body) = call(&t, Some(s), Method::GET, uri, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"key": "computers.heartbeat_seconds", "value": 30, "version": 1})
+    );
+
+    let s = session(&t, &[]);
+    let (status, body) = call(
+        &t,
+        Some(s),
+        Method::GET,
+        "/api/ss/settings/nope.nothing",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "unknown_setting");
+}
+
+#[tokio::test]
+async fn http_put_needs_the_permission_for_the_area() {
+    let t = TestDb::new().await;
+    let computers = "/api/ss/settings/computers.takeover_minutes";
+    let connections = "/api/ss/settings/connections.failures_before_attention";
+
+    // Signed out.
+    let (status, _) = call(&t, None, Method::PUT, computers, Some(json!({"value": 12}))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Signed in without the permission for either area.
+    let s = session(&t, &[]);
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        computers,
+        Some(json!({"value": 12})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "forbidden");
+
+    // The permission for the other area does not help.
+    let only_connections = session(&t, &[Permission::ConnectAccountsInviteAdmins]);
+    let (status, _) = call(
+        &t,
+        Some(only_connections),
+        Method::PUT,
+        computers,
+        Some(json!({"value": 12})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let only_computers = session(&t, &[Permission::ChangeAgentInstructions]);
+    let (status, _) = call(
+        &t,
+        Some(only_computers),
+        Method::PUT,
+        connections,
+        Some(json!({"value": 3})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Nothing changed and nothing was logged by the refusals.
+    assert_eq!(t.activity_count().await, 0);
+    assert_eq!(
+        settings::get(&t.app, "computers.takeover_minutes")
+            .await
+            .unwrap(),
+        json!(10)
+    );
+
+    // With the right permission each area can be changed.
+    let both = session(
+        &t,
+        &[
+            Permission::ChangeAgentInstructions,
+            Permission::ConnectAccountsInviteAdmins,
+        ],
+    );
+    let (status, body) = call(
+        &t,
+        Some(both.clone()),
+        Method::PUT,
+        computers,
+        Some(json!({"value": 12})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"key": "computers.takeover_minutes", "value": 12, "version": 2})
+    );
+    let (status, body) = call(
+        &t,
+        Some(both),
+        Method::PUT,
+        connections,
+        Some(json!({"value": 3})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["version"], 2);
+    assert_eq!(t.activity_count().await, 2);
+}
+
+#[tokio::test]
+async fn http_put_reports_wrong_type_and_out_of_range_plainly() {
+    let t = TestDb::new().await;
+    let uri = "/api/ss/settings/computers.takeover_minutes";
+    let s = session(&t, &[Permission::ChangeAgentInstructions]);
+
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        uri,
+        Some(json!({"value": "ten"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "wrong_type");
+
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        uri,
+        Some(json!({"value": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "out_of_range");
+    assert_eq!(body["min"], 1);
+    assert_eq!(body["max"], 120);
+
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        "/api/ss/settings/nope.nothing",
+        Some(json!({"value": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    // A body without "value" is a plain 400, not a server error.
+    let (status, _) = call(&t, Some(s), Method::PUT, uri, Some(json!({"nope": 1}))).await;
+    assert!(
+        status == StatusCode::BAD_REQUEST || status == StatusCode::UNPROCESSABLE_ENTITY,
+        "{status}"
+    );
+    assert_eq!(t.activity_count().await, 0);
+}

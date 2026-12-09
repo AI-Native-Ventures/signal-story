@@ -1080,6 +1080,96 @@ pub struct Config {
     /// `SS_TEST_CLOCK` asked for it). `None` means the test clock is off. Offset clocks
     /// can only be built from this value, so offsets cannot be wired in without it.
     pub ss_test_clock: Option<TestClockAllowed>,
+    /// Signal Story settings (`SS_*`).
+    pub ss: SsConfig,
+}
+
+/// Which deployment this relay is: decides what is allowed to run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SsEnv {
+    /// A developer machine or a CI run. The default when `SS_ENV` is unset.
+    Dev,
+    /// The canary deployment (develop, deployed on every merge).
+    Canary,
+    /// Production.
+    Prod,
+}
+
+impl SsEnv {
+    fn parse(raw: &str) -> Result<Self, ConfigError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "dev" => Ok(Self::Dev),
+            "canary" => Ok(Self::Canary),
+            "prod" => Ok(Self::Prod),
+            other => Err(ConfigError::InvalidValue(format!(
+                "SS_ENV must be dev, canary or prod, not {other:?}"
+            ))),
+        }
+    }
+}
+
+/// Signal Story settings, read from `SS_*` variables.
+#[derive(Clone)]
+pub struct SsConfig {
+    /// `SS_ENV`: dev (default), canary or prod.
+    pub env: SsEnv,
+    /// `SS_TEST_ENDPOINTS=1`: the test-only endpoints exist. Refused on canary and prod.
+    pub test_endpoints: bool,
+    /// `SS_MIGRATION_DATABASE_URL`: the table owner's URL. When set, migrations and partition
+    /// maintenance run as that role and `DATABASE_URL` is the restricted `ss_app` role.
+    /// When unset, one role does both (local development).
+    pub migration_database_url: Option<String>,
+}
+
+impl std::fmt::Debug for SsConfig {
+    /// The migration URL carries a password: show only whether it is set.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SsConfig")
+            .field("env", &self.env)
+            .field("test_endpoints", &self.test_endpoints)
+            .field(
+                "migration_database_url",
+                &self.migration_database_url.as_ref().map(|_| "<set>"),
+            )
+            .finish()
+    }
+}
+
+impl SsConfig {
+    /// Read and validate the `SS_*` settings through `lookup`.
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let env = SsEnv::parse(&lookup("SS_ENV").unwrap_or_default())?;
+        let test_endpoints = match lookup("SS_TEST_ENDPOINTS")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "" | "0" | "false" => false,
+            "1" | "true" => true,
+            other => {
+                return Err(ConfigError::InvalidValue(format!(
+                    "SS_TEST_ENDPOINTS must be 1 or 0, not {other:?}"
+                )))
+            }
+        };
+        if test_endpoints && env != SsEnv::Dev {
+            return Err(ConfigError::InvalidValue(
+                "SS_TEST_ENDPOINTS is not allowed when SS_ENV is canary or prod".to_string(),
+            ));
+        }
+        let migration_database_url = lookup("SS_MIGRATION_DATABASE_URL")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        Ok(Self {
+            env,
+            test_endpoints,
+            migration_database_url,
+        })
+    }
 }
 
 fn parse_bind_addr(raw: &str) -> Result<SocketAddr, ConfigError> {
@@ -1415,10 +1505,32 @@ impl Config {
 
     /// Loads configuration from environment variables, falling back to development defaults.
     pub fn from_env() -> Result<Self, ConfigError> {
-        // Refuse to start with the test clock on anywhere but dev and canary, and
-        // keep the proof: it is the only way to build an offset clock.
-        let ss_test_clock = ss_test_clock_from_lookup(|name| std::env::var(name).ok())?;
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
 
+    /// Loads configuration, reading the Signal Story settings (`SS_*`) through `lookup`.
+    ///
+    /// The Signal Story settings are validated first, so a deployment that asks for something
+    /// forbidden (test endpoints on canary or prod, a test clock outside dev and canary) fails
+    /// before anything else is read.
+    ///
+    /// The inherited Colony settings still read the process environment directly; moving them
+    /// behind `lookup` is a mechanical follow-up that this task does not need.
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        // Refuse to start with the test clock on anywhere but dev and canary, and keep the
+        // proof: it is the only way to build an offset clock. (Was the P2-T17 hook.)
+        let ss_test_clock = ss_test_clock_from_lookup(&lookup)?;
+        let ss = SsConfig::from_lookup(&lookup)?;
+        Self::from_process_env(ss, ss_test_clock)
+    }
+
+    fn from_process_env(
+        ss: SsConfig,
+        ss_test_clock: Option<TestClockAllowed>,
+    ) -> Result<Self, ConfigError> {
         let bind_addr_raw =
             std::env::var("BUZZ_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
         let bind_addr = parse_bind_addr(&bind_addr_raw)?;
@@ -2161,6 +2273,7 @@ impl Config {
             web_dir,
             serve_git_web_gui,
             ss_test_clock,
+            ss,
         })
     }
 }
@@ -2652,6 +2765,75 @@ mod tests {
         }
         let config = config_with_ss_clock_env(Some("prod"), None).expect("off is fine");
         assert!(config.ss_test_clock.is_none());
+    }
+
+    /// The name the Signal Story tests use for [`env_of`].
+    fn lookup<'a>(set: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + use<'a> {
+        env_of(set)
+    }
+
+    #[test]
+    fn test_endpoints_refused_on_canary_and_prod() {
+        for env in ["canary", "prod"] {
+            let err = Config::from_lookup(lookup(&[("SS_ENV", env), ("SS_TEST_ENDPOINTS", "1")]))
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("SS_TEST_ENDPOINTS is not allowed"),
+                "{env}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn ss_config_defaults_and_flags() {
+        let c = SsConfig::from_lookup(lookup(&[])).expect("defaults");
+        assert_eq!(c.env, SsEnv::Dev);
+        assert!(!c.test_endpoints);
+        assert_eq!(c.migration_database_url, None);
+
+        for (value, expected) in [
+            ("1", true),
+            ("true", true),
+            ("0", false),
+            ("false", false),
+            ("", false),
+        ] {
+            let c =
+                SsConfig::from_lookup(lookup(&[("SS_ENV", "dev"), ("SS_TEST_ENDPOINTS", value)]))
+                    .unwrap_or_else(|e| panic!("{value:?}: {e}"));
+            assert_eq!(c.test_endpoints, expected, "{value:?}");
+        }
+        // Canary and prod are fine while the flag is off.
+        for env in ["canary", "prod"] {
+            let c = SsConfig::from_lookup(lookup(&[("SS_ENV", env), ("SS_TEST_ENDPOINTS", "0")]))
+                .expect("flag off");
+            assert!(!c.test_endpoints);
+        }
+        // An unknown environment or an unreadable flag is a startup error, not a guess.
+        assert!(SsConfig::from_lookup(lookup(&[("SS_ENV", "staging")])).is_err());
+        assert!(SsConfig::from_lookup(lookup(&[("SS_TEST_ENDPOINTS", "maybe")])).is_err());
+    }
+
+    #[test]
+    fn ss_migration_database_url_is_trimmed_and_blank_means_unset() {
+        let c = SsConfig::from_lookup(lookup(&[(
+            "SS_MIGRATION_DATABASE_URL",
+            "  postgres://owner@db/x  ",
+        )]))
+        .unwrap();
+        assert_eq!(
+            c.migration_database_url.as_deref(),
+            Some("postgres://owner@db/x")
+        );
+        let c = SsConfig::from_lookup(lookup(&[("SS_MIGRATION_DATABASE_URL", "   ")])).unwrap();
+        assert_eq!(c.migration_database_url, None);
+        // The URL is a credential: it must never show up in the Debug output.
+        let c = SsConfig::from_lookup(lookup(&[(
+            "SS_MIGRATION_DATABASE_URL",
+            "postgres://owner:secret@db/x",
+        )]))
+        .unwrap();
+        assert!(!format!("{c:?}").contains("secret"));
     }
 
     /// The case that matters: an operator who pinned the old flag to `false`

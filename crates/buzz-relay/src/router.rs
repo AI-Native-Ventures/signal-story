@@ -226,6 +226,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(payments_router)
         .merge(credits_gateway_router)
         .merge(cloud_agents_router)
+        // Signal Story admin settings. Every request is answered 401 until Task 8's sign-in
+        // middleware puts an `AdminSession` into the request.
+        .merge(crate::ss::settings::router(
+            state.db.ss_writer_pool().clone(),
+        ))
         .merge(media_router)
         .merge(git_router)
         .merge(git_policy_router);
