@@ -15,11 +15,7 @@
     "count": 2,
     "label": "review replies"
   },
-  "alsoHandsOver": [
-    "Signing in",
-    "Robot checks",
-    "Paying"
-  ],
+  "alsoHandsOver": ["Signing in", "Robot checks", "Paying"],
   "page": {
     "title": "Check it is you",
     "body": "Enter the 6 digit code sent to the phone ending 42.",

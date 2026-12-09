@@ -23,11 +23,7 @@
           "client": "Royal Funeral Services",
           "initials": "RF",
           "where": "Facebook, 15:00",
-          "days": [
-            "Mon",
-            "Wed",
-            "Fri"
-          ],
+          "days": ["Mon", "Wed", "Fri"],
           "checksPassed": 3
         },
         {
@@ -35,11 +31,7 @@
           "client": "Sbu's Car Wash",
           "initials": "SC",
           "where": "Facebook and Instagram, 09:00",
-          "days": [
-            "Mon",
-            "Wed",
-            "Fri"
-          ],
+          "days": ["Mon", "Wed", "Fri"],
           "checksPassed": 3
         },
         {
@@ -47,11 +39,7 @@
           "client": "Nomsa Beauty",
           "initials": "NB",
           "where": "Facebook and Instagram, 10:00",
-          "days": [
-            "Mon",
-            "Wed",
-            "Fri"
-          ],
+          "days": ["Mon", "Wed", "Fri"],
           "checksPassed": 3
         },
         {
@@ -59,11 +47,7 @@
           "client": "Mama Thandi's Kitchen",
           "initials": "MT",
           "where": "Facebook, 12:00",
-          "days": [
-            "Mon",
-            "Wed",
-            "Fri"
-          ],
+          "days": ["Mon", "Wed", "Fri"],
           "checksPassed": 3
         },
         {
@@ -71,11 +55,7 @@
           "client": "Khaya Locksmith",
           "initials": "KL",
           "where": "Facebook only. Instagram access missing.",
-          "days": [
-            "Mon",
-            "Wed",
-            "Fri"
-          ],
+          "days": ["Mon", "Wed", "Fri"],
           "checksPassed": 3
         }
       ]
