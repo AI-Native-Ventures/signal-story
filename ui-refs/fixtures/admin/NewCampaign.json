@@ -1,0 +1,17 @@
+{
+  "needsCount": 5,
+  "typeOptions": [
+    {
+      "id": "furniture-upholstery",
+      "label": "Furniture & Upholstery Repair Businesses"
+    },
+    { "id": "custom-furniture", "label": "Custom furniture makers" }
+  ],
+  "name": "Upholstery, Soweto and Tembisa",
+  "typeIds": ["furniture-upholstery", "custom-furniture"],
+  "location": "Soweto, Tembisa",
+  "target": 500,
+  "fitNote": "No website, or an old one. A cell number that is on WhatsApp. At least 5 Google reviews.",
+  "budgetCents": 40000,
+  "budgetApproved": true
+}
