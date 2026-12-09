@@ -26,7 +26,13 @@ import { REF_SELECTORS, SCREENS } from "../../src/ss/harness/screens.ts";
  * A screen gets a looser limit, never above 0.5%, only by a named entry here with a one-line reason. There are none.
  * Example: "admin/Map": { maxRatio: 0.003, reason: "map tiles anti-alias differently on each GPU" },
  */
-const PINNED: Record<string, { maxRatio: number; reason: string }> = {};
+const PINNED: Record<string, { maxRatio: number; reason: string }> = {
+  "admin/AddLead": {
+    maxRatio: 0.004,
+    reason:
+      "the board draws Add lead orange beside the duplicate notice, the brief requires it disabled (grey)",
+  },
+};
 const registered = Object.keys(SCREENS);
 
 const HARNESS_ORIGIN = `http://127.0.0.1:${process.env.SS_HARNESS_PORT ?? "5611"}/`;
