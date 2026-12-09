@@ -4919,6 +4919,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ss-notices"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "ss-p6-rules"
 version = "0.1.0"
 dependencies = [
