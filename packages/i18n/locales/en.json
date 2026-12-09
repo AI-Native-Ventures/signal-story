@@ -20,6 +20,99 @@
       "step": "{n} of {total}"
     }
   },
+  "lead": {
+    "actions": {
+      "goToOutreach": "Go to Outreach",
+      "makeClient": "Make client",
+      "markLost": "Mark as lost",
+      "openChat": "Open chat",
+      "recordActivity": "Record activity"
+    },
+    "breadcrumb": {
+      "all": "All leads",
+      "discovery": "Lead discovery",
+      "label": "Lead"
+    },
+    "contact": {
+      "address": "Address",
+      "none": "None",
+      "owner": "Owner",
+      "title": "Contact",
+      "website": "Website"
+    },
+    "conversation": {
+      "note": "Note",
+      "notePlaceholder": "Call note, or anything worth keeping",
+      "timeline": "Conversation timeline",
+      "title": "Conversation and qualification"
+    },
+    "lost": {
+      "body": "Pick the reason. The lead moves to Lost and can be reopened later.",
+      "cancel": "Cancel",
+      "confirm": "Mark as lost",
+      "eyebrow": "Mark as lost",
+      "reasons": "Reason",
+      "title": "Why is {name} lost?"
+    },
+    "month": {
+      "long": {
+        "apr": "April",
+        "aug": "August",
+        "dec": "December",
+        "feb": "February",
+        "jan": "January",
+        "jul": "July",
+        "jun": "June",
+        "mar": "March",
+        "may": "May",
+        "nov": "November",
+        "oct": "October",
+        "sep": "September"
+      },
+      "short": {
+        "apr": "Apr",
+        "aug": "Aug",
+        "dec": "Dec",
+        "feb": "Feb",
+        "jan": "Jan",
+        "jul": "Jul",
+        "jun": "Jun",
+        "mar": "Mar",
+        "may": "May",
+        "nov": "Nov",
+        "oct": "Oct",
+        "sep": "Sep"
+      }
+    },
+    "opportunity": {
+      "commission": "If she gets the payment",
+      "nextStep": "Next step",
+      "plan": "Plan",
+      "stage": "Stage",
+      "title": "Opportunity",
+      "with": "With"
+    },
+    "source": {
+      "campaign": "Campaign",
+      "found": "Found",
+      "foundOn": "Found on",
+      "title": "Source"
+    },
+    "today": "Today",
+    "whatsapp": {
+      "firstMessage": "First message",
+      "number": "Number",
+      "replyWindow": "Reply window",
+      "title": "WhatsApp"
+    },
+    "why": {
+      "online": "Online today",
+      "preview": "Preview",
+      "rating": "Google rating",
+      "title": "Why this business"
+    },
+    "withName": "With {name}"
+  },
   "lists": {
     "breadcrumb": {
       "label": "Breadcrumb",
