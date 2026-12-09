@@ -6,7 +6,8 @@ Every UI string goes through `t("key")`. English only until Phase 6.
 
 | File | Keys |
 | --- | --- |
-| `locales/en.json` | the library's own strings (`fields`, `frames`, `lists`, `shells`, `status`, `surfaces`: what `packages/ui` components read). Loaded by every surface. Nothing else goes here |
+| `locales/en.json` | the keys a client-facing library component reads (`fields.otp`, `frames.chart`, `frames.coach`, `lists.chat`, `shells.brand`, `shells.tabBar`, `shells.topBar`, `status.*` badges, `surfaces.*`). Loaded by every surface. Nothing admin-only goes here |
+| `locales/ss-admin/library.en.json` | the keys of library components only the admin portal draws (`shells.adminNav`, `shells.settingsLayout`, `lists.breadcrumb`, `lists.channels`, `lists.message`, `frames.browser`, `status.agents`, `status.audio`), same key names, merged key by key into the shared groups. Loaded only by the desktop (and the gallery) |
 | `locales/ss-admin/legacy.en.json` | the keys of the first desktop screens (`discovery.*`, `addLead.*`, `signIn.*`, ...), names unchanged, at the top level. Loaded only by the desktop. A screen that moves to its own file takes its keys out of this one |
 | `locales/ss-client/<file>.en.json` | `client.<file>.*` (the client portal) |
 | `locales/ss-admin/<file>.en.json` | `admin.<file>.*` (the admin app) |
@@ -35,7 +36,8 @@ screen), or the old global `en.json`. A client screen's key must be a literal (o
 ``t(`client.terms.points.${id}`)`` whose literal start names the file). The first desktop screens still read un-prefixed
 `ss-admin/legacy.en.json` keys; the desktop test runs the scan with `legacyKeys: true` until each moves to its own file.
 Library components (`packages/ui`) read `en.json`: that is what the shared file is for.
-The scan also refuses an alias of `t` (`import { t as tr }`, `const { t: tr } = ...`, `const tr = t`) and any import from
+The only use of `t` is a direct call, `t("literal")`: the scan refuses every other reference (`.map(t)`, `(0, t)(k)`, `t.call/apply/bind`, `[t][0]`,
+`cond ? t : t`, `t as Fn`, `t?.(k)`, `x.t`, a parameter named `t`). It also refuses an alias of `t` (`import { t as tr }`, `const { t: tr } = ...`, `const tr = t`) and any import from
 `@signal-story/i18n` other than `{ t }`, and reads every spelling of the call (`t (`, `t?.(`, `i18n.t(`).
 
 ## How the files are found
@@ -51,7 +53,8 @@ files, picked by condition:
 | Vite, no surface (the component gallery) | `src/files.vite.ts` | every `ss-*` folder |
 
 So no admin string (every value of every `ss-admin` file, checked one by one) is in the client portal bundle and no client string is in
-the desktop bundle (tests: `portals/client/tests/unit/bundle.test.ts`, `desktop/src/ss/harness/bundle.test.mjs`). A new app that ships strings sets its
+the desktop bundle (tests: `portals/client/tests/unit/bundle.test.ts`, `desktop/src/ss/harness/bundle.test.mjs`). The client test builds with the production config (minified)
+and reads every output, chunks and assets; a value of 20 or more characters is matched as a substring, a shorter one as a whole quoted literal. A new app that ships strings sets its
 own condition the same way. Adding a file needs no list to edit.
 
 ## Commands

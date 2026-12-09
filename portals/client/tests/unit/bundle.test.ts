@@ -1,8 +1,11 @@
 // R42: the client portal bundle holds the client strings only. @signal-story/i18n picks its string files by the resolve
-// condition "ss-client" (portals/client/vite.config.ts), and the shared locales/en.json holds the library's own keys
-// only, so no admin screen copy (ss-admin files, including ss-admin/legacy.en.json) reaches an owner's phone.
-// This builds the real portal (both entries, in memory, nothing written) and reads which modules and which strings
-// went in. Falsifiable: put an unconditional import of an admin file back into packages/i18n/src/index.ts and it fails.
+// condition "ss-client" (portals/client/vite.config.ts); the shared locales/en.json holds only keys a client-facing
+// component reads; everything an admin screen or an admin-only library component reads is in an ss-admin file. So no
+// admin copy (ss-admin/legacy.en.json, ss-admin/library.en.json, ...) reaches an owner's phone.
+// This builds the real portal with its production config (minified, as shipped; both entries, in memory, nothing
+// written) and reads EVERY output, chunks and assets (JSON included). Falsifiable: put an unconditional import of an
+// admin file back into packages/i18n/src/index.ts, or write an admin sentence into a client screen (as a template
+// literal, or as "a" + "b"), and it fails.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -11,30 +14,49 @@ import { build } from "vite";
 
 const locales = path.resolve(import.meta.dirname, "../../../../packages/i18n/locales");
 
+/** A value this long (or longer) is matched as a substring: a sentence cannot hide by being glued to other text. */
+export const LONG = 20;
+
 type Built = {
   modules: string[];
-  /** Every chunk, as built. */
-  code: string;
-  /** The rendered code of the modules that are not locale files: the library and the screens (a word like "Cancel" is there on its own). */
+  /** Every output as text, with JS escapes (\uXXXX, \xXX, \", \\, \n) undone: all chunks and all assets. */
+  all: string;
+  /** The rendered code of the modules that are not locale files: the library and the screens. */
   codeOutsideLocales: string;
 };
+
+/** Undo the escapes a bundler or a JSON stringifier writes, so "café" and "caf\xe9" are read as "café". */
+export function unescapeJs(text: string): string {
+  return text.replace(/\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(["'`\\/])|([nrt]))/g, (_m, u, x, q, c) => {
+    if (u !== undefined) return String.fromCharCode(Number.parseInt(u, 16));
+    if (x !== undefined) return String.fromCharCode(Number.parseInt(x, 16));
+    if (q !== undefined) return q;
+    return c === "n" ? "\n" : c === "r" ? "\r" : "\t";
+  });
+}
 
 async function buildPortal(): Promise<Built> {
   const result = await build({
     configFile: path.resolve(import.meta.dirname, "../../vite.config.ts"),
     logLevel: "silent",
-    build: { write: false, minify: false },
+    // Nothing else is overridden: minify is the config's own default (on), as in the shipped build.
+    build: { write: false },
   });
   const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) => ("output" in r ? r.output : []));
+  const text = (source: string | Uint8Array) =>
+    typeof source === "string" ? source : new TextDecoder("utf-8", { fatal: false }).decode(source);
   const chunks = outputs.filter((o) => o.type === "chunk");
+  const all = outputs.map((o) => unescapeJs(o.type === "chunk" ? o.code : text(o.source))).join("\n");
   return {
     modules: chunks.flatMap((c) => Object.keys(c.modules)),
-    code: chunks.map((c) => c.code).join("\n"),
-    codeOutsideLocales: chunks
-      .flatMap((c) => Object.entries(c.modules))
-      .filter(([id]) => !id.includes("/locales/"))
-      .map(([, m]) => m.code ?? "")
-      .join("\n"),
+    all,
+    codeOutsideLocales: unescapeJs(
+      chunks
+        .flatMap((c) => Object.entries(c.modules))
+        .filter(([id]) => !id.includes("/locales/"))
+        .map(([, m]) => m.code ?? "")
+        .join("\n"),
+    ),
   };
 }
 
@@ -54,17 +76,16 @@ const jsonIn = (dir: string) =>
     .filter((f) => f.endsWith(".json"))
     .map((f) => path.join(locales, dir, f));
 
-/**
- * A string as it stands in built code: a whole quoted literal (double, single or backtick quotes; JSON-escaped, or raw
- * between the quotes). Whole literals, not substrings: "Plan" is inside many longer client sentences and is no leak.
- */
-const forms = (value: string) => {
-  const escaped = JSON.stringify(value).slice(1, -1);
-  return [escaped, value].flatMap((body) => [`"${body}"`, `'${body}'`, `\`${body}\``]);
-};
+/** The ways a short string stands in built code: a whole literal in double, single or backtick quotes. */
+const literals = (value: string) => [`"${value}"`, `'${value}'`, `\`${value}\``];
 
-test("the client bundle loads files.client.ts and no admin or all-folders string list", { timeout: 120_000 }, async () => {
-  const { modules, code } = await buildPortal();
+/** Is `value` in `text`? A long value as a substring (it may be glued into a longer string), a short one as a whole literal. */
+export function appearsIn(text: string, value: string): boolean {
+  return value.length >= LONG ? text.includes(value) : literals(value).some((f) => text.includes(f));
+}
+
+test("the client bundle loads files.client.ts and no admin or all-folders string list", { timeout: 180_000 }, async () => {
+  const { modules, all } = await buildPortal();
   const lists = modules.filter((m) => /packages\/i18n\/src\/files\.(?:vite|client|admin|node)\.ts$/.test(m));
   assert.deepEqual(
     lists.map((m) => path.basename(m)).sort(),
@@ -73,22 +94,40 @@ test("the client bundle loads files.client.ts and no admin or all-folders string
   );
   assert.ok(modules.some((m) => m.endsWith("locales/ss-client/terms.en.json")), "the client Terms strings are in the bundle");
   assert.equal(modules.filter((m) => m.includes("locales/ss-admin/")).length, 0, "no ss-admin file in the client bundle");
-  assert.ok(!code.includes("locales/ss-admin/"), "no ss-admin path in the client bundle code");
+  assert.ok(!all.includes("locales/ss-admin/"), "no ss-admin path in the client bundle");
 });
 
-test("no admin screen string is in the client bundle: every ss-admin value, none of them found in any chunk", { timeout: 120_000 }, async () => {
-  const { code, codeOutsideLocales } = await buildPortal();
+test("no admin string is in the client bundle: every ss-admin value, in any output", { timeout: 180_000 }, async () => {
+  const { all, codeOutsideLocales } = await buildPortal();
   const admin = jsonIn("ss-admin").flatMap(leaves);
-  assert.ok(admin.length > 50, `the admin string files are read (${admin.length} values)`);
-  // A value the client may legitimately hold (also in en.json or in an ss-client file) is not evidence of a leak, nor is a
-  // short word the library or a screen writes in its own code ("Cancel"). Which locale modules went in is asserted above.
+  assert.ok(admin.length > 500, `the admin string files are read (${admin.length} values)`);
+  // A value the client may legitimately hold (also in en.json, which only holds keys a client-facing component reads, or
+  // in an ss-client file) is not evidence of a leak. Nothing else is skipped except a SHORT value that the library or a
+  // screen also writes in its own non-locale code ("Cancel"): a long value found anywhere is a leak, even in a screen.
   const allowed = new Set([...leaves(path.join(locales, "en.json")), ...jsonIn("ss-client").flatMap(leaves)]);
-  const found = (text: string, v: string) => forms(v).some((f) => text.includes(f));
-  const leaked = [...new Set(admin)].filter((v) => !allowed.has(v) && found(code, v) && !found(codeOutsideLocales, v));
+  const leaked = [...new Set(admin)].filter(
+    (v) => !allowed.has(v) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(codeOutsideLocales, v)),
+  );
   assert.deepEqual(leaked, [], `admin copy found in the client bundle: ${leaked.slice(0, 5).join(" | ")}`);
 
-  // One named sentinel, so a change to the walk above cannot silently empty the check.
-  assert.ok(admin.includes("Add lead"), "the sentinel \"Add lead\" is an admin string");
-  assert.ok(!code.includes("Add lead"), "\"Add lead\" (admin copy) must not be in the client bundle");
-  assert.ok(!code.includes("Find your next client"), "\"Find your next client.\" (admin copy) must not be in the client bundle");
+  // Named sentinels, so a change to the walk above cannot silently empty the check: a short one, a long one, and the
+  // two admin-only library groups that used to sit in en.json.
+  for (const sentinel of ["Add lead", "Find your next client."]) assert.ok(admin.includes(sentinel), sentinel);
+  assert.ok(!all.includes("Add lead"), "\"Add lead\" (admin copy) must not be in the client bundle");
+  assert.ok(!all.includes("Find your next client"), "\"Find your next client.\" (admin copy) must not be in the client bundle");
+  // The admin-only library copy (AdminNav, SettingsLayout, ...) is in an ss-admin file, so the loop above checks it too.
+  const library = leaves(path.join(locales, "ss-admin", "library.en.json"));
+  assert.ok(library.length > 30 && library.every((v) => admin.includes(v)), "ss-admin/library.en.json is part of the checked values");
+  assert.ok(library.some((v) => v.length >= LONG), "the library file holds long values, matched as substrings");
+});
+
+test("the matcher: long values match as substrings, short ones as whole literals, escapes are undone", () => {
+  const long = "Sending is paused. Nothing goes out until you resume.";
+  assert.ok(long.length >= LONG);
+  assert.ok(appearsIn(`x="Note: ${long} Thanks"`, long), "a long sentence glued into a longer string");
+  assert.ok(appearsIn(`x=\`${long}\``, long), "a long sentence in a template literal");
+  assert.ok(!appearsIn(`x="Plan ahead and send people on their way"`, "Plan"), "a short word inside a sentence is no match");
+  assert.ok(appearsIn(`x="Plan"`, "Plan") && appearsIn(`x='Plan'`, "Plan") && appearsIn("x=`Plan`", "Plan"));
+  assert.equal(unescapeJs(String.raw`café \xe9 \"q\" a\\b`), 'café é "q" a\\b');
+  assert.ok(appearsIn(unescapeJs(String.raw`JSON.parse("{\"a\":\"Add lead\"}")`), "Add lead"), "a JSON.parse string holds the value in its escaped form");
 });

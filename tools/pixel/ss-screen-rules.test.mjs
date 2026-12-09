@@ -148,23 +148,69 @@ test("calls that are not t() are not read (format(, text(), split(, it()", () =>
   assert.deepEqual(keyRules("Terms.tsx", `format("x"); text("z"); const split = it("w"); const a = list.concat("q");`, CLIENT), []);
 });
 
-test("every spelling of the call is read: t (, t?.(, i18n.t(, a.b.t(, newline before the paren", () => {
-  for (const call of [
-    `t ("admin.leads.title")`,
-    `t?.("admin.leads.title")`,
-    `t?. ("admin.leads.title")`,
-    `i18n.t("admin.leads.title")`,
-    `window.i18n.t("admin.leads.title")`,
-    `t\n("admin.leads.title")`,
-  ]) {
+test("a call spelled t (, with a line break before the paren, is read like t(", () => {
+  for (const call of [`t ("admin.leads.title")`, `t\n("admin.leads.title")`]) {
     const out = keyRules("Terms.tsx", call, CLIENT);
     assert.equal(out.length, 1, `${JSON.stringify(call)} -> ${out.join(" | ")}`);
     assert.match(out[0], /foreign-key/);
   }
-  // The same spellings with the screen's own key are fine, and a non-literal key is refused in each.
-  assert.deepEqual(keyRules("Terms.tsx", `t ("client.terms.title"); i18n.t("client.terms.title"); t?.("client.common.back")`, CLIENT), []);
-  assert.match(keyRules("Terms.tsx", `i18n.t(key)`, CLIENT)[0], /literal-key/);
-  assert.match(keyRules("Terms.tsx", `t?.(key)`, CLIENT)[0], /literal-key/);
+  assert.deepEqual(keyRules("Terms.tsx", `t ("client.terms.title"); t\n("client.common.back")`, CLIENT), []);
+  assert.match(keyRules("Terms.tsx", `t (key)`, CLIENT)[0], /literal-key/);
+});
+
+test("t?.(k), i18n.t(k) and x.y.t(k) are refused as a reference to t, and their key is still read", () => {
+  for (const call of [
+    `t?.("client.terms.title")`,
+    `t?. ("client.terms.title")`,
+    `i18n.t("client.terms.title")`,
+    `window.i18n.t("client.terms.title")`,
+  ]) {
+    const out = keyRules("Terms.tsx", call, CLIENT);
+    assert.ok(out.some((m) => m.startsWith("i18n-ref")), `${call} -> ${out.join(" | ")}`);
+  }
+  assert.ok(keyRules("Terms.tsx", `i18n.t("admin.leads.title")`, CLIENT).some((m) => m.startsWith("foreign-key")));
+  assert.ok(keyRules("Terms.tsx", `t?.(key)`, CLIENT).some((m) => m.startsWith("literal-key")));
+});
+
+test("t is only ever called directly: every other way to hold or use it is refused (one case per spelling)", () => {
+  const refused = {
+    "bare t passed as a value": `items.map(t);`,
+    "t passed to a function": `render(t, "client.terms.title");`,
+    "t in a call list": `use(a, t);`,
+    "(0, t)(k)": `(0, t)("client.terms.title");`,
+    "t.call": `t.call(null, "client.terms.title");`,
+    "t.apply": `t.apply(null, ["client.terms.title"]);`,
+    "t.bind": `const f = t.bind(null);`,
+    "[t][0]": `[t][0]("client.terms.title");`,
+    "cond ? t : t": `const f = cond ? t : t;`,
+    "t as Fn": `const f = t as Fn;`,
+    "parenthesised alias": `const f = (t);`,
+    "object value shorthand": `const o = { t };`,
+    "object key t": `const o = { t: 1 };`,
+    "x.t read as a property": `const f = i18n.t;`,
+    "a parameter named t": `const f = (t) => t("client.terms.title");`,
+    "export from the package": `export { t as tt } from "@signal-story/i18n";`,
+    "typeof t": `type F = typeof t;`,
+  };
+  for (const [name, source] of Object.entries(refused)) {
+    const out = keyRules("Terms.tsx", source, CLIENT);
+    assert.ok(out.some((m) => m.startsWith("i18n-ref") || m.startsWith("i18n-import")), `${name}: ${source} -> ${out.join(" | ")}`);
+  }
+});
+
+test("the direct call stays clean, and the word t inside a string, a template or a comment is not a reference", () => {
+  const clean = [
+    `const a = t("client.terms.title");`,
+    `const a = t("client.terms.points.price", { price: p });`,
+    "const a = t(`client.terms.points.${id}`, { price });",
+    `const s = "it's t, not t"; const u = 'don\\'t'; const a = t("client.common.back");`,
+    "const s = `t ${t(\"client.terms.title\")} t`;",
+    `// t is the translation function\nconst a = t("client.terms.title");`,
+    `const a = [t("client.terms.title"), t("client.terms.intro")];`,
+    `const a = cond ? t("client.terms.title") : t("client.terms.intro");`,
+    `const sept = 1; const t2 = 2; const at = 3; const x = at + t2;`,
+  ];
+  for (const source of clean) assert.deepEqual(keyRules("Terms.tsx", source, CLIENT), [], source);
 });
 
 test("t must be imported as plain { t }: an alias, a default or namespace import, other names are refused", () => {

@@ -140,7 +140,34 @@ test("the real split: en.json holds the library keys only, the desktop screen ke
   const legacy = readLocaleFiles().find((f) => f.path === "ss-admin/legacy.en.json");
   assert.ok(legacy, "locales/ss-admin/legacy.en.json is read");
   assert.deepEqual(Object.keys(en).sort(), ["fields", "frames", "lists", "shells", "status", "surfaces"]);
+  // The admin-only library keys are in ss-admin/library.en.json, not in en.json.
+  assert.equal((en as { shells: Record<string, unknown> }).shells.adminNav, undefined);
+  assert.equal((en as { shells: Record<string, unknown> }).shells.settingsLayout, undefined);
   for (const key of Object.keys(legacy.json as object)) assert.ok(!(key in en), `${key} is in both files`);
   assert.equal(t("signIn.title"), "Sign in");
   assert.equal(t("addLead.optional").length > 0, true);
+});
+
+test("ss-admin/library.en.json is merged key by key into the shared groups, and a repeated leaf is refused", () => {
+  const c = buildCatalogue({ shells: { brand: { name: "Signal Story" } } }, [
+    { path: "ss-admin/library.en.json", json: { shells: { adminNav: { label: "Admin" } } } },
+  ]);
+  assert.deepEqual(c, { shells: { brand: { name: "Signal Story" }, adminNav: { label: "Admin" } } });
+  assert.throws(
+    () =>
+      buildCatalogue({ shells: { adminNav: { label: "A" } } }, [
+        { path: "ss-admin/library.en.json", json: { shells: { adminNav: { label: "B" } } } },
+      ]),
+    /duplicate locale file: shells\.adminNav\.label/,
+  );
+  assert.throws(
+    () => buildCatalogue({}, [{ path: "ss-admin/library.en.json", json: { admin: { a: "B" } } }]),
+    /admin is reserved for per-screen files/,
+  );
+});
+
+test("the real library split: AdminNav and SettingsLayout keys resolve, from ss-admin/library.en.json", () => {
+  assert.equal(t("shells.adminNav.label"), "Admin");
+  assert.ok(t("shells.settingsLayout.title").length > 0);
+  assert.ok(readLocaleFiles().some((f) => f.path === "ss-admin/library.en.json"));
 });

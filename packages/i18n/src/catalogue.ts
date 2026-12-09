@@ -22,12 +22,16 @@ export type LocaleFile = {
 const FOLDERS: Readonly<Record<string, string>> = { "ss-client": "client", "ss-admin": "admin" };
 const FOLDERS_BY_PREFIX: Readonly<Record<string, string>> = { client: "ss-client", admin: "ss-admin" };
 /**
- * `ss-admin/legacy.en.json` is the one file that does not get a prefix: the keys of the first desktop screens
- * (discovery.*, addLead.*, ...) were written before the per-screen files and keep their names. Only the ss-admin
- * condition loads it, so the client portal bundle never holds them. Each screen that moves to its own file takes its keys out of it.
+ * Two files in ss-admin do not get a prefix; their keys go to the catalogue root, names unchanged. Only the ss-admin
+ * condition loads them, so the client portal bundle never holds them.
+ *  - `legacy.en.json`: the keys of the first desktop screens (discovery.*, addLead.*, ...), written before the per-screen
+ *    files. Each screen that moves to its own file takes its keys out of it. Top-level keys may not repeat a shared key.
+ *  - `library.en.json`: the keys of library components that only the admin portal draws (shells.adminNav, shells.settingsLayout,
+ *    ...). It sits beside the shared en.json keys of the same groups, so it is merged key by key; a leaf may not repeat one.
  */
-const LEGACY_FOLDER = "ss-admin";
+const ROOT_FOLDER = "ss-admin";
 const LEGACY_STEM = "legacy";
+const LIBRARY_STEM = "library";
 const FILE_NAME = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.en\.json$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -47,6 +51,20 @@ function checkLeaves(file: string, node: Record<string, unknown>, trail: string)
     if (typeof value === "string") continue;
     if (isObject(value)) checkLeaves(file, value, here);
     else throw new Error(`${file}: ${here} must be a string or a group`);
+  }
+}
+
+/** Deep merge of `source` into `target`; a leaf that is already there is a duplicate. */
+function mergeInto(target: Record<string, unknown>, source: Record<string, unknown>, file: string, trail: string): void {
+  for (const [key, value] of Object.entries(source)) {
+    const here = trail === "" ? key : `${trail}.${key}`;
+    if (!Object.hasOwn(target, key)) {
+      target[key] = value;
+      continue;
+    }
+    const existing = target[key];
+    if (isObject(existing) && isObject(value)) mergeInto(existing, value, file, here);
+    else throw new Error(`duplicate locale file: ${here} (${file} and en.json)`);
   }
 }
 
@@ -80,13 +98,19 @@ export function buildCatalogue(base: unknown, files: readonly LocaleFile[]): Rec
     checkLeaves(file.path, file.json, "");
 
     const stem = match[1] as string;
-    if (folder === LEGACY_FOLDER && stem === LEGACY_STEM) {
-      // The desktop screens written before the per-screen files: their keys keep their names, at the top level.
+    if (folder === ROOT_FOLDER && stem === LEGACY_STEM) {
       for (const [key, value] of Object.entries(file.json)) {
         if (Object.hasOwn(FOLDERS_BY_PREFIX, key)) throw new Error(`${file.path}: ${key} is reserved for per-screen files`);
         if (Object.hasOwn(catalogue, key)) throw new Error(`duplicate locale file: ${key} (${file.path} and en.json)`);
         catalogue[key] = value;
       }
+      continue;
+    }
+    if (folder === ROOT_FOLDER && stem === LIBRARY_STEM) {
+      for (const key of Object.keys(file.json)) {
+        if (Object.hasOwn(FOLDERS_BY_PREFIX, key)) throw new Error(`${file.path}: ${key} is reserved for per-screen files`);
+      }
+      mergeInto(catalogue, file.json, file.path, "");
       continue;
     }
     const group = catalogue[prefix] ?? {};

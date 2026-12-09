@@ -1,0 +1,88 @@
+{
+  "frames": {
+    "browser": {
+      "label": "Agent browser"
+    }
+  },
+  "lists": {
+    "breadcrumb": {
+      "label": "Breadcrumb",
+      "separator": "/"
+    },
+    "channels": {
+      "label": "Channels",
+      "withCount": "{label}, {count}"
+    },
+    "message": {
+      "list": "Messages",
+      "replyMany": "{count} replies",
+      "replyOne": "{count} reply"
+    }
+  },
+  "shells": {
+    "adminNav": {
+      "groups": {
+        "gettingClients": "Getting clients",
+        "keepingClients": "Keeping clients",
+        "runningIt": "Running it"
+      },
+      "items": {
+        "agents": "Agents",
+        "channels": "Channels",
+        "clients": "Clients",
+        "entrepreneurs": "Entrepreneurs",
+        "home": "Home",
+        "leads": "Lead discovery",
+        "needs": "Needs a person",
+        "outreach": "Outreach",
+        "pipeline": "Pipeline",
+        "posts": "Posts",
+        "previews": "Previews",
+        "requests": "Requests",
+        "revenue": "Revenue",
+        "settings": "Settings",
+        "setup": "Setup"
+      },
+      "label": "Admin",
+      "withCount": "{label}, {count}"
+    },
+    "settingsLayout": {
+      "items": {
+        "addons": "Add-ons",
+        "biz": "Business details",
+        "computer": "This computer",
+        "connections": "Connections",
+        "entrepreneurs": "Entrepreneurs",
+        "guide": "Training and guide",
+        "log": "Activity log",
+        "messages": "Messages",
+        "numbers": "Sending numbers",
+        "pay": "Commission and billing",
+        "payfast": "Payment provider",
+        "people": "People and access",
+        "plans": "Plans and prices",
+        "profile": "My profile",
+        "rules": "Rules and timers"
+      },
+      "label": "Settings",
+      "title": "Settings"
+    }
+  },
+  "status": {
+    "agents": {
+      "bookkeeper": "Bookkeeper",
+      "designer": "Designer",
+      "messenger": "Messenger",
+      "publisher": "Publisher",
+      "scout": "Scout",
+      "success": "Success",
+      "support": "Support"
+    },
+    "audio": {
+      "pause": "Pause",
+      "play": "Play",
+      "position": "Position in the voice note",
+      "positionText": "{time} of {total}"
+    }
+  }
+}

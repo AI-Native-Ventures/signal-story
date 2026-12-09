@@ -20,6 +20,7 @@ test("the desktop harness bundle loads files.admin.ts and no client string file"
     .map((m) => path.basename(m));
   assert.deepEqual(lists.sort(), ["files.admin.ts"], `the bundle must hold one locale list, the admin one: ${lists}`);
   assert.ok(modules.some((m) => m.endsWith("locales/ss-admin/legacy.en.json")), "the legacy desktop strings are in the desktop bundle");
+  assert.ok(modules.some((m) => m.endsWith("locales/ss-admin/library.en.json")), "the admin-only library strings are in the desktop bundle");
   assert.equal(modules.filter((m) => m.includes("locales/ss-client/")).length, 0, "no ss-client file in the desktop bundle");
   assert.ok(!chunks.some((c) => c.code.includes("locales/ss-client/")), "no ss-client path in the desktop bundle code");
 });

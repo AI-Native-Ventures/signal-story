@@ -61,6 +61,75 @@ export function stripComments(source) {
 export const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 const unquote = (v) => v.trim().replace(/^["'`]|["'`]$/g, "");
 
+/**
+ * `text` with the inside of every string and template literal replaced by spaces (quotes, `${ }` code and line breaks
+ * stay), so a word in a sentence is never mistaken for code. A single or double quoted string ends at a line break.
+ */
+export function blankLiterals(text) {
+  let out = "";
+  const stack = []; // template literals we are inside, as the brace depth of their `${`
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === "'" || c === '"') {
+      out += c;
+      i += 1;
+      while (i < text.length && text[i] !== c && text[i] !== "\n") {
+        if (text[i] === "\\") {
+          out += " ";
+          i += 1;
+        }
+        out += " ";
+        i += 1;
+      }
+      if (i < text.length) out += text[i] === "\n" ? "\n" : c;
+    } else if (c === "`") {
+      out += c;
+      i += 1;
+      for (; i < text.length && text[i] !== "`"; i += 1) {
+        if (text[i] === "\\") {
+          out += " ";
+          i += 1;
+          out += text[i] === "\n" ? "\n" : " ";
+        } else if (text[i] === "$" && text[i + 1] === "{") {
+          stack.push(depth);
+          depth += 1;
+          out += "${";
+          i += 1;
+          break;
+        } else out += text[i] === "\n" ? "\n" : " ";
+      }
+      if (text[i] === "`") out += c;
+    } else if (c === "{") {
+      depth += 1;
+      out += c;
+    } else if (c === "}") {
+      depth -= 1;
+      out += c;
+      if (stack.length > 0 && stack[stack.length - 1] === depth) {
+        stack.pop();
+        // back inside the template text after the closing brace
+        i += 1;
+        for (; i < text.length && text[i] !== "`"; i += 1) {
+          if (text[i] === "\\") {
+            out += " ";
+            i += 1;
+            out += text[i] === "\n" ? "\n" : " ";
+          } else if (text[i] === "$" && text[i + 1] === "{") {
+            stack.push(depth);
+            depth += 1;
+            out += "${";
+            i += 1;
+            break;
+          } else out += text[i] === "\n" ? "\n" : " ";
+        }
+        if (text[i] === "`") out += "`";
+      }
+    } else out += c;
+  }
+  return out;
+}
+
 /** `AddLead.tsx` as `add-lead`, `Terms.tsx` as `terms`: the name of the screen's own string file. */
 export function ownFileName(file) {
   const stem = file.replace(/^.*[\\/]/, "").split(".")[0] ?? "";
@@ -187,12 +256,28 @@ export function scanScreenSource(file, source, options = {}) {
     const common = `${surface}.common.`;
     const other = surface === "client" ? "admin." : "client.";
     // t must come into the file as plain `t` and be called by that name: an alias would hide the call from this scan.
-    for (const m of text.matchAll(/import\s+(type\s+)?([^"';]*?)\s*from\s*["']@signal-story\/i18n["']/g)) {
-      if (m[1] === undefined && /^\{\s*t\s*\}$/.test(m[2].trim())) continue;
+    const importSpans = [];
+    for (const m of text.matchAll(/\b(import|export)\s+(type\s+)?([^"';]*?)\s*from\s*["']@signal-story\/i18n["']/g)) {
+      importSpans.push([m.index, m.index + m[0].length]);
+      if (m[1] === "import" && m[2] === undefined && /^\{\s*t\s*\}$/.test(m[3].trim())) continue;
       add(
         "i18n-import",
         m.index,
-        `import ${m[2].trim()} from "@signal-story/i18n": a screen imports exactly { t }, under that name`,
+        `${m[1]} ${m[3].trim()} from "@signal-story/i18n": a screen imports exactly { t }, under that name`,
+      );
+    }
+    // The only use of t is a direct call, t("literal"). Anything else is a reference to t that this scan cannot follow:
+    // t passed as a value (.map(t)), (0, t)(k), t.call, t.bind, [t][0], cond ? t : t, t as Fn, t?.(k), x.t, { t: ... }.
+    const code = blankLiterals(text);
+    for (const m of code.matchAll(/(?<![\w$])t(?![\w$])/g)) {
+      if (importSpans.some(([from, to]) => m.index >= from && m.index < to)) continue;
+      const after = code.slice(m.index + 1).match(/^\s*(\?\.|\()?/)?.[1];
+      const before = code.slice(0, m.index).match(/(\.\s*)?$/)?.[1];
+      if (after === "(" && before === undefined) continue; // t( : the direct call
+      add(
+        "i18n-ref",
+        m.index,
+        "t is only ever called directly, t(\"client.<screen>.<key>\"): not passed, aliased, bound, wrapped, called as t?.() or read as a property",
       );
     }
     for (const m of text.matchAll(/\{[^{}]*\bt\s*:\s*[\w$]+[^{}]*\}\s*=/g))
