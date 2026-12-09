@@ -18,14 +18,12 @@ pub struct DunningRules {
 /// Why a set of rules was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RulesError {
-    /// No retry days at all.
-    NoRetries,
     /// A retry is on day 0 (the day it failed).
     RetryOnDayZero,
     /// Retry days are not strictly increasing.
     RetriesNotAscending,
-    /// The call day is not the last retry day.
-    CallDayNotLastRetry,
+    /// The call day is before the last retry day.
+    CallDayBeforeLastRetry,
     /// The pause day is not after the call day.
     PauseNotAfterCall,
     /// The take-down day is not after the pause day.
@@ -35,13 +33,14 @@ pub enum RulesError {
 /// Where a failing payment stands today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DunningStage {
-    /// Still trying again; `next_retry_on` is the date of the next try (it can be in the past
-    /// when the engine is late, and then the try is due now).
+    /// Still inside the ladder. `next_retry_on` is the date of the next try (it can be in the
+    /// past when the engine is late, and then the try is due now). `None` means every retry is
+    /// done and the ladder is waiting for the call day.
     Retrying {
-        /// The date of the next retry.
-        next_retry_on: NaiveDate,
+        /// The date of the next retry, or `None` when all retries are done.
+        next_retry_on: Option<NaiveDate>,
     },
-    /// Every retry failed: a person calls.
+    /// Every retry is done and the call day has come: a person calls.
     BeingCalled,
     /// The website is paused.
     Paused,
@@ -50,28 +49,22 @@ pub enum DunningStage {
 }
 
 impl DunningRules {
-    /// The ladder from the brief: retries on days 1, 3, 7; call on 7; pause on 14; take down on 30.
-    pub fn standard() -> Self {
-        Self {
-            retry_days: vec![1, 3, 7],
-            call_day: 7,
-            pause_day: 14,
-            takedown_day: 30,
-        }
-    }
-
-    /// Checks the rules are in order: retries strictly increasing from day 1, the call on the
-    /// last retry day, then pause, then take down, each strictly later than the one before.
+    /// Checks the rules are in order: retries strictly increasing from day 1, the call day on or
+    /// after the last retry, then pause, then take down, each strictly later than the one before.
+    /// The defaults live in settings (billing.*), not here.
     pub fn validate(&self) -> Result<(), RulesError> {
-        let last = *self.retry_days.last().ok_or(RulesError::NoRetries)?;
-        if self.retry_days[0] == 0 {
+        if self.retry_days.first() == Some(&0) {
             return Err(RulesError::RetryOnDayZero);
         }
         if self.retry_days.windows(2).any(|w| w[0] >= w[1]) {
             return Err(RulesError::RetriesNotAscending);
         }
-        if self.call_day != last {
-            return Err(RulesError::CallDayNotLastRetry);
+        if self
+            .retry_days
+            .last()
+            .is_some_and(|last| self.call_day < *last)
+        {
+            return Err(RulesError::CallDayBeforeLastRetry);
         }
         if self.pause_day <= self.call_day {
             return Err(RulesError::PauseNotAfterCall);
@@ -89,9 +82,10 @@ impl DunningRules {
 /// day, any number of times, and land in the same stage. Day numbers count from `failed_on`
 /// (a `today` before it counts as day 0). The stage comes from `today`, never from the previous
 /// stage, so a late tick catches up: pause and take-down days win even when retries never ran.
-/// While retries are still owed (even overdue ones) the stage stays `Retrying`, so no retry is
-/// skipped; a count above the ladder length means all retries are done. Rules should have passed
-/// [`DunningRules::validate`].
+/// While retries are still owed (even overdue ones) the stage stays `Retrying` with the next
+/// retry date, so no retry is skipped; a count above the ladder length means all retries are done.
+/// With all retries done the stage stays `Retrying { next_retry_on: None }` until the call day,
+/// then `BeingCalled`. Rules should have passed [`DunningRules::validate`].
 pub fn dunning_stage(
     failed_on: NaiveDate,
     retries_done: u32,
@@ -107,23 +101,17 @@ pub fn dunning_stage(
     }
     match rules.retry_days.get(retries_done as usize) {
         Some(retry_day) => DunningStage::Retrying {
-            next_retry_on: failed_on
-                .checked_add_days(Days::new(u64::from(*retry_day)))
-                .unwrap_or(NaiveDate::MAX),
+            next_retry_on: Some(
+                failed_on
+                    .checked_add_days(Days::new(u64::from(*retry_day)))
+                    .unwrap_or(NaiveDate::MAX),
+            ),
+        },
+        None if day < i64::from(rules.call_day) => DunningStage::Retrying {
+            next_retry_on: None,
         },
         None => DunningStage::BeingCalled,
     }
-}
-
-/// The stage for a client who may have no open failure (`failed_on` is `None` once paid, so a
-/// payment at any stage goes back to active).
-pub fn current_stage(
-    failed_on: Option<NaiveDate>,
-    retries_done: u32,
-    today: NaiveDate,
-    rules: &DunningRules,
-) -> Option<DunningStage> {
-    failed_on.map(|f| dunning_stage(f, retries_done, today, rules))
 }
 
 /// Whether the monthly run may charge a new cycle for this client: only when nothing is failing.
@@ -141,24 +129,88 @@ mod tests {
     fn d(m: u32, day: u32) -> NaiveDate {
         date(2026, m, day)
     }
+    /// The ladder from the brief (the real defaults live in settings, billing.*).
     fn rules() -> DunningRules {
-        DunningRules::standard()
+        DunningRules {
+            retry_days: vec![1, 3, 7],
+            call_day: 7,
+            pause_day: 14,
+            takedown_day: 30,
+        }
+    }
+    /// Retries on days 2 and 5, call on day 7 (what an admin gets by editing only the retry list).
+    fn rules_2_5() -> DunningRules {
+        DunningRules {
+            retry_days: vec![2, 5],
+            ..rules()
+        }
+    }
+    fn stage_2_5(retries_done: u32, today: NaiveDate) -> DunningStage {
+        dunning_stage(d(11, 25), retries_done, today, &rules_2_5())
+    }
+    fn waiting() -> DunningStage {
+        DunningStage::Retrying {
+            next_retry_on: None,
+        }
     }
     fn stage(retries_done: u32, today: NaiveDate) -> DunningStage {
         dunning_stage(d(11, 25), retries_done, today, &rules())
     }
     fn retrying(next: NaiveDate) -> DunningStage {
         DunningStage::Retrying {
-            next_retry_on: next,
+            next_retry_on: Some(next),
         }
     }
 
     #[test]
-    fn standard_rules_are_the_brief_and_valid() {
-        let r = rules();
-        assert_eq!(r.retry_days, vec![1, 3, 7]);
-        assert_eq!((r.call_day, r.pause_day, r.takedown_day), (7, 14, 30));
+    fn the_brief_ladder_and_the_2_5_ladder_are_valid() {
+        assert_eq!(rules().validate(), Ok(()));
+        assert_eq!(rules_2_5().validate(), Ok(()));
+    }
+
+    #[test]
+    fn retries_2_and_5_with_call_day_7_wait_then_call() {
+        // Failed 25 Nov: retries 27 Nov and 30 Nov, call on 2 Dec (day 7).
+        assert_eq!(stage_2_5(0, d(11, 25)), retrying(d(11, 27)));
+        assert_eq!(stage_2_5(1, d(11, 27)), retrying(d(11, 30)));
+        // Both retries done on day 5: nobody is called yet.
+        assert_eq!(stage_2_5(2, d(11, 30)), waiting()); // day 5
+        assert_eq!(stage_2_5(2, d(12, 1)), waiting()); // day 6, the day before
+        assert_eq!(stage_2_5(2, d(12, 2)), DunningStage::BeingCalled); // day 7, on
+        assert_eq!(stage_2_5(2, d(12, 3)), DunningStage::BeingCalled); // day 8, after
+                                                                       // Pause and take-down days are unchanged.
+        assert_eq!(stage_2_5(2, d(12, 8)), DunningStage::BeingCalled); // day 13
+        assert_eq!(stage_2_5(2, d(12, 9)), DunningStage::Paused); // day 14
+        assert_eq!(stage_2_5(2, d(12, 25)), DunningStage::TakenDown); // day 30
+    }
+
+    #[test]
+    fn a_retry_still_owed_on_the_call_day_runs_before_the_call() {
+        // Retries 2, 5, call day 7: on day 7 only one retry done, the second is overdue.
+        assert_eq!(stage_2_5(1, d(12, 2)), retrying(d(11, 30)));
+    }
+
+    #[test]
+    fn call_day_equal_to_the_last_retry_calls_the_moment_the_last_retry_is_done() {
+        // Brief ladder: the last retry is on day 7 and so is the call, so no waiting stage shows
+        // when the engine is on time: day 7 with 2 done is the last retry, with 3 done the call.
+        assert_eq!(stage(2, d(12, 2)), retrying(d(12, 2)));
+        assert_eq!(stage(3, d(12, 2)), DunningStage::BeingCalled);
+        // A count that is ahead of the days (every retry marked done on day 6) still waits for
+        // the call day: nobody is called early.
+        assert_eq!(stage(3, d(12, 1)), waiting());
+    }
+
+    #[test]
+    fn no_retries_at_all_waits_for_the_call_day() {
+        let r = DunningRules {
+            retry_days: vec![],
+            ..rules()
+        };
         assert_eq!(r.validate(), Ok(()));
+        let at = |day| dunning_stage(d(11, 25), 0, day, &r);
+        assert_eq!(at(d(12, 1)), waiting()); // day 6
+        assert_eq!(at(d(12, 2)), DunningStage::BeingCalled); // day 7
     }
 
     #[test]
@@ -278,27 +330,20 @@ mod tests {
 
     #[test]
     fn a_payment_at_every_stage_goes_back_to_active() {
-        // Paid: the open failure is cleared (failed_on None), whatever the stage was.
+        // Paid: the caller clears the open failure, so there is no stage and the run may charge.
+        // Every stage it could have been in blocks the run until then.
         let cases = [
-            (0, d(11, 26)), // Retrying
-            (3, d(12, 2)),  // BeingCalled
-            (3, d(12, 9)),  // Paused
-            (3, d(12, 25)), // TakenDown
+            (0, d(11, 26), retrying(d(11, 26))),
+            (3, d(12, 2), DunningStage::BeingCalled),
+            (3, d(12, 9), DunningStage::Paused),
+            (3, d(12, 25), DunningStage::TakenDown),
         ];
-        let expected = [
-            retrying(d(11, 26)),
-            DunningStage::BeingCalled,
-            DunningStage::Paused,
-            DunningStage::TakenDown,
-        ];
-        for ((done, today), want) in cases.into_iter().zip(expected) {
-            let before = current_stage(Some(d(11, 25)), done, today, &rules());
-            assert_eq!(before, Some(want));
-            assert!(!cycle_charge_allowed(before));
-            let after = current_stage(None, done, today, &rules());
-            assert_eq!(after, None, "paid on {today}");
-            assert!(cycle_charge_allowed(after));
+        for (done, today, want) in cases {
+            let before = dunning_stage(d(11, 25), done, today, &rules());
+            assert_eq!(before, want);
+            assert!(!cycle_charge_allowed(Some(before)));
         }
+        assert!(cycle_charge_allowed(None));
     }
 
     #[test]
@@ -324,7 +369,6 @@ mod tests {
             bad(&|r| r.retry_days = vec![1, 1, 7]),
             Err(RulesError::RetriesNotAscending)
         );
-        assert_eq!(bad(&|r| r.retry_days = vec![]), Err(RulesError::NoRetries));
         assert_eq!(
             bad(&|r| r.retry_days = vec![0, 3, 7]),
             Err(RulesError::RetryOnDayZero)
@@ -345,13 +389,16 @@ mod tests {
             bad(&|r| r.takedown_day = 10),
             Err(RulesError::TakedownNotAfterPause)
         );
+        // The call day may not be before the last retry, but may be after it.
         assert_eq!(
             bad(&|r| r.call_day = 5),
-            Err(RulesError::CallDayNotLastRetry)
+            Err(RulesError::CallDayBeforeLastRetry)
         );
+        assert_eq!(bad(&|r| r.call_day = 9), Ok(()));
+        assert_eq!(bad(&|r| r.retry_days = vec![2, 5]), Ok(()));
         assert_eq!(
-            bad(&|r| r.call_day = 9),
-            Err(RulesError::CallDayNotLastRetry)
+            bad(&|r| r.retry_days = vec![2, 8]),
+            Err(RulesError::CallDayBeforeLastRetry)
         );
         assert_eq!(bad(&|_| {}), Ok(()));
     }

@@ -1,11 +1,20 @@
 //! Cancel and hand-over rules. Pure: no clock reads, no database. Callers pass dates.
 //!
-//! Cycle math lives in `ss-billing` (ruling R41). The one place it leaks in here is
-//! [`cancel_effective_on`], which takes the cycle day as the brief fixes it; callers that already
-//! hold the next cycle date from `ss-billing` should prefer that date.
+//! The billing crate owns the cycle dates (when a client is charged). The one place cycle
+//! arithmetic shows up here is [`cancel_effective_on`], which takes the cycle day as the brief
+//! fixes it; a caller that already holds the next uncharged cycle date should pass that date.
 
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 use chrono_tz::Africa::Johannesburg;
+
+/// Why a cancel date could not be worked out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CancelError {
+    /// The cycle day is not between 1 and 31.
+    CycleDayOutOfRange,
+    /// The date is at the end of the calendar.
+    DateOutOfRange,
+}
 
 /// One of the three things that hand a bought website over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,20 +39,32 @@ fn last_day_of_month(year: i32, month: u32) -> u32 {
         .map_or(28, |last| last.day())
 }
 
-/// The day of `year`-`month` a cycle day falls on (a month too short for it uses its last day).
+/// The date of a cycle day in `year`-`month` (a month too short for it uses its last day).
 fn cycle_date(year: i32, month: u32, cycle_day: u32) -> Option<NaiveDate> {
-    let day = cycle_day.clamp(1, 31).min(last_day_of_month(year, month));
-    NaiveDate::from_ymd_opt(year, month, day)
+    NaiveDate::from_ymd_opt(year, month, cycle_day.min(last_day_of_month(year, month)))
 }
 
 /// The date a cancel takes effect: the next cycle day on or after `requested_on`, so the client
-/// keeps what they paid for. `cycle_day` is the day of the month (clamped to 1 to 31; a month
-/// without that day uses its last day). A request on the cycle day itself ends that day.
-pub fn cancel_effective_on(requested_on: NaiveDate, cycle_day: u32) -> NaiveDate {
+/// keeps what they paid for. `cycle_day` is the day of the month, 1 to 31 (anything else is an
+/// error); a month without that day uses its last day.
+///
+/// The caller decides what `requested_on` means. A request made before the cycle's charge has
+/// run is passed as the day it was made (on the cycle day itself it ends that day, and that
+/// cycle is not charged). A request made after the run already charged the client must be passed
+/// as the date of the next cycle it has NOT charged yet (for example 25 Jan after the 25 Dec run
+/// charged), so the cancel takes effect at the end of the following cycle. This function is pure
+/// and cannot know whether today's run has charged.
+pub fn cancel_effective_on(
+    requested_on: NaiveDate,
+    cycle_day: u32,
+) -> Result<NaiveDate, CancelError> {
+    if !(1..=31).contains(&cycle_day) {
+        return Err(CancelError::CycleDayOutOfRange);
+    }
     let (year, month) = (requested_on.year(), requested_on.month());
     if let Some(this_month) = cycle_date(year, month, cycle_day) {
         if this_month >= requested_on {
-            return this_month;
+            return Ok(this_month);
         }
     }
     let (ny, nm) = if month == 12 {
@@ -51,7 +72,7 @@ pub fn cancel_effective_on(requested_on: NaiveDate, cycle_day: u32) -> NaiveDate
     } else {
         (year, month + 1)
     };
-    cycle_date(ny, nm, cycle_day).unwrap_or(requested_on)
+    cycle_date(ny, nm, cycle_day).ok_or(CancelError::DateOutOfRange)
 }
 
 /// The moment the website comes down: 00:00 Johannesburg on the day after `effective_on`
@@ -106,9 +127,13 @@ mod tests {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
     }
 
+    fn cancel(requested_on: NaiveDate, cycle_day: u32) -> NaiveDate {
+        cancel_effective_on(requested_on, cycle_day).unwrap()
+    }
+
     #[test]
     fn cancel_ends_at_the_end_of_the_cycle() {
-        assert_eq!(cancel_effective_on(d(2026, 12, 8), 25), d(2026, 12, 25));
+        assert_eq!(cancel(d(2026, 12, 8), 25), d(2026, 12, 25));
         assert_eq!(
             takedown_at(d(2026, 12, 25)),
             Utc.with_ymd_and_hms(2026, 12, 25, 22, 0, 0).unwrap()
@@ -118,28 +143,52 @@ mod tests {
     #[test]
     fn cancel_day_boundaries() {
         // Day before, on and after the cycle day.
-        assert_eq!(cancel_effective_on(d(2026, 12, 24), 25), d(2026, 12, 25));
-        assert_eq!(cancel_effective_on(d(2026, 12, 25), 25), d(2026, 12, 25));
-        assert_eq!(cancel_effective_on(d(2026, 12, 26), 25), d(2027, 1, 25));
+        assert_eq!(cancel(d(2026, 12, 24), 25), d(2026, 12, 25));
+        assert_eq!(cancel(d(2026, 12, 25), 25), d(2026, 12, 25));
+        assert_eq!(cancel(d(2026, 12, 26), 25), d(2027, 1, 25));
         // First of the month, and across a year end.
-        assert_eq!(cancel_effective_on(d(2026, 12, 1), 25), d(2026, 12, 25));
-        assert_eq!(cancel_effective_on(d(2026, 12, 31), 25), d(2027, 1, 25));
+        assert_eq!(cancel(d(2026, 12, 1), 25), d(2026, 12, 25));
+        assert_eq!(cancel(d(2026, 12, 31), 25), d(2027, 1, 25));
+    }
+
+    #[test]
+    fn cancel_after_the_run_charged_uses_the_next_uncharged_cycle_date() {
+        // The 25 Dec run charged the client at 08:00 and they cancel at 14:00 the same day.
+        // Passing the request day would end the plan that day and take the site down at once,
+        // after charging for a month they do not get. The caller passes the next uncharged cycle
+        // date instead, and the plan ends 25 Jan.
+        let next_uncharged = d(2027, 1, 25);
+        assert_eq!(cancel(next_uncharged, 25), d(2027, 1, 25));
+        assert_eq!(
+            takedown_at(cancel(next_uncharged, 25)),
+            Utc.with_ymd_and_hms(2027, 1, 25, 22, 0, 0).unwrap()
+        );
+        // Before the run on the same day, the request day itself is passed and that cycle is not
+        // charged: the plan ends 25 Dec.
+        assert_eq!(cancel(d(2026, 12, 25), 25), d(2026, 12, 25));
     }
 
     #[test]
     fn cancel_with_a_cycle_day_the_month_lacks_lands_on_its_last_day() {
-        assert_eq!(cancel_effective_on(d(2027, 2, 1), 31), d(2027, 2, 28));
-        assert_eq!(cancel_effective_on(d(2028, 2, 1), 30), d(2028, 2, 29));
-        assert_eq!(cancel_effective_on(d(2027, 1, 31), 31), d(2027, 1, 31));
-        assert_eq!(cancel_effective_on(d(2027, 2, 1), 29), d(2027, 2, 28));
+        assert_eq!(cancel(d(2027, 2, 1), 31), d(2027, 2, 28));
+        assert_eq!(cancel(d(2028, 2, 1), 30), d(2028, 2, 29));
+        assert_eq!(cancel(d(2027, 1, 31), 31), d(2027, 1, 31));
+        assert_eq!(cancel(d(2027, 2, 1), 29), d(2027, 2, 28));
         // Past the short month's last day, the next month's own day is used.
-        assert_eq!(cancel_effective_on(d(2027, 3, 1), 31), d(2027, 3, 31));
+        assert_eq!(cancel(d(2027, 3, 1), 31), d(2027, 3, 31));
     }
 
     #[test]
-    fn cancel_with_a_cycle_day_outside_1_to_31_is_clamped_not_a_panic() {
-        assert_eq!(cancel_effective_on(d(2026, 12, 8), 0), d(2027, 1, 1));
-        assert_eq!(cancel_effective_on(d(2026, 12, 8), 99), d(2026, 12, 31));
+    fn cancel_with_a_cycle_day_outside_1_to_31_is_an_error() {
+        for bad in [0, 32, 99, u32::MAX] {
+            assert_eq!(
+                cancel_effective_on(d(2026, 12, 8), bad),
+                Err(CancelError::CycleDayOutOfRange),
+                "cycle day {bad}"
+            );
+        }
+        assert_eq!(cancel(d(2026, 12, 8), 1), d(2027, 1, 1));
+        assert_eq!(cancel(d(2026, 12, 8), 31), d(2026, 12, 31));
     }
 
     #[test]
