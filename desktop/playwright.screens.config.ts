@@ -8,7 +8,10 @@ export default defineConfig({
   // per-area behaviour specs) and the behaviour specs that live beside the screens they test
   // (src/ss/screens/**/Name.spec.ts). Patterns are relative to testDir.
   testDir: ".",
-  testMatch: ["tests/visual/ss-*.browser.spec.ts", "src/ss/screens/**/*.spec.ts"],
+  testMatch: [
+    "tests/visual/ss-*.browser.spec.ts",
+    "src/ss/screens/**/*.spec.ts",
+  ],
   outputDir: "test-results/ss-screens/artifacts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
