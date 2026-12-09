@@ -7,9 +7,10 @@ import {
   ModalSurface,
   navigateClick,
   FactRows,
+  Notice,
 } from "@signal-story/ui";
 import type { CSSProperties, MouseEvent } from "react";
-import { useGuardedAction } from "../../browser/useGuardedAction.ts";
+import { useGuardedAction } from "../../shared/useGuardedAction.ts";
 import type { ProblemVm } from "./ProblemScreen.vm.ts";
 
 // admin/AgentProblem: "<Agent> has stopped", over the admin pages. A box on the modal backdrop colour: who stopped and why,
@@ -77,6 +78,11 @@ export function ProblemScreen({ vm, onRemind, onFix }: ProblemScreenProps) {
             },
           ]}
         />
+        {remind.failed ? (
+          <Notice surface="admin" tone="danger">
+            {t("p6.agentProblem.actionFailed")}
+          </Notice>
+        ) : null}
         <div style={FOOTER}>
           <Button
             size="admin-34"

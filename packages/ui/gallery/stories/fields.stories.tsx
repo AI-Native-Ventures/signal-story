@@ -294,6 +294,7 @@ function LiveNumber() {
         value={value}
         onChange={setValue}
         onCommit={(text) => setCommitted((all) => [...all, text])}
+        onCancel={() => setValue("100")}
         error={/^\d*$/.test(value) ? undefined : "Use numbers only"}
       />
       <output data-testid="committed">{committed.join(",")}</output>

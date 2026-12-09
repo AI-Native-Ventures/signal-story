@@ -316,6 +316,7 @@
       "talkTo": "Talk to {name}"
     },
     "agentProblem": {
+      "actionFailed": "That did not go through. Try again.",
       "everythingElse": "Everything else",
       "eyebrow": "Needs you",
       "remind": "Remind me in an hour",
@@ -332,6 +333,7 @@
       "tools": "Tools"
     },
     "browserApprovals": {
+      "actionFailed": "That did not go through. Try again.",
       "agentOn": "{agent}, on {site}",
       "approve": "Approve",
       "approveAll": "Approve the {posts} posts",
@@ -365,6 +367,7 @@
       }
     },
     "browserHandoff": {
+      "actionFailed": "That did not go through. Try again.",
       "agentSees": {
         "nothing": "{agent} sees nothing"
       },

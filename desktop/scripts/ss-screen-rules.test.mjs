@@ -36,6 +36,14 @@ test("imports only react, the two packages and local files", () => {
   );
 });
 
+test("the shared hooks (src/ss/shared) may be imported from any area, nothing else up the tree", () => {
+  clean(`import { useSyncedState } from "../shared/useSyncedState.ts";`);
+  clean(`import { useGuardedAction } from "../../shared/useGuardedAction.ts";`);
+  has(`import { x } from "../shared/Thing.tsx";`, "imports");
+  has(`import { x } from "../data/fixtures.ts";`, "imports");
+  has(`import { x } from "../../browser/useThing.ts";`, "imports");
+});
+
 test("literal colours are refused: hex, rgb, hsl, named", () => {
   has(`const s = { background: "#FAFAFB" };`, "no-colour");
   has(`const s = { color: "rgba(0,0,0,0.5)" };`, "no-colour");

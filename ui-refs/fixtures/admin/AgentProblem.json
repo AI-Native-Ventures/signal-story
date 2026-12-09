@@ -5,9 +5,6 @@
   "reason": "The domain registrar asked Signal Story to sign in again, so Designer cannot connect website addresses.",
   "since": "Today, 10:12",
   "waitingBecause": "2 clients going live",
-  "everythingElse": "still_running",
-  "fix": {
-    "label": "Sign in to the registrar",
-    "href": "#connections"
-  }
+  "fix": { "label": "Sign in to the registrar", "href": "#connections" },
+  "everythingElse": "still_running"
 }

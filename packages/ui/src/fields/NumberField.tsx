@@ -11,6 +11,8 @@ export type NumberFieldProps = {
    * not in `onChange`, so a half-typed value ("9" on the way to "90") is never saved.
    */
   onCommit?: (value: string) => void;
+  /** Escape was pressed: the person wants the text they started from back. The field does not change its own text; set `value`. */
+  onCancel?: () => void;
   /** 64 for a plain count, 120 for money and times. */
   width?: 64 | 120;
   error?: string;
@@ -26,6 +28,7 @@ export function NumberField({
   value,
   onChange,
   onCommit,
+  onCancel,
   width = 64,
   error,
   disabled,
@@ -51,9 +54,10 @@ export function NumberField({
         onChange={(event) => onChange(event.target.value)}
         onBlur={onCommit ? (event) => onCommit(event.target.value) : undefined}
         onKeyDown={
-          onCommit
+          onCommit || onCancel
             ? (event) => {
-                if (event.key === "Enter") onCommit(event.currentTarget.value);
+                if (event.key === "Enter") onCommit?.(event.currentTarget.value);
+                else if (event.key === "Escape") onCancel?.();
               }
             : undefined
         }

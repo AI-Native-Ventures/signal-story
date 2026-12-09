@@ -15,9 +15,9 @@ import {
   VisuallyHidden,
 } from "@signal-story/ui";
 import { type CSSProperties, type MouseEvent, useId } from "react";
-import { useSyncedState } from "../../screens/useSyncedState.ts";
+import { useSyncedState } from "../../shared/useSyncedState.ts";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { useCommittedValue } from "../useCommittedValue.ts";
+import { useCommittedValue } from "../../shared/useCommittedValue.ts";
 import {
   type AgentsMay,
   type SignedInSiteVm,
@@ -257,6 +257,7 @@ export function SitesScreen({
                     error={approvalsError}
                     onChange={approvalsField.setText}
                     onCommit={approvalsField.commit}
+                    onCancel={approvalsField.cancel}
                   />
                 </WithUnit>
               </SettingRow>

@@ -265,7 +265,7 @@ test("each switch reports the value it asks for and follows the view model", asy
   );
 });
 
-test("typed text is kept when the view model is rebuilt equal, and replaced when it really changes", async () => {
+test("typed text is kept when the view model is rebuilt equal or changes meanwhile, and follows it when nothing is being typed", async () => {
   const t = await show({ vm: fromFixture() });
   t.fireEvent.change(gap(t), { target: { value: "4 to 9" } });
   t.rerender({ vm: fromFixture() });
@@ -273,10 +273,80 @@ test("typed text is kept when the view model is rebuilt equal, and replaced when
   const next = fromFixture();
   next.pace.gapText = "1 to 2";
   t.rerender({ vm: next });
+  assert.equal(
+    gap(t).value,
+    "4 to 9",
+    "an edit in progress is not overwritten",
+  );
+  t.fireEvent.keyDown(gap(t), { key: "Escape" });
   assert.equal(gap(t).value, "1 to 2");
+  const later = fromFixture();
+  later.pace.gapText = "3 to 6";
+  t.rerender({ vm: later });
+  assert.equal(gap(t).value, "3 to 6");
 });
 
 test("the ticks on the rules are decoration: a screen reader does not read each rule as Done", async () => {
   const t = await show({ vm: fromFixture() });
   assert.equal(t.screen.queryAllByRole("img", { name: "Done" }).length, 0);
+});
+
+test("a value from the server does not overwrite what the person is typing, and committing sends it against the newest value", async () => {
+  const patches = [];
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  type(t, days(t), "12");
+  const next = fromFixture();
+  next.proof.days = 91;
+  t.rerender({ vm: next, onChange: (p) => patches.push(p) });
+  assert.equal(days(t).value, "12");
+  blur(t, days(t));
+  assert.deepEqual(patches, [{ proof: { days: 12 } }]);
+});
+
+test("a value from the server replaces the text when nothing is being typed, and the newest value is what a commit compares with", async () => {
+  const patches = [];
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  const next = fromFixture();
+  next.proof.days = 91;
+  t.rerender({ vm: next, onChange: (p) => patches.push(p) });
+  assert.equal(days(t).value, "91");
+  // 91 is now what is held: typing it again is no change, typing the old 90 is one.
+  type(t, days(t), "91");
+  blur(t, days(t));
+  assert.deepEqual(patches, []);
+  type(t, days(t), "90");
+  blur(t, days(t));
+  assert.deepEqual(patches, [{ proof: { days: 90 } }]);
+  // After a commit the field follows the server again.
+  const later = fromFixture();
+  later.proof.days = 120;
+  t.rerender({ vm: later, onChange: (p) => patches.push(p) });
+  assert.equal(days(t).value, "120");
+});
+
+test("Escape puts the last value sent back and sends nothing", async () => {
+  const patches = [];
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  type(t, days(t), "12");
+  t.fireEvent.keyDown(days(t), { key: "Escape" });
+  assert.equal(days(t).value, "90");
+  blur(t, days(t));
+  assert.deepEqual(patches, []);
+  // After a send, Escape goes back to what was sent, not to what the view model still holds.
+  type(t, days(t), "30");
+  blur(t, days(t));
+  type(t, days(t), "31");
+  t.fireEvent.keyDown(days(t), { key: "Escape" });
+  assert.equal(days(t).value, "30");
+  blur(t, days(t));
+  assert.deepEqual(patches, [{ proof: { days: 30 } }]);
+});
+
+test("Escape on the gap field gives back the last gap, in one spelling, and clears its error", async () => {
+  const t = await show({ vm: fromFixture() });
+  type(t, gap(t), "5 to 2");
+  assert.equal(gap(t).getAttribute("aria-invalid"), "true");
+  t.fireEvent.keyDown(gap(t), { key: "Escape" });
+  assert.equal(gap(t).value, "2 to 5");
+  assert.equal(gap(t).getAttribute("aria-invalid"), null);
 });

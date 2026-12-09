@@ -19,7 +19,7 @@ import {
   Eyebrow,
 } from "@signal-story/ui";
 import { type CSSProperties, type MouseEvent, useId } from "react";
-import { useSyncedState } from "../../screens/useSyncedState.ts";
+import { useSyncedState } from "../../shared/useSyncedState.ts";
 import { BrowserShell } from "../BrowserShell.tsx";
 import type { NowItem, NowVm } from "./NowScreen.vm.ts";
 

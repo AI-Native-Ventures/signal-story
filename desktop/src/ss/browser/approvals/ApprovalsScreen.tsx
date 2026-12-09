@@ -11,10 +11,11 @@ import {
   StatTile,
   ThumbPlaceholder,
   VisuallyHidden,
+  Notice,
 } from "@signal-story/ui";
 import { type CSSProperties, useState } from "react";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { useGuardedAction } from "../useGuardedAction.ts";
+import { useGuardedAction } from "../../shared/useGuardedAction.ts";
 import {
   type AnswerReviewGroupVm,
   type ApprovalCardVm,
@@ -378,6 +379,11 @@ export function ApprovalsScreen({
         </Button>
       }
     >
+      {approveAll.failed ? (
+        <Notice surface="admin" tone="danger">
+          {t("p6.browserApprovals.actionFailed")}
+        </Notice>
+      ) : null}
       <div style={TILES}>
         <div style={TILE_SLOT}>
           <StatTile

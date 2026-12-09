@@ -11,9 +11,9 @@ import {
   CheckList,
 } from "@signal-story/ui";
 import { type CSSProperties, useId } from "react";
-import { useSyncedState } from "../../screens/useSyncedState.ts";
+import { useSyncedState } from "../../shared/useSyncedState.ts";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { useCommittedValue } from "../useCommittedValue.ts";
+import { useCommittedValue } from "../../shared/useCommittedValue.ts";
 import {
   type RuleDecision,
   type RulesPatch,
@@ -73,7 +73,7 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
   const [oneJob, setOneJob] = useSyncedState(pace.oneJobAtATime);
   const gapField = useCommittedValue({
     value: normalGap(pace.gapText) ?? pace.gapText,
-    toText: () => pace.gapText,
+    toText: (text) => text,
     parse: normalGap,
     onSend: (next) => {
       const gap = parseGap(next);
@@ -197,6 +197,7 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
                     error={gapError}
                     onChange={gapField.setText}
                     onCommit={gapField.commit}
+                    onCancel={gapField.cancel}
                   />
                 </WithUnit>
               </SettingRow>
@@ -214,6 +215,7 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
                     error={fromError}
                     onChange={fromField.setText}
                     onCommit={fromField.commit}
+                    onCancel={fromField.cancel}
                   />
                 </WithUnit>
               </SettingRow>
@@ -260,6 +262,7 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
                     error={daysError}
                     onChange={daysField.setText}
                     onCommit={daysField.commit}
+                    onCancel={daysField.cancel}
                   />
                 </WithUnit>
               </SettingRow>

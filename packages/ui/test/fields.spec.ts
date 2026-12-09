@@ -78,6 +78,15 @@ test.describe("fields admin", () => {
     await expect(committed).toHaveText("90,7");
   });
 
+  test("number field: Escape asks for the starting text back and commits nothing", async ({ page }) => {
+    await open(page, "fields-live-number");
+    const input = page.getByLabel("Value");
+    await input.fill("12");
+    await input.press("Escape");
+    await expect(input).toHaveValue("100");
+    await expect(page.getByTestId("committed")).toHaveText("");
+  });
+
   test("text area and search take typing", async ({ page }) => {
     await open(page, "fields-live-textarea");
     await page.getByLabel("Reply").fill("hello");

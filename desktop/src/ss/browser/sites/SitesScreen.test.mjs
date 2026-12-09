@@ -174,7 +174,7 @@ test("trust: 2 on the way to 20 is never sent, and going back to a value compare
   ]);
 });
 
-test("the typed number follows the view model when it changes and is not clobbered by an equal rebuild", async () => {
+test("the typed number is not clobbered by an equal rebuild or a change meanwhile, and follows the view model when nothing is being typed", async () => {
   const t = await show({ vm: fromFixture() });
   const field = () =>
     t.screen.getByRole("textbox", {
@@ -186,7 +186,13 @@ test("the typed number follows the view model when it changes and is not clobber
   const next = fromFixture();
   next.earnTrust.afterApprovals = 40;
   t.rerender({ vm: next });
+  assert.equal(field().value, "30", "an edit in progress is not overwritten");
+  t.fireEvent.keyDown(field(), { key: "Escape" });
   assert.equal(field().value, "40");
+  const later = fromFixture();
+  later.earnTrust.afterApprovals = 50;
+  t.rerender({ vm: later });
+  assert.equal(field().value, "50");
 });
 
 test("Only for is a named group of two pills; picking the other reports the scope, pressing the picked one reports nothing", async () => {
@@ -227,4 +233,22 @@ test("One mistake takes it back reports the value it asks for", async () => {
 test("the nav shows the count of people needed", async () => {
   const t = await show({ vm: fromFixture() });
   assert.ok(t.screen.getByRole("link", { name: "Needs a person, 5" }));
+});
+
+test("trust: Escape gives back the last value sent and sends nothing, and the server cannot overwrite typing", async () => {
+  const patches = [];
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  const field = () =>
+    t.screen.getByRole("textbox", {
+      name: "Approvals with no change before it stops asking",
+    });
+  t.fireEvent.change(field(), { target: { value: "12" } });
+  const next = fromFixture();
+  next.earnTrust.afterApprovals = 21;
+  t.rerender({ vm: next, onChange: (p) => patches.push(p) });
+  assert.equal(field().value, "12");
+  t.fireEvent.keyDown(field(), { key: "Escape" });
+  assert.equal(field().value, "21");
+  t.fireEvent.blur(field());
+  assert.deepEqual(patches, []);
 });

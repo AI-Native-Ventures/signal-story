@@ -91,6 +91,8 @@ export function scanScreenSource(file, source, options = {}) {
       spec === "@signal-story/ui" ||
       spec === "@signal-story/i18n" ||
       /^\.\/[A-Za-z0-9.]+\.(?:vm\.ts|tsx|ts)$/.test(spec) ||
+      // The hooks every area shares (desktop/src/ss/shared): they hold no markup and no colours.
+      /^(?:\.\.\/)+shared\/[A-Za-z0-9.]+\.ts$/.test(spec) ||
       options.allowImport?.(spec) === true;
     if (!ok)
       add(

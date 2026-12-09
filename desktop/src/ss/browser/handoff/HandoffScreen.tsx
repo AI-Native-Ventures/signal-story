@@ -9,10 +9,11 @@ import {
   HairlineRow,
   FactRows,
   CardHead,
+  Notice,
 } from "@signal-story/ui";
 import type { CSSProperties } from "react";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { useGuardedAction } from "../useGuardedAction.ts";
+import { useGuardedAction } from "../../shared/useGuardedAction.ts";
 import type { HandoffVm } from "./HandoffScreen.vm.ts";
 
 // admin/BrowserHandoff: "Your turn". The agent's tab is handed to the person, with what the agent sees while they type (nothing),
@@ -115,6 +116,11 @@ export function HandoffScreen({
   const { page } = vm;
   return (
     <BrowserShell needsCount={vm.needsCount} tabs={vm.tabs} active="now">
+      {handBack.failed || remind.failed ? (
+        <Notice surface="admin" tone="danger">
+          {t("p6.browserHandoff.actionFailed")}
+        </Notice>
+      ) : null}
       <div style={COLUMNS}>
         <div style={MAIN}>
           <BrowserFrame

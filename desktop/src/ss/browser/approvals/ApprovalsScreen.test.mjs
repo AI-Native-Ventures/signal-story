@@ -148,37 +148,52 @@ test("ticking a client while a batch is pending does not free the button", async
   assert.equal(calls.length, 1);
 });
 
-test("a callback that throws frees the button and the error goes on", async () => {
+const FAILED = "That did not go through. Try again.";
+
+test("a callback that throws frees the button and says so, until the next attempt", async () => {
   let calls = 0;
   const t = await show({
     vm: fromFixture(),
     onApproveAll: () => {
       calls += 1;
-      throw new Error("boom");
+      if (calls === 1) throw new Error("boom");
     },
   });
-  const errors = [];
-  const onError = (event) => {
-    event.preventDefault();
-    errors.push(event.error?.message ?? event.message);
-  };
-  dom.window.addEventListener("error", onError);
-  try {
-    t.fireEvent.click(
-      t.screen.getByRole("button", { name: "Approve the 15 posts" }),
-    );
-  } finally {
-    dom.window.removeEventListener("error", onError);
-  }
+  const button = () =>
+    t.screen.getByRole("button", { name: "Approve the 15 posts" });
+  t.fireEvent.click(button());
   assert.equal(calls, 1);
-  assert.ok(
-    errors.some((m) => String(m).includes("boom")),
-    String(errors),
-  );
-  const button = t.screen.getByRole("button", { name: "Approve the 15 posts" });
-  assert.equal(button.getAttribute("aria-busy"), null);
-  t.fireEvent.click(button);
+  assert.equal(t.screen.getByRole("alert").textContent.includes(FAILED), true);
+  assert.equal(button().getAttribute("aria-busy"), null);
+  // The next attempt clears the message; it went through this time.
+  t.fireEvent.click(button());
   assert.equal(calls, 2);
+  assert.equal(t.screen.queryByRole("alert"), null);
+});
+
+test("a rejected approve all says so, frees the button, and the message goes when the next attempt starts", async () => {
+  const pending = [];
+  const t = await show({
+    vm: fromFixture(),
+    onApproveAll: () => {
+      const d = deferred();
+      pending.push(d);
+      return d.promise;
+    },
+  });
+  const button = () =>
+    t.screen.getByRole("button", { name: "Approve the 15 posts" });
+  t.fireEvent.click(button());
+  assert.equal(t.screen.queryByRole("alert"), null);
+  await t.act(async () => {
+    pending[0].reject(new Error("no"));
+    await pending[0].promise.catch(() => {});
+  });
+  assert.ok(t.screen.getByRole("alert").textContent.includes(FAILED));
+  assert.equal(button().getAttribute("aria-busy"), null);
+  t.fireEvent.click(button());
+  assert.equal(pending.length, 2);
+  assert.equal(t.screen.queryByRole("alert"), null);
 });
 
 test("a callback that returns nothing leaves the button free at once", async () => {

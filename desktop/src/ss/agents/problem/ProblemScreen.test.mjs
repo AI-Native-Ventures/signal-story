@@ -142,3 +142,20 @@ test("the fix button's words and address come from the view model", async () => 
     null,
   );
 });
+
+test("a failed Remind me in an hour says so", async () => {
+  const t = await show({
+    vm: fromFixture(),
+    onRemind: () => Promise.reject(new Error("no")),
+  });
+  await t.act(async () => {
+    t.fireEvent.click(
+      t.screen.getByRole("button", { name: "Remind me in an hour" }),
+    );
+  });
+  assert.ok(
+    t.screen
+      .getByRole("alert")
+      .textContent.includes("That did not go through. Try again."),
+  );
+});
