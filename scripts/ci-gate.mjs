@@ -14,6 +14,7 @@ const LANES = {
   // `ui-visual` runs when ui files changed and the plan names at least one shard ("[]" means no story is affected).
   "ui-visual": (o) => o.ui === "true" && o.visual_shards !== "" && o.visual_shards !== "[]",
   tools: (o) => o.tools === "true",
+  "deploy-guard": (o) => o.deploy === "true",
   agents: (o) => o.agents === "true",
   screens: (o) => o.screens === "true",
   "rust-lint": (o) => o.rust === "true",

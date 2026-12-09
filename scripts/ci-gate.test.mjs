@@ -125,3 +125,10 @@ test("the agents lane: planned and green passes, planned but cancelled, failed o
   // No agents file changed: skipping the lane is legitimate.
   assert.deepEqual(gateProblems(needs()), []);
 });
+
+test("the deploy-guard lane: planned and green passes, cancelled or skipped when planned fails", () => {
+  const outputs = { deploy: "true" };
+  assert.deepEqual(gateProblems(needs({ outputs, results: { "deploy-guard": "success" } })), []);
+  assert.deepEqual(gateProblems(needs({ outputs, results: { "deploy-guard": "cancelled" } })), ["deploy-guard cancelled"]);
+  assert.deepEqual(gateProblems(needs({ outputs })), ["deploy-guard was planned but skipped"]);
+});
