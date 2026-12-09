@@ -4083,6 +4083,22 @@ mod postgres_tests {
         Some(Arc::new(state))
     }
 
+    /// Signal Story is a closed relay (ruling R88): every Colony HTTP route needs a registered
+    /// relay member, whatever `require_relay_membership` says. Handler tests that post as a
+    /// fresh key register it first, so they test their own behaviour and not the gate.
+    async fn register_member(state: &crate::state::AppState, pubkey_hex: &str) {
+        state
+            .db
+            .add_relay_member(
+                buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID),
+                pubkey_hex,
+                "member",
+                None,
+            )
+            .await
+            .expect("register the posting key as a relay member");
+    }
+
     /// Drive a single POST /events request through the router and return the
     /// HTTP status code.
     async fn post_events(
@@ -4108,6 +4124,120 @@ mod postgres_tests {
             .await
             .expect("router oneshot")
             .status()
+    }
+
+    /// Like [`post_events`], but also returns the JSON body of the answer.
+    async fn post_events_with_body(
+        state: Arc<crate::state::AppState>,
+        host: &str,
+        pubkey_hex: &str,
+        body: &[u8],
+    ) -> (axum::http::StatusCode, serde_json::Value) {
+        use axum::body::Body;
+        use axum::http::{header, Request};
+        use tower::ServiceExt;
+
+        let response = crate::router::build_router(state)
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/events")
+                    .header(header::HOST, host)
+                    .header("x-pubkey", pubkey_hex)
+                    .body(Body::from(body.to_vec()))
+                    .expect("build request"),
+            )
+            .await
+            .expect("router oneshot");
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .expect("read body");
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    /// A relay-only event signed by `keys`: a request that reaches the handler is answered 400.
+    fn relay_only_event_json(keys: &Keys) -> Vec<u8> {
+        let event = EventBuilder::new(
+            Kind::Custom(buzz_core::kind::KIND_NIP43_MEMBERSHIP_LIST as u16),
+            "",
+        )
+        .sign_with_keys(keys)
+        .expect("sign relay-only event");
+        serde_json::to_vec(&event).expect("serialize event")
+    }
+
+    /// R88: a registered agent key (a `relay_members` row, not an admin device) passes the
+    /// closed Signal Story relay on a Colony HTTP route. The same request from a key that is
+    /// not registered is refused 403 `relay_membership_required` in the R69 `{error, message}`
+    /// shape, before the handler runs. Every Colony HTTP route is closed to non-members.
+    #[test]
+    #[ignore = "requires Postgres"]
+    fn a_registered_agent_key_passes_the_closed_relay_and_an_unregistered_key_is_refused() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("current_thread runtime");
+        let state = rt
+            .block_on(bridge_handler_test_state())
+            .expect("local Postgres not reachable");
+        let host = "agent-gate.local";
+
+        let agent = Keys::generate();
+        let agent_hex = agent.public_key().to_hex();
+        rt.block_on(register_member(&state, &agent_hex));
+        // Not an admin device: it is admitted by the roster alone.
+        assert_eq!(
+            rt.block_on(crate::api::relay_members::ss_device(&state, &agent_hex))
+                .expect("device lookup"),
+            crate::api::relay_members::SsDevice::Unknown
+        );
+        let decision = rt
+            .block_on(crate::api::relay_members::check_relay_membership(
+                &state,
+                buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID),
+                agent.public_key().as_bytes(),
+                None,
+                None,
+            ))
+            .expect("membership check");
+        assert_eq!(
+            decision,
+            crate::api::relay_members::MembershipDecision::Member
+        );
+        let (status, _) = rt.block_on(post_events_with_body(
+            state.clone(),
+            host,
+            &agent_hex,
+            &relay_only_event_json(&agent),
+        ));
+        assert_eq!(
+            status,
+            axum::http::StatusCode::BAD_REQUEST,
+            "the gate let the registered agent key through to the handler"
+        );
+
+        let stranger = Keys::generate();
+        let (status, body) = rt.block_on(post_events_with_body(
+            state,
+            host,
+            &stranger.public_key().to_hex(),
+            &relay_only_event_json(&stranger),
+        ));
+        assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "relay_membership_required", "{body}");
+        assert_eq!(
+            body["message"], "You must be a relay member to access this relay",
+            "{body}"
+        );
+        assert_eq!(
+            body.as_object().map(|fields| fields.len()),
+            Some(2),
+            "exactly {{error, message}}: {body}"
+        );
     }
 
     /// Collect buzz_events_rejected_total with (transport, reason) labels from
@@ -4222,6 +4352,7 @@ mod postgres_tests {
 
         let client_keys = Keys::generate();
         let pubkey_hex = client_keys.public_key().to_hex();
+        rt.block_on(register_member(&state, &pubkey_hex));
 
         // Kind 13534 (membership snapshot) is relay-only; ingest_event rejects
         // it before reaching signature verification.
@@ -4405,6 +4536,7 @@ mod postgres_tests {
 
         let client_keys = Keys::generate();
         let pubkey_hex = client_keys.public_key().to_hex();
+        rt.block_on(register_member(&state, &pubkey_hex));
 
         let relay_only_event = EventBuilder::new(
             Kind::Custom(buzz_core::kind::KIND_NIP43_MEMBERSHIP_LIST as u16),

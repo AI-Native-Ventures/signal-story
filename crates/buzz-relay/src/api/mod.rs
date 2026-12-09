@@ -157,15 +157,16 @@ pub mod relay_members {
                 SsDevice::SignedOut => return Ok(MembershipDecision::DeviceSignedOut),
                 SsDevice::Unknown => {}
             }
-        } else {
-            let is_member = state
-                .db
-                .is_relay_member(community, &pubkey_hex)
-                .await
-                .map_err(|e| format!("relay membership check failed: {e}"))?;
-            if is_member {
-                return Ok(MembershipDecision::Member);
-            }
+        }
+        // Colony's roster. In Signal Story this is where registered agent keys are admitted: a
+        // key that is not an admin device is a member only when it was registered as one (R88).
+        let is_member = state
+            .db
+            .is_relay_member(community, &pubkey_hex)
+            .await
+            .map_err(|e| format!("relay membership check failed: {e}"))?;
+        if is_member {
+            return Ok(MembershipDecision::Member);
         }
 
         if state.config.allow_nip_oa_auth {
