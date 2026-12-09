@@ -1670,7 +1670,6 @@ fn b1_the_review_freeze_properties_are_blocked_in_every_place() {
         ".i{column-count:2}",
         ".i{column-width:10px}",
         ".i{column-fill:auto}",
-        ".i{column-gap:1px}",
         ".i{column-rule:1px solid red}",
         ".i{column-span:all}",
         ".i{COLUMNS:2}",
@@ -1761,7 +1760,7 @@ fn b1_ordinary_designer_css_passes() {
         "nav a[aria-current]{text-decoration:underline}a:hover{color:red}p::before{content:'x'}",
         ".g{display:grid;grid-template-columns:repeat(2,1fr);grid-gap:0;gap:8px 4px}",
         ".c{border:1px solid #ccc;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.2);opacity:.9}",
-        ".t{transition:color .2s ease,background .2s ease;transform:translateY(-2px) rotate(1deg)}",
+        ".t{transition:opacity .2s ease,transform .2s ease;transform:translateY(-2px) rotate(1deg)}",
         "@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}.p{animation:pop .3s ease both}",
         "@media (min-width:600px){.g{grid-template-columns:repeat(3,1fr)}}",
         ":root{--accent:#c0392b;--gap:12px}.a{color:var(--accent);margin:var(--gap)}",
@@ -1838,34 +1837,6 @@ fn b1_custom_properties_cannot_reach_a_url() {
         for r in blocked_everywhere(css) {
             assert!(r.has_blocking(), "{css}: {:#?}", r.findings);
         }
-    }
-}
-
-#[test]
-fn b1_the_property_scan_is_fast_on_the_worst_8_mib_inputs() {
-    let limit = 8 * 1024 * 1024 - 100;
-    for unit in [
-        "a:b;",
-        "a{b:c}",
-        "{",
-        ";",
-        "}",
-        ":",
-        "@",
-        "@x ",
-        "filter:blur(1px);",
-        "color:red;",
-        "box-shadow:0 0,0 0,0 0,0 0,0 0;",
-    ] {
-        let css = unit.repeat(limit / unit.len());
-        let started = std::time::Instant::now();
-        let r = run(&with_css_file(&css));
-        let took = started.elapsed().as_secs_f64();
-        assert!(
-            r.has_blocking() || unit == "color:red;" || unit == "}",
-            "{unit}"
-        );
-        assert!(took < 5.0, "{unit}: {took}s");
     }
 }
 
@@ -2039,4 +2010,1103 @@ fn b4_a_stylesheet_link_names_a_css_file() {
         )
     });
     assert_clean(&b, "icon");
+}
+
+// ===========================================================================
+// P3-T04b fix round 1 (R90b): count and size caps
+// ===========================================================================
+
+/// CPU seconds this process has used, from `ps -o time=` (`[[d-]h:]m:ss.ss`).
+fn cpu_seconds() -> Option<f64> {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "time=", "-p", &std::process::id().to_string()])
+        .output()
+        .ok()?;
+    let text = std::str::from_utf8(&out.stdout).ok()?.trim().to_string();
+    let (days, rest) = match text.split_once('-') {
+        Some((d, r)) => (d.parse::<f64>().ok()?, r.to_string()),
+        None => (0.0, text),
+    };
+    let mut secs = 0.0;
+    for part in rest.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some(days * 86_400.0 + secs)
+}
+
+/// Seconds a call took: CPU time where `ps` can tell (macOS), else wall time.
+/// Run under nextest (one process per test) so other tests add no CPU time.
+struct Clock {
+    wall: std::time::Instant,
+    cpu: Option<f64>,
+}
+
+impl Clock {
+    fn start() -> Self {
+        Self {
+            wall: std::time::Instant::now(),
+            cpu: cpu_seconds(),
+        }
+    }
+
+    fn elapsed(&self) -> f64 {
+        match (self.cpu, cpu_seconds()) {
+            (Some(before), Some(after)) => (after - before).max(0.0),
+            _ => self.wall.elapsed().as_secs_f64(),
+        }
+    }
+}
+
+/// Add `css` to the home page head, and `other` to the shared css file.
+fn two_places(head_css: &str, file_css: &str) -> Bundle {
+    let mut b = with_css_file(file_css);
+    edit(&mut b, "index.html", |s| {
+        s.replace("</head>", &format!("<style>{head_css}</style></head>"))
+    });
+    b
+}
+
+fn assert_too_complex(b: &Bundle, what: &str, word: &str) {
+    let r = assert_blocked(b, what);
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains(word)),
+        "{what}: {:#?}",
+        r.findings
+    );
+}
+
+fn assert_not_allowed(b: &Bundle, what: &str) {
+    let r = assert_blocked(b, what);
+    assert!(r.has(Code::HtmlNotAllowed), "{what}: {:#?}", r.findings);
+}
+
+fn list(prefix: &str, from: usize, to: usize) -> String {
+    (from..to)
+        .map(|i| format!("{prefix}{i}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+// ---------- 1. font-family and @font-face ----------
+
+#[test]
+fn r90_1_font_family_has_at_most_8_names_and_200_bytes() {
+    // 8 names pass, 9 do not (a comma inside quotes is not a name break).
+    assert_clean(
+        &page_with_css(&format!("p{{font-family:{}}}", list("f", 0, 8))),
+        "8",
+    );
+    assert_clean(
+        &page_with_css("p{font-family:\"a,b\",c,d,e,f,g,h,i}"),
+        "8 with a quoted comma",
+    );
+    for css in [
+        format!("p{{font-family:{}}}", list("f", 0, 9)),
+        "p{font-family:\"a\",b,c,d,e,f,g,h,i}".to_string(),
+        format!("p{{font-family:{} !important}}", list("f", 0, 9)),
+        format!("p{{FONT-FAMILY:{}}}", list("f", 0, 9)),
+    ] {
+        for (n, b) in css_in_all_three_places(&css).into_iter().enumerate() {
+            assert_too_complex(&b, &format!("place {n}: {css}"), "names");
+        }
+    }
+    // 200 bytes pass, 201 do not.
+    let name = |n: usize| format!("p{{font-family:{}}}", "x".repeat(n));
+    assert_clean(&page_with_css(&name(200)), "200 bytes");
+    assert_clean(&with_css_file(&name(200)), "200 bytes in a file");
+    for (n, b) in css_in_all_three_places(&name(201)).into_iter().enumerate() {
+        assert_too_complex(&b, &format!("place {n}: 201 bytes"), "200 bytes");
+    }
+    // The font shorthand follows the same two caps.
+    assert_clean(
+        &page_with_css(&format!("p{{font:12px {}}}", list("g", 0, 8))),
+        "font 8",
+    );
+    assert_too_complex(
+        &page_with_css(&format!("p{{font:12px {}}}", list("g", 0, 9))),
+        "font 9",
+        "names",
+    );
+    assert_too_complex(
+        &page_with_css(&format!("p{{font:12px {}}}", "x".repeat(201))),
+        "font 201 bytes",
+        "200 bytes",
+    );
+    // No var(): a custom property could hold any list.
+    for css in [
+        "p{font-family:var(--f)}",
+        "p{font-family:a,var(--f)}",
+        "p{font:12px var(--f)}",
+        "p{font:12px/1.5 VAR(--f)}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_not_allowed(&b, &format!("place {n}: {css}"));
+        }
+    }
+}
+
+#[test]
+fn r90_1_a_bundle_names_at_most_16_distinct_families() {
+    // 16 across a style element and a css file pass; the same name repeated,
+    // in any case or quoting, is one name; generic keywords are free.
+    let b = two_places(
+        &format!("p{{font-family:{}}}", list("n", 0, 8)),
+        &format!(
+            "p{{font-family:{},serif,sans-serif,monospace,system-ui,cursive}}q{{font-family:\"N0\",n1}}r{{font-family:'n2'}}",
+            list("n", 8, 11)
+        ),
+    );
+    assert_clean(&b, "11 names and generics");
+    let sixteen = two_places(
+        &format!("p{{font-family:{}}}", list("n", 0, 8)),
+        &format!(
+            "p{{font-family:{}}}{}",
+            list("n", 8, 16),
+            "q{font-family:n0}".repeat(50)
+        ),
+    );
+    assert_clean(&sixteen, "16 names");
+    let seventeen = two_places(
+        &format!("p{{font-family:{}}}", list("n", 0, 8)),
+        &format!("p{{font-family:{}}}q{{font-family:n16}}", list("n", 8, 16)),
+    );
+    assert_too_complex(&seventeen, "17 names", "font families");
+    // One declaration per rule, many rules: the review's F2.
+    let many: String = (0..300).map(|i| format!("p{{font-family:m{i}}}")).collect();
+    assert_too_complex(&with_css_file(&many), "300 rules", "font families");
+    // The font shorthand names families too, whatever else is in it.
+    let sized: String = (0..17)
+        .map(|i| format!("p{{font:{}px/1.5 italic bold s{i}}}", 10 + i))
+        .collect();
+    assert_too_complex(
+        &with_css_file(&sized),
+        "17 shorthand families",
+        "font families",
+    );
+    let same: String = (0..40)
+        .map(|i| format!("p{{font:{}px/1.5 italic bold Same}}", 10 + i))
+        .collect();
+    assert_clean(&with_css_file(&same), "one shorthand family, many sizes");
+    let numbered: String = (0..17).map(|i| format!("p{{font:12px f{i}x1}}")).collect();
+    assert_too_complex(
+        &with_css_file(&numbered),
+        "names with digits",
+        "font families",
+    );
+}
+
+#[test]
+fn r90_1_a_bundle_has_at_most_16_font_face_rules() {
+    // The css file sits in assets/, the page one directory up.
+    let face = "@font-face{font-family:Brand;src:url(logo.png)}";
+    let page_face = "@font-face{font-family:Brand;src:url(assets/logo.png)}";
+    assert_clean(&with_css_file(&face.repeat(16)), "16 rules");
+    assert_clean(
+        &two_places(&page_face.repeat(8), &face.repeat(8)),
+        "8 + 8 rules",
+    );
+    assert_too_complex(&with_css_file(&face.repeat(17)), "17 rules", "@font-face");
+    assert_too_complex(
+        &two_places(&page_face.repeat(9), &face.repeat(8)),
+        "9 + 8 rules",
+        "@font-face",
+    );
+    // The review's F8: unicode-range faces.
+    let ranges: String = (0..500)
+        .map(|i| format!("@font-face{{font-family:R;src:url(logo.png);unicode-range:U+{i:04X}}}"))
+        .collect();
+    assert_too_complex(&with_css_file(&ranges), "500 faces", "@font-face");
+    // An @ inside a string is not a rule (reviewer's m1).
+    assert_clean(
+        &page_with_css("p::after{content:\"hello@zodwa.co.za\"}"),
+        "email in a string",
+    );
+    assert_clean(
+        &page_with_css("p::after{content:'@font-face @media'}"),
+        "at words in a string",
+    );
+    // A real at-rule after a string with a quote in it is still seen.
+    assert_not_allowed(
+        &page_with_css("p::after{content:\"it's\"}@supports (a:b){p{color:red}}"),
+        "rule after an apostrophe",
+    );
+    // A string ends at a new line, as in a browser.
+    assert_not_allowed(
+        &page_with_css("p::after{content:\"abc\n}@layer x{p{color:red}}"),
+        "rule after an unfinished string",
+    );
+}
+
+// ---------- 3. content ----------
+
+#[test]
+fn r90_3_content_is_at_most_64_bytes_and_has_no_var() {
+    let content = |n: usize| format!("p::before{{content:\"{}\"}}", "x".repeat(n - 2));
+    assert_clean(&page_with_css(&content(64)), "64 bytes");
+    assert_clean(&with_css_file(&content(64)), "64 bytes in a file");
+    for (n, b) in css_in_all_three_places(&content(65))
+        .into_iter()
+        .enumerate()
+    {
+        assert_too_complex(&b, &format!("place {n}: 65 bytes"), "content");
+    }
+    assert_clean(
+        &page_with_css("p::before{content:\"x\" !important}"),
+        "important",
+    );
+    assert_too_complex(
+        &page_with_css(&format!(
+            "p::before{{content:\"{}\" !important}}",
+            "x".repeat(70)
+        )),
+        "long with important",
+        "content",
+    );
+    // The review's F5: a long string, a var() holding one.
+    assert_too_complex(
+        &page_with_css(&format!("p::before{{content:\"{}\"}}", "x".repeat(100_000))),
+        "100 KB string",
+        "content",
+    );
+    for css in [
+        "p::before{content:var(--a)}",
+        "p::before{content:\"a\" var(--a)}",
+        "p::before{content:VAR(--a)}",
+        ":root{--a:\"x\"}p::before{content:var(--a,'')}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_not_allowed(&b, &format!("place {n}: {css}"));
+        }
+    }
+    // A `;` inside the string does not cut the value short.
+    let cut = format!("p::before{{content:\"{};\"}}", "x".repeat(70));
+    assert_too_complex(&page_with_css(&cut), "semicolon in the string", "content");
+}
+
+// ---------- 2 and 4. visible text and elements per page ----------
+
+/// Bytes of visible text in a page of the good bundle (no entities in it).
+fn base_text(html: &str) -> usize {
+    let start = html.find("<title>").unwrap_or(0);
+    let end = html.find("</title>").map_or(0, |e| e + 8);
+    let without = format!("{}{}", &html[..start], &html[end.max(start)..]);
+    let mut in_tag = false;
+    let mut n = 0;
+    for c in without.bytes() {
+        match c {
+            b'<' => in_tag = true,
+            b'>' => in_tag = false,
+            c if !in_tag && !c.is_ascii_whitespace() => n += 1,
+            _ => {}
+        }
+    }
+    n
+}
+
+/// Elements in a page of the good bundle.
+fn base_elements(html: &str) -> usize {
+    let b = html.as_bytes();
+    (0..b.len().saturating_sub(1))
+        .filter(|&i| b[i] == b'<' && b[i + 1].is_ascii_alphabetic())
+        .count()
+}
+
+fn index_html() -> String {
+    String::from_utf8(good().remove("index.html").unwrap()).unwrap()
+}
+
+#[test]
+fn r90_2_a_page_holds_at_most_100_kb_of_visible_text() {
+    let base = base_text(&index_html());
+    let room = 100_000 - base;
+    assert_clean(
+        &with_body(&format!("<p>{}</p>", "a".repeat(room))),
+        "at the limit",
+    );
+    assert_too_complex(
+        &with_body(&format!("<p>{}</p>", "a".repeat(room + 1))),
+        "one over",
+        "visible text",
+    );
+    // After character references are decoded: 5 raw bytes make 1.
+    assert_clean(
+        &with_body(&format!("<p>{}</p>", "&amp;".repeat(room))),
+        "entities at the limit",
+    );
+    assert_too_complex(
+        &with_body(&format!("<p>{}</p>", "&amp;".repeat(room + 1))),
+        "entities one over",
+        "visible text",
+    );
+    // Summed over text nodes, white space not counted, style and title text
+    // not counted.
+    let spread = format!(
+        "{}<p>{}</p>",
+        "<p>{}</p>".replace("{}", &"a".repeat(10_000)).repeat(9),
+        "a".repeat(room - 90_000)
+    );
+    assert_clean(&with_body(&spread), "spread over nodes, at the limit");
+    assert_too_complex(
+        &with_body(&format!("{spread}<i>a</i>")),
+        "spread over nodes, one over",
+        "visible text",
+    );
+    assert_clean(
+        &with_body(&format!(
+            "<p>{}</p>{}",
+            "a".repeat(room),
+            " \n\t ".repeat(50_000)
+        )),
+        "white space is free",
+    );
+    assert_clean(
+        &with_head(&format!("<style>{}</style>", " ".repeat(10_000))),
+        "style text is not visible text",
+    );
+    // Each page has its own count.
+    let mut b = good();
+    for page in ["index.html", "prices.html"] {
+        let base = base_text(&String::from_utf8(good().remove(page).unwrap()).unwrap());
+        edit(&mut b, page, |s| {
+            s.replace(
+                "</main>",
+                &format!("<p>{}</p></main>", "a".repeat(100_000 - base)),
+            )
+        });
+    }
+    assert_clean(&b, "two full pages");
+}
+
+#[test]
+fn r90_4_a_page_holds_at_most_5000_elements() {
+    let base = base_elements(&index_html());
+    let room = 5_000 - base;
+    assert_clean(&with_body(&"<i></i>".repeat(room)), "at the limit");
+    assert_too_complex(
+        &with_body(&"<i></i>".repeat(room + 1)),
+        "one over",
+        "elements",
+    );
+    // Void elements and svg elements count too.
+    assert_clean(&with_body(&"<br>".repeat(room)), "void at the limit");
+    assert_too_complex(
+        &with_body(&"<br>".repeat(room + 1)),
+        "void one over",
+        "elements",
+    );
+    assert_clean(
+        &with_body(&format!("<svg>{}</svg>", "<g></g>".repeat(1_999))),
+        "svg at its own limit",
+    );
+    assert_too_complex(
+        &with_body(&format!(
+            "{}<svg>{}</svg>",
+            "<i></i>".repeat(room - 1_000),
+            "<g></g>".repeat(1_999)
+        )),
+        "svg and html together",
+        "elements",
+    );
+    // The review's F6: scroll containers.
+    let scrollers = "<div style=\"overflow:scroll;width:30px;height:30px\">a</div>".repeat(5_000);
+    assert_too_complex(&with_body(&scrollers), "5000 scrollers", "elements");
+    // Another page starts at zero.
+    let mut b = good();
+    for page in ["index.html", "prices.html"] {
+        let base = base_elements(&String::from_utf8(good().remove(page).unwrap()).unwrap());
+        edit(&mut b, page, |s| {
+            s.replace(
+                "</main>",
+                &format!("{}</main>", "<i></i>".repeat(5_000 - base)),
+            )
+        });
+    }
+    assert_clean(&b, "two full pages");
+}
+
+// ---------- 5. css per bundle ----------
+
+#[test]
+fn r90_5_a_bundle_holds_at_most_200_kb_of_css() {
+    let original = good().get("assets/style.css").unwrap().len();
+    // with_css_file adds a newline before and after.
+    let room = 200_000 - original - 2;
+    assert_clean(&with_css_file(&" ".repeat(room)), "file at the limit");
+    assert_too_complex(
+        &with_css_file(&" ".repeat(room + 1)),
+        "file one over",
+        "200000 bytes",
+    );
+    // Style elements, style attributes and css files together.
+    let half = 100_000;
+    let b = two_places(&" ".repeat(half), &" ".repeat(room - half));
+    assert_clean(&b, "style element and file at the limit");
+    let over = two_places(&" ".repeat(half + 1), &" ".repeat(room - half + 1));
+    assert_too_complex(&over, "style element and file over", "200000 bytes");
+    // 2,000 style attributes of 40 bytes are 80,000.
+    let attrs = "<p style=\"color:red;color:red;color:red;color:red;\">a</p>".repeat(2_000);
+    assert_clean(&with_body(&attrs), "attributes under the cap");
+    let mut b = with_body(&attrs);
+    edit(&mut b, "assets/style.css", |s| {
+        format!("{s}{}", " ".repeat(125_000))
+    });
+    assert_too_complex(&b, "attributes and file over", "200000 bytes");
+    // The review's F7: a stylesheet too big to hold 20,000 rules is cut off.
+    let rules: String = (0..20_000)
+        .map(|i| format!("div:nth-child({i}n+1) > span:not(.a{i}) + i{{color:red}}"))
+        .collect();
+    assert_too_complex(
+        &with_css_file(&rules),
+        "20000 selector rules",
+        "200000 bytes",
+    );
+}
+
+// ---------- 6. stroke-dasharray, stroke-dashoffset ----------
+
+#[test]
+fn r90_6_stroke_dash_is_refused_as_attribute_and_property() {
+    for snippet in [
+        "<svg><path d=\"M0 0L1 1\" stroke-dasharray=\"1 2\"/></svg>",
+        "<svg><path d=\"M0 0L1 1\" stroke-dashoffset=\"1\"/></svg>",
+        "<svg><path d=\"M0 0L1 1\" STROKE-DASHARRAY=\"1 2\"/></svg>",
+        "<svg><g stroke-dasharray=\"1\"><path d=\"M0 0\"/></g></svg>",
+        "<svg><path d=\"M0 0L1 1\" style=\"stroke-dasharray:1 2\"/></svg>",
+        "<svg><path d=\"M0 0L1 1\" style=\"stroke-dashoffset:3\"/></svg>",
+        "<p style=\"stroke-dasharray:1 2\">a</p>",
+    ] {
+        assert_not_allowed(&with_body(snippet), snippet);
+    }
+    for css in [
+        ".s{stroke-dasharray:1 2}",
+        ".s{stroke-dashoffset:3px}",
+        ".s{STROKE-DASHARRAY:1}",
+        "@media (min-width:1px){.s{stroke-dasharray:1}}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            let r = assert_blocked(&b, &format!("place {n}: {css}"));
+            assert!(
+                r.findings
+                    .iter()
+                    .any(|f| f.code == Code::HtmlNotAllowed && f.detail.contains("never allowed")),
+                "{css}: {:#?}",
+                r.findings
+            );
+        }
+    }
+    let mut b = good();
+    b.insert(
+        "assets/d.svg",
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\" stroke-dasharray=\"1\"/></svg>"
+            .to_vec(),
+    );
+    assert_not_allowed(&b, "svg file");
+    // Other stroke properties still pass.
+    assert_clean(
+        &with_body("<svg><path d=\"M0 0L1 1\" stroke=\"red\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>"),
+        "plain stroke",
+    );
+}
+
+// ---------- 7 and 10. image and svg uses, image pixels ----------
+
+fn svg_file() -> Vec<u8> {
+    b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><rect width=\"1\" height=\"1\"/></svg>"
+        .to_vec()
+}
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut v = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    v.extend_from_slice(&w.to_be_bytes());
+    v.extend_from_slice(&h.to_be_bytes());
+    v.extend_from_slice(&[8, 6, 0, 0, 0]);
+    v
+}
+
+fn gif(w: u16, h: u16) -> Vec<u8> {
+    let mut v = b"GIF89a".to_vec();
+    v.extend_from_slice(&w.to_le_bytes());
+    v.extend_from_slice(&h.to_le_bytes());
+    v
+}
+
+fn jpeg(w: u16, h: u16) -> Vec<u8> {
+    let mut v = vec![0xff, 0xd8, 0xff, 0xc0, 0, 11, 8];
+    v.extend_from_slice(&h.to_be_bytes());
+    v.extend_from_slice(&w.to_be_bytes());
+    v.push(3);
+    v
+}
+
+fn webp(w: u32, h: u32) -> Vec<u8> {
+    let mut v = b"RIFF\0\0\0\0WEBPVP8X\n\0\0\0\0\0\0\0".to_vec();
+    v.extend_from_slice(&(w - 1).to_le_bytes()[..3]);
+    v.extend_from_slice(&(h - 1).to_le_bytes()[..3]);
+    v
+}
+
+fn imgs(src: &str, n: usize) -> String {
+    format!("<img src=\"{src}\" alt=\"x\">").repeat(n)
+}
+
+#[test]
+fn r90_7_an_svg_file_is_used_at_most_20_times_per_page() {
+    let with_svg = |body: &str| {
+        let mut b = with_body(body);
+        b.insert("assets/x.svg", svg_file());
+        b
+    };
+    assert_clean(&with_svg(&imgs("assets/x.svg", 20)), "20 img");
+    assert_too_complex(&with_svg(&imgs("assets/x.svg", 21)), "21 img", "20");
+    // css url() in a style element and in style attributes counts, srcset too.
+    let styled = "<i style=\"background:url(assets/x.svg)\"></i>".repeat(20);
+    assert_clean(&with_svg(&styled), "20 style attributes");
+    assert_too_complex(
+        &with_svg(&format!("{styled}{}", imgs("assets/x.svg", 1))),
+        "20 + 1",
+        "20",
+    );
+    let mut b = with_svg(&imgs("assets/x.svg", 18));
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</head>",
+            "<style>a{background:url(assets/x.svg)}</style></head>",
+        )
+    });
+    assert_clean(&b, "18 img and 1 css use");
+    let srcset =
+        "<img src=\"assets/logo.png\" alt=\"x\" srcset=\"assets/x.svg 1x, assets/x.svg 2x\">";
+    assert_clean(&with_svg(&srcset.repeat(10)), "20 srcset entries");
+    assert_too_complex(&with_svg(&srcset.repeat(11)), "22 srcset entries", "20");
+    assert_too_complex(
+        &with_svg(&format!("{}{}", imgs("assets/x.svg", 19), srcset)),
+        "19 img and 2 srcset",
+        "20",
+    );
+    // An svg <image> element and an icon link are uses as well.
+    let inline = "<svg><image href=\"assets/x.svg\"/></svg>".repeat(21);
+    assert_too_complex(&with_svg(&inline), "21 svg images", "20");
+    // Per page and per file: 20 on each of two pages, 20 each of two files.
+    let mut b = good();
+    b.insert("assets/x.svg", svg_file());
+    b.insert("assets/y.svg", svg_file());
+    for page in ["index.html", "prices.html"] {
+        edit(&mut b, page, |s| {
+            s.replace(
+                "</main>",
+                &format!(
+                    "{}{}</main>",
+                    imgs("assets/x.svg", 20),
+                    imgs("assets/y.svg", 20)
+                ),
+            )
+        });
+    }
+    assert_clean(&b, "two pages, two files");
+    // A linked stylesheet's uses count on every page that links it.
+    let mut b = good();
+    b.insert("assets/x.svg", svg_file());
+    b.insert(
+        "assets/uses.css",
+        "a{background:url(x.svg)}".repeat(20).into_bytes(),
+    );
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</head>",
+            "<link rel=\"stylesheet\" href=\"assets/uses.css\"></head>",
+        )
+        .replace("</main>", &format!("{}</main>", imgs("assets/x.svg", 1)))
+    });
+    let r = assert_blocked(&b, "css file uses plus a page use");
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.code == Code::HtmlTooComplex && f.file.as_deref() == Some("index.html")),
+        "{:#?}",
+        r.findings
+    );
+    edit(&mut b, "index.html", |s| {
+        s.replace(&imgs("assets/x.svg", 1), "")
+    });
+    assert_clean(&b, "css file uses alone");
+    edit(&mut b, "contact.html", |s| {
+        s.replace("</main>", &format!("{}</main>", imgs("assets/x.svg", 20)))
+    });
+    assert_clean(&b, "another page that does not link the stylesheet");
+}
+
+#[test]
+fn r90_10_images_are_read_by_header_and_capped_in_pixels() {
+    let mpx = 1024 * 1024;
+    let page_with = |name: &str, bytes: Vec<u8>| {
+        let mut b = with_body(&imgs(&format!("assets/{name}"), 1));
+        b.insert(format!("assets/{name}"), bytes);
+        b
+    };
+    // 16 megapixels (4096 x 4096) pass for every format, one more row does not.
+    for (name, at, over) in [
+        ("a.png", png(4096, 4096), png(4096, 4097)),
+        ("a.gif", gif(4096, 4096), gif(4096, 4097)),
+        ("a.jpg", jpeg(4096, 4096), jpeg(4096, 4097)),
+        ("a.jpeg", jpeg(4096, 4096), jpeg(4097, 4096)),
+        ("a.webp", webp(4096, 4096), webp(4096, 4097)),
+    ] {
+        assert_clean(&page_with(name, at), name);
+        let r = assert_blocked(&page_with(name, over), name);
+        assert!(
+            r.findings.iter().any(|f| f.code == Code::HtmlTooComplex
+                && f.file.as_deref() == Some(&format!("assets/{name}"))),
+            "{name}: {:#?}",
+            r.findings
+        );
+    }
+    // The review's F14: 20,000 x 20,000.
+    assert_too_complex(
+        &page_with("big.png", png(20_000, 20_000)),
+        "400 megapixels",
+        "megapixels",
+    );
+    assert_too_complex(
+        &page_with("big.png", png(u32::MAX, u32::MAX)),
+        "huge",
+        "megapixels",
+    );
+    // An unreadable header is refused, in every format, empty or cut short.
+    for (name, bytes) in [
+        ("bad.png", b"not a png".to_vec()),
+        ("bad.png", Vec::new()),
+        ("bad.png", png(4, 4)[..20].to_vec()),
+        ("bad.png", png(0, 4)),
+        ("bad.gif", b"GIF89".to_vec()),
+        ("bad.jpg", vec![0xff, 0xd8, 0xff, 0xda, 0, 2]),
+        ("bad.jpg", b"GIF89a....".to_vec()),
+        ("bad.webp", b"RIFF\0\0\0\0WEBPJUNK".to_vec()),
+        ("bad.avif", b"\0\0\0\x1cftypavif".to_vec()),
+        ("bad.png", gif(5, 5)),
+    ] {
+        assert_not_allowed(&page_with(name, bytes), name);
+    }
+    // An image nothing uses is not read.
+    let mut b = good();
+    b.insert("assets/unused.png", b"not a png".to_vec());
+    assert_clean(&b, "unused image");
+    // 60 megapixels per page, each use counted. The good page already uses three
+    // 1 x 1 images (two in the page, one in its stylesheet).
+    let rest = u32::try_from(60 * mpx - 3 * 16 * mpx - 3).unwrap();
+    let mut b = good();
+    b.insert("assets/a.png", png(4096, 4096));
+    b.insert("assets/c.png", png(1, rest));
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</main>",
+            &format!(
+                "{}{}</main>",
+                imgs("assets/a.png", 3),
+                imgs("assets/c.png", 1)
+            ),
+        )
+    });
+    assert_clean(&b, "60 megapixels");
+    edit(&mut b, "index.html", |s| {
+        s.replace("</main>", &format!("{}</main>", imgs("assets/logo.png", 1)))
+    });
+    assert_too_complex(&b, "60 megapixels and one pixel", "megapixels");
+    // The same file four times is 64.
+    let mut b = good();
+    b.insert("assets/a.png", png(4096, 4096));
+    edit(&mut b, "contact.html", |s| {
+        s.replace("</main>", &format!("{}</main>", imgs("assets/a.png", 4)))
+    });
+    assert_too_complex(&b, "four uses of 16", "megapixels");
+    edit(&mut b, "contact.html", |s| {
+        s.replacen(&imgs("assets/a.png", 1), "", 1)
+    });
+    assert_clean(&b, "three uses of 16");
+    // Uses in css (a style attribute, a linked stylesheet) count as well.
+    let mut b = good();
+    b.insert("assets/a.png", png(4096, 4096));
+    b.insert(
+        "assets/pics.css",
+        "a{background:url(a.png)}".repeat(4).into_bytes(),
+    );
+    edit(&mut b, "contact.html", |s| {
+        s.replace(
+            "</head>",
+            "<link rel=\"stylesheet\" href=\"assets/pics.css\"></head>",
+        )
+    });
+    assert_too_complex(&b, "css uses", "megapixels");
+    // Another page starts at zero.
+    let mut b = good();
+    b.insert("assets/a.png", png(4096, 4096));
+    for page in ["index.html", "prices.html"] {
+        edit(&mut b, page, |s| {
+            s.replace("</main>", &format!("{}</main>", imgs("assets/a.png", 3)))
+        });
+    }
+    assert_clean(&b, "48 megapixels on each of two pages");
+}
+
+// ---------- 8. shadows ----------
+
+#[test]
+fn r90_8_shadow_blur_and_spread_are_at_most_64_px() {
+    let ok = |value: &str| {
+        for prop in ["box-shadow", "text-shadow"] {
+            assert_clean(
+                &page_with_css(&format!("p{{{prop}:{value}}}")),
+                &format!("{prop}:{value}"),
+            );
+        }
+    };
+    let over = |value: &str| {
+        for prop in ["box-shadow", "text-shadow"] {
+            let css = format!("p{{{prop}:{value}}}");
+            for (n, b) in css_in_all_three_places(&css).into_iter().enumerate() {
+                assert_too_complex(&b, &format!("place {n}: {css}"), "px");
+            }
+        }
+    };
+    ok("0 0 64px red");
+    ok("0 0 64.0px red");
+    ok("0 0 64px 0 red");
+    ok("0 0 4rem red");
+    ok("0 0 4em rgba(0, 0, 0, .5)");
+    ok("0 0 48pt red");
+    ok("1px 2px 3px red");
+    ok("red 0 0 64px");
+    ok("0 0 0 red");
+    ok("0 0 64px rgba(0,0,0,.2),0 0 1px red");
+    ok("0 0 6.4e1px red");
+    over("0 0 65px red");
+    over("0 0 64.1px red");
+    over("0 0 4.1rem red");
+    over("0 0 4.1em red");
+    over("0 0 49pt red");
+    over("0 0 3000px red");
+    over("0 0 1e2px red");
+    over("0 0 1e999px red");
+    over("0 0 2in red");
+    over("0 0 1px rgba(0, 0, 0, .1),0 0 65px red");
+    over("0 0 0 3000px red");
+    over("inset 0 0 65px red");
+    // Spread (box-shadow's fourth length), negative too.
+    assert_clean(
+        &page_with_css("p{box-shadow:0 0 1px 64px red}"),
+        "spread 64",
+    );
+    assert_clean(
+        &page_with_css("p{box-shadow:0 0 1px -64px red}"),
+        "spread -64",
+    );
+    over_for("box-shadow", "0 0 1px 65px red");
+    over_for("box-shadow", "0 0 1px -65px red");
+    over_for("box-shadow", "inset 0 0 1px 3000px rgba(0,0,0,.2)");
+    // The review's F12.
+    over_for(
+        "box-shadow",
+        "0 0 3000px 3000px rgba(0,0,0,.1),0 0 3000px 3000px rgba(0,0,0,.1),0 0 3000px 3000px rgba(0,0,0,.1),0 0 3000px 3000px rgba(0,0,0,.1)",
+    );
+    // Units that cannot be converted are refused, and so are functions.
+    for value in [
+        "0 0 1vw red",
+        "0 0 1vh red",
+        "0 0 5% red",
+        "0 0 1ch red",
+        "0 0 1ex red",
+        "0 0 calc(1px + 1px) red",
+        "0 0 min(1px,2px) red",
+        "0 0 clamp(1px,2px,3px) red",
+        "0 0 1px 1vw red",
+        "0 0 5 red",
+        "0 0 1foo red",
+    ] {
+        for prop in ["box-shadow", "text-shadow"] {
+            assert_not_allowed(
+                &page_with_css(&format!("p{{{prop}:{value}}}")),
+                &format!("{prop}:{value}"),
+            );
+        }
+    }
+    // Offsets are not capped (they move the shadow, they do not grow it).
+    ok("3000px 3000px 1px red");
+    ok("none");
+    // Four layers still the most.
+    assert_not_allowed(
+        &page_with_css("p{box-shadow:0 0 1px red,0 0 1px red,0 0 1px red,0 0 1px red,0 0 1px red}"),
+        "5 layers",
+    );
+}
+
+fn over_for(prop: &str, value: &str) {
+    let css = format!("p{{{prop}:{value}}}");
+    for (n, b) in css_in_all_three_places(&css).into_iter().enumerate() {
+        assert_too_complex(&b, &format!("place {n}: {css}"), "px");
+    }
+}
+
+// ---------- 9. keyframes and transitions ----------
+
+#[test]
+fn r90_9_keyframes_animate_only_transform_and_opacity() {
+    assert_clean(
+        &page_with_css("@keyframes k{from{opacity:0;transform:scale(.9)}50%{opacity:.5}to{opacity:1;transform:none}}p{animation:k 1s}"),
+        "transform and opacity",
+    );
+    assert_clean(
+        &page_with_css("@-webkit-keyframes k{from{opacity:0}to{opacity:1}}"),
+        "webkit keyframes",
+    );
+    assert_clean(
+        &page_with_css("@media (min-width:600px){@keyframes k{from{opacity:0}to{opacity:1}}}"),
+        "keyframes in a media rule",
+    );
+    // After the block the ordinary rules are free again.
+    assert_clean(
+        &page_with_css("@keyframes k{from{opacity:0}to{opacity:1}}p{width:1px;margin:0}@keyframes j{to{opacity:1}}q{padding:0}"),
+        "rules after keyframes",
+    );
+    for css in [
+        "@keyframes k{from{width:1px}to{width:2px}}",
+        "@keyframes k{from{opacity:0;margin-left:1px}}",
+        "@keyframes k{from{font-size:1px}}",
+        "@keyframes k{from{padding-left:1px}}",
+        "@KEYFRAMES k{from{width:1px}}",
+        "@-WEBKIT-keyframes k{from{width:1px}}",
+        "@keyframes k{from{opacity:0}to{animation-timing-function:ease}}",
+        "@keyframes k{from{--x:1}}",
+        "@keyframes k{from{opacity:0}to{WIDTH:2px}}",
+        "@keyframes k{from{opacity:0}to{opacity:1;width:2px}}",
+        "@keyframes k{from{opacity:0;}to{color:red}}",
+        "@media (min-width:1px){@keyframes k{from{width:1px}}}",
+        "@keyframes k{0%{opacity:0}100%{width:1px}}",
+        "@keyframes k{from{opacity:0}}@keyframes j{to{height:1px}}",
+        "@keyframes k{from{opacity:1 !important;width:1px !important}}",
+        // Nested blocks and odd cut points stay inside the keyframes.
+        "@keyframes k{from{opacity:0}to{opacity:1}x{y{width:1px}}}",
+        "@keyframes k{from{content:\"}\";width:1px}}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_not_allowed(&b, &format!("place {n}: {css}"));
+        }
+    }
+    // Brackets that could hide the end of a block are refused.
+    for css in [
+        "@keyframes k{from{margin:(}} ) ; width:1px }",
+        "@keyframes k{from{opacity:(;)}}",
+        "@keyframes k{from{opacity:0}}) a{width:1px}",
+        "p{margin:(1px}",
+        "p{margin:[1px)}",
+        "p{margin:(1px",
+        "p{transform:translate(1px;2px)}",
+        "p{transform:translate(1px}2px)}",
+        "p{margin:(}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_not_allowed(&b, &format!("place {n}: {css}"));
+        }
+    }
+}
+
+#[test]
+fn r90_9_transitions_name_only_transform_and_opacity() {
+    for css in [
+        "p{transition-property:transform}",
+        "p{transition-property:opacity}",
+        "p{transition-property:transform,opacity}",
+        "p{transition-property:TRANSFORM , Opacity}",
+        "p{transition-property:none}",
+        "p{transition-property:opacity !important}",
+        "p{transition:transform .2s ease,opacity .2s}",
+        "p{transition:opacity .2s cubic-bezier(.1,.2,.3,.4)}",
+        "p{transition:.2s ease opacity}",
+        "p{transition:opacity 1s steps(4, end) .5s}",
+        "p{transition:none}",
+        "p{transition:transform 1s linear 0s,opacity 1s}",
+    ] {
+        assert_clean(&page_with_css(css), css);
+        assert_clean(&with_css_file(css), css);
+    }
+    for css in [
+        "p{transition-property:all}",
+        "p{transition-property:ALL}",
+        "p{transition-property:width}",
+        "p{transition-property:transform,width}",
+        "p{transition-property:color}",
+        "p{transition-property:background-color}",
+        "p{transition-property:var(--p)}",
+        "p{transition-property:transform,all}",
+        "p{transition-property:inherit}",
+        "p{transition-property:-webkit-transform}",
+        "p{transition:all .2s}",
+        "p{transition:.2s}",
+        "p{transition:color .2s ease}",
+        "p{transition:background .2s ease,opacity .2s}",
+        "p{transition:opacity .2s,width .2s}",
+        "p{transition:width .2s cubic-bezier(.1,.2,.3,.4)}",
+        "p{transition:1s ease}",
+        "p{transition:var(--t)}",
+        "p{transition:all}",
+        "p{transition:inherit}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_not_allowed(&b, &format!("place {n}: {css}"));
+        }
+    }
+}
+
+// ---------- the allow-list additions ----------
+
+#[test]
+fn r90_the_added_properties_pass_and_columns_still_do_not() {
+    for css in [
+        ".a{display:flex;column-gap:8px;row-gap:4px}",
+        ".a{display:grid;column-gap:1rem}",
+        ".a{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}",
+        ".a{text-wrap:balance}.b{text-wrap:pretty}",
+        ".a{font-variant-numeric:tabular-nums}",
+        ".a{inline-size:10rem;block-size:2rem;min-inline-size:1px;max-inline-size:2px;min-block-size:1px;max-block-size:2px}",
+        ".a{margin-inline:1px;margin-block:1px;margin-inline-start:1px;margin-block-end:1px}",
+        ".a{padding-inline:1px;padding-block:1px;padding-inline-end:1px;padding-block-start:1px}",
+        ".a{inset:0;inset-inline:1px;inset-block:1px;inset-inline-start:0;inset-block-end:0}",
+        ".a{border-inline:1px solid red;border-block:1px solid red;border-inline-start:1px solid red;border-inline-end:1px solid red;border-block-start:1px solid red;border-block-end:1px solid red}",
+        ".a{border-inline-color:red;border-inline-style:solid;border-inline-width:1px;border-block-color:red;border-block-style:solid;border-block-width:1px}",
+        ".a{border-inline-start-color:red;border-inline-start-style:solid;border-inline-start-width:1px;border-block-end-width:1px}",
+        ".a{border-start-start-radius:1px;border-start-end-radius:1px;border-end-start-radius:1px;border-end-end-radius:1px}",
+        ".a{scroll-snap-type:x mandatory;scroll-snap-align:start;scroll-snap-stop:always}",
+    ] {
+        assert_clean(&page_with_css(css), css);
+        assert_clean(&with_css_file(css), css);
+    }
+    assert_clean(
+        &with_body("<p style=\"column-gap:1px;text-wrap:balance\">a</p>"),
+        "style attribute",
+    );
+    for css in [
+        ".a{columns:2}",
+        ".a{columns:2;column-gap:1px}",
+        ".a{column-count:2}",
+        ".a{column-width:10px}",
+        ".a{column-fill:auto}",
+        ".a{column-rule:1px solid red}",
+        ".a{column-rule-width:1px}",
+        ".a{column-span:all}",
+        ".a{-webkit-columns:2}",
+        ".a{stroke-dasharray:1}",
+        ".a{filter:blur(1px)}",
+        ".a{scroll-margin:1px}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_not_allowed(&b, &format!("place {n}: {css}"));
+        }
+    }
+}
+
+// ---------- brackets ----------
+
+#[test]
+fn r90_css_brackets_balance_and_nest_at_most_32_deep() {
+    assert_clean(
+        &page_with_css(
+            "@media (min-width:600px) and (max-width:900px){a[href^=\"tel:\"]{color:red}}",
+        ),
+        "ordinary brackets",
+    );
+    assert_clean(
+        &page_with_css("p::after{content:\"(\"}p::before{content:']'}"),
+        "in strings",
+    );
+    assert_clean(
+        &page_with_css("p{transform:translate(calc(1px + (2px * 3)),1px)}"),
+        "nested functions",
+    );
+    let nested = |n: usize| format!("p{{transform:{}{}}}", "(".repeat(n), ")".repeat(n));
+    assert_clean(&page_with_css(&nested(32)), "32 deep");
+    assert_not_allowed(&page_with_css(&nested(33)), "33 deep");
+    let blocks = |n: usize| format!("{}{}", "p{".repeat(n), "}".repeat(n));
+    assert_clean(&page_with_css(&blocks(32)), "32 blocks");
+    assert_not_allowed(&page_with_css(&blocks(33)), "33 blocks");
+    assert_not_allowed(&page_with_css(&"[".repeat(100_000)), "100,000 brackets");
+}
+
+// ---------- the timing of the css scans ----------
+
+#[test]
+fn r90_the_css_scans_are_fast_on_the_worst_inputs() {
+    // The R87 bound is 1 s CPU in a release build. A debug build is far slower
+    // per byte, so a debug run only checks for a runaway (30 s).
+    let bound = if cfg!(debug_assertions) { 30.0 } else { 1.0 };
+    let units = [
+        "a:b;",
+        "a{b:c}",
+        "{",
+        "}",
+        ";",
+        ":",
+        "@",
+        "@x ",
+        "(",
+        "'",
+        "\"",
+        "font-family:a,b,c,d,e,f,g,h;",
+        "filter:blur(1px);",
+        "color:red;",
+        "box-shadow:0 0,0 0,0 0,0 0,0 0;",
+        "box-shadow:0 0 1px red;",
+        "transition:opacity 1s,width 1s;",
+        "@keyframes k{from{opacity:0}}",
+        "content:\"x\";",
+    ];
+    for unit in units {
+        // 8 MiB of css: over the 200 KB bundle cap, cut off unread.
+        let big = unit.repeat((8 * 1024 * 1024 - 1_000) / unit.len());
+        let started = Clock::start();
+        let r = run(&with_css_file(&big));
+        let took = started.elapsed();
+        assert!(
+            r.has(Code::HtmlTooComplex),
+            "{unit}: {:#?}",
+            &r.findings[..r.findings.len().min(3)]
+        );
+        assert!(took < bound, "8 MiB of {unit}: {took}s");
+        // 199 KB of css: read in full.
+        let near = unit.repeat(199_000 / unit.len());
+        let started = Clock::start();
+        let r = run(&with_css_file(&near));
+        let took = started.elapsed();
+        assert!(
+            !r.has(Code::HtmlTooComplex),
+            "{unit}: {:#?}",
+            &r.findings[..r.findings.len().min(3)]
+        );
+        assert!(took < bound, "199 KB of {unit}: {took}s");
+        // The verdict: units that are valid css on their own pass.
+        let valid = matches!(
+            unit,
+            "}" | ";"
+                | "'"
+                | "\""
+                | "color:red;"
+                | "content:\"x\";"
+                | "font-family:a,b,c,d,e,f,g,h;"
+                | "box-shadow:0 0 1px red;"
+                | "@keyframes k{from{opacity:0}}"
+        );
+        let blocked = r.has_blocking();
+        // Many distinct-looking families cannot happen here: the same names repeat.
+        assert_eq!(
+            blocked,
+            !valid,
+            "{unit}: {:#?}",
+            &r.findings[..r.findings.len().min(3)]
+        );
+    }
+    // Many style attributes: every one is scanned, the total is capped.
+    let attrs = "<i style=\"color:red;filter:x\"></i>".repeat(4_900);
+    let started = Clock::start();
+    let r = run(&with_body(&attrs));
+    assert!(r.has_blocking());
+    assert!(started.elapsed() < bound);
 }

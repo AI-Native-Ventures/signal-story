@@ -39,7 +39,9 @@ use std::collections::HashSet;
 
 use markup5ever::data::{C1_REPLACEMENTS, NAMED_ENTITIES};
 
+use super::css::Shared;
 use super::files::{nfc, Names};
+use super::images::{self, FileUses};
 use super::urls::{Ctx, Kind, Links};
 use super::Sink;
 use crate::allow;
@@ -145,6 +147,8 @@ pub(crate) fn scan_all(
     let wanted = normalize_name(&facts.name);
     let links = Links::from_facts(facts);
     let mut budget = limits.max_html_tokens_total;
+    let mut shared = Shared::default();
+    let mut uses: Vec<FileUses> = Vec::new();
     for (name, bytes) in bundle.files() {
         if !names.has(name)
             || u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limits.max_file_bytes
@@ -168,6 +172,9 @@ pub(crate) fn scan_all(
             over: false,
             tel_found: false,
             wa_found: false,
+            shared: &mut shared,
+            image_uses: std::collections::HashMap::new(),
+            linked_css: Vec::new(),
         };
         if ext == "css" {
             if let Some(text) = read_text(&mut ctx, bytes, "css file") {
@@ -199,8 +206,16 @@ pub(crate) fn scan_all(
         }
         summary.tel_found |= ctx.tel_found;
         summary.wa_found |= ctx.wa_found;
+        uses.push(FileUses {
+            name: name.clone(),
+            dir_nfc: std::mem::take(&mut ctx.dir_nfc),
+            is_css: ext == "css",
+            images: std::mem::take(&mut ctx.image_uses),
+            linked_css: std::mem::take(&mut ctx.linked_css),
+        });
         budget = budget.saturating_sub(used.get());
     }
+    images::judge(bundle, names, &uses, sink);
     summary
 }
 
@@ -222,6 +237,8 @@ enum Abort {
     Value,
     Depth,
     Srcset,
+    Elements,
+    Text,
     SvgElements,
     SvgDepth,
     SvgReferences,
@@ -790,6 +807,10 @@ struct Page<'p, 'c> {
     svg_depth: usize,
     /// Stack length where the outermost open `<svg>` started.
     svg_base: usize,
+    /// Elements seen on the page.
+    elements: usize,
+    /// Bytes of visible text seen on the page (white space not counted).
+    text_bytes: usize,
     /// Svg elements seen on the page, in every svg.
     svg_elements: usize,
     /// Open clipPath and mask elements.
@@ -900,7 +921,7 @@ impl Page<'_, '_> {
 
     fn event(&mut self, ev: Event<'_>) -> Result<(), Abort> {
         match ev {
-            Event::Text(t) => self.text(t),
+            Event::Text(t) => self.text(t)?,
             Event::RawText { tag, text } => self.raw_text(tag, text),
             Event::Start {
                 name,
@@ -931,7 +952,7 @@ impl Page<'_, '_> {
         Ok(())
     }
 
-    fn text(&mut self, t: &str) {
+    fn text(&mut self, t: &str) -> Result<(), Abort> {
         if t.bytes().any(|c| !is_ws(c)) {
             self.started = true;
             match self.parent_kind() {
@@ -944,13 +965,21 @@ impl Page<'_, '_> {
                 Parent::Other => {}
             }
         }
-        if self.mode == Mode::Html {
+        let counted = if self.mode == Mode::Html {
             let decoded = decode_refs(t, false);
             self.visible.push_str(&decoded);
             if self.h1_open.is_some() && self.hidden_depth == 0 && self.h1_text.len() < H1_CAP {
                 self.h1_text.push_str(&decoded);
             }
+            decoded.bytes().filter(|c| !is_ws(*c)).count()
+        } else {
+            t.bytes().filter(|c| !is_ws(*c)).count()
+        };
+        self.text_bytes = self.text_bytes.saturating_add(counted);
+        if self.text_bytes > allow::PAGE_TEXT_BYTES {
+            return Err(Abort::Text);
         }
+        Ok(())
     }
 
     fn raw_text(&mut self, tag: &str, text: &str) {
@@ -1280,6 +1309,10 @@ impl Page<'_, '_> {
     ) -> Result<(), Abort> {
         self.gap(tag);
         self.started = true;
+        self.elements += 1;
+        if self.elements > allow::PAGE_ELEMENTS {
+            return Err(Abort::Elements);
+        }
         let head_starts = tag == "head" && !self.head_seen;
         self.structure(tag);
         if self.mode == Mode::Html {
@@ -1514,6 +1547,8 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
         hidden_depth: 0,
         broken: false,
         svg_base: 0,
+        elements: 0,
+        text_bytes: 0,
         svg_elements: 0,
         mask_depth: 0,
         svg_references: 0,
@@ -1557,6 +1592,11 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
             Abort::Value => format!("an attribute value is longer than {} bytes", caps.max_value),
             Abort::Depth => format!("tags are nested more than {} deep", page.max_depth),
             Abort::Srcset => format!("a srcset has more than {SRCSET_CAP} entries"),
+            Abort::Elements => format!("the page has more than {} elements", allow::PAGE_ELEMENTS),
+            Abort::Text => format!(
+                "the page has more than {} bytes of visible text",
+                allow::PAGE_TEXT_BYTES
+            ),
             Abort::SvgElements => {
                 format!("the page has more than {SVG_ELEMENT_CAP} svg elements")
             }

@@ -246,8 +246,6 @@ pub const SVG_ATTRIBUTES: &[&str] = &[
     "stroke-linecap",
     "stroke-linejoin",
     "stroke-miterlimit",
-    "stroke-dasharray",
-    "stroke-dashoffset",
     "opacity",
     "color",
     "display",
@@ -299,6 +297,8 @@ pub const CSS_NEVER_PROPERTIES: &[&str] = &[
     "clip-path",
     "columns",
     "mask",
+    "stroke-dasharray",
+    "stroke-dashoffset",
 ];
 
 /// Css properties by group. A declaration whose property is on none of these
@@ -374,8 +374,8 @@ pub const CSS_PROPERTIES: &[&[&str]] = &[
         "list-style-position",
         "content",
     ],
-    // Flex and grid. `column-gap` is not here (every `column-*` property is
-    // refused); `gap` sets both gaps.
+    // Flex and grid. `gap` sets both gaps; `column-gap` is allowed, `columns`
+    // and every other `column-*` property is not.
     &[
         "flex",
         "flex-basis",
@@ -533,7 +533,89 @@ pub const CSS_PROPERTIES: &[&[&str]] = &[
         "animation-play-state",
         "animation-timing-function",
     ],
+    // Added by R90b: gap between columns (not `columns`), line clamping, text
+    // wrapping, logical sizes and borders, scroll snapping.
+    &[
+        "column-gap",
+        "grid-column-gap",
+        "-webkit-line-clamp",
+        "line-clamp",
+        "-webkit-box-orient",
+        "text-wrap",
+        "font-variant-numeric",
+        "inline-size",
+        "block-size",
+        "min-inline-size",
+        "min-block-size",
+        "max-inline-size",
+        "max-block-size",
+        "scroll-snap-type",
+        "scroll-snap-align",
+        "scroll-snap-stop",
+        "border-inline",
+        "border-block",
+        "border-inline-start",
+        "border-inline-end",
+        "border-block-start",
+        "border-block-end",
+        "border-inline-color",
+        "border-inline-style",
+        "border-inline-width",
+        "border-block-color",
+        "border-block-style",
+        "border-block-width",
+        "border-inline-start-color",
+        "border-inline-start-style",
+        "border-inline-start-width",
+        "border-inline-end-color",
+        "border-inline-end-style",
+        "border-inline-end-width",
+        "border-block-start-color",
+        "border-block-start-style",
+        "border-block-start-width",
+        "border-block-end-color",
+        "border-block-end-style",
+        "border-block-end-width",
+        "border-start-start-radius",
+        "border-start-end-radius",
+        "border-end-start-radius",
+        "border-end-end-radius",
+    ],
 ];
+
+/// Longest `font-family` value, in bytes.
+pub const CSS_FONT_FAMILY_BYTES: usize = 200;
+/// Most names in one `font-family` value.
+pub const CSS_FONT_FAMILY_NAMES: usize = 8;
+/// Most distinct font family names (generic keywords not counted) in a bundle.
+pub const CSS_FAMILIES_PER_BUNDLE: usize = 16;
+/// Most `@font-face` rules in a bundle.
+pub const CSS_FONT_FACES_PER_BUNDLE: usize = 16;
+/// Longest `content` value, in bytes.
+pub const CSS_CONTENT_BYTES: usize = 64;
+/// Most css text in a bundle (every style element, style attribute and css
+/// file together), in bytes.
+pub const CSS_BUNDLE_BYTES: usize = 200_000;
+/// Largest blur or spread of a `box-shadow` or `text-shadow` layer, in px.
+pub const CSS_SHADOW_PX: f64 = 64.0;
+/// Most nested `(`, `[` and rule blocks css may hold.
+pub const CSS_NESTING: usize = 32;
+
+/// One megapixel (2^20 pixels, so a 4096 x 4096 image is exactly 16).
+pub const MEGAPIXEL: u64 = 1024 * 1024;
+/// Most pixels one image may have: 16 megapixels.
+pub const IMAGE_MAX_PIXELS: u64 = 16 * MEGAPIXEL;
+/// Most pixels the images of one page may have, each counted once per use:
+/// 60 megapixels.
+pub const PAGE_MAX_PIXELS: u64 = 60 * MEGAPIXEL;
+/// Most times one svg file may be used on one page (`img src`, css `url()` and
+/// `srcset` together, stylesheets the page links included).
+pub const SVG_USES_PER_PAGE: usize = 20;
+/// Most elements one page may hold.
+pub const PAGE_ELEMENTS: usize = 5_000;
+/// Most visible text one page may hold, in bytes after character references
+/// are decoded (white space is not counted).
+pub const PAGE_TEXT_BYTES: usize = 100_000;
 
 /// Most layers a `box-shadow` or `text-shadow` may have.
 pub const CSS_SHADOW_LAYERS: usize = 4;
@@ -569,13 +651,16 @@ pub fn css_property_allowed(name: &str) -> bool {
 }
 
 /// Is `name` (any case) on the never list: `filter`, `backdrop-filter`,
-/// `mix-blend-mode`, `clip-path`, `columns` and any `column-*` or `mask*`
+/// `mix-blend-mode`, `clip-path`, `columns`, `stroke-dasharray`,
+/// `stroke-dashoffset` and any `column-*` (but `column-gap`) or `mask*`
 /// property?
 #[must_use]
 pub fn css_property_never(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     let n = n.trim_start_matches("-webkit-").trim_start_matches("-moz-");
-    CSS_NEVER_PROPERTIES.contains(&n) || n.starts_with("column-") || n.starts_with("mask-")
+    CSS_NEVER_PROPERTIES.contains(&n)
+        || (n.starts_with("column-") && n != "column-gap")
+        || n.starts_with("mask-")
 }
 
 /// Is `name` a global attribute?
@@ -677,6 +762,17 @@ mod tests {
             "gap",
             "box-shadow",
             "grid-template-columns",
+            "column-gap",
+            "COLUMN-GAP",
+            "line-clamp",
+            "-webkit-line-clamp",
+            "text-wrap",
+            "font-variant-numeric",
+            "inline-size",
+            "max-block-size",
+            "scroll-snap-type",
+            "border-inline-start-width",
+            "border-end-end-radius",
         ] {
             assert!(css_property_allowed(ok), "{ok}");
         }
@@ -686,8 +782,9 @@ mod tests {
             "columns",
             "column-count",
             "column-width",
-            "column-gap",
             "column-fill",
+            "stroke-dasharray",
+            "stroke-dashoffset",
             "mix-blend-mode",
             "mask",
             "mask-image",
@@ -713,7 +810,8 @@ mod tests {
             "-webkit-backdrop-filter",
             "columns",
             "column-count",
-            "column-gap",
+            "stroke-dasharray",
+            "stroke-dashoffset",
             "mask",
             "mask-image",
             "-webkit-mask-image",
@@ -723,6 +821,7 @@ mod tests {
             assert!(css_property_never(never), "{never}");
         }
         assert!(!css_property_never("color"));
+        assert!(!css_property_never("column-gap"));
         // Nothing on the list is also on the never list.
         for group in CSS_PROPERTIES {
             for p in *group {

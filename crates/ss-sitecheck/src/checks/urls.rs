@@ -16,14 +16,14 @@
 //!   or starting with `//` blocks.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use url::Url;
 
+use super::css::Shared;
 use super::facts::phone_key;
 use super::files::{nfc, Names};
 use super::Sink;
-use crate::allow;
 use crate::{BusinessFacts, Code, Limits};
 
 /// What a resource url is for; decides which code a remote host gets.
@@ -267,6 +267,13 @@ pub(super) struct Ctx<'a> {
     pub(super) tel_found: bool,
     /// An allowed WhatsApp link was seen.
     pub(super) wa_found: bool,
+    /// What the whole bundle has used of the css caps.
+    pub(super) shared: &'a mut Shared,
+    /// Local files used as images in this file (`img src`, `srcset`, css
+    /// `url()`, icons), by the path as written, with the number of uses.
+    pub(super) image_uses: HashMap<String, usize>,
+    /// Local stylesheets this file links, by the path as written.
+    pub(super) linked_css: Vec<String>,
 }
 
 impl Ctx<'_> {
@@ -322,7 +329,14 @@ impl Ctx<'_> {
                 format!("{what} starts with a single slash: {raw}")
             }),
             Res::Bad(why) => self.not_allowed(|| format!("{what} {why}: {raw}")),
-            Res::Path(path) => self.exists(&path, raw, what),
+            Res::Path(path) => {
+                self.exists(&path, raw, what);
+                if kind == Kind::Image {
+                    *self.image_uses.entry(path).or_insert(0) += 1;
+                } else if kind == Kind::Code && what == "link" {
+                    self.linked_css.push(path);
+                }
+            }
         }
     }
 
@@ -451,93 +465,6 @@ impl Ctx<'_> {
                     "link {raw} is not allowed: only the business phone, WhatsApp, email and Facebook page may be linked"
                 )
             });
-        }
-    }
-
-    /// Judge a whole stylesheet or declaration list (a style element, a
-    /// style attribute or a css file): the character and url rules of
-    /// [`Ctx::css`], then the property allow-list of `allow`.
-    pub(super) fn stylesheet(&mut self, text: &str) {
-        self.css(text);
-        if !self.over {
-            self.css_properties(text);
-        }
-    }
-
-    /// Every at-rule must be on the list, and every declaration's property too.
-    ///
-    /// The text is cut at every `{`, `;` and `}`, with no notion of strings:
-    /// the cut points include every one a browser uses, so a declaration the
-    /// browser sees always starts a piece, and a string that holds a `;` only
-    /// makes the checker look at more pieces, never fewer.
-    fn css_properties(&mut self, text: &str) {
-        let b = text.as_bytes();
-        let mut from = 0;
-        while let Some(off) = b[from..].iter().position(|&c| c == b'@') {
-            if !self.charge() {
-                return;
-            }
-            let start = from + off + 1;
-            let len = b[start..]
-                .iter()
-                .take_while(|c| c.is_ascii_alphanumeric() || **c == b'-')
-                .count();
-            let name = text[start..start + len].to_ascii_lowercase();
-            if !allow::CSS_AT_RULES.contains(&name.as_str()) {
-                self.not_allowed(|| format!("the css rule @{name} is not allowed"));
-            }
-            from = start + len;
-        }
-        let mut piece = 0;
-        for (k, &c) in b.iter().enumerate() {
-            if matches!(c, b'{' | b';' | b'}') {
-                if c != b'{' {
-                    self.css_declaration(&text[piece..k]);
-                    if self.over {
-                        return;
-                    }
-                }
-                piece = k + 1;
-            }
-        }
-        self.css_declaration(&text[piece..]);
-    }
-
-    /// One piece of css that ended in `;` or `}` or at the end of the text.
-    fn css_declaration(&mut self, piece: &str) {
-        let piece = piece.trim_matches(|c| matches!(c, ' ' | '\n'));
-        let Some(colon) = piece.find(':') else {
-            return;
-        };
-        if !self.charge() {
-            return;
-        }
-        let name = piece[..colon].trim_end_matches([' ', '\n']);
-        if !allow::css_property_allowed(name) {
-            self.not_allowed(|| {
-                if allow::css_property_never(name) {
-                    format!("the css property {name} is never allowed (it makes the browser do too much work)")
-                } else {
-                    format!("the css property {name} is not on the allowed list")
-                }
-            });
-            return;
-        }
-        if matches!(
-            name.to_ascii_lowercase().as_str(),
-            "box-shadow" | "text-shadow"
-        ) {
-            let value = &piece[colon + 1..];
-            if find_ci(value, 0, "var(").is_some() {
-                self.not_allowed(|| format!("{name} may not use var()"));
-            } else if shadow_layers(value) > allow::CSS_SHADOW_LAYERS {
-                self.not_allowed(|| {
-                    format!(
-                        "{name} may have at most {} layers",
-                        allow::CSS_SHADOW_LAYERS
-                    )
-                });
-            }
         }
     }
 
@@ -694,21 +621,6 @@ impl Ctx<'_> {
             });
         }
     }
-}
-
-/// Layers in a shadow value: its top-level comma-separated parts.
-fn shadow_layers(value: &str) -> usize {
-    let mut depth = 0usize;
-    let mut layers = 1usize;
-    for c in value.bytes() {
-        match c {
-            b'(' => depth += 1,
-            b')' => depth = depth.saturating_sub(1),
-            b',' if depth == 0 => layers += 1,
-            _ => {}
-        }
-    }
-    layers
 }
 
 /// Longest `url(` argument that is looked at.
