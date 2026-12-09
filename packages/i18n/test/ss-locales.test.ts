@@ -1,0 +1,112 @@
+// The per-screen string files: locales/ss-client/<file>.en.json load under client.<file> and
+// locales/ss-admin/<file>.en.json under admin.<file>, so a screen task adds one new file and edits no shared JSON.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { buildCatalogue } from "../src/catalogue.ts";
+import { readLocaleFiles } from "../src/files.node.ts";
+import { t } from "../src/index.ts";
+
+const base = { signIn: { title: "Sign in" } };
+
+test("t(client.terms.title) resolves from locales/ss-client/terms.en.json", () => {
+  assert.equal(t("client.terms.title"), "The terms, in plain words");
+});
+
+test("a missing key under a per-screen prefix still throws missing translation", () => {
+  assert.throws(() => t("client.terms.nope"), /^Error: missing translation: client\.terms\.nope$/);
+  assert.throws(() => t("client.nofile.title"), /missing translation: client\.nofile\.title/);
+});
+
+test("the shared en.json keys still resolve beside the per-screen files", () => {
+  assert.equal(t("signIn.title"), "Sign in");
+});
+
+test("ss-client files load under client.<file>, ss-admin files under admin.<file>", () => {
+  const c = buildCatalogue(base, [
+    { path: "ss-client/terms.en.json", json: { title: "Terms" } },
+    { path: "ss-admin/settings-plans.en.json", json: { title: "Plans", rows: { one: "One" } } },
+  ]);
+  assert.deepEqual(c, {
+    signIn: { title: "Sign in" },
+    client: { terms: { title: "Terms" } },
+    admin: { "settings-plans": { title: "Plans", rows: { one: "One" } } },
+  });
+});
+
+test("two files with the same key prefix fail with duplicate locale file", () => {
+  assert.throws(
+    () =>
+      buildCatalogue(base, [
+        { path: "ss-client/terms.en.json", json: { title: "A" } },
+        { path: "ss-client/terms.en.json", json: { title: "B" } },
+      ]),
+    /duplicate locale file: client\.terms/,
+  );
+});
+
+test("names that differ only by letter case are the same prefix", () => {
+  assert.throws(
+    () =>
+      buildCatalogue(base, [
+        { path: "ss-client/terms.en.json", json: { title: "A" } },
+        { path: "ss-client/Terms.en.json", json: { title: "B" } },
+      ]),
+    /duplicate locale file: client\.terms/,
+  );
+});
+
+test("the same file name under client and admin is two prefixes, not a duplicate", () => {
+  const c = buildCatalogue(base, [
+    { path: "ss-client/payment.en.json", json: { title: "C" } },
+    { path: "ss-admin/payment.en.json", json: { title: "A" } },
+  ]) as { client: { payment: { title: string } }; admin: { payment: { title: string } } };
+  assert.equal(c.client.payment.title, "C");
+  assert.equal(c.admin.payment.title, "A");
+});
+
+test("a per-screen prefix that the shared en.json already owns is refused", () => {
+  assert.throws(
+    () => buildCatalogue({ client: { terms: { title: "X" } } }, [{ path: "ss-client/terms.en.json", json: { title: "Y" } }]),
+    /duplicate locale file: client\.terms/,
+  );
+});
+
+test("a bad file name, an unknown folder or a bad file body is refused", () => {
+  const one = (p: string, json: unknown) => () => buildCatalogue(base, [{ path: p, json }]);
+  assert.throws(one("ss-client/Terms.en.json", {}), /bad locale file name: ss-client\/Terms\.en\.json/);
+  assert.throws(one("ss-client/terms.json", {}), /bad locale file name/);
+  assert.throws(one("ss-client/terms.fr.json", {}), /bad locale file name/);
+  assert.throws(one("ss-client/two_words.en.json", {}), /bad locale file name/);
+  assert.throws(one("ss-other/terms.en.json", {}), /unknown locale folder: ss-other/);
+  assert.throws(one("terms.en.json", {}), /bad locale file name/);
+  assert.throws(one("ss-client/terms.en.json", []), /must hold a JSON object/);
+  assert.throws(one("ss-client/terms.en.json", "x"), /must hold a JSON object/);
+  assert.throws(one("ss-client/terms.en.json", { title: 3 }), /ss-client\/terms\.en\.json: title must be a string or a group/);
+  assert.throws(one("ss-client/terms.en.json", { a: { b: null } }), /a\.b must be a string or a group/);
+});
+
+test("the Node file reader finds the real files and nothing else", () => {
+  const files = readLocaleFiles();
+  assert.ok(files.some((f) => f.path === "ss-client/terms.en.json"), "locales/ss-client/terms.en.json is read");
+  assert.ok(
+    files.every((f) => /^ss-(client|admin)\/[a-z0-9-]+\.en\.json$/.test(f.path)),
+    files.map((f) => f.path).join(", "),
+  );
+});
+
+test("the Node file reader reads the folder it is given and skips dotfiles and other files", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ss-locales-"));
+  try {
+    mkdirSync(path.join(dir, "ss-client"));
+    writeFileSync(path.join(dir, "ss-client", "one.en.json"), '{"a":"b"}');
+    writeFileSync(path.join(dir, "ss-client", ".gitkeep"), "");
+    writeFileSync(path.join(dir, "ss-client", "notes.txt"), "x");
+    writeFileSync(path.join(dir, "readme.md"), "x");
+    assert.deepEqual(readLocaleFiles(dir), [{ path: "ss-client/one.en.json", json: { a: "b" } }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
