@@ -23,6 +23,7 @@ members = [
     "crates/buzz-pair-relay",
     "crates/buzz-dev-mcp",
     "crates/buzz-datastore-tracing",
+    "crates/ss-billing",
 ]
 exclude = ["desktop/src-tauri"]
 resolver = "2"
