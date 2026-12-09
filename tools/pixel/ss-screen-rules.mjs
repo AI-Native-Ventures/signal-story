@@ -50,7 +50,7 @@ const KEYWORDS = new Set([
 ]);
 
 /** Blanks comments but keeps line breaks, so line numbers stay true. */
-function stripComments(source) {
+export function stripComments(source) {
   return source.replace(
     /\/\*[\s\S]*?\*\/|(^|[^:"'`\w])\/\/.*$/gm,
     (m, lead) =>
@@ -58,7 +58,7 @@ function stripComments(source) {
   );
 }
 
-const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+export const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 const unquote = (v) => v.trim().replace(/^["'`]|["'`]$/g, "");
 
 /** `AddLead.tsx` as `add-lead`, `Terms.tsx` as `terms`: the name of the screen's own string file. */
@@ -73,7 +73,14 @@ export function ownFileName(file) {
 /**
  * @param {string} file name, for messages
  * @param {string} source
- * @param {{ keys?: { surface: "client" | "admin", legacyKeys?: boolean } }} [options]
+ * @param {{
+ *   allowImport?: (specifier: string) => boolean,
+ *   keys?: { surface: "client" | "admin", legacyKeys?: boolean },
+ * }} [options]
+ *   allowImport: also accept a relative import the caller has checked (a Phase 6 screen imports the shared parts one
+ *   folder up, such as ../AgentFrame.tsx). Without it only `./File` is accepted, as for the screens in
+ *   desktop/src/ss/screens.
+ *   keys: also check every t() call and how t is imported (the strings rules at the top of this file).
  * @returns {{ rule: string, line: number, message: string }[]}
  */
 export function scanScreenSource(file, source, options = {}) {
@@ -104,7 +111,8 @@ export function scanScreenSource(file, source, options = {}) {
       spec === "react" ||
       spec === "@signal-story/ui" ||
       spec === "@signal-story/i18n" ||
-      /^\.\/[A-Za-z0-9.]+\.(?:vm\.ts|tsx|ts)$/.test(spec);
+      /^\.\/[A-Za-z0-9.]+\.(?:vm\.ts|tsx|ts)$/.test(spec) ||
+      options.allowImport?.(spec) === true;
     if (!ok)
       add(
         "imports",

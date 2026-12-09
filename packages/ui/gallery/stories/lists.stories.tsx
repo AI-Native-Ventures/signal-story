@@ -2,11 +2,14 @@ import type { ReactNode } from "react";
 import { Button } from "../../src/buttons/Button.tsx";
 import { TextLink } from "../../src/buttons/TextLink.tsx";
 import { ChoicePill } from "../../src/choices/ChoicePill.tsx";
+import { Switch } from "../../src/choices/Switch.tsx";
+import { NumberField } from "../../src/fields/NumberField.tsx";
 import { Icon } from "../../src/icons/Icon.tsx";
 import { ChatBubble } from "../../src/lists/ChatBubble.tsx";
 import { HairlineRow } from "../../src/lists/HairlineRow.tsx";
 import { type HeatCell, Heatmap } from "../../src/lists/Heatmap.tsx";
 import { ListRow } from "../../src/lists/ListRow.tsx";
+import { SettingRow, WithUnit } from "../../src/lists/SettingRow.tsx";
 import { PageTitle } from "../../src/lists/PageTitle.tsx";
 import { SectionTitle } from "../../src/lists/SectionTitle.tsx";
 import { Table } from "../../src/lists/Table.tsx";
@@ -773,12 +776,63 @@ const tickLists: Story[] = [
   }),
 ];
 
+// ---- Settings rows (P2-T11): admin/SettingsNumbers and admin/SettingsMsgs ----
+// The Settings column is the main column less the 220 side list and 28 gap; a card inside it loses its padding and border.
+const SETTINGS_COLUMN = ADMIN_MAIN - 220 - 28;
+
+const settingRows: Story[] = [
+  // A label and a control with words after it ("and 18:00").
+  plain({
+    id: "lists-setting-row-control",
+    surface: "admin",
+    width: inCard(SETTINGS_COLUMN),
+    ref: ref("admin", "SettingsNumbers", 'div:has(> span:text-is("Send between"))'),
+    interactive: true,
+    render: () => (
+      <SettingRow label="Send between">
+        <WithUnit unit="and 18:00">
+          <NumberField width={120} inputMode="text" ariaLabel="Start time" value="08:00" onChange={noop} />
+        </WithUnit>
+      </SettingRow>
+    ),
+  }),
+  // A control with no words after it: the board still draws the 6 px gap.
+  plain({
+    id: "lists-setting-row-bare",
+    surface: "admin",
+    width: inCard(SETTINGS_COLUMN),
+    ref: ref("admin", "SettingsMsgs", 'div:has(> span:text-is("Most notices to one person a day"))'),
+    interactive: true,
+    render: () => (
+      <SettingRow label="Most notices to one person a day">
+        <WithUnit>
+          <NumberField ariaLabel="Most notices" value="2" onChange={noop} />
+        </WithUnit>
+      </SettingRow>
+    ),
+  }),
+  // A label with a line under it, and a switch.
+  plain({
+    id: "lists-setting-row-note",
+    surface: "admin",
+    width: inCard(SETTINGS_COLUMN),
+    ref: ref("admin", "SettingsMsgs", 'div:has(> span:has-text("Every screen, message and template"))'),
+    interactive: true,
+    render: () => (
+      <SettingRow labelId="story-english" label="English" note="Every screen, message and template">
+        <Switch surface="admin" labelledBy="story-english" checked onChange={noop} />
+      </SettingRow>
+    ),
+  }),
+];
+
 export const stories: Story[] = [
   ...listRowStates,
   listRowEntrepreneur,
   ...tables,
   ...heatmaps,
   ...rows,
+  ...settingRows,
   ...listRows,
   ...bubbles,
   ...titles,

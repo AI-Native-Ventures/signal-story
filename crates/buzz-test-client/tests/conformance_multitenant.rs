@@ -1,5 +1,12 @@
 //! Multi-tenant conformance harness.
 //!
+//! RETIRED BY SIGNAL STORY (Task 6): Signal Story has exactly one community and every host
+//! resolves to it (`buzz_core::tenant::SS_COMMUNITY_ID`), so the A/B isolation rows below, and
+//! `unmapped_host_fails_closed_generically` in particular, describe behaviour that is now false
+//! by design. Every test here is `#[ignore]` and no CI lane runs them. Delete this file in the
+//! task that owns CI and test cleanup; it is left in place only because removing a 2,800 line
+//! suite belongs with that task's review, not with the database foundation.
+//!
 //! This file mirrors the obligation table in `docs/multi-tenant-conformance.md`
 //! **one row per module**. It is the executable form of the conformance
 //! contract: the current single-community relay is the wire-parity *oracle*, and

@@ -407,3 +407,19 @@ BEGIN
         RAISE EXCEPTION 'emailed operator-session audit must be operator-global after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story seed rows (migrations 1000 and 1001): pgschema does not run seed DML.
+INSERT INTO communities (id, host)
+VALUES ('5195e000-0000-4000-8000-000000000001', 'signalstory.co.za')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO ss_settings (key, version, value) VALUES
+    ('computers.takeover_minutes',            1, '10'::jsonb),
+    ('computers.offline_alert_minutes',       1, '15'::jsonb),
+    ('computers.heartbeat_seconds',           1, '30'::jsonb),
+    ('connections.check_interval_minutes',    1, '15'::jsonb),
+    ('connections.failures_before_attention', 1, '2'::jsonb)
+ON CONFLICT (key, version) DO NOTHING;
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_settings',      'Signal Story is a single community; versioned admin settings'),
+    ('ss_activity_stub', 'Signal Story activity lines until Task 7 moves them onto audit_log')
+ON CONFLICT (table_name) DO NOTHING;

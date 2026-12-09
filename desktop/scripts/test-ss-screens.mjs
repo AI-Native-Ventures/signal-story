@@ -6,21 +6,17 @@
 // harness, the checker or the pixel tools runs every entry. With no base ref, every entry runs.
 // SS_SCREENS=admin/SignIn,admin/Home narrows a run by hand.
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseRegistry, readRegistry } from "./ss-registry.mjs";
+
+export { parseRegistry };
 
 const desktopDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
-);
-const registryFile = path.join(
-  desktopDir,
-  "src",
-  "ss",
-  "harness",
-  "screens.ts",
 );
 
 const defaultGit = (cwd, ...a) =>
@@ -41,27 +37,22 @@ const EVERYTHING = [
   "desktop/vite.ss-harness.config.ts",
   "desktop/playwright.screens.config.ts",
   "desktop/tests/visual/ss-screens.browser.spec.ts",
+  // ss-copy, ss-limits and ss-screen-rules moved to tools/pixel/ (listed above as a folder); the registry stayed.
+  "desktop/scripts/ss-registry.mjs",
   "desktop/tests/visual/ss-harness.browser.spec.ts",
   "desktop/tests/visual/fixtures/ss-harness/",
   "desktop/scripts/test-ss-screens.mjs",
+  // The merge itself: a change here can affect every Phase 6 entry.
+  "desktop/tests/visual/screens.p6.ts",
 ];
 const SCREENS_DIR = "desktop/src/ss/screens/";
+const SS_ROOT = "desktop/src/ss/";
 
-/**
- * The entries of the registry source: the board key and the screen file stem each one-line entry loads.
- * @param {string} source
- * @returns {{ key: string, file: string }[]}
- */
-export function parseRegistry(source) {
-  const entries = [];
-  for (const line of source.split("\n")) {
-    const m =
-      /^\s*"([a-z]+\/[A-Za-z0-9]+)":\s*\(\)\s*=>\s*import\("\.\.\/screens\/([A-Za-z0-9]+)\.tsx"\)/.exec(
-        line,
-      );
-    if (m) entries.push({ key: m[1], file: m[2] });
-  }
-  return entries;
+/** The area folder of a Phase 6 screen: its first folder under desktop/src/ss ("agents" for agents/overview). */
+function areaOf(dir) {
+  const rest = dir.startsWith(SS_ROOT) ? dir.slice(SS_ROOT.length) : "";
+  const first = rest.split("/")[0];
+  return first ? `${SS_ROOT}${first}/` : `${dir}/`;
 }
 
 function changedFiles(git, root, baseRef) {
@@ -112,7 +103,11 @@ export function planRun({ args, env, registry, git = defaultGit }) {
     );
   }
 
-  const stems = new Set(registry.map((e) => e.file));
+  // Phase 1 to 5 screens share desktop/src/ss/screens/, so a file there is matched by its stem. A Phase 6 screen lives in a
+  // folder of its own area (agents, browser, channels, needs, settings/rules, search): any change under that area, its
+  // fixture, its board or the p6 file that registers it selects it. All derived from the registry, no folder list here.
+  const inScreens = registry.filter((e) => `${e.dir}/` === SCREENS_DIR);
+  const stems = new Set(inScreens.map((e) => e.file));
   const selected = new Set();
   for (const file of files) {
     if (EVERYTHING.some((prefix) => file.startsWith(prefix)))
@@ -124,13 +119,15 @@ export function planRun({ args, env, registry, git = defaultGit }) {
       // A file in screens/ that no entry loads is a shared helper: it can affect any screen.
       if (!stems.has(stem))
         return all(`screens: every screen (${file} is shared)`);
-      for (const e of registry) if (e.file === stem) selected.add(e.key);
+      for (const e of inScreens) if (e.file === stem) selected.add(e.key);
       continue;
     }
     for (const e of registry) {
       if (
         file === `ui-refs/fixtures/${e.key}.json` ||
-        file === `ui-refs/html/${e.key}.html`
+        file === `ui-refs/html/${e.key}.html` ||
+        (e.from !== undefined && file === e.from) ||
+        (`${e.dir}/` !== SCREENS_DIR && file.startsWith(areaOf(e.dir)))
       )
         selected.add(e.key);
     }
@@ -152,7 +149,7 @@ export function planRun({ args, env, registry, git = defaultGit }) {
 }
 
 function main() {
-  const registry = parseRegistry(readFileSync(registryFile, "utf8"));
+  const registry = readRegistry(path.resolve(desktopDir, ".."));
   const plan = planRun({
     args: process.argv.slice(2),
     env: process.env,

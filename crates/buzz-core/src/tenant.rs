@@ -27,6 +27,12 @@
 use std::fmt;
 use uuid::Uuid;
 
+/// The one community Signal Story runs: every host resolves to it.
+///
+/// Migration `1000_ss_default_community.sql` inserts the matching `communities` row. Signal Story
+/// is a single-community product, so there is no host map to consult at request time.
+pub const SS_COMMUNITY_ID: Uuid = Uuid::from_u128(0x5195e000_0000_4000_8000_000000000001);
+
 /// A community: the first-class tenant key on every scoped row.
 ///
 /// Opaque UUID newtype. Equality and ordering are the underlying UUID's.

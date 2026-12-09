@@ -46,6 +46,100 @@
       "title": "Lead discovery"
     }
   },
+  "lead": {
+    "actions": {
+      "goToOutreach": "Go to Outreach",
+      "makeClient": "Make client",
+      "markLost": "Mark as lost",
+      "openChat": "Open chat",
+      "recordActivity": "Record activity"
+    },
+    "breadcrumb": {
+      "all": "All leads",
+      "discovery": "Lead discovery",
+      "label": "Lead"
+    },
+    "contact": {
+      "address": "Address",
+      "none": "None",
+      "owner": "Owner",
+      "title": "Contact",
+      "website": "Website"
+    },
+    "conversation": {
+      "note": "Note",
+      "noteError": "The note was not saved. Your text is still here, try again.",
+      "notePlaceholder": "Call note, or anything worth keeping",
+      "timeline": "Conversation timeline",
+      "title": "Conversation and qualification"
+    },
+    "lost": {
+      "body": "Pick the reason. The lead moves to Lost and can be reopened later.",
+      "cancel": "Cancel",
+      "confirm": "Mark as lost",
+      "eyebrow": "Mark as lost",
+      "reasons": "Reason",
+      "title": "Why is {name} lost?"
+    },
+    "month": {
+      "long": {
+        "apr": "April",
+        "aug": "August",
+        "dec": "December",
+        "feb": "February",
+        "jan": "January",
+        "jul": "July",
+        "jun": "June",
+        "mar": "March",
+        "may": "May",
+        "nov": "November",
+        "oct": "October",
+        "sep": "September"
+      },
+      "short": {
+        "apr": "Apr",
+        "aug": "Aug",
+        "dec": "Dec",
+        "feb": "Feb",
+        "jan": "Jan",
+        "jul": "Jul",
+        "jun": "Jun",
+        "mar": "Mar",
+        "may": "May",
+        "nov": "Nov",
+        "oct": "Oct",
+        "sep": "Sep"
+      }
+    },
+    "opportunity": {
+      "commission": "If she gets the payment",
+      "nextStep": "Next step",
+      "plan": "Plan",
+      "stage": "Stage",
+      "title": "Opportunity",
+      "with": "With"
+    },
+    "source": {
+      "campaign": "Campaign",
+      "found": "Found",
+      "foundOn": "Found on",
+      "title": "Source"
+    },
+    "today": "Today",
+    "whatsapp": {
+      "firstMessage": "First message",
+      "number": "Number",
+      "replyWindow": "Reply window",
+      "title": "WhatsApp"
+    },
+    "why": {
+      "online": "Online today",
+      "preview": "Preview",
+      "rating": "Google rating",
+      "title": "Why this business"
+    },
+    "withName": "With {name}"
+  },
   "outreach": {
     "allCampaigns": "All campaigns",
     "bucket": {
@@ -85,6 +179,115 @@
       "quality": "quality on both numbers",
       "replied": "replied",
       "sent": "of {cap} offers sent"
+    },
+    "batch": {
+      "approve": "Approve {count} and send",
+      "hold": "Hold the list",
+      "message": {
+        "channel": "Messenger, on WhatsApp",
+        "checked": "Checked against the stop list",
+        "metaStatus": "Meta status",
+        "no": "No",
+        "status": {
+          "Approved": "Approved",
+          "Pending": "Waiting for Meta",
+          "Rejected": "Not approved"
+        },
+        "template": "Template",
+        "title": "What they get",
+        "yes": "Yes"
+      },
+      "needsOk": "Needs your OK",
+      "stats": {
+        "businesses": "Businesses",
+        "cost": "R{amount}",
+        "costs": "Costs about",
+        "fromNumber": "Number {number}",
+        "pace": "One every {from} to {to} minutes",
+        "sender": "From",
+        "starts": "Starts"
+      },
+      "title": "Tomorrow's list",
+      "who": {
+        "area": "Area",
+        "business": "Business",
+        "fit": "Fit",
+        "included": "On tomorrow's list: {name}",
+        "label": "Who gets it",
+        "possible": "Possible fit",
+        "remove": "Remove",
+        "score": "Fit {score} out of 100",
+        "sort": "Sort: best fit",
+        "strong": "Strong fit",
+        "title": "Who gets it",
+        "why": "Why"
+      }
+    },
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "stop": {
+      "add": "Add a number",
+      "addDialog": {
+        "cancel": "Cancel",
+        "failed": "This number was not added to the stop list. Try again.",
+        "number": "Phone number",
+        "said": "What they said",
+        "save": "Add to the stop list",
+        "title": "Add a number"
+      },
+      "addedThisWeek": "Added this week",
+      "business": "Business",
+      "campaign": "Campaign",
+      "ending": "Ending {digits}",
+      "export": "Export",
+      "heldBack": "Messages held back by it",
+      "label": "Numbers we will not message",
+      "number": "Number",
+      "onList": "On the list",
+      "open": "Open",
+      "said": "They said",
+      "title": "Stop list",
+      "when": "When"
+    }
+  },
+  "p6": {
+    "agentFrame": {
+      "agents": "Agents",
+      "on": "On",
+      "pause": "Pause",
+      "status": {
+        "done": "Done",
+        "needsPerson": "Needs a person",
+        "running": "Running"
+      },
+      "tabs": {
+        "history": "History",
+        "label": "Agent pages",
+        "profile": "Profile",
+        "rules": "Instructions and limits",
+        "talk": "Talk",
+        "work": "Work"
+      },
+      "talkTo": "Talk to {name}"
+    },
+    "agentsSubNav": {
+      "autonomy": "How much they ask",
+      "browser": "Browser",
+      "control": "Budgets and schedules",
+      "label": "Agents pages",
+      "overview": "Overview",
+      "tools": "Tools"
+    },
+    "browserTabs": {
+      "approvals": "Approvals",
+      "history": "History",
+      "label": "Browser pages",
+      "now": "Now",
+      "rules": "Rules",
+      "sites": "Sites and sign-ins"
     }
   },
   "signIn": {
@@ -418,5 +621,210 @@
     "findIn": "Find this type in",
     "showAll": "Show all {count}",
     "tags": "Narrow the search. Pick up to 3 tags."
+  },
+  "campaigns": {
+    "addLead": "Add lead",
+    "badge": {
+      "complete": "Search complete",
+      "finding": "Finding prospects",
+      "paused": "Search paused"
+    },
+    "date": {
+      "complete": "Finished {date}",
+      "finding": "Started {date}",
+      "paused": "Paused {date}"
+    },
+    "filter": {
+      "all": "All campaigns",
+      "complete": "Complete",
+      "finding": "Finding prospects",
+      "label": "Campaign status",
+      "paused": "Paused"
+    },
+    "found": "{found} of {target} found",
+    "foundLabel": "Prospects found by {name}",
+    "newCampaign": "New campaign",
+    "stats": {
+      "offersSent": "offers sent",
+      "paying": "paying",
+      "saidBuildIt": "said Build it"
+    },
+    "tabs": {
+      "campaigns": "Campaigns",
+      "discover": "Discover",
+      "label": "Lead discovery",
+      "leads": "Leads"
+    },
+    "title": "Lead discovery"
+  },
+  "newCampaign": {
+    "addType": "Add a type",
+    "approve": "I approve this campaign's maximum budget.",
+    "budget": "Maximum search budget",
+    "cancel": "Cancel",
+    "eyebrow": "New discovery campaign",
+    "fit": "What makes a good fit?",
+    "location": "Location",
+    "locationPlaceholder": "City, region or country",
+    "name": "Campaign name",
+    "optional": "Optional",
+    "start": "Approve and start",
+    "target": "Prospect target",
+    "title": "Find the right fit.",
+    "types": "Business types"
+  },
+  "messages": {
+    "allCampaigns": "All campaigns",
+    "breadcrumb": "Outreach",
+    "chat": {
+      "campaign": "Campaign",
+      "lastOpened": "Last opened the app",
+      "notices": "Notices today",
+      "noticesOf": "{sent} of {cap}",
+      "saidYes": "Said yes to WhatsApp notices",
+      "title": "This chat",
+      "with": "With"
+    },
+    "composer": {
+      "label": "Message",
+      "placeholder": "Write as Signal Story",
+      "send": "Send"
+    },
+    "day": {
+      "app": "{day}, in the app",
+      "whatsapp": "{day}, on WhatsApp"
+    },
+    "notice": {
+      "notOpenedDay": "WhatsApp notice sent. Not opened for {days} day.",
+      "notOpenedDays": "WhatsApp notice sent. Not opened for {days} days.",
+      "openedMinute": "WhatsApp notice sent. Opened after {minutes} minute.",
+      "openedMinutes": "WhatsApp notice sent. Opened after {minutes} minutes."
+    },
+    "notices": {
+      "askedToStop": "Asked us to stop",
+      "openedWithinHour": "Opened within an hour",
+      "sentToday": "Sent today",
+      "title": "WhatsApp notices"
+    },
+    "openLead": "Open lead",
+    "reply": {
+      "closed": "Outside the 24 hour WhatsApp window. You can reply when they write again."
+    },
+    "tabs": {
+      "agentsAnswering": "Agents answering",
+      "needsYou": "Needs you",
+      "quiet": "Quiet",
+      "withEntrepreneurs": "With entrepreneurs"
+    },
+    "takeOver": "Take over",
+    "thread": "Conversation with {name}",
+    "title": "Messages"
+  },
+  "settingsMessages": {
+    "errors": {
+      "number": "Use a whole number from 0 to 99.",
+      "timeShape": "Write the time as hours and minutes, for example 18:00."
+    },
+    "languages": {
+      "agentsWrite": "Agents write to each person in",
+      "agentsWriteValue": "The language they chose",
+      "english": "English",
+      "englishNote": "Every screen, message and template",
+      "french": "French",
+      "frenchNote": "{approved} of {total} WhatsApp templates approved in French",
+      "others": "Hindi, Arabic and others",
+      "othersNote": "When we open those countries",
+      "readChats": "You read chats in",
+      "readEnglish": "English, with the original",
+      "readOriginal": "The original only",
+      "title": "Languages"
+    },
+    "notices": {
+      "chatStays": "After the first yes, chat stays in the app",
+      "maxPerDay": "Most notices to one person a day",
+      "maxPerDayLabel": "Most notices to one person a day, number",
+      "quiet": "No notices between",
+      "quietEnd": "and {end}",
+      "quietLabel": "No notices between, start time",
+      "title": "Notices"
+    },
+    "stopWords": {
+      "add": "Add word",
+      "addLabel": "Add a word",
+      "errors": {
+        "duplicate": "That word is already on the list.",
+        "invalid": "Take out line breaks and other control characters.",
+        "tooLong": "Use at most 40 characters.",
+        "tooShort": "Use at least 4 characters."
+      },
+      "title": "Words that stop all messages"
+    },
+    "templates": {
+      "columns": {
+        "kind": "Kind",
+        "meta": "Meta",
+        "template": "Template"
+      },
+      "edit": "Edit",
+      "kind": {
+        "marketing": "Marketing",
+        "signInCode": "Sign in code",
+        "utility": "Utility"
+      },
+      "meta": {
+        "approved": "Approved",
+        "inReview": "In review",
+        "rejected": "Rejected"
+      },
+      "newTemplate": "New template",
+      "title": "WhatsApp templates"
+    },
+    "title": "Messages"
+  },
+  "settingsNumbers": {
+    "columns": {
+      "brand": "Brand",
+      "newChats": "New chats a day",
+      "number": "Number",
+      "on": "On",
+      "quality": "Meta quality",
+      "sentToday": "Sent today"
+    },
+    "errors": {
+      "chats": "Use a whole number from 0 to 999.",
+      "gapOrder": "The first number must not be more than the second.",
+      "gapRange": "Use whole minutes from 1 to 60.",
+      "gapShape": "Write two numbers, for example 3 to 6.",
+      "timeShape": "Write the time as hours and minutes, for example 08:00.",
+      "windowFloor": "Start cannot be before {floor}.",
+      "windowOrder": "Start must be before {end}."
+    },
+    "newChatsLabel": "New chats a day for {name}",
+    "onLabel": "{name} on or off",
+    "quality": {
+      "high": "High",
+      "low": "Low",
+      "medium": "Medium"
+    },
+    "sending": {
+      "approve": "You approve each day's list",
+      "approveHint": "Always on for now.",
+      "gap": "One message every",
+      "gapLabel": "One message every, minutes",
+      "gapUnit": "minutes",
+      "slowDown": "Slow down if Meta quality drops",
+      "title": "Sending",
+      "window": "Send between",
+      "windowEnd": "and {end}",
+      "windowStartLabel": "Send between, start time"
+    },
+    "tableLabel": "Sending numbers",
+    "title": "Sending numbers"
+  },
+  "unsavedBar": {
+    "failed": "Your changes were not saved. Try again.",
+    "message": "You have changes that are not saved.",
+    "save": "Save changes",
+    "undo": "Undo"
   }
 }

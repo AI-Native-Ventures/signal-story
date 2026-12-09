@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use crate::cycle::try_cycle_containing;
+use crate::cycle::{try_cycle_containing, try_days_left};
 use crate::{BillingError, BillingRules, Item};
 
 /// Whether a quote line is a prorated part month or a whole month.
@@ -43,7 +43,7 @@ pub struct Quote {
 
 /// `num / den` rounded to the nearest multiple of `step`, halves going up.
 /// `den` and `step` must be positive. Exact integer math, no floats.
-fn round_ratio_half_up(num: i128, den: i128, step: i128) -> i128 {
+pub(crate) fn round_ratio_half_up(num: i128, den: i128, step: i128) -> i128 {
     let unit = den * step;
     (2 * num + unit).div_euclid(2 * unit) * step
 }
@@ -180,4 +180,53 @@ pub fn quote(
         billing_date: to,
         worked_out,
     })
+}
+
+/// One part-month amount in whole cents, with the same rule as every line of
+/// [`quote`] (R47: one rounding rule for every part month a client pays: first
+/// payment, upgrade, add-on). `price_cents x days_left / rules.month_days()`,
+/// rounded half up to `rules.round_to_cents()` (whole rand today, so what the
+/// portal shows is what is charged). `days_left` at or above the month length
+/// is a whole month and gives the exact `price_cents` (R45).
+///
+/// With the standard rules R500 for 18 of 30 days is 30,000 and for 29 of 30
+/// days is 48,300. `price_cents` must not be negative.
+///
+/// This calls the same private helper `quote` uses, so the two cannot drift.
+pub fn part_month_cents(
+    rules: &BillingRules,
+    price_cents: i64,
+    days_left: u32,
+) -> Result<i64, BillingError> {
+    if price_cents < 0 {
+        return Err(BillingError::NegativePrice);
+    }
+    prorate(rules, price_cents, days_left)
+}
+
+/// What a plan upgrade costs on `on`: the part month of the new price minus the
+/// part month of the old price for the same days left, each worked out as in
+/// [`part_month_cents`]. An upgrading client therefore pays exactly what a new
+/// client on the new plan pays for those days, minus what was already paid.
+///
+/// The new price must be higher: an equal price or a downgrade is
+/// [`BillingError::NotAnUpgrade`] (downgrades are not supported, and this is an
+/// error rather than a free success). A date outside chrono's calendar is
+/// [`BillingError::DateOutOfRange`]; this function never panics.
+pub fn upgrade_part_month_cents(
+    rules: &BillingRules,
+    from_cents: i64,
+    to_cents: i64,
+    on: NaiveDate,
+) -> Result<i64, BillingError> {
+    if from_cents < 0 || to_cents < 0 {
+        return Err(BillingError::NegativePrice);
+    }
+    if to_cents <= from_cents {
+        return Err(BillingError::NotAnUpgrade);
+    }
+    let days = try_days_left(rules, on).ok_or(BillingError::DateOutOfRange)?;
+    let new_part = prorate(rules, to_cents, days)?;
+    let old_part = prorate(rules, from_cents, days)?;
+    Ok(new_part - old_part)
 }

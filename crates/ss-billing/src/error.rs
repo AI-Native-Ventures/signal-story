@@ -14,6 +14,10 @@ pub enum BillingError {
     NegativeCredit { id: String },
     #[error("the amount due is negative")]
     NegativeDue,
+    #[error("a price is negative")]
+    NegativePrice,
+    #[error("the new price is not higher than the old one, and downgrades are not supported")]
+    NotAnUpgrade,
     #[error("a document number starts at 1")]
     NumberBelowOne,
     #[error("the amount does not fit in whole cents")]

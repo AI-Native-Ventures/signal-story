@@ -81,6 +81,27 @@
       "back": "Back",
       "call": "Call",
       "help": "Help with this screen"
+    },
+    "settingsLayout": {
+      "items": {
+        "addons": "Add-ons",
+        "biz": "Business details",
+        "computer": "This computer",
+        "connections": "Connections",
+        "entrepreneurs": "Entrepreneurs",
+        "guide": "Training and guide",
+        "log": "Activity log",
+        "messages": "Messages",
+        "numbers": "Sending numbers",
+        "pay": "Commission and billing",
+        "payfast": "Payment provider",
+        "people": "People and access",
+        "plans": "Plans and prices",
+        "profile": "My profile",
+        "rules": "Rules and timers"
+      },
+      "label": "Settings",
+      "title": "Settings"
     }
   },
   "status": {

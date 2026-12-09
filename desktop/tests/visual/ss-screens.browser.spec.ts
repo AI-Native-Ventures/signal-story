@@ -21,6 +21,12 @@ const PINNED: Record<string, { maxRatio: number; reason: string }> = {
     reason:
       "temporary until the board is redrawn (R33): it draws Add lead orange beside the duplicate notice, the screen is disabled (grey)",
   },
+  // Temporary: the board draws Send ready (orange) on an empty box, the screen draws it disabled (0.155% measured).
+  "admin/Messages": {
+    maxRatio: 0.002,
+    reason:
+      "until the admin/Messages board redraws Send disabled (docs board batch 6, item 42)",
+  },
 };
 const registered = Object.keys(SCREENS);
 

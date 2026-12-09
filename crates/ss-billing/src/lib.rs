@@ -10,10 +10,16 @@ mod error;
 mod numbers;
 mod part_month;
 mod rules;
+mod week;
 
-pub use credits::{apply_credits, Applied, Credit, CreditUse};
-pub use cycle::{cycle_containing, johannesburg_date, next_charge_on, Cycle};
+pub use credits::{apply_credit, apply_credits, Applied, Credit, CreditUse};
+pub use cycle::{
+    cycle_containing, days_left, johannesburg_date, next_charge_on, try_cycle_containing, Cycle,
+};
 pub use error::BillingError;
 pub use numbers::{credit_note_number, invoice_number, try_credit_note_number, try_invoice_number};
-pub use part_month::{quote, round_half_up, LineKind, Quote, QuoteLine};
+pub use part_month::{
+    part_month_cents, quote, round_half_up, upgrade_part_month_cents, LineKind, Quote, QuoteLine,
+};
 pub use rules::{BillingRules, Item};
+pub use week::{post_week_label, YearMonth};

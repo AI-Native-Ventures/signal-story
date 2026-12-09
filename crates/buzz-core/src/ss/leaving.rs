@@ -1,17 +1,16 @@
 //! Cancel and hand-over rules. Pure: no clock reads, no database. Callers pass dates.
 //!
-//! The billing crate owns the cycle dates (when a client is charged). The one place cycle
-//! arithmetic shows up here is [`cancel_effective_on`], which takes the cycle day as the brief
-//! fixes it; a caller that already holds the next uncharged cycle date should pass that date.
+//! The billing crate (ss-billing) owns the cycle dates (when a client is charged). The one place
+//! a cycle date shows up here is [`cancel_effective_on`], which takes it from ss-billing; a
+//! caller that already holds the next uncharged cycle date should pass that date.
 
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 use chrono_tz::Africa::Johannesburg;
+use ss_billing::{try_cycle_containing, BillingRules};
 
 /// Why a cancel date could not be worked out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelError {
-    /// The cycle day is not between 1 and 31.
-    CycleDayOutOfRange,
     /// The date is at the end of the calendar.
     DateOutOfRange,
 }
@@ -27,26 +26,9 @@ pub enum HandoverStep {
     FilesSent,
 }
 
-/// The last day of the given month.
-fn last_day_of_month(year: i32, month: u32) -> u32 {
-    let (ny, nm) = if month == 12 {
-        (year + 1, 1)
-    } else {
-        (year, month + 1)
-    };
-    NaiveDate::from_ymd_opt(ny, nm, 1)
-        .and_then(|first| first.pred_opt())
-        .map_or(28, |last| last.day())
-}
-
-/// The date of a cycle day in `year`-`month` (a month too short for it uses its last day).
-fn cycle_date(year: i32, month: u32, cycle_day: u32) -> Option<NaiveDate> {
-    NaiveDate::from_ymd_opt(year, month, cycle_day.min(last_day_of_month(year, month)))
-}
-
 /// The date a cancel takes effect: the next cycle day on or after `requested_on`, so the client
-/// keeps what they paid for. `cycle_day` is the day of the month, 1 to 31 (anything else is an
-/// error); a month without that day uses its last day.
+/// keeps what they paid for. The cycle day comes from `rules` (the caller's billing settings,
+/// which only allow days 1 to 28, so every month has that day).
 ///
 /// The caller decides what `requested_on` means. A request made before the cycle's charge has
 /// run is passed as the day it was made (on the cycle day itself it ends that day, and that
@@ -56,23 +38,13 @@ fn cycle_date(year: i32, month: u32, cycle_day: u32) -> Option<NaiveDate> {
 /// and cannot know whether today's run has charged.
 pub fn cancel_effective_on(
     requested_on: NaiveDate,
-    cycle_day: u32,
+    rules: &BillingRules,
 ) -> Result<NaiveDate, CancelError> {
-    if !(1..=31).contains(&cycle_day) {
-        return Err(CancelError::CycleDayOutOfRange);
-    }
-    let (year, month) = (requested_on.year(), requested_on.month());
-    if let Some(this_month) = cycle_date(year, month, cycle_day) {
-        if this_month >= requested_on {
-            return Ok(this_month);
-        }
-    }
-    let (ny, nm) = if month == 12 {
-        (year + 1, 1)
-    } else {
-        (year, month + 1)
-    };
-    cycle_date(ny, nm, cycle_day).ok_or(CancelError::DateOutOfRange)
+    // The cycle definition lives in ss-billing: the cycle that contains the date ends on the
+    // next cycle day on or after it.
+    try_cycle_containing(rules, requested_on)
+        .map(|cycle| cycle.end)
+        .ok_or(CancelError::DateOutOfRange)
 }
 
 /// The moment the website comes down: 00:00 Johannesburg on the day after `effective_on`
@@ -127,8 +99,12 @@ mod tests {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
     }
 
+    fn rules_for(cycle_day: u32) -> BillingRules {
+        BillingRules::new(cycle_day, 30, 100, 1).unwrap()
+    }
+
     fn cancel(requested_on: NaiveDate, cycle_day: u32) -> NaiveDate {
-        cancel_effective_on(requested_on, cycle_day).unwrap()
+        cancel_effective_on(requested_on, &rules_for(cycle_day)).unwrap()
     }
 
     #[test]
@@ -169,26 +145,54 @@ mod tests {
     }
 
     #[test]
-    fn cancel_with_a_cycle_day_the_month_lacks_lands_on_its_last_day() {
-        assert_eq!(cancel(d(2027, 2, 1), 31), d(2027, 2, 28));
-        assert_eq!(cancel(d(2028, 2, 1), 30), d(2028, 2, 29));
-        assert_eq!(cancel(d(2027, 1, 31), 31), d(2027, 1, 31));
-        assert_eq!(cancel(d(2027, 2, 1), 29), d(2027, 2, 28));
-        // Past the short month's last day, the next month's own day is used.
-        assert_eq!(cancel(d(2027, 3, 1), 31), d(2027, 3, 31));
+    fn cancel_with_a_late_cycle_day_lands_on_that_day_of_every_month() {
+        // Day 28 exists in every month, February included.
+        assert_eq!(cancel(d(2027, 2, 1), 28), d(2027, 2, 28));
+        assert_eq!(cancel(d(2028, 2, 1), 28), d(2028, 2, 28));
+        assert_eq!(cancel(d(2027, 2, 28), 28), d(2027, 2, 28));
+        // Past the day, the next month's own day is used.
+        assert_eq!(cancel(d(2027, 3, 1), 28), d(2027, 3, 28));
+        assert_eq!(cancel(d(2027, 2, 1), 25), d(2027, 2, 25));
     }
 
     #[test]
-    fn cancel_with_a_cycle_day_outside_1_to_31_is_an_error() {
-        for bad in [0, 32, 99, u32::MAX] {
-            assert_eq!(
-                cancel_effective_on(d(2026, 12, 8), bad),
-                Err(CancelError::CycleDayOutOfRange),
+    fn cancel_agrees_with_the_billing_crate_cycle() {
+        // The caller's rules drive the date, not a built-in 25.
+        for cycle_day in [10, 25] {
+            let rules = rules_for(cycle_day);
+            let mut day = d(2026, 11, 1);
+            while day < d(2027, 4, 1) {
+                assert_eq!(
+                    cancel_effective_on(day, &rules),
+                    Ok(ss_billing::cycle_containing(&rules, day).end),
+                    "{day} with cycle day {cycle_day}"
+                );
+                day = day.succ_opt().unwrap();
+            }
+        }
+        assert_eq!(cancel(d(2026, 12, 8), 10), d(2026, 12, 10));
+        assert_eq!(cancel(d(2026, 12, 11), 10), d(2027, 1, 10));
+    }
+
+    #[test]
+    fn cancel_at_the_end_of_the_calendar_is_an_error_not_a_panic() {
+        assert_eq!(
+            cancel_effective_on(NaiveDate::MAX, &BillingRules::standard()),
+            Err(CancelError::DateOutOfRange)
+        );
+    }
+
+    #[test]
+    fn a_cycle_day_outside_1_to_28_cannot_be_a_billing_rule() {
+        // Rules only allow days every month has, so a cancel date never needs a month-end clamp.
+        for bad in [0, 29, 30, 31, 32, 99, u32::MAX] {
+            assert!(
+                BillingRules::new(bad, 30, 100, 1).is_err(),
                 "cycle day {bad}"
             );
         }
         assert_eq!(cancel(d(2026, 12, 8), 1), d(2027, 1, 1));
-        assert_eq!(cancel(d(2026, 12, 8), 31), d(2026, 12, 31));
+        assert_eq!(cancel(d(2026, 12, 8), 28), d(2026, 12, 28));
     }
 
     #[test]
