@@ -24,6 +24,7 @@ members = [
     "crates/buzz-dev-mcp",
     "crates/buzz-datastore-tracing",
     "crates/ss-billing",
+    "crates/ss-p6-rules",
 ]
 exclude = ["desktop/src-tauri"]
 resolver = "2"
