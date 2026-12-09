@@ -42,8 +42,52 @@ The exact shape is `manifest.schema.json`.
 ## Limits
 
 - At most 2,000 files, 25 MB in total, 8 MB for one file.
-- Allowed file types: html, css, js, json, svg, png, jpg, jpeg, webp, avif, gif, woff2, txt, xml, ico.
+- Allowed file types for a Designer bundle: html, css, png, jpg, jpeg, webp, avif, gif, and the root `manifest.json`. See the site checker rules below.
 - A photo over 1.5 MB gets a warning. Make images small.
+
+## Site checker rules
+
+The site checker accepts a strict list of what a page may hold and refuses everything else, whatever it is (finding `html_not_allowed`, or `html_too_complex` when a page is too big). These are the rules in plain words. Follow every one. They come from the site checker (P3-T04, rulings R59, R61, R71, R73, R74).
+
+**Files**
+
+- No JavaScript: no script elements, no `.js` files, no on* attributes (`onclick`, `onload` and every other attribute that starts with `on`).
+- No `.json` file except the root `manifest.json`. No `.svg` files; draw an svg inline in the page if you need one.
+- Images are `png`, `jpg`, `jpeg`, `webp`, `avif` or `gif`. Every file is local and listed as the contract says above.
+
+**Every page**
+
+- Start with `<!doctype html>`. Then explicit `html`, `head` and `body` elements, once each, each closed with its end tag.
+- Close every element with its end tag. Only `img`, `br`, `hr`, `meta`, `link`, `source`, `wbr`, `col`, `area` and `track` have no end tag, and they never get one.
+- `<meta charset="utf-8">` is the first element in `head`, inside the first 1024 bytes. No other charset declaration.
+- Exactly one viewport meta, and its content is exactly `width=device-width, initial-scale=1`.
+- The business name is in the title and in a visible `h1` (not hidden, not `display:none`). Write the name as it is in the facts.
+- `head` holds only `meta`, `title`, `link` and `style`. Nothing is inside `title` or `style` that starts with `<`.
+- A `meta` with `http-equiv` is only a content-type that says utf-8. A `link` has a local `href` and a rel that is exactly stylesheet, icon or apple-touch-icon, nothing else (no preload, no preconnect, no manifest).
+- No comments, no CDATA, no `<!` or `<?` constructs. No `iframe`, `frame`, `object`, `embed`, `base`, `template`, `noscript`, `math`, `form`, `input` or `textarea`.
+- No placeholder text, no em-dash in the words, an `alt` on every image.
+- Never more than 10,000 elements on one page, and never nested deeper than 64 levels.
+
+**Resources and links**
+
+- Every image, stylesheet, `srcset` entry and css `url()` is a relative path to a file that is in the bundle. No `http`, no `//`, no colon, no backslash, no leading `/`, no query, no `data:` and no `javascript:` url, anywhere.
+- An `a` link is a relative path to one of the four pages, a `#id` on the same page, or one of these external targets, written exactly in this canonical form and no other: the `tel:` link of the business phone (for example `tel:+27825550142`); `https://wa.me/<whatsapp number, digits only>`; the same wa.me link with `?text=` and nothing but the canonical encoding of `Hi <business name>` (every character except letters, digits, `-`, `_`, `.` and `~` becomes `%XX`, so a space is `%20` and never `+`, with no other query part); a `mailto:` link when the facts have an email; the Facebook page when the facts have it. Every other external link is refused.
+
+**CSS** (a `style` element, a `style` attribute and a `.css` file are all the same)
+
+- There is no backslash, no `@import`, and no `//` anywhere in CSS, comments included. So no `// note`, and no comment such as `/* see http://... */`.
+- Every `url()`, `src()` and `image-set()` target is a local file in the bundle. A quoted string with a colon in it is refused.
+
+**Inline svg**
+
+- Only these elements: `svg`, `g`, `path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`. There is no svg `use` element, no `image`, no `a`, no `script`.
+- Only svg presentation attributes (for example `viewBox`, `d`, `fill`, `stroke`, `stroke-width`, `cx`, `cy`, `r`, `x`, `y`, `width`, `height`, `transform`, `opacity`, `offset`, `stop-color`). No `href` and no `xlink:href`.
+
+**Allowed attributes** (R74). An attribute that is not on this list is refused, so never use `ping`, `srcdoc`, `download`, `target`, `formaction`, `contenteditable`, `accesskey` or anything unusual.
+
+- On every element: `id`, `class`, `style`, `lang`, `dir`, `title`, `hidden`, `tabindex`, `role`, any `aria-*` and any `data-*`.
+- Normal per element attributes: `href`, `src`, `srcset`, `sizes`, `alt`, `width`, `height`, `loading`, `decoding`, `rel`, `type`, `name`, `content`, `charset`, `media`, `for`, and `http-equiv` on a content-type meta.
+- Inside an svg: the svg presentation attributes above, plus the global ones.
 
 ## What the bundle check blocks
 
@@ -56,6 +100,7 @@ If any of these is found, the upload is rejected. The answer of `submit_bundle` 
 - `phone_mismatch` (a `tel:` link that is not the business phone), `no_call_button`, `no_whatsapp_button`, `name_missing`
 - `broken_link`, `root_relative_link` (any `href` or `src` that starts with a single `/`; the preview is served under its own path, so it would break)
 - `remote_script`, `hotlinked_image`, `external_form`
+- `html_not_allowed` (anything outside the site checker rules above), `html_too_complex`
 - `person_photo_stock` (a stock photo that shows people)
 - `missing_viewport`
 
