@@ -130,8 +130,12 @@ const STATUS_TONE: Record<OutreachCardStatus, BadgeTone> = {
   previewBuilding: "success",
 };
 
-/** A link click the screen handles itself; a Cmd or Ctrl click is left to the browser. */
-function handle(action: () => void) {
+/**
+ * A link click the screen handles itself; a Cmd or Ctrl click is left to the browser. With no callback wired there is no
+ * handler at all, so the link still goes to its href and a missing wire is not hidden behind a dead click.
+ */
+function handle(action: (() => void) | undefined) {
+  if (!action) return undefined;
   return (event: MouseEvent<HTMLElement>) => {
     if (!isPlainLeftClick(event)) return;
     event.preventDefault();
@@ -262,7 +266,9 @@ function Bucket({
             ? {
                 label: t("outreach.more", { count: hidden }),
                 href: `#outreach/${bucket.key}`,
-                onClick: handle(() => onOpenBucket?.(bucket.key)),
+                onClick: handle(
+                  onOpenBucket && (() => onOpenBucket(bucket.key)),
+                ),
               }
             : undefined
         }
@@ -271,7 +277,7 @@ function Bucket({
           <QueueCard
             key={card.id}
             href={`#lead/${card.id}`}
-            onClick={handle(() => onOpenLead?.(card.id))}
+            onClick={handle(onOpenLead && (() => onOpenLead(card.id)))}
             title={card.name}
             subtitle={card.line}
             footer={<CardFooter card={card} />}

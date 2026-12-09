@@ -128,7 +128,13 @@ const darkCard = story(
     <Card variant="dark">
       <div style={{ flex: "1 1 220px", display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "#C9C9D1" }}>Today</span>
-        <span style={{ fontSize: 34, lineHeight: "38px", fontWeight: 700 }}>
+        <span
+          style={{
+            fontSize: "var(--ss-type-day-total-size)",
+            lineHeight: "var(--ss-type-day-total-line-height)",
+            fontWeight: "var(--ss-type-day-total-weight)",
+          }}
+        >
           30 <span style={{ fontSize: 16, fontWeight: 600, color: "#C9C9D1" }}>of 60 offers sent</span>
         </span>
       </div>
@@ -154,7 +160,20 @@ const lane = story(
   PAGE,
   { surface: "admin", board: "Outreach", selector: 'section:has(h2:text("Next to send"))' },
   () => (
-    <Lane title="Next to send" count={32} more={{ label: "29 more", href: "#more" }}>
+    <Lane
+      title="Next to send"
+      count={32}
+      more={{
+        label: "29 more",
+        href: "#more",
+        // Counts the clicks on window so test/surfaces.spec.ts can prove the link is wired to `more.onClick`.
+        onClick: (event) => {
+          event.preventDefault();
+          const w = window as unknown as { __ssLane?: { more: number } };
+          w.__ssLane = { more: (w.__ssLane?.more ?? 0) + 1 };
+        },
+      }}
+    >
       <QueueCard href="#a" title="Sunrise Upholstery" subtitle="Upholstery, Soweto" footer={<span>Tomorrow 08:00</span>} />
       <QueueCard href="#b" title="Bongani Re-covers" subtitle="Upholstery, Tembisa" footer={<span>Tomorrow 08:04</span>} />
       <QueueCard href="#c" title="Lindiwe Tailoring" subtitle="Tailor, Vosloorus" footer={<span>Tomorrow 08:09</span>} />

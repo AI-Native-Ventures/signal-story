@@ -77,5 +77,5 @@ test("paused_state: Pause sending becomes Resume sending and a notice says sendi
 });
 
 test("the screen has no em-dash in what it shows", () => {
-  assert.equal(render({ ...fixture, paused: true }).includes("—"), false);
+  assert.equal(render({ ...fixture, paused: true }).includes("\u2014"), false);
 });
