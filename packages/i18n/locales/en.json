@@ -424,6 +424,22 @@
         "title": "What {name} may do"
       }
     },
+    "agentTalk": {
+      "actionFailed": "That did not go through. Try again.",
+      "canSee": {
+        "title": "It can see"
+      },
+      "cannot": {
+        "title": "It cannot"
+      },
+      "message": "Message",
+      "placeholder": "Ask or tell {name}",
+      "quick": "Quick answers",
+      "send": "Send",
+      "thinking": "Thinking",
+      "thread": "Conversation with {name}",
+      "you": "You"
+    },
     "agentWork": {
       "table": {
         "business": "Business",
