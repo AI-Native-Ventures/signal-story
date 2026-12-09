@@ -30,13 +30,13 @@ const css = (page: Page, selector: string, props: string[]) =>
   }, props);
 
 test.describe("media card: link", () => {
-  test("is one link whose name is the title, subtitle and badge, with the picture left out", async ({ page }) => {
+  test("is one link whose name is the badge, title and subtitle, with the picture left out", async ({ page }) => {
     const blocked = await open(page, "surfaces-media-link");
     const links = page.getByRole("link");
     await expect(links).toHaveCount(1);
     await expect(links).toHaveAttribute("href", "#industry");
-    // Read after the title and subtitle, so the name leads with what the card is.
-    await expect(links).toHaveAccessibleName("Healthcare 56 business types Fits us now");
+    // The badge sits before the title in the markup, as the board draws it (the screens' copy check reads the board's order).
+    await expect(links).toHaveAccessibleName("Fits us now Healthcare 56 business types");
     await expect(page.getByRole("img")).toHaveCount(0);
     expect(blocked).toEqual([]);
   });

@@ -1,4 +1,51 @@
 {
+  "discovery": {
+    "home": {
+      "addLead": "Add lead",
+      "find": {
+        "businesses": "Businesses",
+        "kind": "Search for",
+        "label": "Search industries and business types",
+        "people": "People",
+        "placeholder": "Search {industries} industries and {types} business types",
+        "title": "Find your next client."
+      },
+      "industries": {
+        "badge": "Fits us now",
+        "chipAll": "All",
+        "chipFits": "Fits us now",
+        "chipLater": "Later",
+        "filter": "Show industries",
+        "title": "Industries",
+        "typeMany": "{count} business types",
+        "typeOne": "{count} business type"
+      },
+      "newCampaign": "New campaign",
+      "resume": {
+        "all": "All campaigns",
+        "bar": "{name}: {line}",
+        "finding": "Finding prospects",
+        "line": "{place}. {line}",
+        "paused": "Search paused",
+        "title": "Pick up where you left off"
+      },
+      "selection": {
+        "find": "Find prospects",
+        "label": "Selection",
+        "many": "{count} business types selected.",
+        "none": "No business types selected.",
+        "one": "{count} business type selected.",
+        "view": "View selection"
+      },
+      "tabs": {
+        "campaigns": "Campaigns",
+        "discover": "Discover",
+        "label": "Lead discovery",
+        "leads": "Leads"
+      },
+      "title": "Lead discovery"
+    }
+  },
   "fields": {
     "otp": {
       "digit": "Digit {n}",
