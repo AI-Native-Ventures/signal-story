@@ -125,6 +125,14 @@ test("changing the CI definition validates it with the whole essential gate", ()
   assert.equal(result.contracts, true);
 });
 
+test("changing a composite action plans every crate, so the Rust jobs it feeds are not skipped", () => {
+  for (const file of [".github/actions/rust/action.yml", ".github/actions/postgres-redis/action.yml"]) {
+    const result = plan(file);
+    assert.equal(result.rust_all, true, file);
+    assert.deepEqual(result.pg_packages, postgresPackages, file);
+  }
+});
+
 test("an unknown base plans everything instead of nothing", () => {
   const result = createPlan([], { ...context, everything: true });
   assert.equal(result.rust_all, true);

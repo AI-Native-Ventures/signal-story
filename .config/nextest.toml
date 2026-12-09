@@ -39,3 +39,25 @@ test-group = "postgres-cluster-global"
 filter = "(test(/postgres_tests::/) or binary(/^postgres_/)) and not test(/(^|::)external_infra[^:]*::/)"
 setup = "postgres-template"
 run-wrapper = "postgres-isolation"
+
+[profile.rust-ci]
+# The pull request and nightly Rust test lane: every test that runs without a database or other infrastructure.
+# `just test-unit` (Colony) listed its crates and filters by hand because nothing ran `cargo test --workspace`, so
+# a few tests that need a migrated disposable database (BUZZ_TEST_DATABASE_URL) or wait out a 30 second connection
+# timeout were never run without one. They are left out here by name. Do not add a test to this list to hide a
+# failure: only a test that needs a database belongs here, and it should move to a `postgres_tests::` module so
+# the PostgreSQL lane (profile postgres-ci) runs it.
+fail-fast = false
+# Bound a hung test instead of letting it use the 15 minute job timeout: killed after 120 seconds.
+slow-timeout = { period = "60s", terminate-after = 2 }
+default-filter = """
+not (
+  (package(buzz-relay) and (
+    test(/^api::media::tests::/)
+    or test(/^handlers::company_records::tests::/)
+    or test(/^handlers::company_employee_history::postgres_tests::/)
+    or test(=api::admin::postgres_tests::disabled_mode_allows_unauthenticated_requests_on_the_admin_host)
+  ))
+  or (package(buzz-workflow) and test(/^postgres_tests::cron_catch_up_/))
+)
+"""
