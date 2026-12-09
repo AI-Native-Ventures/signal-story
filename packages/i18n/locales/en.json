@@ -315,6 +315,109 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentProfile": {
+      "about": {
+        "answersTo": "Answers to",
+        "instructions": "Instructions",
+        "started": "Started",
+        "title": "About",
+        "version": "Version {version}, {date}"
+      },
+      "canUse": {
+        "title": "Can use"
+      },
+      "doingNow": {
+        "title": "Doing now",
+        "waiting": "Waiting to start"
+      },
+      "latest": {
+        "business": "Business",
+        "cost": "Cost",
+        "label": "Latest work",
+        "open": "Open",
+        "result": "Result",
+        "seeAll": "See all",
+        "seeAllFor": "work for {name}",
+        "title": "Latest work",
+        "took": "Took",
+        "when": "When"
+      },
+      "open": "Open",
+      "perDay": {
+        "day": "Day",
+        "range": "Last {days} days",
+        "summary": "{title}, last {days} days, between {min} and {max}"
+      },
+      "worksWith": {
+        "title": "Works with"
+      }
+    },
+    "agentsOverview": {
+      "chip": {
+        "done": "Done",
+        "needs_person": "Needs a person",
+        "running": "Running"
+      },
+      "feed": {
+        "agent": "Agent",
+        "everything": "Everything",
+        "happened": "What happened",
+        "label": "What the agents did today",
+        "next": "Next",
+        "previous": "Previous",
+        "problems": "Problems",
+        "range": "{from} to {to} of {total}",
+        "tabs": "Show",
+        "time": "Time",
+        "title": "Today",
+        "what": "Kind"
+      },
+      "limits": {
+        "businessesPerDay": "Businesses found a day",
+        "change": "Change",
+        "offersPerDayPerNumber": "Offers a day, per number",
+        "previewsAtOnce": "Previews built at once",
+        "spendPerDay": "Spend a day, at most",
+        "title": "Limits"
+      },
+      "pause": {
+        "cancel": "Cancel",
+        "text": "This pauses every agent. Turn each one back on with its On switch.",
+        "title": "Pause all agents?"
+      },
+      "pauseAll": "Pause all",
+      "strip": {
+        "bookkeeper": "in",
+        "designer": "previews",
+        "messenger": "offers",
+        "publisher": "posts",
+        "scout": "found",
+        "success": "helped",
+        "support": "chats"
+      },
+      "table": {
+        "agent": "Agent",
+        "cost": "Cost today",
+        "doingNow": "Doing now",
+        "doneToday": "Done today",
+        "handedOver": "Handed over",
+        "label": "Agents today",
+        "on": "On",
+        "switch": "{name} on or off",
+        "without": "Without a person"
+      },
+      "tiles": {
+        "bothOpen": "Both still open",
+        "cost": "Cost today",
+        "handedOver": "Handed to a person",
+        "jobsDone": "Jobs done today",
+        "perClient": "{amount} a client",
+        "stillOpen": "{count} still open",
+        "without": "Finished without a person"
+      },
+      "title": "Agents",
+      "today": "Today"
+    },
     "agentsSubNav": {
       "autonomy": "How much they ask",
       "browser": "Browser",
@@ -322,6 +425,47 @@
       "label": "Agents pages",
       "overview": "Overview",
       "tools": "Tools"
+    },
+    "agentsTools": {
+      "asks": "Asks you",
+      "label": "Which agent may use which tool",
+      "no": "Cannot use it",
+      "title": "Agents",
+      "tool": "Tool",
+      "yes": "Can use it"
+    },
+    "agentsTrust": {
+      "always": {
+        "title": "Always stays with you"
+      },
+      "groupFor": "How much it asks: {what}",
+      "modes": {
+        "ask": "Ask every time",
+        "spot_check": "Spot check",
+        "trusted": "Trusted"
+      },
+      "ready": "Ready to trust",
+      "table": {
+        "label": "What the agents ask before",
+        "mode": "How much it asks",
+        "record": "Last 30 days",
+        "what": "Asks you before"
+      },
+      "title": "Agents",
+      "week": {
+        "approvals": "Approvals you gave this week",
+        "changed": "Changed by you",
+        "minutes": "About {count} min a day",
+        "ready": "Ready to trust",
+        "readyHint": "No changes in 30 days",
+        "time": "Your time on approvals"
+      },
+      "withdraw": {
+        "changed": "You change or undo something it did",
+        "complaint": "A client or owner complains",
+        "goesBackTo": "It goes back to",
+        "title": "Trust is taken back when"
+      }
     },
     "browserTabs": {
       "approvals": "Approvals",

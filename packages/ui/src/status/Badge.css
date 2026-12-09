@@ -50,3 +50,9 @@
   line-height: var(--ss-type-micro-line-height);
   font-weight: var(--ss-type-micro-weight);
 }
+
+/* Inline: plain inline text with a tint, as the table cells and rows on the boards draw it. Padding and radius stay; being
+   inline, the vertical padding paints outside the line box and adds no height. */
+.ss-badge[data-inline="true"] {
+  display: inline;
+}
