@@ -105,7 +105,7 @@ const authCard = story(
       <LogoWord />
       <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 700, letterSpacing: "-0.01em" }}>Check your email</h1>
       <p style={{ margin: 0, fontSize: 15, lineHeight: "22px", color: "#0B0B0E" }}>
-        We sent a sign-in link to <b>basheer@example.co.za</b>. It works for 15 minutes.
+        We sent a sign-in link to <b>ada@example.com</b>. It works for 15 minutes.
       </p>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         <Button size="admin-34" variant="secondary" href="#again">

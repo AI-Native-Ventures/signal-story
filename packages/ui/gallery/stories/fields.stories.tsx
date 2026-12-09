@@ -22,7 +22,7 @@ const variants: Story[] = [
     surface: "admin",
     width: 374,
     background: WHITE,
-    render: () => <TextField label="Your name" value="Edmund M." onChange={noop} />,
+    render: () => <TextField label="Your name" value="Naledi M." onChange={noop} />,
     ref: { surface: "admin", board: "Accept", selector: "div:has(> #ac1)" },
   },
   {

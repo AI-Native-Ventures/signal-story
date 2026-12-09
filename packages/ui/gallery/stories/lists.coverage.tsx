@@ -178,11 +178,11 @@ const channels: Story[] = [
     surface: "admin",
     width: SIDEBAR_ROW,
     background: SIDEBAR,
-    ref: ref("admin", "Channels", 'a:has(> span:text-is("EM"))'),
+    ref: ref("admin", "Channels", 'a:has(> span:text-is("NM"))'),
     render: () => (
       <ChannelList>
-        <ChannelListItem kind="person" href="#edmund" initials="EM">
-          Edmund M.
+        <ChannelListItem kind="person" href="#naledi" initials="NM">
+          Naledi M.
         </ChannelListItem>
       </ChannelList>
     ),
@@ -256,8 +256,8 @@ const channels: Story[] = [
           </ChannelListItem>
         </ChannelListGroup>
         <ChannelListGroup label="People">
-          <ChannelListItem kind="person" href="#edmund" initials="EM">
-            Edmund M.
+          <ChannelListItem kind="person" href="#naledi" initials="NM">
+            Naledi M.
           </ChannelListItem>
         </ChannelListGroup>
       </ChannelList>
@@ -387,7 +387,7 @@ const messages: Story[] = [
     background: WHITE,
     ref: ref("admin", "Channels", `${ROW}:has(> span[style*="border-radius: 14px"])`),
     render: () => (
-      <MessageRow avatar={<Avatar initials="BP" size={28} tone="peach" />} author="You" time="09:20">
+      <MessageRow avatar={<Avatar initials="AM" size={28} tone="peach" />} author="You" time="09:20">
         Use the ones from her Facebook page.
       </MessageRow>
     ),
