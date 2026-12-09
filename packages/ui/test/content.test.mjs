@@ -11,7 +11,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (...parts) => readFileSync(path.join(root, ...parts), "utf8");
 
 const lists = ["Breadcrumb", "ChannelList", "MessageRow", "Divider"];
-const surfaces = ["Thumb", "MediaCard", "CropTarget"];
+const surfaces = ["Thumb", "MediaCard", "CropTarget", "SpritePhoto"];
 const cssFiles = [
   ...lists.map((n) => ["src", "lists", `${n}.css`]),
   ...surfaces.map((n) => ["src", "surfaces", `${n}.css`]),

@@ -2,8 +2,8 @@
 #
 # Public Buzz relay image, published as ghcr.io/block/buzz:<tag>.
 #
-# Builds the `buzz-relay` binary (Rust 1.95) and the `buzz-web` static bundle
-# (pnpm + vite), then assembles them into a small debian-slim runtime with
+# Builds the `buzz-relay` binary (Rust 1.95) and assembles it into a small
+# debian-slim runtime with
 # `git` available (the relay shells out to git for repo hydrate / receive-pack
 # / upload-pack; see crates/buzz-relay/src/api/git).
 #
@@ -12,20 +12,14 @@
 # itself is platform-agnostic; do not add --platform pins.
 
 ARG RUST_VERSION=1.95
-ARG NODE_VERSION=24
 ARG DEBIAN_VERSION=bookworm
 
 # Optional extra CA bundle for builds behind a TLS-intercepting corporate proxy
 # (e.g. a Cloudflare/Zscaler gateway that re-signs TLS). Empty by default, so
 # public CI builds are unaffected. Point it at a PEM file in the build context:
 #   docker build --build-arg EXTRA_CA_CERTS=path/to/proxy-ca.pem ...
-# Consumed by the network-touching stages below (cargo + pnpm).
+# Consumed by the network-touching stages below (cargo).
 ARG EXTRA_CA_CERTS=
-
-# Optional npm registry for builds where the public registry is unreachable or
-# policy-blocked (e.g. a corporate mirror / Artifactory). Empty default = public
-# npmjs, so public CI builds are unaffected. Consumed by the web-builder stage.
-ARG NPM_REGISTRY=
 
 # ─── Stage 1: cargo-chef base ───────────────────────────────────────────────
 FROM rust:${RUST_VERSION}-${DEBIAN_VERSION} AS chef
@@ -86,46 +80,6 @@ RUN strip target/release/buzz-relay \
     && strip target/release/buzz-admin \
     && strip target/release/buzz-pair-relay
 
-# ─── Stage 4: web bundle (pnpm + vite) ──────────────────────────────────────
-# Independent of the Rust layers so a CSS change doesn't bust Rust cache and
-# vice versa.
-FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web-builder
-WORKDIR /build
-# Trust an optional corporate-proxy CA so corepack + pnpm can fetch over an
-# intercepting TLS gateway (no-op if EXTRA_CA_CERTS is unset).
-ARG EXTRA_CA_CERTS
-COPY --chmod=0644 ${EXTRA_CA_CERTS:-Dockerfile} /tmp/extra-ca/src
-RUN if [ -n "${EXTRA_CA_CERTS}" ]; then \
-        apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-        && cp /tmp/extra-ca/src /usr/local/share/ca-certificates/extra-proxy-ca.crt \
-        && update-ca-certificates \
-        && rm -rf /var/lib/apt/lists/*; \
-    fi
-ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
-# Point npm + corepack at an optional mirror (no-op when NPM_REGISTRY is unset).
-# corepack reads COREPACK_NPM_REGISTRY to fetch the pinned pnpm; pnpm/npm read
-# the .npmrc registry for dependency installs.
-ARG NPM_REGISTRY
-ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY}
-# When using a mirror, disable corepack's npmjs signature check: the mirror
-# republishes tarballs without the public registry's provenance signatures, so
-# strict verification fails ("No compatible signature found"). Only relaxed on
-# the mirror path. Public builds (NPM_REGISTRY unset) keep strict verification.
-RUN if [ -n "${NPM_REGISTRY}" ]; then \
-        echo "registry=${NPM_REGISTRY}" > /build/.npmrc \
-        && echo "COREPACK_INTEGRITY_KEYS=0" >> /etc/environment; \
-    fi
-ENV COREPACK_INTEGRITY_KEYS=${NPM_REGISTRY:+0}
-RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY patches/ patches/
-COPY web/package.json web/
-COPY admin-web/package.json admin-web/
-RUN pnpm install --frozen-lockfile --filter buzz-web --filter buzz-admin-web
-COPY web/ web/
-COPY admin-web/ admin-web/
-RUN pnpm -C web build && pnpm -C admin-web build
-
 # ─── Stage 5: shared runtime ────────────────────────────────────────────────
 FROM debian:${DEBIAN_VERSION}-slim AS runtime-base
 
@@ -149,15 +103,6 @@ RUN apt-get update \
     && groupadd --system --gid 1000 buzz \
     && useradd  --system --uid 1000 --gid 1000 --home-dir /var/lib/buzz \
                 --create-home --shell /usr/sbin/nologin buzz
-
-COPY --from=web-builder /build/web/dist                 /srv/buzz/web
-COPY --from=web-builder /build/admin-web/dist           /srv/buzz/admin-web
-
-# The invite landing page is always served from the bundled web UI. Repository
-# browser routes require the separate BUZZ_SERVE_GIT_WEB_GUI=true opt-in. The
-# admin bundle is inert until BUZZ_ADMIN_HOST is configured.
-ENV BUZZ_WEB_DIR=/srv/buzz/web \
-    BUZZ_ADMIN_WEB_DIR=/srv/buzz/admin-web
 
 # 3000: app (WS + REST)  ·  8080: /_liveness, /_readiness  ·  9102: /metrics
 EXPOSE 3000 8080 9102

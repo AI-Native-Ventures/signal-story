@@ -17,7 +17,7 @@ if [[ ! -f .env ]]; then
   fi
 fi
 
-# pnpm workspace: desktop, web, admin-web
+# pnpm workspace: desktop, packages, tools
 pnpm install --frozen-lockfile
 
 # Git hooks dispatch from the shared .git/hooks dir; idempotent

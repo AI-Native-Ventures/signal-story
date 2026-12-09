@@ -1,0 +1,39 @@
+# Signal Story screens
+
+A screen is a pure component fed by a view model: `XScreen({ vm })`. It is built and pixel-checked against its design
+board in the browser, on fixture data, before any server exists.
+
+## Add a screen
+
+1. `src/ss/screens/X.vm.ts`: `export type XVm = { ... }` (plain data).
+2. `src/ss/screens/X.tsx`: `export function XScreen({ vm }: { vm: XVm })`. Library components first, then tokens
+   (`var(--ss-...)`). `pnpm -C desktop test` (`scripts/ss-screen-rules.mjs`) refuses: `className`, Tailwind, imports
+   other than react, `@signal-story/ui`, `@signal-story/i18n` and local files, literal colours (hex, rgb, hsl, named),
+   and literal font-size, weight, line-height, letter-spacing, radius, shadow (use the `--ss-type-*`, `--ss-radius-*`
+   tokens). Allowed: plain `div`/`main`/`section`/`form` and literal layout sizes (width, gap, padding, margin, top,
+   left) where the board has no token. Strings through `t("key")` (keys in `packages/i18n/locales/en.json`, sorted).
+3. `ui-refs/fixtures/<surface>/<Board>.json`: the VM itself (a JSON object), from the board's sample data.
+4. One line in `src/ss/harness/screens.ts`, keeping the list sorted:
+   `"admin/Home": () => import("../screens/Home.tsx").then((m) => m.HomeScreen),`
+   One screen can serve several boards (one fixture and one line per board, as SignIn does for its three states).
+5. Check it: `pnpm -C desktop test:screens --grep Home`. It renders the screen at the board's width (admin 1440, phone
+   390), crops the board from `ui-refs/html` in the same Chromium and checks pixels at 0.1% (the spec says 0.5%; a
+   looser limit needs a named entry with a reason in `PINNED` in the spec) plus exact copy: the visible text of board
+   and screen (whitespace collapsed, placeholders included) must be equal; a failure lists missing and extra words.
+   Pixel diffs: `desktop/test-results/ss-screens/diffs/`.
+
+## Commands
+
+- `pnpm -C desktop test:screens`: every registered screen. `--changed`: only screens whose file, fixture or board
+  changed against `origin/develop` (library, i18n, harness or pixel tools changes run all). `SS_SCREENS=admin/Home` picks.
+- Look at one: `pnpm -C desktop exec vite --config vite.ss-harness.config.ts`, then open
+  `http://127.0.0.1:5611/ss-harness.html?screen=admin/SignIn` (no `screen` lists every registered screen).
+- `pnpm -C desktop test` includes `screens.test.mjs` (every entry has a fixture, board and screen file, and every
+  screen passes the scan). CI runs `test:screens` on PRs that touch screens, `ui-refs`, `packages/ui` or i18n.
+
+## Notes
+
+- A board whose screen is not its first `body > div`: add `"admin/X": { selector: "..." }` to `REF_SELECTORS`.
+- The harness loads only the library's CSS. If a screen needs a style the library lacks, add a component to
+  `packages/ui` (with its story), not CSS here.
+- The board is the truth, quirks included: `admin/SignIn` is 784 tall, not the manifest's 720, so the screen is.

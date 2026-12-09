@@ -4,7 +4,6 @@ set dotenv-load := true
 
 desktop_dir := "desktop"
 desktop_tauri_manifest := "desktop/src-tauri/Cargo.toml"
-web_dir := "web"
 
 # Opt-in mesh-llm. Off by default so `just dev`/`just staging`/`just production`
 # skip ~420 extra crates + the llama.cpp native runtime build and stay fast to
@@ -93,7 +92,7 @@ build-release:
     cargo build --workspace --release
 
 # Run repo lint, formatting, and repository policy checks
-check: fmt-check clippy desktop-check desktop-tauri-fmt-check desktop-tauri-clippy web-check mobile-check file-size-check
+check: fmt-check clippy desktop-check desktop-tauri-fmt-check desktop-tauri-clippy file-size-check
 
 # Run the repository-wide differential file-size ratchet and its policy tests.
 # The ratchet inspects only files changed from the merge base, so this stays
@@ -101,8 +100,6 @@ check: fmt-check clippy desktop-check desktop-tauri-fmt-check desktop-tauri-clip
 file-size-check:
     node --test scripts/check-file-sizes-core.test.mjs
     node desktop/scripts/check-file-sizes.mjs
-    node web/scripts/check-file-sizes.mjs
-    node mobile/scripts/check-file-sizes.mjs
 
 # Format all Rust code
 fmt:
@@ -152,11 +149,11 @@ desktop-tauri-fmt:
 desktop-tauri-fmt-check:
     cargo fmt --manifest-path {{desktop_tauri_manifest}} --all -- --check
 
-# Format all code (Rust + Tauri Rust + Dart)
-fmt-all: fmt desktop-tauri-fmt mobile-fmt
+# Format all code (Rust + Tauri Rust)
+fmt-all: fmt desktop-tauri-fmt
 
 # Fix all formatting and lint issues
-fix-all: fmt desktop-tauri-fmt desktop-fix web-fix mobile-fix
+fix-all: fmt desktop-tauri-fmt desktop-fix
 
 # Ensure sidecar placeholder binaries exist (Tauri validates externalBin at compile time)
 # Sidecar binary list must stay in sync with desktop-release-build below.
@@ -367,7 +364,7 @@ desktop-e2e-pre-push: _ensure-migrations
     cd {{desktop_dir}} && pnpm build:e2e && pnpm exec playwright test --only-changed=origin/main
 
 # Run all checks suitable for CI / pre-push (no infra needed)
-ci: check test-unit desktop-test desktop-build desktop-tauri-check desktop-tauri-test web-test web-build mobile-test
+ci: check test-unit desktop-test desktop-build desktop-tauri-check desktop-tauri-test
 
 # ─── Test ─────────────────────────────────────────────────────────────────────
 
@@ -523,30 +520,6 @@ test-integration:
 regen-model-corpus:
     cargo test -p buzz-agent --lib model_capabilities::tests::regen_corpus_file -- --ignored --exact
 
-# Buzz shared compute e2e: current desktop discovery/admission logic and
-# Playwright UI coverage.
-mesh-e2e:
-    cargo test --manifest-path {{desktop_dir}}/src-tauri/Cargo.toml --features mesh-llm mesh_llm --lib
-    cd {{desktop_dir}} && pnpm test:e2e:smoke -- mesh-compute.spec.ts
-
-# Reset only development state, seed deterministic local channels, and launch
-# the mesh-enabled desktop with the repository's public Tyler test identity.
-# This is for local verification only; never point this identity at staging/prod.
-[confirm("This will reset development data, preserve installed Buzz, then launch a seeded mesh dev app. Continue? (y/N)")]
-mesh-dev-fresh:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    ./scripts/dev-reset.sh --yes
-    ./scripts/setup-desktop-test-data.sh
-    export BUZZ_PRIVATE_KEY="3dbaebadb5dfd777ff25149ee230d907a15a9e1294b40b830661e65bb42f6c03"
-    export BUZZ_REQUIRE_RELAY_MEMBERSHIP=true
-    export BUZZ_ALLOW_NIP_OA_AUTH=true
-    export RELAY_OWNER_PUBKEY="e5ebc6cdb579be112e336cc319b5989b4bb6af11786ea90dbe52b5f08d741b34"
-    export BUZZ_RELAY_PRIVATE_KEY="0000000000000000000000000000000000000000000000000000000000000001"
-    export BUZZ_RECONCILE_CHANNELS=true
-    export BUZZ_RESET_WEBVIEW_STATE=1
-    exec just mesh=1 dev
-
 # Take desktop screenshots using the mock bridge
 desktop-screenshot *ARGS:
     #!/usr/bin/env bash
@@ -572,50 +545,9 @@ relay: bootstrap _ensure-migrations
     set +o allexport
     cargo run -p buzz-relay
 
-# Start the relay with the built web UI served from it
-relay-web: bootstrap _ensure-migrations
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export PATH="{{justfile_directory()}}/bin:$PATH"
-    set -o allexport
-    source .env
-    set +o allexport
-    [[ -d node_modules ]] || pnpm install
-    pnpm -C web build
-    BUZZ_WEB_DIR=./web/dist cargo run -p buzz-relay
-
-# Build and run the private admin dashboard
-admin: bootstrap _ensure-migrations
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export PATH="{{justfile_directory()}}/bin:$PATH"
-    set -o allexport
-    source .env
-    set +o allexport
-    [[ -d node_modules ]] || pnpm install
-    pnpm -C admin-web build
-    export BUZZ_ADMIN_HOST="${BUZZ_ADMIN_HOST:-admin.localhost:3000}"
-    export BUZZ_ADMIN_WEB_DIR="${BUZZ_ADMIN_WEB_DIR:-{{justfile_directory()}}/admin-web/dist}"
-    # Default to disabled auth locally: localhost is the network boundary and a
-    # NIP-07 signer extension can't be assumed in dev. Override per run with
-    # BUZZ_ADMIN_AUTH=nip98 (plus RELAY_OPERATOR_PUBKEYS or RELAY_OWNER_PUBKEY)
-    # to exercise the authenticated path.
-    export BUZZ_ADMIN_AUTH="${BUZZ_ADMIN_AUTH:-disabled}"
-    echo "Admin dashboard: http://${BUZZ_ADMIN_HOST}/reports"
-    echo "Auth mode: ${BUZZ_ADMIN_AUTH} (set BUZZ_ADMIN_AUTH=nip98 to require a signed operator)"
-    cargo run -p buzz-relay
-
 # Seed deterministic reports and product feedback for local admin dashboard review
 admin-seed: _ensure-migrations
     ./scripts/seed-admin-dashboard.sh
-
-# Run focused relay and browser checks for the admin dashboard
-admin-check: fmt-check
-    cargo check -p buzz-relay --all-targets
-    cargo test -p buzz-relay api::admin
-    cargo test -p buzz-relay router::tests
-    pnpm -C admin-web check
-    pnpm -C admin-web test:e2e
 
 # Start the relay server in release mode
 relay-release: bootstrap _ensure-migrations
@@ -625,7 +557,6 @@ relay-release: bootstrap _ensure-migrations
     source .env
     set +o allexport
     cargo run -p buzz-relay --release
-
 
 # Run the desktop Tauri app in dev mode with a local relay (ports and identity derived from worktree)
 dev *ARGS: bootstrap _ensure-sidecar-stubs _ensure-migrations
@@ -790,138 +721,6 @@ desktop-dev:
     source ../scripts/instance-env.sh
     echo "Starting frontend dev server on Vite port ${BUZZ_VITE_PORT}, relay ${BUZZ_RELAY_URL}"
     pnpm exec vite --port "${BUZZ_VITE_PORT}" --strictPort
-
-# ─── Web ─────────────────────────────────────────────────────────────────────
-
-# Run the web frontend dev server (port derived from worktree to avoid collisions)
-web:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [[ -d node_modules ]] || pnpm install
-    source scripts/instance-env.sh
-    export VITE_PORT=$((BUZZ_VITE_PORT + 100))
-    export VITE_RELAY_URL="${BUZZ_RELAY_URL}"
-    echo "Starting web dev server on port ${VITE_PORT}, relay ${BUZZ_RELAY_URL}"
-    cd {{web_dir}}
-    pnpm exec vite --port "${VITE_PORT}" --strictPort
-
-# Run web lint and format checks
-web-check:
-    cd {{web_dir}} && pnpm check
-
-# Fix web lint and format issues
-web-fix:
-    cd {{web_dir}} && pnpm exec biome check --write .
-
-# Run web TypeScript checks
-web-typecheck:
-    cd {{web_dir}} && pnpm typecheck
-
-# Build web frontend assets
-web-build:
-    cd {{web_dir}} && pnpm build
-
-# Run web unit tests (invite landing render, download selection, brand guard)
-web-test:
-    cd {{web_dir}} && pnpm test:unit
-
-# Run web browser smoke tests
-web-e2e-smoke:
-    cd {{web_dir}} && pnpm test:e2e:smoke
-
-# ─── Mobile ──────────────────────────────────────────────────────────────────
-
-mobile_dir := "mobile"
-
-# Install mobile Flutter dependencies
-mobile-install:
-    unset GIT_DIR GIT_WORK_TREE; cd {{mobile_dir}} && flutter pub get
-
-# Format all Dart code
-mobile-fmt:
-    unset GIT_DIR GIT_WORK_TREE; cd {{mobile_dir}} && dart format .
-
-# Fix mobile formatting and run analysis
-mobile-fix:
-    unset GIT_DIR GIT_WORK_TREE; cd {{mobile_dir}} && dart format . && flutter analyze
-
-# Run mobile lint and format checks
-mobile-check:
-    unset GIT_DIR GIT_WORK_TREE; cd {{mobile_dir}} && dart format --output=none --set-exit-if-changed . && flutter analyze
-
-# Run mobile tests
-mobile-test:
-    /bin/bash ./scripts/test-mobile-gateway-recipes.sh
-    unset GIT_DIR GIT_WORK_TREE; cd {{mobile_dir}} && flutter test --dart-define=BUZZ_PUSH_GATEWAY_URL=https://push.example
-    unset GIT_DIR GIT_WORK_TREE; cd {{mobile_dir}} && flutter test test/shared/push/push_unconfigured_build_test.dart
-
-# Regenerate the emoji dataset asset from desktop's emoji-mart install.
-# Output is committed — rerun after bumping @emoji-mart/data.
-mobile-emoji-data:
-    node {{mobile_dir}}/scripts/generate-emoji-data.mjs
-
-# Compile an Android debug APK (worktree-aware debug identity)
-mobile-build-android:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    ./scripts/mobile-worktree-overrides.sh
-    # Gradle 8.14 cannot read a JDK 25 version string (ubuntu-26.04 runners
-    # default to it), so prefer the runner's JDK 21, then 17, when present.
-    for jdk_home in "${JAVA_HOME_21_X64:-}" "${JAVA_HOME_17_X64:-}"; do
-        if [[ -n "$jdk_home" && -x "$jdk_home/bin/java" ]]; then
-            export JAVA_HOME="$jdk_home"
-            export PATH="$jdk_home/bin:$PATH"
-            break
-        fi
-    done
-    set -- build apk --debug --no-pub
-    if [[ -n "${BUZZ_PUSH_GATEWAY_URL:-}" ]]; then
-        set -- "$@" --dart-define="BUZZ_PUSH_GATEWAY_URL=${BUZZ_PUSH_GATEWAY_URL}"
-    fi
-    server_client_id="${COLONY_GOOGLE_SERVER_CLIENT_ID:-${COLONY_GOOGLE_WEB_CLIENT_ID:-}}"
-    if [[ -n "$server_client_id" ]]; then
-        set -- "$@" --dart-define="COLONY_GOOGLE_SERVER_CLIENT_ID=${server_client_id}"
-    fi
-    unset GIT_DIR GIT_WORK_TREE
-    cd {{mobile_dir}}
-    flutter "$@"
-
-# Run the mobile app on iOS simulator (worktree-aware debug identity)
-mobile-dev:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if ! pgrep -x Simulator &>/dev/null; then
-        open -a Simulator
-        sleep 3
-    fi
-    ./scripts/mobile-worktree-overrides.sh
-    if [[ -n "${COLONY_GOOGLE_IOS_DOGFOOD_URL_SCHEME:-}" ]]; then
-        COLONY_GOOGLE_REVERSED_CLIENT_ID="$COLONY_GOOGLE_IOS_DOGFOOD_URL_SCHEME" \
-            ./scripts/mobile-google-auth-xcconfig.sh dogfood
-    fi
-    gateway_url="${BUZZ_PUSH_GATEWAY_URL:-}"
-    overrides_file="{{mobile_dir}}/ios/Flutter/AppOverrides.xcconfig"
-    if [[ -z "$gateway_url" && -f "$overrides_file" ]]; then
-        gateway_url="$(sed -nE 's/^[[:space:]]*BUZZ_PUSH_GATEWAY_URL[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$overrides_file" | tail -n 1 | sed 's/\$()//g')"
-    fi
-    set -- run
-    if [[ -n "$gateway_url" ]]; then
-        set -- "$@" --dart-define="BUZZ_PUSH_GATEWAY_URL=${gateway_url}"
-    fi
-    if [[ -n "${COLONY_GOOGLE_IOS_DOGFOOD_CLIENT_ID:-}" ]]; then
-        set -- "$@" --dart-define="COLONY_GOOGLE_IOS_CLIENT_ID=${COLONY_GOOGLE_IOS_DOGFOOD_CLIENT_ID}"
-    fi
-    server_client_id="${COLONY_GOOGLE_SERVER_CLIENT_ID:-${COLONY_GOOGLE_WEB_CLIENT_ID:-}}"
-    if [[ -n "$server_client_id" ]]; then
-        set -- "$@" --dart-define="COLONY_GOOGLE_SERVER_CLIENT_ID=${server_client_id}"
-    fi
-    cd {{mobile_dir}}
-    unset GIT_DIR GIT_WORK_TREE
-    flutter "$@"
-
-# Uninstall stale worktree-suffixed Buzz debug installs (production apps kept)
-mobile-clean:
-    ./scripts/mobile-worktree-clean.sh
 
 # ─── Database ─────────────────────────────────────────────────────────────────
 
@@ -1193,42 +992,3 @@ goose-bg relay="ws://localhost:3000" agents="1" heartbeat="0" prompt="" key="$BU
     source ./scripts/_goose-env.sh "{{relay}}" "{{key}}" "{{agents}}" "{{heartbeat}}" "{{prompt}}"
     screen -dmS goose-agent-{{agents}} bash -c "$(printf '%q ' env "${env_args[@]}") ./target/release/buzz-acp"
     echo "Agent running in screen session 'goose-agent-{{agents}}'. Attach with: screen -r goose-agent-{{agents}}"
-
-# ─── Benchmarking ─────────────────────────────────────────────────────────────
-
-# Run the Buzz orchestra benchmark — TB defaults to leaderboard-eligible k=5; Buzz task layers default to regression k=1 and workflow k=3. Stands up its own Docker stack; --gui opens a live spectator desktop app; other flags pass to benchmark.py (--dataset/--path, --layer, --include-task, --attempts, --manifest, --dry-run, ...)
-benchmark *ARGS:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export PATH="{{justfile_directory()}}/bin:$PATH"
-    uv run --project benchmarks/harbor-buzz-orchestra/testbed \
-        benchmarks/harbor-buzz-orchestra/scripts/benchmark.py {{ARGS}}
-
-# Run the benchmark adapter + testbed gate exactly as CI does (pytest + ruff, pinned ruff from pyproject)
-benchmark-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd "{{justfile_directory()}}/benchmarks/harbor-buzz-orchestra"
-    # CI installs the dev extra with pip, so pyproject — not uv.lock — decides
-    # which ruff lints. Read the pin from there so this recipe cannot drift
-    # from the workflow (a floating specifier once meant CI failed on RUF100
-    # while the locked local ruff passed).
-    ruff_pin="$(grep -oE 'ruff==[0-9.]+' pyproject.toml | head -1 | cut -d= -f3)"
-    for project in . testbed; do
-        (
-            cd "$project"
-            echo "── harbor-buzz-orchestra/$project (ruff $ruff_pin)"
-            uv run --frozen pytest -q
-            uvx "ruff@$ruff_pin" check .
-            uvx "ruff@$ruff_pin" format --check .
-        )
-    done
-    # The task verifiers live in the sibling benchmarks/buzz-dataset, so they
-    # need the harness config passed explicitly to stay linted.
-    echo "── buzz-dataset (ruff $ruff_pin)"
-    uvx "ruff@$ruff_pin" check --config pyproject.toml ../buzz-dataset
-    uvx "ruff@$ruff_pin" format --check --config pyproject.toml ../buzz-dataset
-
-# Stop the benchmark Docker stack (state and channels are kept)
-benchmark-down:
-    docker compose --project-name buzz-benchmark down
