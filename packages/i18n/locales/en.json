@@ -315,6 +315,42 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentProfile": {
+      "about": {
+        "answersTo": "Answers to",
+        "instructions": "Instructions",
+        "started": "Started",
+        "title": "About",
+        "version": "Version {version}, {date}"
+      },
+      "canUse": {
+        "title": "Can use"
+      },
+      "doingNow": {
+        "title": "Doing now",
+        "waiting": "Waiting to start"
+      },
+      "latest": {
+        "business": "Business",
+        "cost": "Cost",
+        "label": "Latest work",
+        "open": "Open",
+        "result": "Result",
+        "seeAll": "See all",
+        "title": "Latest work",
+        "took": "Took",
+        "when": "When"
+      },
+      "open": "Open",
+      "perDay": {
+        "day": "Day",
+        "range": "Last {days} days",
+        "summary": "{title}, last {days} days, between {min} and {max}"
+      },
+      "worksWith": {
+        "title": "Works with"
+      }
+    },
     "agentsOverview": {
       "chip": {
         "done": "Done",
