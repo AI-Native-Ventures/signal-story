@@ -287,3 +287,13 @@ test("the tools path filter runs the gate tests for a CI-file-only change", () =
   assert.ok(matches("scripts/ci-plan.test.mjs"));
   assert.equal(matches("crates/buzz-core/src/lib.rs"), false);
 });
+
+test("every Playwright and Hermit cache key includes the runner architecture", () => {
+  // An Intel probe restored arm64 browsers from a key that only had the OS in it.
+  for (const file of [".github/workflows/ci.yml", ".github/workflows/nightly.yml"]) {
+    const lines = readFileSync(path.join(repoRoot, file), "utf8").split("\n");
+    const keyed = lines.filter((line) => /(playwright|hermit)-/.test(line) && line.includes("runner.os"));
+    assert.ok(keyed.length > 0, `${file} has no Playwright or Hermit cache key`);
+    for (const line of keyed) assert.ok(line.includes("runner.arch"), `${file}: ${line.trim()} lacks runner.arch`);
+  }
+});

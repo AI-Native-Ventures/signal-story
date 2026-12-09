@@ -294,9 +294,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
           restore-keys: |
-            playwright-chromium-shell-${{ runner.os }}-
+            playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm -C packages/ui exec playwright install chromium --only-shell
@@ -426,7 +426,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-screens-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+          key: playwright-screens-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm -C desktop exec playwright install chromium --only-shell
@@ -535,7 +535,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/hermit
-          key: hermit-${{ runner.os }}-${{ hashFiles('bin/.pgschema-*.pkg', 'bin/hermit.hcl') }}
+          key: hermit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bin/.pgschema-*.pkg', 'bin/hermit.hcl') }}
       - uses: ./.github/actions/postgres-redis
       - name: Check the test discovery and wrapper scripts
         run: |

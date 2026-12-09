@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/hermit
-          key: hermit-${{ runner.os }}-${{ hashFiles('bin/.pgschema-*.pkg', 'bin/hermit.hcl') }}
+          key: hermit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bin/.pgschema-*.pkg', 'bin/hermit.hcl') }}
       - uses: ./.github/actions/postgres-redis
       - name: Check the test discovery and wrapper scripts
         run: |
