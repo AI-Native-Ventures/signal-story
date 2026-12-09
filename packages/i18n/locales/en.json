@@ -474,6 +474,104 @@
       "now": "Now",
       "rules": "Rules",
       "sites": "Sites and sign-ins"
+    },
+    "channelNew": {
+      "agents": "Agents in it",
+      "cancel": "Cancel",
+      "errors": {
+        "nameEmpty": "Add your name",
+        "nameTaken": "That name is already a channel"
+      },
+      "eyebrow": "Channels",
+      "name": "Name",
+      "postWhen": {
+        "finished": "Work is finished",
+        "label": "Agents post here when",
+        "needsPerson": "Something needs a person",
+        "start": "Work on it starts"
+      },
+      "purpose": "What it is for",
+      "submit": "Make the channel",
+      "tellMe": {
+        "everyThread": "Every new thread",
+        "label": "Tell me",
+        "named": "Only when I am named",
+        "never": "Never"
+      },
+      "title": "New channel"
+    },
+    "channels": {
+      "agents": "Agents",
+      "composer": {
+        "label": "Message",
+        "placeholder": "Message #{channel}, or @ an agent",
+        "send": "Send",
+        "threadPlaceholder": "Reply in this thread"
+      },
+      "members": "In this channel",
+      "new": "New",
+      "people": "People",
+      "state": {
+        "building": "Building",
+        "done": "Done",
+        "needsYou": "Needs you",
+        "sent": "Sent"
+      },
+      "status": {
+        "idle": "Idle",
+        "needsPerson": "Needs a person",
+        "running": "Running"
+      },
+      "thread": {
+        "approve": "Approve",
+        "label": "Thread",
+        "lookFirst": "Look first"
+      },
+      "title": "Channels",
+      "today": "Today",
+      "waiting": "Threads waiting for you"
+    },
+    "threads": {
+      "back": "Back to channels",
+      "chip": {
+        "approve": "Approve",
+        "approveOrLook": "Approve or look",
+        "call": "Needs a call"
+      },
+      "columns": {
+        "action": "Open",
+        "channel": "Channel",
+        "last": "Last",
+        "sender": "From",
+        "status": "What it needs",
+        "thread": "Thread"
+      },
+      "more": "Show more",
+      "moreHidden": "threads",
+      "open": "Open",
+      "panel": {
+        "approve": {
+          "key": "Approve in any of them",
+          "value": "It clears in all three"
+        },
+        "browser": {
+          "key": "Browser approvals",
+          "value": "The same approvals, with the page shown"
+        },
+        "needs": {
+          "key": "Needs a person",
+          "value": "The same threads, as a work list"
+        },
+        "title": "One list, three places"
+      },
+      "table": "Threads",
+      "tabs": {
+        "doneToday": "Done today",
+        "following": "You are following",
+        "label": "Show",
+        "waiting": "Waiting for you"
+      },
+      "title": "Threads"
     }
   },
   "shells": {

@@ -24,6 +24,7 @@ test.describe("choices toggles", () => {
     ["choices-live-switch-phone", "switch", "Live switch", "aria-checked"],
     ["choices-live-checkbox", "checkbox", "Live checkbox", "aria-checked"],
     ["choices-live-choice-card", "button", "Live card Pick me", "aria-pressed"],
+    ["choices-live-agent-chip", "button", "Live agent", "aria-pressed"],
     ["choices-live-choice-pill", "button", "Live pill", "aria-pressed"],
     ["choices-live-day-tile", "button", "Wed 9", "aria-pressed"],
   ];
@@ -269,6 +270,7 @@ type SelectedCase = {
 
 const selectedCases: SelectedCase[] = [
   { story: "choices-live-filter-chip", surface: "admin", role: "button", name: "Live chip 3", hoverChangesIdle: true },
+  { story: "choices-live-agent-chip", surface: "admin", role: "button", name: "Live agent", hoverChangesIdle: true },
   { story: "choices-live-choice-pill-admin", surface: "admin", role: "button", name: "Live pill", hoverChangesIdle: true },
   { story: "choices-live-choice-pill", surface: "phone", role: "button", name: "Live pill", hoverChangesIdle: true },
   { story: "choices-live-day-tile", surface: "phone", role: "button", name: "Wed 9", hoverChangesIdle: true },
