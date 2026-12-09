@@ -263,7 +263,7 @@ test("no timers are used", () => {
 test("the gap for a run matches the server's numbers", () => {
   const id = (n) =>
     `00000000-0000-0000-0000-${n.toString(16).padStart(12, "0")}`;
-  // Computed from crates/ss-p6-rules gap_for arithmetic (see the report).
+  // Computed from a standalone copy of the crate's gap_for arithmetic (see the report), not from the crate.
   assert.equal(gapFor(id(0), 2, 5), 120_000);
   assert.equal(gapFor(id(1), 2, 5), 218_000);
   assert.equal(gapFor(id(7), 2, 5), 177_000);
@@ -294,4 +294,113 @@ test("posts reported in a burst never grow past the hourly limit", () => {
   pacing.start("meta");
   for (let i = 0; i < 1000; i++) pacing.finish("meta", { posted: true });
   assert.ok(pacing.postsKept() <= 3, `kept ${pacing.postsKept()}`);
+});
+
+test("a long job keeps its site while it beats, for hours, on a fake clock", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { busyTtlMinutes: 30, hours: ALL_DAY });
+  const lease = pacing.start("meta");
+  for (let minute = 5; minute <= 3 * 60; minute += 5) {
+    c.advance(5 * MIN);
+    assert.equal(pacing.heartbeat("meta", lease), true, `beat at ${minute}`);
+    assert.equal(pacing.canStart("meta"), false, `a second job at ${minute}`);
+    assert.throws(() => pacing.start("meta"), /site_busy/);
+  }
+  assert.equal(pacing.size(), 1, "the beats add no memory");
+});
+
+test("the hold lapses only when the beats stop", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { busyTtlMinutes: 30, hours: ALL_DAY });
+  const lease = pacing.start("meta");
+  c.advance(25 * MIN);
+  assert.equal(pacing.heartbeat("meta", lease), true);
+  c.advance(25 * MIN); // 50 minutes in, 25 after the last beat
+  assert.equal(pacing.canStart("meta"), false);
+  c.advance(6 * MIN); // 31 minutes after the last beat
+  assert.equal(pacing.canStart("meta"), true);
+  assert.equal(
+    pacing.heartbeat("meta", lease),
+    false,
+    "a late beat cannot take it back",
+  );
+});
+
+test("a late beat from an old job cannot renew a new job's hold", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { busyTtlMinutes: 30, hours: ALL_DAY });
+  const first = pacing.start("meta");
+  c.advance(31 * MIN);
+  const second = pacing.start("meta");
+  assert.notEqual(first, second);
+  assert.equal(pacing.heartbeat("meta", first), false);
+  c.advance(29 * MIN);
+  assert.equal(pacing.heartbeat("meta", first), false);
+  c.advance(2 * MIN); // the second job never beat: it has lapsed
+  assert.equal(pacing.canStart("meta"), true);
+  // And the old job ending late does not free the new job's hold.
+  const third = pacing.start("meta");
+  pacing.finish("meta", { posted: false, lease: first });
+  assert.equal(pacing.canStart("meta"), false);
+  pacing.finish("meta", { posted: false, lease: third });
+  assert.equal(pacing.canStart("meta"), true);
+});
+
+test("the hold is released at job end", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { hours: ALL_DAY });
+  const lease = pacing.start("meta");
+  pacing.finish("meta", { posted: false, lease });
+  assert.equal(pacing.canStart("meta"), true);
+  assert.equal(
+    pacing.heartbeat("meta", lease),
+    false,
+    "nothing to beat after the end",
+  );
+});
+
+test("a beat for a site nobody holds, or a bad site, does nothing", () => {
+  const pacing = pacingAt(clock());
+  assert.equal(pacing.heartbeat("meta", 1), false);
+  assert.equal(pacing.heartbeat(42, 1), false);
+  assert.equal(pacing.size(), 0);
+});
+
+test("a beat does not extend the server's own hold or backoff", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { hours: ALL_DAY });
+  const lease = pacing.start("meta");
+  pacing.serverSaid("meta", 429, { retryAfterSecs: 600 });
+  pacing.finish("meta", { posted: false, lease });
+  c.advance(5 * MIN);
+  assert.equal(pacing.canStart("meta"), false);
+  c.advance(5 * MIN + 1);
+  assert.equal(pacing.canStart("meta"), true);
+});
+
+test("settings can be required, so a missing one refuses instead of using a default", () => {
+  const c = clock();
+  const strict = createPacing({ now: c.now, requireSettings: true });
+  assert.deepEqual(strict.decide("meta"), {
+    kind: "refuse",
+    reason: "settings_missing",
+  });
+  assert.deepEqual(strict.defaultsUsed(), ["hours", "gap", "hourlyLimit"]);
+  const full = createPacing({
+    now: c.now,
+    requireSettings: true,
+    hours: { startMinute: 480, endMinute: 1080 },
+    gapMinutes: { min: 2, max: 5 },
+    hourlyLimit: 20,
+  });
+  assert.equal(full.canStart("meta"), true);
+  assert.deepEqual(full.defaultsUsed(), []);
+  const loose = createPacing({ now: c.now });
+  assert.deepEqual(loose.defaultsUsed(), ["hours", "gap", "hourlyLimit"]);
+  assert.equal(loose.canStart("meta"), true);
+  // An explicit null limit is a setting, not a missing one.
+  assert.deepEqual(
+    createPacing({ now: c.now, hourlyLimit: null }).defaultsUsed(),
+    ["hours", "gap"],
+  );
 });

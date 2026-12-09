@@ -241,3 +241,43 @@ test("site trust comes from Colony's send-rule store and fails closed", async ()
   );
   assert.equal((await ctxForSite({})).siteTrusted, false);
 });
+
+test("the golden table pins the trust lift, name by name", () => {
+  const trusted = { siteTrusted: true };
+  const wide = { siteTrusted: true, scope: "anything" };
+  let lifted = 0;
+  let held = 0;
+  for (const row of golden.rows) {
+    const scheduling = new Set(
+      (row.scheduling_actions ?? []).map((n) => n.trim().toLowerCase()),
+    );
+    for (const name of namesOf(row)) {
+      const key = name.trim().toLowerCase();
+      const narrow = classifyAction(name, trusted);
+      if (row.decision === "ask_until_trusted") {
+        // Scheduling-only trust lifts exactly the names the golden file lists.
+        assert.equal(
+          narrow,
+          scheduling.has(key) ? "go" : "ask_until_trusted",
+          `narrow trust: ${name}`,
+        );
+        if (scheduling.has(key)) lifted += 1;
+        else held += 1;
+        // The wide scope lifts the whole row.
+        assert.equal(classifyAction(name, wide), "go", `wide trust: ${name}`);
+      } else {
+        // Trust never moves any other row, in either scope.
+        assert.equal(narrow, row.decision, `trusted: ${name}`);
+        assert.equal(classifyAction(name, wide), row.decision, `wide: ${name}`);
+        assert.equal(
+          (row.scheduling_actions ?? []).length,
+          0,
+          `${row.key} must not list scheduling actions`,
+        );
+      }
+    }
+  }
+  // Guards against the loop passing because the golden file lost its send row.
+  assert.ok(lifted >= 3, `lifted ${lifted}`);
+  assert.ok(held >= 2, `held ${held}`);
+});

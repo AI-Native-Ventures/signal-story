@@ -119,7 +119,10 @@ class PacingError extends Error {
  * @param {{min: number, max: number}} [options.gapMinutes]
  * @param {number|null} [options.hourlyLimit] null is no limit
  * @param {number} [options.maxSites]
- * @param {number} [options.busyTtlMinutes] a job that never finishes frees the site after this
+ * @param {number} [options.busyTtlMinutes] how long a hold lasts after its last heartbeat; a job that
+ *   keeps calling heartbeat() keeps the site however long it runs, and one that stops frees it
+ * @param {boolean} [options.requireSettings] hours, gap and hourly limit must all be given (the
+ *   wiring sets this, with the server's numbers); a missing one refuses instead of using a default
  */
 export function createPacing(options = {}) {
   const now = options.now ?? Date.now;
@@ -127,6 +130,12 @@ export function createPacing(options = {}) {
     startMinute: DEFAULTS.startMinute,
     endMinute: DEFAULTS.endMinute,
   };
+  const defaultsUsed = [];
+  if (options.hours === undefined) defaultsUsed.push("hours");
+  if (options.gapMinutes === undefined) defaultsUsed.push("gap");
+  if (options.hourlyLimit === undefined) defaultsUsed.push("hourlyLimit");
+  const settingsMissing =
+    options.requireSettings === true && defaultsUsed.length > 0;
   const gapMin = clampMinutes(options.gapMinutes?.min, DEFAULTS.gapMin);
   const gapMax = clampMinutes(options.gapMinutes?.max, DEFAULTS.gapMax);
   const hourlyLimit = (() => {
@@ -151,7 +160,9 @@ export function createPacing(options = {}) {
       ),
     ) * MINUTE_MS;
 
-  /** @type {Map<string, {busyUntil: number, serverBusyUntil: number, backoffUntil: number, lastPostAt: number, gapMs: number, posts: number[]}>} */
+  let nextLease = 0;
+
+  /** @type {Map<string, {lease: number, busyUntil: number, serverBusyUntil: number, backoffUntil: number, lastPostAt: number, gapMs: number, posts: number[]}>} */
   const sites = new Map();
   // A 429 for a site we have no room to remember slows every new site down instead.
   let overflowUntil = 0;
@@ -181,6 +192,7 @@ export function createPacing(options = {}) {
     if (!entry) {
       if (!hasRoom(name, t)) return null;
       entry = {
+        lease: 0,
         busyUntil: 0,
         serverBusyUntil: 0,
         backoffUntil: 0,
@@ -196,6 +208,7 @@ export function createPacing(options = {}) {
   function decide(site) {
     const name = normalizeSite(site);
     if (name === null) return { kind: "refuse", reason: "bad_site" };
+    if (settingsMissing) return { kind: "refuse", reason: "settings_missing" };
     const t = now();
     if (!insideHours(t, hours.startMinute, hours.endMinute))
       return { kind: "refuse", reason: "outside_hours" };
@@ -227,25 +240,47 @@ export function createPacing(options = {}) {
     /** True only when a job may start on this site now. */
     canStart: (site) => decide(site).kind === "allow",
 
-    /** Takes the site for one job. Throws, with the reason as its message, when it may not. */
+    /**
+     * Takes the site for one job and returns its lease. Throws, with the reason as its message,
+     * when it may not. The hold lasts until finish(), or until busyTtlMinutes after the last
+     * heartbeat().
+     */
     start(site, { runId } = {}) {
       const d = decide(site);
       if (d.kind !== "allow") throw new PacingError(d.reason ?? "gap_wait");
       const t = now();
       const entry = entryFor(normalizeSite(site), t);
       if (!entry) throw new PacingError("too_many_sites");
+      nextLease += 1;
+      entry.lease = nextLease;
       entry.busyUntil = t + busyTtlMs;
       entry.gapMs = gapFor(runId, gapMin, gapMax);
+      return entry.lease;
+    },
+
+    /**
+     * The job is still alive: renew its hold. True only for the current holder
+     * (its lease) while the hold has not lapsed; a job that lost the site, or
+     * a late beat from an older job, gets false and must stop. Adds no memory.
+     */
+    heartbeat(site, lease) {
+      const name = normalizeSite(site);
+      const entry = name === null ? undefined : sites.get(name);
+      if (!entry || lease === undefined || entry.lease !== lease) return false;
+      const t = now();
+      if (entry.busyUntil <= t) return false;
+      entry.busyUntil = t + busyTtlMs;
       return true;
     },
 
     /** The job is over. A post starts the gap and counts toward the hourly limit. */
-    finish(site, { posted = false } = {}) {
+    finish(site, { posted = false, lease } = {}) {
       const name = normalizeSite(site);
       const entry = name === null ? undefined : sites.get(name);
       if (!entry) return;
       const t = now();
-      entry.busyUntil = 0;
+      // An older job ending late must not free a newer job's hold; its post still counts.
+      if (lease === undefined || lease === entry.lease) entry.busyUntil = 0;
       if (posted === true) {
         entry.lastPostAt = t;
         if (hourlyLimit !== null && hourlyLimit > 0) {
@@ -291,6 +326,9 @@ export function createPacing(options = {}) {
       if (entry) entry.backoffUntil = Math.max(entry.backoffUntil, t + wait);
       else overflowUntil = Math.max(overflowUntil, t + wait);
     },
+
+    /** Which of hours, gap and hourlyLimit fell back to a default because the caller gave none. */
+    defaultsUsed: () => [...defaultsUsed],
 
     /** How many sites are remembered (never above maxSites). */
     size: () => sites.size,

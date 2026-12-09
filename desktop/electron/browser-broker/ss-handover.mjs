@@ -16,6 +16,8 @@ import { isCredentialField } from "./classifier.mjs";
 
 const MAX_INPUTS = 500;
 const MAX_FRAMES = 200;
+// Hard ceiling on all fields read at all (label lookup is the costly part).
+const MAX_FIELDS = 2000;
 const MAX_TEXT = 100;
 
 export class HandOverError extends Error {
@@ -27,10 +29,48 @@ export class HandOverError extends Error {
 }
 
 const CAPTCHA_CONTAINERS = ".g-recaptcha, .h-captcha, .cf-turnstile";
-const OTP_NAME =
-  /(?<![\p{L}\p{N}])(?:one[- ]time|otp|verification code|2fa|two[- ]factor|authenticator|security code|login code|sms code)(?![\p{L}\p{N}])/iu;
-const CARD_NAME =
-  /(?<![\p{L}\p{N}])(?:card|cvv2?|cvc2?|csc|cvn|expir(?:y|ation|es)|mm ?\/ ?yy|iban|routing number|account number|sort code)(?![\p{L}\p{N}])/iu;
+// Label rules run on folded text (accents removed, lower case) of every field
+// you can type in, not only after Colony's credential check. English, French,
+// Afrikaans, Spanish and German words; when in doubt, hand over.
+const W = "(?<![\\p{L}\\p{N}])";
+const E = "(?![\\p{L}\\p{N}])";
+const OTP_STRONG = new RegExp(
+  `${W}(?:one[- ]time|eenmalig\\p{L}*|einmal\\p{L}*|usage unique|otp|2fa|two[- ]factor|authenticat\\p{L}*|verif\\p{L}*|sms|secur\\p{L}*|sekuriteit\\p{L}*|seguridad)${E}|\\p{L}*(?:verifikasie|verification|verificacion)\\p{L}*`,
+  "u",
+);
+const OTP_CODE = new RegExp(
+  `(?:${W}(?:pin|token|passcode)${E}|\\p{L}*(?:code|kode|codigo|codice)${E})`,
+  "u",
+);
+const NOT_A_SECRET = new RegExp(
+  `${W}(?:post|postal|zip|area|country|dial|promo|coupon|discount|voucher)\\p{L}*`,
+  "u",
+);
+const PASSWORD_NAME = new RegExp(
+  `${W}(?:pass(?:word|wort|wd|phrase)?|pwd|wagwoord|wachtwoord|mot de passe|contrasena|senha)${E}`,
+  "u",
+);
+const CARD_NAME = new RegExp(
+  `${W}(?:\\p{L}*(?:kaart|karte)|card|carte|tarjeta|cvv2?|cvc2?|csc|cvn|expir\\p{L}*|mm ?/ ?yy|iban|routing number|account number|sort code)`,
+  "u",
+);
+const SKIP_TYPES = new Set([
+  "hidden",
+  "button",
+  "submit",
+  "reset",
+  "image",
+  "checkbox",
+  "radio",
+  "file",
+  "range",
+  "color",
+]);
+const NUMERIC_HINT = /^(?:numeric|decimal|tel)$/iu;
+const DIGIT_PATTERN = /\\d|\[0-9\]/u;
+const BOX_RUN = 4;
+const NUMERIC_BOX_MIN = 4;
+const NUMERIC_BOX_MAX = 8;
 const OTP_AUTOCOMPLETE = "one-time-code";
 const PASSWORD_AUTOCOMPLETE = new Set(["current-password", "new-password"]);
 
@@ -82,6 +122,29 @@ function labelText(input) {
   return parts.filter((p) => typeof p === "string" && p.length > 0).join(" ");
 }
 
+function fold(text) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function isTextLike(input) {
+  return !SKIP_TYPES.has((input.getAttribute("type") ?? "text").toLowerCase());
+}
+
+function maxLengthOf(input) {
+  const n = Number.parseInt(input.getAttribute("maxlength") ?? "", 10);
+  return Number.isInteger(n) ? n : null;
+}
+
+function looksNumeric(input) {
+  const type = (input.getAttribute("type") ?? "text").toLowerCase();
+  const pattern = input.getAttribute("pattern") ?? "";
+  return (
+    type === "tel" ||
+    NUMERIC_HINT.test(input.getAttribute("inputmode") ?? "") ||
+    DIGIT_PATTERN.test(pattern)
+  );
+}
+
 function fieldReason(input) {
   const type = (input.getAttribute("type") ?? "text").toLowerCase();
   const autocomplete = (input.getAttribute("autocomplete") ?? "").toLowerCase();
@@ -90,19 +153,34 @@ function fieldReason(input) {
     return "password_input";
   if (tokens.includes(OTP_AUTOCOMPLETE)) return "otp_input";
   if (tokens.some((t) => t.startsWith("cc-"))) return "card_form";
+  if (!isTextLike(input)) return null;
   const name = labelText(input);
+  const folded = fold(name);
+  if (PASSWORD_NAME.test(folded)) return "password_input";
+  if (CARD_NAME.test(folded)) return "card_form";
+  if (OTP_STRONG.test(folded)) return "otp_input";
+  const benign = NOT_A_SECRET.test(folded);
+  if (!benign && OTP_CODE.test(folded)) return "otp_input";
   if (
-    !isCredentialField({
+    isCredentialField({
       role: "textbox",
       inputType: type,
       autocomplete,
       name,
     })
   )
-    return null;
-  if (OTP_NAME.test(name)) return "otp_input";
-  if (CARD_NAME.test(name)) return "card_form";
-  return "password_input";
+    return "password_input";
+  // A bare numeric box of four to eight digits is shaped like a code.
+  const max = maxLengthOf(input);
+  if (
+    !benign &&
+    max !== null &&
+    max >= NUMERIC_BOX_MIN &&
+    max <= NUMERIC_BOX_MAX &&
+    looksNumeric(input)
+  )
+    return "otp_input";
+  return null;
 }
 
 /**
@@ -133,11 +211,35 @@ export function detectReason(doc) {
       if (kind) return verdict(kind);
     }
 
-    const inputs = doc.querySelectorAll("input, textarea");
-    if (inputs.length > MAX_INPUTS) return verdict("page_too_large");
-    for (const input of inputs) {
+    // Only fields you can type in count toward the budget: a list of 600
+    // checkboxes is not a reason to hand over.
+    let typable = 0;
+    const boxes = new Map();
+    const fields = doc.querySelectorAll("input, textarea");
+    if (fields.length > MAX_FIELDS) return verdict("page_too_large");
+    for (const input of fields) {
+      const tag = input.tagName?.toLowerCase();
+      if (tag === "textarea") {
+        if (isCredentialField({ role: "textbox", name: labelText(input) }))
+          return verdict("password_input");
+        continue;
+      }
+      if (!isTextLike(input)) {
+        // A password or code autocomplete can sit on any type.
+        const reason = fieldReason(input);
+        if (reason) return verdict(reason);
+        continue;
+      }
+      typable += 1;
+      if (typable > MAX_INPUTS) return verdict("page_too_large");
       const reason = fieldReason(input);
       if (reason) return verdict(reason);
+      if (maxLengthOf(input) === 1) {
+        const group = input.form ?? doc;
+        const count = (boxes.get(group) ?? 0) + 1;
+        if (count >= BOX_RUN) return verdict("otp_input");
+        boxes.set(group, count);
+      }
     }
     return CLEAR;
   } catch {
@@ -169,6 +271,10 @@ function plain(value) {
  * observer is detached (not just filtered), every CDP call from the agent is
  * refused, and DOM reads come back redacted. A key is never passed on with its
  * value: the agent only learns that a person pressed one.
+ *
+ * `begin` and `handBack` are host-only: nothing here authenticates the caller,
+ * so the wiring must expose handBack only to the admin app over an
+ * authenticated channel and hand the tool layer `agentApi` and nothing else.
  *
  * Memory: no queue and no timer. State is a few strings and one counter.
  */
@@ -320,7 +426,14 @@ export class HandOver {
   async #agentReadDom(reader) {
     if (this.#active) return { redacted: true };
     const epoch = this.#epoch;
-    const value = await reader();
+    let value;
+    try {
+      value = await reader();
+    } catch (error) {
+      // The error text may carry page content: say nothing of it once handed over.
+      if (this.#active || epoch !== this.#epoch) return { redacted: true };
+      throw error;
+    }
     if (this.#active || epoch !== this.#epoch) return { redacted: true };
     return value;
   }

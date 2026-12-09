@@ -100,7 +100,6 @@ test("every CDP method is refused to the agent while handed over", async () => {
     "Something.new",
   ])
     await assert.rejects(() => h.agentApi.send(m, {}), /hand_over_active/, m);
-  assert.equal(h.agentApi.send.length >= 0, true);
 });
 
 test("a screenshot already in flight when hand-over starts is dropped", async () => {
@@ -315,5 +314,227 @@ test("an observer that will not unsubscribe is still dead while handed over and 
     agentChannel.received().length,
     1,
     "only the new observer speaks, the old one stays silent",
+  );
+});
+
+const inline = (body) => new JSDOM(`<body>${body}</body>`).window.document;
+
+test("every spelling of a code field hands over, on a fixture page", async () => {
+  for (const [file, reason] of [
+    ["otp-login-code.html", "otp_input"],
+    ["otp-sms-code.html", "otp_input"],
+    ["otp-enter-code.html", "otp_input"],
+    ["otp-french.html", "otp_input"],
+    ["otp-french-securite.html", "otp_input"],
+    ["otp-afrikaans.html", "otp_input"],
+    ["otp-segmented.html", "otp_input"],
+    ["otp-numeric-unlabelled.html", "otp_input"],
+  ]) {
+    const got = detectReason(await load(file));
+    assert.equal(got.handOver, true, file);
+    assert.equal(got.reason, reason, file);
+  }
+});
+
+test("more code labels, as inline pages", () => {
+  for (const label of [
+    "Authentication code",
+    "6-digit code",
+    "Confirmation code",
+    "Code de verification",
+    "Code de confirmation",
+    "Code SMS",
+    "Code a usage unique",
+    "SMS-kode",
+    "Bevestigingskode",
+    "Eenmalige PIN",
+    "Sekuriteitskode",
+    "Codigo de verificacion",
+    "Einmalcode",
+    "Your PIN",
+    "Passcode",
+    "Token",
+    "Authenticator",
+  ])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      true,
+      label,
+    );
+  for (const attrs of [
+    'name="approvals_code"',
+    'id="login-code"',
+    'placeholder="Enter code"',
+    'aria-label="Kode"',
+    'autocomplete="one-time-code"',
+  ])
+    assert.equal(detect(inline(`<input type="text" ${attrs}>`)), true, attrs);
+});
+
+test("password words in other languages hand over", () => {
+  for (const label of [
+    "Mot de passe",
+    "Wagwoord",
+    "Contrasena",
+    "Passwort",
+    "Password",
+  ])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      true,
+      label,
+    );
+});
+
+test("card words in other languages hand over", () => {
+  for (const label of [
+    "Numero de carte",
+    "Kaartnommer",
+    "Kredietkaart",
+    "Numero de tarjeta",
+    "Kartennummer",
+    "Date d'expiration",
+    "CVV",
+  ])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      true,
+      label,
+    );
+});
+
+test("accents do not hide a code label", () => {
+  for (const label of [
+    "Code de vérification",
+    "Código de verificación",
+    "Sécurité code",
+  ])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      true,
+      label,
+    );
+});
+
+test("codes that are plainly not secrets do not hand over", async () => {
+  assert.equal(detect(await load("benign-codes.html")), false);
+  assert.equal(detect(await load("planner.html")), false);
+  for (const label of ["Search", "Post title", "Business name", "Quantity"])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      false,
+      label,
+    );
+});
+
+test("a secret word wins over a benign one", () => {
+  assert.equal(
+    detect(
+      inline(
+        '<input type="text" aria-label="Promo code" autocomplete="one-time-code">',
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    detect(
+      inline('<label>Verification code for zip<input type="text"></label>'),
+    ),
+    true,
+  );
+});
+
+test("single-character boxes: four or more in one form hand over, three do not", () => {
+  const many = (n, attrs = "") =>
+    `<form>${Array.from({ length: n }, () => `<input type="text" maxlength="1" ${attrs}>`).join("")}</form>`;
+  for (const n of [4, 5, 6, 8, 12]) {
+    assert.equal(detect(inline(many(n))), true, `${n} plain boxes`);
+    assert.equal(
+      detect(inline(many(n, 'type="tel" inputmode="numeric"'))),
+      true,
+      `${n} numeric boxes`,
+    );
+  }
+  assert.equal(detect(inline(many(3))), false);
+  // Boxes in two different forms do not add up.
+  assert.equal(detect(inline(`${many(3)}${many(3)}`)), false);
+  // Boxes with no form at all count together.
+  assert.equal(
+    detect(
+      inline(
+        '<input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1">',
+      ),
+    ),
+    true,
+  );
+  // A checkbox or hidden input with maxlength is not a box.
+  assert.equal(
+    detect(
+      inline(`<form>${'<input type="hidden" maxlength="1">'.repeat(6)}</form>`),
+    ),
+    false,
+  );
+});
+
+test("an unlabelled numeric box of four to eight digits hands over", () => {
+  for (const len of [4, 6, 8])
+    assert.equal(
+      detect(
+        inline(`<input type="text" inputmode="numeric" maxlength="${len}">`),
+      ),
+      true,
+      String(len),
+    );
+  for (const len of [3, 9, 20])
+    assert.equal(
+      detect(
+        inline(`<input type="text" inputmode="numeric" maxlength="${len}">`),
+      ),
+      false,
+      String(len),
+    );
+  assert.equal(
+    detect(
+      inline(
+        '<input type="text" inputmode="numeric" maxlength="4" aria-label="Postal code">',
+      ),
+    ),
+    false,
+    "a named benign field",
+  );
+});
+
+test("the page-size budget counts only boxes you can type in", async () => {
+  const got = detectReason(await load("many-checkboxes.html"));
+  assert.equal(got.handOver, false, "600 checkboxes are not a hand-over");
+  const typed = '<input type="text" name="q">'.repeat(501);
+  assert.equal(detectReason(inline(typed)).reason, "page_too_large");
+  assert.equal(
+    detect(inline('<input type="text" name="q">'.repeat(500))),
+    false,
+    "500 is inside the budget",
+  );
+});
+
+test("a reader that fails after hand-over leaks nothing", async () => {
+  const h = new HandOver(fakeCdp(), { channel: fakeChannel() });
+  let fail;
+  const pending = h.agentApi.readDom(
+    () =>
+      new Promise((_, reject) => {
+        fail = () => reject(new Error("secret page text 123456"));
+      }),
+  );
+  await h.begin("accounts.google.com", "otp_input");
+  fail();
+  assert.deepEqual(await pending, { redacted: true });
+  // Not handed over: the reader's own error still reaches the caller.
+  const idle = new HandOver(fakeCdp(), { channel: fakeChannel() });
+  await assert.rejects(
+    () =>
+      idle.agentApi.readDom(async () => {
+        throw new Error("plain failure");
+      }),
+    /plain failure/,
   );
 });
