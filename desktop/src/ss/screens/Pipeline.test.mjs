@@ -291,3 +291,183 @@ test("filters and cards report what was chosen", async () => {
   fireEvent.keyDown(card, { key: "Enter" });
   assert.deepEqual(opened, ["f2", "g1"]);
 });
+
+// ---- Fix round 1: races, optimistic state, focus, the empty "more" link, a new view model ----
+
+/** A promise the test settles by hand, so two moves can be in flight at once. */
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+/** An onMove whose answers the test gives one by one, in the order it likes. */
+const slowMoves = () => {
+  const pending = [];
+  return {
+    pending,
+    onMove: () => {
+      const d = deferred();
+      pending.push(d);
+      return d.promise;
+    },
+  };
+};
+
+const press = (fireEvent, within, column, stage, name, label) =>
+  fireEvent.click(
+    cardIn(within(column(stage)), name).querySelector(
+      `button[aria-label="${label}"]`,
+    ),
+  );
+const NEXT = "Move to the next stage";
+
+const alertText = () =>
+  document.querySelector('[role="alert"]')?.textContent ?? "";
+
+test("rejected_move_restores: two quick moves, both refused (in order), put the card back in its ORIGINAL column and name it", async () => {
+  const { pending, onMove } = slowMoves();
+  await draw({ vm: vm(), onMove });
+  const { fireEvent, waitFor, within, column } = await tools();
+  press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
+  press(fireEvent, within, column, "Said Build it", "TL Reupholstery", NEXT);
+  assert.equal(pending.length, 2);
+  assert.ok(within(column("Preview sent")).getByText("TL Reupholstery"));
+  pending[0].reject(new Error("down"));
+  pending[1].reject(new Error("down"));
+  await waitFor(() =>
+    assert.ok(within(column("Offer sent")).queryByText("TL Reupholstery")),
+  );
+  assert.ok(!within(column("Said Build it")).queryByText("TL Reupholstery"));
+  assert.ok(!within(column("Preview sent")).queryByText("TL Reupholstery"));
+  assert.ok(alertText().includes("It is back in Offer sent."), alertText());
+  // The counts are back too.
+  assert.ok(within(column("Offer sent")).getByText("846"));
+  assert.ok(within(column("Said Build it")).getByText("2"));
+});
+
+test("rejected_move_restores: the same when the second refusal arrives first", async () => {
+  const { pending, onMove } = slowMoves();
+  await draw({ vm: vm(), onMove });
+  const { fireEvent, waitFor, within, column } = await tools();
+  press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
+  press(fireEvent, within, column, "Said Build it", "TL Reupholstery", NEXT);
+  pending[1].reject(new Error("down"));
+  pending[0].reject(new Error("down"));
+  await waitFor(() =>
+    assert.ok(within(column("Offer sent")).queryByText("TL Reupholstery")),
+  );
+  assert.ok(alertText().includes("It is back in Offer sent."), alertText());
+});
+
+test("rejected_move_restores: first move accepted, second refused: the card stays where the first put it", async () => {
+  const { pending, onMove } = slowMoves();
+  await draw({ vm: vm(), onMove });
+  const { fireEvent, waitFor, within, column } = await tools();
+  press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
+  press(fireEvent, within, column, "Said Build it", "TL Reupholstery", NEXT);
+  pending[0].resolve();
+  pending[1].reject(new Error("stage_changed"));
+  await waitFor(() =>
+    assert.ok(within(column("Said Build it")).queryByText("TL Reupholstery")),
+  );
+  assert.ok(alertText().includes("It is back in Said Build it."), alertText());
+  assert.ok(!within(column("Preview sent")).queryByText("TL Reupholstery"));
+});
+
+test("a move shows in the new column at once, before the server answers", async () => {
+  const { pending, onMove } = slowMoves();
+  await draw({ vm: vm(), onMove });
+  const { fireEvent, waitFor, within, column } = await tools();
+  press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
+  assert.ok(within(column("Said Build it")).getByText("TL Reupholstery"));
+  assert.ok(!within(column("Offer sent")).queryByText("TL Reupholstery"));
+  pending[0].resolve();
+  await waitFor(() =>
+    assert.ok(within(column("Said Build it")).queryByText("TL Reupholstery")),
+  );
+  assert.equal(alertText(), "");
+});
+
+test("rejected_move_restores: a refused keyboard move goes back too, with focus on the card", async () => {
+  await draw({
+    vm: vm(),
+    onMove: async () => {
+      throw new Error("no");
+    },
+  });
+  const { fireEvent, waitFor, within, column } = await tools();
+  const card = cardIn(within(column("Offer sent")), "TL Reupholstery");
+  card.focus();
+  fireEvent.keyDown(card, { key: " " });
+  fireEvent.keyDown(card, { key: "ArrowRight" });
+  fireEvent.keyDown(card, { key: " " });
+  await waitFor(() =>
+    assert.ok(within(column("Offer sent")).queryByText("TL Reupholstery")),
+  );
+  assert.ok(alertText().includes("It is back in Offer sent."), alertText());
+  assert.equal(document.activeElement?.dataset?.card, "b2");
+});
+
+test("drag_moves_card: focus stays on the moved card after a stage button is pressed", async () => {
+  await draw({ vm: vm(), onMove: async () => {} });
+  const { fireEvent, within, column } = await tools();
+  const button = cardIn(
+    within(column("Offer sent")),
+    "TL Reupholstery",
+  ).querySelector(`button[aria-label="${NEXT}"]`);
+  button.focus();
+  assert.equal(document.activeElement, button);
+  fireEvent.click(button);
+  assert.equal(document.activeElement?.dataset?.card, "b2");
+  assert.ok(within(column("Said Build it")).getByText("TL Reupholstery"));
+});
+
+test("drag_moves_card: Space on a stage button does not lift the card", async () => {
+  const calls = [];
+  await draw({ vm: vm(), onMove: async (...a) => calls.push(a) });
+  const { fireEvent, within, column } = await tools();
+  const card = cardIn(within(column("Offer sent")), "TL Reupholstery");
+  const button = card.querySelector(`button[aria-label="${NEXT}"]`);
+  fireEvent.keyDown(button, { key: " " });
+  fireEvent.keyDown(card, { key: "ArrowRight" });
+  fireEvent.keyDown(card, { key: " " });
+  // The arrow reached a card that was not lifted, and this Space only lifts it: nothing moved.
+  assert.deepEqual(calls, []);
+  assert.ok(within(column("Offer sent")).getByText("TL Reupholstery"));
+});
+
+test("a lane with nothing hidden keeps the board's empty 'more' row (18px of the lane's height), and it is no tab stop", async () => {
+  await draw({ vm: vm() });
+  const { column } = await tools();
+  const lane = column("Said Build it");
+  const last = lane.lastElementChild;
+  assert.equal(last.textContent, "");
+  assert.equal(last.getAttribute("aria-hidden"), "true");
+  assert.equal(lane.querySelectorAll("a").length, 0);
+  // A lane with hidden cards ends in the real link.
+  assert.equal(column("Offer sent").lastElementChild.textContent, "842 more");
+});
+
+test("a new view model replaces the cards moved here, and a late answer for the old one is ignored", async () => {
+  const { pending, onMove } = slowMoves();
+  const view = await draw({ vm: vm(), onMove });
+  const { createElement } = await import("react");
+  const { PipelineScreen } = await import("./Pipeline.tsx");
+  const { fireEvent, waitFor, within, column } = await tools();
+  press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
+  assert.ok(within(column("Said Build it")).getByText("TL Reupholstery"));
+  // Fresh data arrives with the card still in Offer sent.
+  view.rerender(createElement(PipelineScreen, { vm: vm(), onMove }));
+  assert.ok(within(column("Offer sent")).getByText("TL Reupholstery"));
+  pending[0].reject(new Error("late"));
+  await waitFor(() =>
+    assert.ok(within(column("Offer sent")).queryByText("TL Reupholstery")),
+  );
+  assert.ok(!within(column("Said Build it")).queryByText("TL Reupholstery"));
+  assert.equal(alertText(), "");
+});

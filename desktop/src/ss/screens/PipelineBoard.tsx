@@ -216,6 +216,17 @@ export function PipelineBoard({
   const [said, setSaid] = useState("");
   const dragging = useRef<string | null>(null);
   const refocus = useRef<string | null>(null);
+  const inFlight = useRef(
+    new Map<
+      string,
+      {
+        due: number;
+        failed: boolean;
+        focused: boolean;
+        confirmed: { stage: PipelineStage; index?: number };
+      }
+    >(),
+  );
   const root = useRef<HTMLDivElement>(null);
 
   const show = (next: Cards) => {
@@ -231,8 +242,10 @@ export function PipelineBoard({
       return;
     }
     const next = fromVm(columns);
+    inFlight.current.clear();
     cardsRef.current = next;
     setCards(next);
+    setRefused(null);
   }, [columns]);
 
   // A card that changes column is a new element: give the keyboard its focus back.
@@ -250,18 +263,49 @@ export function PipelineBoard({
   async function move(id: string, to: PipelineStage) {
     const from = locate(cardsRef.current, id);
     if (!from || from.stage === to) return;
+    // What the server last confirmed for this card, and how many answers are still due. A card can be moved again before
+    // the first answer comes back, so a refusal must restore to the confirmed place, not to where this move began.
+    let record = inFlight.current.get(id);
+    if (!record) {
+      record = {
+        due: 0,
+        failed: false,
+        focused: false,
+        confirmed: { stage: from.stage, index: from.index },
+      };
+      inFlight.current.set(id, record);
+    }
+    const mine = record;
+    mine.due += 1;
+    // The card is a new element in its new column: if the keyboard was on it (or on its stage button), give it back.
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.closest("[data-card]")?.getAttribute("data-card") === id) {
+      mine.focused = true;
+      refocus.current = id;
+    }
     setRefused(null);
     show(place(cardsRef.current, id, to));
+    let accepted = true;
     try {
       await onMove?.(id, to);
     } catch {
-      const now = locate(cardsRef.current, id);
-      if (now?.stage === to) {
-        show(place(cardsRef.current, id, from.stage, from.index));
-        refocus.current = id;
-      }
-      setRefused({ name: from.card.name, stage: from.stage });
+      accepted = false;
     }
+    // A new view model came in while this was pending: it is the truth, this answer is old.
+    if (inFlight.current.get(id) !== mine) return;
+    mine.due -= 1;
+    if (accepted) mine.confirmed = { stage: to };
+    else mine.failed = true;
+    if (mine.due > 0) return;
+    inFlight.current.delete(id);
+    const now = locate(cardsRef.current, id);
+    if (!now || now.stage === mine.confirmed.stage) return;
+    show(
+      place(cardsRef.current, id, mine.confirmed.stage, mine.confirmed.index),
+    );
+    if (mine.focused) refocus.current = id;
+    if (mine.failed)
+      setRefused({ name: now.card.name, stage: mine.confirmed.stage });
   }
 
   function endDrag() {
@@ -460,7 +504,11 @@ export function PipelineBoard({
                         count: count(column.hidden),
                       })}
                     </a>
-                  ) : null}
+                  ) : (
+                    // The board draws the link in every lane, empty when nothing is hidden (it is 18px of the lane).
+                    // A span, not a link: an empty link is a tab stop that says nothing.
+                    <span style={MORE} aria-hidden="true" />
+                  )}
                 </section>
               );
             })}

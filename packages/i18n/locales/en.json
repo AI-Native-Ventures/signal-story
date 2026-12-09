@@ -60,7 +60,6 @@
     },
     "column": {
       "back": "Move back a stage",
-      "card": "Business card",
       "joined": "{count} joined this month",
       "more": "{count} more",
       "moveOn": "{percent}% move on",
