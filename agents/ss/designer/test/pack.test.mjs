@@ -255,7 +255,9 @@ const SKIP_PATHS = new Set([
 ]);
 const URL_PATH = /^\/photoUrls\/\d+$|^\/listing\/facebook\/pageUrl$/;
 const CELL_ANYWHERE = /0[6-8][0-9]{8}|270?[6-8][0-9]{8}/;
-const CELL_EXACT = /^(?:0|(?:00)?270?)[6-8][0-9]{8}$/;
+// In a URL the pattern is wider (0 then 1 to 8, or 27 then 1 to 8, then 8 digits), and it
+// is searched inside the joined digit string, so longer runs do not hide it.
+const CELL_IN_URL = /0[1-8][0-9]{8}|27[1-8][0-9]{8}/;
 
 function digitValue(ch) {
   const here = ch.codePointAt(0);
@@ -263,18 +265,29 @@ function digitValue(ch) {
   while (/\p{Nd}/u.test(cp(start - 1))) start--;
   return (here - start) % 10;
 }
-function safeDecode(s) {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
+// Percent-decode every %XX run, up to three times (so %2500 is seen as a NUL).
+// Bytes that are not valid UTF-8 are read as single characters.
+function percentDecode(s) {
+  let cur = s;
+  for (let i = 0; i < 3; i++) {
+    const next = cur.replace(/(?:%[0-9a-fA-F]{2})+/g, (m) => {
+      try {
+        return decodeURIComponent(m);
+      } catch {
+        return m.replace(/%([0-9a-fA-F]{2})/g, (_, h) =>
+          String.fromCharCode(Number.parseInt(h, 16)),
+        );
+      }
+    });
+    if (next === cur) break;
+    cur = next;
   }
+  return cur;
 }
-function digitRuns(text, url) {
-  const s = (url ? safeDecode(text) : text).normalize("NFKC");
-  // Text: every character that is not a letter or a number keeps a run going, a colon too.
-  // URL: only spaces, dashes, invisible characters, brackets and plus keep a run going.
-  const separator = url ? /[\p{Z}\p{Pd}\p{Cf}()+]/u : /[^\p{L}\p{N}]/u;
+// Digit runs, each run joined across separators. Text: every character that is not a
+// letter or a number keeps a run going (a colon too). URL: the separators are
+// . _ - ~ % / : + ( ) spaces, dashes and invisible characters.
+function joinedDigits(s, separator) {
   const runs = [];
   let cur = "";
   for (const ch of s) {
@@ -287,14 +300,25 @@ function digitRuns(text, url) {
   if (cur) runs.push(cur);
   return runs;
 }
+const TEXT_SEPARATOR = /[^\p{L}\p{N}]/u;
+const URL_SEPARATOR = /[\s._~%/:+()\p{Z}\p{Pd}\p{Cf}-]/u;
+function textHasCell(text) {
+  return joinedDigits(text.normalize("NFKC"), TEXT_SEPARATOR).some((d) =>
+    CELL_ANYWHERE.test(d),
+  );
+}
+function urlHasCell(text) {
+  const s = percentDecode(text).normalize("NFKC");
+  if (/\p{Cc}/u.test(s)) return true; // a control character after decoding (%00)
+  return joinedDigits(s, URL_SEPARATOR).some((d) => CELL_IN_URL.test(d));
+}
 function cellPaths(input) {
   const hits = [];
   const visit = (v, path) => {
     if (typeof v === "string") {
       if (SKIP_PATHS.has(path)) return;
-      const url = URL_PATH.test(path);
-      const test = url ? CELL_EXACT : CELL_ANYWHERE;
-      if (digitRuns(v, url).some((d) => test.test(d))) hits.push(path);
+      const found = URL_PATH.test(path) ? urlHasCell(v) : textHasCell(v);
+      if (found) hits.push(path);
     } else if (Array.isArray(v)) {
       for (const [i, x] of v.entries()) visit(x, `${path}/${i}`);
     } else if (v && typeof v === "object") {
@@ -1105,7 +1129,7 @@ test("owner cell check: ordinary numbers, times and prices are not refused", () 
   }
 });
 
-test("owner cell check: URLs refuse a number on its own, not random digits in image links", () => {
+test("owner cell check: URLs refuse a number in any joined or glued form", () => {
   const refused = [
     "https://example.test/0821234567.jpg",
     "https://example.test/call/082%20123%204567.jpg",
@@ -1113,12 +1137,25 @@ test("owner cell check: URLs refuse a number on its own, not random digits in im
     "https://example.test/a-082-123-4567-b",
     "https://example.test/a/0027%2082%20123%204567/b",
     "https://example.test/a/123/0821234567/b",
-  ];
-  const accepted = [
-    "https://scontent.example.test/v/t39/4912345_1234567890123456_n.jpg",
-    "https://scontent.example.test/v/t39/4912345_0812345678901234_n.jpg",
-    "https://example.test/zodwa/photo-1.jpg",
-    "https://example.test/img?id=270821234567890&w=390",
+    // the review cases
+    "https://example.test/082_123_4567",
+    "https://example.test/082.123.4567.jpg",
+    "https://example.test/0821234567890.jpg",
+    "https://example.test/082%001234567",
+    "https://example.test/082%2500123%20456",
+    "https://example.test/082%00",
+    "https://example.test/%00",
+    // more spellings
+    "https://example.test/082~123~4567",
+    "https://example.test/082/123/4567",
+    "https://example.test/082:123:4567",
+    "https://example.test/(082)123-4567",
+    "https://example.test/082%20123%204567",
+    "https://example.test/%30%38%32%31%32%33%34%35%36%37",
+    `https://example.test/${[..."0821234567"].map((d) => cp(0xff10 + Number(d))).join("")}`,
+    "https://example.test/27821234567.png",
+    "https://example.test/9990821234567/x",
+    "https://example.test/0115550142.jpg",
   ];
   for (const url of refused) {
     const a = readJson("examples/good-bundle.job-input.json");
@@ -1129,12 +1166,38 @@ test("owner cell check: URLs refuse a number on its own, not random digits in im
     b.listing.facebook.pageUrl = url;
     assert.ok(cellPaths(b).length > 0, `pageUrl ${url}`);
   }
+});
+
+test("owner cell check: ordinary image URLs, including a date path, still pass", () => {
+  const accepted = [
+    "https://example.test/2024/05/img12.jpg",
+    "https://example.test/uploads/2024/05/12/photo-3.jpg",
+    "https://example.test/zodwa/photo-1.jpg",
+    "https://example.test/a/b%20c.jpg?x=1&y=2",
+    "https://example.test/gallery/2024-05-12/photo_07.jpg",
+    "https://example.test/img?id=27&w=390",
+    "https://facebook.example.test/zodwa-hair-studio",
+    "https://example.test/v2/photos/12345/large.webp",
+  ];
   for (const url of accepted) {
     const a = readJson("examples/good-bundle.job-input.json");
     a.photoUrls = [url];
     a.listing.facebook.pageUrl = url;
     assert.deepEqual(cellPaths(a), [], url);
     assert.doesNotThrow(() => buildGetJobResult(a, { testId }), url);
+  }
+});
+
+test("owner cell check: known cost, URLs with long digit ids are refused (see the report)", () => {
+  // Phone-shaped digits joined across . _ - / : are refused even when they are a photo id.
+  for (const url of [
+    "https://scontent.example.test/v/t39.30808-6/4912345_1234567890123456_n.jpg",
+    "https://example.test/uploads/IMG_20240512_123456.jpg",
+    "https://example.test/img/270821234567890.jpg",
+  ]) {
+    const a = readJson("examples/good-bundle.job-input.json");
+    a.photoUrls = [url];
+    assert.ok(cellPaths(a).length > 0, url);
   }
 });
 

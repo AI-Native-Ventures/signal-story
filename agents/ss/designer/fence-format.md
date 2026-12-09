@@ -108,7 +108,14 @@ Fail closed, on the sanitised copy. For every string in the input except `jobId`
 
 A chain of times with no word between them (for example `08:00-12:00, 13:00-17:00`) is long enough to look like a number and is refused. Write opening hours with words between the ranges, or as separate list items.
 
-URL fields (`photoUrls` and `listing.facebook.pageUrl`) are percent-decoded first and use a narrower rule, because image links carry long random digit strings that would otherwise be refused by chance. In a URL a run ends at a letter, a digit-free separator such as `/`, `_`, `.`, `?`, `&`, `=` or `:`, and the run is refused only when its digits, taken whole, are an SA mobile number: `0`, or `27`, or `0027`, with an optional `0`, then `[6-8]` and 8 digits, and nothing else. Separators inside a URL run are spaces, `-`, `(`, `)`, `+` and the other dash, space and invisible characters.
+URL fields (`photoUrls` and `listing.facebook.pageUrl`) use their own steps, in this order:
+
+1. Percent-decode (repeated up to three times, so `%2500` is seen as a NUL), then normalise with NFKC and convert digits of any script to `0` to `9`.
+2. Refuse the URL when any control character is left after decoding (this catches `%00`).
+3. Join the digit runs that are separated only by separator characters into one digit string. In a URL the separators are `.`, `_`, `-`, `~`, `%`, `/`, `:`, `+`, `(`, `)`, spaces, dashes of every kind and invisible format characters. Any other character (a letter, `?`, `&`, `=`, `#`) ends the string.
+4. Refuse the URL when any joined string contains `0` then `[1-8]` then 8 digits, or `27` then `[1-8]` then 8 digits, anywhere inside it, even in the middle of a longer run. The URL pattern is wider than the text one (`[1-8]`, not `[6-8]`).
+
+So `082_123_4567`, `082.123.4567.jpg`, `0821234567890.jpg` and `082%001234567` are all refused, and a date path such as `/2024/05/img12.jpg` passes. The cost is recorded: an image link with a long random digit id, such as a social network photo name `4912345_1234567890123456_n.jpg`, or a camera name `IMG_20240512_123456.jpg`, can be refused by chance (about half of 16 digit ids). The server should rewrite or drop such photo links before it builds the input. The cost is chosen on purpose: a refused job is visible and cheap, a leaked number is not.
 
 A real mobile number of the business inside a review or an About text will refuse the job. The server must remove such numbers before it builds the input, or pass the number only in `facts.phone` and `facts.whatsapp`.
 
