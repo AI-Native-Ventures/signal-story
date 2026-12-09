@@ -1,4 +1,92 @@
 {
+  "campaign": {
+    "band": {
+      "possible": "Possible fit",
+      "strong": "Strong fit"
+    },
+    "breadcrumb": {
+      "campaigns": "Campaigns",
+      "discovery": "Lead discovery"
+    },
+    "budget": {
+      "label": "Budget used",
+      "line": "R{spent} of R{cap}"
+    },
+    "cancel": {
+      "body": "Scout stops looking and nothing more is spent. The prospects found so far stay here.",
+      "confirm": "Cancel search",
+      "keep": "Keep searching",
+      "title": "Cancel this search?"
+    },
+    "cancelSearch": "Cancel search",
+    "col": {
+      "business": "Business",
+      "fit": "Fit",
+      "location": "Location",
+      "status": "Status"
+    },
+    "export": "Export",
+    "filter": {
+      "accepted": "Accepted leads",
+      "all": "All prospects",
+      "label": "Prospect filter",
+      "pending": "Not yet accepted",
+      "strong": "Strong fit, 85 and up"
+    },
+    "found": {
+      "label": "Prospects found",
+      "of": "of {goal}"
+    },
+    "newSearch": "New search",
+    "open": "Open profile",
+    "page": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "pause": "Pause",
+    "search": {
+      "label": "Search prospects",
+      "placeholder": "Search prospects"
+    },
+    "searchTags": "Picked search tags",
+    "selectAll": "Select all prospects",
+    "selectRow": "Select {name}",
+    "selection": {
+      "accept": "Accept as leads",
+      "clear": "Clear selection",
+      "count": "{count} prospects selected",
+      "discuss": "Discuss with Scout",
+      "one": "1 prospect selected"
+    },
+    "sort": "Best fit",
+    "state": {
+      "cancelled": "Search cancelled",
+      "done": "Search finished",
+      "finding": "Finding prospects",
+      "paused": "Paused"
+    },
+    "status": {
+      "accepted": "Accepted lead",
+      "pending": "Not yet accepted"
+    },
+    "tabs": {
+      "conversation": "Conversation",
+      "label": "Campaign pages",
+      "prospects": "Prospects",
+      "search": "Search and budget"
+    },
+    "website": {
+      "facebook": "Facebook only",
+      "good": "Good website",
+      "none": "No website",
+      "old": "Old website"
+    },
+    "widen": {
+      "newWith": "New campaign with these",
+      "title": "Widen this search"
+    }
+  },
   "fields": {
     "otp": {
       "digit": "Digit {n}",
