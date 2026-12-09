@@ -1,5 +1,6 @@
 import { t } from "@signal-story/i18n";
 import { type MouseEvent, useId } from "react";
+import { navigateClick } from "../buttons/link.ts";
 import type { IconName } from "../icons/Icon.tsx";
 import { Count } from "../status/Count.tsx";
 import { Brand } from "./Brand.tsx";
@@ -80,6 +81,7 @@ export type AdminNavProps = {
   /** Where a destination goes. Default `#<id>`. */
   href?: (id: AdminNavId) => string;
   /** Called when a destination is picked (click, Enter). Call `event.preventDefault()` to route client side. */
+  /** Called for a plain left click on a link; a Cmd, Ctrl or Shift click is left to the browser (a new tab). Call `preventDefault()` here to navigate without a page load. */
   onNavigate?: (id: AdminNavId, event: MouseEvent<HTMLElement>) => void;
 };
 
@@ -113,7 +115,7 @@ export function AdminNav({ active, counts, disabled = [], href = (id) => `#${id}
                     disabled={disabled.includes(item.id)}
                     badge={count !== undefined ? <Count value={count} /> : undefined}
                     ariaLabel={count !== undefined ? t("shells.adminNav.withCount", { label, count }) : undefined}
-                    onClick={(event) => onNavigate?.(item.id, event)}
+                    onClick={navigateClick(item.id, onNavigate)}
                   >
                     {label}
                   </NavItem>

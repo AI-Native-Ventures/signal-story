@@ -42,6 +42,14 @@ jobs:
               - 'ui-refs/**'
               - 'tools/refs/**'
               - 'tools/pixel/**'
+              # Not under packages/ or ui-refs/, but a change to any of them can alter a render (a React or Playwright
+              # bump, a workspace change, the CI file itself). Keep in step with RUN_ALL in changed-stories.mjs: a test
+              # (packages/ui/test/changed-stories.test.mjs) fails when an entry there is missing here.
+              - 'tools/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - '.github/workflows/ci.yml'
             tools:
               - 'tools/**'
       # The plan reads only node built-ins and git, so it needs no install. It is the `--changed` decision of
@@ -189,6 +197,13 @@ jobs:
           else
             pnpm -C packages/ui test:visual --shard="$SHARD_INDEX/$SHARD_TOTAL"
           fi
+      # A run narrowed to some story files is what most PRs get, and a full run never exercises it. Prove it on every
+      # visual run: the smallest story file alone, where every hand-written spec for another family must skip cleanly
+      # (and a spec that throws "no story <id>" fails here, not on the first Phase 1 PR). Once, on shard 1: it takes
+      # a few seconds.
+      - name: Narrowed run smoke test
+        if: matrix.shard == 1
+        run: pnpm -C packages/ui test:visual --story-files icons.stories.tsx
       # The diff images and Playwright artifacts of a failed visual run, so a mismatch can be looked at.
       # One artifact per shard: the same name twice would be an upload conflict.
       - name: Upload visual test results

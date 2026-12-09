@@ -9,7 +9,11 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-// Repo-relative prefixes and files that run every story when they change.
+// Repo-relative prefixes and files that run every story when they change: anything whose change can alter a render without
+// touching a story or a component file. The i18n catalogue is one (a longer word wraps a button, a renamed key breaks `t()`),
+// the lockfile is another (a React or Playwright bump), and so are the workspace and root manifests and the CI file itself.
+// test/changed-stories.test.mjs checks that the `ui` paths filter in .github/workflows/ci.yml matches every entry, so a change
+// to one of these files always starts the plan.
 export const RUN_ALL = [
   "packages/ui/src/tokens/",
   "packages/ui/src/fonts.css",
@@ -21,10 +25,15 @@ export const RUN_ALL = [
   "packages/ui/package.json",
   "packages/ui/scripts/test-visual.mjs",
   "packages/ui/scripts/changed-stories.mjs",
+  "packages/i18n/",
   "tools/pixel/",
+  "tools/refs/",
   "tools/package.json",
   "ui-refs/",
   "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "package.json",
+  ".github/workflows/ci.yml",
 ];
 
 const GALLERY = "packages/ui/gallery/";

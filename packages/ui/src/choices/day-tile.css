@@ -41,12 +41,12 @@
 
 .ss-day-tile[data-ss-state="pressed"] {
   background: var(--ss-phone-day-tile-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-day-tile:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-phone-day-tile-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-day-tile:focus-visible,

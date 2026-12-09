@@ -60,12 +60,12 @@
 
 .ss-choice-card[data-ss-state="pressed"] {
   background: var(--ss-phone-choice-card-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-choice-card:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
   background: var(--ss-phone-choice-card-pressed-background);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-choice-card:focus-visible,

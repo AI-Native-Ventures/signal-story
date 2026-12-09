@@ -1,18 +1,17 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Page, expect, test } from "@playwright/test";
-import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
+import { allStories, assertSingleRoot, blockRemote, byIdFrom, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("status.stories.tsx")), "status.stories.tsx is not in this run");
 
 // Interaction and semantics tests for the status and progress family (inventory 2.10, 2.11, 2.16). Nothing
 // here is clickable, so the tests are about what a screen reader and the page style say. Visual checks for the
 // same stories run in visual.spec.ts.
 
 const all = (await allStories()).filter((s) => s.id.startsWith("status-"));
-const byId = (id: string) => {
-  const story = all.find((s) => s.id === id);
-  if (!story) throw new Error(`no story ${id}`);
-  return story;
-};
+const byId = byIdFrom(await everyStory());
 
 async function open(page: Page, id: string) {
   const story = byId(id);

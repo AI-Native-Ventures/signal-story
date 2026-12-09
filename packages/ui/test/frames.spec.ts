@@ -1,16 +1,14 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
+import { assertSingleRoot, blockRemote, byIdFrom, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("frames.stories.tsx")), "frames.stories.tsx is not in this run");
 
 // Interaction and computed-style tests for the frames family (coverage task C3). Visual and focus checks for the
 // same stories run in visual.spec.ts and interaction.spec.ts. Only `frames-` stories are used here.
 
-const all = (await allStories()).filter((s) => s.id.startsWith("frames-"));
-const byId = (id: string) => {
-  const story = all.find((s) => s.id === id);
-  if (!story) throw new Error(`no story ${id}`);
-  return story;
-};
+const byId = byIdFrom(await everyStory());
 
 async function open(page: Page, id: string) {
   const story = byId(id);

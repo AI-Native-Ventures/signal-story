@@ -671,6 +671,19 @@ const live: Story[] = [
     ),
   },
   {
+    // The pill links (Browser pages). Padding gives the ring room inside the story box, so the focus test can see it.
+    id: "shells-live-pill-nav",
+    surface: "admin",
+    width: 700,
+    background: WHITE,
+    interactive: true,
+    render: () => (
+      <div style={{ padding: 8 }}>
+        <PillNav label="Browser pages" items={BROWSER_PAGES} active="now" onNavigate={navigate("shells-live-pill-nav")} />
+      </div>
+    ),
+  },
+  {
     id: "shells-live-tab-bar",
     surface: "phone",
     width: 390,

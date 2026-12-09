@@ -75,12 +75,12 @@
 
 .ss-segmented__option[data-ss-state="pressed"] {
   background: var(--ss-color-hairline);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-segmented__option:not([aria-disabled="true"], [aria-busy="true"], [aria-checked="true"]):active {
   background: var(--ss-color-hairline);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-segmented__option:focus-visible,

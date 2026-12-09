@@ -1,4 +1,5 @@
 import { Button } from "../../src/buttons/Button.tsx";
+import { HairlineRow } from "../../src/lists/HairlineRow.tsx";
 import { ChatBubble } from "../../src/lists/ChatBubble.tsx";
 import { ListRow } from "../../src/lists/ListRow.tsx";
 import { PageTitle } from "../../src/lists/PageTitle.tsx";
@@ -96,6 +97,39 @@ const liveListRowButton: Story = {
   ),
 };
 
+// The row that is one link (admin Search, client Payments). Padding gives the ring room inside the story box.
+const liveRowLinkAdmin: Story = {
+  id: "lists-live-row-link-admin",
+  surface: "admin",
+  width: 600,
+  background: "#FFFFFF",
+  interactive: true,
+  render: () => (
+    <div style={{ padding: 8 }}>
+      <HairlineRow as="a" href="#corner-bakery" surface="admin" padding={12} inheritText onClick={record("lists-live-row-link-admin")}>
+        <span style={{ fontWeight: 700 }}>Corner Bakery</span>
+        <span>Client</span>
+      </HairlineRow>
+    </div>
+  ),
+};
+
+const liveRowLinkPhone: Story = {
+  id: "lists-live-row-link-phone",
+  surface: "phone",
+  width: 350,
+  background: "#FFFFFF",
+  interactive: true,
+  render: () => (
+    <div style={{ padding: 8 }}>
+      <HairlineRow as="a" href="#invoice" surface="phone" onClick={record("lists-live-row-link-phone")}>
+        <span>25 November 2026</span>
+        <span>Paid</span>
+      </HairlineRow>
+    </div>
+  ),
+};
+
 const liveHeadings: Story = {
   id: "lists-live-headings",
   surface: "admin",
@@ -153,4 +187,13 @@ const liveChatTime: Story = {
   ),
 };
 
-export const liveStories: Story[] = [liveTable, liveListRow, liveListRowButton, liveHeadings, liveChat, liveChatTime];
+export const liveStories: Story[] = [
+  liveTable,
+  liveListRow,
+  liveListRowButton,
+  liveRowLinkAdmin,
+  liveRowLinkPhone,
+  liveHeadings,
+  liveChat,
+  liveChatTime,
+];

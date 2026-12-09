@@ -62,12 +62,12 @@
 
 .ss-checkbox[data-ss-state="pressed"] {
   box-shadow: var(--ss-shadow-halo-4);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-checkbox:not([aria-disabled="true"], [aria-busy="true"]):active {
   box-shadow: var(--ss-shadow-halo-4);
-  transform: translateY(1px);
+  transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
 .ss-checkbox:focus-visible,

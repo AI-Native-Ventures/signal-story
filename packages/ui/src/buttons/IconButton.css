@@ -74,27 +74,37 @@
 }
 
 /* The plain button is square until it has a fill (hover, press, disabled), then it rounds. */
-.ss-icon-button[data-size="plain"]:hover:not([aria-disabled="true"]),
+@media (hover: hover) {
+  .ss-icon-button[data-size="plain"]:hover:not([aria-disabled="true"]):not([aria-busy="true"]) {
+    border-radius: var(--ss-phone-icon-button-plain-disabled-border-radius);
+  }
+}
+
 .ss-icon-button[data-size="plain"][data-preview="hover"],
 .ss-icon-button[data-size="plain"][data-preview="pressed"],
 .ss-icon-button[data-size="plain"][aria-disabled="true"] {
   border-radius: var(--ss-phone-icon-button-plain-disabled-border-radius);
 }
 
-/* The filled play triangle draws in the text colour. */
-.ss-icon-button svg path[fill] {
-  fill: currentColor;
-}
-
 /* ---------- states ---------- */
 
-.ss-icon-button:hover:not([aria-disabled="true"]),
 .ss-icon-button[data-preview="hover"],
 .ss-icon-button[data-preview="pressed"] {
   background: var(--_hover-bg);
 }
 
-.ss-icon-button:active:not([aria-disabled="true"]),
+/* A real hover only where a pointer can hover (a tap on a phone must not stick), and never while busy or disabled. */
+@media (hover: hover) {
+  .ss-icon-button:hover:not([aria-disabled="true"]):not([aria-busy="true"]) {
+    background: var(--_hover-bg);
+  }
+}
+
+.ss-icon-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.ss-icon-button:active:not([aria-disabled="true"]):not([aria-busy="true"]),
 .ss-icon-button[data-preview="pressed"] {
   transform: var(--ss-phone-button-primary-pressed-transform);
 }

@@ -6,6 +6,7 @@ export { IconButton } from "./buttons/IconButton.tsx";
 export type { IconButtonProps, IconButtonSize } from "./buttons/IconButton.tsx";
 export { RowLink } from "./buttons/RowLink.tsx";
 export type { RowLinkProps } from "./buttons/RowLink.tsx";
+export { isPlainLeftClick, navigateClick } from "./buttons/link.ts";
 export { Spinner } from "./buttons/Spinner.tsx";
 export type { SpinnerProps } from "./buttons/Spinner.tsx";
 export { TextLink } from "./buttons/TextLink.tsx";

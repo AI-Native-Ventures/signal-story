@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { navigateClick } from "../buttons/link.ts";
 
 export type PillLink = {
   id: string;
@@ -14,6 +15,7 @@ export type PillNavProps = {
   items: readonly PillLink[];
   /** The `id` of the page on screen. Gets `aria-current="page"` and the ink fill. */
   active: string;
+  /** Called for a plain left click on a link; a Cmd, Ctrl or Shift click is left to the browser (a new tab). Call `preventDefault()` here to navigate without a page load. */
   onNavigate?: (id: string, event: MouseEvent<HTMLElement>) => void;
 };
 
@@ -32,7 +34,7 @@ export function PillNav({ label, items, active, onNavigate }: PillNavProps) {
               className="ss-filter-chip ss-pill-nav__link"
               href={item.href}
               aria-current={item.id === active ? "page" : undefined}
-              onClick={(event) => onNavigate?.(item.id, event)}
+              onClick={navigateClick(item.id, onNavigate)}
             >
               {item.label}
               {item.count !== undefined ? <span className="ss-filter-chip__count">{item.count}</span> : null}

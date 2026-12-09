@@ -1,16 +1,15 @@
 import { type Page, expect, test } from "@playwright/test";
 import { flexWidths } from "../gallery/stories/lists.kit.tsx";
-import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
+import { allStories, assertSingleRoot, blockRemote, byIdFrom, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("lists.stories.tsx")), "lists.stories.tsx is not in this run");
 
 // Interaction and semantics tests for the lists and text family (inventory 2.13 to 2.15). The pixel checks are in
 // visual.spec.ts (stories "lists-*"), the focus ring checks in interaction.spec.ts.
 
 const all = (await allStories()).filter((s) => s.id.startsWith("lists-"));
-const byId = (id: string) => {
-  const story = all.find((s) => s.id === id);
-  if (!story) throw new Error(`no story ${id}`);
-  return story;
-};
+const byId = byIdFrom(await everyStory());
 
 async function open(page: Page, id: string) {
   const story = byId(id);
@@ -113,12 +112,15 @@ test.describe("list row", () => {
     await page.keyboard.press("Enter");
     await enabled.click();
     expect(await calls(page)).toEqual(["lists-live-list-row", "lists-live-list-row"]);
-    // The disabled row has no href, so it is no link and no tab stop.
-    const disabled = page.locator('[aria-disabled="true"]');
+    // The disabled row has no href, but it is a dimmed link for assistive technology and a tab stop: Enter and a click do nothing.
+    const disabled = page.getByRole("link", { name: /The terms/, disabled: true });
     await expect(disabled).toHaveCount(1);
     await expect(disabled).not.toHaveAttribute("href", /.*/);
     await page.keyboard.press("Tab");
-    await expect(disabled).not.toBeFocused();
+    await expect(disabled).toBeFocused();
+    await page.keyboard.press("Enter");
+    await disabled.click({ force: true });
+    expect(await calls(page)).toEqual(["lists-live-list-row", "lists-live-list-row"]);
     expect(blocked).toEqual([]);
   });
 

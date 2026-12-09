@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { allStories, assertSingleRoot, blockRemote, viewports } from "./helpers.ts";
+import { allStories, assertSingleRoot, blockRemote, byIdFrom, everyStory, familySelected, viewports } from "./helpers.ts";
+
+// A run narrowed to other story files (SS_STORY_FILES) has nothing to say about this family.
+test.skip(!(await familySelected("buttons.stories.tsx")), "buttons.stories.tsx is not in this run");
 
 // Interaction tests for the buttons and links family (inventory 2.6 and 2.7). Visual and focus checks
 // for the same stories run in visual.spec.ts and interaction.spec.ts.
 
 const all = (await allStories()).filter((s) => s.id.startsWith("buttons-"));
-const byId = (id: string) => {
-  const story = all.find((s) => s.id === id);
-  if (!story) throw new Error(`no story ${id}`);
-  return story;
-};
+const byId = byIdFrom(await everyStory());
 
 type Clicks = { __ssClicks?: Record<string, number> };
 const clicks = (page: import("@playwright/test").Page, id: string) =>

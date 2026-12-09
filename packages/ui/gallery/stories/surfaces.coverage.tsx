@@ -246,6 +246,19 @@ const OUTLINED_TILE = snap((ADMIN_MAIN - 42 - 3 * 8) / 4);
 const SOFT = 'div[style*="flex: 1 1 130px"][style*="background: #F4F4F6"]';
 
 const stats: Story[] = [
+  // The outlined tile as a link, with room around it for the focus ring (the board crop has none).
+  {
+    id: "surfaces-live-stat-link",
+    surface: "admin",
+    width: OUTLINED_TILE + 16,
+    background: WHITE,
+    interactive: true,
+    render: () => (
+      <div style={{ padding: 8 }}>
+        <StatTile tone="outlined" href="#run" label="25 November run" value="R20,200" valueSuffix="from 33 clients" />
+      </div>
+    ),
+  },
   {
     id: "surfaces-stat-soft-count",
     surface: "admin",

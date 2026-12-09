@@ -19,9 +19,15 @@
   line-height: var(--ss-type-phone-input-large-line-height);
 }
 
-.ss-phone-field:hover:not(:disabled):not([aria-invalid="true"]),
 .ss-phone-field[data-preview="hover"]:not(:disabled):not([aria-invalid="true"]) {
   border: var(--ss-phone-field-text-hover-border);
+}
+
+/* A real hover only where a pointer can hover: a tap on a phone must not leave the hover look behind. */
+@media (hover: hover) {
+  .ss-phone-field:hover:not(:disabled):not([aria-invalid="true"]) {
+    border: var(--ss-phone-field-text-hover-border);
+  }
 }
 
 .ss-phone-field:active:not(:disabled):not([aria-invalid="true"]),

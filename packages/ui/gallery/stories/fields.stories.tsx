@@ -402,6 +402,15 @@ function LiveDisabled() {
   );
 }
 
+// The chat composer input has a disabled prop, so the "disabled fields do nothing" test needs one in this state.
+function LiveDisabledChat() {
+  return (
+    <Live>
+      <ChatInput ariaLabel="Your message" value="Hello" disabled onChange={counted()} onSubmit={counted()} />
+    </Live>
+  );
+}
+
 function live(id: string, surface: "admin" | "phone", width: number, element: () => JSX.Element, interactive = true): Story {
   return { id, surface, width, background: WHITE, render: element, interactive };
 }
@@ -422,4 +431,5 @@ export const stories: Story[] = [
   live("fields-live-otp-two", "phone", 350, () => <LiveOtpTwo />),
   // Not interactive for the focus test: nothing in it can take focus.
   { ...live("fields-live-disabled", "admin", 320, () => <LiveDisabled />, false), disabled: true },
+  { ...live("fields-live-disabled-chat", "phone", 350, () => <LiveDisabledChat />, false), disabled: true },
 ];

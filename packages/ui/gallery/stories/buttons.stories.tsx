@@ -572,18 +572,35 @@ function LoadingToggle({ id, size, variant }: { id: string; size: ButtonProps["s
   );
 }
 
-function loadingStory(id: string, surface: "admin" | "phone", size: ButtonProps["size"], variant: ButtonProps["variant"]): Story {
+function loadingStory(
+  id: string,
+  surface: "admin" | "phone",
+  size: ButtonProps["size"],
+  variant: ButtonProps["variant"],
+  background = WHITE,
+): Story {
   const storyId = `buttons-loading-${id}`;
   return {
     id: storyId,
     surface,
     width: 366,
-    background: WHITE,
+    background,
     render: () => <LoadingToggle id={storyId} size={size} variant={variant} />,
   };
 }
 
+/** A button whose label changes on every click, so each click re-renders it without ever loading. */
+function RerenderProbe() {
+  const [count, setCount] = useState(0);
+  return (
+    <Button size="admin-40" variant="primary" onClick={() => setCount(count + 1)}>
+      {`Saved ${count}`}
+    </Button>
+  );
+}
+
 const testStories: Story[] = [
+  { id: "buttons-live-rerender", surface: "admin", width: 200, background: WHITE, render: () => <RerenderProbe /> },
   activateStory("button", "admin", (onClick) => <Button size="admin-40" variant="primary" onClick={onClick}>Add lead</Button>),
   activateStory("icon-button", "phone", (onClick) => <IconButton icon="send" label="Send" size="accent" onClick={onClick} />),
   activateStory("text-link", "admin", (onClick) => <TextLink href="#record" onClick={(e) => { e.preventDefault(); onClick(); }}>Open the record</TextLink>),
@@ -595,6 +612,11 @@ const testStories: Story[] = [
   loadingStory("admin-34-secondary", "admin", "admin-34", "secondary"),
   loadingStory("phone-44-secondary", "phone", "phone-44", "secondary"),
   loadingStory("phone-56-primary", "phone", "phone-56", "primary"),
+  // Every other size and variant, so the exact box is checked for all of them.
+  loadingStory("admin-40-on-dark", "admin", "admin-40", "onDark", DARK),
+  loadingStory("phone-48-quiet", "phone", "phone-48", "quiet"),
+  loadingStory("phone-text-ghost", "phone", "phone-text", "ghost"),
+  loadingStory("phone-text-danger", "phone", "phone-text", "dangerText"),
   // Href rendering: an anchor, and no href while disabled.
   {
     id: "buttons-href-link",
