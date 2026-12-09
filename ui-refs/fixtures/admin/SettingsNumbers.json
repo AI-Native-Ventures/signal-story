@@ -1,0 +1,29 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "numbers": [
+    {
+      "id": "number-1",
+      "name": "Number 1",
+      "brand": "Signal Story",
+      "quality": "high",
+      "newChatsPerDay": 30,
+      "sentToday": 30,
+      "on": true
+    },
+    {
+      "id": "number-2",
+      "name": "Number 2",
+      "brand": "Horizon Labs",
+      "quality": "high",
+      "newChatsPerDay": 30,
+      "sentToday": 0,
+      "on": true
+    }
+  ],
+  "windowStart": "08:00",
+  "windowEnd": "18:00",
+  "gapMinutes": { "min": 3, "max": 6 },
+  "approveEachList": true,
+  "slowDownOnQualityDrop": true
+}

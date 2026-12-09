@@ -335,6 +335,27 @@
       "back": "Back",
       "call": "Call",
       "help": "Help with this screen"
+    },
+    "settingsLayout": {
+      "items": {
+        "addons": "Add-ons",
+        "biz": "Business details",
+        "computer": "This computer",
+        "connections": "Connections",
+        "entrepreneurs": "Entrepreneurs",
+        "guide": "Training and guide",
+        "log": "Activity log",
+        "messages": "Messages",
+        "numbers": "Sending numbers",
+        "pay": "Commission and billing",
+        "payfast": "Payment provider",
+        "people": "People and access",
+        "plans": "Plans and prices",
+        "profile": "My profile",
+        "rules": "Rules and timers"
+      },
+      "label": "Settings",
+      "title": "Settings"
     }
   },
   "signIn": {
@@ -810,5 +831,112 @@
     "takeOver": "Take over",
     "thread": "Conversation with {name}",
     "title": "Messages"
+  },
+  "settingsMessages": {
+    "errors": {
+      "number": "Use a whole number from 0 to 99.",
+      "timeShape": "Write the time as hours and minutes, for example 18:00."
+    },
+    "languages": {
+      "agentsWrite": "Agents write to each person in",
+      "agentsWriteValue": "The language they chose",
+      "english": "English",
+      "englishNote": "Every screen, message and template",
+      "french": "French",
+      "frenchNote": "{approved} of {total} WhatsApp templates approved in French",
+      "others": "Hindi, Arabic and others",
+      "othersNote": "When we open those countries",
+      "readChats": "You read chats in",
+      "readEnglish": "English, with the original",
+      "readOriginal": "The original only",
+      "title": "Languages"
+    },
+    "notices": {
+      "chatStays": "After the first yes, chat stays in the app",
+      "maxPerDay": "Most notices to one person a day",
+      "maxPerDayLabel": "Most notices to one person a day, number",
+      "quiet": "No notices between",
+      "quietEnd": "and {end}",
+      "quietLabel": "No notices between, start time",
+      "title": "Notices"
+    },
+    "stopWords": {
+      "add": "Add word",
+      "addLabel": "Add a word",
+      "errors": {
+        "duplicate": "That word is already on the list.",
+        "invalid": "Take out line breaks and other control characters.",
+        "tooLong": "Use at most 40 characters.",
+        "tooShort": "Use at least 4 characters."
+      },
+      "title": "Words that stop all messages"
+    },
+    "templates": {
+      "columns": {
+        "kind": "Kind",
+        "meta": "Meta",
+        "template": "Template"
+      },
+      "edit": "Edit",
+      "kind": {
+        "marketing": "Marketing",
+        "signInCode": "Sign in code",
+        "utility": "Utility"
+      },
+      "meta": {
+        "approved": "Approved",
+        "inReview": "In review",
+        "rejected": "Rejected"
+      },
+      "newTemplate": "New template",
+      "title": "WhatsApp templates"
+    },
+    "title": "Messages"
+  },
+  "settingsNumbers": {
+    "columns": {
+      "brand": "Brand",
+      "newChats": "New chats a day",
+      "number": "Number",
+      "on": "On",
+      "quality": "Meta quality",
+      "sentToday": "Sent today"
+    },
+    "errors": {
+      "chats": "Use a whole number from 0 to 999.",
+      "gapOrder": "The first number must not be more than the second.",
+      "gapRange": "Use whole minutes from 1 to 60.",
+      "gapShape": "Write two numbers, for example 3 to 6.",
+      "timeShape": "Write the time as hours and minutes, for example 08:00.",
+      "windowFloor": "Start cannot be before {floor}.",
+      "windowOrder": "Start must be before {end}."
+    },
+    "newChatsLabel": "New chats a day for {name}",
+    "onLabel": "{name} on or off",
+    "quality": {
+      "high": "High",
+      "low": "Low",
+      "medium": "Medium"
+    },
+    "sending": {
+      "approve": "You approve each day's list",
+      "approveHint": "Always on for now.",
+      "gap": "One message every",
+      "gapLabel": "One message every, minutes",
+      "gapUnit": "minutes",
+      "slowDown": "Slow down if Meta quality drops",
+      "title": "Sending",
+      "window": "Send between",
+      "windowEnd": "and {end}",
+      "windowStartLabel": "Send between, start time"
+    },
+    "tableLabel": "Sending numbers",
+    "title": "Sending numbers"
+  },
+  "unsavedBar": {
+    "failed": "Your changes were not saved. Try again.",
+    "message": "You have changes that are not saved.",
+    "save": "Save changes",
+    "undo": "Undo"
   }
 }
