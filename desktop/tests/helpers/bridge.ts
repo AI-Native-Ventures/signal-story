@@ -109,20 +109,6 @@ type MockRelayAgentSeed = {
   status?: "online" | "away" | "offline" | "unknown";
 };
 
-type MockHuddleSeed = {
-  parentChannelId: string;
-  ephemeralChannelId: string;
-  huddleThreadEventId?: string | null;
-  phase?: "creating" | "connected" | "active";
-  members: Array<{
-    pubkey: string;
-    role: "owner" | "admin" | "member" | "guest" | "bot";
-  }>;
-  transcriptionEnabled?: boolean;
-  ttsEnabled?: boolean;
-  isCreator?: boolean;
-};
-
 type MockPersonaSeed = {
   id?: string;
   displayName: string;
@@ -380,8 +366,6 @@ type MockBridgeOptions = {
   companyJobHeads?: MockCompanyJobHead[];
   /** Pending specialist-job destinations, keyed by their hire id. */
   companyJobHireIntents?: MockCompanyJobHireIntent[];
-  /** Native-like huddle state seeded from authoritative role-bearing membership. */
-  huddle?: MockHuddleSeed;
   /** Builderlab account returned by hosted-community onboarding. Null/omitted = signed out. */
   builderlabAuth?: { email?: string; name?: string; expiresAt: string } | null;
   /** Optional policy returned by the native join-policy discovery command. */
@@ -467,22 +451,6 @@ type MockBridgeOptions = {
     | null;
   /** Live runtime values returned for specific managed agents. */
   agentConfigSurfaceOverrides?: Record<string, MockAgentConfigSurfaceOverride>;
-  /** Result returned by the mocked `add_agent_to_huddle` command. */
-  addAgentToHuddleResult?: {
-    ephemeral_added: boolean;
-    parent_added: boolean;
-    parent_error: string | null;
-  };
-  /** Delay an invocation-time huddle snapshot to exercise hydration ordering. */
-  huddleStateReadDelayMs?: number;
-  /** Delay (ms) for `sync_agents_to_active_huddle` so e2e tests can hold the
-   * send path open across a leg that writes nothing to the relay.
-   * Releasable early via `__BUZZ_E2E_RELEASE_HUDDLE_AGENT_SYNCS__()`. */
-  syncAgentsToActiveHuddleDelayMs?: number;
-  /** Delay companion creation to expose the newly-started huddle handoff state. */
-  openHuddleWindowDelayMs?: number;
-  /** Delay the native start result after membership arrives in the channel list. */
-  startHuddleReturnDelayMs?: number;
   /** Per agent+relay runtime rows for pair-scoped lifecycle commands. */
   managedAgentRuntimes?: Array<{
     pubkey: string;

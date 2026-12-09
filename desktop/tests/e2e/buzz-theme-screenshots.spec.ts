@@ -259,7 +259,7 @@ async function expectColonyShell(page: Page, mode: "light" | "dark") {
   // No app stroke around the shell and no card shadow under the main area.
   expect(
     await page.evaluate(() => {
-      const shell = document.querySelector(".buzz-huddle-shell");
+      const shell = document.querySelector(".buzz-app-shell");
       return shell ? getComputedStyle(shell, "::before").boxShadow : "";
     }),
   ).toBe("none");
@@ -1014,7 +1014,7 @@ test("glass keeps a non-Buzz theme sidebar tint", async ({ page }) => {
   expect(tint.sidebar).toBe(tint.appliedSidebar);
   expect(tint.actual).toBe(tint.expected);
   // An opaque chrome fill would hide native vibrancy even with the right tint.
-  for (const selector of [".buzz-huddle-app-surface", ".buzz-huddle-shell"]) {
+  for (const selector of [".buzz-app-surface", ".buzz-app-shell"]) {
     await expect(page.locator(selector)).toHaveCSS("background-image", "none");
     await expect(page.locator(selector)).toHaveCSS(
       "background-color",

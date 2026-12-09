@@ -7,7 +7,7 @@ import {
   useAddRelayMemberMutation,
   useRelayMembersQuery,
 } from "@/features/community-members/hooks";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import { useUserSearchQuery } from "@/features/profile/hooks";
 import { ProfileAvatar } from "@/features/profile/ui/ProfileAvatar";
 import { SelectedRecipientChip } from "@/features/profile/ui/SelectedRecipientChip";
@@ -83,7 +83,7 @@ export function DirectAddMemberForm({
     enabled: deferredQuery.length > 0,
     limit: 8,
   });
-  const isArchived = useIsArchivedPredicate();
+
   const selectedPubkeys = React.useMemo(
     () => new Set(selectedUsers.map((user) => user.pubkey.toLowerCase())),
     [selectedUsers],
@@ -98,14 +98,13 @@ export function DirectAddMemberForm({
     () =>
       (userSearchQuery.data ?? []).filter(
         (user) =>
-          !isArchived(user.pubkey) &&
           !selectedPubkeys.has(user.pubkey.toLowerCase()) &&
           !(membersQuery.data ?? []).some(
             (member) =>
               member.pubkey.toLowerCase() === user.pubkey.toLowerCase(),
           ),
       ),
-    [isArchived, membersQuery.data, selectedPubkeys, userSearchQuery.data],
+    [membersQuery.data, selectedPubkeys, userSearchQuery.data],
   );
   const directResult = React.useMemo<UserSearchResult | null>(() => {
     if (

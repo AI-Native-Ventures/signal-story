@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { EmojiPicker } from "@/features/custom-emoji/ui/EmojiPicker";
+import { EmojiPicker } from "@/shared/ui/EmojiPicker";
 import type { TimelineReaction } from "@/features/messages/types";
 import { recordQuickReactionEmoji } from "@/features/messages/ui/useQuickReactionEmojis";
 import { cn } from "@/shared/lib/cn";

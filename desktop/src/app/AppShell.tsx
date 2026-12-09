@@ -5,21 +5,13 @@ import { Outlet, useLocation } from "@tanstack/react-router";
 import { deriveShellRoute, markAllReadSources } from "@/app/AppShell.helpers";
 import { useTerminalContext } from "@/app/useTerminalContext";
 import { AppShellProvider } from "@/app/AppShellContext";
-import { AppShellOverlays, TerminalBootstrap } from "@/app/AppShellOverlays";
+import { AppShellOverlays } from "@/app/AppShellOverlays";
 import { AppShellChannelSurface } from "@/app/AppShellChannelSurface";
-import { MapCanvasRouteSurface } from "@/app/MapCanvasRouteSurface";
 import { AppShellFrame } from "@/app/AppShellFrame";
 import { AppTopChrome } from "@/app/AppTopChrome";
-import { EditCommunityDialog } from "@/features/communities/ui/EditCommunityDialog";
-import { MobileWorkspaceHeader } from "@/features/communities/ui/MobileWorkspaceHeader";
-import { useIsMobile, useMediaBreakpoint } from "@/shared/hooks/use-mobile";
-import {
-  type TerminalContextOverride,
-  TerminalContextOverrideProvider,
-} from "@/app/TerminalContextOverrideContext";
+import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import { useBackForwardControls } from "@/app/navigation/useBackForwardControls";
-import { useCommunityNavigationTransitions } from "@/app/useCommunityNavigationTransitions";
 import { useChannelBrowserDialog } from "@/app/useChannelBrowserDialog";
 import { useMarkAsReadShortcuts } from "@/app/useMarkAsReadShortcuts";
 import { useSettingsShortcuts } from "@/app/useSettingsShortcuts";
@@ -29,10 +21,6 @@ import { useAppShellDesktopNotifications } from "@/app/useAppShellDesktopNotific
 import { useAppShellLifecycleEffects } from "@/app/useAppShellLifecycleEffects";
 import { useChannelActivityProjection } from "@/app/useChannelActivityProjection";
 import { useTauriWindowDrag } from "@/app/useTauriWindowDrag";
-import { MapShell } from "@/features/map-shell/MapShell";
-import { MapShellDialogs } from "@/features/map-shell/MapShellDialogs";
-import { MapShellLaunchFrame } from "@/features/map-shell/MapShellLaunchFrame";
-import { useMapShellLaunchState } from "@/features/map-shell/useMapShellEnabled";
 import { useWebviewZoomShortcuts } from "@/app/useWebviewZoomShortcuts";
 import {
   channelsQueryKey,
@@ -64,21 +52,6 @@ import { useAgentObserverIngestion } from "@/features/agents/useAgentObserverIng
 import { AgentManagementDialogs } from "@/features/agents/ui/AgentManagementDialogs";
 import { RequestedAgentCreateDialogs } from "@/features/agents/ui/RequestedAgentCreateDialogs";
 import { RequestedSnapshotImportDialog } from "@/features/agents/ui/RequestedSnapshotImportDialog";
-import {
-  usePresenceSession,
-  usePresenceSubscription,
-} from "@/features/presence/hooks";
-import {
-  useSetUserStatusMutation,
-  useUserStatusQuery,
-  visibleUserStatus,
-  useUserStatusSubscription,
-} from "@/features/user-status/hooks";
-import { useCommunityEmojiLiveUpdates } from "@/features/custom-emoji/hooks";
-import { useArchiveSync } from "@/features/local-archive/useArchiveSync";
-import { useArchiveAgentMetricsBridge } from "@/features/local-archive/useArchiveAgentMetricsBridge";
-import { useObserverArchiveReconciliation } from "@/features/local-archive/useObserverArchiveSeed";
-import { useAgentMetricArchiveSeed } from "@/features/local-archive/useAgentMetricArchiveSeed";
 import { useProfileQuery } from "@/features/profile/hooks";
 import { SendFeedbackController } from "@/features/settings/ui/SendFeedbackController";
 import {
@@ -89,32 +62,17 @@ import {
 import { AppSidebar } from "@/features/sidebar/ui/AppSidebar";
 import "@/features/settings/ui/AppearanceWorkspaceSelection.css";
 import { requestFocusedThreadClose } from "@/features/channels/focusedThreadCloseRequest";
-import { CommunityRail } from "@/features/sidebar/ui/CommunityRail";
 import { useChannelMutes } from "@/features/sidebar/lib/useChannelMutes";
 import { useChannelStars } from "@/features/sidebar/lib/useChannelStars";
 import { useCommunities } from "@/features/communities/useCommunities";
-import { useWorkspaceSwitchShortcuts } from "@/features/communities/useWorkspaceSwitchShortcuts";
-import type { Community } from "@/features/communities/types";
 import { useMembershipDenialWatcher } from "@/features/communities/useMembershipDenialWatcher";
 import { plainRelayErrorMessage } from "@/shared/lib/relayError";
-import {
-  consumePendingCommunityRestore,
-  loadCommunityDestination,
-  saveCommunityDestination,
-} from "@/features/communities/communityNavigationStorage";
-import { useAddCommunityDialogState } from "@/features/communities/addCommunityPrefill";
 import { relayClient } from "@/shared/api/relayClient";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import { useRelayAutoHeal } from "@/shared/api/useRelayAutoHeal";
-import { useDeferredStartup } from "@/shared/hooks/useDeferredStartup";
 import { useWebviewScrollBoundaryLock } from "@/shared/hooks/useWebviewScrollBoundaryLock";
 import { joinChannel } from "@/shared/api/tauri";
-import type {
-  ChannelVisibility,
-  SearchHit,
-  UserSearchResult,
-} from "@/shared/api/types";
-import { copyTextToClipboard } from "@/shared/lib/clipboard";
+import type { ChannelVisibility, SearchHit } from "@/shared/api/types";
 import { ChannelNavigationProvider } from "@/shared/context/ChannelNavigationContext";
 import { useAppDeepLinks } from "@/shared/useAppDeepLinks";
 import { SidebarProvider } from "@/shared/ui/sidebar";
@@ -130,37 +88,10 @@ export function AppShell() {
   const communitiesHook = useCommunities();
   const location = useLocation();
   const isNarrowWindow = useIsMobile();
-  const isMapCanvasNarrow = useMediaBreakpoint(701);
-  const mapShellLaunchState = useMapShellLaunchState();
-  const mapShellEnabled = mapShellLaunchState === "map";
-  const mapShellLaunchPending = mapShellLaunchState === "loading";
   const { selectedChannelId, selectedView } = React.useMemo(
     () => deriveShellRoute(location.pathname),
     [location.pathname],
   );
-  const hasCommunityRail =
-    !mapShellEnabled &&
-    communitiesHook.communities.length > 1 &&
-    !isNarrowWindow;
-  const addCommunityDialog = useAddCommunityDialogState();
-  const [workspaceDialogMode, setWorkspaceDialogMode] = React.useState<
-    "add-community" | "create" | "join"
-  >("add-community");
-  const [workspaceSettingsCommunity, setWorkspaceSettingsCommunity] =
-    React.useState<Community | null>(null);
-  const openWorkspaceDialog = (mode: "create" | "join") => {
-    setWorkspaceDialogMode(mode);
-    addCommunityDialog.openDialog();
-  };
-  const openWorkspaceSettings = React.useCallback(() => {
-    if (communitiesHook.activeCommunity) {
-      setWorkspaceSettingsCommunity(communitiesHook.activeCommunity);
-    }
-  }, [communitiesHook.activeCommunity]);
-  const handleAddCommunityDialogOpenChange = (open: boolean) => {
-    if (!open) setWorkspaceDialogMode("add-community");
-    addCommunityDialog.onOpenChange(open);
-  };
   const [isChannelManagementOpen, setIsChannelManagementOpen] =
     React.useState(false);
   const [managedChannelId, setManagedChannelId] = React.useState<string | null>(
@@ -174,6 +105,7 @@ export function AppShell() {
   const mainInsetRef = React.useRef<HTMLElement>(null);
   const queryClient = useQueryClient();
   useManagedAgentRuntimeReconciliation(communitiesHook.communities); // sync storage snapshot
+  useMembershipDenialWatcher(communitiesHook.activeCommunity?.id ?? null);
   const {
     goChannel,
     goHome,
@@ -193,25 +125,10 @@ export function AppShell() {
   );
   const { canGoBack, canGoForward, goBack, goForward } =
     useBackForwardControls();
-  const {
-    removeCommunity: handleRemoveCommunity,
-    switchCommunity: handleSwitchCommunity,
-  } = useCommunityNavigationTransitions({
-    communities: communitiesHook,
-    goHome,
-    selectedChannelId,
-    selectedView,
-  });
-  useWorkspaceSwitchShortcuts(
-    communitiesHook.communities,
-    communitiesHook.activeCommunity?.id ?? null,
-    handleSwitchCommunity,
-  );
   // Settings lives in history so back returns to the previous app entry.
   const settingsOpen = location.pathname === "/settings";
   const showAppTopChrome =
     !settingsOpen &&
-    selectedView !== "pins" &&
     // Activity draws its own header; on a narrow window the sidebar drawer's
     // only handle is the shell bar, so it stays there.
     (location.pathname !== "/" || isNarrowWindow) &&
@@ -224,7 +141,6 @@ export function AppShell() {
   )
     ? locationSearchSection
     : DEFAULT_SETTINGS_SECTION;
-  const startupReady = useDeferredStartup();
   const identityQuery = useIdentityQuery();
   const { mutedChannelIds, muteChannel, unmuteChannel } = useChannelMutes(
     identityQuery.data?.pubkey,
@@ -260,33 +176,9 @@ export function AppShell() {
   // relay-owned agents join automatically once identity arrives. Adding a
   // guard here would drop managed-agent coverage during startup.
   useAgentObserverIngestion();
-  // Kind 24200 is relay-ephemeral, so reconciliation runs eagerly (not
-  // deferred): seeds kind 24200 for fresh identities, no-ops for explicit
-  // opt-outs. Frames before the listener opens are permanently lost.
-  const observerReconciled = useObserverArchiveReconciliation(
-    identityQuery.data?.pubkey,
-  );
-  // useArchiveSync must wait for reconciliation, or listeners could open
-  // before kind 24200 is guaranteed present in the subscription.
-  useArchiveSync(observerReconciled);
-  // The archive batch now persists in Rust, so the agent-metrics invalidation
-  // signal arrives as a Tauri event rather than an in-process call.
-  useArchiveAgentMetricsBridge();
-  // Kind 44200 is relay-persisted (durable) and stays deferred: missed
-  // startup frames can be replayed, so there's no ordering constraint.
-  const deferredPubkey = startupReady ? identityQuery.data?.pubkey : undefined;
-  useAgentMetricArchiveSeed(deferredPubkey);
   const profileQuery = useProfileQuery();
   useRelayAutoHeal();
-  usePresenceSubscription();
-  useUserStatusSubscription();
-  useCommunityEmojiLiveUpdates();
   useMembershipNotifications(identityQuery.data?.pubkey);
-  const presenceSession = usePresenceSession(deferredPubkey);
-  const selfStatusQuery = useUserStatusQuery(
-    deferredPubkey ? [deferredPubkey] : [],
-  );
-  const setUserStatusMutation = useSetUserStatusMutation(deferredPubkey);
   const { feedProfilesQuery, homeFeedQuery, notificationSettings } =
     useHomeFeedNotifications(identityQuery.data?.pubkey);
   const feedItemState = useFeedItemState(identityQuery.data?.pubkey);
@@ -309,7 +201,6 @@ export function AppShell() {
       console.warn("[sidebar] channels request failed:", channelsErrorMessage);
     }
   }, [channelsErrorMessage]);
-  useMembershipDenialWatcher(communitiesHook.activeCommunity?.id ?? null);
   const relayConnectionCard = useSidebarRelayConnectionCard(
     channelsErrorMessage,
     communitiesHook.activeCommunity?.relayUrl,
@@ -323,71 +214,13 @@ export function AppShell() {
     () => memberChannels.filter((channel) => channel.archivedAt === null),
     [memberChannels],
   );
-  const hasRestoredCommunityDestinationRef = React.useRef(false);
-  React.useEffect(() => {
-    const activeCommunityId = communitiesHook.activeCommunity?.id;
-    if (
-      hasRestoredCommunityDestinationRef.current ||
-      !channelsQuery.isSuccess ||
-      channelsQuery.dataUpdatedAt === 0 ||
-      !activeCommunityId
-    ) {
-      return;
-    }
-    hasRestoredCommunityDestinationRef.current = true;
-
-    // Restoration belongs to an explicit community transition. Cold boot and
-    // reconnect remounts must preserve the route the user explicitly opened.
-    if (!consumePendingCommunityRestore(activeCommunityId)) {
-      return;
-    }
-
-    const destination = loadCommunityDestination(activeCommunityId);
-    if (!destination || destination.kind === "home") {
-      return;
-    }
-
-    const channelIsAvailable = sidebarChannels.some(
-      (channel) => channel.id === destination.channelId,
-    );
-    if (!channelIsAvailable) {
-      saveCommunityDestination(activeCommunityId, { kind: "home" });
-      void goHome({ replace: true });
-      return;
-    }
-
-    // The normal switch path writes the remembered channel into the hash before
-    // the target community mounts, so no intermediate Inbox frame is painted.
-    // Older transition callers may still arrive at neutral Home; repair those.
-    if (selectedView === "home") {
-      void goChannel(destination.channelId, { replace: true });
-    }
-  }, [
-    channelsQuery.dataUpdatedAt,
-    channelsQuery.isSuccess,
-    communitiesHook.activeCommunity?.id,
-    goChannel,
-    goHome,
-    selectedView,
-    sidebarChannels,
-  ]);
-  const [terminalContextOverride, setTerminalContextOverride] =
-    React.useState<TerminalContextOverride | null>(null);
-  const { activeChannel, terminalContext } = useTerminalContext({
+  const { activeChannel } = useTerminalContext({
     channelId: selectedChannelId,
     channels,
     locationSearch: location.search,
     pubkey: identityQuery.data?.pubkey,
     relayUrl: communitiesHook.activeCommunity?.relayUrl,
   });
-  const effectiveTerminalContext = terminalContextOverride
-    ? {
-        ...terminalContext,
-        channelId: terminalContextOverride.channelId,
-        channelName: terminalContextOverride.channelName,
-        threadId: null,
-      }
-    : terminalContext;
   const managedChannel = React.useMemo(() => {
     const targetChannelId = managedChannelId ?? selectedChannelId;
     return targetChannelId
@@ -496,8 +329,7 @@ export function AppShell() {
       notificationSettings.settings,
       notificationSettings.setDesktopEnabled,
       true,
-      // The map shell has no activity feed to be looking at.
-      mapShellEnabled ? false : selectedView === "home" && !settingsOpen,
+      selectedView === "home" && !settingsOpen,
       getChannelReadAt,
       readStateVersion,
       highPriorityUnreadChannelIds,
@@ -658,90 +490,6 @@ export function AppShell() {
     },
     [openSearchHit],
   );
-  const handleOpenWhatsAppContact = React.useCallback(
-    (channelId: string, waId: string) => {
-      void goChannel(channelId, {
-        ...(waId ? { whatsappContactWaId: waId } : {}),
-        whatsappDeskTab: "chats",
-      });
-    },
-    [goChannel],
-  );
-  const handleOpenUser = React.useCallback(
-    async (user: UserSearchResult) => {
-      const directMessage = await openDm({
-        pubkeys: [user.pubkey],
-      });
-      await goChannel(directMessage.id);
-    },
-    [goChannel, openDm],
-  );
-  const mapShell = (
-    <MapShell
-      activeWorkspace={communitiesHook.activeCommunity}
-      channels={sidebarChannels}
-      currentChannelId={selectedChannelId}
-      currentPubkey={identityQuery.data?.pubkey}
-      fallbackDisplayName={identityQuery.data?.displayName}
-      onBrowseChannels={handleOpenBrowseChannels}
-      onClients={() => void goClients()}
-      onCopyWorkspaceLink={() => {
-        const workspace = communitiesHook.activeCommunity;
-        if (workspace) {
-          copyTextToClipboard(workspace.relayUrl, "Workspace link copied.");
-        }
-      }}
-      onCreateAgent={() => requestOpenCreateAgent()}
-      onCreateChannel={() => setIsCreateChannelOpen(true)}
-      onCreateWorkspace={() => openWorkspaceDialog("create")}
-      onGoHome={() => void goHome()}
-      onInvitePeople={() => handleOpenSettings("community-members")}
-      onJoinWorkspace={() => openWorkspaceDialog("join")}
-      onNeedsYou={() => void goNeedsYou()}
-      onNewMessage={() => void goNewMessage()}
-      onOpenChannel={handleSidebarChannelSelect}
-      onOpenResult={handleOpenSearchResult}
-      onOpenSearch={handleOpenSearch}
-      onOpenSettings={handleOpenSettings}
-      onOpenUser={handleOpenUser}
-      onOpenWhatsAppContact={handleOpenWhatsAppContact}
-      onOpenWorkspaceSettings={openWorkspaceSettings}
-      onRemoveChat={handleHideDm}
-      rowActions={{
-        mutedChannelIds,
-        starredChannelIds,
-        onMuteChannel: muteChannel,
-        onUnmuteChannel: unmuteChannel,
-        onStarChannel: starChannel,
-        onUnstarChannel: unstarChannel,
-        onMarkChannelRead: markChannelRead,
-        onMarkChannelUnread: markChannelUnread,
-      }}
-      onSendFeedback={() => setIsSendFeedbackOpen(true)}
-      onSetPresenceStatus={(status) => presenceSession.setStatus(status)}
-      onSetUserStatus={setUserStatusMutation.mutate}
-      onClearUserStatus={() =>
-        setUserStatusMutation.mutate({ text: "", emoji: "" })
-      }
-      onSwitchWorkspace={handleSwitchCommunity}
-      onTeam={() => void goTeam()}
-      presenceStatus={presenceSession.currentStatus}
-      isPresencePending={presenceSession.isPending}
-      profile={profileQuery.data}
-      scopeSearchFocusRequest={scopeSearchFocusRequest}
-      searchFocusRequest={searchFocusRequest}
-      selfUserStatus={
-        deferredPubkey
-          ? (visibleUserStatus(
-              selfStatusQuery.data?.[deferredPubkey.toLowerCase()],
-            ) ?? undefined)
-          : undefined
-      }
-      unreadChannelIds={unreadChannelIds}
-      unreadChannelCounts={unreadChannelCounts}
-      workspaces={communitiesHook.communities}
-    />
-  );
   const settingsContent = (
     <React.Suspense fallback={null}>
       <LazySettingsScreen
@@ -853,242 +601,104 @@ export function AppShell() {
             onOpenSettings: handleOpenSettings,
           }}
         >
-          <AppShellFrame
-            pendingContent={
-              mapShellLaunchPending ? <MapShellLaunchFrame /> : undefined
-            }
-          >
-            {hasCommunityRail ? (
-              <CommunityRail
-                activeCommunityId={communitiesHook.activeCommunity?.id ?? null}
-                onAddCommunity={() => openWorkspaceDialog("create")}
-                onReorderCommunities={communitiesHook.reorderCommunities}
-                onSwitchCommunity={handleSwitchCommunity}
-                onUpdateCommunity={communitiesHook.updateCommunity}
-                communities={communitiesHook.communities}
-              />
-            ) : null}
+          <AppShellFrame>
             <SidebarProvider
               className="relative z-10 min-h-0 min-w-0 flex-1 flex-col overflow-visible"
               data-colony-workspace-route={
                 !settingsOpen &&
                 (location.pathname.startsWith("/today/") ||
                   location.pathname.startsWith("/navigation/") ||
-                  selectedView === "channel" ||
-                  selectedView === "pins")
+                  selectedView === "channel")
                   ? "true"
                   : undefined
               }
-              data-testid={mapShellEnabled ? undefined : "app-sidebar-layer"}
+              data-testid="app-sidebar-layer"
             >
               <AppProfilePanelProvider>
                 {settingsOpen ? (
-                  <div
-                    className={
-                      "flex min-h-0 flex-1 overflow-hidden" +
-                      (mapShellEnabled ? " flex-col" : "")
-                    }
-                  >
-                    {mapShellEnabled ? mapShell : null}
-                    {mapShellEnabled ? (
-                      <div className="flex min-h-0 flex-1 overflow-hidden">
-                        {settingsContent}
-                      </div>
-                    ) : (
-                      settingsContent
-                    )}
+                  <div className="flex min-h-0 flex-1 overflow-hidden">
+                    {settingsContent}
                   </div>
                 ) : (
                   <div
                     className="relative flex min-h-0 flex-1 overflow-visible"
                     data-colony-workspace-frame-content
                   >
-                    {!mapShellEnabled ? (
-                      <AppSidebar
-                        activeCommunity={communitiesHook.activeCommunity}
-                        channels={sidebarChannels}
-                        currentPubkey={identityQuery.data?.pubkey}
-                        errorMessage={channelsErrorDisplay}
-                        fallbackDisplayName={identityQuery.data?.displayName}
-                        homeBadgeCount={homeBadgeCount}
-                        addCommunityPrefill={addCommunityDialog.prefill}
-                        isAddCommunityOpen={addCommunityDialog.open}
-                        workspaceDialogMode={workspaceDialogMode}
-                        relayConnectionCard={relayConnectionCard}
-                        isCreatingChannel={createChannelMutation.isPending}
-                        isLoading={channelsQuery.isLoading}
-                        isCreateChannelOpen={isCreateChannelOpen}
-                        isPresencePending={presenceSession.isPending}
-                        onAddCommunity={(community) => {
-                          const id = communitiesHook.addCommunity({
-                            ...community,
-                            pubkey:
-                              community.pubkey ?? identityQuery.data?.pubkey,
-                          });
-                          handleSwitchCommunity(id);
-                        }}
-                        onAddCommunityOpenChange={
-                          handleAddCommunityDialogOpenChange
-                        }
-                        onNewMessage={goNewMessage}
-                        onBackgroundClick={requestFocusedThreadClose}
-                        onCreateChannelOpenChange={setIsCreateChannelOpen}
-                        onOpenWorkspaceDialog={openWorkspaceDialog}
-                        onOpenWorkspaceSettings={openWorkspaceSettings}
-                        onSendFeedback={() => setIsSendFeedbackOpen(true)}
-                        onSwitchCommunity={handleSwitchCommunity}
-                        onRemoveWorkspace={handleRemoveCommunity}
-                        onCreateAgent={() => requestOpenCreateAgent()}
-                        selfPresenceStatus={presenceSession.currentStatus}
-                        communities={communitiesHook.communities}
-                        onCreateChannel={handleCreateChannel}
-                        onHideDm={handleHideDm}
-                        onMarkAllChannelsRead={markAllChannelsRead}
-                        onMarkChannelRead={markChannelRead}
-                        onMarkChannelUnread={markChannelUnread}
-                        onBrowseChannels={handleOpenBrowseChannels}
-                        onOpenDm={async ({ pubkeys }) => {
-                          const directMessage = await openDm({ pubkeys });
-                          await goChannel(directMessage.id);
-                        }}
-                        onSelectChannel={handleSidebarChannelSelect}
-                        onOpenSearchResult={handleOpenSearchResult}
-                        searchChannels={channels}
-                        searchFocusRequests={[
-                          searchFocusRequest,
-                          scopeSearchFocusRequest,
-                        ]}
-                        onSelectHome={() => void goHome()}
-                        onSelectNeedsYou={() => void goNeedsYou()}
-                        onSelectTeam={() => void goTeam()}
-                        onSelectClients={() => void goClients()}
-                        onSelectSettings={handleOpenSettings}
-                        onSetPresenceStatus={(status) =>
-                          presenceSession.setStatus(status)
-                        }
-                        onSetUserStatus={setUserStatusMutation.mutate}
-                        onClearUserStatus={() =>
-                          setUserStatusMutation.mutate({
-                            text: "",
-                            emoji: "",
-                          })
-                        }
-                        profile={profileQuery.data}
-                        showSidebarCollapseButton
-                        selfUserStatus={
-                          deferredPubkey
-                            ? (visibleUserStatus(
-                                selfStatusQuery.data?.[
-                                  deferredPubkey.toLowerCase()
-                                ],
-                              ) ?? undefined)
-                            : undefined
-                        }
-                        selectedChannelId={selectedChannelId}
-                        selectedView={selectedView}
-                        unreadChannelIds={unreadChannelIds}
-                        {...{ highPriorityUnreadChannelIds }}
-                        previewActivityChannelIds={unreadThreadChannelIds}
-                        unreadChannelCounts={unreadChannelCounts}
-                        mutedChannelIds={mutedChannelIds}
-                        onMuteChannel={muteChannel}
-                        onUnmuteChannel={unmuteChannel}
-                        starredChannelIds={starredChannelIds}
-                        onStarChannel={starChannel}
-                        onUnstarChannel={unstarChannel}
-                      />
-                    ) : null}
-                    <TerminalContextOverrideProvider
-                      onChange={setTerminalContextOverride}
-                    >
-                      <AppShellChannelSurface
-                        topChrome={
-                          mapShellEnabled ? (
-                            mapShell
-                          ) : isNarrowWindow ? (
-                            <MobileWorkspaceHeader
-                              activeWorkspace={communitiesHook.activeCommunity}
-                              workspaces={communitiesHook.communities}
-                              onCopyWorkspaceLink={() => {
-                                const workspace =
-                                  communitiesHook.activeCommunity;
-                                if (workspace) {
-                                  copyTextToClipboard(
-                                    workspace.relayUrl,
-                                    "Workspace link copied.",
-                                  );
-                                }
-                              }}
-                              onCreateWorkspace={() =>
-                                openWorkspaceDialog("create")
-                              }
-                              onInvitePeople={() =>
-                                handleOpenSettings("community-members")
-                              }
-                              onJoinWorkspace={() =>
-                                openWorkspaceDialog("join")
-                              }
-                              onOpenWorkspaceSettings={openWorkspaceSettings}
-                              onSwitchWorkspace={handleSwitchCommunity}
-                            />
-                          ) : showAppTopChrome ? (
-                            <AppTopChrome
-                              canGoBack={canGoBack}
-                              canGoForward={canGoForward}
-                              hasCommunityRail={hasCommunityRail}
-                              onGoBack={goBack}
-                              onGoForward={goForward}
-                            />
-                          ) : null
-                        }
-                        hasCommunityRail={hasCommunityRail}
-                        mainInsetRef={mainInsetRef}
-                        terminal={
-                          <TerminalBootstrap {...effectiveTerminalContext} />
-                        }
-                      >
-                        <MapCanvasRouteSurface
-                          enabled={mapShellEnabled && !isMapCanvasNarrow}
-                        >
-                          <Outlet />
-                        </MapCanvasRouteSurface>
-                      </AppShellChannelSurface>
-                    </TerminalContextOverrideProvider>
-                    <EditCommunityDialog
-                      community={workspaceSettingsCommunity}
-                      onOpenChange={(open) => {
-                        if (!open) setWorkspaceSettingsCommunity(null);
+                    <AppSidebar
+                      activeCommunity={communitiesHook.activeCommunity}
+                      channels={sidebarChannels}
+                      currentPubkey={identityQuery.data?.pubkey}
+                      errorMessage={channelsErrorDisplay}
+                      fallbackDisplayName={identityQuery.data?.displayName}
+                      homeBadgeCount={homeBadgeCount}
+                      relayConnectionCard={relayConnectionCard}
+                      isCreatingChannel={createChannelMutation.isPending}
+                      isLoading={channelsQuery.isLoading}
+                      isCreateChannelOpen={isCreateChannelOpen}
+                      onNewMessage={goNewMessage}
+                      onBackgroundClick={requestFocusedThreadClose}
+                      onCreateChannelOpenChange={setIsCreateChannelOpen}
+                      onSendFeedback={() => setIsSendFeedbackOpen(true)}
+                      onCreateAgent={() => requestOpenCreateAgent()}
+                      onCreateChannel={handleCreateChannel}
+                      onHideDm={handleHideDm}
+                      onMarkAllChannelsRead={markAllChannelsRead}
+                      onMarkChannelRead={markChannelRead}
+                      onMarkChannelUnread={markChannelUnread}
+                      onBrowseChannels={handleOpenBrowseChannels}
+                      onOpenDm={async ({ pubkeys }) => {
+                        const directMessage = await openDm({ pubkeys });
+                        await goChannel(directMessage.id);
                       }}
-                      onSave={communitiesHook.updateCommunity}
-                      open={workspaceSettingsCommunity !== null}
-                      showIconEditor={
-                        workspaceSettingsCommunity?.id ===
-                        communitiesHook.activeCommunity?.id
-                      }
+                      onSelectChannel={handleSidebarChannelSelect}
+                      onOpenSearchResult={handleOpenSearchResult}
+                      searchChannels={channels}
+                      searchFocusRequests={[
+                        searchFocusRequest,
+                        scopeSearchFocusRequest,
+                      ]}
+                      onSelectHome={() => void goHome()}
+                      onSelectNeedsYou={() => void goNeedsYou()}
+                      onSelectTeam={() => void goTeam()}
+                      onSelectClients={() => void goClients()}
+                      onSelectSettings={handleOpenSettings}
+                      profile={profileQuery.data}
+                      showSidebarCollapseButton
+                      selectedChannelId={selectedChannelId}
+                      selectedView={selectedView}
+                      unreadChannelIds={unreadChannelIds}
+                      {...{ highPriorityUnreadChannelIds }}
+                      previewActivityChannelIds={unreadThreadChannelIds}
+                      unreadChannelCounts={unreadChannelCounts}
+                      mutedChannelIds={mutedChannelIds}
+                      onMuteChannel={muteChannel}
+                      onUnmuteChannel={unmuteChannel}
+                      starredChannelIds={starredChannelIds}
+                      onStarChannel={starChannel}
+                      onUnstarChannel={unstarChannel}
                     />
+                    <AppShellChannelSurface
+                      topChrome={
+                        showAppTopChrome ? (
+                          <AppTopChrome
+                            canGoBack={canGoBack}
+                            canGoForward={canGoForward}
+                            onGoBack={goBack}
+                            onGoForward={goForward}
+                          />
+                        ) : null
+                      }
+                      mainInsetRef={mainInsetRef}
+                    >
+                      <Outlet />
+                    </AppShellChannelSurface>
                     <RelayConnectionOverlay
                       card={relayConnectionCard}
                       errorMessage={channelsErrorDisplay}
-                      hasCommunityRail={hasCommunityRail}
-                      placement={mapShellEnabled ? "top" : "sidebar"}
+                      placement="sidebar"
                     />
                   </div>
                 )}
-                {mapShellEnabled ? (
-                  <MapShellDialogs
-                    addWorkspacePrefill={addCommunityDialog.prefill}
-                    isAddWorkspaceOpen={addCommunityDialog.open}
-                    isCreateChannelOpen={isCreateChannelOpen}
-                    isCreatingChannel={createChannelMutation.isPending}
-                    onAddWorkspaceOpenChange={
-                      handleAddCommunityDialogOpenChange
-                    }
-                    onCreateChannel={handleCreateChannel}
-                    onCreateChannelOpenChange={setIsCreateChannelOpen}
-                    onOpenWorkspaceDialog={openWorkspaceDialog}
-                    workspaceDialogMode={workspaceDialogMode}
-                  />
-                ) : null}
                 <RequestedAgentCreateDialogs />
                 <RequestedSnapshotImportDialog />
                 <AgentManagementDialogs />

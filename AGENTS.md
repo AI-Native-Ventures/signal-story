@@ -27,11 +27,11 @@ and runtime evidence answer different questions.
 
 ## Ecosystem
 
-Buzz spans five repos. This one (`block/buzz`) is the OSS source for the relay, desktop, mobile, and CLI. The others handle internal builds and deployment:
+Buzz spans five repos. This one (`block/buzz`) is the OSS source for the relay, desktop, and CLI. The others handle internal builds and deployment:
 
 | Repo | Purpose |
 |------|---------|
-| [block/buzz](https://github.com/block/buzz) | OSS source — relay, desktop app, mobile app, CLI, agent harness |
+| [block/buzz](https://github.com/block/buzz) | OSS source — relay, desktop app, CLI, agent harness |
 | [squareup/buzz-releases](https://github.com/squareup/buzz-releases) | Buildkite pipelines producing Block-signed macOS + iOS builds with `-block` desktop version suffix |
 | [squareup/sprout-oss](https://github.com/squareup/sprout-oss) | CI pipeline building the relay Docker image and pushing to internal ECR |
 | [squareup/block-coder-tf-stacks](https://github.com/squareup/block-coder-tf-stacks) | Terraform + ArgoCD deploying the relay to the staging Kubernetes cluster |
@@ -39,7 +39,7 @@ Buzz spans five repos. This one (`block/buzz`) is the OSS source for the relay, 
 
 ```
 block/buzz (source)
-  ├─► buzz-releases      (desktop + mobile builds → Artifactory, GitHub, Mobile Releases)
+  ├─► buzz-releases      (desktop builds → Artifactory, GitHub)
   ├─► sprout-oss         (relay Docker image → ECR)
   │     └─► block-coder-tf-stacks  (Helm chart → ArgoCD → staging cluster)
   └─── sprout-backend-blox         (Blox compute provider for Desktop agent launch)
@@ -82,8 +82,6 @@ crates/
   sprig               # All-in-one harness bundling ACP, agent, and dev MCP
 
 desktop/              # Tauri 2 + React 19 desktop app
-web/                  # Browser web client (repo browser, served by the relay)
-mobile/               # Flutter mobile app
 migrations/           # SQL migrations (auto-applied on relay startup)
 scripts/              # Dev tooling
 .env.example          # Config template — copy to .env before running
@@ -108,10 +106,8 @@ See CONTRIBUTING.md for full setup details and dependency requirements.
 ## Quality Gates
 
 Run `just ci` before every PR — it runs repository-wide formatting, lint,
-and static checks; Rust, Tauri, desktop, and mobile tests; and desktop and web
-builds. Clippy passing does not mean fmt passes; run both.
-For changes limited to Flutter/Dart code in the mobile app, run
-`just mobile-install mobile-check mobile-test` instead of `just ci`.
+and static checks; Rust, Tauri, and desktop tests; and the desktop build.
+Clippy passing does not mean fmt passes; run both.
 Native code and build-configuration changes also require the corresponding
 platform checks.
 
@@ -120,11 +116,11 @@ Run `just test` for integration tests if you touched `buzz-relay`,
 
 **Pre-commit hooks** are installed automatically by `just setup` and auto-fix
 formatting via `stage_fixed`. Pre-commit runs fix variants in parallel (Rust
-fmt, Tauri Rust fmt, desktop biome fix, web biome fix, mobile dart format).
+fmt, Tauri Rust fmt, desktop biome fix).
 Auto-fixable issues are fixed and re-staged; unfixable lint issues block the
 commit. **Pre-push hooks** run the repository-wide differential file-size gate,
 clippy (workspace + Tauri), desktop TypeScript typechecking (`tsc --noEmit`),
-and fast unit tests in parallel (Rust, desktop JS, Tauri Rust, mobile Flutter)
+and fast unit tests in parallel (Rust, desktop JS, Tauri Rust)
 — no overlap with pre-commit. Builds are CI-only. Run `just fix-all` to auto-fix
 all formatting in one shot. Run `just ci` for the full local gate. Run `just
 hooks` to re-install hooks after env changes. Each globbed pre-push lane is
@@ -136,11 +132,11 @@ refspec, `--all`) gets a non-fatal `push-head-scope` warning and relies on CI fo
 its path-scoped checks.
 Before agents run Git or hooks, activate the repo's Hermit environment
 (`. ./bin/activate-hermit`) so `./bin` leads `PATH` and the pinned toolchain
-(flutter, dart, lefthook) wins over any Homebrew version; do not
+(lefthook) wins over any Homebrew version; do not
 rewrite hook commands to compensate for an unconfigured shell `PATH`. The
 pre-push hook self-pins regardless: `bin/.lefthookrc` (sourced by the generated
 `.git/hooks/*`) prepends the Hermit `bin/` to `PATH` and pins `LEFTHOOK_BIN`, so
-lane subprocesses resolve the pinned flutter/dart/lefthook even when an
+lane subprocesses resolve the pinned lefthook even when an
 unactivated shell has Homebrew first. Activating Hermit remains recommended for
 non-hook commands.
 
@@ -352,10 +348,6 @@ See [TESTING.md](TESTING.md) for the full multi-agent E2E guide.
 > proxy. Always use `scripts/post-screenshots.sh` for PNGs before linking them
 > from a PR body/comment. If you hand-edit PR markdown, run
 > `scripts/check-pr-image-urls.sh <markdown-file>` first to catch relay URLs.
-
-For mobile simulator screenshots, save the PNGs in a local directory and run
-`./scripts/post-screenshots.sh <PR-number> <png-dir>` or use the third argument
-with a markdown template containing `{{filename}}` placeholders.
 
 The desktop app requires the E2E mock bridge to render — it cannot run in a plain
 browser. Use `just desktop-screenshot` to capture screenshots (builds frontend,
@@ -649,102 +641,12 @@ Key files:
 
 ---
 
-## Mobile App (Flutter)
-
-The mobile app lives in `mobile/` — a Flutter app using Riverpod + Hooks.
-
-### Architecture
-
-- **State management:** Riverpod + `flutter_hooks` (`HookConsumerWidget`)
-- **Theme:** Catppuccin Latte (light) / Macchiato (dark) — matches desktop
-- **Features:** Isolated under `lib/features/`, shared code in `lib/shared/`
-- **Nostr models:** `lib/shared/relay/nostr_models.dart` — event kinds must
-  stay in sync with `desktop/src/shared/constants/kinds.ts`
-
-### Rules
-
-- **NEVER use `StatefulWidget`** — favor Riverpod for state and always use
-  `HookConsumerWidget` or `ConsumerWidget` with `flutter_hooks` for local state.
-- Agents may build and run the Flutter app when it materially helps implement,
-  debug, or validate mobile changes. Prefer the smallest relevant command and
-  reuse an already-running simulator/emulator and the app's configured staging
-  or production community when that is sufficient. Do not start or rebuild
-  local relay services unless the task specifically requires relay-side or
-  isolated integration behavior.
-- For iOS runtime validation, prefer `just mobile-dev`; it applies the
-  worktree-specific debug identity and runs `flutter run`. Direct `flutter run`
-  or IDE workflows are also allowed. Use `just mobile-build-android` only when
-  an APK build is relevant to the task.
-- Do not rebuild, reinstall, or relaunch merely for ceremony. Preserve Flutter's
-  incremental build cache and use hot reload/restart where appropriate. Use
-  `flutter clean` only when stale build artifacts are a credible cause. Run
-  `flutter upgrade` only when the task explicitly requires a toolchain change.
-- For user-visible or integration changes, exercise the affected workflow in a
-  real app when practical and report the device/simulator, connected community,
-  and workflow actually tested.
-- **Do NOT use `print()`** — use `debugPrint()` or structured logging.
-- Prefer `context.colors` and `context.textTheme` (via theme extensions)
-  over raw `Theme.of(context)` calls.
-- **Keep widgets small and composable.** One public widget per file; push
-  private sub-widgets (`_Foo`) into sibling `part` files under a
-  `<page>/` folder rather than growing the page file. Mobile's hard ceiling is
-  **1200 lines/file**, enforced with the other surface-specific limits by the
-  repository-level `just file-size-check` gate (`just check`, CI, and every
-  pre-push). If an individual file trips the guard, **split the file — never
-  bump a surface limit or add an override merely to admit that file.**
-  Deliberate repository-wide policy revisions must update the enforced rules,
-  tests, and guidance together.
-- Feature modules must not import from other feature modules — only from
-  `shared/`.
-- Use `Grid` tokens for spacing, `Radii` for border radius.
-
-### Quality Checks
-
-```bash
-cd mobile
-dart format --output=none --set-exit-if-changed .
-flutter analyze
-flutter test --dart-define=BUZZ_PUSH_GATEWAY_URL=https://push.example
-```
-
-Or from repo root: `just mobile-fmt` (auto-fix), `just mobile-check` (lint + fmt check), `just mobile-test` (tests).
-
-To run the app locally with a worktree-specific debug identity and a
-started or reused iOS Simulator:
-
-```bash
-just mobile-dev
-```
-
-This runs `flutter run` against the app's configured community; it does not
-start Docker or local relay services.
-
-When run from a git worktree, `just mobile-dev` (and `just
-mobile-build-android`) give the debug build a per-worktree app identifier
-(keyed to the worktree directory name) and a branch-labelled app name via
-`scripts/mobile-worktree-overrides.sh`, so builds from multiple worktrees
-install side by side. Release builds are unaffected. `just mobile-clean`
-removes stale worktree-suffixed installs from simulators/emulators. See
-[mobile/README.md](mobile/README.md) for direct Xcode / Android Studio
-usage.
-
-### Testing Conventions
-
-- Prefer **widget tests** over unit tests for UI components — test the
-  whole widget tree, not individual methods.
-- Use `ProviderScope(overrides: [...])` to inject fake notifiers.
-- Fake notifiers should extend the real notifier class and override `build()`.
-- Use the `WidgetHelpers.testable()` wrapper for simple widget tests or
-  build a custom `ProviderScope` + `MaterialApp` when you need specific overrides.
-
----
-
 ## See Also
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, code style, PR process, how to add event kinds / CLI subcommands / HTTP endpoints
 - [TESTING.md](TESTING.md) — multi-agent E2E test guide
 - [ARCHITECTURE.md](ARCHITECTURE.md) — system design and component relationships
-- [RELEASING.md](RELEASING.md) — release process: `release-desktop`, `release-relay`, `scripts/mobile-release.sh`, candidate tags, internal builds
+- [RELEASING.md](RELEASING.md) — release process: `release-desktop`, `release-relay`, candidate tags, internal builds
 - [README.md](README.md) — project overview and quick start
 
 ### Mention editor contract

@@ -30,7 +30,6 @@ import {
 } from "@/features/messages/lib/threadTreeLayout";
 import {
   KIND_ASK_ACTION,
-  KIND_HUDDLE_STARTED,
   KIND_STREAM_MESSAGE,
   KIND_STREAM_MESSAGE_V2,
   KIND_STREAM_MESSAGE_DIFF,
@@ -459,13 +458,6 @@ export const MessageRow = React.memo(
                 truncated={getTag("truncated") === "true"}
               />
             </React.Suspense>
-          );
-        case KIND_HUDDLE_STARTED:
-          // Huddles are gone; sessions recorded earlier stay as a plain line.
-          return (
-            <p className="mt-1 text-sm text-muted-foreground">
-              Started a huddle.
-            </p>
           );
         case KIND_ASK_ACTION: {
           const askId = askIdFromAction(message.body);

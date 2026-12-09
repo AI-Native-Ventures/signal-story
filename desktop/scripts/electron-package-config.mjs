@@ -3,13 +3,13 @@ import path from "node:path";
 
 export const ELECTRON_BUNDLE_ID = "xyz.block.buzz.app.electron";
 
-const SUPPORTED_PLATFORMS = new Set(["darwin", "win32", "linux"]);
+const SUPPORTED_PLATFORMS = new Set(["darwin", "win32"]);
 const SUPPORTED_ARCHITECTURES = new Set(["arm64", "x64"]);
 
 function assertPlatform(platform) {
   if (!SUPPORTED_PLATFORMS.has(platform)) {
     throw new Error(
-      `Unsupported platform ${JSON.stringify(platform)}. Use darwin, win32, or linux.`,
+      `Unsupported platform ${JSON.stringify(platform)}. Use darwin or win32.`,
     );
   }
 }
@@ -61,10 +61,7 @@ export function electronPackagePaths({ desktop, platform, arch }) {
 
   return {
     outputDir: path.join(packagerOutputDir, packageName),
-    archivePath: path.join(
-      packagerOutputDir,
-      `${packageName}${platform === "linux" ? ".tar.gz" : ".zip"}`,
-    ),
+    archivePath: path.join(packagerOutputDir, `${packageName}.zip`),
     packagerOutputDir,
   };
 }
@@ -272,7 +269,7 @@ export function createPackagerOptions({
       ? {
           extendInfo: {
             NSMicrophoneUsageDescription:
-              "Your microphone is used to send and receive audio in huddles.",
+              "Your microphone is used when you record audio in the app.",
           },
         }
       : {}),

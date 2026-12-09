@@ -10,7 +10,7 @@
 //   NEST_DIRS and the skill link names   desktop/src-tauri/src/managed_agents/nest.rs
 //   REPOS, .repos-dir                    desktop/src-tauri/src/managed_agents/repos.rs
 //   archive/archive.db (+ -wal, -shm)    desktop/src-tauri/src/archive/store.rs
-//   models/                              desktop/src-tauri/src/huddle/models.rs
+//   models/                              speech model folder (its host module left with the voice cut)
 //   folder choice and its log line       desktop/src-tauri/src/managed_agents/nest_folder.rs
 
 /** Legacy folder name that existing installs keep their nest in. */

@@ -40,9 +40,6 @@ const MAP_SHELL_JOB_ROUTES: Array<{
 
 const MAP_SHELL_SCREEN_NAMES: Record<string, string> = {
   "/asks/new": "New ask",
-  "/hire/configure": "Configure employee",
-  "/hire/review": "Review hire",
-  "/hire/success": "Hired",
   "/messages/new": "New message",
   "/navigation/history": "History",
   "/navigation/start": "Start",
@@ -64,7 +61,6 @@ function legacyMapShellTrailForPath(pathname: string): MapShellTrail | null {
   if (path.startsWith("/team/")) return { screen: "Team member" };
   if (path.startsWith("/clients/")) return { screen: "Client" };
   if (path.startsWith("/asks/")) return { screen: "Ask" };
-  if (path.startsWith("/channels/pins/")) return { screen: "Pins" };
   if (path.startsWith("/channels/")) return { screen: "Chat" };
 
   const lastSegment = path.split("/").filter(Boolean).at(-1) ?? "Workspace";
@@ -113,9 +109,6 @@ export function mapShellTrailForPath(
   const channelName = context.channelName?.trim().toLocaleLowerCase();
   if (path.startsWith("/channels/") && channelName === "outreach") {
     return { part: "Sales", job: "Outreach" };
-  }
-  if (path.startsWith("/channels/pins/")) {
-    return { screen: "Pins" };
   }
   if (path.startsWith("/channels/") && context.channelName?.trim()) {
     return { screen: context.channelName.trim() };

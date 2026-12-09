@@ -22,16 +22,10 @@ import {
   formatImetaMediaLine,
 } from "@/features/messages/lib/imetaMediaMarkdown";
 import { channelsQueryKey } from "@/features/channels/hooks";
-import { isModerationDm } from "@/features/moderation/lib/moderationDm";
-import {
-  relaySelfQueryKey,
-  useRelaySelfQuery,
-} from "@/features/moderation/hooks";
-import { getTimeoutSnapshot } from "@/features/moderation/lib/timeoutStore";
-import { isTimeoutActive } from "@/features/moderation/lib/timeout";
+import { useRelaySelfQuery } from "@/features/moderation/lib/relaySelf";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import { useSendMessageMutation } from "@/features/messages/hooks";
-import type { Channel, Identity } from "@/shared/api/types";
+import type { Channel } from "@/shared/api/types";
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -49,8 +43,7 @@ export type SnapshotSendState = {
 };
 
 /**
- * A joined, non-archived, non-forum destination. Moderation DM exclusion is
- * handled separately because it requires the current identity and relay self.
+ * A joined, non-archived, non-forum destination.
  */
 export function isSendableDestination(ch: Channel): boolean {
   return ch.isMember && ch.archivedAt === null && ch.channelType !== "forum";
@@ -98,36 +91,17 @@ export function createSendGuard(): {
 }
 
 /**
- * Read current eligibility for `channelId` directly from live query-cache
- * sources and the timeout external store.  Does NOT read rendered React state
- * or component refs; safe to call inside a `runGuarded` action where render
- * state may be stale.
+ * Read current eligibility for `channelId` directly from the live query cache.
+ * Does NOT read rendered React state or component refs; safe to call inside a
+ * `runGuarded` action where render state may be stale.
  *
  * Returns `null` when the channel is eligible; returns a human-readable error
  * string when it is not.
- *
- * Fail-closed on DM classification: a DM destination is blocked unless both
- * identity and relay-self have successfully resolved (`status === "success"`).
- * This covers pending, fetching, absent (never fetched), and errored states.
- * The semantic distinction is preserved: a successfully resolved
- * `relaySelf === null` means the relay advertises no self pubkey — that IS a
- * known result and the generic moderation helper's fail-open behavior applies.
- * Any other state (absent, errored, or in-flight) is unknown and must block.
  */
 export function checkSendEligibility(
   queryClient: QueryClient,
   channelId: string,
-  nowMs: number = Date.now(),
 ): string | null {
-  // ── Timeout check ─────────────────────────────────────────────────────────
-  // Read the module-level snapshot from timeoutStore directly — this is the
-  // same value `useTimeoutState` serves but without requiring a render cycle.
-  const timeoutState = getTimeoutSnapshot();
-  if (timeoutState.active && isTimeoutActive(timeoutState.expiresAtMs, nowMs)) {
-    return "You are currently timed out and cannot send messages.";
-  }
-
-  // ── Channel-cache check ───────────────────────────────────────────────────
   const channels = queryClient.getQueryData<Channel[]>(channelsQueryKey) ?? [];
   const channel = channels.find((ch) => ch.id === channelId);
 
@@ -136,38 +110,6 @@ export function checkSendEligibility(
   }
   if (!isSendableDestination(channel)) {
     return "The selected destination is no longer available. Please pick another.";
-  }
-
-  // ── Moderation-DM check (fail-closed) ────────────────────────────────────
-  if (channel.channelType === "dm") {
-    const identityState = queryClient.getQueryState<Identity>(["identity"]);
-    const relaySelfState = queryClient.getQueryState<string | null>(
-      relaySelfQueryKey,
-    );
-
-    // Fail-closed: block the DM unless both identity AND relay-self have
-    // successfully resolved.  Absent state (undefined — never fetched or
-    // cache evicted), pending/fetching, and errored states are all unknown
-    // and must block to prevent misclassification.
-    //
-    // The only exception is a successfully resolved `relaySelf === null`:
-    // that means the relay advertises no self pubkey (a valid, known answer),
-    // and we pass it to isModerationDm, which fails open by its own contract.
-    if (identityState?.status !== "success") {
-      return "The selected destination is no longer available. Please pick another.";
-    }
-    if (relaySelfState?.status !== "success") {
-      return "The selected destination is no longer available. Please pick another.";
-    }
-
-    const identity = queryClient.getQueryData<Identity>(["identity"]);
-    const relaySelf = queryClient.getQueryData<string | null>(
-      relaySelfQueryKey,
-    );
-
-    if (isModerationDm(channel, identity?.pubkey, relaySelf ?? undefined)) {
-      return "The selected destination is no longer available. Please pick another.";
-    }
   }
 
   return null;
@@ -209,8 +151,7 @@ export async function runSendPipeline(deps: {
   } = deps;
 
   // ── Eligibility checkpoint 1: before encode ───────────────────────────────
-  // Reads live sources directly — timeout store, channel cache, identity cache,
-  // relay-self cache.  Not a render snapshot.
+  // Reads the live channel cache directly.  Not a render snapshot.
   const reason1 = checkEligibilityFn();
   if (reason1 !== null) {
     setStateFn({ phase: "error", error: reason1 });
@@ -239,7 +180,7 @@ export async function runSendPipeline(deps: {
 
   // ── Eligibility checkpoint 2: after encode, before upload ─────────────────
   // State can change while encode is awaited (channel archived, membership
-  // lost, timeout received, relay-self resolves to classify DM).
+  // lost).
   const reason2 = checkEligibilityFn();
   if (reason2 !== null) {
     setStateFn({ phase: "error", error: reason2 });
@@ -362,7 +303,7 @@ export type UseSnapshotSendControllerResult = {
    * false before opening another DM or encoding another snapshot.
    *
    * Eligibility is checked at two internal checkpoints by reading directly
-   * from the React Query cache and the timeout external store — not from
+   * from the React Query cache — not from
    * rendered React state or component refs.  This closes both the
    * pre-flight/guard-entry race and the during-encode state-change race.
    *
@@ -427,8 +368,8 @@ export function useSnapshotSendController(
       (channelId) => ({
         encodeFn,
         channelId,
-        // Eligibility is checked from live query-cache and timeout sources,
-        // not render-captured state.
+        // Eligibility is checked from the live query cache, not
+        // render-captured state.
         checkEligibilityFn: () => checkSendEligibility(queryClient, channelId),
         uploadFn: (bytes, filename) => uploadMediaBytes(bytes, filename),
         sendFn: (args) => sendMutation.mutateAsync(args),

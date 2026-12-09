@@ -57,7 +57,7 @@ import { DeleteMessageConfirmDialog } from "@/features/messages/ui/DeleteMessage
 import { splitOutgoingTags } from "@/features/messages/lib/imetaMediaMarkdown";
 import { getThreadReference } from "@/features/messages/lib/threading";
 import { useUsersBatchQuery } from "@/features/profile/hooks";
-import { useRelaySelfQuery } from "@/features/moderation/hooks";
+import { useRelaySelfQuery } from "@/features/moderation/lib/relaySelf";
 import { resolveUserLabel } from "@/features/profile/lib/identity";
 import { deleteMessage, sendChannelMessage } from "@/shared/api/tauri";
 import type { Channel, HomeFeedResponse } from "@/shared/api/types";

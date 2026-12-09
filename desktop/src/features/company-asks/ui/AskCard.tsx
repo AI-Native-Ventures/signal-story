@@ -447,16 +447,12 @@ export function AskCard({
   ) {
     return (
       <HireAskCard
-        accessFailure={accessFailure}
         askId={askId}
         askerIsAgent={askerIsAgent}
         channelId={channelId}
         channelName={channelName}
-        checksReady={checksReady}
         currentPubkey={currentPubkey}
-        deniedReason={deniedReason}
         headRecord={headRecord}
-        hireProposal={hireProposal}
         isOverdue={isOverdue}
         membershipRole={membershipQuery.data?.role}
         needsYou={needsYou}

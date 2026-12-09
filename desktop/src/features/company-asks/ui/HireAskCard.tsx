@@ -1,14 +1,10 @@
 import { Link } from "@tanstack/react-router";
 
-import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import { resolveUserLabel } from "@/features/profile/lib/identity";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import { normalizePubkey } from "@/shared/lib/pubkey";
-import { Button } from "@/shared/ui/button";
-import { useCompanyHireHeadQuery } from "@/features/company-hiring/hireRelay";
-import type { AskHeadRecord, HireProposal } from "../askRecords";
+import type { AskHeadRecord } from "../askRecords";
 import {
-  CannotRespond,
   DecisionAvatar,
   DecisionChip,
   DecisionContext,
@@ -26,10 +22,6 @@ type HireAskCardProps = {
   profiles?: UserProfileLookup;
   membershipRole?: string | null;
   headRecord: AskHeadRecord;
-  hireProposal: HireProposal;
-  checksReady: boolean;
-  deniedReason: string | null;
-  accessFailure: boolean;
   isOverdue: boolean;
   statusText: string | undefined;
   needsYou: boolean;
@@ -44,18 +36,11 @@ export function HireAskCard({
   profiles,
   membershipRole,
   headRecord,
-  hireProposal,
-  checksReady,
-  deniedReason,
-  accessFailure,
   isOverdue,
   statusText,
   needsYou,
   askerIsAgent,
 }: HireAskCardProps) {
-  const { goHireReview } = useAppNavigation();
-  const hireHeadQuery = useCompanyHireHeadQuery(hireProposal.hireId);
-
   const head = headRecord.head;
   const asker = resolveUserLabel({
     pubkey: head.askerPubkey,
@@ -91,10 +76,6 @@ export function HireAskCard({
     head.status === "resolved" && head.resolution?.outcome === "rejected";
   const hireApproved =
     head.status === "resolved" && head.resolution?.outcome === "approved";
-  const founderReviewReady =
-    hireApproved &&
-    membershipRole === "owner" &&
-    hireHeadQuery.data?.head.status === "awaiting_founder";
 
   const hireOutcome = hireDeclined || hireApproved;
   const statusLabel = hireDeclined
@@ -187,62 +168,8 @@ export function HireAskCard({
             </p>
           </div>
         ) : null}
-        {head.status === "open" ? (
-          checksReady && !deniedReason ? (
-            <div className="colony-decision-actions">
-              <Button
-                className="colony-decision-submit"
-                onClick={() =>
-                  void goHireReview(hireProposal.hireId, {
-                    channelId,
-                    askId,
-                  })
-                }
-                type="button"
-              >
-                Review hire
-              </Button>
-              <Button
-                className="colony-decision-submit"
-                onClick={() =>
-                  void goHireReview(hireProposal.hireId, {
-                    channelId,
-                    askId,
-                  })
-                }
-                type="button"
-                variant="outline"
-              >
-                Decline
-              </Button>
-            </div>
-          ) : (
-            <CannotRespond
-              alert={accessFailure}
-              message={
-                accessFailure
-                  ? "Access could not be verified. Try again after the relay is available."
-                  : !checksReady
-                    ? "Checking whether you can respond…"
-                    : (deniedReason ?? "")
-              }
-            />
-          )
-        ) : null}
         {head.status !== "open" ? (
           <div className="colony-decision-actions" data-passive="true">
-            {founderReviewReady ? (
-              <Button
-                className="colony-decision-submit"
-                data-testid="hire-founder-review"
-                onClick={() =>
-                  void goHireReview(hireProposal.hireId, { channelId, askId })
-                }
-                type="button"
-              >
-                Open founder review
-              </Button>
-            ) : null}
             <Link
               className="colony-decision-link"
               params={{ channelId }}

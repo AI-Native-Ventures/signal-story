@@ -1,9 +1,7 @@
 import Picker from "@emoji-mart/react";
 import * as React from "react";
 
-import { buildCustomEmojiCategory } from "@/features/custom-emoji/emojiMartCategory";
-import { useCustomEmoji } from "@/features/custom-emoji/hooks";
-import { emojiMartData } from "@/features/custom-emoji/ui/emojiMartPrewarm";
+import { emojiMartData } from "@/shared/ui/emojiMartPrewarm";
 
 /**
  * Reach into the `em-emoji-picker` shadow root and disable spellcheck,
@@ -59,28 +57,17 @@ function disableSearchInputCorrections(
 
 /**
  * The one emoji picker for the whole app. Every place that lets a user choose
- * an emoji — composing a message, reacting to a regular or system message,
- * setting a status — renders this, so the config and custom-emoji wiring can't
- * drift across call sites (they used to, and that's why custom emoji were
- * missing from some pickers).
+ * an emoji, whether composing a message or reacting to one, renders this, so
+ * the config can't drift across call sites. Selection is normalized to a single
+ * string: the emoji's `native` glyph.
  *
- * It always wires the community custom-emoji palette in via `useCustomEmoji()`,
- * so custom emoji show up everywhere for free. Selection is normalized to a
- * single string: a standard emoji emits its `native` glyph; a custom emoji has
- * no `native`, so it emits its `:shortcode:` (the emoji-mart `id` is the
- * shortcode). Consumers store/send that string and let the existing renderers
- * (reactions' `emojiUrl`, the remark shortcode plugin) resolve it to an image.
- *
- * Only the raw picker lives here — not the Popover/trigger. Those differ per
- * site (ghost button vs status swatch, popover vs dialog content) and forcing
- * them into one wrapper would be less clear, not more. The thing that drifted
- * was the picker config + custom wiring + select handling; that's what this
- * centralizes.
+ * Only the raw picker lives here, not the Popover/trigger. Those differ per
+ * site (ghost button vs dialog content).
  */
 type EmojiPickerProps = {
   /** Autofocus the search field when the picker mounts (e.g. reaction popovers). */
   autoFocus?: boolean;
-  /** Called with the chosen emoji as a string: `native` glyph or `:shortcode:`. */
+  /** Called with the chosen emoji's `native` glyph. */
   onSelect: (emoji: string) => void;
   /** Number of emoji columns. Defaults to the compact picker used elsewhere. */
   perLine?: number;
@@ -91,11 +78,6 @@ export const EmojiPicker = React.memo(function EmojiPicker({
   onSelect,
   perLine = 8,
 }: EmojiPickerProps) {
-  const customEmoji = useCustomEmoji();
-  const custom = React.useMemo(
-    () => buildCustomEmojiCategory(customEmoji),
-    [customEmoji],
-  );
   const hostRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -107,16 +89,12 @@ export const EmojiPicker = React.memo(function EmojiPicker({
     <div ref={hostRef}>
       <Picker
         autoFocus={autoFocus}
-        custom={custom}
         data={emojiMartData}
         maxFrequentRows={2}
-        onEmojiSelect={(emoji: { native?: string; id?: string }) => {
-          // Standard emoji carry a `native` glyph. Custom emoji don't — emit
-          // their `:shortcode:` (emoji-mart `id` == shortcode) instead. Ignore a
-          // malformed selection that has neither.
-          const value = emoji.native ?? (emoji.id ? `:${emoji.id}:` : "");
-          if (value) {
-            onSelect(value);
+        onEmojiSelect={(emoji: { native?: string }) => {
+          // Ignore a malformed selection without a native glyph.
+          if (emoji.native) {
+            onSelect(emoji.native);
           }
         }}
         perLine={perLine}

@@ -313,16 +313,7 @@
     --secondary-foreground: var(--colony-fg);
     --muted: var(--colony-surface-raised);
     --muted-foreground: var(--colony-muted);
-    --huddle-drawer-surface: 0 0% 0%;
-    --huddle-control-surface: 0 0% 20%;
-    --huddle-control-hover-surface: 0 0% 24%;
-    --huddle-control-chevron-surface: 0 0% 16%;
-    --huddle-control-chevron-hover-surface: 0 0% 22%;
-    --huddle-control-foreground: 0 0% 98%;
-    --huddle-popover-surface: 0 0% 16%;
-    --huddle-popover-border: 0 0% 24%;
-    --huddle-tooltip-surface: 0 0% 20%;
-    --huddle-tooltip-foreground: 0 0% 98%;
+    --app-shell-surface: 0 0% 0%;
     --accent: var(--colony-hover);
     --accent-foreground: var(--colony-fg);
     --destructive: var(--colony-danger);
@@ -700,16 +691,7 @@
     --secondary-foreground: var(--colony-fg);
     --muted: var(--colony-surface-raised);
     --muted-foreground: var(--colony-muted);
-    --huddle-drawer-surface: 230 18.8% 26.08%;
-    --huddle-control-surface: 231 15.61% 33.92%;
-    --huddle-control-hover-surface: 231 15.61% 38%;
-    --huddle-control-chevron-surface: 231 13.16% 29.8%;
-    --huddle-control-chevron-hover-surface: 231 15.61% 33.92%;
-    --huddle-control-foreground: 227 68.25% 87.65%;
-    --huddle-popover-surface: 231 13.16% 29.8%;
-    --huddle-popover-border: 231 15.61% 38%;
-    --huddle-tooltip-surface: 231 15.61% 33.92%;
-    --huddle-tooltip-foreground: 227 68.25% 87.65%;
+    --app-shell-surface: 230 18.8% 26.08%;
     --accent: var(--colony-hover);
     --accent-foreground: var(--colony-fg);
     --destructive: var(--colony-danger);
@@ -888,81 +870,12 @@
 }
 
 /* The outer shell stays clear; the app surface owns the translucent tint. */
-:root[data-glass-background] .buzz-huddle-shell {
+:root[data-glass-background] .buzz-app-shell {
   background: transparent;
 }
 
-:root[data-glass-background] .buzz-huddle-app-surface {
+:root[data-glass-background] .buzz-app-surface {
   background-color: transparent;
   background-image: none;
   isolation: isolate;
-}
-
-:root[data-glass-background] .buzz-huddle-app-surface::after {
-  background: transparent;
-}
-
-:root[data-glass-background]
-  .buzz-huddle-shell[data-huddle-window="true"]
-  .buzz-huddle-app-surface-open::after {
-  background: hsl(var(--buzz-huddle-drawer-surface));
-}
-
-/* Keep the Buzz gradient in the lifted app surface. The shell beneath it is
- * strictly the huddle drawer, so its dark surface is revealed at the rounded
- * lower corners instead of the theme gradient bleeding through there. */
-:root[data-buzz-sidebar] .buzz-huddle-shell[data-huddle-open="true"] {
-  background-color: hsl(var(--buzz-huddle-drawer-surface));
-  background-image: none;
-}
-
-:root[data-buzz-sidebar][data-glass-background]
-  .buzz-huddle-shell[data-huddle-window="false"][data-huddle-open="true"] {
-  background-color: transparent;
-  background-image: none;
-}
-
-/* Keep an explicit black base at z-0 while the lifted app surface (and its
- * two gradient layers) sits above it. This prevents the default gradient
- * backing from ever replacing the huddle drawer at the exposed corners. */
-:root[data-buzz-sidebar] .buzz-huddle-shell[data-huddle-open="true"]::before {
-  background: hsl(var(--buzz-huddle-drawer-surface));
-  content: "";
-  inset: 0;
-  pointer-events: none;
-  position: absolute;
-  z-index: 0;
-}
-
-/* In the main glass window, let vibrancy continue around the Huddle controls
- * and present the tray as an inset four-corner surface. The dedicated Huddle
- * window keeps the full-width dark control dock above. */
-:root[data-glass-background]
-  .buzz-huddle-shell[data-huddle-window="false"]
-  .buzz-huddle-drawer-backdrop {
-  background: transparent;
-}
-
-:root[data-buzz-sidebar][data-glass-background]
-  .buzz-huddle-shell[data-huddle-window="false"][data-huddle-open="true"]::before {
-  content: none;
-}
-
-:root[data-glass-background]
-  .buzz-huddle-shell[data-huddle-window="false"]
-  .buzz-huddle-drawer-slot {
-  padding: var(--buzz-huddle-drawer-inset);
-}
-
-:root[data-glass-background]
-  .buzz-huddle-shell[data-huddle-window="false"]
-  .buzz-huddle-drawer-slot
-  > .buzz-huddle-drawer {
-  border-radius: calc(
-    var(--buzz-huddle-drawer-radius) -
-    var(--buzz-huddle-drawer-inset)
-  );
-  height: 100%;
-  padding-block: var(--buzz-huddle-drawer-inset);
-  padding-inline: var(--buzz-huddle-drawer-inset);
 }

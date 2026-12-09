@@ -288,7 +288,6 @@ test("profile panel shows communication actions as a button row", async ({
   const messageAction = panel.getByTestId("user-profile-message");
   await expect(messageAction).toHaveText("Message");
   await expect(waveAction).toHaveText("Wave");
-  await expect(panel.getByTestId("user-profile-huddle")).toHaveCount(0);
   const communicationActionOrder = await actionGroup
     .locator("button[data-testid]")
     .evaluateAll((buttons) =>

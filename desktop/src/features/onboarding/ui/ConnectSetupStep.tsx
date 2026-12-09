@@ -14,8 +14,6 @@ import type {
   AcpRuntimeCatalogEntry,
 } from "@/shared/api/types";
 import { OpenRouterConnectionPanel } from "@/shared/ui/OpenRouterConnectionPanel";
-import { useInstallOutputLine } from "@/features/agents/lib/useInstallOutputLine";
-import { autoPickColonyAgent } from "../autoPickAi";
 import { saveVerifiedWelcomeConnection } from "../welcomeConnection";
 import {
   canSetUpShellTools,
@@ -29,11 +27,7 @@ import {
   type ConnectChoiceId,
 } from "./ConnectChoice";
 import { ConnectRuntimes } from "./ConnectRuntimes";
-import {
-  FirstRunButton,
-  FirstRunError,
-  FirstRunLink,
-} from "./firstRunControls";
+import { FirstRunButton, FirstRunError } from "./firstRunControls";
 import { FirstRunHead } from "./FirstRunFrame";
 import { ShellToolsSetup } from "./ShellToolsSetup";
 import {
@@ -51,15 +45,8 @@ import {
 import { runtimeIsReadyForOnboarding } from "./onboardingRuntimeSelection";
 import { buildOnboardingRuntimeCandidate } from "./saveOnboardingRuntime";
 import { thisComputer } from "./OnboardingResultScenes";
-import { connectColonyFreeAi } from "@/features/credits/creditsGateway";
 import { getRuntimeDisplayLabel, RuntimeIcon } from "./RuntimeIcon";
-import {
-  buildStartFreeConfig,
-  onboardingFailureCopy,
-  START_FREE_RUNTIME_ID,
-  startFreeFailureKind,
-} from "./startFree";
-import { StartFreePanel, type StartFreeState } from "./StartFreePanel";
+import { onboardingFailureCopy } from "./startFree";
 
 /** An explicit candidate that bypasses the selected-runtime path. */
 type CandidateOverride = {
@@ -77,16 +64,11 @@ type ConnectSetupStepProps = {
   error?: string | null;
   onBack: () => void;
   onContinue: (destination?: "settings") => void;
-  /**
-   * Try the bundled Colony Agent first when the relay says this account may use
-   * it with no setup. The screen below opens only if nothing was picked.
-   */
-  autoPick?: boolean;
 };
 
 /**
- * Connect your AI: three ways to run Scout (Claude Code or Codex, Colony Agent,
- * Start free) and one "Test the connection" button. Every path ends in the real
+ * Connect your AI: two ways to run Scout (Claude Code or Codex, Colony Agent)
+ * and one "Test the connection" button. Every path ends in the real
  * first-reply test, and the connection is saved only once Scout has replied.
  */
 export function ConnectSetupStep({
@@ -96,25 +78,17 @@ export function ConnectSetupStep({
   error,
   onBack,
   onContinue,
-  autoPick = false,
 }: ConnectSetupStepProps) {
   const queryClient = useQueryClient();
   const [selectedRuntimeId, setSelectedRuntimeId] = React.useState<
     string | null
   >(null);
-  const [saving, setSaving] = React.useState(autoPick);
-  // Colony is setting up its own shell tools on a Windows PC with no Git.
-  const [settingUpTools, setSettingUpTools] = React.useState(false);
-  const toolsLine = useInstallOutputLine("buzz-agent", settingUpTools);
-  // The last explicit candidate (Start free), reused by Try again.
+  const [saving, setSaving] = React.useState(false);
+  // The last explicit candidate, reused by Try again.
   const lastOverride = React.useRef<CandidateOverride | undefined>(undefined);
   const [choice, setChoice] = React.useState<ConnectChoiceId>("own");
   const choseByHand = React.useRef(false);
   const [scanning, setScanning] = React.useState(true);
-  const [freeState, setFreeState] = React.useState<StartFreeState>("idle");
-  const [freeHint, setFreeHint] = React.useState<string | null>(null);
-  const [freeReason, setFreeReason] = React.useState<string | null>(null);
-  const [freeCanRetry, setFreeCanRetry] = React.useState(true);
   const [selectedModel, setSelectedModel] = React.useState<
     string | null | undefined
   >(undefined);
@@ -127,7 +101,7 @@ export function ConnectSetupStep({
   );
   const [testState, setTestState] = React.useState<
     "connect" | "testing" | "connected" | "connection-error"
-  >(autoPick ? "testing" : "connect");
+  >("connect");
   const generation = React.useRef(0);
   React.useEffect(
     () => () => {
@@ -138,41 +112,6 @@ export function ConnectSetupStep({
   );
   const onContinueRef = React.useRef(onContinue);
   onContinueRef.current = onContinue;
-  // The automatic pick shows the same "testing" scene as a hand-picked route,
-  // then moves on with no screen. Any miss opens the Connect screen as before.
-  React.useEffect(() => {
-    if (!autoPick) return;
-    const attempt = ++generation.current;
-    const isCurrent = () => generation.current === attempt;
-    void autoPickColonyAgent({
-      queryClient,
-      isCurrent,
-      communityId,
-      relayUrl,
-      onShellTools: setSettingUpTools,
-      business: {
-        name: business.name,
-        website: business.website,
-        description: business.description,
-      },
-    }).then((picked) => {
-      if (!isCurrent()) return;
-      setSaving(false);
-      if (picked) onContinueRef.current();
-      else setTestState("connect");
-    });
-    return () => {
-      generation.current += 1;
-    };
-  }, [
-    autoPick,
-    business.description,
-    business.name,
-    business.website,
-    communityId,
-    queryClient,
-    relayUrl,
-  ]);
   const [connectionPhase, setConnectionPhase] =
     React.useState<OnboardingConnectionProgress>("starting");
   React.useEffect(
@@ -259,10 +198,7 @@ export function ConnectSetupStep({
   // saved setup prove itself with a reply. OpenRouter setups belong to the
   // OpenRouter panel.
   const colonyAgentSaved =
-    colonyPath &&
-    globalConfig.provider !== "openrouter" &&
-    globalConfig.provider !== "colony-credits" &&
-    candidateReady;
+    colonyPath && globalConfig.provider !== "openrouter" && candidateReady;
   const aiReady = colonyPath
     ? openRouterTestReady || colonyAgentSaved
     : candidateReady;
@@ -298,13 +234,12 @@ export function ConnectSetupStep({
     );
   React.useEffect(() => {
     if (nothingOwnReady && !choseByHand.current && choice === "own")
-      setChoice("free");
+      setChoice("colony");
   }, [nothingOwnReady, choice]);
   const choose = (next: ConnectChoiceId) => {
-    if (freeState === "installing" || saving) return;
+    if (saving) return;
     choseByHand.current = true;
     setChoice(next);
-    if (next === "free") setFreeState("idle");
     if (next !== "colony") {
       // The OpenRouter panel unmounts with the Colony Agent card, so its
       // reported readiness must not survive into the next visit.
@@ -376,15 +311,6 @@ export function ConnectSetupStep({
       setTestState("connected");
     } catch (failure) {
       if (!isCurrent()) return;
-      if (
-        candidateOverride?.runtimeId === START_FREE_RUNTIME_ID &&
-        startFreeFailureKind(failure) === "ended"
-      ) {
-        // The Colony gateway has no configured free model: say so on Connect.
-        setFreeState("ended");
-        setTestState("connect");
-        return;
-      }
       setSaveError(
         failure instanceof Error
           ? onboardingFailureCopy(failure)
@@ -393,36 +319,6 @@ export function ConnectSetupStep({
       setTestState("connection-error");
     } finally {
       if (isCurrent()) setSaving(false);
-    }
-  };
-
-  const startFree = async () => {
-    // Fence the gateway check like a connection attempt: a late result cannot
-    // save Start free after the owner changes businesses or choices.
-    const attempt = ++generation.current;
-    const isCurrent = () => generation.current === attempt;
-    setFreeHint(null);
-    setFreeReason(null);
-    setFreeCanRetry(true);
-    setFreeState("installing");
-    try {
-      if (!bundled)
-        throw new Error("Colony Agent is not available on this computer.");
-      await connectColonyFreeAi(async (config) => {
-        if (!isCurrent()) return;
-        setFreeState("idle");
-        await continueWithRuntime({
-          config: buildStartFreeConfig(config, config.model ?? ""),
-          runtimeId: START_FREE_RUNTIME_ID,
-          runtimes: runtimes.data,
-        });
-      }, isCurrent);
-      if (isCurrent()) setFreeState("idle");
-    } catch (failure) {
-      if (!isCurrent()) return;
-      setFreeHint(failure instanceof Error ? failure.message : null);
-      setFreeReason(null);
-      setFreeState("install-failed");
     }
   };
 
@@ -444,9 +340,6 @@ export function ConnectSetupStep({
             ? getRuntimeDisplayLabel(testedRuntime)
             : "Colony AI",
           connectionPhase,
-          shellTools: settingUpTools
-            ? (toolsLine ?? "Setting up shell tools, one time…")
-            : null,
           connectionReply: proof?.reply,
           effectiveModel: proofModelLabel,
           error: saveError,
@@ -480,22 +373,10 @@ export function ConnectSetupStep({
     );
   }
 
-  const freeInstalling = freeState === "installing";
-  const freeProblem = freeState === "install-failed" || freeState === "ended";
-  const canTest =
-    !saving &&
-    !freeInstalling &&
-    (choice === "free"
-      ? freeState !== "ended" &&
-        !(freeState === "install-failed" && !freeCanRetry)
-      : aiReady);
-  const testLabel =
-    choice === "free" && freeState === "install-failed" && freeCanRetry
-      ? "Try again"
-      : "Test the connection";
+  const canTest = !saving && aiReady;
+  const testLabel = "Test the connection";
   const test = () => {
-    if (choice === "free") void startFree();
-    else void continueWithRuntime();
+    void continueWithRuntime();
   };
 
   const form = (
@@ -517,7 +398,6 @@ export function ConnectSetupStep({
       <ConnectChoices>
         <ConnectCard
           description={`Use a coding agent you already have on ${thisComputer()}.`}
-          disabled={freeInstalling}
           id="own"
           onSelect={() => choose("own")}
           selected={choice === "own"}
@@ -534,11 +414,9 @@ export function ConnectSetupStep({
           chips={
             <>
               <ConnectChip>OpenRouter</ConnectChip>
-              <ConnectChip>Colony credits · Coming soon</ConnectChip>
             </>
           }
-          description="Runs inside Colony. Bring an OpenRouter key, or pay as you go with Colony credits."
-          disabled={freeInstalling}
+          description="Runs inside Colony. Bring an OpenRouter key."
           id="colony"
           onSelect={() => choose("colony")}
           selected={colonyPath}
@@ -553,7 +431,7 @@ export function ConnectSetupStep({
               {!bundled && !runtimes.isFetching && !runtimes.error ? (
                 <FirstRunError>
                   Colony Agent is not available on this computer. Choose Claude
-                  Code or Codex, or Start free.
+                  Code or Codex.
                 </FirstRunError>
               ) : null}
               {!bundledPrerequisite.ready &&
@@ -595,36 +473,9 @@ export function ConnectSetupStep({
             </div>
           ) : null}
         </ConnectCard>
-        <ConnectCard
-          description="Free AI from Colony. No subscription or API key."
-          disabled={freeInstalling}
-          id="free"
-          onSelect={() => choose("free")}
-          selected={choice === "free"}
-          title="Start free"
-        >
-          {choice === "free" ? (
-            <div className="c3fr-choice-body">
-              <StartFreePanel
-                canRetry={freeCanRetry}
-                hint={freeHint}
-                reason={freeReason}
-                state={freeState}
-              />
-              {freeProblem ? (
-                <FirstRunLink
-                  data-testid="start-free-use-own"
-                  onClick={() => choose("own")}
-                >
-                  Use your own AI
-                </FirstRunLink>
-              ) : null}
-            </div>
-          ) : null}
-        </ConnectCard>
       </ConnectChoices>
       <div className="c3fr-actions c3fr-actions-docked">
-        <FirstRunButton disabled={saving || freeInstalling} onClick={onBack}>
+        <FirstRunButton disabled={saving} onClick={onBack}>
           Back
         </FirstRunButton>
         <FirstRunButton
@@ -644,12 +495,7 @@ export function ConnectSetupStep({
       connectionContentOverride={form}
       data={{
         ...data,
-        harnessLabel:
-          choice === "free"
-            ? "Colony free AI"
-            : colonyPath
-              ? "Colony Agent"
-              : undefined,
+        harnessLabel: colonyPath ? "Colony Agent" : undefined,
         harnessStatus: scanning && choice === "own" ? "Checking" : undefined,
       }}
       onNavigate={onBack}

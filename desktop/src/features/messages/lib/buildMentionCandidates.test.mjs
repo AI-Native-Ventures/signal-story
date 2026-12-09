@@ -5,7 +5,6 @@ import { buildMentionCandidates } from "./buildMentionCandidates.ts";
 
 const MEMBER_PUBKEY = "a".repeat(64);
 const AGENT_PUBKEY = "b".repeat(64);
-const ARCHIVED_PUBKEY = "c".repeat(64);
 const SEARCHED_PUBKEY = "d".repeat(64);
 
 function input(overrides = {}) {
@@ -15,7 +14,6 @@ function input(overrides = {}) {
     activePersonas: [],
     canSearchGlobalUsers: false,
     currentPubkey: null,
-    isArchived: () => false,
     managedAgentDirectoryReady: true,
     managedAgentNamesByPubkey: new Map(),
     managedAgentPersonaIds: new Set(),
@@ -59,23 +57,6 @@ test("a roster entry and its relay agent record coalesce into one candidate", ()
   assert.equal(candidates[0].isMember, true);
   assert.equal(candidates[0].displayName, "Scout");
   assert.equal(candidates[0].isActiveAgent, true);
-});
-
-test("archived identities never become candidates", () => {
-  const candidates = buildMentionCandidates(
-    input({
-      isArchived: (pubkey) => pubkey === ARCHIVED_PUBKEY,
-      members: [
-        { pubkey: MEMBER_PUBKEY, displayName: "Ada", isAgent: false },
-        { pubkey: ARCHIVED_PUBKEY, displayName: "Gone", isAgent: false },
-      ],
-    }),
-  );
-
-  assert.deepEqual(
-    candidates.map((candidate) => candidate.pubkey),
-    [MEMBER_PUBKEY],
-  );
 });
 
 test("an agent outside the mentionable set is hidden once its directory is ready", () => {

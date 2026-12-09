@@ -22,11 +22,6 @@ import {
 import { formatElapsedClock } from "@/features/agents/ui/agentSessionUtils";
 import { useAgentAvailability } from "@/features/agents/lib/useAgentAvailability";
 import {
-  useUserStatusQuery,
-  visibleUserStatus,
-} from "@/features/user-status/hooks";
-import { StatusEmoji } from "@/features/user-status/ui/StatusEmoji";
-import {
   DEFAULT_HOVER_PROFILE_STATUS_GEOMETRY,
   ProfileAvatarWithStatus,
   scaleProfileAvatarStatusGeometry,
@@ -227,7 +222,6 @@ function UserProfilePopoverBody({
   const relayAgentsQuery = useRelayAgentsQuery();
   const managedAgentsQuery = useManagedAgentsQuery();
   const { status: presenceStatus } = useAgentAvailability(pubkey);
-  const userStatusQuery = useUserStatusQuery([pubkey]);
 
   const relayAgent = relayAgentsQuery.data?.find((a) => a.pubkey === pubkey);
   const managedAgent = managedAgentsQuery.data?.find(
@@ -293,11 +287,6 @@ function UserProfilePopoverBody({
     !isAgentClassificationPending &&
     (!isBotProfile || viewerIsOwner);
   const showAnyProfileActions = showHumanProfileActions || showMessageAction;
-  const userStatus = visibleUserStatus(
-    userStatusQuery.data?.[pubkey.toLowerCase()],
-  );
-  const userStatusText = userStatus?.text.trim() ?? "";
-  const hasUserStatus = Boolean(userStatusText || userStatus?.emoji);
   const profileDescription = profile?.about?.trim() ?? "";
   const profileSubheader = profileDescription || profile?.nip05Handle?.trim();
   const jobTitle =
@@ -445,20 +434,6 @@ function UserProfilePopoverBody({
             name={channelIdToName[channelId] ?? channelId}
           />
         ))}
-
-        {hasUserStatus ? (
-          <div className="ph-status" data-testid="user-profile-status">
-            {userStatus?.emoji ? (
-              <StatusEmoji
-                className="h-3.5 w-3.5 shrink-0"
-                value={userStatus.emoji}
-              />
-            ) : null}
-            {userStatusText ? (
-              <span className="truncate">{userStatusText}</span>
-            ) : null}
-          </div>
-        ) : null}
 
         {showAnyProfileActions ? (
           <div className="ph-actions">

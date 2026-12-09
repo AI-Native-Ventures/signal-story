@@ -31,7 +31,7 @@ const { emojiMartData } = await import("./emojiMartPrewarm.ts");
 test("EmojiPicker consumes data through the prewarm module", () => {
   assert.match(
     pickerSource,
-    /import\s*{\s*emojiMartData\s*}\s*from\s*["']@\/features\/custom-emoji\/ui\/emojiMartPrewarm["'];/,
+    /import\s*{\s*emojiMartData\s*}\s*from\s*["']@\/shared\/ui\/emojiMartPrewarm["'];/,
   );
   assert.match(pickerSource, /<Picker[\s\S]*?\bdata={emojiMartData}/);
   assert.doesNotMatch(pickerSource, /from\s*["']@emoji-mart\/data["']/);

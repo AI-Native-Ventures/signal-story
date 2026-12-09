@@ -11,12 +11,7 @@ import type { TimelineMessage } from "@/features/messages/types";
 import type { Channel } from "@/shared/api/types";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 
-import {
-  AgentHomeCard,
-  TopUpDialog,
-  homeNoticeContent,
-  useTopUpDialog,
-} from "./AgentHomeNotices";
+import { AgentHomeCard, homeNoticeContent } from "./AgentHomeNotices";
 import { freeAiBusyShowing, homeNoticeKind } from "./homeNoticeModel";
 import { useAgentHome } from "./useAgentHome";
 
@@ -70,7 +65,6 @@ function HomeNoticeForAgent({
 }) {
   const model = useAgentHome(agentPubkey);
   const identity = useIdentityQuery().data?.pubkey ?? currentPubkey;
-  const topUp = useTopUpDialog();
   const watches = useChannelAgentStartWatches(channelId);
   const presence = usePresenceQuery([agentPubkey], { enabled: model.owned });
   const online = (presence.data?.[agentPubkey] ?? "offline") !== "offline";
@@ -130,17 +124,13 @@ function HomeNoticeForAgent({
     moveToCloud: () => void model.choose("cloud"),
     moveToMac: () => void model.choose("mac"),
     retry: () => void model.retryWake(),
-    topUp: () => topUp.setOpen(true),
   });
   return (
-    <>
-      <AgentHomeCard
-        actions={actions}
-        busy={model.pending}
-        kind={kind}
-        message={model.message ?? message}
-      />
-      <TopUpDialog onOpenChange={topUp.setOpen} open={topUp.open} />
-    </>
+    <AgentHomeCard
+      actions={actions}
+      busy={model.pending}
+      kind={kind}
+      message={model.message ?? message}
+    />
   );
 }
