@@ -19,7 +19,9 @@ pub fn local_date(at: DateTime<Utc>) -> NaiveDate {
 /// The instant at which Johannesburg shows `date` at `time`.
 ///
 /// Johannesburg has no daylight saving, so the wall clock reading is never
-/// skipped or repeated. The fallbacks only keep this total if that changes.
+/// skipped or repeated. The retry and the fixed-offset fallback only keep this
+/// function total if that changes; the test `at_local_never_needs_its_fallbacks`
+/// proves they are not reached today, so they cannot hide a bad input.
 pub fn at_local(date: NaiveDate, time: NaiveTime) -> DateTime<Utc> {
     let wanted = date.and_time(time);
     let mut probe = wanted;
@@ -87,6 +89,25 @@ mod tests {
         // Just before the boundary it is still the 8th.
         assert_eq!(local_date(utc("2026-12-08T21:59:00Z")), date(2026, 12, 8));
         assert_eq!(local_date(utc("2026-12-08T22:00:00Z")), date(2026, 12, 9));
+    }
+
+    #[test]
+    fn at_local_never_needs_its_fallbacks() {
+        // The retry and fixed-offset fallbacks in at_local are for a future
+        // zone rule change. Prove they are not reached today: every half hour
+        // of 2026 and 2027 maps to an instant that reads back as the same wall
+        // clock time.
+        let mut d = date(2026, 1, 1);
+        while d < date(2028, 1, 1) {
+            for h in 0..24 {
+                for m in [0, 30] {
+                    let want = d.and_time(t(h, m));
+                    let got = local(at_local(d, t(h, m)));
+                    assert_eq!(got, want, "{want}");
+                }
+            }
+            d = d.succ_opt().expect("date in range");
+        }
     }
 
     #[test]

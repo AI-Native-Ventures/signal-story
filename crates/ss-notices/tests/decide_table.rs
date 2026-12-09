@@ -60,7 +60,16 @@ impl OwnedCtx {
 }
 
 fn sent(at_s: &str, opened: Option<&str>) -> Sent {
+    sent_kind(NoticeKind::NewMessage, at_s, opened)
+}
+
+fn sent_code(at_s: &str) -> Sent {
+    sent_kind(NoticeKind::SignInCode, at_s, None)
+}
+
+fn sent_kind(kind: NoticeKind, at_s: &str, opened: Option<&str>) -> Sent {
     Sent {
+        kind,
         at: at(at_s),
         opened_at: opened.map(at),
     }
@@ -453,13 +462,148 @@ fn sign_in_code_goes_at_23_00_and_over_the_cap() {
 }
 
 #[test]
-fn sign_in_code_ignores_consent_test_mode_and_already_seen() {
-    let mut c = ctx(NoticeKind::SignInCode, "2026-12-09T23:00:00+02:00", &[]);
+fn sign_in_code_is_exempt_from_consent_and_already_seen() {
+    // Ruling R44: the person asked for this code on this number, and the
+    // request is the consent. Consent false, on the stop list, at 23:00, over
+    // the cap, already seen: still SendNow.
+    let many = [
+        sent("2026-12-09T08:30:00+02:00", None),
+        sent("2026-12-09T09:30:00+02:00", None),
+    ];
+    let mut c = ctx(NoticeKind::SignInCode, "2026-12-09T23:00:00+02:00", &many);
     c.consent = false;
-    c.test_mode = true;
     c.already_seen = true;
     c.on_stop_list = true;
     assert_eq!(c.decide(), Decision::SendNow);
+
+    // Consent false on its own.
+    let mut c = ctx(NoticeKind::SignInCode, "2026-12-09T12:00:00+02:00", &[]);
+    c.consent = false;
+    assert_eq!(c.decide(), Decision::SendNow);
+
+    // Every other kind still needs consent (the exemption is not generic).
+    for kind in notice_kinds() {
+        let mut c = ctx(kind, "2026-12-09T12:00:00+02:00", &[]);
+        c.consent = false;
+        assert_eq!(
+            c.decide(),
+            Decision::Skip(SkipReason::NoConsent),
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn sign_in_code_in_test_mode_is_skipped_never_sent() {
+    // The code is exempt from the stop list, quiet hours, the cap and consent,
+    // but not from test mode: no live send. The caller shows it in the test log.
+    let mut c = ctx(NoticeKind::SignInCode, "2026-12-09T12:00:00+02:00", &[]);
+    c.test_mode = true;
+    assert_eq!(c.decide(), Decision::Skip(SkipReason::TestMode));
+
+    // Test mode wins over every exemption at once.
+    let mut c = ctx(NoticeKind::SignInCode, "2026-12-09T23:00:00+02:00", &[]);
+    c.test_mode = true;
+    c.consent = false;
+    c.on_stop_list = true;
+    c.already_seen = true;
+    assert_eq!(c.decide(), Decision::Skip(SkipReason::TestMode));
+}
+
+#[test]
+fn test_mode_never_produces_a_live_send_for_any_kind() {
+    let nows = [
+        "2026-12-09T03:00:00+02:00",
+        "2026-12-09T07:59:00+02:00",
+        "2026-12-09T08:00:00+02:00",
+        "2026-12-09T12:00:00+02:00",
+        "2026-12-09T18:00:00+02:00",
+        "2026-12-09T23:00:00+02:00",
+    ];
+    let two = [
+        sent(
+            "2026-12-09T08:30:00+02:00",
+            Some("2026-12-09T08:35:00+02:00"),
+        ),
+        sent("2026-12-09T10:30:00+02:00", None),
+    ];
+    let lists: [&[Sent]; 2] = [&[], &two];
+    let flags = [false, true];
+    for kind in NoticeKind::ALL {
+        for now in nows {
+            for list in lists {
+                for consent in flags {
+                    for stop in flags {
+                        for approved in flags {
+                            for seen in flags {
+                                let mut c = ctx(*kind, now, list);
+                                c.test_mode = true;
+                                c.consent = consent;
+                                c.on_stop_list = stop;
+                                c.template_approved = approved;
+                                c.already_seen = seen;
+                                assert!(
+                                    matches!(c.decide(), Decision::Skip(_)),
+                                    "{kind:?} at {now} gave {:?}",
+                                    c.decide()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // With nothing else wrong the reason is TestMode, for every kind.
+    for kind in NoticeKind::ALL {
+        let mut c = ctx(*kind, "2026-12-09T12:00:00+02:00", &[]);
+        c.test_mode = true;
+        assert_eq!(c.decide(), Decision::Skip(SkipReason::TestMode), "{kind:?}");
+    }
+}
+
+#[test]
+fn earlier_sign_in_codes_do_not_block_or_defer_a_real_notice() {
+    // Three unopened codes today: past the cap of two and inside the 120 minute
+    // gap if they were counted.
+    let codes = [
+        sent_code("2026-12-09T09:00:00+02:00"),
+        sent_code("2026-12-09T09:30:00+02:00"),
+        sent_code("2026-12-09T10:00:00+02:00"),
+    ];
+    for kind in notice_kinds() {
+        let c = ctx(kind, "2026-12-09T10:10:00+02:00", &codes);
+        assert_eq!(c.decide(), Decision::SendNow, "{kind:?}");
+    }
+
+    // Mixed: codes plus one real unopened notice. Only the real one counts, so
+    // the cap (2) is not reached and the gap runs from the real notice.
+    let mixed = [
+        sent_code("2026-12-09T09:00:00+02:00"),
+        sent_code("2026-12-09T09:30:00+02:00"),
+        sent("2026-12-09T09:45:00+02:00", None),
+        sent_code("2026-12-09T10:00:00+02:00"),
+    ];
+    let c = ctx(NoticeKind::NewMessage, "2026-12-09T10:10:00+02:00", &mixed);
+    assert_eq!(
+        c.decide(),
+        Decision::DeferUntil(at("2026-12-09T11:45:00+02:00"))
+    );
+
+    // Two real notices still hit the cap even with codes in the list.
+    let capped = [
+        sent_code("2026-12-09T08:00:00+02:00"),
+        sent(
+            "2026-12-09T08:30:00+02:00",
+            Some("2026-12-09T08:31:00+02:00"),
+        ),
+        sent(
+            "2026-12-09T09:30:00+02:00",
+            Some("2026-12-09T09:31:00+02:00"),
+        ),
+    ];
+    let c = ctx(NoticeKind::NewMessage, "2026-12-09T12:00:00+02:00", &capped);
+    assert_eq!(c.decide(), Decision::Skip(SkipReason::DailyCap));
 }
 
 #[test]

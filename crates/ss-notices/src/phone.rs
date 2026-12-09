@@ -92,7 +92,11 @@ pub fn normalise_za_cell(s: &str) -> Result<String, PhoneError> {
     }
 
     // Cell ranges: 06x, 07x and 081 to 085. The rest (landlines, 080, 086,
-    // 087, 088, 089) are not cells.
+    // 087, 088, 089) are not cells. The brief gives no list of prefixes, so
+    // this is the implementer's reading of the national numbering plan. 085 is
+    // the least certain and stays on purpose: a wrongly accepted number only
+    // costs one undeliverable send (Graph error 131026, no retry), while a
+    // wrongly refused number means a paying owner never gets a notice.
     let mut chars = national.chars();
     let is_cell = matches!(
         (chars.next(), chars.next()),

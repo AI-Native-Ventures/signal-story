@@ -18,7 +18,10 @@ pub struct NoticeRules {
     pub second_after_minutes: u32,
 }
 
-/// A time of day, falling back to midnight if the numbers are out of range.
+/// A time of day. Only called with the fixed literals below, which are valid;
+/// the midnight fallback exists because a `const fn` cannot panic usefully and
+/// production code must not unwrap. The test `default_rules_are_the_brief_values`
+/// fails if a literal here is ever out of range, so a bad value cannot hide.
 const fn hm(hour: u32, min: u32) -> NaiveTime {
     match NaiveTime::from_hms_opt(hour, min, 0) {
         Some(t) => t,
@@ -41,6 +44,10 @@ impl Default for NoticeRules {
 /// A notice that already went to this person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sent {
+    /// What it was about. [`decide`] ignores [`NoticeKind::SignInCode`] entries
+    /// when counting the daily cap and the gap between notices, so the caller
+    /// may pass every recent send without filtering.
+    pub kind: NoticeKind,
     /// When it was sent.
     pub at: DateTime<Utc>,
     /// When the person opened it, if they did.
@@ -65,7 +72,8 @@ pub struct Ctx<'a> {
     pub template_approved: bool,
     /// The person already saw this in the portal.
     pub already_seen: bool,
-    /// Notices already sent to this person, newest or oldest first.
+    /// Messages already sent to this person, in any order. Sign in code
+    /// entries are ignored for the cap and the gap (see [`Sent::kind`]).
     pub sent_recently: &'a [Sent],
 }
 
@@ -101,9 +109,12 @@ pub enum Decision {
 ///
 /// Order of the checks:
 ///
-/// 1. A sign in code was asked for by the person, so it ignores consent, the
-///    stop list, test mode, the cap and quiet hours. It still needs an
-///    approved template.
+/// 1. A sign in code is exempt from the stop list, quiet hours, the daily cap
+///    and consent (ruling R44). The reason: the person asked for that one code
+///    on that number, and the request is the consent for an authentication
+///    message. It is not exempt from test mode (Skip(TestMode), so no live
+///    send; the caller shows the code in the test log) or from the approved
+///    template check, and it is never "already seen".
 /// 2. Every other kind is skipped, in this order, for the stop list, missing
 ///    consent, test mode, an unapproved template, or because the person
 ///    already saw it.
@@ -113,12 +124,22 @@ pub enum Decision {
 ///    than `second_after_minutes`, and never goes inside quiet hours.
 pub fn decide(rules: &NoticeRules, ctx: &Ctx) -> Decision {
     if ctx.kind == NoticeKind::SignInCode {
-        return if ctx.template_approved {
-            Decision::SendNow
-        } else {
-            Decision::Skip(SkipReason::TemplateNotApproved)
-        };
+        // Exemptions: stop list, quiet hours, daily cap, consent (see above).
+        if ctx.test_mode {
+            return Decision::Skip(SkipReason::TestMode);
+        }
+        if !ctx.template_approved {
+            return Decision::Skip(SkipReason::TemplateNotApproved);
+        }
+        return Decision::SendNow;
     }
+
+    // Codes never count toward the cap or the gap for real notices.
+    let earlier = || {
+        ctx.sent_recently
+            .iter()
+            .filter(|s| s.kind != NoticeKind::SignInCode)
+    };
 
     if ctx.on_stop_list {
         return Decision::Skip(SkipReason::StopList);
@@ -137,11 +158,7 @@ pub fn decide(rules: &NoticeRules, ctx: &Ctx) -> Decision {
     }
 
     let today = local_date(ctx.now);
-    let sent_today = ctx
-        .sent_recently
-        .iter()
-        .filter(|s| local_date(s.at) == today)
-        .count();
+    let sent_today = earlier().filter(|s| local_date(s.at) == today).count();
     if u32::try_from(sent_today).map_or(true, |n| n >= rules.max_per_day) {
         return if ctx.kind.is_critical() {
             Decision::DeferUntil(tomorrow_at(ctx.now, rules.quiet_to))
@@ -154,7 +171,7 @@ pub fn decide(rules: &NoticeRules, ctx: &Ctx) -> Decision {
     // than the gap.
     let gap = Duration::minutes(i64::from(rules.second_after_minutes));
     let mut earliest = ctx.now;
-    for s in ctx.sent_recently.iter().filter(|s| s.opened_at.is_none()) {
+    for s in earlier().filter(|s| s.opened_at.is_none()) {
         let ready = s.at + gap;
         if ready > earliest {
             earliest = ready;
