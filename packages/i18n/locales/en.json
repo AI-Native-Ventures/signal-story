@@ -315,6 +315,72 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentsOverview": {
+      "chip": {
+        "done": "Done",
+        "needs_person": "Needs a person",
+        "running": "Running"
+      },
+      "feed": {
+        "agent": "Agent",
+        "everything": "Everything",
+        "happened": "What happened",
+        "label": "What the agents did today",
+        "next": "Next",
+        "previous": "Previous",
+        "problems": "Problems",
+        "range": "{from} to {to} of {total}",
+        "tabs": "Show",
+        "time": "Time",
+        "title": "Today",
+        "what": "Kind"
+      },
+      "limits": {
+        "businessesPerDay": "Businesses found a day",
+        "change": "Change",
+        "offersPerDayPerNumber": "Offers a day, per number",
+        "previewsAtOnce": "Previews built at once",
+        "spendPerDay": "Spend a day, at most",
+        "title": "Limits"
+      },
+      "pause": {
+        "cancel": "Cancel",
+        "text": "All agents stop taking new work until you turn them on again.",
+        "title": "Pause all agents?"
+      },
+      "pauseAll": "Pause all",
+      "strip": {
+        "bookkeeper": "in",
+        "designer": "previews",
+        "messenger": "offers",
+        "publisher": "posts",
+        "scout": "found",
+        "success": "helped",
+        "support": "chats"
+      },
+      "table": {
+        "agent": "Agent",
+        "cost": "Cost today",
+        "doingNow": "Doing now",
+        "doneToday": "Done today",
+        "handedOver": "Handed over",
+        "label": "Agents today",
+        "on": "On",
+        "switch": "{name} on or off",
+        "without": "Without a person"
+      },
+      "tiles": {
+        "bothOpen": "Both still open",
+        "cost": "Cost today",
+        "handedOver": "Handed to a person",
+        "jobsDone": "Jobs done today",
+        "perClient": "{amount} a client",
+        "stillOpen": "{count} still open",
+        "without": "Finished without a person"
+      },
+      "title": "Agents",
+      "today": "Today"
+    },
     "agentsSubNav": {
       "autonomy": "How much they ask",
       "browser": "Browser",
