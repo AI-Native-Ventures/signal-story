@@ -78,6 +78,16 @@ test("the workflow job is gated to develop, uses the canary environment and runs
   assert.match(workflow, /--config "\$FLY_CONFIG"/);
 });
 
+test("the workflow polls the public /_readiness path, and Fly's own check uses it too", () => {
+  assert.match(workflow, /^\s+READY_PATH: \/_readiness$/m);
+  assert.match(workflow, /url="\$\{CANARY_BASE_URL\}\$\{READY_PATH\}"/);
+  assert.match(workflow, /CANARY_BASE_URL: https:\/\/api\.canary\.signalstory\.co\.za$/m);
+  assert.doesNotMatch(workflow, /readyz/);
+  assert.match(toml, /^path = "\/_readiness"$/m);
+  assert.match(toml, /^primary_region = "iad"$/m);
+  assert.match(toml, /PLACEHOLDER: set to the database region during owner setup/);
+});
+
 test("the workflow never mentions production or main", () => {
   assert.doesNotMatch(workflow, /\bprod(uction)?\b/i);
   assert.doesNotMatch(workflow, /refs\/heads\/main|branches: \[[^\]]*main/);

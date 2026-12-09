@@ -7,8 +7,8 @@
 # COLONY_ACCOUNT_KEK (only while still read), BUZZ_S3_ACCESS_KEY, BUZZ_S3_SECRET_KEY,
 # SS_BOOTSTRAP_RESEND_KEY. See deploy/sql/README.md for the two database roles.
 app = "signal-story-relay-canary"
-# Region is chosen by the coordinator (Phase 1 Task 19 Step 1): jnb when Fly offers both Postgres and
-# Redis there, otherwise iad. Change this line (and the Postgres and Redis apps) together.
+# PLACEHOLDER: set to the database region during owner setup (jnb when Fly offers both Postgres and
+# Redis there, otherwise iad). Change this line, the Postgres app and the Redis app together.
 primary_region = "iad"
 
 # The Dockerfile and its build target ("runtime") are passed on the flyctl command line by the

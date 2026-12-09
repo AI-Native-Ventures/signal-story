@@ -37,7 +37,7 @@ env:
   FLY_CONFIG: deploy/fly/signal-story-relay-canary.toml
   CANARY_BASE_URL: https://api.canary.signalstory.co.za
   # Healthy means this answers 200. Merge to healthy must fit in 15 minutes in total.
-  READY_PATH: /readyz
+  READY_PATH: /_readiness
   TOTAL_BUDGET_SECONDS: "900"
 
 jobs:
