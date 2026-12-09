@@ -18,7 +18,16 @@ import {
   copyDiff,
   describeCopyDiff,
 } from "../../scripts/ss-copy.mjs";
+import { limitFor } from "../../scripts/ss-limits.mjs";
 import { REF_SELECTORS, SCREENS } from "../../src/ss/harness/screens.ts";
+
+/**
+ * Screens are held to 0.1% differing pixels (the spec allows 0.5%; on a 1440 wide board that is thousands of pixels).
+ * A screen gets a looser limit, never above 0.5%, only by a named entry here with a one-line reason. There are none.
+ * Example: "admin/Map": { maxRatio: 0.003, reason: "map tiles anti-alias differently on each GPU" },
+ */
+const PINNED: Record<string, { maxRatio: number; reason: string }> = {};
+const registered = Object.keys(SCREENS);
 
 const HARNESS_ORIGIN = `http://127.0.0.1:${process.env.SS_HARNESS_PORT ?? "5611"}/`;
 const diffDir = path.resolve(
@@ -187,6 +196,7 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
         mkdirSync(diffDir, { recursive: true });
         const id = key.replace("/", "-");
         const result = comparePng(refPng, actual, {
+          maxRatio: limitFor(key, PINNED, registered),
           diffOut: path.join(diffDir, `${id}.png`),
         });
         if (process.env.SS_VISUAL_VERBOSE)
