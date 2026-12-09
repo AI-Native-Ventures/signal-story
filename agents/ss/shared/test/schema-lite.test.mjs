@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { MAX_REF_DEPTH, assertSupported, validate } from "../schema-lite.mjs";
+import { MAX_REF_DEPTH, MAX_VALIDATE_STEPS, assertSupported, validate } from "../schema-lite.mjs";
 
 const ok = (schema, value) => assert.ok(validate(schema, value).valid, JSON.stringify(validate(schema, value).errors));
 const bad = (schema, value) => assert.equal(validate(schema, value).valid, false, JSON.stringify(value));
@@ -147,4 +147,41 @@ test("D5: a $ref cycle that never reads data is refused at load; a recursive sha
   let ok = {};
   for (let i = 0; i < 10; i++) ok = { kids: [ok] };
   assert.ok(validate(tree, ok).valid);
+});
+
+test("N5: a self-referencing anyOf or oneOf cannot go exponential, the step budget fails closed", () => {
+  for (const keyword of ["anyOf", "oneOf", "allOf"]) {
+    const schema = { $ref: "#/$defs/A", $defs: { A: { [keyword]: [{ $ref: "#/$defs/A" }, { $ref: "#/$defs/A" }] } } };
+    // Best of five: the work is bounded by the budget every time, a busy machine is not.
+    let ms = Infinity;
+    let r;
+    for (let i = 0; i < 5; i++) {
+      const t0 = performance.now();
+      r = validate(schema, "x");
+      ms = Math.min(ms, performance.now() - t0);
+    }
+    assert.equal(r.valid, false, keyword);
+    assert.ok(ms < 50, `${keyword}: ${ms.toFixed(1)} ms`);
+    assert.ok(r.errors.some((e) => /stopped after/.test(e)) || r.errors.some((e) => /deeper than/.test(e)), r.errors.join("; "));
+  }
+  // Mutual recursion through two applicators.
+  const mutual = {
+    $ref: "#/$defs/A",
+    $defs: { A: { anyOf: [{ $ref: "#/$defs/B" }, { $ref: "#/$defs/B" }] }, B: { oneOf: [{ $ref: "#/$defs/A" }, { $ref: "#/$defs/A" }] } },
+  };
+  let best = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const t1 = performance.now();
+    assert.equal(validate(mutual, 1).valid, false);
+    best = Math.min(best, performance.now() - t1);
+  }
+  assert.ok(best < 50, `${best.toFixed(1)} ms`);
+  // A budget error is a result, not a throw, and the next call starts from zero.
+  const small = { type: "array", items: { type: "integer" } };
+  assert.ok(validate(small, [1, 2, 3]).valid);
+  assert.ok(!validate(small, new Array(MAX_VALIDATE_STEPS + 5).fill(1)).valid);
+  assert.ok(validate(small, [1, 2, 3]).valid);
+  // A big honest value under the budget still validates.
+  assert.ok(validate(small, new Array(MAX_VALIDATE_STEPS - 5).fill(1)).valid);
+  assert.equal(MAX_VALIDATE_STEPS, 10000);
 });

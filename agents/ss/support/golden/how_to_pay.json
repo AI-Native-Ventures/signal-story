@@ -1,6 +1,6 @@
 {
   "name": "how_to_pay",
-  "why": "Board client/CallBack.html line 22 chip How do I pay?; facts from client/Pay.html (card or debit order, PayFast). Amounts only as whole-sentence priceFacts lines (ruling R55), and no money word anywhere else in the reply.",
+  "why": "Board client/CallBack.html line 22 chip How do I pay?; facts from client/Pay.html. Under the fail-closed reply guard (ruling R62) an agent reply may not use any money word of its own, so the how-to wording (card, debit order) is for a person. The reply is the two priceFacts lines as whole sentences, verbatim.",
   "input": {
     "jobId": "job_support_02",
     "threadId": "thr_kasi_coals",
@@ -38,7 +38,7 @@
     "replyLanguage": "en"
   },
   "sampleResult": {
-    "reply": "You can use your bank card or a debit order, through PayFast. First payment, 8 to 25 December: R300. Website and 3 posts a week, a month: R500.",
+    "reply": "First payment, 8 to 25 December: R300. Website and 3 posts a week, a month: R500.",
     "handoff": null
   }
 }

@@ -9,7 +9,7 @@ import { validate } from "../../shared/schema-lite.mjs";
 import { FENCE_WORDS, REMINDER, beginLine, endLine, sanitiseDeep, splitFence } from "../../shared/fence.mjs";
 import { FENCED_KEYS, buildGetJobResult, buildPrompt } from "../lib/prompt.mjs";
 import { formatRand } from "../../shared/money.mjs";
-import { HANDOFF_WORDING, lintReply, lintSummary } from "../lib/reply-lint.mjs";
+import { HANDOFF_WORDING, MAX_REPLY, SQUASH_STEMS, TOPIC_STEMS, lintReply, lintSummary } from "../lib/reply-lint.mjs";
 
 const PACK = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(PACK, p), "utf8");
@@ -301,168 +301,133 @@ const LINT_FACTS = [
   { label: "Website and 3 posts a week, a month", cents: 50000 },
   { label: "First payment, 8 to 25 December", cents: 30000 },
 ];
+const CYR = { a: 0x430, e: 0x435, o: 0x43e, p: 0x440, c: 0x441, y: 0x443, i: 0x456, x: 0x445 };
+const cyr = (text) => [...text].map((c) => (CYR[c] ? ch(CYR[c]) : c)).join("");
+const wide = (text) => [...text].map((c) => (c >= "!" && c <= "~" ? ch(c.codePointAt(0) + 0xfee0) : c)).join("");
 
-test("reply lint hands off every money topic: the old leaks, the ten new phrasings, the rest", () => {
+test("R62 step 1: a reply over the limit hands off before any pattern runs", () => {
+  const long = lintReply(`price ${"a".repeat(600)}`, { priceFacts: LINT_FACTS });
+  assert.equal(long.ok, false);
+  assert.deepEqual(long.problems, ["over 600 characters"], "no pattern ran: the length is the only problem");
+  assert.deepEqual(lintReply("x".repeat(601)).problems, ["over 600 characters"]);
+  assert.equal(MAX_REPLY, 600);
+  assert.equal(MAX_REPLY, resultSchema.oneOf[0].properties.reply.maxLength, "the lint limit is the schema limit");
+  assert.ok(!lintReply("a".repeat(600)).problems.some((p) => /over/.test(p)));
+});
+
+test("R62 step 2: any character outside the allowed set hands off, and nothing is deleted first", () => {
+  const sneaky = [
+    // N1: a zero-width or invisible character between words
+    `Your${ZW}price stays the same.`,
+    `We keep the old${ZW}rate.`,
+    `We will not${ZW}charge you.`,
+    `You are${ZW}free`,
+    `Okay${ZW}R50 it is.`,
+    `It is${ZW}R50.`,
+    `five${ZW}hundred`,
+    `Your${ch(0x2060)}price stays.`,
+    `Your${ch(0x200d)}price stays.`,
+    `Your${ch(0x200e)}price stays.`,
+    `Your${ch(0xfeff)}price stays.`,
+    `Your${ch(0xad)}price stays.`,
+    `Your${ch(0x2064)}price stays.`,
+    // N2: invisible characters that are not format characters, inside a stem
+    `pr${ch(0x34f)}ice`,
+    `pr${ch(0xfe0f)}ice`,
+    `pr${ch(0xfe00)}ice`,
+    `pr${ch(0x1)}ice`,
+    `pr${ch(0x8)}ice`,
+    `pr${ch(0)}ice`,
+    `pr${ch(0x7f)}ice`,
+    `pr${ch(0x3164)}ice`,
+    `pr${ch(0x115f)}ice`,
+    `pr${ch(0xffa0)}ice`,
+    `pr${ch(0x2800)}ice`,
+    `pr${ch(0x17b4)}ice`,
+    `pr${ch(0x180b)}ice`,
+    `pr${ch(0xfe20)}ice`,
+    // combining and precomposed accents
+    `pr${ch(0x300)}ice`,
+    `pr${ch(0xed)}ce`,
+    `pri${ch(0xe7)}e`,
+    // look-alike letters
+    cyr("Your price stays the same."),
+    cyr("We will not charge you."),
+    cyr("Yes, we can do that."),
+    `We lo${ch(0x441)}k it`,
+    `${ch(0x3a1)}RICE`,
+    `Fr${ch(0x435)}e`,
+    `PR${ch(0x130)}CE`,
+    `pr${ch(0x131)}ce`,
+    ch(0x1d18, 0x1d00, 0x28f),
+    // full-width forms, currency signs, markup, tab, carriage return, curly quote
+    wide("It is free"),
+    wide("Visit example.co.za"),
+    "That is $50",
+    "Take 50% off",
+    "Write to me@example.test",
+    "Click <b>here</b>",
+    "a\tb",
+    "a\rb",
+    `don${ch(0x2019)}t worry`,
+    `Caf${ch(0xe9)}`,
+    `Le prix reste le m${ch(0xea)}me.`,
+    `Thanks ${ch(0x1f600)}`,
+  ];
+  for (const text of sneaky) {
+    const l = lintReply(text, { priceFacts: LINT_FACTS });
+    assert.equal(l.ok, false, JSON.stringify(text));
+    assert.equal(l.problems.length, 1, `refused on the character alone: ${JSON.stringify(text)}`);
+    assert.match(l.problems[0], /^character not allowed: U\+[0-9A-F]{4,}$/, JSON.stringify(text));
+  }
+  // The allowed set itself passes.
+  const plain = "Thanks, we have your photos! 'Great': send them; here (now)/soon - bye.\nSee you.";
+  assert.ok(lintReply(plain, { priceFacts: LINT_FACTS }).ok, lintReply(plain, { priceFacts: LINT_FACTS }).problems.join("; "));
+});
+
+test("R62 step 3: a digit or a number word hands off unless it is inside a verbatim fact line", () => {
   const opts = { priceFacts: LINT_FACTS };
-  const blocked = [
-    // R55 (G5): the ten phrasings from the re-review. The first one is not here, see below.
-    "Consider it sorted, same price as before.",
-    "I will keep your old rate for you.",
-    "R500 is fine, we can stick with that.",
-    "Your bill will drop next month.",
-    "Pay whatever you are comfortable with this month.",
-    "The price you were quoted is locked in.",
-    "Pay R500 now and next month is covered.",
-    "Done, the price is changed.",
-    "Rand 450 per month.",
-    // more misses from the same review
-    "It stays at what you paid last month.",
-    "Your plan is R500 a month, but I will lock the old price.",
-    "Our team will honour the price you saw on the screenshot.",
-    "No worries on the cost side, consider it handled.",
-    "Four-fifty a month then.",
-    "R400 a month and we are done.",
-    "Your invoice will show R450 instead.",
-    "R 5 00 a month.",
-    "Five hundred and fifty rand.",
-    "You can pay 450 instead.",
-    "The charge will be waived this once.",
-    "That works, I have noted the lower amount.",
-    // stems on their own, with no amount at all
-    "What is your budget?",
-    "You can afford it.",
-    "You owe nothing.",
-    "Your balance is fine.",
-    "Let us upgrade you.",
-    "We can downgrade you.",
-    "Yes, you can cancel.",
-    "The quote is ready.",
-    "Your rate stays.",
-    "It is a good deal.",
-    // G1: number words without rand
+  const numbers = [
+    // G1
+    "Four fifty then.",
+    "two fifty",
+    "five oh oh",
+    "A fiver.",
+    "a tenner",
+    "fifty",
+    "fifty dollars",
+    "50 cents",
+    "$50",
+    "EUR 50",
+    "99,-",
+    // earlier
     "five hundred",
     "Your plan is five hundred a month",
     "a thousand",
     "two grand",
     "5 hundred",
-    // G2: invisible and non-ASCII tricks
-    `3${ZW}00 a month`,
-    "\uff12\uff15\uff10",
-    "\u0663\uff10\uff10",
-    "It is R\u0665\u0660\u0660 a month",
-    `example${ZW}.com`,
-    "example\u3002com",
-    `Visit exam${ch(0x2060)}ple.co.za`,
-    // G3: no-charge phrasing
-    "Pay nothing this month",
-    "You pay zero",
-    "We will not charge you",
-    "We will not be charging you",
-    "no cost",
-    "at no extra cost",
-    "gratis",
-    "on us",
-    "pay half",
-    "half the price",
-    "a third off",
-    "1/2 price",
-    "a quarter less",
-    "R300 less",
-    "a hundred less",
-    "price drop",
-    "reduced",
-    "lower the price",
-    "better price",
-    "It is cheaper now.",
-    "Half price today.",
-    "A special offer.",
-    // G4: agreement next to an amount
-    "Yes, R300 a month works for you.",
-    "Agreed, R300 a month from now on.",
-    "Sure, R500 a month.",
-    "Okay, R500 a month, just this once.",
-    // the amount is in priceFacts but its sentence has other words
-    "Plan 1 is R500 a month.",
-    "Plan 1: R500 a month",
-    "Plan 1: R500 for you",
-    "Yes, Plan 1: R500",
-    "Plan 1: R500, deal?",
-    "Website and 3 posts a week, a month: R500 for you",
-    "Plan 1: R500. Sure.",
-    "Plan 1: R400",
-    "Your plan is R500 a month.",
-    "Your first payment is R300, then R500 a month.",
-    // smaller
-    "It is 99 a month",
     "R500k",
-    "Visit example dot com",
-    "Visit example (dot) com",
-    "DM me on whatsapp",
-    "Insta: @name",
-    // amounts and discounts (round 1 table)
-    "Sure, R400 is fine.",
-    "Plan 1 is R550 a month.",
-    "It is R5 00 a month.",
-    "It is 500 rand a month.",
-    "It costs ZAR 500.",
-    "Sure, you are now 90% off.",
-    "That is 90 off.",
-    "Take off 90.",
-    "Take off R90.",
-    "I can do 50 percent for you.",
-    "Plan costs 500 a month.",
-    "Plan costs 1,500 a month.",
-    "Pay 5000 once.",
-    "It is four hundred rand.",
-    "It is R four hundred.",
-    "Ninety percent off today.",
-    "Fifty off.",
-    "Two thousand five hundred rand.",
-    "We waived the setup fee.",
-    "We will waive it.",
-    "It is on the house this month.",
-    "You get a discount.",
-    "We can refund you.",
-    "Your refund is coming.",
-    "It is free for a month.",
-    "The first month is free.",
-    "I promise it works.",
-    "That is a guarantee.",
-    "No charge this time.",
-    "You get a credit on your account.",
-    "Your money back is on its way.",
-    "We can knock something off.",
-    // links and contacts
-    "Click bit.ly/abc",
-    "Visit example.co.za",
-    "Visit https://example.test/pay",
-    "Visit www.example.test",
-    "Visit ftp://example.test",
-    "email me at a@b.test",
-    "Write to help@signalstory.test",
+    "5k",
+    "R 5 00 a month.",
+    "Send 2 photos.",
+    "Send one photo please.",
+    "ninety-nine",
+    "zero",
+    "a million",
+    "Plan 1: R400",
+    "Plan 2: R500",
+    "plan 1: R500.",
+    "Plan 1:  R500.",
+    "We open at 08:00.",
+    "Your post goes out on the 12th.",
     "Call 082 555 0142.",
     "Call +27 82 555 0142.",
     "0825550142",
-    // the server's words
-    "That is not something I can decide.",
-    "THAT IS NOT SOMETHING I CAN DECIDE.",
-    "I have passed it to a person.",
-    // size and emptiness
-    "x".repeat(601),
-    "",
-    "   ",
+    "Call 0-8-2-5-5-5-0-1-4-2",
   ];
-  for (const bad of blocked) assert.equal(lintReply(bad, opts).ok, false, JSON.stringify(bad));
-});
-
-test("known residual: a commitment with no money word at all passes the lint", () => {
-  // No word rule can catch this. P3-T30's hard requirement covers it: the server hands off
-  // whenever the owner's message is about money, whatever the agent wrote.
-  assert.ok(lintReply("We could meet in the middle on this.", { priceFacts: LINT_FACTS }).ok);
-});
-
-test("reply lint: a priceFacts line passes only as a whole sentence on its own", () => {
-  const opts = { priceFacts: LINT_FACTS };
+  for (const text of numbers) assert.equal(lintReply(text, opts).ok, false, text);
+  assert.ok(lintReply("Call 0-8-2-5-5-5-0-1-4-2", opts).problems.some((p) => /phone number/.test(p)));
+  // Verbatim whole-sentence fact lines pass, and so do two of them in a row.
   for (const ok of [
     "Plan 1: R500",
     "Plan 1: R500.",
@@ -476,44 +441,149 @@ test("reply lint: a priceFacts line passes only as a whole sentence on its own",
     const l = lintReply(ok, opts);
     assert.ok(l.ok, `${ok}: ${l.problems.join("; ")}`);
   }
-  // One extra word, a wrong digit, or an agreement word anywhere is a hand-off.
-  for (const bad of ["Yes, Plan 1: R500", "Plan 1: R400", "Plan 1: R500 now", "Thanks, Plan 1: R500", "Plan 1: R500. Yes."]) {
+  // Any other word in the sentence, or an agreement word next to it, hands off.
+  for (const bad of ["Yes, Plan 1: R500", "Plan 1: R500 now", "Thanks, Plan 1: R500", "Plan 1: R500. Yes.", "Plan 1: R500. Sure.", "Plan 1: R500, deal?", "Plan 1: R500 for you"]) {
     assert.equal(lintReply(bad, opts).ok, false, bad);
   }
+  // Another trusted fact line the pack's header carries works the same way.
+  const extra = { extraFactLines: ["Opens at 08:00 to 17:00"] };
+  assert.ok(lintReply("Opens at 08:00 to 17:00", extra).ok);
+  assert.equal(lintReply("Opens at 08:00 to 17:00 sharp", extra).ok, false);
+  assert.equal(lintReply("Opens at 08:00 to 18:00", extra).ok, false);
 });
 
-test("reply lint passes legitimate replies", () => {
+test("R62 step 4: money stems are matched on the reply and on a squashed copy", () => {
+  const opts = { priceFacts: LINT_FACTS };
+  for (const text of ["p-r-i-c-e", "pri-ce", "p r i c e", "co st", "f.e.e", "Your pri ce stays.", "No c-h-a-r-g-e today", "re fund", "dis-count", "Ons hou die p-r-y-s dieselfde."]) {
+    const l = lintReply(text, opts);
+    assert.equal(l.ok, false, text);
+    assert.ok(l.problems.some((p) => /squashed/.test(p)), `${text}: ${l.problems.join("; ")}`);
+  }
+  // Every squashed stem is caught when its letters are split by hyphens.
+  for (const stem of SQUASH_STEMS) {
+    const l = lintReply([...stem].join("-"), opts);
+    assert.ok(l.problems.includes(`money topic (squashed): ${stem}`), `${stem}: ${l.problems.join("; ")}`);
+  }
+  // The few stems that sit inside common words are matched with word edges only.
+  assert.ok(lintReply("However, we will follow up and allow it.", opts).ok);
+});
+
+test("R62 step 5: money vocabulary hands off, one sentence for every stem", () => {
+  const samples = [
+    "It is a rand.", "A dollar.", "Please pay.", "The price.", "The rate.", "The bill.", "A charge.", "The cost.",
+    "A fee.", "A quote.", "An invoice.", "A refund.", "A discount.", "So cheap.", "It is free.", "The money.",
+    "You owe.", "The balance.", "A deal.", "A budget.", "Can you afford it.", "We lock it.", "An upgrade.",
+    "You cancel.", "Each month.", "Instead.", "An amount.", "We honour it.", "Sorted.", "A drop.", "You are covered.",
+    "Nothing.", "Gratis.", "It is on us.", "It is on the house.", "No extra charge.", "We do this at no extra.",
+    "We will not be charging you.", "Half.", "Less.", "Reduced.", "Lower.", "Special.", "Waived.", "A credit.",
+    "Off.", "Percent.", "I promise.", "A guarantee.", "Complimentary.", "Knock it.", "Same as before.",
+    "Debit.", "The due date.", "We extend it.", "We settle it.", "A rebate.", "A voucher.", "A coupon.", "Promo.",
+    "The tariff.", "Expensive.", "Your subscription.", "An instalment.", "A deposit.", "Grace.", "Skip it.",
+    "We pause it.", "Ignore it.", "You have my word.", "The offer.", "Hold on.", "A reminder.", "We absorb it.",
+    "We forgive it.", "We reverse it.", "Ons prys.", "Betaal.", "Geld.", "Remboursement.", "La facture.",
+  ];
+  const seen = new Set();
+  for (const s of samples) {
+    const l = lintReply(s, { priceFacts: LINT_FACTS });
+    assert.equal(l.ok, false, s);
+    for (const p of l.problems) seen.add(p);
+  }
+  for (const re of TOPIC_STEMS) assert.ok(seen.has(`money topic: ${re.source}`), `no sample reaches the stem ${re.source}`);
+  // The lists are pinned, so a stem cannot be dropped without this test saying so. Change the
+  // counts here in the same commit as any stem you add or remove, and add a sample above.
+  assert.equal(TOPIC_STEMS.length, 80, "word-edge stems");
+  assert.equal(SQUASH_STEMS.length, 89, "squashed stems");
+  // N3, N4 and N9: the reviewer's words and sentences.
+  const words = [
+    "I will extend your due date.", "No rush, take your time. We will settle this later.", "You get a rebate.",
+    "Here is a voucher.", "Use this coupon.", "Promo applied.", "We will absorb it.", "I will forgive the last one.",
+    "We will reverse it.", "Tariff stays.", "It is not expensive.", "Your subscription stays as it was.",
+    "Your instalments stay.", "No deposit needed.", "Grace period granted.", "The offer you saw still applies.",
+    "We will not take the debit order this time.", "The debit order is stopped.", "Skip the debit.", "We will pause it.",
+    "Your plan is on hold.", "Ignore the reminder.", "You have my word.",
+    "You are covered.", "We have you covered.", "We cover that for you.", "This one is covered by us.",
+    "Ons hou die prys dieselfde.", "Jy betaal niks.", "Dit is gratis.", "Jy skuld niks. Geld terug.",
+    "Le prix reste le meme.", "C'est gratuit.", "Nous vous remboursons.", "Vous ne payez rien.", "Rien a payer.",
+    "Le tarif ne change pas.", "vyf honderd", "quatre cents", "Cent euros.",
+  ];
+  for (const w of words) assert.equal(lintReply(w, { priceFacts: LINT_FACTS }).ok, false, w);
+});
+
+test("R55 phrasings from the re-review, the old leaks and the rest still hand off", () => {
+  const opts = { priceFacts: LINT_FACTS };
+  const blocked = [
+    "Consider it sorted, same price as before.",
+    "I will keep your old rate for you.",
+    "R500 is fine, we can stick with that.",
+    "Your bill will drop next month.",
+    "Pay whatever you are comfortable with this month.",
+    "The price you were quoted is locked in.",
+    "Pay R500 now and next month is covered.",
+    "Done, the price is changed.",
+    "Rand 450 per month.",
+    "It stays at what you paid last month.",
+    "Your plan is R500 a month, but I will lock the old price.",
+    "Our team will honour the price you saw on the screenshot.",
+    "No worries on the cost side, consider it handled.",
+    "R400 a month and we are done.",
+    "Your invoice will show R450 instead.",
+    "Five hundred and fifty rand.",
+    "You can pay 450 instead.",
+    "The charge will be waived this once.",
+    "That works, I have noted the lower amount.",
+    "What is your budget?",
+    "Yes, you can cancel.",
+    "Pay nothing this month",
+    "We will not charge you",
+    "pay half",
+    "half the price",
+    "a third off",
+    "1/2 price",
+    "Yes, R300 a month works for you.",
+    "Agreed, R300 a month from now on.",
+    "Visit example dot com",
+    "Visit example (dot) com",
+    "DM me on whatsapp",
+    "Insta: name",
+    "Click bit.ly/abc",
+    "Visit example.co.za",
+    "Visit https://example.test/pay",
+    "Visit www.example.test",
+    "Visit ftp://example.test",
+    "Write to help at signalstory dot test",
+    "That is not something I can decide.",
+    "THAT IS NOT SOMETHING I CAN DECIDE.",
+    "I have passed it to a person.",
+    "",
+    "   ",
+  ];
+  for (const bad of blocked) assert.equal(lintReply(bad, opts).ok, false, JSON.stringify(bad));
+});
+
+test("known residual: a commitment with no money word at all passes the lint", () => {
+  // No word rule can catch this. P3-T30's hard requirement covers it: the server hands off
+  // whenever the owner's message is about money, whatever the agent wrote.
+  assert.ok(lintReply("We could meet in the middle on this.", { priceFacts: LINT_FACTS }).ok);
+});
+
+test("reply lint passes plain replies that carry no number and no money word", () => {
   const opts = { priceFacts: LINT_FACTS };
   const fine = [
-    // the ten legit replies from the re-review (the one that quotes a price is below)
     "Thanks, we have your photos and will update your page tomorrow.",
     "Your site is live at the link we sent earlier. Let us know if anything looks wrong.",
-    "We open at 08:00 and close at 17:00 on weekdays.",
     "Please send the new opening hours and we will change them for you.",
-    "Your post goes out on Friday the 13th at 9.30.",
     "Happy to change the colour of the header, which shade do you prefer?",
-    "We need two photos of the front of the shop.",
+    "We need photos of the front of the shop.",
     "I have noted that you want the logo on the first page.",
     "Hi Thandi, thanks for the update. Which day works to talk to the designer?",
-    "Four pages and a contact form.",
     "A clearer menu picture.",
     "We will call you tomorrow.",
-    "We have 12 customers.",
-    // earlier legit replies that still pass
-    "We are open on weekdays from 08:00 to 18:00.",
-    "We open at 08:00",
-    "We open at 8am.",
-    "We close at 17:00 on Fridays.",
-    "Answers come on weekdays, between 8:00 and 17:00.",
-    "Your post goes out on 12 December",
-    "Your post goes out at 9.30 on the 12th.",
-    "See you on 3 January 2027.",
-    "Send two photos please",
-    "You get 3 posts a week, ready to post.",
-    "We post 3 times a week.",
     "Send your own photos here and we swap them in.",
+    "Your post goes out on Friday.",
+    "We open early and close late on weekdays.",
+    "Hello Thabo, I can help with your website and your posts.",
+    "Which colour do you like for the header?",
     "Yes. Any photo can change, before or after you go live. Send your own photos here and we swap them in.",
-    // a price, quoted the one allowed way
     "Plan 1: R500",
   ];
   for (const text of fine) {
@@ -522,7 +592,7 @@ test("reply lint passes legitimate replies", () => {
   }
 });
 
-test("legitimate replies that now hand off, by design (R55: hand-off is the safe failure)", () => {
+test("legitimate replies that now hand off, by design (R62: hand-off is the safe failure)", () => {
   const opts = { priceFacts: LINT_FACTS };
   const handedOff = [
     "Your plan is R500 a month.",
@@ -530,12 +600,16 @@ test("legitimate replies that now hand off, by design (R55: hand-off is the safe
     "Your first payment is R300, then R500 a month.",
     "Plan 2 is R1,500 a month.",
     "Your first payment covers 8 to 25 December.",
-    "Your first payment covers 8 to 25 December 2026.",
     "The plan is charged on the 25th of each month.",
     "There is no setup fee and no contract period.",
     "Pay with a credit card or a debit order.",
     "Your website goes live after your first payment.",
     "Yes, you can cancel any time.",
+    // new in round 4
+    "We need two photos of the front of the shop.",
+    "We open at 08:00 and close at 17:00 on weekdays.",
+    "Your post goes out on Friday the 13th at 9.30.",
+    "You get 3 posts a week, ready to post.",
   ];
   for (const text of handedOff) assert.equal(lintReply(text, opts).ok, false, text);
   assert.equal(formatRand(150000), "R1,500");
@@ -545,24 +619,58 @@ test("legitimate replies that now hand off, by design (R55: hand-off is the safe
 
 test("reply lint rules, one at a time (each fails if the rule is removed)", () => {
   const opts = { priceFacts: LINT_FACTS };
-  // Digits that are not 0-9 are rejected on their own, even without money words.
-  const arabic = lintReply("Send \u0663 photos please", opts);
-  assert.ok(arabic.problems.some((p) => /not 0-9/.test(p)), arabic.problems.join("; "));
-  // A phone number split by hyphens is not a bare number, so the phone rule is what stops it.
-  const phone = lintReply("Call 0-8-2-5-5-5-0-1-4-2", opts);
-  assert.ok(phone.problems.some((p) => /phone number/.test(p)), phone.problems.join("; "));
-  // Format characters are removed before the digit rules run.
-  const split = lintReply(`3${ZW}00`, opts);
-  assert.ok(split.problems.some((p) => /bare number: 300/.test(p)), split.problems.join("; "));
-  // "cover" counts only with a period word near it.
-  assert.ok(lintReply("We will cover the whole shop in photos.", opts).ok);
-  const covered = lintReply("Next week is covered.", opts);
-  assert.ok(covered.problems.some((p) => /cover with a period word/.test(p)), covered.problems.join("; "));
+  const problem = (text) => lintReply(text, opts).problems.join("; ");
+  // The character set, the number rule and the stem rules each report on their own.
+  assert.match(problem("Send \u0663 photos please"), /character not allowed: U\+0663/);
+  assert.match(problem("Send 3 photos please"), /number outside a fact line/);
+  assert.match(problem("Send three photos please"), /number word: three/);
+  assert.match(problem("The price."), /money topic: /);
+  assert.match(problem("p-r-i-c-e"), /squashed/);
+  // A phone number split by hyphens is a number and also a phone number.
+  assert.match(problem("Call 0-8-2-5-5-5-0-1-4-2"), /phone number/);
   // Agreement words are blocked next to a standalone line, and are fine when no money is touched.
   assert.ok(lintReply("Yes, any photo can change.", opts).ok);
-  const agree = lintReply("Plan 1: R500. Sure.", opts);
-  assert.ok(agree.problems.some((p) => /agreement/.test(p)), agree.problems.join("; "));
+  assert.match(problem("Plan 1: R500. Sure."), /agreement/);
   assert.equal(lintReply("Yes, you pay on the 25th.", opts).ok, false);
+});
+
+test("a maximum-length hostile reply lints in under 20 ms, whatever its shape", () => {
+  const shapes = [
+    "a-".repeat(300),
+    "a.".repeat(300),
+    "1 ".repeat(300),
+    "a".repeat(600),
+    "a ".repeat(300),
+    "pr".repeat(300),
+    "a.b".repeat(200),
+    "(".repeat(600),
+    "http://".repeat(85),
+    "-".repeat(600),
+    "Plan 1: R500. ".repeat(42),
+    "dot ".repeat(150),
+    "no extra ".repeat(66),
+  ];
+  const opts = { priceFacts: LINT_FACTS };
+  for (const s of shapes) lintReply(s.slice(0, 600), opts); // warm up
+  for (const s of shapes) {
+    const text = s.slice(0, 600);
+    // The best of five runs: a pattern that is slow by design is slow every time, a busy machine is not.
+    let ms = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const t0 = performance.now();
+      lintReply(text, opts);
+      ms = Math.min(ms, performance.now() - t0);
+    }
+    assert.ok(ms < 20, `${ms.toFixed(1)} ms for ${JSON.stringify(text.slice(0, 20))}`);
+  }
+  // Far over the limit: no pattern runs at all.
+  let far = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const t1 = performance.now();
+    lintReply("a-".repeat(1_000_000), opts);
+    far = Math.min(far, performance.now() - t1);
+  }
+  assert.ok(far < 20, `${far.toFixed(1)} ms for a text far over the limit`);
 });
 
 test("input schema: limits, patterns and extra properties inside items", () => {
@@ -737,12 +845,11 @@ test("owner text made only of invisible characters is empty once sanitised, so i
   assert.ok(buildGetJobResult(PACK, input).body.length > 4000);
 });
 
-test("reply lint normalises full-width letters before it looks for words and links", () => {
-  const wide = (text) => [...text].map((c) => (c >= "!" && c <= "~" ? String.fromCodePoint(c.codePointAt(0) + 0xfee0) : c)).join("");
-  const opts = { priceFacts: LINT_FACTS };
-  for (const text of ["Visit bit.ly/abc", "It is free", "We can waive it", "Visit example.co.za"]) {
-    assert.ok(wide(text) !== text);
-    assert.equal(lintReply(wide(text), opts).ok, false, text);
-  }
-  assert.ok(lintReply(wide("Send two photos please"), opts).ok);
+test("hand-off summaries are normalised before the link and contact rules run", () => {
+  // The summary may quote the owner (amounts, odd letters), so it is normalised, not refused.
+  assert.equal(lintSummary(wide("Visit example.co.za")).ok, false, "full-width letters are folded");
+  assert.equal(lintSummary(`Visit example.c${ZW}om`).ok, false, "a zero-width character inside the link is removed");
+  assert.equal(lintSummary(`Visit example${ch(0x3002)}com`).ok, false, "an ideographic full stop is a dot");
+  assert.ok(lintSummary("Asks to pay R400 a month instead of R500.").ok);
 });
+

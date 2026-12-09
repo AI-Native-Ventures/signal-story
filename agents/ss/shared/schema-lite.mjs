@@ -8,6 +8,11 @@
 // and JSON pointers anywhere else are refused at load. A chain of references that comes
 // back to itself without looking at any data is refused at load, and nested expansion is
 // limited to MAX_REF_DEPTH, so a schema can never loop.
+//
+// Step budget: one validate() call visits at most MAX_VALIDATE_STEPS schema nodes in all,
+// counting every branch of anyOf, oneOf, allOf and not. When the budget is spent the
+// result is invalid (it fails closed), so a self-referencing anyOf or oneOf cannot make the
+// work grow exponentially.
 // Shared by every agent pack (agents/ss/shared). The whole schema is checked once, up
 // front, for unsupported keywords and formats, whether or not a value ever reaches them.
 
@@ -39,6 +44,10 @@ const KEYWORDS = new Set([
 
 /** The most $ref expansions on one path while checking a value. Deeper data is invalid. */
 export const MAX_REF_DEPTH = 64;
+/** The most schema nodes one validate() call may visit. Beyond it the value is invalid. */
+export const MAX_VALIDATE_STEPS = 10000;
+
+class BudgetExceeded extends Error {}
 const LOCAL_REF = /^#\/\$defs\/([A-Za-z0-9_-]+)$/;
 function isRealDate(text) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -71,6 +80,7 @@ function deepEqual(a, b) {
 }
 
 function check(schema, value, path, errors, ctx) {
+  if (++ctx.budget.steps > MAX_VALIDATE_STEPS) throw new BudgetExceeded();
   if (schema === true) return;
   if (schema === false) {
     errors.push(`${path}: not allowed`);
@@ -82,7 +92,7 @@ function check(schema, value, path, errors, ctx) {
       return;
     }
     const target = ctx.root.$defs[LOCAL_REF.exec(schema.$ref)[1]];
-    check(target, value, path, errors, { root: ctx.root, depth: ctx.depth + 1 });
+    check(target, value, path, errors, { root: ctx.root, depth: ctx.depth + 1, budget: ctx.budget });
   }
   if (schema.type !== undefined) {
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
@@ -233,6 +243,13 @@ export function validate(schema, value) {
     assertSupported(schema);
     checked.add(schema);
   }
-  const errors = run(schema, value, "$", { root: schema, depth: 0 });
-  return { valid: errors.length === 0, errors };
+  try {
+    const errors = run(schema, value, "$", { root: schema, depth: 0, budget: { steps: 0 } });
+    return { valid: errors.length === 0, errors };
+  } catch (e) {
+    if (e instanceof BudgetExceeded) {
+      return { valid: false, errors: [`$: validation stopped after ${MAX_VALIDATE_STEPS} steps (schema too costly for this value)`] };
+    }
+    throw e;
+  }
 }
