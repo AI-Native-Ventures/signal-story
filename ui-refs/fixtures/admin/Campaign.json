@@ -1,0 +1,86 @@
+{
+  "needsCount": 5,
+  "title": "Upholstery, Soweto and Tembisa",
+  "state": "finding",
+  "found": 412,
+  "goal": 500,
+  "budget": { "spent": 310, "cap": 400 },
+  "searchTags": ["Furniture upholstery", "Car upholstery"],
+  "tab": "prospects",
+  "filter": "all",
+  "filterCounts": { "all": 412, "strong": 231, "accepted": 380, "pending": 32 },
+  "query": "",
+  "selectedIds": ["p1", "p2", "p4"],
+  "rows": [
+    {
+      "id": "p1",
+      "name": "Sunrise Upholstery",
+      "tags": ["Furniture upholstery"],
+      "website": "none",
+      "location": "Soweto",
+      "fit": 96,
+      "band": "strong",
+      "status": "pending"
+    },
+    {
+      "id": "p2",
+      "name": "Bongani Re-covers",
+      "tags": ["Furniture upholstery"],
+      "website": "none",
+      "location": "Tembisa",
+      "fit": 93,
+      "band": "strong",
+      "status": "pending"
+    },
+    {
+      "id": "p3",
+      "name": "Bravo Upholstery",
+      "tags": ["Furniture upholstery"],
+      "website": "facebook",
+      "location": "Soweto",
+      "fit": 92,
+      "band": "strong",
+      "status": "accepted"
+    },
+    {
+      "id": "p4",
+      "name": "Kings Upholstery",
+      "tags": ["Car upholstery"],
+      "website": "old",
+      "location": "Tembisa",
+      "fit": 88,
+      "band": "strong",
+      "status": "pending"
+    },
+    {
+      "id": "p5",
+      "name": "Sizwe Auto Trim",
+      "tags": ["Car upholstery"],
+      "location": "Soweto",
+      "fit": 86,
+      "band": "strong",
+      "status": "accepted"
+    },
+    {
+      "id": "p6",
+      "name": "Mfura Upholstery",
+      "tags": ["Furniture upholstery"],
+      "location": "Soweto",
+      "fit": 81,
+      "band": "possible",
+      "status": "accepted"
+    },
+    {
+      "id": "p7",
+      "name": "Comfort Zone Furniture",
+      "tags": [],
+      "website": "good",
+      "location": "Soweto",
+      "fit": 44,
+      "band": "possible",
+      "status": "pending"
+    }
+  ],
+  "page": { "from": 1, "to": 7, "total": 412 },
+  "widenTags": ["Auto trimmers", "Furniture repair", "Curtains and blinds"]
+}
