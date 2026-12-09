@@ -149,7 +149,7 @@ pub(crate) fn check_names(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> 
             sink.push(
                 Code::BadExtension,
                 Some(name),
-                "only manifest.json may be a json file",
+                "json files are not allowed (only the root manifest.json, which the checker itself reads)",
             );
         }
         if IMAGE_EXTENSIONS.contains(&ext.as_str()) && !name.starts_with("review/") {

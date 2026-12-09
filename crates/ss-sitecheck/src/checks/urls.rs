@@ -24,7 +24,7 @@ use url::Url;
 use super::facts::phone_key;
 use super::files::{nfc, Names};
 use super::Sink;
-use crate::{BusinessFacts, Code};
+use crate::{BusinessFacts, Code, Limits};
 
 /// What a resource url is for; decides which code a remote host gets.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,6 +48,8 @@ pub(super) struct Links {
     pub(super) tel: Option<String>,
     /// The wa.me link of the WhatsApp number.
     pub(super) wa: Option<String>,
+    /// The wa.me link with the one allowed greeting, `Hi <business name>`.
+    wa_greeting: Option<String>,
     /// Phone number keys, to tell a wrong spelling from a wrong number.
     phone_key: String,
     wa_key: Option<String>,
@@ -58,6 +60,20 @@ fn canonical(raw: &str) -> Option<String> {
     Url::parse(raw).ok().map(String::from)
 }
 
+/// Percent-encode every byte that is not an unreserved character
+/// (`A-Z a-z 0-9 - _ . ~`), so a space is `%20` and `+`, `&`, `#` never pass.
+fn encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for &b in s.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 impl Links {
     /// Work out the allowed external targets from the facts.
     pub(super) fn from_facts(facts: &BusinessFacts) -> Self {
@@ -66,12 +82,17 @@ impl Links {
         let tel = (!phone.is_empty())
             .then(|| canonical(&format!("tel:{phone}")))
             .flatten();
-        let wa = facts
+        let wa_digits = facts
             .whatsapp_e164
             .as_deref()
             .map(|n| n.trim().trim_start_matches('+'))
-            .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            .and_then(|n| canonical(&format!("https://wa.me/{n}")));
+            .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let wa = wa_digits.and_then(|n| canonical(&format!("https://wa.me/{n}")));
+        let name = facts.name.trim();
+        let wa_greeting = wa_digits.filter(|_| !name.is_empty()).and_then(|n| {
+            let text = encode_component(&format!("Hi {name}"));
+            canonical(&format!("https://wa.me/{n}?text={text}"))
+        });
         let mailto = facts
             .email
             .as_deref()
@@ -85,13 +106,17 @@ impl Links {
             .and_then(|u| Url::parse(u).ok())
             .filter(|u| u.scheme() == "https")
             .map(String::from);
-        for link in [&tel, &wa, &mailto, &facebook].into_iter().flatten() {
+        for link in [&tel, &wa, &wa_greeting, &mailto, &facebook]
+            .into_iter()
+            .flatten()
+        {
             set.insert(link.clone());
         }
         Self {
             set,
             tel,
             wa,
+            wa_greeting,
             phone_key: phone_key(phone),
             wa_key: facts.whatsapp_e164.as_deref().map(phone_key),
         }
@@ -307,6 +332,11 @@ impl Ctx<'_> {
         if self.judged.contains(path) {
             return;
         }
+        if Limits::extension_of(path) == "json" {
+            self.not_allowed(|| {
+                format!("{what} points at a json file, which is not allowed: {raw}")
+            });
+        }
         let found = resolve(&self.dir_nfc, path).is_some_and(|p| self.names.has_key(&p));
         if !found {
             self.sink.push_lazy(Code::BrokenLink, Some(file), || {
@@ -333,7 +363,9 @@ impl Ctx<'_> {
             Ok(url) => {
                 if self.links.tel.as_deref() == Some(raw) {
                     self.tel_found = true;
-                } else if self.links.wa.as_deref() == Some(raw) {
+                } else if self.links.wa.as_deref() == Some(raw)
+                    || self.links.wa_greeting.as_deref() == Some(raw)
+                {
                     self.wa_found = true;
                 } else if !self.links.set.contains(raw) {
                     self.refused_link(raw, &url);
@@ -391,6 +423,7 @@ impl Ctx<'_> {
             }
         } else if whatsapp {
             let right = self.links.wa.clone().unwrap_or_default();
+            let greeting = self.links.wa_greeting.clone();
             let digits: String = url
                 .path()
                 .trim_start_matches('/')
@@ -401,8 +434,11 @@ impl Ctx<'_> {
                 && !digits.is_empty()
                 && self.links.wa_key.as_deref() == Some(phone_key(&digits).as_str());
             if same {
-                self.not_allowed(|| {
-                    format!("write the WhatsApp link exactly as {right}, not {raw}")
+                self.not_allowed(|| match &greeting {
+                    Some(g) => {
+                        format!("write the WhatsApp link exactly as {right} or {g}, not {raw}")
+                    }
+                    None => format!("write the WhatsApp link exactly as {right}, not {raw}"),
                 });
             } else {
                 self.sink.push_lazy(Code::PhoneMismatch, Some(file), || {

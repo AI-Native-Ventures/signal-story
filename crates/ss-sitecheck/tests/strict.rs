@@ -892,3 +892,97 @@ fn no_script_in_any_spelling() {
         assert_blocked(&with_body(snippet), snippet);
     }
 }
+
+// ---------- R65: the one WhatsApp greeting ----------
+
+#[test]
+fn the_exact_whatsapp_greeting_passes_and_every_other_query_blocks() {
+    // The good page already holds the bare link; the greeting is a second form.
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "https://wa.me/27825550144",
+            "https://wa.me/27825550144?text=Hi%20Sunrise%20Tyres",
+        )
+    });
+    assert_clean(&b, "exact greeting replaces the bare link");
+    assert_clean(
+        &with_body("<a href=\"https://wa.me/27825550144?text=Hi%20Sunrise%20Tyres\">x</a>"),
+        "exact greeting next to the bare link",
+    );
+    for href in [
+        "https://wa.me/27825550144?text=Hi%20there",
+        "https://wa.me/27825550144?text=Hi+Sunrise+Tyres",
+        "https://wa.me/27825550144?text=Hi%20Sunrise%20Tyres&x=1",
+        "https://wa.me/27825550144?x=1&text=Hi%20Sunrise%20Tyres",
+        "https://wa.me/27825550144?text=hi%20sunrise%20tyres",
+        "https://wa.me/27825550144?text=Hi%20sunrise%20Tyres",
+        "https://wa.me/27825550144?text=Hi%20Sunrise%20Tyres%20",
+        "https://wa.me/27825550144?text=Hi Sunrise Tyres",
+        "https://wa.me/27825550144?text=Hi%2520Sunrise%2520Tyres",
+        "https://wa.me/27825550144?text=%48i%20Sunrise%20Tyres",
+        "https://wa.me/27825550144?text=Hi%20Sunrise%20Tyres#x",
+        "https://wa.me/27825550144?text=",
+        "https://wa.me/27825550144?",
+        "https://wa.me/27825550144/?text=Hi%20Sunrise%20Tyres",
+        "https://wa.me/27111111111?text=Hi%20Sunrise%20Tyres",
+        "https://api.whatsapp.com/send?phone=27825550144&text=Hi%20Sunrise%20Tyres",
+    ] {
+        let r = assert_blocked(&with_body(&format!("<a href=\"{href}\">x</a>")), href);
+        assert!(
+            r.has(Code::HtmlNotAllowed) || r.has(Code::PhoneMismatch),
+            "{href}: {:#?}",
+            r.findings
+        );
+    }
+}
+
+#[test]
+fn the_greeting_is_encoded_byte_for_byte_from_the_business_name() {
+    let mut f = facts();
+    f.name = "Bob & Sons+Co #1 Caf\u{e9}".to_string();
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace("Sunrise Tyres", "Bob &amp; Sons+Co #1 Caf\u{e9}")
+            .replace(
+                "https://wa.me/27825550144",
+                "https://wa.me/27825550144?text=Hi%20Bob%20%26%20Sons%2BCo%20%231%20Caf%C3%A9",
+            )
+    });
+    let r = check(&b, &f, &Limits::default());
+    assert!(
+        !r.findings.iter().any(|x| x.code == Code::HtmlNotAllowed),
+        "{:#?}",
+        r.findings
+    );
+    // A looser encoding of the same text still blocks.
+    edit(&mut b, "index.html", |s| {
+        s.replace("%26", "&").replace("%2B", "+")
+    });
+    let r = check(&b, &f, &Limits::default());
+    assert!(r.has(Code::HtmlNotAllowed), "{:#?}", r.findings);
+}
+
+// ---------- R65: json ----------
+
+#[test]
+fn a_page_cannot_point_at_a_json_file() {
+    let mut b = good();
+    b.insert("data.json", b"{}".to_vec());
+    for snippet in [
+        "<a href=\"manifest.json\">x</a>",
+        "<a href=\"data.json\">x</a>",
+        "<img src=\"data.json\" alt=\"x\">",
+    ] {
+        let mut page = b.clone();
+        edit(&mut page, "index.html", |s| {
+            s.replace("</main>", &format!("{snippet}</main>"))
+        });
+        assert_blocked(&page, snippet);
+    }
+    // A nested manifest.json is only a json file.
+    let mut nested = good();
+    nested.insert("sub/manifest.json", b"{}".to_vec());
+    let r = assert_blocked(&nested, "sub/manifest.json");
+    assert!(r.has(Code::BadExtension));
+}
