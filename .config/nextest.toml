@@ -33,6 +33,16 @@ max-threads = 1
 filter = "test(/cluster_global_/)"
 test-group = "postgres-cluster-global"
 
+[test-groups.postgres-migration-schema]
+# buzz-db's runtime::migration postgres tests drop and recreate the `public` schema of the database they run
+# against, so two of them at once fail at random (seen on develop: pass one at a time, fail in parallel). They run
+# serially, not excluded. Other postgres tests keep running in parallel next to them.
+max-threads = 1
+
+[[profile.postgres-ci.overrides]]
+filter = "package(buzz-db) and test(/^runtime::migration::postgres_tests::/)"
+test-group = "postgres-migration-schema"
+
 [[profile.postgres-ci.scripts]]
 # Script filters are separate from default-filter: they attach the setup and
 # isolation wrapper to the same automatically discovered test set.
