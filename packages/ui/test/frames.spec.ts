@@ -391,7 +391,7 @@ test.describe("coach mark", () => {
       const s = getComputedStyle(el);
       return { size: el.getAttribute("data-size"), height: s.height, radius: s.borderTopLeftRadius };
     });
-    expect(skip).toEqual({ size: "phone-44", height: "44px", radius: "12px" });
+    expect(skip).toEqual({ size: "phone-56", height: "56px", radius: "14px" });
     expect(next).toEqual({ size: "phone-56", height: "56px", radius: "14px" });
   });
 });

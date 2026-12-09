@@ -75,6 +75,18 @@
   gap: var(--ss-phone-button-primary-gap);
 }
 
+/* The pair secondary: phone-56 in the secondary variant, beside a 56 high primary (phone.button.secondary-56).
+   :where keeps the specificity at the size rule's, so fullWidth (below) still wins over the label-sized width. */
+.ss-button[data-size="phone-56"]:where([data-variant="secondary"]) {
+  flex: var(--ss-phone-button-secondary-56-flex);
+  width: var(--ss-phone-button-secondary-56-width);
+  height: var(--ss-phone-button-secondary-56-height);
+  padding: var(--ss-phone-button-secondary-56-padding);
+  border-radius: var(--ss-phone-button-secondary-56-border-radius);
+  font: var(--ss-phone-button-secondary-56-font);
+  gap: var(--ss-phone-button-secondary-56-gap);
+}
+
 .ss-button[data-size="phone-48"] {
   width: var(--ss-phone-button-quiet-48-width);
   height: var(--ss-phone-button-quiet-48-height);
@@ -272,6 +284,11 @@
 
 .ss-button[data-loading="true"][data-size="phone-44"] {
   width: var(--ss-phone-button-secondary-loading-width);
+}
+
+.ss-button[data-loading="true"][data-size="phone-56"]:where([data-variant="secondary"]) {
+  width: var(--ss-phone-button-secondary-56-loading-width);
+  padding: var(--ss-phone-button-secondary-56-loading-padding);
 }
 
 .ss-button[data-loading="true"][data-size="phone-text"] {
