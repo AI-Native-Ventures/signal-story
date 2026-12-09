@@ -69,6 +69,11 @@ CREATE TABLE ss_agents (
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- "Removed" is the only way out for an admin, an admin device or an agent: the app login (ss_app)
+-- cannot DELETE these rows, so the last-Everything-admin rule cannot be walked around with a
+-- stray DELETE. (1002's default privileges grant DELETE on every new table; take it back here.)
+REVOKE DELETE ON TABLE ss_admins, ss_admin_devices, ss_agents FROM ss_app;
+
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admins',        'Signal Story is a single community; the people who run it'),
     ('ss_admin_devices', 'Signal Story is a single community; admin device keys'),

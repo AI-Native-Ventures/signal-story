@@ -95,7 +95,7 @@ async fn role_change_is_logged() {
     assert_eq!(log.action, "admin.role_changed");
     assert_eq!(
         log.details,
-        json!({"from": "run_the_day", "to": "see_money"})
+        json!({"adminId": thabo.id, "from": "run_the_day", "to": "see_money"})
     );
     assert_eq!(log.actor_kind, "person");
     assert_eq!(log.actor_id, Some(second.id));
@@ -260,7 +260,10 @@ async fn last_everything_admin_cannot_be_removed() {
     assert_eq!(res.status(), 409);
     assert_eq!(res.json()["error"], "last_everything_admin");
     // Still signed in and still active.
-    assert_eq!(t.as_admin(&t.owner_admin).get("/api/ss/me").await.status(), 200);
+    assert_eq!(
+        t.as_admin(&t.owner_admin).get("/api/ss/me").await.status(),
+        200
+    );
 }
 
 /// A removed admin keeps their row, loses every device and gets 401 from then on.
@@ -274,9 +277,16 @@ async fn removing_an_admin_signs_them_out() {
         .patch(&admin_url(thabo.id), json!({"status": "removed"}))
         .await;
     assert_eq!(res.status(), 200, "{}", res.json());
-    assert_eq!(t.db.last_activity().await.action, "admin.removed");
+    let log = t.db.last_activity().await;
+    assert_eq!(log.action, "admin.removed");
+    assert_eq!(log.details, json!({"adminId": thabo.id}));
+    assert_eq!(log.actor_id, Some(t.owner_admin.id));
     assert_eq!(t.as_admin(&thabo).get("/api/ss/me").await.status(), 401);
-    let listed = t.as_admin(&t.owner_admin).get("/api/ss/admins").await.json();
+    let listed = t
+        .as_admin(&t.owner_admin)
+        .get("/api/ss/admins")
+        .await
+        .json();
     assert_eq!(listed["admins"].as_array().unwrap().len(), 1);
     // Removing someone twice is a 404, not a second line in the log.
     let before = t.db.activity_count().await;
@@ -488,7 +498,11 @@ async fn admins_list_shows_last_in_and_needs_the_invite_permission() {
     .await
     .unwrap();
 
-    let body = t.as_admin(&t.owner_admin).get("/api/ss/admins").await.json();
+    let body = t
+        .as_admin(&t.owner_admin)
+        .get("/api/ss/admins")
+        .await
+        .json();
     let admins = body["admins"].as_array().unwrap();
     assert_eq!(admins.len(), 2);
     let found = admins.iter().find(|a| a["id"] == json!(thabo.id)).unwrap();
@@ -511,41 +525,33 @@ async fn me_reads_and_changes_the_own_profile() {
     assert_eq!(me["role"], json!(thabo.role.as_str()));
     assert_eq!(me["permissions"].as_array().unwrap().len(), 4);
 
-    let photo = Uuid::new_v4();
     let res = c
         .patch(
             "/api/ss/me",
-            json!({"name": "  Thabo  ", "cell": "+27 82 000 0000", "notify": {"needs_a_person": true, "daily_list": false}, "photoMediaId": photo}),
+            json!({"name": "  Thabo  ", "cell": "+27 82 000 0000", "notify": {"needs_a_person": true, "daily_list": false}}),
         )
         .await;
     assert_eq!(res.status(), 200, "{}", res.json());
     let body = res.json();
     assert_eq!(body["name"], "Thabo");
     assert_eq!(body["cell"], "+27 82 000 0000");
-    assert_eq!(body["photoMediaId"], json!(photo));
     assert_eq!(
         body["notify"],
         json!({"needs_a_person": true, "daily_list": false})
     );
     let log = t.db.last_activity().await;
     assert_eq!(log.action, "admin.profile_changed");
-    assert_eq!(
-        log.details,
-        json!({"fields": ["name", "cell", "notify", "photoMediaId"]})
-    );
+    assert_eq!(log.details, json!({"fields": ["name", "cell", "notify"]}));
     assert_eq!(log.actor_id, Some(thabo.id));
     // The log carries field names, never the values.
     assert!(!log.details.to_string().contains("Thabo"));
 
     // Absent fields stay; null clears an optional one.
-    let res = c
-        .patch("/api/ss/me", json!({"cell": null, "photoMediaId": null}))
-        .await;
+    let res = c.patch("/api/ss/me", json!({"cell": null})).await;
     assert_eq!(res.status(), 200);
     let body = res.json();
     assert_eq!(body["name"], "Thabo");
     assert_eq!(body["cell"], json!(null));
-    assert_eq!(body["photoMediaId"], json!(null));
     assert_eq!(
         body["notify"],
         json!({"needs_a_person": true, "daily_list": false})
@@ -568,7 +574,9 @@ async fn me_refuses_bad_values_and_stores_nothing() {
         json!({"cell": "1".repeat(33)}),
         json!({"notify": "yes"}),
         json!({"notify": {"daily_list": "on"}}),
-        json!({"photoMediaId": "not-a-uuid"}),
+        // No media table keyed by UUID exists yet, so the photo cannot be set through the API.
+        json!({"photoMediaId": Uuid::new_v4()}),
+        json!({"photoMediaId": null}),
         json!({"name": 5}),
     ] {
         let res = c.patch("/api/ss/me", body.clone()).await;
@@ -724,6 +732,56 @@ async fn two_bootstraps_at_once_make_one_admin() {
     assert_eq!(agents, 7);
 }
 
+/// Guard: `DefaultBodyLimit` on the admin router. A request body past 16 KiB is refused with 413
+/// before it is read, and nothing changes.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_oversized_body_is_refused() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    let huge = format!(r#"{{"name": "{}"}}"#, "x".repeat(20 * 1024));
+    let res = t.as_admin(&thabo).patch_raw("/api/ss/me", &huge).await;
+    assert_eq!(res.status(), 413);
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch_raw(&admin_url(thabo.id), &huge)
+        .await;
+    assert_eq!(res.status(), 413);
+    assert_eq!(t.db.activity_count().await, 0);
+    assert_eq!(
+        t.as_admin(&thabo).get("/api/ss/me").await.json()["name"],
+        "Test admin"
+    );
+}
+
+/// Guard: the REVOKE DELETE in migration 1004. "Removed" is the only way out for an admin, so
+/// the last-Everything rule cannot be walked around with a stray DELETE.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_restricted_login_cannot_delete_admins_devices_or_agents() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    for table in ["ss_admin_devices", "ss_agents", "ss_admins"] {
+        let err = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
+            .execute(&t.db.app)
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("permission denied"),
+            "{table}: {err}"
+        );
+    }
+    assert_eq!(t.as_admin(&thabo).get("/api/ss/me").await.status(), 200);
+    // Reads, inserts and updates still work for the app.
+    assert_eq!(
+        t.as_admin(&t.owner_admin)
+            .get("/api/ss/admins")
+            .await
+            .status(),
+        200
+    );
+}
+
 // ---- speed ----------------------------------------------------------------------------------
 
 /// The per-request lookup is two index probes, at ten times the expected size. Prints the plan
@@ -788,6 +846,9 @@ async fn the_per_request_role_lookup_uses_indexes_at_ten_times_the_size() {
 
     // And through the real route, with the new size in place.
     let started = std::time::Instant::now();
-    assert_eq!(t.as_admin(&t.owner_admin).get("/api/ss/me").await.status(), 200);
+    assert_eq!(
+        t.as_admin(&t.owner_admin).get("/api/ss/me").await.status(),
+        200
+    );
     println!("GET /api/ss/me at 10x: {:?}", started.elapsed());
 }

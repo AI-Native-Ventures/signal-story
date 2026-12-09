@@ -6,17 +6,14 @@
 //! `--run-ignored ignored-only` (module name contains `postgres_tests`), and the Rust lane
 //! (`rust-ci`) skips them. Run locally with `BUZZ_TEST_DATABASE_URL` set and `--run-ignored all`.
 
-use axum::body::{to_bytes, Body};
-use axum::http::{Method, Request, StatusCode};
-use axum::Extension;
+use axum::http::{Method, StatusCode};
+use buzz_core::ss::roles::Role;
 use serde_json::{json, Value};
-use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::activity::Actor;
-use super::auth::{AdminSession, Permission};
 use super::settings::{self, SettingError};
-use super::test_support::TestDb;
+use super::test_support::{TestApp, TestClient, TestDb};
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
@@ -86,9 +83,14 @@ async fn unknown_key_is_refused_on_read_and_write() {
     let t = TestDb::new().await;
     let err = settings::get(&t.app, "nope.nothing").await.unwrap_err();
     assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
-    let err = settings::set_in_tx(&t.app, "nope.nothing", json!(1), Actor::admin(t.owner_admin))
-        .await
-        .unwrap_err();
+    let err = settings::set_in_tx(
+        &t.app,
+        "nope.nothing",
+        json!(1),
+        Actor::admin(t.owner_admin),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
 }
 
@@ -483,59 +485,51 @@ async fn default_community_row_exists() {
     assert_eq!(id.to_string(), "5195e000-0000-4000-8000-000000000001");
 }
 
-// ---- HTTP ---------------------------------------------------------------------------------
-
-fn session(t: &TestDb, permissions: &[Permission]) -> AdminSession {
-    AdminSession::new(Actor::admin(t.owner_admin), permissions.to_vec())
-}
+// ---- HTTP, through the real sign-in path ------------------------------------------------------
+//
+// Every request goes through `TestApp`: the device key in the request is resolved by the real
+// `load_current_admin`, which builds the `CurrentAdmin`; the settings routes turn it into an
+// `AdminSession` from the admin's role. Nothing here builds a session by hand.
 
 async fn call(
-    t: &TestDb,
-    session: Option<AdminSession>,
+    client: &TestClient,
     method: Method,
     uri: &str,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
-    let mut app = settings::router(t.app.clone());
-    if let Some(session) = session {
-        app = app.layer(Extension(session));
-    }
-    let mut request = Request::builder().method(method).uri(uri);
-    let body = match body {
-        Some(value) => {
-            request = request.header("content-type", "application/json");
-            Body::from(value.to_string())
-        }
-        None => Body::empty(),
+    let response = match (method, body) {
+        (Method::GET, _) => client.get(uri).await,
+        (Method::PUT, Some(body)) => client.put(uri, body).await,
+        (method, body) => panic!("call() does not send {method} with {body:?}"),
     };
-    let response = app.oneshot(request.body(body).unwrap()).await.unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, json)
+    (
+        StatusCode::from_u16(response.status()).expect("a real status"),
+        response.json(),
+    )
 }
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn http_get_returns_value_and_version_and_needs_a_session() {
-    let t = TestDb::new().await;
+    let t = TestApp::new().await;
     let uri = "/api/ss/settings/computers.heartbeat_seconds";
 
-    let (status, _) = call(&t, None, Method::GET, uri, None).await;
+    let (status, _) = call(&t.anonymous(), Method::GET, uri, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    let s = session(&t, &[]);
-    let (status, body) = call(&t, Some(s), Method::GET, uri, None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        body,
-        json!({"key": "computers.heartbeat_seconds", "value": 30, "version": 1})
-    );
+    // Any signed-in admin may read, whatever the role.
+    for role in Role::ALL {
+        let admin = t.admin(role).await;
+        let (status, body) = call(&t.as_admin(&admin), Method::GET, uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{role:?}");
+        assert_eq!(
+            body,
+            json!({"key": "computers.heartbeat_seconds", "value": 30, "version": 1})
+        );
+    }
 
-    let s = session(&t, &[]);
     let (status, body) = call(
-        &t,
-        Some(s),
+        &t.as_admin(&t.owner_admin),
         Method::GET,
         "/api/ss/settings/nope.nothing",
         None,
@@ -545,129 +539,123 @@ async fn http_get_returns_value_and_version_and_needs_a_session() {
     assert_eq!(body["code"], "unknown_setting");
 }
 
+/// Guard: `AdminSession::from(&CurrentAdmin)` and `permission_for`. A Run the day or See money
+/// admin is refused on both areas, an Everything admin is allowed, and the activity line names
+/// the admin who was signed in.
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn http_put_needs_the_permission_for_the_area() {
-    let t = TestDb::new().await;
+    let t = TestApp::new().await;
     let computers = "/api/ss/settings/computers.takeover_minutes";
     let connections = "/api/ss/settings/connections.failures_before_attention";
 
     // Signed out.
-    let (status, _) = call(&t, None, Method::PUT, computers, Some(json!({"value": 12}))).await;
+    let (status, _) = call(
+        &t.anonymous(),
+        Method::PUT,
+        computers,
+        Some(json!({"value": 12})),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // Signed in without the permission for either area.
-    let s = session(&t, &[]);
-    let (status, body) = call(
-        &t,
-        Some(s.clone()),
-        Method::PUT,
-        computers,
-        Some(json!({"value": 12})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(body["code"], "forbidden");
-
-    // The permission for the other area does not help.
-    let only_connections = session(&t, &[Permission::ConnectAccountsInviteAdmins]);
-    let (status, _) = call(
-        &t,
-        Some(only_connections),
-        Method::PUT,
-        computers,
-        Some(json!({"value": 12})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    let only_computers = session(&t, &[Permission::ChangeAgentInstructions]);
-    let (status, _) = call(
-        &t,
-        Some(only_computers),
-        Method::PUT,
-        connections,
-        Some(json!({"value": 3})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Signed in as a role that holds neither permission.
+    for role in [Role::RunTheDay, Role::SeeMoney] {
+        let admin = t.admin(role).await;
+        for (uri, value) in [(computers, 12), (connections, 3)] {
+            let (status, body) = call(
+                &t.as_admin(&admin),
+                Method::PUT,
+                uri,
+                Some(json!({"value": value})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{role:?} {uri}");
+            assert_eq!(body["code"], "forbidden");
+        }
+    }
 
     // Nothing changed and nothing was logged by the refusals.
-    assert_eq!(t.activity_count().await, 0);
+    assert_eq!(t.db.activity_count().await, 0);
     assert_eq!(
-        settings::get(&t.app, "computers.takeover_minutes")
+        settings::get(&t.db.app, "computers.takeover_minutes")
             .await
             .unwrap(),
         json!(10)
     );
-
-    // With the right permission each area can be changed.
-    let both = session(
-        &t,
-        &[
-            Permission::ChangeAgentInstructions,
-            Permission::ConnectAccountsInviteAdmins,
-        ],
+    assert_eq!(
+        settings::get(&t.db.app, "connections.failures_before_attention")
+            .await
+            .unwrap(),
+        json!(2)
     );
-    let (status, body) = call(
-        &t,
-        Some(both.clone()),
-        Method::PUT,
-        computers,
-        Some(json!({"value": 12})),
-    )
-    .await;
+
+    // An Everything admin can change each area.
+    let client = t.as_admin(&t.owner_admin);
+    let (status, body) = call(&client, Method::PUT, computers, Some(json!({"value": 12}))).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
         json!({"key": "computers.takeover_minutes", "value": 12, "version": 2})
     );
-    let (status, body) = call(
-        &t,
-        Some(both),
+    let (status, body) = call(&client, Method::PUT, connections, Some(json!({"value": 3}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["version"], 2);
+    assert_eq!(t.db.activity_count().await, 2);
+    let line = t.db.last_activity().await;
+    assert_eq!(line.action, "setting.changed");
+    assert_eq!(line.actor_id, Some(t.owner_admin.id));
+
+    // An admin demoted after signing in is refused on the very next request.
+    let second = t.admin(Role::Everything).await;
+    let (status, _) = call(
+        &t.as_admin(&second),
         Method::PUT,
-        connections,
-        Some(json!({"value": 3})),
+        computers,
+        Some(json!({"value": 13})),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["version"], 2);
-    assert_eq!(t.activity_count().await, 2);
+    sqlx::query("UPDATE ss_admins SET role = 'run_the_day' WHERE id = $1")
+        .bind(second.id)
+        .execute(&t.db.owner)
+        .await
+        .unwrap();
+    let (status, _) = call(
+        &t.as_admin(&second),
+        Method::PUT,
+        computers,
+        Some(json!({"value": 14})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        settings::get(&t.db.app, "computers.takeover_minutes")
+            .await
+            .unwrap(),
+        json!(13)
+    );
 }
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn http_put_reports_wrong_type_and_out_of_range_plainly() {
-    let t = TestDb::new().await;
+    let t = TestApp::new().await;
     let uri = "/api/ss/settings/computers.takeover_minutes";
-    let s = session(&t, &[Permission::ChangeAgentInstructions]);
+    let client = t.as_admin(&t.owner_admin);
 
-    let (status, body) = call(
-        &t,
-        Some(s.clone()),
-        Method::PUT,
-        uri,
-        Some(json!({"value": "ten"})),
-    )
-    .await;
+    let (status, body) = call(&client, Method::PUT, uri, Some(json!({"value": "ten"}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["code"], "wrong_type");
 
-    let (status, body) = call(
-        &t,
-        Some(s.clone()),
-        Method::PUT,
-        uri,
-        Some(json!({"value": 0})),
-    )
-    .await;
+    let (status, body) = call(&client, Method::PUT, uri, Some(json!({"value": 0}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["code"], "out_of_range");
     assert_eq!(body["min"], 1);
     assert_eq!(body["max"], 120);
 
     let (status, body) = call(
-        &t,
-        Some(s.clone()),
+        &client,
         Method::PUT,
         "/api/ss/settings/nope.nothing",
         Some(json!({"value": 1})),
@@ -676,18 +664,18 @@ async fn http_put_reports_wrong_type_and_out_of_range_plainly() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 
     // A body without "value" is a plain 400, not a server error.
-    let (status, _) = call(&t, Some(s), Method::PUT, uri, Some(json!({"nope": 1}))).await;
+    let (status, _) = call(&client, Method::PUT, uri, Some(json!({"nope": 1}))).await;
     assert!(
         status == StatusCode::BAD_REQUEST || status == StatusCode::UNPROCESSABLE_ENTITY,
         "{status}"
     );
-    assert_eq!(t.activity_count().await, 0);
+    assert_eq!(t.db.activity_count().await, 0);
 }
 
-async fn stored_versions(t: &TestDb, key: &str) -> i64 {
+async fn stored_versions(t: &TestApp, key: &str) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM ss_settings WHERE key = $1")
         .bind(key)
-        .fetch_one(&t.owner)
+        .fetch_one(&t.db.owner)
         .await
         .unwrap()
 }
@@ -697,14 +685,13 @@ async fn stored_versions(t: &TestDb, key: &str) -> i64 {
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn http_put_with_a_stale_expected_version_is_409_and_stores_nothing() {
-    let t = TestDb::new().await;
+    let t = TestApp::new().await;
     let key = "computers.takeover_minutes";
     let uri = format!("/api/ss/settings/{key}");
-    let s = session(&t, &[Permission::ChangeAgentInstructions]);
+    let client = t.as_admin(&t.owner_admin);
 
     let (status, body) = call(
-        &t,
-        Some(s.clone()),
+        &client,
         Method::PUT,
         &uri,
         Some(json!({"value": 20, "expected_version": 1})),
@@ -715,8 +702,7 @@ async fn http_put_with_a_stale_expected_version_is_409_and_stores_nothing() {
 
     // The second writer also loaded version 1.
     let (status, body) = call(
-        &t,
-        Some(s.clone()),
+        &client,
         Method::PUT,
         &uri,
         Some(json!({"value": 30, "expected_version": 1})),
@@ -731,13 +717,12 @@ async fn http_put_with_a_stale_expected_version_is_409_and_stores_nothing() {
         2,
         "the refused change stored nothing"
     );
-    assert_eq!(t.activity_count().await, 1, "and logged nothing");
-    assert_eq!(settings::get(&t.app, key).await.unwrap(), json!(20));
+    assert_eq!(t.db.activity_count().await, 1, "and logged nothing");
+    assert_eq!(settings::get(&t.db.app, key).await.unwrap(), json!(20));
 
     // Retrying with the version it was told about works.
     let (status, body) = call(
-        &t,
-        Some(s.clone()),
+        &client,
         Method::PUT,
         &uri,
         Some(json!({"value": 30, "expected_version": 2})),
@@ -751,22 +736,21 @@ async fn http_put_with_a_stale_expected_version_is_409_and_stores_nothing() {
         (40, json!({"value": 40})),
         (50, json!({"value": 50, "expected_version": null})),
     ] {
-        let (status, body) = call(&t, Some(s.clone()), Method::PUT, &uri, Some(body_json)).await;
+        let (status, body) = call(&client, Method::PUT, &uri, Some(body_json)).await;
         assert_eq!(status, StatusCode::OK, "{value}: {body}");
     }
-    assert_eq!(settings::get(&t.app, key).await.unwrap(), json!(50));
+    assert_eq!(settings::get(&t.db.app, key).await.unwrap(), json!(50));
 
     // An expected_version that is not a whole number is a bad request, not a guess.
     let (status, body) = call(
-        &t,
-        Some(s),
+        &client,
         Method::PUT,
         &uri,
         Some(json!({"value": 60, "expected_version": "two"})),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(settings::get(&t.app, key).await.unwrap(), json!(50));
+    assert_eq!(settings::get(&t.db.app, key).await.unwrap(), json!(50));
 }
 
 /// Guard: the version check happens under the key's lock. Two writers racing with the same
@@ -774,21 +758,21 @@ async fn http_put_with_a_stale_expected_version_is_409_and_stores_nothing() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires Postgres"]
 async fn http_put_two_racing_writers_with_the_same_expected_version_one_wins() {
-    let t = TestDb::new().await;
+    let t = TestApp::new().await;
     let key = "connections.check_interval_minutes";
     let uri = format!("/api/ss/settings/{key}");
-    let s = session(&t, &[Permission::ConnectAccountsInviteAdmins]);
+    let second = t.admin(Role::Everything).await;
+    let client_a = t.as_admin(&t.owner_admin);
+    let client_b = t.as_admin(&second);
 
     let a = call(
-        &t,
-        Some(s.clone()),
+        &client_a,
         Method::PUT,
         &uri,
         Some(json!({"value": 20, "expected_version": 1})),
     );
     let b = call(
-        &t,
-        Some(s),
+        &client_b,
         Method::PUT,
         &uri,
         Some(json!({"value": 25, "expected_version": 1})),
@@ -810,9 +794,9 @@ async fn http_put_two_racing_writers_with_the_same_expected_version_one_wins() {
     assert_eq!(loser_body["version"], 2);
     assert_eq!(loser_body["value"], winner_value);
     assert_eq!(stored_versions(&t, key).await, 2);
-    assert_eq!(t.activity_count().await, 1);
+    assert_eq!(t.db.activity_count().await, 1);
     assert_eq!(
-        settings::get(&t.app, key).await.unwrap(),
+        settings::get(&t.db.app, key).await.unwrap(),
         json!(winner_value)
     );
 }

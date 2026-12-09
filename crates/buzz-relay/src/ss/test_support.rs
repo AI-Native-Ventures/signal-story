@@ -260,6 +260,11 @@ impl TestClient {
         self.send(Method::POST, uri, Some(body.to_string())).await
     }
 
+    /// PUT with a JSON body.
+    pub async fn put(&self, uri: &str, body: Value) -> TestResponse {
+        self.send(Method::PUT, uri, Some(body.to_string())).await
+    }
+
     /// PATCH with a JSON body.
     pub async fn patch(&self, uri: &str, body: Value) -> TestResponse {
         self.send(Method::PATCH, uri, Some(body.to_string())).await

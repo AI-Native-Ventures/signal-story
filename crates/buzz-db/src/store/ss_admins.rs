@@ -30,7 +30,7 @@ pub struct AdminRow {
     pub name: String,
     /// Cell number, when given.
     pub cell: Option<String>,
-    /// The profile photo in Colony's media store, when given.
+    /// The profile photo. Not set through the API yet (no media table keyed by UUID exists).
     pub photo_media_id: Option<Uuid>,
     /// `everything`, `run_the_day` or `see_money`.
     pub role: String,
@@ -159,8 +159,6 @@ pub struct ProfileUpdate {
     pub cell: Option<Option<String>>,
     /// New notice preferences.
     pub notify: Option<Value>,
-    /// New profile photo (`Some(None)` clears it).
-    pub photo_media_id: Option<Option<Uuid>>,
 }
 
 /// Apply a profile update to one admin and return the row as it is now.
@@ -173,8 +171,7 @@ pub async fn update_profile(
         "UPDATE ss_admins SET \
             name = CASE WHEN $2 THEN $3 ELSE name END, \
             cell = CASE WHEN $4 THEN $5 ELSE cell END, \
-            notify = CASE WHEN $6 THEN $7 ELSE notify END, \
-            photo_media_id = CASE WHEN $8 THEN $9 ELSE photo_media_id END \
+            notify = CASE WHEN $6 THEN $7 ELSE notify END \
          WHERE id = $1 AND status = 'active' \
          RETURNING {ADMIN_COLUMNS}"
     )))
@@ -185,8 +182,6 @@ pub async fn update_profile(
     .bind(update.cell.clone().flatten())
     .bind(update.notify.is_some())
     .bind(update.notify.clone().unwrap_or(Value::Null))
-    .bind(update.photo_media_id.is_some())
-    .bind(update.photo_media_id.flatten())
     .fetch_optional(&mut *conn)
     .await
 }

@@ -22,7 +22,7 @@
 //! lookup per request supplies the role.
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::routing::{get, patch};
 use axum::{Json, Router};
 use serde::{Deserialize, Deserializer};
@@ -169,9 +169,6 @@ async fn change_admin(
             if new_role == current {
                 return Ok(row);
             }
-            if actor.id == target && current.is_raised_by(new_role) {
-                return Err(ApiError::not_allowed());
-            }
             if target_is_last_everything && new_role != Role::Everything {
                 return Err(ApiError::last_everything_admin());
             }
@@ -180,7 +177,7 @@ async fn change_admin(
                 &mut tx,
                 actor.id,
                 "admin.role_changed",
-                json!({"from": current.as_str(), "to": new_role.as_str()}),
+                json!({"adminId": target, "from": current.as_str(), "to": new_role.as_str()}),
             )
             .await?;
         }
@@ -189,7 +186,13 @@ async fn change_admin(
                 return Err(ApiError::last_everything_admin());
             }
             ss_admins::set_removed(&mut tx, target).await?;
-            log_admin_event(&mut tx, actor.id, "admin.removed", json!({})).await?;
+            log_admin_event(
+                &mut tx,
+                actor.id,
+                "admin.removed",
+                json!({"adminId": target}),
+            )
+            .await?;
         }
     }
     let updated = ss_admins::get(&mut tx, target)
@@ -281,11 +284,12 @@ struct ProfileBody {
     #[serde(default, deserialize_with = "present")]
     cell: Option<Option<String>>,
     notify: Option<Value>,
-    #[serde(default, deserialize_with = "present")]
-    photo_media_id: Option<Option<Uuid>>,
 }
 
 const MAX_NOTIFY_KEYS: usize = 20;
+
+/// The largest request body any admin route reads.
+const MAX_BODY_BYTES: usize = 16 * 1024;
 
 fn bad_field(message: &'static str) -> ApiError {
     ApiError::bad_request("invalid_field", message)
@@ -336,14 +340,10 @@ fn profile_update(body: ProfileBody) -> Result<(ProfileUpdate, Vec<&'static str>
         update.notify = Some(notify);
         fields.push("notify");
     }
-    if let Some(photo) = body.photo_media_id {
-        update.photo_media_id = Some(photo);
-        fields.push("photoMediaId");
-    }
     if fields.is_empty() {
         return Err(ApiError::bad_request(
             "bad_body",
-            "Send at least one of name, cell, notify, photoMediaId.",
+            "Send at least one of name, cell, notify.",
         ));
     }
     Ok((update, fields))
@@ -357,7 +357,7 @@ async fn patch_me(
     let body: ProfileBody = serde_json::from_slice(&body).map_err(|_| {
         ApiError::bad_request(
             "bad_body",
-            "Send name, cell, notify or photoMediaId. Nothing else can be changed here.",
+            "Send name, cell or notify. Nothing else can be changed here.",
         )
     })?;
     let (update, fields) = profile_update(body)?;
@@ -383,6 +383,8 @@ pub fn router(pool: PgPool) -> Router {
         .route("/api/ss/admins/{id}", patch(patch_admin))
         .route("/api/ss/roles", get(get_roles))
         .route("/api/ss/me", get(get_me).patch(patch_me))
+        // Every body here is a few dozen bytes; refuse anything past 16 KiB before it is read.
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(pool)
 }
 
@@ -406,7 +408,8 @@ pub enum BootstrapError {
 }
 
 /// Trim, lower-case and sanity-check an email address. No mail is sent; this only keeps typos
-/// out. Admin emails are stored and looked up in lower case.
+/// out. Admin emails are stored and looked up in lower case. Only ASCII is accepted, so Rust's
+/// lower-casing here and Postgres's `lower()` in the table's CHECK can never disagree.
 pub fn normalize_email(raw: &str) -> Option<String> {
     let email = raw.trim();
     let (local, domain) = email.split_once('@')?;
@@ -416,8 +419,9 @@ pub fn normalize_email(raw: &str) -> Option<String> {
         && domain.contains('.')
         && !domain.starts_with('.')
         && !domain.ends_with('.')
+        && email.is_ascii()
         && !email.chars().any(|c| c.is_whitespace() || c.is_control());
-    ok.then(|| email.to_lowercase())
+    ok.then(|| email.to_ascii_lowercase())
 }
 
 /// Create the first Everything admin and the seven agent rows they own, in one transaction,
@@ -492,6 +496,7 @@ mod tests {
             "",
             "ada",
             "ada@",
+            "ad\u{e9}@example.test",
             "@example.test",
             "ada@example",
             "a b@x.test",

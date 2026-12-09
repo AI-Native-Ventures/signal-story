@@ -113,13 +113,6 @@ impl Role {
             .filter(|p| self.allows(*p))
             .collect()
     }
-
-    /// Whether moving from `self` to `to` would give the admin a permission they do not hold now.
-    pub fn is_raised_by(self, to: Role) -> bool {
-        Permission::ALL
-            .into_iter()
-            .any(|p| to.allows(p) && !self.allows(p))
-    }
 }
 
 #[cfg(test)]
@@ -166,14 +159,5 @@ mod tests {
         assert_eq!(Role::parse("Everything"), None);
         assert_eq!(Role::parse(""), None);
         assert_eq!(Role::parse("owner"), None);
-    }
-
-    #[test]
-    fn raising_means_gaining_a_permission() {
-        assert!(Role::RunTheDay.is_raised_by(Role::Everything));
-        assert!(Role::SeeMoney.is_raised_by(Role::RunTheDay));
-        assert!(Role::RunTheDay.is_raised_by(Role::SeeMoney));
-        assert!(!Role::Everything.is_raised_by(Role::SeeMoney));
-        assert!(!Role::RunTheDay.is_raised_by(Role::RunTheDay));
     }
 }
