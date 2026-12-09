@@ -9,18 +9,25 @@ export type BadgeProps = {
   size?: "default" | "small";
   /** White fill with the tone's text colour, for badges that sit on a tinted card. */
   onWhite?: boolean;
+  /**
+   * Inline: the badge is part of the line of text it sits in, as the boards draw it in table cells and rows. Its tint
+   * reaches 3px above and below the text but adds nothing to the line, so the row keeps its height. Without it the badge is
+   * a box and makes the line as tall as the box. Use it for a badge beside text, never for one that is laid out on its own.
+   */
+  inline?: boolean;
   /** The label. The text carries the meaning, the colour only backs it up. */
   children: ReactNode;
 };
 
 /** A short status label in a colour pair. Plain text, no role: it is read in place with the row around it. */
-export function Badge({ tone, size = "default", onWhite = false, children }: BadgeProps) {
+export function Badge({ tone, size = "default", onWhite = false, inline = false, children }: BadgeProps) {
   return (
     <span
       className="ss-badge"
       data-tone={tone}
       data-size={size === "small" ? "small" : undefined}
       data-surface={onWhite ? "white" : undefined}
+      data-inline={inline ? "true" : undefined}
     >
       {children}
     </span>
