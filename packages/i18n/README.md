@@ -6,7 +6,8 @@ Every UI string goes through `t("key")`. English only until Phase 6.
 
 | File | Keys |
 | --- | --- |
-| `locales/en.json` | the shared strings (library components, the admin screens built before Phase 3) |
+| `locales/en.json` | the library's own strings (`fields`, `frames`, `lists`, `shells`, `status`, `surfaces`: what `packages/ui` components read). Loaded by every surface. Nothing else goes here |
+| `locales/ss-admin/legacy.en.json` | the keys of the first desktop screens (`discovery.*`, `addLead.*`, `signIn.*`, ...), names unchanged, at the top level. Loaded only by the desktop. A screen that moves to its own file takes its keys out of this one |
 | `locales/ss-client/<file>.en.json` | `client.<file>.*` (the client portal) |
 | `locales/ss-admin/<file>.en.json` | `admin.<file>.*` (the admin app) |
 
@@ -32,8 +33,10 @@ A screen reads only the keys of its **own** file (`Terms.tsx` reads `client.term
 screen tests) fails on any other key in a screen: another screen's file, the other surface (`admin.*` in a client
 screen), or the old global `en.json`. A client screen's key must be a literal (or a template such as
 ``t(`client.terms.points.${id}`)`` whose literal start names the file). The first desktop screens still read un-prefixed
-`en.json` keys; the desktop test runs the scan with `legacyKeys: true` until each moves to its own file.
+`ss-admin/legacy.en.json` keys; the desktop test runs the scan with `legacyKeys: true` until each moves to its own file.
 Library components (`packages/ui`) read `en.json`: that is what the shared file is for.
+The scan also refuses an alias of `t` (`import { t as tr }`, `const { t: tr } = ...`, `const tr = t`) and any import from
+`@signal-story/i18n` other than `{ t }`, and reads every spelling of the call (`t (`, `t?.(`, `i18n.t(`).
 
 ## How the files are found
 
@@ -44,11 +47,11 @@ files, picked by condition:
 | --- | --- | --- |
 | Node (tests, scripts) | `src/files.node.ts` | every `ss-*` folder, read from disk |
 | Vite with condition `ss-client` (`portals/client/vite.config.ts`) | `src/files.client.ts` | `ss-client` only |
-| Vite with condition `ss-admin` (`desktop/vite.ss-harness.config.ts`) | `src/files.admin.ts` | `ss-admin` only |
+| Vite with condition `ss-admin` (`desktop/vite.config.ts`, `desktop/vite.ss-harness.config.ts`) | `src/files.admin.ts` | `ss-admin` only (including `legacy.en.json`) |
 | Vite, no surface (the component gallery) | `src/files.vite.ts` | every `ss-*` folder |
 
-So no admin string is in the client portal bundle and no client string is in the desktop bundle (tests:
-`portals/client/tests/unit/bundle.test.ts`, `desktop/src/ss/harness/bundle.test.mjs`). A new app that ships strings sets its
+So no admin string (every value of every `ss-admin` file, checked one by one) is in the client portal bundle and no client string is in
+the desktop bundle (tests: `portals/client/tests/unit/bundle.test.ts`, `desktop/src/ss/harness/bundle.test.mjs`). A new app that ships strings sets its
 own condition the same way. Adding a file needs no list to edit.
 
 ## Commands

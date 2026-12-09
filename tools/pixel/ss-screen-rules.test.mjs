@@ -144,6 +144,55 @@ test("legacyKeys lets the un-prefixed en.json keys of the first desktop screens 
   assert.equal(keyRules("AddLead.tsx", `t("client.terms.title")`, admin).length, 1);
 });
 
-test("calls that are not t() are not read (format(, obj.t(, text())", () => {
-  assert.deepEqual(keyRules("Terms.tsx", `format("x"); obj.t("y"); text("z"); const split = it("w");`, CLIENT), []);
+test("calls that are not t() are not read (format(, text(), split(, it()", () => {
+  assert.deepEqual(keyRules("Terms.tsx", `format("x"); text("z"); const split = it("w"); const a = list.concat("q");`, CLIENT), []);
+});
+
+test("every spelling of the call is read: t (, t?.(, i18n.t(, a.b.t(, newline before the paren", () => {
+  for (const call of [
+    `t ("admin.leads.title")`,
+    `t?.("admin.leads.title")`,
+    `t?. ("admin.leads.title")`,
+    `i18n.t("admin.leads.title")`,
+    `window.i18n.t("admin.leads.title")`,
+    `t\n("admin.leads.title")`,
+  ]) {
+    const out = keyRules("Terms.tsx", call, CLIENT);
+    assert.equal(out.length, 1, `${JSON.stringify(call)} -> ${out.join(" | ")}`);
+    assert.match(out[0], /foreign-key/);
+  }
+  // The same spellings with the screen's own key are fine, and a non-literal key is refused in each.
+  assert.deepEqual(keyRules("Terms.tsx", `t ("client.terms.title"); i18n.t("client.terms.title"); t?.("client.common.back")`, CLIENT), []);
+  assert.match(keyRules("Terms.tsx", `i18n.t(key)`, CLIENT)[0], /literal-key/);
+  assert.match(keyRules("Terms.tsx", `t?.(key)`, CLIENT)[0], /literal-key/);
+});
+
+test("t must be imported as plain { t }: an alias, a default or namespace import, other names are refused", () => {
+  const ok = keyRules("Terms.tsx", `import { t } from "@signal-story/i18n";`, CLIENT);
+  assert.deepEqual(ok, []);
+  for (const line of [
+    `import { t as tr } from "@signal-story/i18n";`,
+    `import { t, t as tr } from "@signal-story/i18n";`,
+    `import { t as t } from "@signal-story/i18n";`,
+    `import * as i18n from "@signal-story/i18n";`,
+    `import i18n from "@signal-story/i18n";`,
+    `import { t, other } from "@signal-story/i18n";`,
+    `import type { t } from "@signal-story/i18n";`,
+  ]) {
+    const out = keyRules("Terms.tsx", line, CLIENT);
+    assert.ok(out.some((m) => m.startsWith("i18n-import")), `${line} -> ${out.join(" | ")}`);
+  }
+});
+
+test("t is not renamed by destructuring or copied to another name", () => {
+  for (const line of [
+    `const { t: tr } = i18n;`,
+    `const { a, t: tr, b } = useStrings();`,
+    `const tr = t;`,
+    `const tr = i18n.t;`,
+  ]) {
+    const out = keyRules("Terms.tsx", line, CLIENT);
+    assert.ok(out.some((m) => m.startsWith("i18n-import")), `${line} -> ${out.join(" | ")}`);
+  }
+  assert.deepEqual(keyRules("Terms.tsx", `const title = t("client.terms.title");`, CLIENT), []);
 });

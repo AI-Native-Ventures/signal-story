@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildCatalogue } from "../src/catalogue.ts";
 import { readLocaleFiles } from "../src/files.node.ts";
+import en from "../locales/en.json" with { type: "json" };
 import { t } from "../src/index.ts";
 
 const base = { signIn: { title: "Sign in" } };
@@ -109,4 +110,37 @@ test("the Node file reader reads the folder it is given and skips dotfiles and o
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("ss-admin/legacy.en.json puts its keys at the top level, names unchanged", () => {
+  const c = buildCatalogue({ fields: { a: "A" } }, [
+    { path: "ss-admin/legacy.en.json", json: { signIn: { title: "Sign in" }, addLead: { title: "Add lead" } } },
+    { path: "ss-admin/leads.en.json", json: { title: "Leads" } },
+  ]);
+  assert.deepEqual(c, {
+    fields: { a: "A" },
+    signIn: { title: "Sign in" },
+    addLead: { title: "Add lead" },
+    admin: { leads: { title: "Leads" } },
+  });
+});
+
+test("legacy keys may not repeat a shared key or take the client or admin prefix", () => {
+  assert.throws(
+    () => buildCatalogue({ fields: { a: "A" } }, [{ path: "ss-admin/legacy.en.json", json: { fields: { a: "B" } } }]),
+    /duplicate locale file: fields/,
+  );
+  assert.throws(
+    () => buildCatalogue({}, [{ path: "ss-admin/legacy.en.json", json: { client: { a: "B" } } }]),
+    /client is reserved for per-screen files/,
+  );
+});
+
+test("the real split: en.json holds the library keys only, the desktop screen keys are in ss-admin/legacy.en.json", () => {
+  const legacy = readLocaleFiles().find((f) => f.path === "ss-admin/legacy.en.json");
+  assert.ok(legacy, "locales/ss-admin/legacy.en.json is read");
+  assert.deepEqual(Object.keys(en).sort(), ["fields", "frames", "lists", "shells", "status", "surfaces"]);
+  for (const key of Object.keys(legacy.json as object)) assert.ok(!(key in en), `${key} is in both files`);
+  assert.equal(t("signIn.title"), "Sign in");
+  assert.equal(t("addLead.optional").length > 0, true);
 });

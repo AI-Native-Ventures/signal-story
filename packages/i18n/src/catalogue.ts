@@ -1,4 +1,4 @@
-// Builds the string catalogue t() reads: the shared locales/en.json plus one file per screen.
+// Builds the string catalogue t() reads: the shared locales/en.json (the library's own strings, both surfaces) plus one file per screen.
 //
 //   locales/ss-client/<file>.en.json  ->  keys under  client.<file>
 //   locales/ss-admin/<file>.en.json   ->  keys under  admin.<file>
@@ -20,6 +20,14 @@ export type LocaleFile = {
 };
 
 const FOLDERS: Readonly<Record<string, string>> = { "ss-client": "client", "ss-admin": "admin" };
+const FOLDERS_BY_PREFIX: Readonly<Record<string, string>> = { client: "ss-client", admin: "ss-admin" };
+/**
+ * `ss-admin/legacy.en.json` is the one file that does not get a prefix: the keys of the first desktop screens
+ * (discovery.*, addLead.*, ...) were written before the per-screen files and keep their names. Only the ss-admin
+ * condition loads it, so the client portal bundle never holds them. Each screen that moves to its own file takes its keys out of it.
+ */
+const LEGACY_FOLDER = "ss-admin";
+const LEGACY_STEM = "legacy";
 const FILE_NAME = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.en\.json$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -72,6 +80,15 @@ export function buildCatalogue(base: unknown, files: readonly LocaleFile[]): Rec
     checkLeaves(file.path, file.json, "");
 
     const stem = match[1] as string;
+    if (folder === LEGACY_FOLDER && stem === LEGACY_STEM) {
+      // The desktop screens written before the per-screen files: their keys keep their names, at the top level.
+      for (const [key, value] of Object.entries(file.json)) {
+        if (Object.hasOwn(FOLDERS_BY_PREFIX, key)) throw new Error(`${file.path}: ${key} is reserved for per-screen files`);
+        if (Object.hasOwn(catalogue, key)) throw new Error(`duplicate locale file: ${key} (${file.path} and en.json)`);
+        catalogue[key] = value;
+      }
+      continue;
+    }
     const group = catalogue[prefix] ?? {};
     if (!isObject(group)) throw new Error(`duplicate locale file: ${prefix}.${stem} (en.json owns ${prefix} as a string)`);
     if (Object.hasOwn(group, stem)) throw new Error(`duplicate locale file: ${prefix}.${stem} (${file.path} and en.json)`);

@@ -7,7 +7,7 @@
 // Allowed: literal layout sizes (width, height, gap, padding, margin, top, left) where the board's value has no token,
 // and plain layout elements (div, main, section, form).
 //
-// Strings (R42): with `options.keys` the scan also checks every t() call. A screen may only read the keys of its OWN
+// Strings (R42): with `options.keys` the scan also checks every t() call (t(, t (, t?.(, i18n.t(, x.t() and that t is imported as plain { t }. A screen may only read the keys of its OWN
 // per-screen file (Terms.tsx: client.terms.*, AddLead.tsx: admin.add-lead.*) and the shared common file of its surface
 // (client.common.*, admin.common.*). Another screen's file, the other surface (admin.* in a client screen) and the old
 // global en.json are refused. A client screen's key must be a literal (or a template whose literal start names the
@@ -178,7 +178,21 @@ export function scanScreenSource(file, source, options = {}) {
     const own = `${surface}.${ownFileName(file)}.`;
     const common = `${surface}.common.`;
     const other = surface === "client" ? "admin." : "client.";
-    for (const m of text.matchAll(/(?<![\w$.])t\(\s*(["'`])?/g)) {
+    // t must come into the file as plain `t` and be called by that name: an alias would hide the call from this scan.
+    for (const m of text.matchAll(/import\s+(type\s+)?([^"';]*?)\s*from\s*["']@signal-story\/i18n["']/g)) {
+      if (m[1] === undefined && /^\{\s*t\s*\}$/.test(m[2].trim())) continue;
+      add(
+        "i18n-import",
+        m.index,
+        `import ${m[2].trim()} from "@signal-story/i18n": a screen imports exactly { t }, under that name`,
+      );
+    }
+    for (const m of text.matchAll(/\{[^{}]*\bt\s*:\s*[\w$]+[^{}]*\}\s*=/g))
+      add("i18n-import", m.index, "t renamed by destructuring: call it as t");
+    for (const m of text.matchAll(/=\s*(?:[\w$]+\s*\.\s*)*t\s*(?=[;,)\n]|$)/g))
+      add("i18n-import", m.index, "t assigned to another name: call it as t");
+    // Every call named t: t(, t (, t?.(, i18n.t(, a.b.t(. (The lookbehind keeps format( and split( out.)
+    for (const m of text.matchAll(/(?<![\w$])t\s*(?:\?\.\s*)?\(\s*(["'`])?/g)) {
       const quote = m[1];
       if (quote === undefined) {
         if (!legacyKeys)

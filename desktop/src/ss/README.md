@@ -11,7 +11,7 @@ board in the browser, on fixture data, before any server exists.
    other than react, `@signal-story/ui`, `@signal-story/i18n` and local files, literal colours (hex, rgb, hsl, named),
    and literal font-size, weight, line-height, letter-spacing, radius, shadow (use the `--ss-type-*`, `--ss-radius-*`
    tokens). Allowed: plain `div`/`main`/`section`/`form` and literal layout sizes (width, gap, padding, margin, top,
-   left) where the board has no token. Strings through `t("key")` (keys in `packages/i18n/locales/en.json`, sorted).
+   left) where the board has no token. Strings through `t("key")` (keys in `packages/i18n/locales/ss-admin/legacy.en.json` for the first screens, sorted; a new screen adds its own file, see `packages/i18n/README.md`).
 3. `ui-refs/fixtures/<surface>/<Board>.json`: the VM itself (a JSON object), from the board's sample data.
 4. One line in `src/ss/harness/screens.ts`, keeping the list sorted:
    `"admin/Home": () => import("../screens/Home.tsx").then((m) => m.HomeScreen),`
