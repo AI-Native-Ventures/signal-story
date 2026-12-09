@@ -51,9 +51,9 @@ run-wrapper = "postgres-isolation"
 fail-fast = false
 # Bound a hung test instead of letting it use the 15 minute job timeout: killed after 120 seconds.
 slow-timeout = { period = "60s", terminate-after = 2 }
-# The last four entries of the filter (buzz-workflow, buzz-db, git-sign-nostr) are NOT infrastructure: they need no database and FAIL on develop (checked, own target dir). The `cron`
+# The last three entries of the filter (buzz-workflow, buzz-db) are NOT infrastructure: they need no database and FAIL on develop (checked, own target dir). The `cron`
 # crate numbers weekdays from Sunday=1, so "0 8 * * 1" first fires on Sunday 2026-09-06, not Monday the 7th; and the
-# Johannesburg test counts 3 occurrences where it expects 2. The buzz-db test counts pool acquisitions in the source (6, expects 4) and the git-sign-nostr test expects an invalid pubkey to be rejected and it is not. They are Colony code and tests that Signal Story must
+# Johannesburg test counts 3 occurrences where it expects 2. The buzz-db test counts pool acquisitions in the source (6, expects 4) (a similar git-sign-nostr failure went with the crate in the first cut). They are Colony code and tests that Signal Story must
 # fix or delete (weekly schedules fire a day early). Excluded so the lane is green, listed so they are not lost.
 default-filter = """
 not (
@@ -73,6 +73,5 @@ not (
     or test(=postgres_tests::cron_catch_up_uses_the_schedule_timezone)
   ))
   or (package(buzz-db) and test(=p0_pool_acquisitions_use_typed_operation_pairs_without_other))
-  or (package(git-sign-nostr) and test(=tests::test_parse_envelope_rejects_invalid_oa_pubkey))
 )
 """
