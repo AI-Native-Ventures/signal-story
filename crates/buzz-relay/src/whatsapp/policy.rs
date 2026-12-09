@@ -21,10 +21,6 @@ const SEND_WINDOW_START_SECS: i64 = 8 * 3600;
 /// Pacing sends stop at 18:00 SAST.
 const SEND_WINDOW_END_SECS: i64 = 18 * 3600;
 const SECS_PER_DAY: i64 = 86_400;
-/// Smallest gap between two paced new-chat sends.
-pub const MIN_GAP_SECS: i64 = 20;
-/// Largest gap between two paced new-chat sends.
-pub const MAX_GAP_SECS: i64 = 360;
 /// Per-row pacing jitter stays within this percentage of the cap-aware interval.
 const GAP_JITTER_PERCENT: u32 = 20;
 const GAP_JITTER_STEPS: u32 = 2 * GAP_JITTER_PERCENT + 1;
@@ -83,303 +79,10 @@ pub fn contact_label(display_name: &str, wa_id: &str) -> String {
     }
 }
 
-/// How a conservative phrase rule may match a reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OptOutMatchMode {
-    /// The complete reply must be the phrase. This protects an ambiguous bare word such as
-    /// `stop` from matching a lead who says "don't stop now, call me".
-    WholeReply,
-    /// The phrase may appear as complete words inside a longer reply.
-    Phrase,
-}
-
-/// One deterministic opt-out phrase. These are data, not an AI classification prompt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OptOutRule {
-    /// Stable audit id stored with an inbound opt-out.
-    pub id: &'static str,
-    /// ISO language code used for review and operator visibility.
-    pub language: &'static str,
-    /// The reviewed phrase, before Unicode-aware normalisation.
-    pub phrase: &'static str,
-    /// Existing semantic reason that older desktop stage parsing already understands.
-    pub kind: OptOutKind,
-    /// Whether the phrase must be the complete reply.
-    pub mode: OptOutMatchMode,
-}
-
-/// A deterministic match, including the exact rule saved with the consent record.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OptOutMatch {
-    /// Existing semantic reason used by the stage projection.
-    pub kind: OptOutKind,
-    /// Stable data-table rule id.
-    pub rule_id: &'static str,
-    /// Language code of the matched phrase.
-    pub language: &'static str,
-}
-
-const WHOLE: OptOutMatchMode = OptOutMatchMode::WholeReply;
-const PHRASE: OptOutMatchMode = OptOutMatchMode::Phrase;
-
-/// Conservative, reviewable opt-out phrase data. Afrikaans, Zulu and Xhosa entries are held to
-/// clearly unambiguous phrases and require native-speaker review before a wider language rollout.
-pub const OPT_OUT_RULES: &[OptOutRule] = &[
-    OptOutRule {
-        id: "en_stop",
-        language: "en",
-        phrase: "stop",
-        kind: OptOutKind::Stop,
-        mode: WHOLE,
-    },
-    OptOutRule {
-        id: "en_stop_all",
-        language: "en",
-        phrase: "stop all",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_stop_messages",
-        language: "en",
-        phrase: "stop messages",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_stop_sending",
-        language: "en",
-        phrase: "stop sending",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_stop_contacting",
-        language: "en",
-        phrase: "stop contacting",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_stop_promotions",
-        language: "en",
-        phrase: "stop promotions",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_unsubscribe",
-        language: "en",
-        phrase: "unsubscribe",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_opt_out",
-        language: "en",
-        phrase: "opt out",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_optout",
-        language: "en",
-        phrase: "optout",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_remove_me",
-        language: "en",
-        phrase: "remove me",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_do_not_contact_me",
-        language: "en",
-        phrase: "do not contact me",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_dont_contact_me",
-        language: "en",
-        phrase: "don't contact me",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_no_thanks",
-        language: "en",
-        phrase: "no thanks",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_no_thank_you",
-        language: "en",
-        phrase: "no thank you",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "en_not_interested",
-        language: "en",
-        phrase: "not interested",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "af_stop_boodskappe",
-        language: "af",
-        phrase: "stop boodskappe",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "af_moenie_my_kontak_nie",
-        language: "af",
-        phrase: "moenie my kontak nie",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "af_moenie_vir_my_boodskappe_stuur_nie",
-        language: "af",
-        phrase: "moenie vir my boodskappe stuur nie",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "af_geen_dankie",
-        language: "af",
-        phrase: "geen dankie",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "af_nie_geinteresseerd_nie",
-        language: "af",
-        phrase: "nie geïnteresseerd nie",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "zu_yeka_imilayezo",
-        language: "zu",
-        phrase: "yeka imilayezo",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "zu_ungangithumeli_imilayezo",
-        language: "zu",
-        phrase: "ungangithumeli imilayezo",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "zu_ungangithinti",
-        language: "zu",
-        phrase: "ungangithinti",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "zu_cha_ngiyabonga",
-        language: "zu",
-        phrase: "cha ngiyabonga",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "zu_anginantshisekelo",
-        language: "zu",
-        phrase: "anginantshisekelo",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "xh_yeka_imiyalezo",
-        language: "xh",
-        phrase: "yeka imiyalezo",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "xh_ungandithumeli_imiyalezo",
-        language: "xh",
-        phrase: "ungandithumeli imiyalezo",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "xh_ungandiqhagamsheli",
-        language: "xh",
-        phrase: "ungandiqhagamsheli",
-        kind: OptOutKind::Stop,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "xh_hayi_enkosi",
-        language: "xh",
-        phrase: "hayi enkosi",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-    OptOutRule {
-        id: "xh_andinamdla",
-        language: "xh",
-        phrase: "andinamdla",
-        kind: OptOutKind::NoThanks,
-        mode: PHRASE,
-    },
-];
-
-fn normalise_opt_out_text(text: &str) -> String {
-    let mut normalised = String::with_capacity(text.len());
-    let mut previous_space = true;
-    for lowered in text.chars().flat_map(char::to_lowercase) {
-        if lowered.is_alphanumeric() {
-            normalised.push(lowered);
-            previous_space = false;
-        } else if !previous_space {
-            normalised.push(' ');
-            previous_space = true;
-        }
-    }
-    normalised.trim().to_string()
-}
-
-fn matches_opt_out_rule(normalised: &str, rule: &OptOutRule) -> bool {
-    let phrase = normalise_opt_out_text(rule.phrase);
-    match rule.mode {
-        OptOutMatchMode::WholeReply => normalised == phrase,
-        OptOutMatchMode::Phrase => {
-            let haystack = format!(" {normalised} ");
-            let needle = format!(" {phrase} ");
-            haystack.contains(&needle)
-        }
-    }
-}
-
-/// Find the first deterministic opt-out rule for text or a quick-reply button. Rules are
-/// ordered from precise stop requests through softer no-thanks answers, so the saved reason is
-/// stable across relay restarts.
-pub fn match_opt_out(text: &str) -> Option<OptOutMatch> {
-    let normalised = normalise_opt_out_text(text);
-    if normalised.is_empty() {
-        return None;
-    }
-    OPT_OUT_RULES.iter().find_map(|rule| {
-        matches_opt_out_rule(&normalised, rule).then_some(OptOutMatch {
-            kind: rule.kind,
-            rule_id: rule.id,
-            language: rule.language,
-        })
-    })
-}
+// Colony's reviewed opt-out table and matcher live in buzz-core now (shared with Signal Story).
+pub use buzz_core::ss::replies::{
+    match_opt_out, normalise_opt_out_text, OptOutMatch, OptOutMatchMode, OptOutRule, OPT_OUT_RULES,
+};
 
 /// `true` when `text` has a deterministic opt-out phrase.
 pub fn is_stop_message(text: &str) -> bool {
@@ -506,7 +209,13 @@ pub fn next_window_start(now: DateTime<Utc>) -> DateTime<Utc> {
 ///
 /// Callers use this only after checking the daily cap and send window. Its bounded fallback
 /// inputs still make it safe if that ordering changes.
-fn paced_row_gap(now: DateTime<Utc>, sent_today: i64, cap: i32, id: &Uuid) -> Duration {
+fn paced_row_gap(
+    now: DateTime<Utc>,
+    sent_today: i64,
+    cap: i32,
+    id: &Uuid,
+    gap: (i64, i64),
+) -> Duration {
     let remaining = i64::from(cap).saturating_sub(sent_today).max(1);
     let seconds_left = (SEND_WINDOW_END_SECS - sast_second_of_day(now)).max(0);
     let cap_aware_gap = seconds_left / remaining;
@@ -514,7 +223,7 @@ fn paced_row_gap(now: DateTime<Utc>, sent_today: i64, cap: i32, id: &Uuid) -> Du
     let seed = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     let jitter_percent = i64::from(seed % GAP_JITTER_STEPS) - i64::from(GAP_JITTER_PERCENT);
     let jittered_gap = cap_aware_gap.saturating_mul(100 + jitter_percent) / 100;
-    Duration::seconds(jittered_gap.clamp(MIN_GAP_SECS, MAX_GAP_SECS))
+    Duration::seconds(jittered_gap.clamp(gap.0.min(gap.1), gap.0.max(gap.1)))
 }
 
 /// What the sender does with the next new-chat row right now.
@@ -533,13 +242,14 @@ pub enum NewChatDecision {
 
 /// Decide whether the next new chat may go out. The cap is checked first so a cap of 0
 /// stops everything, then the 08:00 to 18:00 window, then the cap-aware gap since the last
-/// send.
+/// send. `gap` is the (smallest, largest) seconds between two sends.
 pub fn decide_new_chat(
     now: DateTime<Utc>,
     last_new_chat_at: Option<DateTime<Utc>>,
     sent_today: i64,
     cap: i32,
     row_id: &Uuid,
+    gap: (i64, i64),
 ) -> NewChatDecision {
     if sent_today >= i64::from(cap) {
         let tomorrow = sast_day_start(now) + Duration::seconds(SECS_PER_DAY);
@@ -551,8 +261,8 @@ pub fn decide_new_chat(
         return NewChatDecision::WaitUntil(next_window_start(now));
     }
     if let Some(last) = last_new_chat_at {
-        let gap = paced_row_gap(now, sent_today, cap, row_id);
-        let due = last + gap;
+        let row_gap = paced_row_gap(now, sent_today, cap, row_id, gap);
+        let due = last + row_gap;
         if now < due {
             return NewChatDecision::WaitUntil(due);
         }
@@ -1076,6 +786,9 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
+    /// Colony's pacing gap: 20 to 360 seconds.
+    const GAP: (i64, i64) = (20, 360);
+
     #[test]
     fn payment_failures_are_not_generic_retries() {
         assert!(
@@ -1365,35 +1078,35 @@ mod tests {
         let start = at(6, 0, 0); // 08:00 Johannesburg.
         let neutral_jitter = row_id_with_seed(20);
         assert_eq!(
-            paced_row_gap(start, 0, 500, &neutral_jitter),
+            paced_row_gap(start, 0, 500, &neutral_jitter, GAP),
             Duration::seconds(72)
         );
 
         let low_jitter = row_id_with_seed(0);
         let high_jitter = row_id_with_seed(40);
         assert_eq!(
-            paced_row_gap(start, 0, 500, &low_jitter),
+            paced_row_gap(start, 0, 500, &low_jitter, GAP),
             Duration::seconds(57)
         );
         assert_eq!(
-            paced_row_gap(start, 0, 500, &high_jitter),
+            paced_row_gap(start, 0, 500, &high_jitter, GAP),
             Duration::seconds(86)
         );
         assert_eq!(
-            paced_row_gap(start, 0, 500, &low_jitter),
-            paced_row_gap(start, 0, 500, &low_jitter)
+            paced_row_gap(start, 0, 500, &low_jitter, GAP),
+            paced_row_gap(start, 0, 500, &low_jitter, GAP)
         );
 
         let mut now = start;
         let mut last = None;
         for sent_today in 0..500 {
             assert_eq!(
-                decide_new_chat(now, last, sent_today, 500, &neutral_jitter),
+                decide_new_chat(now, last, sent_today, 500, &neutral_jitter, GAP),
                 NewChatDecision::SendNow
             );
             last = Some(now);
             if sent_today < 499 {
-                now += paced_row_gap(now, sent_today, 500, &neutral_jitter);
+                now += paced_row_gap(now, sent_today, 500, &neutral_jitter, GAP);
             }
         }
         assert!(now < at(16, 0, 0), "the 500th send fits before 18:00");
@@ -1403,13 +1116,13 @@ mod tests {
     fn cap_aware_gap_clamps_for_small_caps_and_late_starts() {
         let neutral_jitter = row_id_with_seed(20);
         assert_eq!(
-            paced_row_gap(at(6, 0, 0), 0, 50, &neutral_jitter),
-            Duration::seconds(MAX_GAP_SECS)
+            paced_row_gap(at(6, 0, 0), 0, 50, &neutral_jitter, GAP),
+            Duration::seconds(GAP.1)
         );
         // 14:00 UTC is 16:00 Johannesburg, leaving two hours for 400 sends.
         assert_eq!(
-            paced_row_gap(at(14, 0, 0), 0, 400, &neutral_jitter),
-            Duration::seconds(MIN_GAP_SECS)
+            paced_row_gap(at(14, 0, 0), 0, 400, &neutral_jitter, GAP),
+            Duration::seconds(GAP.0)
         );
     }
 
@@ -1436,19 +1149,26 @@ mod tests {
         let start = at(6, 0, 0);
         let due = start + Duration::seconds(72);
         assert_eq!(
-            decide_new_chat(start, None, 0, 500, &row_id),
+            decide_new_chat(start, None, 0, 500, &row_id, GAP),
             NewChatDecision::SendNow
         );
         assert_eq!(
-            decide_new_chat(due - Duration::seconds(1), Some(start), 1, 500, &row_id),
+            decide_new_chat(
+                due - Duration::seconds(1),
+                Some(start),
+                1,
+                500,
+                &row_id,
+                GAP
+            ),
             NewChatDecision::WaitUntil(due)
         );
         assert_eq!(
-            decide_new_chat(due, Some(start), 1, 500, &row_id),
+            decide_new_chat(due, Some(start), 1, 500, &row_id, GAP),
             NewChatDecision::SendNow
         );
         assert_eq!(
-            decide_new_chat(at(3, 0, 0), None, 0, 500, &row_id),
+            decide_new_chat(at(3, 0, 0), None, 0, 500, &row_id, GAP),
             NewChatDecision::WaitUntil(at(6, 0, 0))
         );
     }
@@ -1461,23 +1181,23 @@ mod tests {
             .single()
             .expect("time");
         assert_eq!(
-            decide_new_chat(at(10, 0, 0), None, 30, 30, &row_id),
+            decide_new_chat(at(10, 0, 0), None, 30, 30, &row_id, GAP),
             NewChatDecision::CapReached {
                 resume_at: tomorrow
             }
         );
         assert_eq!(
-            decide_new_chat(at(10, 0, 0), None, 29, 30, &row_id),
+            decide_new_chat(at(10, 0, 0), None, 29, 30, &row_id, GAP),
             NewChatDecision::SendNow
         );
         // The owner raising the cap takes effect on the next decision.
         assert_eq!(
-            decide_new_chat(at(10, 0, 0), None, 30, 50, &row_id),
+            decide_new_chat(at(10, 0, 0), None, 30, 50, &row_id, GAP),
             NewChatDecision::SendNow
         );
         // A cap of zero stops everything.
         assert!(matches!(
-            decide_new_chat(at(10, 0, 0), None, 0, 0, &row_id),
+            decide_new_chat(at(10, 0, 0), None, 0, 0, &row_id, GAP),
             NewChatDecision::CapReached { .. }
         ));
     }
@@ -1491,11 +1211,11 @@ mod tests {
             .single()
             .expect("time");
         assert_eq!(
-            decide_new_chat(after_window, None, 0, 500, &row_id),
+            decide_new_chat(after_window, None, 0, 500, &row_id, GAP),
             NewChatDecision::WaitUntil(tomorrow)
         );
         assert!(matches!(
-            decide_new_chat(after_window, None, 500, 500, &row_id),
+            decide_new_chat(after_window, None, 500, 500, &row_id, GAP),
             NewChatDecision::CapReached { .. }
         ));
     }
