@@ -30,6 +30,7 @@ jobs:
       ui: ${{ steps.filter.outputs.ui }}
       tools: ${{ steps.filter.outputs.tools }}
       screens: ${{ steps.filter.outputs.screens }}
+      portals: ${{ steps.filter.outputs.portals }}
       # JSON list of visual shard numbers ("[1,2,3,4]", or "[1]" for a small change, "[]" for none), and the story
       # files they run ("" means every story). Decided once here so that every shard runs the same selection.
       visual_shards: ${{ steps.plan.outputs.shards }}
@@ -70,6 +71,13 @@ jobs:
               - 'desktop/playwright.screens.config.ts'
               - 'desktop/scripts/*ss-*'
               - 'tools/pixel/**'
+            # The portals (portals/client now, the entrepreneur portal in Phase 5) and the code they share. The last
+            # two lines are files a client screen owns that live outside portals/: its fixture and its strings.
+            portals:
+              - 'portals/**'
+              - 'packages/portal-core/**'
+              - 'ui-refs/fixtures/client/**'
+              - 'packages/i18n/locales/ss-client/**'
       # The plan reads only node built-ins and git, so it needs no install. It is the `--changed` decision of
       # packages/ui/scripts/test-visual.mjs: which story files are affected and so how many shards to start.
       # actions/checkout is shallow and has no origin/develop. --changed compares trees against it (two-dot
@@ -307,11 +315,60 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The portals (portals/client): typecheck, unit and DOM tests, and the phone screens against their boards (pixels at
+  # 0.1% plus exact copy, 390 x 844, Chromium, fixture data, no server). Runs only when portals/** or
+  # packages/portal-core/** (or a client screen's fixture or strings) change. The install is filtered to the portal, the
+  # shared packages it needs and tools (pixel check), not the Colony desktop. macOS only, like every job here.
+  portals:
+    needs: changes
+    if: needs.changes.outputs.portals == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter @signal-story/client-portal... --filter @signal-story/portal-core...
+      - name: Read Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('./portals/client/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-portals-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm -C portals/client exec playwright install chromium --only-shell
+      - name: Portal core tests and typecheck
+        run: |
+          pnpm -C packages/portal-core test
+          pnpm -C packages/portal-core typecheck
+      - name: Client portal typecheck and tests
+        run: |
+          pnpm -C portals/client typecheck
+          pnpm -C portals/client test
+      - name: Client portal screens
+        run: pnpm -C portals/client test:screens
+      - name: Upload screen diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portals-test-results
+          path: portals/client/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   ci:
     name: ci
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
-    needs: [changes, ui, ui-visual, tools, screens]
+    needs: [changes, ui, ui-visual, tools, screens, portals]
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

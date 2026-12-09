@@ -3,6 +3,8 @@ packages:
   - "tools"
   - "packages/ui"
   - "packages/i18n"
+  - "packages/portal-core"
+  - "portals/client"
 allowBuilds:
   electron-winstaller: false
   esbuild: true
