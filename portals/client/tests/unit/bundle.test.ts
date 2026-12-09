@@ -54,8 +54,14 @@ const jsonIn = (dir: string) =>
     .filter((f) => f.endsWith(".json"))
     .map((f) => path.join(locales, dir, f));
 
-/** The text of a string as it can stand in built code: raw, and as a JSON string body (escaped quotes, newlines). */
-const forms = (value: string) => [value, JSON.stringify(value).slice(1, -1)];
+/**
+ * A string as it stands in built code: a whole quoted literal (double, single or backtick quotes; JSON-escaped, or raw
+ * between the quotes). Whole literals, not substrings: "Plan" is inside many longer client sentences and is no leak.
+ */
+const forms = (value: string) => {
+  const escaped = JSON.stringify(value).slice(1, -1);
+  return [escaped, value].flatMap((body) => [`"${body}"`, `'${body}'`, `\`${body}\``]);
+};
 
 test("the client bundle loads files.client.ts and no admin or all-folders string list", { timeout: 120_000 }, async () => {
   const { modules, code } = await buildPortal();
