@@ -19,8 +19,11 @@ on:
     branches: [develop]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per pull request, so a new push or force-push to the PR branch cancels the run for the old head (and so
+  # queued runs for it do not pile up behind the 5 macOS job limit). Pushes to develop group by ref.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A push to develop is never cancelled by the next one: its run saves the Cargo cache that pull requests restore.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -90,6 +93,7 @@ jobs:
             rust:
               - 'crates/**'
               - 'examples/**'
+              - '.cargo/**'
               - 'migrations/**'
               - 'schema/**'
               - 'Cargo.toml'
@@ -499,23 +503,14 @@ jobs:
         run: pnpm -C desktop check
       - name: Typecheck
         run: pnpm -C desktop typecheck
-      # The same command as `pnpm -C desktop test` (see the "test" script in desktop/package.json), minus what already
-      # fails on develop because the thing it checks is gone: 12 tests that read Colony's desktop release workflow
-      # (deleted in Phase 0), skipped by name below, and tests/real-run/nest-migration/proof.test.mjs, the Nest migration
-      # proof, which starts a fake app, hangs without it and is run by hand (`pnpm -C desktop test:nest-proof`).
-      # Delete this exclusion when those tests are deleted or rewritten with the Signal Story desktop release, and add
-      # nothing to it to hide a new failure.
+      # `test:ci` (desktop/package.json) is `pnpm -C desktop test` minus what already fails on develop because the thing it
+      # checks is gone: 12 tests that read Colony's desktop release workflow (deleted in Phase 0), skipped by name, and
+      # tests/real-run/nest-migration/proof.test.mjs, the Nest migration proof, which starts a fake app and hangs without
+      # it (run by hand: `pnpm -C desktop test:nest-proof`). The nightly Windows job runs the same script. Delete the
+      # exclusions when those tests are deleted or rewritten with the Signal Story desktop release, and add nothing to
+      # them to hide a new failure.
       - name: Unit tests
-        working-directory: desktop
-        env:
-          GONE_WITH_COLONY_RELEASE: >-
-            Windows and Linux native hosts are unchanged|a release candidate pull request builds in release mode|a signed Mac native host keeps the same file storage|an unsigned Mac native host is built without the system keyring|desktop release workflow is tag-bound|every signed Mac release runs the disk image step|only a tag release can publish|the built host is checked for the secret storage|the cargo build uses the decided flags|the package job builds unless the candidate|the release native host is built with the Colony Agent|the tag release reuses a candidate build
-        run: |
-          node --import ./test-loader.mjs --experimental-strip-types --test \
-            --test-skip-pattern="$GONE_WITH_COLONY_RELEASE" \
-            "src/**/*.test.mjs" "scripts/*.test.mjs" "electron/**/*.test.mjs" \
-            tests/real-run/nest-migration/checks.test.mjs tests/real-run/nest-migration/diff.test.mjs \
-            tests/real-run/nest-migration/fixture.test.mjs tests/real-run/nest-migration/manifest.test.mjs
+        run: pnpm -C desktop test:ci
 
   ci:
     name: ci
