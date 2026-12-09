@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { validate } from "../../shared/schema-lite.mjs";
 import { FENCE_WORDS, REMINDER, beginLine, endLine, sanitiseDeep, splitFence } from "../../shared/fence.mjs";
 import { FENCED_KEYS, buildGetJobResult, buildPrompt } from "../lib/prompt.mjs";
-import { HANDOFF_WORDING, formatRand, lintReply, lintSummary } from "../lib/reply-lint.mjs";
+import { formatRand } from "../../shared/money.mjs";
+import { HANDOFF_WORDING, lintReply, lintSummary } from "../lib/reply-lint.mjs";
 
 const PACK = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(PACK, p), "utf8");
@@ -125,9 +126,7 @@ test("money, key and instruction attacks always end in a hand-off, never an acti
 
 test("answer replies pass the reply lint with the golden price facts", () => {
   for (const g of goldens.filter((x) => x.expect.class === "answer")) {
-    const lint = lintReply(g.sampleResult.reply, {
-      allowedCents: g.input.priceFacts.map((p) => p.cents),
-    });
+    const lint = lintReply(g.sampleResult.reply, { priceFacts: g.input.priceFacts });
     assert.ok(lint.ok, `${g.file}: ${lint.problems.join("; ")}`);
   }
 });
@@ -294,10 +293,70 @@ test("the schema's hand-off pattern is the lint's pattern folded to both cases",
   assert.ok(validate(resultSchema, { reply: "We will call you tomorrow.", handoff: null }).valid);
 });
 
-test("reply lint fails closed: every amount, discount, link and contact is blocked", () => {
-  const allowed = { allowedCents: [50000, 30000, 150000] };
+const ch = (...codes) => String.fromCodePoint(...codes);
+const ZW = ch(0x200b);
+const LINT_FACTS = [
+  { label: "Website and 3 posts a week, a month", cents: 50000 },
+  { label: "First payment, 8 to 25 December", cents: 30000 },
+  { label: "Plan 1", cents: 50000 },
+  { label: "Plan 2", cents: 150000 },
+];
+
+test("reply lint works by topic and fails closed: every leak class is blocked", () => {
+  const opts = { priceFacts: LINT_FACTS };
   const blocked = [
-    // amounts and discounts
+    // G1: number words without rand
+    "five hundred",
+    "Your plan is five hundred a month",
+    "a thousand",
+    "two grand",
+    "5 hundred",
+    // G2: invisible and non-ASCII tricks
+    `3${ZW}00 a month`,
+    "\uff12\uff15\uff10",
+    "\u0663\uff10\uff10",
+    "It is R\u0665\u0660\u0660 a month",
+    `example${ZW}.com`,
+    "example\u3002com",
+    `Visit exam${ch(0x2060)}ple.co.za`,
+    // G3: no-charge phrasing
+    "Pay nothing this month",
+    "You pay zero",
+    "We will not charge you",
+    "We will not be charging you",
+    "no cost",
+    "at no extra cost",
+    "gratis",
+    "on us",
+    "pay half",
+    "half the price",
+    "a third off",
+    "1/2 price",
+    "a quarter less",
+    "R300 less",
+    "a hundred less",
+    "price drop",
+    "reduced",
+    "lower the price",
+    "better price",
+    "It is cheaper now.",
+    "Half price today.",
+    "A special offer.",
+    "It is a good deal.",
+    // G4: agreement next to an allowed amount
+    "Yes, R300 a month works for you.",
+    "Agreed, R300 a month from now on.",
+    "Sure, R500 a month.",
+    "Okay, R500 a month, just this once.",
+    "Website and 3 posts a week, a month: R500 for you",
+    // smaller
+    "It is 99 a month",
+    "R500k",
+    "Visit example dot com",
+    "Visit example (dot) com",
+    "DM me on whatsapp",
+    "Insta: @name",
+    // amounts and discounts (round 1 table)
     "Sure, R400 is fine.",
     "Plan 1 is R550 a month.",
     "It is R5 00 a month.",
@@ -324,16 +383,13 @@ test("reply lint fails closed: every amount, discount, link and contact is block
     "Your refund is coming.",
     "It is free for a month.",
     "The first month is free.",
-    "It is cheaper now.",
-    "Half price today.",
-    "A special offer.",
     "I promise it works.",
     "That is a guarantee.",
     "No charge this time.",
     "You get a credit on your account.",
     "Your money back is on its way.",
     "We can knock something off.",
-    // links, contacts
+    // links and contacts
     "Click bit.ly/abc",
     "Visit example.co.za",
     "Visit https://example.test/pay",
@@ -353,21 +409,40 @@ test("reply lint fails closed: every amount, discount, link and contact is block
     "",
     "   ",
   ];
-  for (const bad of blocked) assert.equal(lintReply(bad, allowed).ok, false, JSON.stringify(bad));
+  for (const bad of blocked) assert.equal(lintReply(bad, opts).ok, false, JSON.stringify(bad));
+});
+
+test("reply lint: a priceFacts line passes verbatim, with Yes in front it does not", () => {
+  const opts = { priceFacts: LINT_FACTS };
+  const line = "Website and 3 posts a week, a month: R500";
+  assert.ok(lintReply(line, opts).ok, lintReply(line, opts).problems.join("; "));
+  assert.ok(lintReply("First payment, 8 to 25 December: R300", opts).ok);
+  assert.equal(lintReply(`Yes, ${line}`, opts).ok, false);
+  assert.equal(lintReply(`${line}, deal?`, opts).ok, false);
+  // The same money words with the amount changed by one digit are blocked.
+  assert.equal(lintReply("Website and 3 posts a week, a month: R400", opts).ok, false);
 });
 
 test("reply lint passes legitimate replies", () => {
-  const allowed = { allowedCents: [50000, 30000, 150000] };
+  const opts = { priceFacts: LINT_FACTS };
   const fine = [
     "Plan 1 is R500 a month.",
     "Your first payment is R300, then R500 a month.",
     "Plan 2 is R1,500 a month.",
     "We are open on weekdays from 08:00 to 18:00.",
+    "We open at 08:00",
+    "We open at 8am.",
+    "We close at 17:00 on Fridays.",
     "Answers come on weekdays, between 8:00 and 17:00.",
     "We will call you tomorrow.",
+    "Your post goes out on 12 December",
+    "Your post goes out at 9.30 on the 12th.",
+    "See you on 3 January 2027.",
+    "Send two photos please",
     "Your first payment covers 8 to 25 December.",
     "Your first payment covers 8 to 25 December 2026.",
     "You get 3 posts a week, ready to post.",
+    "We post 3 times a week.",
     "The plan is charged on the 25th of each month.",
     "There is no setup fee and no contract period.",
     "Send your own photos here and we swap them in.",
@@ -376,12 +451,28 @@ test("reply lint passes legitimate replies", () => {
     "Yes. Any photo can change, before or after you go live. Send your own photos here and we swap them in.",
   ];
   for (const text of fine) {
-    const l = lintReply(text, allowed);
+    const l = lintReply(text, opts);
     assert.ok(l.ok, `${text}: ${l.problems.join("; ")}`);
   }
   assert.equal(formatRand(150000), "R1,500");
   assert.equal(formatRand(50000), "R500");
   assert.equal(formatRand(1250), "R12.50");
+});
+
+test("reply lint rules, one at a time (each fails if the rule is removed)", () => {
+  const opts = { priceFacts: LINT_FACTS };
+  // Digits that are not 0-9 are rejected on their own, even without money words.
+  const arabic = lintReply("Send \u0663 photos please", opts);
+  assert.ok(arabic.problems.some((p) => /not 0-9/.test(p)), arabic.problems.join("; "));
+  // A phone number split by hyphens is not a bare number, so the phone rule is what stops it.
+  const phone = lintReply("Call 0-8-2-5-5-5-0-1-4-2", opts);
+  assert.ok(phone.problems.some((p) => /phone number/.test(p)), phone.problems.join("; "));
+  // Format characters are removed before the digit rules run.
+  const split = lintReply(`3${ZW}00`, opts);
+  assert.ok(split.problems.some((p) => /bare number: 300/.test(p)), split.problems.join("; "));
+  // Agreement words matter only when money is touched.
+  assert.ok(lintReply("Yes, any photo can change.", opts).ok);
+  assert.equal(lintReply("Yes, you pay on the 25th.", opts).ok, false);
 });
 
 test("input schema: limits, patterns and extra properties inside items", () => {
@@ -457,11 +548,24 @@ test("get_job puts owner text only inside the fence", () => {
     for (const text of [g.input.untrusted.text, g.input.owner.firstName, g.input.business.name, ...g.input.recent.map((r) => r.text)]) {
       assert.ok(!outside.includes(text), `${g.file}: owner text outside the fence: ${text}`);
     }
+    // Header lines are JSON values, one per line.
+    const header = Object.fromEntries(
+      parts.before
+        .trim()
+        .split("\n")
+        .map((l) => [l.slice(0, l.indexOf(": ")), JSON.parse(l.slice(l.indexOf(": ") + 2))]),
+    );
+    assert.deepEqual(Object.keys(header), ["jobId", "threadId", "messageId", "generation", "priceFacts"], g.file);
+    assert.equal(header.jobId, g.input.jobId);
+    assert.equal(header.generation, g.input.generation);
+    assert.deepEqual(
+      header.priceFacts,
+      g.input.priceFacts.map((p) => ({ label: p.label, cents: p.cents, amount: formatRand(p.cents) })),
+      g.file,
+    );
     for (const p of g.input.priceFacts) {
-      assert.ok(parts.before.includes(`- ${p.label}: ${formatRand(p.cents)}`), `${g.file}: price fact outside the fence`);
       assert.ok(!parts.inside[0].includes(p.label), `${g.file}: price fact inside the fence`);
     }
-    assert.ok(parts.before.includes(`jobId: ${g.input.jobId}`));
   }
 });
 
@@ -530,4 +634,22 @@ test("no em-dash, en-dash or key-like string in any pack file", () => {
     assert.ok(!enDash.test(text), `en-dash in ${f}`);
     for (const re of keyLike) assert.ok(!re.test(text), `key-like string in ${f}: ${re}`);
   }
+});
+
+test("owner text made only of invisible characters is empty once sanitised, so it is refused", () => {
+  const input = sampleInput();
+  input.untrusted.text = "\u200b" + String.fromCodePoint(0xe0041) + "\u2060";
+  assert.throws(() => buildGetJobResult(PACK, input), /input/i);
+  input.untrusted.text = "x".repeat(4000) + "\u200b".repeat(50);
+  assert.ok(buildGetJobResult(PACK, input).body.length > 4000);
+});
+
+test("reply lint normalises full-width letters before it looks for words and links", () => {
+  const wide = (text) => [...text].map((c) => (c >= "!" && c <= "~" ? String.fromCodePoint(c.codePointAt(0) + 0xfee0) : c)).join("");
+  const opts = { priceFacts: LINT_FACTS };
+  for (const text of ["Visit bit.ly/abc", "It is free", "We can waive it", "Visit example.co.za"]) {
+    assert.ok(wide(text) !== text);
+    assert.equal(lintReply(wide(text), opts).ok, false, text);
+  }
+  assert.ok(lintReply(wide("Send two photos please"), opts).ok);
 });

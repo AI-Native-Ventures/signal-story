@@ -3,7 +3,7 @@
 // (plan P3-T37): the server ignores money fields and uses its own receipt line when the
 // agent names an amount that is not the payment's. Returns { problems } (empty when fine).
 
-import { formatRand } from "../../support/lib/reply-lint.mjs";
+import { formatRand } from "../../shared/money.mjs";
 
 const MONEY = /\bR\s?\d[\d ,.]*|\bZAR\s?\d[\d ,.]*|\d[\d ,.]*\s?(?:rand|zar)\b/gi;
 
@@ -23,6 +23,13 @@ function textFields(result) {
   out.push({ where: "receiptSummary", text: result.receiptSummary });
   if (result.proposeRefund) out.push({ where: "proposeRefund.why", text: result.proposeRefund.why });
   return out;
+}
+
+/** Checks across input fields that a schema cannot make. Returns a list of problems. */
+export function checkInput(input) {
+  const problems = [];
+  if (input.period.from > input.period.to) problems.push("period.from is after period.to");
+  return problems;
 }
 
 /** The verdict the rules give for an input, worked out without looking at the result. */

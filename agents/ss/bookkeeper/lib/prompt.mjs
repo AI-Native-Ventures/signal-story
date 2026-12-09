@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { validate } from "../../shared/schema-lite.mjs";
-import { buildGetJobBody, fillTemplate } from "../../shared/fence.mjs";
+import { buildGetJobBody, fillTemplate, sanitiseThenValidate } from "../../shared/fence.mjs";
+import { checkInput } from "./check-result.mjs";
 
 const readJson = (packDir, name) => JSON.parse(readFileSync(join(packDir, name), "utf8"));
 const doc = (packDir, name) => readFileSync(join(packDir, name), "utf8").trim();
@@ -26,6 +26,8 @@ export const FENCED_KEYS = [
   "recentPayments",
 ];
 
+const HEADER = "jobId: {{JOB_ID}}";
+
 /** The agent prompt for one job. It carries no payment data. */
 export function buildPrompt(packDir, { jobId }) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId ?? "")) throw new Error("jobId is not a safe id");
@@ -34,14 +36,14 @@ export function buildPrompt(packDir, { jobId }) {
 }
 
 /** The get_job result body for one job. Returns { id, body }. */
-export function buildGetJobResult(packDir, input, { nonce } = {}) {
-  const checked = validate(readJson(packDir, "job-input.schema.json"), input);
-  if (!checked.valid) {
-    throw new Error(`input does not match job-input.schema.json: ${checked.errors.join("; ")}`);
-  }
+export function buildGetJobResult(packDir, rawInput) {
+  // Sanitise first, validate the sanitised copy, then build from that copy.
+  const input = sanitiseThenValidate(readJson(packDir, "job-input.schema.json"), rawInput, "input");
+  const problems = checkInput(input);
+  if (problems.length) throw new Error(`input is not consistent: ${problems.join("; ")}`);
   return buildGetJobBody({
-    trustedLines: [`jobId: ${input.jobId}`],
+    headerTemplate: HEADER,
+    headerValues: { JOB_ID: input.jobId },
     payload: Object.fromEntries(FENCED_KEYS.map((k) => [k, input[k]])),
-    nonce,
   });
 }

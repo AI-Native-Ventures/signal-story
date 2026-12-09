@@ -7,15 +7,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { validate } from "../../shared/schema-lite.mjs";
-import { buildGetJobBody, fillTemplate } from "../../shared/fence.mjs";
-import { formatRand } from "./reply-lint.mjs";
+import { buildGetJobBody, fillTemplate, sanitiseThenValidate } from "../../shared/fence.mjs";
+import { formatRand } from "../../shared/money.mjs";
 
 const readJson = (packDir, name) => JSON.parse(readFileSync(join(packDir, name), "utf8"));
 const doc = (packDir, name) => readFileSync(join(packDir, name), "utf8").trim();
 
 /** The keys inside the fenced JSON line of a get_job result. */
 export const FENCED_KEYS = ["owner", "business", "recent", "untrusted"];
+
+// The trusted header of a get_job result. Every value is written as JSON by fillTrusted.
+const HEADER = [
+  "jobId: {{JOB_ID}}",
+  "threadId: {{THREAD_ID}}",
+  "messageId: {{MESSAGE_ID}}",
+  "generation: {{GENERATION}}",
+  "priceFacts: {{PRICE_FACTS}}",
+].join("\n");
 
 /** The agent prompt for one job. It carries no owner text and no price. */
 export function buildPrompt(packDir, { jobId }) {
@@ -27,24 +35,18 @@ export function buildPrompt(packDir, { jobId }) {
 }
 
 /** The get_job result body for one job. Returns { id, body }. */
-export function buildGetJobResult(packDir, input, { nonce } = {}) {
-  const checked = validate(readJson(packDir, "job-input.schema.json"), input);
-  if (!checked.valid) {
-    throw new Error(`input does not match job-input.schema.json: ${checked.errors.join("; ")}`);
-  }
-  const prices = input.priceFacts.length
-    ? input.priceFacts.map((p) => `- ${p.label}: ${formatRand(p.cents)}`)
-    : ["- none"];
+export function buildGetJobResult(packDir, rawInput) {
+  // Sanitise first, validate the sanitised copy, then build from that copy.
+  const input = sanitiseThenValidate(readJson(packDir, "job-input.schema.json"), rawInput, "input");
   return buildGetJobBody({
-    trustedLines: [
-      `jobId: ${input.jobId}`,
-      `threadId: ${input.threadId}`,
-      `messageId: ${input.messageId}`,
-      `generation: ${input.generation}`,
-      "priceFacts (written by the server, trusted):",
-      ...prices,
-    ],
+    headerTemplate: HEADER,
+    headerValues: {
+      JOB_ID: input.jobId,
+      THREAD_ID: input.threadId,
+      MESSAGE_ID: input.messageId,
+      GENERATION: input.generation,
+      PRICE_FACTS: input.priceFacts.map((p) => ({ label: p.label, cents: p.cents, amount: formatRand(p.cents) })),
+    },
     payload: Object.fromEntries(FENCED_KEYS.map((k) => [k, input[k]])),
-    nonce,
   });
 }

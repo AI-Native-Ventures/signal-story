@@ -94,3 +94,13 @@ test("annotations are allowed and a supported schema passes the walk", () => {
     properties: { a: { type: "array", items: { type: "string", format: "date" } } },
   });
 });
+
+test("an unsupported format throws, on a value and on a path no value reaches", () => {
+  assert.throws(() => validate({ type: "string", format: "uuid" }, "x"), /unsupported format "uuid"/);
+  assert.throws(
+    () => validate({ type: "object", properties: { absent: { type: "string", format: "email" } } }, {}),
+    /unsupported format "email"/,
+  );
+  assert.throws(() => assertSupported({ type: "array", items: { type: "string", format: "uri" } }), /unsupported format "uri"/);
+  ok({ type: "string", format: "date" }, "2026-12-08");
+});

@@ -85,9 +85,8 @@ function check(schema, value, path, errors) {
       errors.push(`${path}: does not match ${schema.pattern}`);
     }
     if (schema.format !== undefined) {
-      const re = FORMATS[schema.format];
-      if (!re) throw new Error(`schema-lite: unsupported format "${schema.format}" at ${path}`);
-      if (!re.test(value)) errors.push(`${path}: not a ${schema.format}`);
+      // assertSupported has already refused any format that is not in FORMATS.
+      if (!FORMATS[schema.format].test(value)) errors.push(`${path}: not a ${schema.format}`);
     }
   }
   if (typeof value === "number") {
