@@ -3095,3 +3095,27 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('metrics_gateway_outcomes_hourly', 'deployment-global free AI gateway outcome counter'),
     ('relay_operator_read_audit', 'deployment-global append-only record of operator admin reads'),
     ('relay_operator_email_login_audit', 'deployment-global append-only audit for emailed operator-session attempts');
+
+-- Signal Story: typed settings and the activity stub (migrations 1001 and 1002).
+CREATE TABLE ss_settings (
+    key         TEXT        NOT NULL,
+    version     INTEGER     NOT NULL CHECK (version >= 1),
+    value       JSONB       NOT NULL,
+    changed_by  UUID,
+    changed_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (key, version)
+);
+
+CREATE TABLE ss_activity_stub (
+    id            BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    community_id  UUID        NOT NULL REFERENCES communities(id),
+    action        TEXT        NOT NULL,
+    actor_kind    TEXT        NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
+    actor_id      UUID,
+    details       JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_settings',      'Signal Story is a single community; versioned admin settings'),
+    ('ss_activity_stub', 'Signal Story activity lines until Task 7 moves them onto audit_log');
