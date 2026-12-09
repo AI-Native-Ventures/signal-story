@@ -16,6 +16,7 @@ import {
 import {
   type CSSProperties,
   type ReactNode,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -179,7 +180,9 @@ function Timeline({
         // The board draws the last line 8 above and below with no rule, the others 10 with a rule.
         return (
           <li
-            key={`${entry.at}:${entry.text}`}
+            // Index too: two equal entries (a replayed event) must both show; the list is never edited in place.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            key={`${i}:${entry.at}:${entry.text}`}
             style={{
               display: "flex",
               gap: "var(--ss-space-12)",
@@ -274,14 +277,19 @@ export type LeadScreenProps = {
   onMarkLost?: (reason: string) => void;
   onOpenChat?: () => void;
   onMakeClient?: () => void;
-  /** A written note, trimmed, when the admin leaves the note field. */
-  onNote?: (text: string) => void;
+  /**
+   * A written note, trimmed. Called when the admin presses "Record activity" with text in the note, or Cmd/Ctrl+Enter
+   * in the note. The field is cleared only when the returned promise resolves; if it rejects the text stays and an
+   * error shows under the field. A draft still in the field when the screen unmounts or the lead changes is sent
+   * once more, through the handler of THAT lead (the old one), so no typed note is lost.
+   */
+  onNote?: (text: string) => void | Promise<void>;
 };
 
 /**
  * One lead: why it fits, its history, WhatsApp, the opportunity, contact and source. The page keeps no copy of the
- * lead: a different lead (another `vm.id`) starts a fresh page, so a half-written note or an open confirm never
- * carries over to it.
+ * lead: a different lead (another `vm.id`) starts a fresh page, so an open confirm never carries over to it, and a
+ * half-written note is handed to the old lead's `onNote` before the new page appears.
  */
 export function LeadScreen(props: LeadScreenProps) {
   return <LeadPage key={props.vm.id} {...props} />;
@@ -296,14 +304,54 @@ function LeadPage({
 }: LeadScreenProps) {
   const [lostOpen, setLostOpen] = useState(false);
   const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [noteFailed, setNoteFailed] = useState(false);
   const noteId = useId();
   const noteBox = useRef<HTMLFormElement>(null);
+  // What the unmount flush needs: the draft as it is now, the handler as it is now (this lead's own), and the text
+  // already on its way (so a note being recorded is not sent a second time).
+  const draft = useRef("");
+  const sending = useRef<string | null>(null);
+  const onNoteRef = useRef(onNote);
+  onNoteRef.current = onNote;
 
-  const sendNote = () => {
-    const text = note.trim();
-    if (text === "") return;
-    setNote("");
-    onNote?.(text);
+  const editNote = (value: string) => {
+    draft.current = value;
+    setNote(value);
+    setNoteFailed(false);
+  };
+
+  useEffect(
+    () => () => {
+      const text = draft.current.trim();
+      if (text === "" || sending.current === draft.current) return;
+      // Nowhere to show a failure once the screen is gone.
+      void (async () => onNoteRef.current?.(text))().catch(() => undefined);
+    },
+    [],
+  );
+
+  const recordNote = async () => {
+    const raw = draft.current;
+    const text = raw.trim();
+    if (text === "") {
+      noteBox.current?.querySelector("textarea")?.focus();
+      return;
+    }
+    if (sending.current !== null) return;
+    sending.current = raw;
+    setSaving(true);
+    setNoteFailed(false);
+    try {
+      await onNote?.(text);
+      // Clear only what was sent: words typed while it was going stay.
+      if (draft.current === raw) editNote("");
+    } catch {
+      setNoteFailed(true);
+    } finally {
+      sending.current = null;
+      setSaving(false);
+    }
   };
 
   // "With" and the commission line are Phase 5 data: no value, no row.
@@ -388,8 +436,9 @@ function LeadPage({
               }
             >
               <div style={{ ...WRAP_ROW, gap: "var(--ss-space-6)" }}>
-                {vm.fit.tags.map((tag) => (
-                  <Badge key={tag} tone="neutral">
+                {vm.fit.tags.map((tag, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: tags may repeat, the list never reorders
+                  <Badge key={`${i}:${tag}`} tone="neutral">
                     {tag}
                   </Badge>
                 ))}
@@ -408,23 +457,37 @@ function LeadPage({
                 <Button
                   size="admin-34"
                   variant="secondary"
-                  onClick={() =>
-                    noteBox.current?.querySelector("textarea")?.focus()
-                  }
+                  loading={saving}
+                  onClick={() => void recordNote()}
                 >
                   {t("lead.actions.recordActivity")}
                 </Button>
               }
             >
               <Timeline entries={vm.timeline} now={vm.now} />
-              <form ref={noteBox} onBlur={sendNote}>
+              <form
+                ref={noteBox}
+                onSubmit={(event) => event.preventDefault()}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.metaKey || event.ctrlKey)
+                  ) {
+                    event.preventDefault();
+                    void recordNote();
+                  }
+                }}
+              >
                 <TextArea
                   id={noteId}
                   label={t("lead.conversation.note")}
                   placeholder={t("lead.conversation.notePlaceholder")}
                   rows={2}
                   value={note}
-                  onChange={setNote}
+                  onChange={editNote}
+                  error={
+                    noteFailed ? t("lead.conversation.noteError") : undefined
+                  }
                 />
               </form>
             </Card>

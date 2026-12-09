@@ -177,21 +177,236 @@ test("actions: Open chat and Make client call their handlers", async () => {
   assert.deepEqual(seen, ["chat", "client"]);
 });
 
-test("note: Record activity goes to the note, a written note is sent once on leaving the field", async () => {
-  const notes = [];
-  const { getByRole, getByLabelText, fireEvent } = await mount(fixture(), {
-    onNote: (text) => notes.push(text),
+/** A promise the test settles by hand. */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
   });
-  const note = getByLabelText("Note");
+  return { promise, resolve, reject };
+}
+
+const typed = (rtl, text) =>
+  rtl.fireEvent.change(rtl.getByLabelText("Note"), { target: { value: text } });
+
+test("note: Record activity with an empty note focuses it and records nothing", async () => {
+  const notes = [];
+  const view = await mount(fixture(), { onNote: (text) => notes.push(text) });
+  const { getByRole, getByLabelText, fireEvent } = view;
   fireEvent.click(getByRole("button", { name: "Record activity" }));
-  assert.equal(dom.window.document.activeElement, note);
+  assert.equal(dom.window.document.activeElement, getByLabelText("Note"));
+  typed(view, "   ");
+  fireEvent.click(getByRole("button", { name: "Record activity" }));
+  assert.deepEqual(notes, []);
+});
+
+test("note: Record activity with text records the trimmed note once; leaving the field records nothing", async () => {
+  const notes = [];
+  const view = await mount(fixture(), { onNote: (text) => notes.push(text) });
+  const { getByRole, getByLabelText, fireEvent, act } = view;
+  const note = getByLabelText("Note");
+  typed(view, "  Called, will pay Friday.  ");
+  // Leaving the field (alt-tab, a click elsewhere) does not split or send the note.
   fireEvent.blur(note);
   assert.deepEqual(notes, []);
-  fireEvent.change(note, { target: { value: "  Called, will pay Friday.  " } });
-  fireEvent.blur(note);
-  fireEvent.blur(note);
+  assert.equal(note.value, "  Called, will pay Friday.  ");
+  await act(async () => {
+    fireEvent.click(getByRole("button", { name: "Record activity" }));
+  });
   assert.deepEqual(notes, ["Called, will pay Friday."]);
   assert.equal(note.value, "");
+});
+
+test("note: Cmd+Enter and Ctrl+Enter in the note record it; a plain Enter does not", async () => {
+  const notes = [];
+  const view = await mount(fixture(), { onNote: (text) => notes.push(text) });
+  const { getByLabelText, fireEvent, act } = view;
+  const note = getByLabelText("Note");
+  typed(view, "One");
+  fireEvent.keyDown(note, { key: "Enter" });
+  assert.deepEqual(notes, []);
+  await act(async () => {
+    fireEvent.keyDown(note, { key: "Enter", metaKey: true });
+  });
+  typed(view, "Two");
+  await act(async () => {
+    fireEvent.keyDown(note, { key: "Enter", ctrlKey: true });
+  });
+  assert.deepEqual(notes, ["One", "Two"]);
+  fireEvent.keyDown(note, { key: "Enter", metaKey: true });
+  assert.deepEqual(notes, ["One", "Two"]);
+});
+
+test("note: the field clears only when onNote resolves", async () => {
+  const gate = deferred();
+  const notes = [];
+  const view = await mount(fixture(), {
+    onNote: (text) => {
+      notes.push(text);
+      return gate.promise;
+    },
+  });
+  const { getByRole, getByLabelText, fireEvent, act } = view;
+  typed(view, "Slow note");
+  await act(async () => {
+    fireEvent.click(getByRole("button", { name: "Record activity" }));
+  });
+  assert.equal(getByLabelText("Note").value, "Slow note");
+  // While it is on its way a second press does not send it again.
+  await act(async () => {
+    fireEvent.keyDown(getByLabelText("Note"), { key: "Enter", ctrlKey: true });
+  });
+  assert.deepEqual(notes, ["Slow note"]);
+  await act(async () => {
+    gate.resolve();
+  });
+  assert.equal(getByLabelText("Note").value, "");
+});
+
+test("note: when onNote rejects the text stays and an error shows; the next try can succeed", async () => {
+  let fail = true;
+  const notes = [];
+  const view = await mount(fixture(), {
+    onNote: async (text) => {
+      notes.push(text);
+      if (fail) throw new Error("offline");
+    },
+  });
+  const { getByRole, getByLabelText, queryByText, getByText, fireEvent, act } =
+    view;
+  const error = "The note was not saved. Your text is still here, try again.";
+  typed(view, "Keep me");
+  await act(async () => {
+    fireEvent.click(getByRole("button", { name: "Record activity" }));
+  });
+  assert.equal(getByLabelText("Note").value, "Keep me");
+  assert.ok(getByText(error));
+  fail = false;
+  await act(async () => {
+    fireEvent.click(getByRole("button", { name: "Record activity" }));
+  });
+  assert.deepEqual(notes, ["Keep me", "Keep me"]);
+  assert.equal(getByLabelText("Note").value, "");
+  assert.equal(queryByText(error), null);
+});
+
+test("note: typing again takes the error away", async () => {
+  const view = await mount(fixture(), {
+    onNote: async () => {
+      throw new Error("offline");
+    },
+  });
+  const { getByRole, queryByText, fireEvent, act } = view;
+  const error = "The note was not saved. Your text is still here, try again.";
+  typed(view, "x");
+  await act(async () => {
+    fireEvent.click(getByRole("button", { name: "Record activity" }));
+  });
+  assert.ok(queryByText(error));
+  typed(view, "xy");
+  assert.equal(queryByText(error), null);
+});
+
+test("note_never_lost: a draft is sent through its own lead's onNote when the screen unmounts", async () => {
+  const notes = [];
+  const view = await mount(fixture(), { onNote: (text) => notes.push(text) });
+  typed(view, "  Half a thought  ");
+  view.unmount();
+  assert.deepEqual(notes, ["Half a thought"]);
+});
+
+test("note_never_lost: an empty draft sends nothing on unmount, and a recorded note is not sent again", async () => {
+  const notes = [];
+  const view = await mount(fixture(), { onNote: (text) => notes.push(text) });
+  typed(view, "Done");
+  await view.act(async () => {
+    view.fireEvent.click(view.getByRole("button", { name: "Record activity" }));
+  });
+  view.unmount();
+  assert.deepEqual(notes, ["Done"]);
+
+  const quiet = await mount(fixture(), { onNote: (text) => notes.push(text) });
+  quiet.unmount();
+  assert.deepEqual(notes, ["Done"]);
+});
+
+test("note_never_lost: a note still being recorded is not sent a second time on unmount", async () => {
+  const gate = deferred();
+  const notes = [];
+  const view = await mount(fixture(), {
+    onNote: (text) => {
+      notes.push(text);
+      return gate.promise;
+    },
+  });
+  typed(view, "In flight");
+  await view.act(async () => {
+    view.fireEvent.click(view.getByRole("button", { name: "Record activity" }));
+  });
+  view.unmount();
+  assert.deepEqual(notes, ["In flight"]);
+});
+
+test("note_never_lost: when the lead changes the draft goes to the OLD lead's onNote, never the new one's", async () => {
+  const oldNotes = [];
+  const newNotes = [];
+  const view = await mount(fixture(), { onNote: (n) => oldNotes.push(n) });
+  const { createElement } = await import("react");
+  const { LeadScreen } = await import("./Lead.tsx");
+  typed(view, "For Bravo");
+  const other = fixture();
+  other.id = "l2";
+  other.name = "Sunrise Upholstery";
+  view.rerender(
+    createElement(LeadScreen, { vm: other, onNote: (n) => newNotes.push(n) }),
+  );
+  assert.deepEqual(oldNotes, ["For Bravo"]);
+  assert.deepEqual(newNotes, []);
+  assert.equal(view.getByLabelText("Note").value, "");
+});
+
+test("note_never_lost: the flush uses the lead's latest handler, not the one from the first render", async () => {
+  const first = [];
+  const latest = [];
+  const view = await mount(fixture(), { onNote: (n) => first.push(n) });
+  const { createElement } = await import("react");
+  const { LeadScreen } = await import("./Lead.tsx");
+  typed(view, "Late note");
+  view.rerender(
+    createElement(LeadScreen, {
+      vm: fixture(),
+      onNote: (n) => latest.push(n),
+    }),
+  );
+  view.unmount();
+  assert.deepEqual(first, []);
+  assert.deepEqual(latest, ["Late note"]);
+});
+
+test("timeline_order: two equal entries both show", async () => {
+  const vm = fixture();
+  const entry = {
+    at: "2026-12-09T09:00:00+02:00",
+    text: "Opened the preview.",
+  };
+  vm.timeline = [entry, { ...entry }];
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    const { getByRole } = await mount(vm);
+    const list = getByRole("list", { name: "Conversation timeline" });
+    assert.equal(list.querySelectorAll("li").length, 2);
+  } finally {
+    console.error = original;
+  }
+  // React reports colliding keys with a console error.
+  assert.deepEqual(
+    errors.filter((e) => e.includes("same key")),
+    [],
+  );
 });
 
 test("stale_state: a reason that leaves the list can no longer be confirmed", async () => {
@@ -219,9 +434,8 @@ test("stale_state: a reason that leaves the list can no longer be confirmed", as
   assert.ok(getByRole("dialog"));
 });
 
-test("stale_state: another lead starts afresh, with no draft note and no open confirm", async () => {
-  const notes = [];
-  const onNote = (n) => notes.push(n);
+test("stale_state: another lead starts afresh, with an empty note and no open confirm", async () => {
+  const onNote = () => {};
   const { getByLabelText, getByRole, queryByRole, fireEvent, rerender } =
     await mount(fixture(), { onNote });
   const { createElement } = await import("react");
@@ -235,6 +449,4 @@ test("stale_state: another lead starts afresh, with no draft note and no open co
   rerender(createElement(LeadScreen, { vm: other, onNote }));
   assert.equal(queryByRole("dialog"), null);
   assert.equal(getByLabelText("Note").value, "");
-  fireEvent.blur(getByLabelText("Note"));
-  assert.deepEqual(notes, []);
 });

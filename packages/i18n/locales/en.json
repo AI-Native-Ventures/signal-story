@@ -42,6 +42,7 @@
     },
     "conversation": {
       "note": "Note",
+      "noteError": "The note was not saved. Your text is still here, try again.",
       "notePlaceholder": "Call note, or anything worth keeping",
       "timeline": "Conversation timeline",
       "title": "Conversation and qualification"
