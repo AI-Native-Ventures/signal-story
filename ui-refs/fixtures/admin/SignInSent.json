@@ -1,0 +1,5 @@
+{
+  "state": "sent",
+  "email": "ada@example.com",
+  "resendInSeconds": 30
+}
