@@ -67,7 +67,7 @@ pub use store::{
     community, company_work_watchdog, credits_gateway, deletion, discovery_usage, dm, event, feed,
     git_repo, moderation, money_rails, partition, payments, product_feedback, push, reaction,
     relay_admin_actions, relay_invite, relay_members, relay_operators, reminder, replaceable,
-    ss_settings, storage_accounting, thread, usage, user, whatsapp, whatsapp_design,
+    ss_admins, ss_settings, storage_accounting, thread, usage, user, whatsapp, whatsapp_design,
     whatsapp_queue, workflow,
 };
 

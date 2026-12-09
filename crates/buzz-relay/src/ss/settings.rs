@@ -327,7 +327,7 @@ async fn put_setting(
 }
 
 /// `GET` and `PUT /api/ss/settings/{key}`. Every request needs an [`AdminSession`] in its
-/// extensions (Task 8's middleware); until that exists every request is answered 401.
+/// extensions (the Task 9 sign-in layer); until that exists every request is answered 401.
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route(
@@ -340,6 +340,35 @@ pub fn router(pool: PgPool) -> Router {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+
+    /// The permission each settings area asks for is fixed here, since no role holds only one of
+    /// the two (only Everything holds either), so the HTTP tests cannot tell them apart.
+    #[test]
+    fn each_area_asks_for_its_own_permission() {
+        use super::{permission_for, Permission};
+        use buzz_core::ss::settings as registry;
+        let asks = |key: &str| permission_for(registry::def(key).expect("a known key"));
+        assert_eq!(
+            asks("computers.takeover_minutes"),
+            Some(Permission::ChangeAgentInstructions)
+        );
+        assert_eq!(
+            asks("computers.heartbeat_seconds"),
+            Some(Permission::ChangeAgentInstructions)
+        );
+        assert_eq!(
+            asks("connections.check_interval_minutes"),
+            Some(Permission::ConnectAccountsInviteAdmins)
+        );
+        assert_eq!(
+            asks("connections.failures_before_attention"),
+            Some(Permission::ConnectAccountsInviteAdmins)
+        );
+        // Every key in the registry belongs to one of the two areas that have a permission.
+        for def in registry::defs() {
+            assert!(permission_for(def).is_some(), "{}", def.key);
+        }
+    }
 
     fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
