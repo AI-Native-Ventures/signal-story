@@ -41,6 +41,47 @@
       "replyOne": "{count} reply"
     }
   },
+  "outreach": {
+    "allCampaigns": "All campaigns",
+    "bucket": {
+      "buildIt": "Said Build it",
+      "ignored": "Ignored 72 hours",
+      "next": "Next to send",
+      "noThanks": "No thanks",
+      "replied": "Replied",
+      "sent": "Offer sent"
+    },
+    "checkList": "Check tomorrow's list",
+    "messages": "Messages",
+    "more": "{count} more",
+    "number": {
+      "capReached": "Cap reached",
+      "label": "Number {number}",
+      "progress": "{sent} of {cap} today",
+      "startsAt": "Starts {time}"
+    },
+    "pause": "Pause sending",
+    "paused": "Sending is paused. Nothing goes out until you resume.",
+    "qualityGreen": "Green",
+    "resume": "Resume sending",
+    "status": {
+      "answered": "Answered",
+      "delivered": "Delivered",
+      "previewBuilding": "Preview building",
+      "read": "Read"
+    },
+    "stopList": "Stop list",
+    "title": "Outreach",
+    "today": {
+      "buildIt": "said Build it",
+      "buildItRate": "of offers say Build it",
+      "label": "Today",
+      "noThanks": "said no thanks",
+      "quality": "quality on both numbers",
+      "replied": "replied",
+      "sent": "of {cap} offers sent"
+    }
+  },
   "shells": {
     "adminNav": {
       "groups": {
