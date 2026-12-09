@@ -1,0 +1,11 @@
+/* Sprite photo (admin/Industry, admin/Leads, admin/TypeDetails): one cell of a sheet. Every cell is 320 by 200, so a row
+   is 62.5% of the box width (percentage margins read the width of the box). The component sets the three variables. */
+
+.ss-sprite-photo {
+  --sprite-row-step: 62.5%;
+  display: block;
+  max-width: none;
+  width: calc(var(--sprite-columns) * 100%);
+  margin-left: calc(var(--sprite-col) * -100%);
+  margin-top: calc(var(--sprite-row) * var(--sprite-row-step) * -1);
+}

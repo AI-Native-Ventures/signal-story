@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CropTarget } from "../../src/surfaces/CropTarget.tsx";
 import { MediaCard } from "../../src/surfaces/MediaCard.tsx";
 import { Notice } from "../../src/surfaces/Notice.tsx";
+import { SpritePhoto } from "../../src/surfaces/SpritePhoto.tsx";
 import { StatTile } from "../../src/surfaces/StatTile.tsx";
 import { Thumb, ThumbPlaceholder } from "../../src/surfaces/Thumb.tsx";
 import type { Story, StoryRef } from "../types.ts";
@@ -28,21 +29,7 @@ function ref(surface: StoryRef["surface"], board: string, selector: string, nth 
 const WHITE = "#FFFFFF";
 const PAGE = "#FAFAFB";
 
-const INDUSTRIES = new URL("../../assets/images/industries-sprite.jpg", import.meta.url).href;
-const BUSINESS_TYPES = new URL("../../assets/images/business-types-sprite.jpg", import.meta.url).href;
 const POST_1 = new URL("../../../../ui-refs/fixtures/images/sample-post-1.webp", import.meta.url).href;
-
-/** A crop of a sprite sheet, as the boards draw the photos: the picture is N times the header wide, moved by percentages. */
-function sprite(src: string, width: string, left: string, top: string) {
-  return (
-    <img
-      src={src}
-      alt=""
-      draggable={false}
-      style={{ display: "block", width, maxWidth: "none", marginLeft: left, marginTop: top }}
-    />
-  );
-}
 
 // ---- Thumb and its placeholder ----
 
@@ -127,7 +114,7 @@ const media: Story[] = [
     render: () => (
       <MediaCard
         href="#industry"
-        photo={sprite(INDUSTRIES, "600%", "-400%", "-312.5%")}
+        photo={<SpritePhoto sheet="industries" cell={{ col: 4, row: 5 }} />}
         badge={{ tone: "success", label: "Fits us now" }}
         title="Healthcare"
         subtitle="56 business types"
@@ -144,7 +131,7 @@ const media: Story[] = [
     render: () => (
       <MediaCard
         href="#industry"
-        photo={sprite(INDUSTRIES, "600%", "-0%", "-187.5%")}
+        photo={<SpritePhoto sheet="industries" cell={{ col: 0, row: 3 }} />}
         title="Aerospace & Defence"
         subtitle="5 business types"
       />
@@ -164,7 +151,7 @@ const media: Story[] = [
     },
     render: () => (
       <MediaCard
-        photo={sprite(BUSINESS_TYPES, "500%", "-0%", "-62.5%")}
+        photo={<SpritePhoto sheet="businessTypes" cell={{ col: 0, row: 1 }} />}
         eyebrow="Makers & manufacturers"
         title="Furniture manufacturers"
         subtitle="furniture makers, Manufacture of wooden furniture"
@@ -187,7 +174,7 @@ const media: Story[] = [
     },
     render: () => (
       <MediaCard
-        photo={sprite(BUSINESS_TYPES, "500%", "-400%", "-0.0%")}
+        photo={<SpritePhoto sheet="businessTypes" cell={{ col: 4, row: 0 }} />}
         eyebrow="Repair & upholstery"
         title="Furniture & Upholstery Repair Businesses"
         subtitle="upholsterers, furniture reupholstery"
@@ -199,29 +186,38 @@ const media: Story[] = [
   },
 ];
 
-/** Two choice cards that toggle, for the interaction tests (no board ref). */
+/**
+ * Two choice cards that toggle, for the interaction tests (no board ref). The first card's Details goes through
+ * `onDetails`: a plain click is caught here (no hash change) and named in the output line, a Ctrl click is not.
+ */
 function LiveChoices() {
   const [first, setFirst] = useState(false);
   const [second, setSecond] = useState(true);
+  const [opened, setOpened] = useState("none");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <MediaCard
-        photo={sprite(BUSINESS_TYPES, "500%", "-0%", "-0.0%")}
+        photo={<SpritePhoto sheet="businessTypes" cell={{ col: 0, row: 0 }} />}
         eyebrow="Shops & retailers"
         title="Antique and vintage furniture dealers"
         subtitle="antique furniture shops"
         selected={first}
         onSelect={() => setFirst((on) => !on)}
         detailsHref="#details-antique"
+        onDetails={(event) => {
+          event.preventDefault();
+          setOpened("antique");
+        }}
       />
       <MediaCard
-        photo={sprite(BUSINESS_TYPES, "500%", "-400%", "-0.0%")}
+        photo={<SpritePhoto sheet="businessTypes" cell={{ col: 4, row: 0 }} />}
         eyebrow="Repair & upholstery"
         title="Furniture & Upholstery Repair Businesses"
         selected={second}
         onSelect={() => setSecond((on) => !on)}
         detailsHref="#details-repair"
       />
+      <output>Details opened: {opened}</output>
     </div>
   );
 }
@@ -234,6 +230,37 @@ media.push({
   interactive: true,
   render: () => <LiveChoices />,
 });
+
+// ---- Sprite photo ----
+
+// admin/Industry: the header picture is `flex: 1 1 320` next to a `flex: 2 1 420` text column in the 1102 card row,
+// 320 + a third of the 362 left over, capped at 420. The business type picture on admin/TypeDetails is a 200 by 120 box.
+const sprites: Story[] = [
+  {
+    id: "surfaces-sprite-photo-industry",
+    surface: "admin",
+    width: 420,
+    background: WHITE,
+    ref: ref("admin", "Industry", 'div[style*="height: 190px"]'),
+    render: () => (
+      <div style={{ height: 190, overflow: "hidden", background: "var(--ss-color-fill)" }}>
+        <SpritePhoto sheet="industries" cell={{ col: 5, row: 1 }} />
+      </div>
+    ),
+  },
+  {
+    id: "surfaces-sprite-photo-business-type",
+    surface: "admin",
+    width: 200,
+    background: WHITE,
+    ref: ref("admin", "TypeDetails", 'div[style*="flex: 0 0 200px"][style*="height: 120px"]'),
+    render: () => (
+      <div style={{ height: 120, borderRadius: 14, overflow: "hidden", background: "var(--ss-color-fill)" }}>
+        <SpritePhoto sheet="businessTypes" cell={{ col: 4, row: 0 }} />
+      </div>
+    ),
+  },
+];
 
 // ---- Stat tiles ----
 
@@ -331,4 +358,4 @@ const crops: Story[] = [
   },
 ];
 
-export const coverageStories: Story[] = [...thumbs, ...media, ...stats, ...notices, ...crops];
+export const coverageStories: Story[] = [...thumbs, ...media, ...sprites, ...stats, ...notices, ...crops];

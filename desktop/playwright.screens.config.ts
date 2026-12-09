@@ -5,7 +5,7 @@ const PORT = Number(process.env.SS_HARNESS_PORT ?? 5611);
 
 export default defineConfig({
   testDir: "tests/visual",
-  testMatch: "ss-screens.browser.spec.ts",
+  testMatch: /ss-[a-z-]+\.browser\.spec\.ts$/,
   outputDir: "test-results/ss-screens/artifacts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
