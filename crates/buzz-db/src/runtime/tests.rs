@@ -3379,7 +3379,7 @@ async fn seed_old_whatsapp_company(
          (community_id, id, phone_number_id, waba_id, display_phone_number, verified_name, \
           quality_rating, phone_status, kek_id, sealed_token, token_nonce, sealed_app_secret, \
           app_secret_nonce, verify_token_hash, created_by) \
-         VALUES ($1, $2, $3, $4, '+27 61 534 0627', 'Horizon Systems', 'RED', 'CONNECTED', 'kek', \
+         VALUES ($1, $2, $3, $4, '+27 21 555 0101', 'Horizon Systems', 'RED', 'CONNECTED', 'kek', \
                  decode('00', 'hex'), decode(repeat('00', 12), 'hex'), decode('00', 'hex'), \
                  decode(repeat('00', 12), 'hex'), decode(repeat('00', 32), 'hex'), \
                  decode(repeat('00', 32), 'hex'))",

@@ -7448,8 +7448,8 @@ async fn a_second_and_third_number_join_a_company_that_has_one() {
     // `numbers::add_numbers` wires each number to its own URL.
     let fx = fixture().await;
     let first = fx.connection_for(PHONE_ID).await;
-    fx.graph.set_phone(PHONE_ID_2, "+27 65 074 5377", "GREEN");
-    fx.graph.set_phone(PHONE_ID_3, "+27 64 545 8994", "GREEN");
+    fx.graph.set_phone(PHONE_ID_2, "+27 21 555 0102", "GREEN");
+    fx.graph.set_phone(PHONE_ID_3, "+27 21 555 0103", "GREEN");
     let subscribed_before = fx.graph.subscribed.lock().expect("subscribed").len();
 
     let added = add_numbers(&fx, WABA_ID, &[PHONE_ID_2, PHONE_ID_3]).await;
@@ -7832,7 +7832,7 @@ async fn a_pause_on_one_number_leaves_the_other_numbers_sending() {
     );
 
     // 6. An expired key stops number 3 only. Number 1 keeps reading RED at Meta.
-    fx.graph.set_phone(PHONE_ID, "+27 61 534 0627", "RED");
+    fx.graph.set_phone(PHONE_ID, "+27 21 555 0101", "RED");
     fx.graph
         .rejected_phones
         .lock()
@@ -8162,9 +8162,9 @@ async fn the_status_lists_every_number_and_old_desktops_still_parse_it() {
     // GUARD: `connect::status_view` keeps its singletons meaning what they meant, never shows
     // UNKNOWN quality, and adds `numbers`.
     let fx = fixture().await;
-    fx.graph.set_phone(PHONE_ID, "+27 61 534 0627", "GREEN");
-    fx.graph.set_phone(PHONE_ID_2, "+27 65 074 5377", "YELLOW");
-    fx.graph.set_phone(PHONE_ID_3, "+27 64 545 8994", "UNKNOWN");
+    fx.graph.set_phone(PHONE_ID, "+27 21 555 0101", "GREEN");
+    fx.graph.set_phone(PHONE_ID_2, "+27 21 555 0102", "YELLOW");
+    fx.graph.set_phone(PHONE_ID_3, "+27 21 555 0103", "UNKNOWN");
     connect::refresh_phone_info(&fx.state, &fx.tenant)
         .await
         .expect("refresh the first number");
@@ -8181,7 +8181,7 @@ async fn the_status_lists_every_number_and_old_desktops_still_parse_it() {
             .iter()
             .map(|number| number["displayPhoneNumber"].as_str().expect("number"))
             .collect::<Vec<_>>(),
-        vec!["+27 61 534 0627", "+27 65 074 5377", "+27 64 545 8994"],
+        vec!["+27 21 555 0101", "+27 21 555 0102", "+27 21 555 0103"],
         "oldest first"
     );
     for number in numbers {
@@ -8353,9 +8353,9 @@ async fn a_webhook_account_update_refreshes_every_number_of_that_account_only() 
     let fx = fixture().await;
     add_numbers(&fx, WABA_ID, &[PHONE_ID_2]).await;
     add_numbers(&fx, WABA_ID_2, &[PHONE_ID_3]).await;
-    fx.graph.set_phone(PHONE_ID, "+27 61 534 0627", "RED");
-    fx.graph.set_phone(PHONE_ID_2, "+27 65 074 5377", "YELLOW");
-    fx.graph.set_phone(PHONE_ID_3, "+27 64 545 8994", "RED");
+    fx.graph.set_phone(PHONE_ID, "+27 21 555 0101", "RED");
+    fx.graph.set_phone(PHONE_ID_2, "+27 21 555 0102", "YELLOW");
+    fx.graph.set_phone(PHONE_ID_3, "+27 21 555 0103", "RED");
     let first = fx.connection_for(PHONE_ID).await;
 
     let payload = json!({"object": "whatsapp_business_account", "entry": [{"id": WABA_ID,

@@ -280,7 +280,7 @@ test.describe("WhatsApp outreach settings", () => {
       settings.getByText("Horizon Labs", { exact: true }),
     ).toBeVisible();
     await expect(
-      settings.getByText("+27 61 534 0627", { exact: true }),
+      settings.getByText("+27 21 555 0101", { exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId("wa-access-token")).toHaveCount(0);
     await expect(page.getByTestId("wa-app-secret")).toHaveCount(0);

@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
  * `installWhatsAppMockBridge` already installed, so every older fixture keeps its single
  * number unless a spec opts in here.
  *
- * - `start: "five"` seeds the owner's five numbers: +27 61 534 0627 "Horizon Labs" (RED, paused
+ * - `start: "five"` seeds the owner's five numbers: +27 21 555 0101 "Horizon Labs" (RED, paused
  *   by Meta) and four "Signal Story" numbers that are sending.
  * - `start: "one"` seeds only Horizon Labs. `othersIn` says where Meta shows the other four:
  *   `own-accounts` (the default, the owner's real layout) puts each in its OWN WhatsApp account,
@@ -54,10 +54,10 @@ export const NUMBERS_GOOD_ACCESS_KEY = "e2e-good-access-key";
 export const NUMBERS_WABA_HORIZON_LAB = "1194652243121511";
 export const NUMBERS_WABA_SIGNAL_AND_STORY = "4549488891980146";
 export const NUMBERS_WABA_SIGNAL_STORY = "1706960850845982";
-export const NUMBERS_WABA_ADA = "1533999798636956";
-export const NUMBER_HORIZON = "+27 61 534 0627";
-export const NUMBER_SIGNAL_1 = "+27 65 074 5377";
-export const NUMBER_SIGNAL_2 = "+27 64 545 8994";
+export const NUMBERS_WABA_ADA = "100000000000001";
+export const NUMBER_HORIZON = "+27 21 555 0101";
+export const NUMBER_SIGNAL_1 = "+27 21 555 0102";
+export const NUMBER_SIGNAL_2 = "+27 21 555 0103";
 export const NUMBER_SIGNAL_3 = "+27 65 082 7230";
 export const NUMBER_SIGNAL_4 = "+27 65 073 5194";
 export const NUMBER_NOT_READY = "+27 60 123 4567";

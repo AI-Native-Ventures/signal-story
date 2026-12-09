@@ -414,7 +414,7 @@ async function openReference(
               return {
                 connected: true,
                 connectionId: "e2e-outreach-lists",
-                displayPhoneNumber: "+27 61 534 0627",
+                displayPhoneNumber: "+27 21 555 0101",
                 verifiedName: "Horizon Labs",
                 quality: "GREEN",
                 phoneStatus: "CONNECTED",

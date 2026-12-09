@@ -210,7 +210,7 @@ async function installRateLimitMap(
             connected: true,
             connectionId: "rate-limit-2-map",
             dailyNewChatCap: 30,
-            displayPhoneNumber: "+27 61 534 0627",
+            displayPhoneNumber: "+27 21 555 0101",
             healthSummary: { notDeliveredByMeta: 0 },
             issues: [],
             newChatsSentToday: 0,

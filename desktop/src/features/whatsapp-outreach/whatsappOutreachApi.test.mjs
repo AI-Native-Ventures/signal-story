@@ -391,7 +391,7 @@ test("signed command payloads use the contract kind and have no channel tags", a
   let published = null;
   await publishWhatsAppCommand(
     whatsappCommandKinds.send,
-    { v: 1, requestId: "request-id", to: "+27615340627", text: "Hello" },
+    { v: 1, requestId: "request-id", to: "+27215550101", text: "Hello" },
     {
       signer: async (event) => {
         signed = event;

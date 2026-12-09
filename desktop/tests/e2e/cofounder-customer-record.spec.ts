@@ -251,7 +251,7 @@ async function openCustomerRecord(
         return {
           connected: true,
           connectionId: "cof4-whatsapp-connection",
-          displayPhoneNumber: "+27 61 534 0627",
+          displayPhoneNumber: "+27 21 555 0101",
           verifiedName: "Horizon Labs",
           quality: "GREEN",
           phoneStatus: "CONNECTED",

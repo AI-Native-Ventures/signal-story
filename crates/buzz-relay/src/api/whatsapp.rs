@@ -2031,7 +2031,7 @@ mod tests {
     fn a_contact_view_names_the_number_it_talks_to() {
         let number = Uuid::new_v4();
         let mut numbers = HashMap::new();
-        numbers.insert(number, Some("+27 61 534 0627".to_string()));
+        numbers.insert(number, Some("+27 21 555 0101".to_string()));
         let mut contact = WhatsappContact {
             wa_id: "27821234567".to_owned(),
             display_name: "Thabo".to_owned(),
@@ -2051,7 +2051,7 @@ mod tests {
         };
         let view = with_number(json!({}), &contact, &numbers);
         assert_eq!(view["numberId"], number.to_string());
-        assert_eq!(view["fromNumber"], "+27 61 534 0627");
+        assert_eq!(view["fromNumber"], "+27 21 555 0101");
         // No number, or a number that was removed, reads as null for both.
         contact.connection_id = None;
         let view = with_number(json!({}), &contact, &numbers);

@@ -90,7 +90,7 @@ above. An empty body is the same as `{}`.
 
 ```json
 { "accounts": [{ "wabaId": "123", "numbers": [{
-  "phoneNumberId": "998947009973995", "displayPhoneNumber": "+27 61 534 0627",
+  "phoneNumberId": "998947009973995", "displayPhoneNumber": "+27 21 555 0101",
   "verifiedName": "Horizon Systems", "quality": "RED", "status": "CONNECTED",
   "ready": true, "connectionId": "uuid or null" }] }] }
 ```

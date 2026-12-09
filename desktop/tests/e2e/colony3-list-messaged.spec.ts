@@ -97,7 +97,7 @@ async function installWhatsAppFixture(page: Page, mode: ContactMode) {
             return {
               connected: true,
               connectionId: "list-messaged-e2e",
-              displayPhoneNumber: "+27 61 534 0627",
+              displayPhoneNumber: "+27 21 555 0101",
               verifiedName: "Horizon Labs",
               quality: "GREEN",
               phoneStatus: "CONNECTED",

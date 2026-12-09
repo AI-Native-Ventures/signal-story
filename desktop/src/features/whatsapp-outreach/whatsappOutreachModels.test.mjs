@@ -175,7 +175,7 @@ function baseStatus(overrides = {}) {
   return {
     connected: true,
     connectionId: "connection-id",
-    displayPhoneNumber: "+27 61 534 0627",
+    displayPhoneNumber: "+27 21 555 0101",
     verifiedName: "Horizon Labs",
     quality: "GREEN",
     phoneStatus: "CONNECTED",
@@ -471,7 +471,7 @@ test("status precedence keeps an opted-out contact locked", () => {
 });
 
 test("South African phone masking preserves only the prefix and final four", () => {
-  assert.equal(maskWhatsAppNumber("+27615340627"), "+27 61 *** 0627");
+  assert.equal(maskWhatsAppNumber("+27215550101"), "+27 21 *** 0101");
   assert.equal(formatWhatsAppNumber("27821237135"), "+27 82 123 7135");
 });
 

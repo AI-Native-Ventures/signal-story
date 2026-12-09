@@ -176,7 +176,7 @@ async function installFitScoreFixture(page: Page) {
           return {
             connected: true,
             connectionId: "e2e-fit-score",
-            displayPhoneNumber: "+27 61 534 0627",
+            displayPhoneNumber: "+27 21 555 0101",
             verifiedName: "Horizon Labs",
             quality: "GREEN",
             phoneStatus: "CONNECTED",
