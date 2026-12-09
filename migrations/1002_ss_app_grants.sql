@@ -13,10 +13,14 @@
 --
 -- APPEND-ONLY TABLES. The blanket grant below gives ss_app UPDATE and DELETE on every table, and
 -- the default privileges at the bottom hand the same to every table created later. So every
--- table that is a record of history needs to be named in the list below. This is the ONE place
--- that list lives; Task 7 adds `audit_log`-style tables here, and the Postgres guard test
+-- table that is a record of history must have those rights revoked. The list below is the set
+-- that exists at this point in time (this migration is immutable once it has run). A table added
+-- later is made append-only by the migration that creates it (its own REVOKE for ss_app), and
+-- its name is added to the guard test's own list in
+-- crates/buzz-relay/src/ss/settings_postgres_tests.rs (`APPEND_ONLY_LATER`), which also keeps the
+-- names of tables that were dropped (`RETIRED`). The Postgres guard test
 -- (`cluster_global_every_audit_or_activity_table_is_in_the_append_only_list`) fails when a table
--- whose name contains "audit" or "activity" is missing from it. A partitioned table is covered
+-- whose name contains "audit" or "activity" is in neither list. A partitioned table is covered
 -- together with every partition it has today; partitions created later are not (they pick up the
 -- default privileges), so a partitioned append-only table must revoke on each new partition.
 --

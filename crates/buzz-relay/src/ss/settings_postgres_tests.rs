@@ -211,29 +211,88 @@ async fn cluster_global_app_role_is_append_only_on_settings_and_cannot_change_sc
         .expect("app can read the existing relay tables");
 }
 
-/// The append-only list, read from where it lives: migration 1002.
+/// The tables migration 1002 made append-only: the set at the time it was written. Migration 1002
+/// is immutable once applied, so this list never grows (`migration_1002_list_matches_this_file`
+/// keeps it equal to the migration's text). A table added later goes in [`APPEND_ONLY_LATER`].
+const APPEND_ONLY_1002: [&str; 6] = [
+    "ss_settings",
+    "ss_activity_stub",
+    "audit_log",
+    "relay_operator_audit",
+    "relay_operator_read_audit",
+    "relay_operator_email_login_audit",
+];
+
+/// Append-only tables added by later migrations. Add a table here in the same change as the
+/// migration that revokes UPDATE, DELETE and TRUNCATE on it from `ss_app`; the tests below then
+/// prove the refusal for it, and the guard stops it being forgotten.
+const APPEND_ONLY_LATER: [&str; 0] = [];
+
+/// Listed tables that a later migration has dropped. `ss_activity_stub` moves here when Task 7
+/// drops it. A listed table that does not exist fails the tests unless it is named here, and a
+/// table named here that still exists fails them too, so neither list can silently go stale.
+const RETIRED: [&str; 0] = [];
+
+/// Every table that must be append-only for `ss_app`, including retired ones.
 fn append_only_list() -> Vec<String> {
+    APPEND_ONLY_1002
+        .iter()
+        .chain(APPEND_ONLY_LATER.iter())
+        .map(|name| (*name).to_owned())
+        .collect()
+}
+
+/// The listed tables that exist in this database. A listed table that is missing is a failure
+/// unless it is in [`RETIRED`]; a retired table that exists, or one that was never listed, is a
+/// failure too.
+async fn existing_append_only_tables(t: &TestDb) -> Vec<String> {
+    let list = append_only_list();
+    for retired in RETIRED {
+        assert!(
+            list.iter().any(|name| name == retired),
+            "{retired} is in RETIRED but was never in an append-only list"
+        );
+    }
+    let mut existing = Vec::new();
+    for name in list {
+        let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
+            .bind(&name)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+        match (exists, RETIRED.contains(&name.as_str())) {
+            (true, false) => existing.push(name),
+            (false, true) => {}
+            (true, true) => panic!("{name} is in RETIRED but still exists: take it out of RETIRED"),
+            (false, false) => panic!(
+                "{name} is in the append-only list but not in the database: if a migration \
+                 dropped it, add it to RETIRED"
+            ),
+        }
+    }
+    existing
+}
+
+/// Guard: the 1002 constant above is the migration's own list, not a copy that can drift. Needs
+/// no database, so it runs in the Rust lane.
+#[test]
+fn migration_1002_list_matches_this_file() {
     const GRANTS: &str = include_str!("../../../../migrations/1002_ss_app_grants.sql");
     let between = GRANTS
         .split("-- begin append-only list")
         .nth(1)
         .and_then(|rest| rest.split("-- end append-only list").next())
         .expect("migration 1002 has the begin and end markers around the append-only list");
-    let names: Vec<String> = between
+    let in_migration: Vec<&str> = between
         .lines()
         .filter_map(|line| {
             line.trim()
                 .trim_end_matches(',')
                 .strip_prefix('\'')?
                 .strip_suffix('\'')
-                .map(str::to_owned)
         })
         .collect();
-    assert!(
-        names.len() >= 6,
-        "the list in 1002 lost entries, parsed: {names:?}"
-    );
-    names
+    assert_eq!(in_migration, APPEND_ONLY_1002);
 }
 
 fn is_permission_denied(err: &sqlx::Error) -> bool {
@@ -253,7 +312,7 @@ async fn run_as_app(t: &TestDb, sql: String) -> Result<(), sqlx::Error> {
 #[ignore = "requires Postgres"]
 async fn cluster_global_app_role_is_refused_on_every_append_only_table() {
     let t = TestDb::new().await;
-    for table in append_only_list() {
+    for table in existing_append_only_tables(&t).await {
         let column: String = sqlx::query_scalar(
             "SELECT attname::text FROM pg_attribute \
              WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped \
@@ -302,9 +361,12 @@ async fn unlisted_history_tables(t: &TestDb, list: &[String]) -> Vec<String> {
     .fetch_all(&t.owner)
     .await
     .unwrap();
+    // The name match is not vacuous: `audit_log` is the permanent history table (Task 7 alters it,
+    // it is never dropped), and it matches. Nothing here depends on how many tables match, so
+    // dropping `ss_activity_stub` later does not change this check.
     assert!(
-        found.len() >= 5,
-        "the name match found too little to be a real guard: {found:?}"
+        found.iter().any(|name| name == "audit_log"),
+        "the name match no longer finds audit_log, so it guards nothing: {found:?}"
     );
     found.into_iter().filter(|n| !list.contains(n)).collect()
 }
@@ -317,10 +379,13 @@ async fn unlisted_history_tables(t: &TestDb, list: &[String]) -> Vec<String> {
 async fn cluster_global_every_audit_or_activity_table_is_in_the_append_only_list() {
     let t = TestDb::new().await;
     let list = append_only_list();
+    // Also fails when a listed table is gone without being retired, or retired but still there.
+    existing_append_only_tables(&t).await;
     assert_eq!(
         unlisted_history_tables(&t, &list).await,
         Vec::<String>::new(),
-        "name these tables in the append-only list in migration 1002"
+        "revoke UPDATE, DELETE and TRUNCATE for ss_app in the migration that creates these \
+         tables and add them to APPEND_ONLY_LATER in this file"
     );
 
     // The guard bites: a new table that looks like history and is not in the list is reported,

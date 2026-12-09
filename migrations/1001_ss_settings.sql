@@ -23,7 +23,11 @@ INSERT INTO ss_settings (key, version, value) VALUES
 
 -- THIN STUB until Task 7: the activity line a change leaves. Task 7 alters `audit_log`
 -- (actor kind and id, owner, target, details; append-only), moves `activity::record` onto it
--- and drops this table.
+-- and drops this table. When Task 7 drops it, in the same change move `ss_activity_stub` from the
+-- append-only list into `RETIRED` in crates/buzz-relay/src/ss/settings_postgres_tests.rs (the
+-- refusal and guard tests treat a listed table that no longer exists as a failure unless it is
+-- retired there) and drop the `activity` writes in `ss::activity::record` and the TestDb helpers
+-- that read this table (`last_activity`, `activity_count`).
 CREATE TABLE ss_activity_stub (
     id            BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     community_id  UUID        NOT NULL REFERENCES communities(id),

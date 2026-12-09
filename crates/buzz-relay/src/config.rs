@@ -1114,11 +1114,14 @@ impl SsEnv {
         }
     }
 
-    /// True only for an explicit `dev` or `canary`. Use this for anything gated on those two
-    /// (for example the test clock). Unset is false.
+    /// True only for an explicit `dev` or `canary`. Use this for any NEW gate on those two
+    /// environments. Unset is false.
     ///
-    /// No production caller in Task 6: the first one is P2-T17's test clock guard
-    /// (`ss_test_clock_from_lookup`), which is why this lives next to [`SsEnv`] now.
+    /// The test clock guard does not call this: it is decided in buzz-core by
+    /// `TestClockAllowed::check`, the only place that can issue the witness, and it works on the
+    /// raw `SS_ENV` text. The test `clock_guard_and_ss_env_agree_on_dev_or_canary` fails if the
+    /// two ever disagree on any spelling, so there is no second rule to keep in step by hand.
+    /// No production caller yet.
     pub fn is_dev_or_canary(self) -> bool {
         matches!(self, Self::Dev | Self::Canary)
     }
@@ -2883,6 +2886,39 @@ mod tests {
             assert_eq!(
                 c.env.is_dev_or_canary(),
                 matches!(expected, SsEnv::Dev | SsEnv::Canary)
+            );
+        }
+    }
+
+    /// There is one rule for "dev or canary", and two places that apply it: buzz-core's
+    /// `TestClockAllowed::check` (the clock witness, on raw text) and `SsEnv::is_dev_or_canary`
+    /// (every other gate). They must agree on every spelling, so neither can drift.
+    #[test]
+    fn clock_guard_and_ss_env_agree_on_dev_or_canary() {
+        for env in [
+            None,
+            Some(""),
+            Some("dev"),
+            Some("canary"),
+            Some("prod"),
+            Some("Dev"),
+            Some("DEV"),
+            Some("Canary"),
+            Some("production"),
+            Some("staging"),
+            Some("development"),
+        ] {
+            let clock_allowed = TestClockAllowed::check(env, Some("1")).is_ok();
+            let helper = SsEnv::parse(env).is_ok_and(SsEnv::is_dev_or_canary);
+            assert_eq!(clock_allowed, helper, "SS_ENV {env:?}");
+        }
+        // The clock guard trims whitespace and SsEnv does not; the whole configuration still
+        // refuses these spellings, because `SsConfig` is strict and runs on every start.
+        for env in [" dev", "dev ", " canary"] {
+            let err = Config::from_lookup(lookup(&[("SS_ENV", env)])).expect_err(env);
+            assert!(
+                err.to_string().contains("SS_ENV must be exactly"),
+                "{env}: {err}"
             );
         }
     }
