@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Designer job input",
-  "description": "What get_job returns for one Designer job (designer_build_preview or designer_change_preview). Every object is closed, so a property such as cell, ownerCell or phone_owner is refused at any depth. A South African mobile number (0 or +27, then 6, 7 or 8, then 8 digits, with or without spaces and dashes) is refused in every text field. The only numbers allowed are facts.phone and facts.whatsapp, which are the business's public contact numbers. Fields that can carry owner or page text (facts, listing, photoUrls, untrusted, finding detail) go inside the fenced UNTRUSTED DATA FROM THE OWNER block; the other fields are trusted and sit outside it.",
+  "description": "What get_job returns for one Designer job (designer_build_preview or designer_change_preview). Every object is closed, so a property such as cell, ownerCell or phone_owner is refused at any depth. A South African mobile number (0 or +27, then 6, 7 or 8, then 8 digits, with or without spaces and dashes) is refused in every text field by a first pass pattern here; the authoritative check is in code on a normalised copy (see fence-format.md, The owner cell check), which also covers URLs and other spellings. The only numbers allowed are facts.phone and facts.whatsapp, which are the business's public contact numbers. Fields that can carry owner or page text (facts, listing, photoUrls, untrusted, finding detail) go inside the fenced UNTRUSTED DATA FROM THE OWNER block; the other fields are trusted and sit outside it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -44,7 +44,7 @@
           "items": { "$ref": "#/$defs/line" }
         },
         "rating": { "type": "number", "minimum": 0, "maximum": 5 },
-        "reviewCount": { "type": "integer", "minimum": 0 },
+        "reviewCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "categories": {
           "type": "array",
           "maxItems": 10,
@@ -56,7 +56,7 @@
           "maxItems": 30,
           "items": { "$ref": "#/$defs/paragraph" }
         },
-        "photoCount": { "type": "integer", "minimum": 0 },
+        "photoCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "facebook": {
           "type": "object",
           "additionalProperties": false,
@@ -76,7 +76,11 @@
                 }
               }
             },
-            "photoCount": { "type": "integer", "minimum": 0 }
+            "photoCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
           }
         }
       }
@@ -123,23 +127,20 @@
       "minLength": 1,
       "maxLength": 200,
       "not": {
-        "pattern": "(?<![0-9])(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}(?![0-9])"
+        "pattern": "(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}"
       }
     },
     "paragraph": {
       "type": "string",
       "maxLength": 2000,
       "not": {
-        "pattern": "(?<![0-9])(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}(?![0-9])"
+        "pattern": "(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}"
       }
     },
     "url": {
       "type": "string",
       "maxLength": 500,
-      "pattern": "^https://[^ ]+$",
-      "not": {
-        "pattern": "(?<![0-9])(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}(?![0-9])"
-      }
+      "pattern": "^https://[^ ]+$"
     },
     "path": {
       "type": "string",
