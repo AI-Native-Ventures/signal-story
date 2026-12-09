@@ -115,3 +115,13 @@ test("the script exits 1 for a cancelled changes job and 0 for a clean plan", ()
   });
   assert.equal(garbage.status, 1);
 });
+
+test("the agents lane: planned and green passes, planned but cancelled, failed or skipped does not", () => {
+  const outputs = { agents: "true" };
+  assert.deepEqual(gateProblems(needs({ outputs, results: { agents: "success" } })), []);
+  assert.deepEqual(gateProblems(needs({ outputs, results: { agents: "cancelled" } })), ["agents cancelled"]);
+  assert.deepEqual(gateProblems(needs({ outputs, results: { agents: "failure" } })), ["agents failure"]);
+  assert.deepEqual(gateProblems(needs({ outputs })), ["agents was planned but skipped"]);
+  // No agents file changed: skipping the lane is legitimate.
+  assert.deepEqual(gateProblems(needs()), []);
+});

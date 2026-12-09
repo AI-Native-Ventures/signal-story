@@ -44,6 +44,7 @@ jobs:
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
       tools: ${{ steps.filter.outputs.tools }}
+      agents: ${{ steps.filter.outputs.agents }}
       screens: ${{ steps.filter.outputs.screens }}
       desktop: ${{ steps.filter.outputs.desktop }}
       # Rust: the path filter says "something Rust may have changed", the plan (scripts/ci-plan.mjs, Colony's
@@ -87,6 +88,10 @@ jobs:
               - 'scripts/fly-entrypoint.sh'
               - 'deploy/fly/**'
               - '.github/workflows/deploy-canary.yml'
+            # The agent packs (agents/ss): instructions, schemas and their node tests.
+            agents:
+              - 'agents/**'
+              - '.github/workflows/ci.yml'
             # Signal Story screens (desktop/src/ss): pixel and copy check against the boards, in a browser.
             screens:
               - 'desktop/src/ss/**'
@@ -344,6 +349,22 @@ jobs:
       - name: Tools tests
         run: node --test "tools/**/*.test.mjs" scripts/canary-deploy-guard.test.mjs scripts/ci-gate.test.mjs scripts/ci-plan.test.mjs
 
+  # The agent pack tests (Support, Bookkeeper and the shared fence). Plain node, no install and no build: they only read
+  # the pack files, so this runs on Windows and does not take a macOS slot. LF line endings come from .gitattributes.
+  agents:
+    needs: changes
+    if: needs.changes.outputs.agents == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Agent pack tests
+        shell: bash
+        run: node --test "agents/ss/**/test/*.test.mjs"
+
   # The Signal Story screens (desktop/src/ss) against their boards: pixels at 0.1% plus exact copy, in Chromium, on
   # fixture data (no server). `pnpm -C desktop test:screens` is not part of `pnpm -C desktop test` on purpose.
   # The screens need the desktop dependencies (Vite, React, the Playwright that desktop resolves) and, through
@@ -541,7 +562,7 @@ jobs:
     name: ci
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
-    needs: [changes, ui, ui-visual, tools, screens, rust-lint, rust-test, postgres-test, desktop]
+    needs: [changes, ui, ui-visual, tools, agents, screens, rust-lint, rust-test, postgres-test, desktop]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
