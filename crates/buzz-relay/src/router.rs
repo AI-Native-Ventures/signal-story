@@ -20,7 +20,6 @@ use tower_http::services::ServeDir;
 use tower_http::trace::{HttpMakeClassifier, TraceLayer};
 
 use crate::api;
-use crate::audio;
 use crate::connection::handle_connection;
 use crate::metrics::track_metrics;
 use crate::nip11::{nip11_document, relay_info_handler};
@@ -216,14 +215,6 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/hooks/pay/{id}", post(api::money_rails::notice_receive))
         // Webhook trigger (secret-authenticated, no NIP-98)
         .route("/hooks/{id}", post(api::bridge::workflow_webhook))
-        // Mesh demo echo probe — testbed-only; 404 unless BUZZ_MESH=on and
-        // BUZZ_MESH_DEMO_ECHO=on (see api::mesh_demo).
-        .route("/_mesh/demo/echo", post(api::mesh_demo::demo_echo))
-        // Huddle audio WebSocket route
-        .route(
-            "/huddle/{channel_id}/audio",
-            get(audio::handler::ws_audio_handler),
-        )
         // Reject request bodies larger than 1 MB to prevent resource exhaustion.
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .with_state(state.clone());
@@ -428,7 +419,6 @@ pub fn build_health_router(state: Arc<AppState>) -> Router {
         .route("/_liveness", get(liveness_handler))
         .route("/_readiness", get(kubernetes_readiness_handler))
         .route("/_status", get(status_handler))
-        .route("/_mesh", get(mesh_status_handler))
         .with_state(state)
 }
 
@@ -611,18 +601,6 @@ fn status_payload(uptime_secs: u64) -> serde_json::Value {
 /// Status endpoint — service name, version, uptime, and intrinsic build identity.
 async fn status_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(status_payload(state.started_at.elapsed().as_secs()))
-}
-
-/// `/_mesh` — live mesh status: peer table, connection/phi state, per-peer
-/// counters, fence-rejection totals. Mesh-off reports `{"enabled": false}` so
-/// operators can distinguish "off" from "on with zero peers".
-async fn mesh_status_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    match state.mesh() {
-        Some(handle) => Json(serde_json::to_value(handle.status()).unwrap_or_else(
-            |e| json!({"enabled": true, "error": format!("status serialize: {e}")}),
-        )),
-        None => Json(json!({"enabled": false})),
-    }
 }
 
 /// Build a CORS layer from the configured origins list.

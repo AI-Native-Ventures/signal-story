@@ -81,10 +81,8 @@ export function sidecarFilenames(platform) {
     "buzz-acp",
     "buzz-agent",
     "buzz-dev-mcp",
-    "git-credential-nostr",
     "buzz",
   ];
-  if (platform !== "win32") binaries.push("buzz-backend-kubernetes");
   return binaries.map((binary) => `${binary}${extension}`);
 }
 
