@@ -1,8 +1,10 @@
 name: ci
 
-# CI targets macOS (Apple Mac) only, on the GitHub-hosted macos-latest runner: Signal Story supports Mac and Windows,
-# and no check runs on Linux. The Windows checks run nightly (nightly.yml). Nothing below may assume Linux (no apt,
-# no /home/runner, no Playwright --with-deps system packages, no container `services:`).
+# CI runs on GitHub-hosted macOS and Windows runners only: Signal Story supports Mac and Windows, and no check runs on
+# Linux. macOS (macos-latest) runs the Rust jobs (lint, tests, PostgreSQL), the pixel jobs (ui-visual, screens, whose
+# baselines are rendered on a Mac), the desktop checks and the deploy guard. Everything else runs on windows-latest:
+# the change plan (`changes`), ui, tools, agents and the `ci` gate. Nightly checks are in nightly.yml. Nothing below
+# may assume Linux (no apt, no /home/runner, no Playwright --with-deps system packages, no container `services:`).
 #
 # Budget: a PR check finishes in 10 minutes at the 90th percentile, a job times out at 15, and the org runs about 5
 # macOS jobs at once. So path filters decide what runs, and the jobs are chained to keep a typical PR (Rust only,
@@ -81,9 +83,11 @@ jobs:
               - '.github/workflows/ci.yml'
             tools:
               - 'tools/**'
-              # The `ci` gate rules and the plan they read (tests run in the tools job below).
+              # The `ci` gate rules and the plan they read, and the workflows they describe (tests run in the tools
+              # job below): a change to any workflow file runs the gate tests.
               - 'scripts/ci-gate*'
               - 'scripts/ci-plan*'
+              - '.github/workflows/**'
             # The canary deploy guard and the Fly entrypoint it runs: shell scripts, chmod and symlinks, so macOS.
             deploy:
               - 'scripts/canary-deploy-guard*'

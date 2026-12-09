@@ -270,3 +270,20 @@ test("no crate graph still plans the PostgreSQL packages, not an empty database 
   assert.deepEqual(result.pg_packages, postgresPackages);
   assert.equal(toOutputs(result).postgres, "true");
 });
+
+test("the tools path filter runs the gate tests for a CI-file-only change", () => {
+  const ci = readFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+  const block = /^            tools:\n((?:              .*\n|\s*#.*\n)+)/m.exec(ci);
+  assert.ok(block, "ci.yml has a tools filter");
+  const patterns = [...block[1].matchAll(/^\s+- '([^']+)'/gm)].map((m) => m[1]);
+  // The gate and the plan are tested by the tools job, so a change to them, or to any workflow file, must run it.
+  for (const needed of ["tools/**", "scripts/ci-gate*", "scripts/ci-plan*", ".github/workflows/**"]) {
+    assert.ok(patterns.includes(needed), `the tools filter lacks ${needed}: ${patterns.join(", ")}`);
+  }
+  const matches = (file) => patterns.some((pattern) => globToRegExp(pattern).test(file));
+  assert.ok(matches(".github/workflows/ci.yml"));
+  assert.ok(matches(".github/workflows/nightly.yml"));
+  assert.ok(matches("scripts/ci-gate.mjs"));
+  assert.ok(matches("scripts/ci-plan.test.mjs"));
+  assert.equal(matches("crates/buzz-core/src/lib.rs"), false);
+});
