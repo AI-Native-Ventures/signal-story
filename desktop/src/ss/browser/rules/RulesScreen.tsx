@@ -8,11 +8,12 @@ import {
   Switch,
   Table,
   WithUnit,
+  CheckList,
 } from "@signal-story/ui";
 import { type CSSProperties, useId } from "react";
 import { useSyncedState } from "../../screens/useSyncedState.ts";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { CheckList } from "../CheckList.tsx";
+import { useCommittedValue } from "../useCommittedValue.ts";
 import {
   type RuleDecision,
   type RulesPatch,
@@ -46,6 +47,11 @@ const COLUMN: CSSProperties = {
 };
 const LIST: CSSProperties = { display: "flex", flexDirection: "column" };
 
+/** A gap in one spelling ("2 to 5"), or undefined when the text is not a gap. */
+const normalGap = (text: string): string | undefined => {
+  const gap = parseGap(text);
+  return "error" in gap ? undefined : `${gap.min} to ${gap.max}`;
+};
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_KEEP_DAYS = 365;
 const parseDays = (text: string): number | undefined => {
@@ -57,7 +63,7 @@ const parseDays = (text: string): number | undefined => {
 
 export type RulesScreenProps = {
   vm: RulesVm;
-  /** Called with each valid change, as it is made. A value that is not valid is not sent. */
+  /** Called with each valid change. A switch sends when it is pressed; a text field when it loses focus or Enter is pressed. A value that is not valid is not sent. */
   onChange?: (patch: RulesPatch) => void;
 };
 
@@ -65,11 +71,36 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
   const ids = useId();
   const { pace, proof } = vm;
   const [oneJob, setOneJob] = useSyncedState(pace.oneJobAtATime);
-  const [gap, setGap] = useSyncedState(pace.gapText);
-  const [from, setFrom] = useSyncedState(pace.workFrom);
+  const gapField = useCommittedValue({
+    value: normalGap(pace.gapText) ?? pace.gapText,
+    toText: () => pace.gapText,
+    parse: normalGap,
+    onSend: (next) => {
+      const gap = parseGap(next);
+      if (!("error" in gap))
+        onChange?.({ pace: { gapMinutes: { min: gap.min, max: gap.max } } });
+    },
+  });
+  const fromField = useCommittedValue({
+    value: pace.workFrom,
+    toText: (text) => text,
+    parse: (text) => {
+      const trimmed = text.trim();
+      return TIME.test(trimmed) && trimmed < pace.workTo ? trimmed : undefined;
+    },
+    onSend: (next) => onChange?.({ pace: { workFrom: next } }),
+  });
+  const daysField = useCommittedValue({
+    value: proof.days,
+    toText: String,
+    parse: parseDays,
+    onSend: (next) => onChange?.({ proof: { days: next } }),
+  });
+  const gap = gapField.text;
+  const from = fromField.text;
+  const days = daysField.text;
   const [ahead, setAhead] = useSyncedState(pace.scheduleAhead);
   const [keep, setKeep] = useSyncedState(proof.keep);
-  const [days, setDays] = useSyncedState(String(proof.days));
   const [saveLink, setSaveLink] = useSyncedState(proof.saveLink);
 
   const parsedGap = parseGap(gap);
@@ -127,11 +158,15 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
         <div style={COLUMN}>
           <Card title={t("p6.browserRules.checks.title")}>
             <CheckList
-              items={vm.checks.map((check, index) => ({
+              decorativeMarks
+              items={vm.checks.map((text, index) => ({
                 id: String(index),
-                label: check.text,
-                detail: check.note,
-                done: true,
+                label: text,
+                // The last check says what happens when it fails.
+                detail:
+                  index === vm.checks.length - 1
+                    ? t("p6.browserRules.checks.lastNote")
+                    : undefined,
               }))}
             />
           </Card>
@@ -160,20 +195,8 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
                     ariaLabel={t("p6.browserRules.pace.gapLabel")}
                     value={gap}
                     error={gapError}
-                    onChange={(value) => {
-                      setGap(value);
-                      const next = parseGap(value);
-                      if (
-                        !("error" in next) &&
-                        value.trim() !== pace.gapText.trim()
-                      ) {
-                        onChange?.({
-                          pace: {
-                            gapMinutes: { min: next.min, max: next.max },
-                          },
-                        });
-                      }
-                    }}
+                    onChange={gapField.setText}
+                    onCommit={gapField.commit}
                   />
                 </WithUnit>
               </SettingRow>
@@ -189,17 +212,8 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
                     ariaLabel={t("p6.browserRules.pace.betweenLabel")}
                     value={from}
                     error={fromError}
-                    onChange={(value) => {
-                      setFrom(value);
-                      const trimmed = value.trim();
-                      if (
-                        TIME.test(trimmed) &&
-                        trimmed < pace.workTo &&
-                        trimmed !== pace.workFrom
-                      ) {
-                        onChange?.({ pace: { workFrom: trimmed } });
-                      }
-                    }}
+                    onChange={fromField.setText}
+                    onCommit={fromField.commit}
                   />
                 </WithUnit>
               </SettingRow>
@@ -244,13 +258,8 @@ export function RulesScreen({ vm, onChange }: RulesScreenProps) {
                     ariaLabel={t("p6.browserRules.proof.daysLabel")}
                     value={days}
                     error={daysError}
-                    onChange={(value) => {
-                      setDays(value);
-                      const next = parseDays(value);
-                      if (next !== undefined && next !== proof.days) {
-                        onChange?.({ proof: { days: next } });
-                      }
-                    }}
+                    onChange={daysField.setText}
+                    onCommit={daysField.commit}
                   />
                 </WithUnit>
               </SettingRow>

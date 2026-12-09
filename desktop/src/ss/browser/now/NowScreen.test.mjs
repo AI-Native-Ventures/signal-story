@@ -125,35 +125,41 @@ test("Approve, Edit, Skip, Take over and Pause each report the item the frame sh
   ]);
 });
 
-test("Stop asking for this client reports the value it asks for and follows the view model", async () => {
+test("Stop asking for this client reports the value it asks for, moves at once and follows the view model after", async () => {
   const calls = [];
   const vm = fromFixture();
   const t = await show({ vm, onStopAsking: (id, on) => calls.push([id, on]) });
-  const sw = t.screen.getByRole("switch", {
-    name: "Stop asking for this client",
-  });
-  assert.equal(sw.getAttribute("aria-checked"), "false");
-  t.fireEvent.click(sw);
+  const sw = () =>
+    t.screen.getByRole("switch", { name: "Stop asking for this client" });
+  assert.equal(sw().getAttribute("aria-checked"), "false");
+  t.fireEvent.click(sw());
   assert.deepEqual(calls, [["meta-publisher", true]]);
-  // The switch moves only when the view model says so.
-  assert.equal(sw.getAttribute("aria-checked"), "false");
+  assert.equal(sw().getAttribute("aria-checked"), "true");
+  // The view model then says what is saved, and the switch follows it.
   const next = fromFixture();
   next.driven.ask.stopAsking = true;
   t.rerender({ vm: next, onStopAsking: () => {} });
-  assert.equal(
-    t.screen
-      .getByRole("switch", { name: "Stop asking for this client" })
-      .getAttribute("aria-checked"),
-    "true",
-  );
+  assert.equal(sw().getAttribute("aria-checked"), "true");
+  const back = fromFixture();
+  t.rerender({ vm: back, onStopAsking: () => {} });
+  assert.equal(sw().getAttribute("aria-checked"), "false");
 });
 
-test("a check that did not pass is not drawn as done", async () => {
-  const vm = fromFixture();
-  vm.driven.ask.checks[1].done = false;
-  const t = await show({ vm });
-  assert.equal(t.screen.getAllByRole("img", { name: "Done" }).length, 2);
-  assert.ok(t.screen.getByRole("img", { name: "Not passed" }));
+test("a press on one item's switch is not shown on the next item", async () => {
+  const t = await show({ vm: fromFixture(), onStopAsking: () => {} });
+  const sw = () =>
+    t.screen.getByRole("switch", { name: "Stop asking for this client" });
+  t.fireEvent.click(sw());
+  assert.equal(sw().getAttribute("aria-checked"), "true");
+  const other = fromFixture();
+  other.driven.itemId = "facebook-scout";
+  t.rerender({ vm: other, onStopAsking: () => {} });
+  assert.equal(sw().getAttribute("aria-checked"), "false");
+});
+
+test("every check shown is read as done", async () => {
+  const t = await show({ vm: fromFixture() });
+  assert.equal(t.screen.getAllByRole("img", { name: "Done" }).length, 3);
 });
 
 test("the planner picture is not a control: the button the agent is about to press cannot be tabbed to", async () => {

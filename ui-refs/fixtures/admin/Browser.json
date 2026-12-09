@@ -1,6 +1,9 @@
 {
   "needsCount": 5,
-  "tabs": { "now": 3, "approvals": 16 },
+  "tabs": {
+    "now": 3,
+    "approvals": 16
+  },
   "waiting": [
     {
       "id": "meta-publisher",
@@ -35,44 +38,60 @@
     "itemId": "meta-publisher",
     "agent": "publisher",
     "url": "business.facebook.com/latest/planner",
-    "state": "stopped_at_a_button",
     "planner": {
       "title": "Planner, Royal Funeral Services",
       "week": "Week of 14 December",
       "posts": [
-        { "when": "Mon, 15:00", "text": "We are here day and night." },
-        { "when": "Wed, 15:00", "text": "Plan ahead. It spares your family." },
-        { "when": "Fri, 15:00", "text": "Thank you, Tembisa, for 20 years." }
+        {
+          "when": "Mon, 15:00",
+          "text": "We are here day and night."
+        },
+        {
+          "when": "Wed, 15:00",
+          "text": "Plan ahead. It spares your family."
+        },
+        {
+          "when": "Fri, 15:00",
+          "text": "Thank you, Tembisa, for 20 years."
+        }
       ],
       "target": "Schedule 3 posts"
     },
     "ask": {
-      "agent": "publisher",
       "title": "Schedule 3 posts for Royal Funeral Services?",
       "checks": [
         {
           "key": "page",
-          "done": true,
           "detail": "Name and page number match the client"
         },
         {
           "key": "words_and_picture",
-          "done": true,
           "detail": "Same as the client approved on Sunday"
         },
         {
           "key": "not_there_already",
-          "done": true,
           "detail": "Nothing scheduled for these days"
         }
       ],
       "stopAsking": false
     },
     "steps": [
-      { "time": "14:01", "text": "Opened the planner" },
-      { "time": "14:01", "text": "Chose the Royal Funeral Services page" },
-      { "time": "14:02", "text": "Added 3 posts with pictures" },
-      { "time": "14:02", "text": "Stopped at Schedule" }
+      {
+        "time": "14:01",
+        "text": "Opened the planner"
+      },
+      {
+        "time": "14:01",
+        "text": "Chose the Royal Funeral Services page"
+      },
+      {
+        "time": "14:02",
+        "text": "Added 3 posts with pictures"
+      },
+      {
+        "time": "14:02",
+        "text": "Stopped at Schedule"
+      }
     ]
   }
 }

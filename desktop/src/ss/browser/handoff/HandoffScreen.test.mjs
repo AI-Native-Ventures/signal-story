@@ -114,3 +114,53 @@ test("the agent named on the buttons and banner follows the view model", async (
   assert.ok(t.screen.getByRole("button", { name: "Hand back to Designer" }));
   assert.ok(t.container.textContent.includes("Designer sees nothing"));
 });
+
+const later = () => {
+  let resolve;
+  const promise = new Promise((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
+
+test("a double click on Hand back hands back once, and the button is free again when it settles", async () => {
+  let calls = 0;
+  const pending = later();
+  const t = await show({
+    vm: fromFixture(),
+    onHandBack: () => {
+      calls += 1;
+      return pending.promise;
+    },
+  });
+  const button = () =>
+    t.screen.getByRole("button", { name: "Hand back to Success" });
+  t.fireEvent.click(button());
+  t.fireEvent.click(button());
+  assert.equal(calls, 1);
+  assert.equal(button().getAttribute("aria-busy"), "true");
+  await t.act(async () => {
+    pending.resolve();
+    await pending.promise;
+  });
+  assert.equal(button().getAttribute("aria-busy"), null);
+  t.fireEvent.click(button());
+  assert.equal(calls, 2);
+});
+
+test("a double click on Remind me in an hour reminds once", async () => {
+  let calls = 0;
+  const pending = later();
+  const t = await show({
+    vm: fromFixture(),
+    onRemind: () => {
+      calls += 1;
+      return pending.promise;
+    },
+  });
+  const button = () =>
+    t.screen.getByRole("button", { name: "Remind me in an hour" });
+  t.fireEvent.click(button());
+  t.fireEvent.click(button());
+  assert.equal(calls, 1);
+});

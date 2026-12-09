@@ -12,15 +12,19 @@ export type SiteRowVm = {
   id: string;
   /** "Meta Business Suite". */
   label: string;
-  /** The account signed in, on a site that needs a sign-in. */
-  signedInAs?: string;
-  /** How the sign-in is. Only "good" is drawn. */
-  signIn?: "good";
   /** The agents that use it: "Publisher", "Scout, Designer". */
   usedBy: string;
   agentsMay: AgentsMay;
   /** The most an agent does on it in an hour; null is no limit. */
   hourly: number | null;
+};
+
+/** A site that needs a sign-in: who is signed in and how the sign-in is. */
+export type SignedInSiteVm = SiteRowVm & {
+  /** The account signed in. */
+  signedInAs: string;
+  /** How the sign-in is. Only "good" is drawn. */
+  signIn: "good";
 };
 
 export type TrustScope = "scheduling" | "anything";
@@ -34,7 +38,7 @@ export type EarnTrustVm = {
 };
 
 export type SitesVm = BrowserChromeVm & {
-  signedIn: SiteRowVm[];
+  signedIn: SignedInSiteVm[];
   noSignIn: SiteRowVm[];
   clientPages: {
     facebookPages: number;

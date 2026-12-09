@@ -81,8 +81,7 @@ test("minutes split into hours and minutes", () => {
 
 test("the four figures read as drawn", async () => {
   const t = await show({ vm: fromFixture() });
-  const figures = t.screen.getByRole("group", { name: "Figures" });
-  const text = figures.textContent;
+  const text = t.container.textContent;
   for (const word of [
     "Waiting for you16",
     "Posts for next week155 clients, 3 each",
@@ -100,25 +99,104 @@ test("the oldest wait is worded in hours past an hour", async () => {
   assert.ok(t.screen.getByText("2 h 5 min"));
 });
 
-test("approve all calls once with the 5 client approval ids", async () => {
+test("approve all calls once with the 5 client approval ids and is busy until the work settles", async () => {
   const calls = [];
+  const pending = deferred();
   const t = await show({
     vm: fromFixture(),
-    onApproveAll: (ids) => calls.push(ids),
+    onApproveAll: (ids) => {
+      calls.push(ids);
+      return pending.promise;
+    },
   });
-  const button = t.screen.getByRole("button", { name: "Approve the 15 posts" });
-  t.fireEvent.click(button);
+  const button = () =>
+    t.screen.getByRole("button", { name: "Approve the 15 posts" });
+  t.fireEvent.click(button());
   assert.deepEqual(calls, [FIVE]);
-  // The button locks: a second click sends nothing.
+  // The button is busy: a second click sends nothing.
+  assert.equal(button().getAttribute("aria-busy"), "true");
+  t.fireEvent.click(button());
+  assert.equal(calls.length, 1);
+  await t.act(async () => {
+    pending.resolve();
+    await pending.promise;
+  });
+  assert.equal(button().getAttribute("aria-busy"), null);
+  t.fireEvent.click(button());
+  assert.equal(calls.length, 2);
+});
+
+test("ticking a client while a batch is pending does not free the button", async () => {
+  const calls = [];
+  const pending = deferred();
+  const t = await show({
+    vm: fromFixture(),
+    onApproveAll: (ids) => {
+      calls.push(ids);
+      return pending.promise;
+    },
+  });
   t.fireEvent.click(
     t.screen.getByRole("button", { name: "Approve the 15 posts" }),
   );
+  t.fireEvent.click(
+    t.screen.getByRole("checkbox", { name: "Include Khaya Locksmith" }),
+  );
+  const button = t.screen.getByRole("button", { name: "Approve the 12 posts" });
+  assert.equal(button.getAttribute("aria-busy"), "true");
+  t.fireEvent.click(button);
   assert.equal(calls.length, 1);
+});
+
+test("a callback that throws frees the button and the error goes on", async () => {
+  let calls = 0;
+  const t = await show({
+    vm: fromFixture(),
+    onApproveAll: () => {
+      calls += 1;
+      throw new Error("boom");
+    },
+  });
+  const errors = [];
+  const onError = (event) => {
+    event.preventDefault();
+    errors.push(event.error?.message ?? event.message);
+  };
+  dom.window.addEventListener("error", onError);
+  try {
+    t.fireEvent.click(
+      t.screen.getByRole("button", { name: "Approve the 15 posts" }),
+    );
+  } finally {
+    dom.window.removeEventListener("error", onError);
+  }
+  assert.equal(calls, 1);
+  assert.ok(
+    errors.some((m) => String(m).includes("boom")),
+    String(errors),
+  );
+  const button = t.screen.getByRole("button", { name: "Approve the 15 posts" });
+  assert.equal(button.getAttribute("aria-busy"), null);
+  t.fireEvent.click(button);
+  assert.equal(calls, 2);
+});
+
+test("a callback that returns nothing leaves the button free at once", async () => {
+  const calls = [];
+  const t = await show({
+    vm: fromFixture(),
+    onApproveAll: (ids) => {
+      calls.push(ids);
+    },
+  });
+  t.fireEvent.click(
+    t.screen.getByRole("button", { name: "Approve the 15 posts" }),
+  );
   assert.equal(
     t.screen
       .getByRole("button", { name: "Approve the 15 posts" })
       .getAttribute("aria-busy"),
-    "true",
+    null,
   );
 });
 
@@ -238,8 +316,10 @@ test("the review reply: Approve, Edit and Ask first report the review's approval
   });
   t.fireEvent.click(t.screen.getByRole("button", { name: "Edit" }));
   t.fireEvent.click(t.screen.getByRole("button", { name: "Ask Sbu first" }));
-  // The first plain "Approve" is the review's; the clients' own say who they are for.
-  t.fireEvent.click(t.screen.getByRole("button", { name: "Approve" }));
+  // The review reply says whose reply it approves, as each client's Approve says who it is for.
+  t.fireEvent.click(
+    t.screen.getByRole("button", { name: "Approve reply for Sbu's Car Wash" }),
+  );
   assert.deepEqual(calls, [
     ["edit", "appr-review-sbu"],
     ["ask", "appr-review-sbu"],
@@ -251,4 +331,22 @@ test("the review and its reply are read with who said them", async () => {
   const t = await show({ vm: fromFixture() });
   assert.ok(t.screen.getByText(/Lindiwe, 4 stars, for Sbu's Car Wash/));
   assert.ok(t.screen.getByText(/Reply, as Sbu's Car Wash/));
+});
+
+test("two clicks before the screen has redrawn still send once", async () => {
+  const calls = [];
+  const pending = deferred();
+  const t = await show({
+    vm: fromFixture(),
+    onApproveAll: (ids) => {
+      calls.push(ids);
+      return pending.promise;
+    },
+  });
+  const button = t.screen.getByRole("button", { name: "Approve the 15 posts" });
+  t.act(() => {
+    button.click();
+    button.click();
+  });
+  assert.equal(calls.length, 1);
 });

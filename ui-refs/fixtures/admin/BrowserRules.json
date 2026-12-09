@@ -55,19 +55,10 @@
     }
   ],
   "checks": [
-    {
-      "text": "The page name and page number match the client"
-    },
-    {
-      "text": "The words and picture match what the client approved"
-    },
-    {
-      "text": "It is not posted or scheduled already"
-    },
-    {
-      "text": "The page looks the way it did last time",
-      "note": "If a button has moved, the agent stops and asks"
-    }
+    "The page name and page number match the client",
+    "The words and picture match what the client approved",
+    "It is not posted or scheduled already",
+    "The page looks the way it did last time"
   ],
   "pace": {
     "oneJobAtATime": true,

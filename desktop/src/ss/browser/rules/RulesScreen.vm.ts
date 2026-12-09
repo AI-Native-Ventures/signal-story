@@ -23,7 +23,7 @@ export type RuleRowVm = {
 export type RulesVm = BrowserChromeVm & {
   table: RuleRowVm[];
   /** The checks made before anything is posted, in order. */
-  checks: { text: string; note?: string }[];
+  checks: string[];
   pace: {
     oneJobAtATime: boolean;
     /** The gap between two posts, as typed: "2 to 5" (minutes). */

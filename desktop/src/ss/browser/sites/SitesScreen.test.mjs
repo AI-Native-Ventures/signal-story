@@ -126,7 +126,7 @@ test("Add a site, See each client and Sign out each report once", async () => {
   assert.deepEqual(calls, ["add", "clients", "signout"]);
 });
 
-test("the trust field reports a valid number, shows an error for a bad one and sends nothing for it", async () => {
+test("the trust field sends a valid number when the person is done, shows an error for a bad one and sends nothing for it", async () => {
   const patches = [];
   const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
   const field = () =>
@@ -134,8 +134,11 @@ test("the trust field reports a valid number, shows an error for a bad one and s
       name: "Approvals with no change before it stops asking",
     });
   t.fireEvent.change(field(), { target: { value: "25" } });
+  assert.deepEqual(patches, [], "nothing is sent while typing");
+  t.fireEvent.blur(field());
   assert.deepEqual(patches, [{ earnTrust: { afterApprovals: 25 } }]);
   t.fireEvent.change(field(), { target: { value: "x" } });
+  t.fireEvent.blur(field());
   assert.deepEqual(patches.length, 1);
   assert.equal(field().getAttribute("aria-invalid"), "true");
   const message = document.getElementById(
@@ -143,7 +146,32 @@ test("the trust field reports a valid number, shows an error for a bad one and s
   );
   assert.equal(message.textContent, "Use a whole number from 1 to 999");
   t.fireEvent.change(field(), { target: { value: "0" } });
+  t.fireEvent.keyDown(field(), { key: "Enter" });
   assert.equal(patches.length, 1);
+});
+
+test("trust: 2 on the way to 20 is never sent, and going back to a value compares with the last one sent", async () => {
+  const patches = [];
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  const field = () =>
+    t.screen.getByRole("textbox", {
+      name: "Approvals with no change before it stops asking",
+    });
+  // 20 is what the view model holds. Typing "2" then "20" is no change and sends nothing at all.
+  t.fireEvent.change(field(), { target: { value: "2" } });
+  t.fireEvent.change(field(), { target: { value: "20" } });
+  t.fireEvent.blur(field());
+  assert.deepEqual(patches, []);
+  // 2 is sent when the person is done with it; then 20 again is a change from the 2 last sent, though the view model has not
+  // caught up.
+  t.fireEvent.change(field(), { target: { value: "2" } });
+  t.fireEvent.keyDown(field(), { key: "Enter" });
+  t.fireEvent.change(field(), { target: { value: "20" } });
+  t.fireEvent.blur(field());
+  assert.deepEqual(patches, [
+    { earnTrust: { afterApprovals: 2 } },
+    { earnTrust: { afterApprovals: 20 } },
+  ]);
 });
 
 test("the typed number follows the view model when it changes and is not clobbered by an equal rebuild", async () => {

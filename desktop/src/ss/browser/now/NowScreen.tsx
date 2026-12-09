@@ -14,11 +14,13 @@ import {
   Switch,
   ThumbPlaceholder,
   navigateClick,
+  CardHead,
+  CheckList,
+  Eyebrow,
 } from "@signal-story/ui";
 import { type CSSProperties, type MouseEvent, useId } from "react";
+import { useSyncedState } from "../../screens/useSyncedState.ts";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { CardHead } from "../CardHead.tsx";
-import { CheckList } from "../CheckList.tsx";
 import type { NowItem, NowVm } from "./NowScreen.vm.ts";
 
 // admin/Browser: what the agents' browser is doing now. Left: what waits for a person, what is working, what is next. Middle:
@@ -40,15 +42,6 @@ const COLUMN: CSSProperties = {
 const LEFT: CSSProperties = { ...COLUMN, flex: "0 0 250px" };
 const MIDDLE: CSSProperties = { ...COLUMN, flex: "3 1 460px" };
 const RIGHT: CSSProperties = { ...COLUMN, flex: "1 1 280px" };
-const EYEBROW: CSSProperties = {
-  margin: 0,
-  fontSize: "var(--ss-type-eyebrow-size)",
-  fontWeight: "var(--ss-type-eyebrow-weight)",
-  letterSpacing: "var(--ss-type-eyebrow-tracking)",
-  textTransform:
-    "var(--ss-type-eyebrow-transform)" as CSSProperties["textTransform"],
-  color: "var(--ss-color-muted)",
-};
 const LIST: CSSProperties = {
   margin: 0,
   padding: 0,
@@ -241,13 +234,18 @@ export function NowScreen({
   const workingId = useId();
   const nextId = useId();
   const id = driven.itemId;
+  // The switch moves when it is pressed and follows the view model after: per item, so another item never shows this one's press.
+  const [stopAsking, setStopAsking] = useSyncedState(
+    { id, on: driven.ask.stopAsking },
+    (a, b) => a.id === b.id && a.on === b.on,
+  );
   return (
     <BrowserShell needsCount={vm.needsCount} tabs={vm.tabs} active="now">
       <div style={COLUMNS}>
         <div style={LEFT}>
-          <h2 id={waitingId} style={EYEBROW}>
+          <Eyebrow as="h2" id={waitingId}>
             {t("p6.browserNow.waiting")}
-          </h2>
+          </Eyebrow>
           <ul style={LIST} aria-labelledby={waitingId}>
             {vm.waiting.map((item) => (
               <Item
@@ -258,9 +256,9 @@ export function NowScreen({
               />
             ))}
           </ul>
-          <h2 id={workingId} style={EYEBROW}>
+          <Eyebrow as="h2" id={workingId}>
             {t("p6.browserNow.working")}
-          </h2>
+          </Eyebrow>
           <ul style={LIST} aria-labelledby={workingId}>
             {vm.working.map((item) => (
               <Item
@@ -271,9 +269,9 @@ export function NowScreen({
               />
             ))}
           </ul>
-          <h2 id={nextId} style={EYEBROW}>
+          <Eyebrow as="h2" id={nextId}>
             {t("p6.browserNow.next")}
-          </h2>
+          </Eyebrow>
           <ul style={NEXT} aria-labelledby={nextId}>
             {vm.next.map((line) => (
               <li key={line}>{line}</li>
@@ -347,7 +345,6 @@ export function NowScreen({
                 id: check.key,
                 label: t(`p6.browserNow.checks.${check.key}`),
                 detail: check.detail,
-                done: check.done,
               }))}
             />
             <div style={BUTTONS}>
@@ -376,8 +373,11 @@ export function NowScreen({
               >
                 <Switch
                   surface="admin"
-                  checked={driven.ask.stopAsking}
-                  onChange={(on) => onStopAsking?.(id, on)}
+                  checked={stopAsking.on}
+                  onChange={(on) => {
+                    setStopAsking({ id, on });
+                    onStopAsking?.(id, on);
+                  }}
                   labelledBy={stopId}
                 />
               </SettingRow>

@@ -119,52 +119,119 @@ const start = (t) =>
 const days = (t) =>
   t.screen.getByRole("textbox", { name: "Days to keep the pictures" });
 
-test("the gap field reports minutes for 2 to 5 style text and shows the field error for 5 to 2 and x", async () => {
+// A person types, and the field saves when they are done: Enter or leaving the field.
+const type = (t, field, value) =>
+  t.fireEvent.change(field, { target: { value } });
+const blur = (t, field) => t.fireEvent.blur(field);
+
+test("the gap field sends minutes for 2 to 5 style text when the person is done, and shows the field error for 5 to 2 and x", async () => {
   const patches = [];
   const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
-  t.fireEvent.change(gap(t), { target: { value: "3 to 8" } });
+  type(t, gap(t), "3 to 8");
+  assert.deepEqual(patches, [], "nothing is sent while typing");
+  blur(t, gap(t));
   assert.deepEqual(patches, [{ pace: { gapMinutes: { min: 3, max: 8 } } }]);
-  t.fireEvent.change(gap(t), { target: { value: "5 to 2" } });
+  type(t, gap(t), "5 to 2");
   assert.equal(gap(t).getAttribute("aria-invalid"), "true");
   assert.equal(
     document.getElementById(gap(t).getAttribute("aria-describedby"))
       .textContent,
     "The first number must be the smaller one",
   );
-  t.fireEvent.change(gap(t), { target: { value: "x" } });
+  blur(t, gap(t));
+  type(t, gap(t), "x");
   assert.equal(gap(t).getAttribute("aria-invalid"), "true");
   assert.equal(
     document.getElementById(gap(t).getAttribute("aria-describedby"))
       .textContent,
     "Write it like 2 to 5",
   );
-  assert.equal(patches.length, 1);
-  t.fireEvent.change(gap(t), { target: { value: "2 to 5" } });
+  t.fireEvent.keyDown(gap(t), { key: "Enter" });
+  assert.equal(patches.length, 1, "a value that is not a gap is never sent");
+  // Back to the 2 to 5 the view model still holds: that is a change from the 3 to 8 last sent.
+  type(t, gap(t), "2 to 5");
   assert.equal(gap(t).getAttribute("aria-invalid"), null);
-  assert.equal(patches.length, 1, "back to the saved value is not a change");
+  blur(t, gap(t));
+  assert.deepEqual(patches.at(-1), {
+    pace: { gapMinutes: { min: 2, max: 5 } },
+  });
+  assert.equal(patches.length, 2);
+  // The same value again, spelt differently or not, sends nothing.
+  type(t, gap(t), "2  to 5");
+  blur(t, gap(t));
+  assert.equal(patches.length, 2);
 });
 
-test("the start of the working hours must be a time and before the end", async () => {
+test("the start of the working hours must be a time and before the end, and is sent when the person is done", async () => {
   const patches = [];
   const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
-  t.fireEvent.change(start(t), { target: { value: "09:30" } });
+  type(t, start(t), "09:30");
+  assert.deepEqual(patches, []);
+  blur(t, start(t));
   assert.deepEqual(patches, [{ pace: { workFrom: "09:30" } }]);
-  t.fireEvent.change(start(t), { target: { value: "19:00" } });
+  type(t, start(t), "19:00");
   assert.equal(start(t).getAttribute("aria-invalid"), "true");
-  t.fireEvent.change(start(t), { target: { value: "9am" } });
+  blur(t, start(t));
+  type(t, start(t), "9am");
   assert.equal(start(t).getAttribute("aria-invalid"), "true");
+  blur(t, start(t));
   assert.equal(patches.length, 1);
   assert.ok(t.container.textContent.includes("and 18:00"));
 });
 
-test("days to keep takes a whole number from 1 to 365", async () => {
+test("days to keep takes a whole number from 1 to 365, sent when the person is done", async () => {
   const patches = [];
   const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
-  t.fireEvent.change(days(t), { target: { value: "30" } });
-  t.fireEvent.change(days(t), { target: { value: "400" } });
-  t.fireEvent.change(days(t), { target: { value: "0" } });
+  type(t, days(t), "30");
+  blur(t, days(t));
+  type(t, days(t), "400");
+  blur(t, days(t));
+  type(t, days(t), "0");
+  blur(t, days(t));
   assert.deepEqual(patches, [{ proof: { days: 30 } }]);
   assert.equal(days(t).getAttribute("aria-invalid"), "true");
+});
+
+test("days: typing 9 on the way to 90 sends nothing until the person is done, then 90 once", async () => {
+  const patches = [];
+  const vm = fromFixture();
+  vm.proof.days = 60;
+  const t = await show({ vm, onChange: (p) => patches.push(p) });
+  type(t, days(t), "9");
+  type(t, days(t), "90");
+  assert.deepEqual(patches, [], "no half-typed value is sent");
+  blur(t, days(t));
+  assert.deepEqual(patches, [{ proof: { days: 90 } }]);
+  // Blur again, or Enter: it is the value already sent.
+  blur(t, days(t));
+  t.fireEvent.keyDown(days(t), { key: "Enter" });
+  assert.equal(patches.length, 1);
+  // Typing back to the same value sends nothing.
+  type(t, days(t), "9");
+  type(t, days(t), "90");
+  blur(t, days(t));
+  assert.equal(patches.length, 1);
+});
+
+test("days: Enter sends, and a value back to the one the view model still holds is compared with the last one sent", async () => {
+  const patches = [];
+  // The view model still says 90: the round trip has not returned.
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  type(t, days(t), "9");
+  t.fireEvent.keyDown(days(t), { key: "Enter" });
+  assert.deepEqual(patches, [{ proof: { days: 9 } }]);
+  type(t, days(t), "90");
+  blur(t, days(t));
+  assert.deepEqual(patches, [{ proof: { days: 9 } }, { proof: { days: 90 } }]);
+});
+
+test("days: other keys do not send", async () => {
+  const patches = [];
+  const t = await show({ vm: fromFixture(), onChange: (p) => patches.push(p) });
+  type(t, days(t), "9");
+  t.fireEvent.keyDown(days(t), { key: "Tab" });
+  t.fireEvent.keyDown(days(t), { key: "9" });
+  assert.deepEqual(patches, []);
 });
 
 test("each switch reports the value it asks for and follows the view model", async () => {
@@ -207,4 +274,9 @@ test("typed text is kept when the view model is rebuilt equal, and replaced when
   next.pace.gapText = "1 to 2";
   t.rerender({ vm: next });
   assert.equal(gap(t).value, "1 to 2");
+});
+
+test("the ticks on the rules are decoration: a screen reader does not read each rule as Done", async () => {
+  const t = await show({ vm: fromFixture() });
+  assert.equal(t.screen.queryAllByRole("img", { name: "Done" }).length, 0);
 });

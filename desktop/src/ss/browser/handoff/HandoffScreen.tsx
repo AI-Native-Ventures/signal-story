@@ -7,11 +7,12 @@ import {
   Button,
   Card,
   HairlineRow,
+  FactRows,
+  CardHead,
 } from "@signal-story/ui";
 import type { CSSProperties } from "react";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { CardHead } from "../CardHead.tsx";
-import { FactRows } from "../FactRows.tsx";
+import { useGuardedAction } from "../useGuardedAction.ts";
 import type { HandoffVm } from "./HandoffScreen.vm.ts";
 
 // admin/BrowserHandoff: "Your turn". The agent's tab is handed to the person, with what the agent sees while they type (nothing),
@@ -97,10 +98,10 @@ const MUTED: CSSProperties = { color: "var(--ss-color-muted)" };
 
 export type HandoffScreenProps = {
   vm: HandoffVm;
-  /** "Hand back to <agent>": the person is done and the agent takes the tab again. */
-  onHandBack?: () => void;
-  /** "Remind me in an hour". */
-  onRemind?: () => void;
+  /** "Hand back to <agent>": the person is done and the agent takes the tab again. Return its promise to keep the button busy until it settles, so a double click hands back once. */
+  onHandBack?: () => Promise<void> | void;
+  /** "Remind me in an hour". Return its promise to keep the button busy until it settles. */
+  onRemind?: () => Promise<void> | void;
 };
 
 export function HandoffScreen({
@@ -109,6 +110,8 @@ export function HandoffScreen({
   onRemind,
 }: HandoffScreenProps) {
   const agent = t(`status.agents.${vm.agent}`);
+  const handBack = useGuardedAction(onHandBack);
+  const remind = useGuardedAction(onRemind);
   const { page } = vm;
   return (
     <BrowserShell needsCount={vm.needsCount} tabs={vm.tabs} active="now">
@@ -123,7 +126,11 @@ export function HandoffScreen({
                   <AgentPortrait agent={vm.agent} size={28} decorative />
                 }
                 actions={
-                  <Button size="admin-40" onClick={() => onHandBack?.()}>
+                  <Button
+                    size="admin-40"
+                    loading={handBack.pending}
+                    onClick={() => handBack.run()}
+                  >
                     {t("p6.browserHandoff.handBack", { agent })}
                   </Button>
                 }
@@ -180,7 +187,8 @@ export function HandoffScreen({
               <Button
                 size="admin-34"
                 variant="secondary"
-                onClick={() => onRemind?.()}
+                loading={remind.pending}
+                onClick={() => remind.run()}
               >
                 {t("p6.browserHandoff.remind")}
               </Button>

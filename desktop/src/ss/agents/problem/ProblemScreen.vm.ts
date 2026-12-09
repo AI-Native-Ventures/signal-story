@@ -14,6 +14,8 @@ export type ProblemVm = {
   since: string;
   /** What is held up: "2 clients going live". */
   waitingBecause: string;
+  /** The button that fixes it: its words and where it goes. */
+  fix: { label: string; href: string };
   /** The other agents carry on. */
   everythingElse: "still_running";
 };

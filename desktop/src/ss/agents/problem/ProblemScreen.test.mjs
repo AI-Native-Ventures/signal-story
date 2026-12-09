@@ -104,3 +104,41 @@ test("the nav shows the count of people needed", async () => {
   const t = await show({ vm: fromFixture() });
   assert.ok(t.screen.getByRole("link", { name: "Needs a person, 5" }));
 });
+
+test("a double click on Remind me in an hour reminds once", async () => {
+  let calls = 0;
+  let release;
+  const pending = new Promise((res) => {
+    release = res;
+  });
+  const t = await show({
+    vm: fromFixture(),
+    onRemind: () => {
+      calls += 1;
+      return pending;
+    },
+  });
+  const button = () =>
+    t.screen.getByRole("button", { name: "Remind me in an hour" });
+  t.fireEvent.click(button());
+  t.fireEvent.click(button());
+  assert.equal(calls, 1);
+  await t.act(async () => {
+    release();
+    await pending;
+  });
+  t.fireEvent.click(button());
+  assert.equal(calls, 2);
+});
+
+test("the fix button's words and address come from the view model", async () => {
+  const vm = fromFixture();
+  vm.fix = { label: "Sign in to Meta", href: "#connections/meta" };
+  const t = await show({ vm });
+  const link = t.screen.getByRole("link", { name: "Sign in to Meta" });
+  assert.equal(link.getAttribute("href"), "#connections/meta");
+  assert.equal(
+    t.screen.queryByRole("link", { name: "Sign in to the registrar" }),
+    null,
+  );
+});

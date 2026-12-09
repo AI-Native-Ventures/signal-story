@@ -29,12 +29,10 @@ export type PlannerVm = {
 export type AskCheckKey = "page" | "words_and_picture" | "not_there_already";
 
 export type AskCardVm = {
-  /** Who asks: "Publisher asks". */
-  agent: AgentName;
   /** The question: "Schedule 3 posts for Royal Funeral Services?" */
   title: string;
-  /** Every check, passed or not, with the line under it. */
-  checks: { key: AskCheckKey; done: boolean; detail: string }[];
+  /** The checks that passed before this ask, with the line under each. An ask is never made with one that failed. */
+  checks: { key: AskCheckKey; detail: string }[];
   /** "Stop asking for this client" is on. */
   stopAsking: boolean;
 };
@@ -51,8 +49,6 @@ export type NowVm = BrowserChromeVm & {
     agent: AgentName;
     /** The address in the frame's strip. */
     url: string;
-    /** The agent has stopped at a button and waits for a person. */
-    state: "stopped_at_a_button";
     planner: PlannerVm;
     ask: AskCardVm;
     steps: NowStep[];

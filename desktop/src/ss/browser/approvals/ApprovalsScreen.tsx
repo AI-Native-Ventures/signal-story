@@ -10,10 +10,11 @@ import {
   Checkbox,
   StatTile,
   ThumbPlaceholder,
+  VisuallyHidden,
 } from "@signal-story/ui";
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
+import { useGuardedAction } from "../useGuardedAction.ts";
 import {
   type AnswerReviewGroupVm,
   type ApprovalCardVm,
@@ -127,9 +128,10 @@ const WRAP_BUTTONS: CSSProperties = {
 export type ApprovalsScreenProps = {
   vm: ApprovalsVm;
   /**
-   * "Approve the 15 posts": the approval ids of every ticked client, in the order drawn, once. Return a promise to keep the
-   * button busy until it settles (a rejected one frees it again); the button stays locked until the ticked clients change,
-   * so one click is never sent twice.
+   * "Approve the 15 posts": the approval ids of every ticked client, in the order drawn. Return the promise of the work: the
+   * button is busy and takes no second click until it settles, whether it resolves or rejects (the caller shows a failure,
+   * it made the promise). A callback that returns nothing has nothing to wait for, so the button is free at once. One that
+   * throws frees the button too and the error goes on to the caller's error handling.
    */
   onApproveAll?: (ids: string[]) => Promise<void> | void;
   /** Approve one approval (a client's week of posts, or the review reply). */
@@ -309,6 +311,9 @@ function AnswerReview({
       <div style={WRAP_BUTTONS}>
         <Button size="admin-40" onClick={() => onApprove?.(group.approvalId)}>
           {t("p6.browserApprovals.approve")}
+          <VisuallyHidden>
+            {t("p6.browserApprovals.approveReplyFor", { client: group.client })}
+          </VisuallyHidden>
         </Button>
         <Button
           size="admin-34"
@@ -338,31 +343,17 @@ export function ApprovalsScreen({
   onAskFirst,
 }: ApprovalsScreenProps) {
   const { stats } = vm;
-  const tilesId = useId();
   // Clients the person has un-ticked. A client that is no longer on screen leaves no mark behind (read through `cards`).
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
-  // The ticked set a click has been sent for: the button stays locked until what is ticked changes.
-  const [sentFor, setSentFor] = useState<string | undefined>(undefined);
+  // Locked by the promise of the batch, so ticking another client cannot free the button.
+  const approveAll = useGuardedAction(onApproveAll);
 
   const cards = vm.groups.flatMap((group) =>
     group.kind === "schedule_posts" ? group.cards : [],
   );
   const ticked = cards.filter((card) => !unticked.has(card.id));
   const ids = ticked.map((card) => card.id);
-  const key = ids.join("\u0000");
   const posts = ticked.reduce((sum, card) => sum + card.days.length, 0);
-  const locked = sentFor === key;
-
-  function approveAll() {
-    if (locked || ids.length === 0) return;
-    setSentFor(key);
-    const result = onApproveAll?.(ids);
-    if (result && typeof result.then === "function") {
-      result.then(undefined, () =>
-        setSentFor((current) => (current === key ? undefined : current)),
-      );
-    }
-  }
 
   const each =
     stats.clients > 0 && stats.posts % stats.clients === 0
@@ -378,18 +369,16 @@ export function ApprovalsScreen({
         <Button
           size="admin-40"
           disabled={ids.length === 0}
-          loading={locked}
-          onClick={approveAll}
+          loading={approveAll.pending}
+          onClick={() => {
+            if (ids.length > 0) approveAll.run(ids);
+          }}
         >
           {t("p6.browserApprovals.approveAll", { posts })}
         </Button>
       }
     >
-      {/* biome-ignore lint/a11y/useSemanticElements: a row of figures, not a form group */}
-      <div style={TILES} role="group" aria-labelledby={tilesId}>
-        <VisuallyHidden>
-          <span id={tilesId}>{t("p6.browserApprovals.figures")}</span>
-        </VisuallyHidden>
+      <div style={TILES}>
         <div style={TILE_SLOT}>
           <StatTile
             label={t("p6.browserApprovals.stats.waiting")}

@@ -318,7 +318,6 @@
     "agentProblem": {
       "everythingElse": "Everything else",
       "eyebrow": "Needs you",
-      "fix": "Sign in to the registrar",
       "remind": "Remind me in an hour",
       "since": "Since",
       "still_running": "Still running",
@@ -337,10 +336,10 @@
       "approve": "Approve",
       "approveAll": "Approve the {posts} posts",
       "approveFor": "for {client}",
+      "approveReplyFor": "reply for {client}",
       "askFirst": "Ask {owner} first",
       "checksPassed": "{count} checks passed",
       "edit": "Edit",
-      "figures": "Figures",
       "groups": {
         "answer_review": "Answer a Google review",
         "schedule_posts": "Schedule next week's posts"
@@ -424,6 +423,7 @@
     },
     "browserRules": {
       "checks": {
+        "lastNote": "If a button has moved, the agent stops and asks",
         "title": "Checked before anything is posted"
       },
       "columns": {
@@ -545,9 +545,6 @@
       "now": "Now",
       "rules": "Rules",
       "sites": "Sites and sign-ins"
-    },
-    "checkList": {
-      "notDone": "Not passed"
     }
   },
   "shells": {

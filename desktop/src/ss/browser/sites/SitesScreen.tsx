@@ -11,14 +11,16 @@ import {
   Table,
   WithUnit,
   navigateClick,
+  FactRows,
+  VisuallyHidden,
 } from "@signal-story/ui";
 import { type CSSProperties, type MouseEvent, useId } from "react";
 import { useSyncedState } from "../../screens/useSyncedState.ts";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { FactRows } from "../FactRows.tsx";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
+import { useCommittedValue } from "../useCommittedValue.ts";
 import {
   type AgentsMay,
+  type SignedInSiteVm,
   type SiteRowVm,
   type SitesPatch,
   type SitesVm,
@@ -79,9 +81,13 @@ export function SitesScreen({
 }: SitesScreenProps) {
   const ids = useId();
   const trust = vm.earnTrust;
-  const [approvals, setApprovals] = useSyncedState(
-    String(trust.afterApprovals),
-  );
+  const approvalsField = useCommittedValue({
+    value: trust.afterApprovals,
+    toText: String,
+    parse: parseApprovals,
+    onSend: (next) => onChange?.({ earnTrust: { afterApprovals: next } }),
+  });
+  const approvals = approvalsField.text;
   const [scope, setScope] = useSyncedState<TrustScope>(trust.scope);
   const [oneMistake, setOneMistake] = useSyncedState(
     trust.oneMistakeTakesItBack,
@@ -90,43 +96,42 @@ export function SitesScreen({
   const approvalsError =
     parsed === undefined ? t("p6.browserSites.errors.approvals") : undefined;
 
-  const siteRow = (site: SiteRowVm, signedIn: boolean) => ({
+  const commonCells = (site: SiteRowVm) => ({
+    site: <b>{site.label}</b>,
+    usedBy: site.usedBy,
+    may: (
+      <Badge tone={MAY_TONE[site.agentsMay]} inline>
+        {t(`p6.browserSites.may.${site.agentsMay}`)}
+      </Badge>
+    ),
+    hourly: hourly(site.hourly),
+  });
+  const signedInRow = (site: SignedInSiteVm) => ({
     id: site.id,
     cells: {
-      site: <b>{site.label}</b>,
-      ...(signedIn
-        ? {
-            as: site.signedInAs ?? "",
-            signIn: site.signIn ? (
-              <Badge tone="success" inline>
-                {t(`p6.browserSites.signIn.${site.signIn}`)}
-              </Badge>
-            ) : null,
-          }
-        : {}),
-      usedBy: site.usedBy,
-      may: (
-        <Badge tone={MAY_TONE[site.agentsMay]} inline>
-          {t(`p6.browserSites.may.${site.agentsMay}`)}
+      ...commonCells(site),
+      as: site.signedInAs,
+      signIn: (
+        <Badge tone="success" inline>
+          {t(`p6.browserSites.signIn.${site.signIn}`)}
         </Badge>
       ),
-      hourly: hourly(site.hourly),
-      ...(signedIn
-        ? {
-            open: (
-              <Button
-                size="admin-34"
-                variant="secondary"
-                href={`#browser/sites/${site.id}`}
-                onClick={navigateClick(site.id, onOpenSite)}
-              >
-                {t("p6.browserSites.open")}
-                <VisuallyHidden>{site.label}</VisuallyHidden>
-              </Button>
-            ),
-          }
-        : {}),
+      open: (
+        <Button
+          size="admin-34"
+          variant="secondary"
+          href={`#browser/sites/${site.id}`}
+          onClick={navigateClick(site.id, onOpenSite)}
+        >
+          {t("p6.browserSites.open")}
+          <VisuallyHidden>{site.label}</VisuallyHidden>
+        </Button>
+      ),
     },
+  });
+  const openRow = (site: SiteRowVm) => ({
+    id: site.id,
+    cells: commonCells(site),
   });
 
   return (
@@ -169,7 +174,7 @@ export function SitesScreen({
               align: "right",
             },
           ]}
-          rows={vm.signedIn.map((site) => siteRow(site, true))}
+          rows={vm.signedIn.map(signedInRow)}
         />
       </Card>
       <Card title={t("p6.browserSites.noSignInTitle")}>
@@ -189,7 +194,7 @@ export function SitesScreen({
               align: "right",
             },
           ]}
-          rows={vm.noSignIn.map((site) => siteRow(site, false))}
+          rows={vm.noSignIn.map(openRow)}
         />
       </Card>
       <div style={COLUMNS}>
@@ -250,13 +255,8 @@ export function SitesScreen({
                     ariaLabel={t("p6.browserSites.trust.afterLabel")}
                     value={approvals}
                     error={approvalsError}
-                    onChange={(value) => {
-                      setApprovals(value);
-                      const next = parseApprovals(value);
-                      if (next !== undefined && next !== trust.afterApprovals) {
-                        onChange?.({ earnTrust: { afterApprovals: next } });
-                      }
-                    }}
+                    onChange={approvalsField.setText}
+                    onCommit={approvalsField.commit}
                   />
                 </WithUnit>
               </SettingRow>

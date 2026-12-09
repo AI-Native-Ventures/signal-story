@@ -8,11 +8,11 @@ import {
   Table,
   ThumbPlaceholder,
   navigateClick,
+  FactRows,
+  VisuallyHidden,
 } from "@signal-story/ui";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { BrowserShell } from "../BrowserShell.tsx";
-import { FactRows } from "../FactRows.tsx";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import type { HistoryVm, RunDetailVm } from "./HistoryScreen.vm.ts";
 
 // admin/BrowserRun: the day's browser runs in a table, and under it the steps of the run that is open. Library parts and
