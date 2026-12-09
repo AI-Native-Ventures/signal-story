@@ -361,6 +361,47 @@
       "title": "Channels",
       "today": "Today",
       "waiting": "Threads waiting for you"
+    },
+    "threads": {
+      "back": "Back to channels",
+      "chip": {
+        "approve": "Approve",
+        "approveOrLook": "Approve or look",
+        "call": "Needs a call"
+      },
+      "columns": {
+        "action": "Open",
+        "channel": "Channel",
+        "last": "Last",
+        "sender": "From",
+        "status": "What it needs",
+        "thread": "Thread"
+      },
+      "more": "Show more",
+      "open": "Open",
+      "panel": {
+        "approve": {
+          "key": "Approve in any of them",
+          "value": "It clears in all three"
+        },
+        "browser": {
+          "key": "Browser approvals",
+          "value": "The same approvals, with the page shown"
+        },
+        "needs": {
+          "key": "Needs a person",
+          "value": "The same threads, as a work list"
+        },
+        "title": "One list, three places"
+      },
+      "table": "Threads",
+      "tabs": {
+        "doneToday": "Done today",
+        "following": "You are following",
+        "label": "Show",
+        "waiting": "Waiting for you"
+      },
+      "title": "Threads"
     }
   },
   "shells": {
