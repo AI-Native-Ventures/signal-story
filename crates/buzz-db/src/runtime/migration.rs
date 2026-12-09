@@ -767,6 +767,7 @@ mod postgres_tests {
         assert_eq!(migrations[78].version, 1000);
         assert_eq!(migrations[79].version, 1001);
         assert_eq!(migrations[80].version, 1002);
+        assert_eq!(migrations[81].version, 1003);
         // Phase 4 schema: 1300 to 1306 and the grants file 1309 (1307 is reserved for the
         // cross-phase foreign keys). Present wherever the other phases' numbers fall.
         let phase_four: Vec<i64> = migrations

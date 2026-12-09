@@ -32,7 +32,7 @@ async fn setting_versions_and_logs() {
         &t.app,
         "computers.offline_alert_minutes",
         json!(20),
-        Actor::admin(t.basheer),
+        Actor::admin(t.owner_admin),
     )
     .await
     .unwrap();
@@ -50,21 +50,31 @@ async fn setting_versions_and_logs() {
         json!({"key": "computers.offline_alert_minutes", "from": 15, "to": 20})
     );
     assert_eq!(log.actor_kind, "person");
-    assert_eq!(log.actor_id, Some(t.basheer));
+    assert_eq!(log.actor_id, Some(t.owner_admin.to_string()));
 }
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn setting_type_is_enforced() {
     let t = TestDb::new().await;
-    let actor = Actor::admin(t.basheer);
-    let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!("ten"), actor)
-        .await
-        .unwrap_err();
+    let actor = Actor::admin(t.owner_admin);
+    let err = settings::set_in_tx(
+        &t.app,
+        "computers.takeover_minutes",
+        json!("ten"),
+        actor.clone(),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, SettingError::TypeMismatch { .. }), "{err:?}");
-    let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!(0), actor)
-        .await
-        .unwrap_err();
+    let err = settings::set_in_tx(
+        &t.app,
+        "computers.takeover_minutes",
+        json!(0),
+        actor.clone(),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, SettingError::OutOfRange { .. }), "{err:?}");
     let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!(121), actor)
         .await
@@ -86,9 +96,14 @@ async fn unknown_key_is_refused_on_read_and_write() {
     let t = TestDb::new().await;
     let err = settings::get(&t.app, "nope.nothing").await.unwrap_err();
     assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
-    let err = settings::set_in_tx(&t.app, "nope.nothing", json!(1), Actor::admin(t.basheer))
-        .await
-        .unwrap_err();
+    let err = settings::set_in_tx(
+        &t.app,
+        "nope.nothing",
+        json!(1),
+        Actor::admin(t.owner_admin),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
 }
 
@@ -124,7 +139,7 @@ async fn change_and_activity_commit_or_roll_back_together() {
         &mut *tx,
         "computers.heartbeat_seconds",
         json!(60),
-        Actor::admin(t.basheer),
+        Actor::admin(t.owner_admin),
     )
     .await
     .unwrap();
@@ -143,7 +158,7 @@ async fn change_and_activity_commit_or_roll_back_together() {
         &mut *tx,
         "computers.heartbeat_seconds",
         json!(60),
-        Actor::admin(t.basheer),
+        Actor::admin(t.owner_admin),
     )
     .await
     .unwrap();
@@ -160,7 +175,7 @@ async fn concurrent_changes_get_distinct_versions() {
     let mut tasks = Vec::new();
     for i in 0..8 {
         let pool = t.app.clone();
-        let actor = Actor::admin(t.basheer);
+        let actor = Actor::admin(t.owner_admin);
         tasks.push(tokio::spawn(async move {
             settings::set_in_tx(
                 &pool,
@@ -228,10 +243,10 @@ const APPEND_ONLY_1002: [&str; 6] = [
 /// prove the refusal for it, and the guard stops it being forgotten.
 const APPEND_ONLY_LATER: [&str; 2] = ["ss_subscription_events", "ss_mrr_snapshots"];
 
-/// Listed tables that a later migration has dropped. `ss_activity_stub` moves here when Task 7
-/// drops it. A listed table that does not exist fails the tests unless it is named here, and a
+/// Listed tables that a later migration has dropped. `ss_activity_stub` moved here when migration
+/// 1003 dropped it (the activity log is `audit_log`). A listed table that does not exist fails the tests unless it is named here, and a
 /// table named here that still exists fails them too, so neither list can silently go stale.
-const RETIRED: [&str; 0] = [];
+const RETIRED: [&str; 1] = ["ss_activity_stub"];
 
 /// Every table that must be append-only for `ss_app`, including retired ones.
 fn append_only_list() -> Vec<String> {
@@ -433,18 +448,12 @@ async fn cluster_global_app_role_cannot_set_a_sequence() {
         assert!(!*update, "{name}: app must not be able to setval");
     }
 
-    // And the behaviour, not just the catalog: nextval works (an insert that takes the next id),
+    // And the behaviour, not just the catalog: nextval works (a line that takes the next id),
     // setval is refused.
-    sqlx::query(
-        "INSERT INTO ss_activity_stub (community_id, actor_kind, action) \
-         SELECT id, 'system', 'test.nextval' FROM communities",
-    )
-    .execute(&t.app)
-    .await
-    .expect("the app can draw the next id");
+    t.record_sample().await;
     let err = run_as_app(
         &t,
-        "SELECT setval(pg_get_serial_sequence('ss_activity_stub', 'id'), 1000000)".to_string(),
+        "SELECT setval(pg_get_serial_sequence('audit_log', 'id'), 1000000)".to_string(),
     )
     .await
     .expect_err("setval must be refused");
@@ -486,7 +495,7 @@ async fn default_community_row_exists() {
 // ---- HTTP ---------------------------------------------------------------------------------
 
 fn session(t: &TestDb, permissions: &[Permission]) -> AdminSession {
-    AdminSession::new(Actor::admin(t.basheer), permissions.to_vec())
+    AdminSession::new(Actor::admin(t.owner_admin), permissions.to_vec())
 }
 
 async fn call(
