@@ -1,0 +1,63 @@
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
+use serde::Serialize;
+
+use crate::BillingRules;
+
+/// One billing cycle. Both ends are inclusive: it starts the day after a cycle
+/// day and ends on the next one (26th to 25th with the standard rules).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Cycle {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+}
+
+impl Cycle {
+    /// Days in the cycle, both ends counted (28 to 31).
+    pub fn days(&self) -> u32 {
+        let n = (self.end - self.start).num_days() + 1;
+        u32::try_from(n).unwrap_or(0)
+    }
+}
+
+/// The cycle that contains `d`, or `None` when it falls outside chrono's
+/// calendar range.
+pub(crate) fn try_cycle_containing(rules: &BillingRules, d: NaiveDate) -> Option<Cycle> {
+    let cycle_day = rules.cycle_day();
+    let this_month = d.with_day(cycle_day)?;
+    let end = if d.day() <= cycle_day {
+        this_month
+    } else {
+        this_month.checked_add_months(Months::new(1))?
+    };
+    let start = end.checked_sub_months(Months::new(1))?.succ_opt()?;
+    Some(Cycle { start, end })
+}
+
+/// The cycle that contains `d`. A date on the cycle day is the last day of its
+/// cycle. At the very edge of the calendar, where the cycle cannot be built,
+/// the result saturates to a one day cycle on `d`.
+pub fn cycle_containing(rules: &BillingRules, d: NaiveDate) -> Cycle {
+    try_cycle_containing(rules, d).unwrap_or(Cycle { start: d, end: d })
+}
+
+/// The first cycle day strictly after `after`: the date the next charge falls
+/// on. At the very edge of the calendar it returns `after`.
+pub fn next_charge_on(rules: &BillingRules, after: NaiveDate) -> NaiveDate {
+    let Some(cycle) = try_cycle_containing(rules, after) else {
+        return after;
+    };
+    if after < cycle.end {
+        return cycle.end;
+    }
+    after
+        .succ_opt()
+        .and_then(|next| try_cycle_containing(rules, next))
+        .map_or(after, |c| c.end)
+}
+
+/// The business date (Africa/Johannesburg, UTC+2, no daylight saving) of an
+/// instant. The only date helper; the clock itself belongs to ClockPort.
+pub fn johannesburg_date(at: DateTime<Utc>) -> NaiveDate {
+    at.with_timezone(&chrono_tz::Africa::Johannesburg)
+        .date_naive()
+}
