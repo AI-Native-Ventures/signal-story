@@ -2,8 +2,8 @@
 //
 // It implements only the keywords the pack schemas use. A schema that uses any other
 // keyword makes validate() throw, so a schema can never be silently under-checked.
-// Shared by agents/ss/support and agents/ss/bookkeeper (the coordinator may move it
-// to a shared folder once both packs are merged).
+// Shared by every agent pack (agents/ss/shared). The whole schema is checked once, up
+// front, for unsupported keywords and formats, whether or not a value ever reaches them.
 
 const ANNOTATIONS = new Set(["$schema", "$id", "title", "description", "$comment", "examples", "default"]);
 const KEYWORDS = new Set([
@@ -28,8 +28,16 @@ const KEYWORDS = new Set([
   "allOf",
   "not",
 ]);
+function isRealDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
+}
+
 const FORMATS = {
-  date: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+  date: { test: isRealDate },
   "date-time": /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/,
 };
 
@@ -55,11 +63,6 @@ function check(schema, value, path, errors) {
   if (schema === false) {
     errors.push(`${path}: not allowed`);
     return;
-  }
-  for (const key of Object.keys(schema)) {
-    if (!KEYWORDS.has(key) && !ANNOTATIONS.has(key)) {
-      throw new Error(`schema-lite: unsupported keyword "${key}" at ${path}`);
-    }
   }
   if (schema.type !== undefined) {
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
@@ -134,8 +137,55 @@ function run(schema, value, path) {
   return errors;
 }
 
+const SUBSCHEMA_LISTS = ["allOf", "anyOf", "oneOf"];
+
+/**
+ * Walk the whole schema once. Throws on a keyword or format this checker does not
+ * implement, a pattern that does not compile, or a malformed list of subschemas.
+ */
+export function assertSupported(schema, path = "$") {
+  if (schema === true || schema === false) return;
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    throw new Error(`schema-lite: ${path} is not a schema`);
+  }
+  for (const key of Object.keys(schema)) {
+    if (!KEYWORDS.has(key) && !ANNOTATIONS.has(key)) {
+      throw new Error(`schema-lite: unsupported keyword "${key}" at ${path}`);
+    }
+  }
+  if (schema.format !== undefined && !FORMATS[schema.format]) {
+    throw new Error(`schema-lite: unsupported format "${schema.format}" at ${path}`);
+  }
+  if (schema.pattern !== undefined) {
+    try {
+      new RegExp(schema.pattern, "u");
+    } catch (e) {
+      throw new Error(`schema-lite: pattern at ${path} does not compile: ${e.message}`);
+    }
+  }
+  for (const [name, sub] of Object.entries(schema.properties ?? {})) {
+    assertSupported(sub, `${path}.${name}`);
+  }
+  if (schema.items !== undefined) assertSupported(schema.items, `${path}[]`);
+  if (schema.additionalProperties !== undefined && typeof schema.additionalProperties === "object") {
+    assertSupported(schema.additionalProperties, `${path}.*`);
+  }
+  if (schema.not !== undefined) assertSupported(schema.not, `${path}.not`);
+  for (const list of SUBSCHEMA_LISTS) {
+    if (schema[list] === undefined) continue;
+    if (!Array.isArray(schema[list])) throw new Error(`schema-lite: ${path}.${list} must be a list`);
+    schema[list].forEach((sub, i) => assertSupported(sub, `${path}.${list}[${i}]`));
+  }
+}
+
+const checked = new WeakSet();
+
 /** Check a value against a schema. Returns { valid, errors }. */
 export function validate(schema, value) {
+  if (typeof schema === "object" && schema !== null && !checked.has(schema)) {
+    assertSupported(schema);
+    checked.add(schema);
+  }
   const errors = run(schema, value, "$");
   return { valid: errors.length === 0, errors };
 }

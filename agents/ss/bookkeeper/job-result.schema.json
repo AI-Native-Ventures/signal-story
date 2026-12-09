@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Bookkeeper job result: review_payment",
-  "description": "Notes, a verdict and, at most, a refund proposal for the payment under review. Nothing here changes money: the server ignores any money field, and the schema rejects one. A proposal only creates a Needs a person item; a person decides. proposeRefund.paymentId must equal the input's paymentId (the server checks it, a schema cannot compare two documents).",
+  "description": "Notes, a verdict and, at most, a refund proposal for the payment under review. Nothing here changes money: the server ignores any money field, and the schema rejects one. A proposal only creates a Needs a person item; a person decides. The server checks what a schema cannot compare with the input: proposeRefund.paymentId equals the input's paymentId; a proposal exists only for an overpayment or a duplicate payment; cents is at most the overpayment (or at most the payment, for a duplicate); ok is false whenever a refund is proposed or the amount or a duplicate check fails.",
   "type": "object",
   "additionalProperties": false,
   "required": ["ok", "notes", "receiptSummary", "proposeRefund"],

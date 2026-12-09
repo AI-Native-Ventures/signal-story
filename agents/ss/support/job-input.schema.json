@@ -48,7 +48,7 @@
         "additionalProperties": false,
         "required": ["label", "cents"],
         "properties": {
-          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "label": { "type": "string", "pattern": "^[A-Za-z0-9 ,.()/'-]{1,80}$" },
           "cents": { "type": "integer", "minimum": 0, "maximum": 100000000 }
         }
       }

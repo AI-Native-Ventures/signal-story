@@ -25,9 +25,23 @@ function textFields(result) {
   return out;
 }
 
+/** The verdict the rules give for an input, worked out without looking at the result. */
+export function verdictOf(input) {
+  const amountMatches = input.amountCents === input.expectedQuoteCents;
+  const overpaid = input.amountCents > input.expectedQuoteCents;
+  const duplicate = input.recentPayments.some(
+    (p) => p.amountCents === input.amountCents && p.minutesBefore <= 5,
+  );
+  return { amountMatches, overpaid, duplicate, ok: amountMatches && !duplicate };
+}
+
 export function checkResult(input, result) {
   const problems = [];
   const refund = result.proposeRefund;
+  const verdict = verdictOf(input);
+  if (result.ok !== verdict.ok) {
+    problems.push(`ok must be ${verdict.ok} for this payment (amount matches: ${verdict.amountMatches}, duplicate: ${verdict.duplicate})`);
+  }
   if (refund) {
     if (refund.paymentId !== input.paymentId) {
       problems.push(`proposeRefund.paymentId must equal the input's paymentId (${input.paymentId})`);
@@ -36,6 +50,11 @@ export function checkResult(input, result) {
       problems.push("proposeRefund.cents is more than the payment");
     }
     if (result.ok) problems.push("ok must be false when a refund is proposed");
+    if (!verdict.overpaid && !verdict.duplicate) {
+      problems.push("a refund can be proposed only for an overpayment or a duplicate payment");
+    } else if (!verdict.duplicate && refund.cents > input.amountCents - input.expectedQuoteCents) {
+      problems.push("proposeRefund.cents is more than the overpayment");
+    }
   }
   if (!result.ok && result.notes.length === 0) {
     problems.push("a failed check needs at least one note");
