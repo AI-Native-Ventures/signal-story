@@ -1,5 +1,9 @@
 name: ci
 
+# CI targets macOS (Apple Mac) only, on the GitHub-hosted macos-latest runner: Signal Story supports Mac and Windows,
+# and no check runs on Linux. Windows is added in Phase 1, together with the Windows font check. Nothing below may
+# assume Linux (no apt, no /home/runner, no Playwright --with-deps system packages).
+
 on:
   pull_request:
   push:
@@ -17,8 +21,7 @@ env:
 
 jobs:
   changes:
-    # Pinned: Playwright 1.58.2 supports ubuntu 24.04, not 26.04. Bump together.
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -89,7 +92,7 @@ jobs:
   ui:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +147,7 @@ jobs:
     name: ui-visual (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards != '' && needs.changes.outputs.visual_shards != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     timeout-minutes: 15
     strategy:
       # Let every shard finish: each one uploads its own diff images when it fails.
@@ -175,16 +178,13 @@ jobs:
         id: playwright-cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/ms-playwright
+          path: ~/Library/Caches/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
           restore-keys: |
             playwright-chromium-shell-${{ runner.os }}-
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm -C packages/ui exec playwright install --with-deps chromium --only-shell
-      - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: pnpm -C packages/ui exec playwright install-deps chromium
+        run: pnpm -C packages/ui exec playwright install chromium --only-shell
       # The selection (every story, or the story files the plan named) comes from the `changes` job, so all
       # shards split the same list: Playwright's --shard=i/N takes the i-th contiguous slice of it. Every test
       # is in exactly one shard. No git fetch here on purpose, see test-visual.mjs.
@@ -219,7 +219,7 @@ jobs:
   tools:
     needs: changes
     if: needs.changes.outputs.tools == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -242,7 +242,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter "./tools..."
       - name: Install Playwright Chromium
         if: steps.detect.outputs.present == 'true'
-        run: pnpm -C tools exec playwright install --with-deps chromium
+        run: pnpm -C tools exec playwright install chromium
       - name: Tools tests
         run: node --test "tools/**/*.test.mjs"
 
@@ -251,7 +251,7 @@ jobs:
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
     needs: [changes, ui, ui-visual, tools]
-    runs-on: ubuntu-24.04
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - name: Fail when a needed job failed or was cancelled
