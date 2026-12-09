@@ -52,7 +52,7 @@ fn main() -> ExitCode {
 }
 
 fn load_dir(root: &Path, limits: &Limits) -> std::io::Result<Bundle> {
-    let mut bundle = Bundle::new();
+    let mut bundle = Bundle::with_entry_cap(limits.max_files.saturating_add(1));
     let mut loaded_bytes: u64 = 0;
     let mut pending: Vec<(PathBuf, String, usize)> = vec![(root.to_path_buf(), String::new(), 0)];
     while let Some((dir, prefix, depth)) = pending.pop() {

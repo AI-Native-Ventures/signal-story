@@ -1,10 +1,24 @@
-//! html and css content. Each page is parsed once; one walk over the tree
-//! collects links, text and contact facts. Stylesheets, `<style>` blocks and
-//! `style` attributes go through the same url rules.
+//! html and css content.
+//!
+//! No document tree is ever built from agent-written html: the page goes
+//! through a small streaming tokenizer that is linear in its input, and every
+//! check runs on the token stream with a few flags of its own state. Tokens per
+//! file and per bundle, attributes per tag and attribute value length are
+//! capped; passing a cap stops the file and is a named finding
+//! (`html_too_complex`), so time and memory stay proportional to the input.
+//!
+//! The tokenizer follows the html5 tokenization rules for the parts that decide
+//! what is markup: tag and attribute syntax (quotes, `=` quirks, `/` handling,
+//! duplicate attributes), comments (`<!-->`, `<!--->`, `--!>`), bogus comments,
+//! doctype, character references in text and attribute values, and the raw text
+//! of `script` and `style`. It errs toward seeing more markup than a browser
+//! would, never less: `title`, `textarea`, `noscript` and the like are scanned as
+//! markup, and a `script` or `style` inside `svg` or `math` is not treated as raw
+//! text.
 
-use std::collections::HashSet;
+use std::borrow::Cow;
 
-use scraper::{Html, Node};
+use markup5ever::data::{C1_REPLACEMENTS, NAMED_ENTITIES};
 
 use super::files::Names;
 use super::Sink;
@@ -18,7 +32,7 @@ const SRCSET_CAP: usize = 200;
 /// turns this into findings.
 #[derive(Default)]
 pub(crate) struct Summary {
-    /// Every `tel:` link: file and the digits of its number.
+    /// Every `tel:` link: file and the number as written (percent-decoded).
     pub(crate) tel: Vec<(String, String)>,
     /// Every WhatsApp link: file and the digits of its number, when it has one.
     pub(crate) whatsapp: Vec<(String, Option<String>)>,
@@ -147,14 +161,14 @@ fn resolve(dir: &str, path: &str) -> Option<String> {
     Some(stack.join("/"))
 }
 
-struct Ctx<'a, 'b> {
+struct Ctx<'a> {
     file: &'a str,
     dir: &'a str,
-    exists: &'a HashSet<&'b str>,
+    names: &'a Names,
     sink: &'a mut Sink,
 }
 
-impl Ctx<'_, '_> {
+impl Ctx<'_> {
     fn url(&mut self, raw: &str, role: Role, what: &str) {
         match classify(raw) {
             UrlKind::SelfRef | UrlKind::Special => {}
@@ -179,8 +193,7 @@ impl Ctx<'_, '_> {
                 if matches!(role, Role::Form | Role::Plain) {
                     return;
                 }
-                let found =
-                    resolve(self.dir, &path).is_some_and(|p| self.exists.contains(p.as_str()));
+                let found = resolve(self.dir, &path).is_some_and(|p| self.names.has(&p));
                 if !found {
                     self.sink.push(
                         Code::BrokenLink,
@@ -202,13 +215,14 @@ pub(crate) fn scan_all(
     bundle: &Bundle,
     limits: &Limits,
     facts: &BusinessFacts,
-    names: &Names<'_>,
+    names: &Names,
     sink: &mut Sink,
 ) -> Summary {
     let mut summary = Summary::default();
     let wanted = normalize_name(&facts.name);
+    let mut budget = limits.max_html_tokens_total;
     for (name, bytes) in bundle.files() {
-        if !names.exists.contains(name.as_str())
+        if !names.has(name)
             || u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limits.max_file_bytes
         {
             continue;
@@ -216,17 +230,14 @@ pub(crate) fn scan_all(
         let mut ctx = Ctx {
             file: name,
             dir: dir_of(name),
-            exists: &names.exists,
+            names,
             sink,
         };
         match Limits::extension_of(name).as_str() {
-            "html" => scan_page(
-                &mut ctx,
-                bytes,
-                &wanted,
-                limits.max_html_depth,
-                &mut summary,
-            ),
+            "html" => {
+                let used = scan_page(&mut ctx, bytes, &wanted, limits, budget, &mut summary);
+                budget = budget.saturating_sub(used);
+            }
             "css" => scan_css(&mut ctx, &String::from_utf8_lossy(bytes)),
             _ => {}
         }
@@ -234,232 +245,626 @@ pub(crate) fn scan_all(
     summary
 }
 
-fn scan_page(
-    ctx: &mut Ctx<'_, '_>,
-    bytes: &[u8],
-    wanted: &str,
-    max_depth: usize,
-    summary: &mut Summary,
-) {
-    if nesting_exceeds(bytes, max_depth) {
-        ctx.sink.push(
-            Code::HtmlTooDeep,
-            Some(ctx.file),
-            &format!("tags are nested more than {max_depth} deep, so the page was not read"),
-        );
-        return;
-    }
-    let source = String::from_utf8_lossy(bytes);
-    let doc = Html::parse_document(&source);
-    let mut visible = String::new();
-    let mut has_viewport = false;
-    let mut missing_alt = 0usize;
+// ---------------------------------------------------------------------------
+// The tokenizer
+// ---------------------------------------------------------------------------
 
-    for node in doc.tree.nodes() {
-        match node.value() {
-            Node::Text(text) => {
-                let parent = node
-                    .parent()
-                    .and_then(|p| p.value().as_element())
-                    .map(|e| e.name());
-                match parent {
-                    Some("script") => {}
-                    Some("style") => scan_css(ctx, &text.text),
-                    _ => {
-                        visible.push_str(&text.text);
-                        visible.push(' ');
+/// Hard caps for one file.
+struct Caps {
+    max_tokens: usize,
+    max_attrs: usize,
+    max_value: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Abort {
+    Tokens,
+    Attributes,
+    Value,
+}
+
+struct Attr<'a> {
+    name: Cow<'a, str>,
+    value: Cow<'a, str>,
+}
+
+enum Event<'e> {
+    /// Text between tags, character references not yet decoded.
+    Text(&'e str),
+    /// The text of a `script` or `style` element.
+    RawText(&'e str),
+    Start {
+        name: &'e str,
+        attrs: &'e [Attr<'e>],
+    },
+    End {
+        name: &'e str,
+    },
+}
+
+fn is_ws(c: u8) -> bool {
+    matches!(c, b'\t' | b'\n' | 0x0c | b'\r' | b' ')
+}
+
+fn lower(s: &str) -> Cow<'_, str> {
+    if s.bytes().any(|c| c.is_ascii_uppercase()) {
+        Cow::Owned(s.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(s)
+    }
+}
+
+fn bump(tokens: &mut usize, max: usize) -> Result<(), Abort> {
+    *tokens += 1;
+    if *tokens > max {
+        Err(Abort::Tokens)
+    } else {
+        Ok(())
+    }
+}
+
+/// Index after the `>` that ends a bogus comment or doctype, or the end.
+fn bogus_end(b: &[u8], from: usize) -> usize {
+    b.get(from..)
+        .and_then(|rest| rest.iter().position(|&c| c == b'>'))
+        .map_or(b.len(), |off| from + off + 1)
+}
+
+/// Index after the end of a comment whose body starts at `body`.
+fn comment_end(b: &[u8], body: usize) -> usize {
+    let n = b.len();
+    if body >= n {
+        return n;
+    }
+    if b[body] == b'>' {
+        return body + 1;
+    }
+    if b[body..].starts_with(b"->") {
+        return body + 2;
+    }
+    let mut k = body;
+    while let Some(off) = b[k..].iter().position(|&c| c == b'-') {
+        let p = k + off;
+        if b[p..].starts_with(b"-->") {
+            return p + 3;
+        }
+        if b[p..].starts_with(b"--!>") {
+            return p + 4;
+        }
+        k = p + 1;
+    }
+    n
+}
+
+/// Index of the `<` of the first `</name` followed by a space, `/` or `>`, or
+/// the end of the input.
+fn raw_end(b: &[u8], from: usize, name: &[u8]) -> usize {
+    let mut k = from;
+    while let Some(off) = b.get(k..).and_then(|r| r.iter().position(|&c| c == b'<')) {
+        let p = k + off;
+        let after = p + 2 + name.len();
+        if b.get(p + 1) == Some(&b'/')
+            && b.len() > after
+            && b[p + 2..after].eq_ignore_ascii_case(name)
+            && (is_ws(b[after]) || b[after] == b'/' || b[after] == b'>')
+        {
+            return p;
+        }
+        k = p + 1;
+    }
+    b.len()
+}
+
+/// Parse a tag whose name starts at `name_start`. Fills `attrs`. Returns the
+/// end of the name, the self-closing flag and the index after the tag, or
+/// `None` when the input ends inside the tag (the browser drops such a tag).
+fn parse_tag<'a>(
+    src: &'a str,
+    name_start: usize,
+    attrs: &mut Vec<Attr<'a>>,
+    caps: &Caps,
+) -> Result<Option<(usize, bool, usize)>, Abort> {
+    let b = src.as_bytes();
+    let n = b.len();
+    attrs.clear();
+    let mut pos = name_start;
+    while pos < n && !is_ws(b[pos]) && b[pos] != b'/' && b[pos] != b'>' {
+        pos += 1;
+    }
+    let name_end = pos;
+    let mut seen = 0usize;
+    loop {
+        while pos < n && is_ws(b[pos]) {
+            pos += 1;
+        }
+        if pos >= n {
+            return Ok(None);
+        }
+        match b[pos] {
+            b'>' => return Ok(Some((name_end, false, pos + 1))),
+            b'/' => {
+                if b.get(pos + 1) == Some(&b'>') {
+                    return Ok(Some((name_end, true, pos + 2)));
+                }
+                pos += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let ns = pos;
+        if b[pos] == b'=' {
+            pos += 1;
+        }
+        while pos < n && !is_ws(b[pos]) && !matches!(b[pos], b'/' | b'>' | b'=') {
+            pos += 1;
+        }
+        let name = &src[ns..pos];
+        while pos < n && is_ws(b[pos]) {
+            pos += 1;
+        }
+        if pos >= n {
+            return Ok(None);
+        }
+        let mut value = "";
+        if b[pos] == b'=' {
+            pos += 1;
+            while pos < n && is_ws(b[pos]) {
+                pos += 1;
+            }
+            if pos >= n {
+                return Ok(None);
+            }
+            match b[pos] {
+                q @ (b'"' | b'\'') => {
+                    let vs = pos + 1;
+                    match b[vs..].iter().position(|&c| c == q) {
+                        None => return Ok(None),
+                        Some(off) => {
+                            value = &src[vs..vs + off];
+                            pos = vs + off + 1;
+                        }
+                    }
+                }
+                b'>' => {}
+                _ => {
+                    let vs = pos;
+                    while pos < n && !is_ws(b[pos]) && b[pos] != b'>' {
+                        pos += 1;
+                    }
+                    value = &src[vs..pos];
+                }
+            }
+        }
+        seen += 1;
+        if seen > caps.max_attrs {
+            return Err(Abort::Attributes);
+        }
+        if value.len() > caps.max_value {
+            return Err(Abort::Value);
+        }
+        let lname = lower(name);
+        if !attrs.iter().any(|a| a.name == lname) {
+            attrs.push(Attr {
+                name: lname,
+                value: decode_refs(value, true),
+            });
+        }
+    }
+}
+
+/// Run the tokenizer over `src`, calling `on` for each event. `tokens` counts
+/// every token made, also when the run is aborted.
+fn tokenize<F: FnMut(Event<'_>)>(
+    src: &str,
+    caps: &Caps,
+    tokens: &mut usize,
+    mut on: F,
+) -> Result<(), Abort> {
+    let b = src.as_bytes();
+    let n = b.len();
+    let mut i = 0usize;
+    let mut foreign = 0usize;
+    let mut attrs: Vec<Attr<'_>> = Vec::new();
+
+    while i < n {
+        // Text up to the next real `<`.
+        let mut j = i;
+        let found_markup = loop {
+            match b[j..].iter().position(|&c| c == b'<') {
+                None => {
+                    j = n;
+                    break false;
+                }
+                Some(off) => {
+                    let p = j + off;
+                    match b.get(p + 1) {
+                        Some(c) if c.is_ascii_alphabetic() || matches!(c, b'/' | b'!' | b'?') => {
+                            j = p;
+                            break true;
+                        }
+                        _ => j = p + 1,
                     }
                 }
             }
-            Node::Element(el) => {
-                let tag = el.name();
-                if tag == "img" && el.attr("alt").is_none() {
-                    missing_alt += 1;
-                }
-                if tag == "meta" {
-                    let meta_name = el.attr("name").unwrap_or("").to_ascii_lowercase();
-                    let content = el.attr("content").unwrap_or("");
-                    if meta_name == "viewport" {
-                        let squeezed: String = content
-                            .chars()
-                            .filter(|c| !c.is_whitespace())
-                            .collect::<String>()
-                            .to_ascii_lowercase();
-                        if squeezed.contains("width=device-width") {
-                            has_viewport = true;
-                        }
-                    } else if meta_name == "description" {
-                        visible.push_str(content);
-                        visible.push(' ');
-                    }
-                }
-                for (attr, value) in el.attrs() {
-                    match (tag, attr) {
-                        (_, "style") => scan_css(ctx, value),
-                        (_, "alt" | "title" | "placeholder") => {
-                            visible.push_str(value);
-                            visible.push(' ');
-                        }
-                        ("a" | "area", "href") => {
-                            ctx.url(value, Role::Nav, "link");
-                            note_contact(ctx.file, value, summary);
-                        }
-                        ("link", "href") => {
-                            let role = link_role(el.attr("rel").unwrap_or(""));
-                            ctx.url(value, role, "link tag");
-                        }
-                        ("script", "src") => ctx.url(value, Role::Script, "script"),
-                        ("iframe" | "frame" | "embed", "src") | ("object", "data") => {
-                            ctx.url(value, Role::Frame, "embedded frame");
-                        }
-                        ("img" | "source" | "video" | "audio" | "track" | "input", "src")
-                        | ("video", "poster") => ctx.url(value, Role::Image, "media file"),
-                        ("img" | "source", "srcset") => {
-                            for entry in value.split(',').take(SRCSET_CAP) {
-                                if let Some(first) = entry.split_whitespace().next() {
-                                    ctx.url(first, Role::Image, "srcset image");
-                                }
+        };
+        if j > i {
+            bump(tokens, caps.max_tokens)?;
+            on(Event::Text(&src[i..j]));
+        }
+        if !found_markup {
+            break;
+        }
+        i = j;
+        match b[i + 1] {
+            b'!' => {
+                bump(tokens, caps.max_tokens)?;
+                i = if b[i + 2..].starts_with(b"--") {
+                    comment_end(b, i + 4)
+                } else {
+                    bogus_end(b, i + 2)
+                };
+            }
+            b'?' => {
+                bump(tokens, caps.max_tokens)?;
+                i = bogus_end(b, i + 2);
+            }
+            b'/' => match b.get(i + 2) {
+                None => i = n,
+                Some(c) if c.is_ascii_alphabetic() => {
+                    bump(tokens, caps.max_tokens)?;
+                    match parse_tag(src, i + 2, &mut attrs, caps)? {
+                        None => i = n,
+                        Some((name_end, _, end)) => {
+                            let name = lower(&src[i + 2..name_end]);
+                            if name == "svg" || name == "math" {
+                                foreign = foreign.saturating_sub(1);
                             }
+                            on(Event::End { name: &name });
+                            i = end;
                         }
-                        ("form", "action") | (_, "formaction") => {
-                            ctx.url(value, Role::Form, "form");
-                        }
-                        (_, "href" | "src" | "action" | "data" | "poster") => {
-                            ctx.url(value, Role::Plain, "reference");
-                        }
-                        _ => {}
                     }
+                }
+                Some(b'>') => i += 3,
+                Some(_) => {
+                    bump(tokens, caps.max_tokens)?;
+                    i = bogus_end(b, i + 2);
+                }
+            },
+            _ => {
+                bump(tokens, caps.max_tokens)?;
+                match parse_tag(src, i + 1, &mut attrs, caps)? {
+                    None => i = n,
+                    Some((name_end, self_closing, end)) => {
+                        let name = lower(&src[i + 1..name_end]);
+                        on(Event::Start {
+                            name: &name,
+                            attrs: &attrs,
+                        });
+                        if (name == "svg" || name == "math") && !self_closing {
+                            foreign = foreign.saturating_add(1);
+                        }
+                        i = end;
+                        if foreign == 0 && (name == "script" || name == "style") {
+                            let stop = raw_end(b, i, name.as_bytes());
+                            if stop > i {
+                                bump(tokens, caps.max_tokens)?;
+                                on(Event::RawText(&src[i..stop]));
+                            }
+                            i = stop;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Decode character references. In attribute values a reference without its
+/// semicolon is left alone when `=` or a letter or digit follows, as browsers do.
+fn decode_refs(s: &str, in_attr: bool) -> Cow<'_, str> {
+    if !s.contains('&') {
+        return Cow::Borrowed(s);
+    }
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while let Some(off) = b[i..].iter().position(|&c| c == b'&') {
+        let amp = i + off;
+        out.push_str(&s[last..amp]);
+        match decode_one(s, amp, in_attr) {
+            Some((c1, c2, next)) => {
+                out.push(c1);
+                if let Some(c2) = c2 {
+                    out.push(c2);
+                }
+                i = next;
+                last = next;
+            }
+            None => {
+                out.push('&');
+                i = amp + 1;
+                last = amp + 1;
+            }
+        }
+    }
+    out.push_str(&s[last..]);
+    Cow::Owned(out)
+}
+
+fn decode_one(s: &str, amp: usize, in_attr: bool) -> Option<(char, Option<char>, usize)> {
+    let b = s.as_bytes();
+    if b.get(amp + 1) == Some(&b'#') {
+        let (radix, mut p) = match b.get(amp + 2) {
+            Some(b'x' | b'X') => (16u32, amp + 3),
+            _ => (10u32, amp + 2),
+        };
+        let digits_start = p;
+        let mut v: u32 = 0;
+        while let Some(d) = b.get(p).and_then(|&c| (c as char).to_digit(radix)) {
+            v = v.saturating_mul(radix).saturating_add(d);
+            p += 1;
+        }
+        if p == digits_start {
+            return None;
+        }
+        if b.get(p) == Some(&b';') {
+            p += 1;
+        }
+        let c = match v {
+            0 => '\u{fffd}',
+            0x80..=0x9f => C1_REPLACEMENTS[(v - 0x80) as usize]
+                .or_else(|| char::from_u32(v))
+                .unwrap_or('\u{fffd}'),
+            _ => char::from_u32(v).unwrap_or('\u{fffd}'),
+        };
+        return Some((c, None, p));
+    }
+    let start = amp + 1;
+    let mut end = start;
+    while end < b.len() && end - start < 32 && b[end].is_ascii_alphanumeric() {
+        end += 1;
+    }
+    if end == start {
+        return None;
+    }
+    let longest = end - start + usize::from(b.get(end) == Some(&b';'));
+    for l in (2..=longest).rev() {
+        let key = &s[start..start + l];
+        let Some(&(c1, c2)) = NAMED_ENTITIES.get(key) else {
+            continue;
+        };
+        if c1 == 0 {
+            continue;
+        }
+        let next = start + l;
+        if in_attr && !key.ends_with(';') {
+            if let Some(&after) = b.get(next) {
+                if after == b'=' || after.is_ascii_alphanumeric() {
+                    return None;
+                }
+            }
+        }
+        let first = char::from_u32(c1)?;
+        return Some((first, (c2 != 0).then(|| char::from_u32(c2)).flatten(), next));
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// One page
+// ---------------------------------------------------------------------------
+
+/// Tags that do not break words: no space is put between their text and the
+/// text next to them.
+const INLINE_TAGS: &[&str] = &[
+    "a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q",
+    "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var",
+];
+
+struct Page<'p, 'c> {
+    ctx: &'p mut Ctx<'c>,
+    summary: &'p mut Summary,
+    visible: String,
+    css: String,
+    in_style: bool,
+    has_viewport: bool,
+    missing_alt: usize,
+}
+
+impl Page<'_, '_> {
+    fn event(&mut self, ev: Event<'_>) {
+        match ev {
+            Event::Text(t) => {
+                if self.in_style {
+                    self.css.push_str(t);
+                } else {
+                    self.visible.push_str(&decode_refs(t, false));
+                }
+            }
+            Event::RawText(t) => {
+                if self.in_style {
+                    self.css.push_str(t);
+                }
+            }
+            Event::Start { name, attrs } => self.start(name, attrs),
+            Event::End { name } => {
+                if name == "style" && self.in_style {
+                    let css = std::mem::take(&mut self.css);
+                    scan_css(self.ctx, &css);
+                    self.in_style = false;
+                }
+                self.gap(name);
+            }
+        }
+    }
+
+    fn gap(&mut self, tag: &str) {
+        if !INLINE_TAGS.contains(&tag) {
+            self.visible.push(' ');
+        }
+    }
+
+    fn start(&mut self, tag: &str, attrs: &[Attr<'_>]) {
+        self.gap(tag);
+        let attr = |wanted: &str| {
+            attrs
+                .iter()
+                .find(|a| a.name == wanted)
+                .map(|a| a.value.as_ref())
+        };
+        match tag {
+            "style" => {
+                self.in_style = true;
+                self.css.clear();
+            }
+            "img" if attr("alt").is_none() => self.missing_alt += 1,
+            "meta" => {
+                let meta_name = attr("name").unwrap_or("").to_ascii_lowercase();
+                let content = attr("content").unwrap_or("");
+                if meta_name == "viewport" {
+                    let squeezed: String = content
+                        .chars()
+                        .filter(|c| !c.is_whitespace())
+                        .collect::<String>()
+                        .to_ascii_lowercase();
+                    if squeezed.contains("width=device-width") {
+                        self.has_viewport = true;
+                    }
+                } else if meta_name == "description" {
+                    self.visible.push_str(content);
+                    self.visible.push(' ');
                 }
             }
             _ => {}
         }
+        for a in attrs {
+            let (name, value) = (a.name.as_ref(), a.value.as_ref());
+            if name == "href" {
+                note_contact(self.ctx.file, value, self.summary);
+            }
+            match (tag, name) {
+                (_, "style") => scan_css(self.ctx, value),
+                (_, "alt" | "title" | "placeholder") => {
+                    self.visible.push_str(value);
+                    self.visible.push(' ');
+                }
+                ("a" | "area", "href") => self.ctx.url(value, Role::Nav, "link"),
+                ("link", "href") => {
+                    let role = link_role(attr("rel").unwrap_or(""));
+                    self.ctx.url(value, role, "link tag");
+                }
+                ("script", "src") => self.ctx.url(value, Role::Script, "script"),
+                ("iframe" | "frame" | "embed", "src") | ("object", "data") => {
+                    self.ctx.url(value, Role::Frame, "embedded frame");
+                }
+                ("img" | "source" | "video" | "audio" | "track" | "input", "src")
+                | ("video", "poster") => self.ctx.url(value, Role::Image, "media file"),
+                ("img" | "source", "srcset") => {
+                    for entry in value.split(',').take(SRCSET_CAP) {
+                        if let Some(first) = entry.split_whitespace().next() {
+                            self.ctx.url(first, Role::Image, "srcset image");
+                        }
+                    }
+                }
+                ("form", "action") | (_, "formaction") => {
+                    self.ctx.url(value, Role::Form, "form");
+                }
+                (_, "href" | "src" | "action" | "data" | "poster") => {
+                    self.ctx.url(value, Role::Plain, "reference");
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Scan one html page. Returns the tokens it used, to draw down the bundle's
+/// token budget.
+fn scan_page(
+    ctx: &mut Ctx<'_>,
+    bytes: &[u8],
+    wanted: &str,
+    limits: &Limits,
+    budget: usize,
+    summary: &mut Summary,
+) -> usize {
+    let source = String::from_utf8_lossy(bytes);
+    let caps = Caps {
+        max_tokens: limits.max_html_tokens.min(budget),
+        max_attrs: limits.max_tag_attributes,
+        max_value: limits.max_attr_value_bytes,
+    };
+    let mut tokens = 0usize;
+    let mut page = Page {
+        ctx,
+        summary,
+        visible: String::new(),
+        css: String::new(),
+        in_style: false,
+        has_viewport: false,
+        missing_alt: 0,
+    };
+    let outcome = tokenize(&source, &caps, &mut tokens, |ev| page.event(ev));
+    drop(source);
+    if let Err(abort) = outcome {
+        let detail = match abort {
+            Abort::Tokens if caps.max_tokens < limits.max_html_tokens => format!(
+                "the html token budget of the whole bundle ({}) is used up",
+                limits.max_html_tokens_total
+            ),
+            Abort::Tokens => format!("more than {} html tokens in one file", caps.max_tokens),
+            Abort::Attributes => {
+                format!("a tag has more than {} attributes", caps.max_attrs)
+            }
+            Abort::Value => format!("an attribute value is longer than {} bytes", caps.max_value),
+        };
+        page.ctx
+            .sink
+            .push(Code::HtmlTooComplex, Some(page.ctx.file), &detail);
+        return tokens;
+    }
+    if page.in_style {
+        let css = std::mem::take(&mut page.css);
+        scan_css(page.ctx, &css);
     }
 
-    let words = collapse_whitespace(&visible);
-    if !has_viewport {
-        ctx.sink.push(
+    let words = collapse_whitespace(&page.visible);
+    page.visible = String::new();
+    if !page.has_viewport {
+        page.ctx.sink.push(
             Code::MissingViewport,
-            Some(ctx.file),
+            Some(page.ctx.file),
             "no viewport meta tag with width=device-width",
         );
     }
     for found in placeholders(&words) {
-        ctx.sink.push(
+        page.ctx.sink.push(
             Code::PlaceholderText,
-            Some(ctx.file),
+            Some(page.ctx.file),
             &format!("placeholder text left in the page: {found}"),
         );
     }
     let dashes = words.matches(EM_DASH).count();
     if dashes > 0 {
-        ctx.sink.push(
+        page.ctx.sink.push(
             Code::EmDash,
-            Some(ctx.file),
+            Some(page.ctx.file),
             &format!("{dashes} em-dash characters in the words"),
         );
     }
-    if missing_alt > 0 {
-        ctx.sink.push(
+    if page.missing_alt > 0 {
+        page.ctx.sink.push(
             Code::MissingAlt,
-            Some(ctx.file),
-            &format!("{missing_alt} images without an alt attribute"),
+            Some(page.ctx.file),
+            &format!("{} images without an alt attribute", page.missing_alt),
         );
     }
     if !wanted.is_empty() && normalize_name(&words).contains(wanted) {
-        summary.name_found = true;
+        page.summary.name_found = true;
     }
-}
-
-/// Tags that never nest, or whose end tag a browser supplies on its own.
-const FLAT_TAGS: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
-    "track", "wbr", "p", "li", "dt", "dd", "tr", "td", "th", "thead", "tbody", "tfoot", "option",
-    "optgroup", "colgroup", "html", "head", "body",
-];
-
-/// A cheap, single-pass estimate of how deep the tags nest, made before the
-/// real parse. True when it passes `max`. Stray end tags never go below zero;
-/// script, style, comments and quoted attribute values are skipped.
-fn nesting_exceeds(b: &[u8], max: usize) -> bool {
-    let n = b.len();
-    let mut i = 0;
-    let mut depth = 0usize;
-    while i < n {
-        if b[i] != b'<' {
-            i += 1;
-            continue;
-        }
-        let Some(&next) = b.get(i + 1) else { break };
-        if b[i + 1..].starts_with(b"!--") {
-            i = find(b, i + 4, b"-->", false).map_or(n, |e| e + 3);
-            continue;
-        }
-        if next == b'!' || next == b'?' {
-            i = find(b, i + 2, b">", false).map_or(n, |e| e + 1);
-            continue;
-        }
-        let closing = next == b'/';
-        let name_start = i + 1 + usize::from(closing);
-        let mut name_end = name_start;
-        while name_end < n && (b[name_end].is_ascii_alphanumeric() || b[name_end] == b'-') {
-            name_end += 1;
-        }
-        if name_end == name_start {
-            i += 1;
-            continue;
-        }
-        let name = String::from_utf8_lossy(&b[name_start..name_end]).to_ascii_lowercase();
-        // Find the end of the tag, skipping quoted values.
-        let mut j = name_end;
-        let mut quote = 0u8;
-        while j < n {
-            let c = b[j];
-            if quote != 0 {
-                if c == quote {
-                    quote = 0;
-                }
-            } else if c == b'"' || c == b'\'' {
-                quote = c;
-            } else if c == b'>' {
-                break;
-            }
-            j += 1;
-        }
-        let self_closing = j > 0 && b.get(j - 1) == Some(&b'/');
-        i = (j + 1).min(n);
-        if closing {
-            if !FLAT_TAGS.contains(&name.as_str()) {
-                depth = depth.saturating_sub(1);
-            }
-            continue;
-        }
-        if matches!(name.as_str(), "script" | "style" | "textarea" | "title") {
-            let end_tag = format!("</{name}");
-            i = find(b, i, end_tag.as_bytes(), true).unwrap_or(n);
-            continue;
-        }
-        if self_closing || FLAT_TAGS.contains(&name.as_str()) {
-            continue;
-        }
-        depth += 1;
-        if depth > max {
-            return true;
-        }
-    }
-    false
-}
-
-fn find(hay: &[u8], from: usize, needle: &[u8], ignore_case: bool) -> Option<usize> {
-    hay.get(from..)?
-        .windows(needle.len())
-        .position(|w| {
-            if ignore_case {
-                w.eq_ignore_ascii_case(needle)
-            } else {
-                w == needle
-            }
-        })
-        .map(|p| p + from)
+    tokens
 }
 
 fn link_role(rel: &str) -> Role {
@@ -482,10 +887,10 @@ fn link_role(rel: &str) -> Role {
 fn note_contact(file: &str, raw: &str, summary: &mut Summary) {
     let url = clean_url(raw);
     let lower = url.to_ascii_lowercase();
-    if let Some(rest) = lower.strip_prefix("tel:") {
+    if lower.starts_with("tel:") {
         summary
             .tel
-            .push((file.to_string(), digits(&percent_decode(rest))));
+            .push((file.to_string(), percent_decode(&url[4..])));
         return;
     }
     if lower.starts_with("whatsapp:") {
@@ -529,10 +934,6 @@ fn phone_param(s: &str) -> Option<String> {
     (!n.is_empty()).then_some(n)
 }
 
-pub(crate) fn digits(s: &str) -> String {
-    s.chars().filter(char::is_ascii_digit).collect()
-}
-
 fn collapse_whitespace(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for word in s.split_whitespace() {
@@ -544,17 +945,26 @@ fn collapse_whitespace(s: &str) -> String {
     out
 }
 
-/// Lower case, curly quotes made straight, whitespace collapsed.
+/// Lower case, curly quotes made straight, whitespace collapsed. One pass,
+/// one allocation.
 pub(crate) fn normalize_name(s: &str) -> String {
-    let lowered: String = s
-        .to_lowercase()
-        .chars()
-        .map(|c| match c {
-            '\u{2018}' | '\u{2019}' | '\u{00b4}' => '\'',
-            c => c,
-        })
-        .collect();
-    collapse_whitespace(&lowered)
+    let mut out = String::with_capacity(s.len());
+    let mut pending_space = false;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            pending_space = !out.is_empty();
+            continue;
+        }
+        if pending_space {
+            out.push(' ');
+            pending_space = false;
+        }
+        match c {
+            '\u{2018}' | '\u{2019}' | '\u{00b4}' => out.push('\''),
+            c => out.extend(c.to_lowercase()),
+        }
+    }
+    out
 }
 
 /// Placeholder text a person would never mean to ship: lorem ipsum, a
@@ -613,7 +1023,7 @@ pub(crate) fn placeholders(text: &str) -> Vec<String> {
 }
 
 /// Urls inside a stylesheet, `<style>` block or `style` attribute.
-fn scan_css(ctx: &mut Ctx<'_, '_>, css: &str) {
+fn scan_css(ctx: &mut Ctx<'_>, css: &str) {
     let text = strip_css_comments(css);
     let lower = text.to_ascii_lowercase();
 
@@ -669,6 +1079,131 @@ fn strip_css_comments(css: &str) -> String {
 mod tests {
     use super::*;
 
+    fn events(src: &str) -> Vec<String> {
+        let caps = Caps {
+            max_tokens: 100_000,
+            max_attrs: 100,
+            max_value: 1 << 20,
+        };
+        let mut out = Vec::new();
+        let mut tokens = 0;
+        tokenize(src, &caps, &mut tokens, |ev| match ev {
+            Event::Text(t) => out.push(format!("T:{t}")),
+            Event::RawText(t) => out.push(format!("R:{t}")),
+            Event::Start { name, attrs } => {
+                let a: Vec<String> = attrs
+                    .iter()
+                    .map(|a| format!("{}={}", a.name, a.value))
+                    .collect();
+                out.push(format!("S:{name}[{}]", a.join(",")));
+            }
+            Event::End { name } => out.push(format!("E:{name}")),
+        })
+        .unwrap();
+        out
+    }
+
+    #[test]
+    fn tags_and_attributes() {
+        assert_eq!(
+            events("<A HREF='x&amp;y' Class=b  data-x><br/>hi</A>"),
+            vec!["S:a[href=x&y,class=b,data-x=]", "S:br[]", "T:hi", "E:a"]
+        );
+        assert_eq!(events("<a href=a href=b>"), vec!["S:a[href=a]"]);
+        assert_eq!(events("<a =x=1>"), vec!["S:a[=x=1]"]);
+        assert_eq!(events("a < b <3 </ x"), vec!["T:a < b <3 "]);
+        assert_eq!(events("a < b <3 </"), vec!["T:a < b <3 "]);
+    }
+
+    #[test]
+    fn comments_end_the_way_browsers_end_them() {
+        assert_eq!(events("<!-->x"), vec!["T:x"]);
+        assert_eq!(events("<!--->x"), vec!["T:x"]);
+        assert_eq!(events("<!-- a --!>x"), vec!["T:x"]);
+        assert_eq!(events("<!-- a -- > b -->x"), vec!["T:x"]);
+        assert_eq!(events("<!DOCTYPE html><?php x ?>y"), vec!["T:y"]);
+        assert_eq!(events("<![CDATA[ a ]]>y"), vec!["T:y"]);
+        assert_eq!(events("</ a>y"), vec!["T:y"]);
+    }
+
+    #[test]
+    fn quotes_inside_names_are_part_of_the_name() {
+        assert_eq!(events("<a x'><b>"), vec!["S:a[x'=]", "S:b[]"]);
+        assert_eq!(events("<a x=\"1\"y='2'>"), vec!["S:a[x=1,y=2]"]);
+    }
+
+    #[test]
+    fn tags_cut_by_the_end_of_input_are_dropped() {
+        assert_eq!(events("a<b href='x"), vec!["T:a"]);
+        assert_eq!(events("a<b href="), vec!["T:a"]);
+    }
+
+    #[test]
+    fn script_and_style_are_raw_text_but_not_inside_svg() {
+        assert_eq!(
+            events("<script>if (a<b) x('<div>')</script><p>"),
+            vec!["S:script[]", "R:if (a<b) x('<div>')", "E:script", "S:p[]"]
+        );
+        assert_eq!(
+            events("<STYLE>a{}</Style >"),
+            vec!["S:style[]", "R:a{}", "E:style"]
+        );
+        assert_eq!(
+            events("<svg><script><a href=x></script></svg><script><a></script>"),
+            vec![
+                "S:svg[]",
+                "S:script[]",
+                "S:a[href=x]",
+                "E:script",
+                "E:svg",
+                "S:script[]",
+                "R:<a>",
+                "E:script"
+            ]
+        );
+        assert_eq!(
+            events("<script>x</scriptx>y"),
+            vec!["S:script[]", "R:x</scriptx>y"]
+        );
+    }
+
+    #[test]
+    fn caps_stop_the_run() {
+        let caps = Caps {
+            max_tokens: 3,
+            max_attrs: 2,
+            max_value: 4,
+        };
+        let run = |s: &str| tokenize(s, &caps, &mut 0, |_| {});
+        assert_eq!(run("<a><b><c><d>"), Err(Abort::Tokens));
+        assert_eq!(run("<a x y z>"), Err(Abort::Attributes));
+        assert_eq!(run("<a x y y y>"), Err(Abort::Attributes));
+        assert_eq!(run("<a x='12345'>"), Err(Abort::Value));
+        assert_eq!(run("<a x='1234'>"), Ok(()));
+    }
+
+    #[test]
+    fn references_are_decoded_like_a_browser() {
+        assert_eq!(decode_refs("a&amp;b&#47;&#x2F;&sol;&lt", false), "a&b///<");
+        assert_eq!(
+            decode_refs("&notit; &copy=1 &copy;", false),
+            "\u{ac}it; \u{a9}=1 \u{a9}"
+        );
+        assert_eq!(
+            decode_refs("&copy=1 &copyx &copy;", true),
+            "&copy=1 &copyx \u{a9}"
+        );
+        assert_eq!(
+            decode_refs("&#0; &#x110000; &#128;", false),
+            "\u{fffd} \u{fffd} \u{20ac}"
+        );
+        assert_eq!(decode_refs("& &# &#x; &zzzz;", false), "& &# &#x; &zzzz;");
+        assert_eq!(
+            decode_refs("java&Tab;script&colon;x", true),
+            "java\tscript:x"
+        );
+    }
+
     #[test]
     fn placeholders_found() {
         assert_eq!(
@@ -693,29 +1228,6 @@ mod tests {
     }
 
     #[test]
-    fn nesting_estimate() {
-        assert!(nesting_exceeds("<div>".repeat(300).as_bytes(), 200));
-        assert!(!nesting_exceeds("<div></div>".repeat(5000).as_bytes(), 200));
-        assert!(!nesting_exceeds("<p>x".repeat(5000).as_bytes(), 200));
-        assert!(!nesting_exceeds("<li>x".repeat(5000).as_bytes(), 200));
-        assert!(!nesting_exceeds(
-            "<br><img src=a><br/>".repeat(5000).as_bytes(),
-            200
-        ));
-        assert!(!nesting_exceeds(
-            "<!-- <div><div><div> -->".repeat(500).as_bytes(),
-            3
-        ));
-        assert!(!nesting_exceeds(
-            b"<script>if (a<b) {document.write('<div><div><div><div>')}</script>",
-            2
-        ));
-        assert!(!nesting_exceeds(b"<a title=\"<div><div><div>\">x</a>", 2));
-        assert!(!nesting_exceeds("</div>".repeat(5000).as_bytes(), 2));
-        assert!(nesting_exceeds("<DIV>".repeat(10).as_bytes(), 5));
-    }
-
-    #[test]
     fn resolve_handles_dots_and_directories() {
         assert_eq!(resolve("", "a/../b.html").as_deref(), Some("b.html"));
         assert_eq!(resolve("x", "../b.html").as_deref(), Some("b.html"));
@@ -723,5 +1235,181 @@ mod tests {
         assert_eq!(resolve("", "sub/").as_deref(), Some("sub/index.html"));
         assert_eq!(resolve("", "./").as_deref(), Some("index.html"));
         assert_eq!(resolve("", "a%20b.html").as_deref(), Some("a b.html"));
+    }
+}
+
+/// Memory and speed proof for the hostile shapes the review found. The peak
+/// allocator tracks the whole process, so run these under nextest (one process
+/// per test) for exact numbers; under plain `cargo test` other tests only make
+/// the numbers larger.
+#[cfg(test)]
+mod hostile {
+    use std::time::Instant;
+
+    use peak_alloc::PeakAlloc;
+
+    use super::*;
+    use crate::{check, Bundle, BusinessFacts};
+
+    #[global_allocator]
+    static ALLOC: PeakAlloc = PeakAlloc;
+
+    const MAX_FILE: usize = 8 * 1024 * 1024;
+
+    fn facts() -> BusinessFacts {
+        BusinessFacts {
+            name: "Sunrise Tyres".into(),
+            phone_e164: "+27825550142".into(),
+            whatsapp_e164: None,
+            address: None,
+        }
+    }
+
+    /// Check a bundle holding one page of exactly `MAX_FILE` bytes made by
+    /// repeating `head` + `unit`. Returns (seconds, peak extra bytes, report).
+    fn run(page: String) -> (f64, i64, crate::Report) {
+        let mut b = Bundle::new();
+        b.insert("index.html", page.into_bytes());
+        ALLOC.reset_peak_usage();
+        let base = ALLOC.current_usage();
+        let started = Instant::now();
+        let r = check(&b, &facts(), &Limits::default());
+        let took = started.elapsed().as_secs_f64();
+        let peak = ALLOC.peak_usage().saturating_sub(base) as i64;
+        (took, peak, r)
+    }
+
+    fn shape(head: &str, unit: &str) -> String {
+        let mut s = String::with_capacity(MAX_FILE);
+        s.push_str(head);
+        while s.len() + unit.len() <= MAX_FILE {
+            s.push_str(unit);
+        }
+        s
+    }
+
+    /// Time limit in the brief: 1 s in release. Debug builds get 60 s.
+    fn time_bound() -> f64 {
+        if cfg!(debug_assertions) {
+            60.0
+        } else {
+            1.0
+        }
+    }
+
+    /// Memory bound for valid UTF-8: the page text and one normalised copy are
+    /// the largest structures, each at most the size of the file. 3 x the file
+    /// size (24 MiB for the 8 MiB maximum).
+    const MEMORY_BOUND: i64 = 3 * MAX_FILE as i64;
+    /// Bytes that are not UTF-8 each become a 3 byte replacement character, so
+    /// the text can be three times the file. 9 x the file size (72 MiB).
+    const MEMORY_BOUND_INVALID_UTF8: i64 = 9 * MAX_FILE as i64;
+
+    fn assert_bounded(name: &str, page: String) {
+        let size = page.len();
+        let (took, peak, r) = run(page);
+        println!(
+            "SHAPE {name}: {size} bytes, {took:.3}s, peak extra {} KiB, html_too_complex={}",
+            peak / 1024,
+            r.has(Code::HtmlTooComplex)
+        );
+        assert!(took < time_bound(), "{name}: {took}s");
+        assert!(peak < MEMORY_BOUND, "{name}: peak {peak} bytes");
+    }
+
+    #[test]
+    fn review_shapes_at_the_maximum_file_size() {
+        // Each shape from the review that made the old parser hang or balloon.
+        assert_bounded("div self-closing", shape("", "<div/>"));
+        assert_bounded("div with stray end tag", shape("", "<div></span>"));
+        assert_bounded("empty comment then divs", shape("<!-->", "<div>"));
+        assert_bounded("quote in attribute name", shape("<a x'>", "<div>"));
+        assert_bounded("svg title then divs", shape("<svg><title>", "<div>"));
+        let mut head = String::from("<p>");
+        for _ in 0..199 {
+            head.push_str("<b a=\"N\">");
+        }
+        assert_bounded("199 unclosed b then p x", shape(&head, "<p>x"));
+        // And the shapes that stay under the token cap, so the whole 8 MiB is read.
+        assert_bounded("one big text run", shape("", "word "));
+        assert_bounded(
+            "one big comment",
+            format!("<!--{}-->", "x".repeat(MAX_FILE - 10)),
+        );
+        assert_bounded(
+            "entity soup",
+            shape("", "&aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        );
+        assert_bounded(
+            "raw script",
+            format!("<script>{}</script>", "<a ".repeat(MAX_FILE / 3 - 6)),
+        );
+        assert_bounded(
+            "unterminated tag",
+            format!("<a b='{}", "x".repeat(MAX_FILE - 10)),
+        );
+        assert_bounded(
+            "many attributes",
+            format!("<a {}>", "q ".repeat(MAX_FILE / 2 - 4)),
+        );
+        assert_bounded("many distinct attributes", {
+            let mut s = String::from("<a ");
+            let mut i = 0u32;
+            while s.len() < MAX_FILE - 12 {
+                s.push_str(&format!("n{i} "));
+                i += 1;
+            }
+            s.push('>');
+            s
+        });
+        assert_bounded("many tiny tags", shape("", "<b></b>"));
+        assert_bounded("tag soup", shape("", "<a<b<c<d "));
+    }
+
+    #[test]
+    fn invalid_utf8_stays_inside_its_own_bound() {
+        let mut bytes = vec![0xffu8; MAX_FILE];
+        bytes[..3].copy_from_slice(b"abc");
+        let mut b = Bundle::new();
+        b.insert("index.html", bytes);
+        ALLOC.reset_peak_usage();
+        let base = ALLOC.current_usage();
+        let started = Instant::now();
+        let _ = check(&b, &facts(), &Limits::default());
+        let took = started.elapsed().as_secs_f64();
+        let peak = ALLOC.peak_usage().saturating_sub(base) as i64;
+        println!(
+            "SHAPE invalid utf-8: {MAX_FILE} bytes, {took:.3}s, peak extra {} KiB",
+            peak / 1024
+        );
+        assert!(took < time_bound(), "{took}s");
+        assert!(peak < MEMORY_BOUND_INVALID_UTF8, "peak {peak}");
+    }
+
+    #[test]
+    fn the_caps_name_what_they_stopped() {
+        let (_, _, r) = run(shape("", "<div/>"));
+        assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+        let (_, _, r) = run(format!("<a {}>", "q ".repeat(1000)));
+        assert!(r
+            .findings
+            .iter()
+            .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("attributes")));
+        let (_, _, r) = run(format!("<a x='{}'>", "v".repeat(2 * 1024 * 1024)));
+        assert!(r
+            .findings
+            .iter()
+            .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("value")));
+    }
+
+    #[test]
+    fn a_normal_page_is_far_inside_the_caps() {
+        let page = shape(
+            "<meta name=viewport content='width=device-width'>Sunrise Tyres ",
+            "<div class=a><p>x <b>y</b></p></div>\n",
+        );
+        let page = page[..60_000.min(page.len())].to_string();
+        let (_, _, r) = run(page);
+        assert!(!r.has(Code::HtmlTooComplex));
     }
 }

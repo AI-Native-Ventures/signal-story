@@ -25,36 +25,86 @@ pub use manifest::{
 /// Most findings one report carries. A hostile bundle cannot make it larger.
 pub const MAX_FINDINGS: usize = 500;
 
+/// Entries a `Bundle::new()` will hold: one more than the default entry limit,
+/// so the limit gate can still see that it was passed.
+const DEFAULT_ENTRY_CAP: usize = 2_001;
+
 /// The in-memory bundle: entry name to bytes. The caller fills it while
 /// unzipping and tells it about anything it refused to load.
-#[derive(Debug, Default, Clone)]
+///
+/// The bundle never holds more than its entry cap (`Bundle::new` allows one
+/// more than the default `Limits::max_files`; use [`Bundle::with_entry_cap`]
+/// for other limits). Entries past the cap are counted, not stored, so a zip
+/// with millions of tiny entries cannot make the bundle grow; `check` then
+/// reports `too_many_files`. Callers should still stop reading the archive once
+/// [`Bundle::entry_count`] passes the limit.
+#[derive(Debug, Clone)]
 pub struct Bundle {
     files: BTreeMap<String, Vec<u8>>,
     /// Entries too big to load: name and the size they declared.
     skipped: Vec<(String, u64)>,
     /// Entries the caller refused outright: name and a short reason.
     rejected: Vec<(String, String)>,
+    /// Most entries held; later ones are only counted.
+    entry_cap: usize,
+    /// Entries past the cap, and their bytes.
+    overflow_entries: usize,
+    overflow_bytes: u64,
+}
+
+impl Default for Bundle {
+    fn default() -> Self {
+        Self::with_entry_cap(DEFAULT_ENTRY_CAP)
+    }
 }
 
 impl Bundle {
-    /// An empty bundle.
+    /// An empty bundle with the default entry cap.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// A bundle from a ready map.
+    /// An empty bundle that holds at most `entry_cap` entries. Use
+    /// `limits.max_files + 1` so the gate can tell the limit was passed.
+    pub fn with_entry_cap(entry_cap: usize) -> Self {
+        Self {
+            files: BTreeMap::new(),
+            skipped: Vec::new(),
+            rejected: Vec::new(),
+            entry_cap,
+            overflow_entries: 0,
+            overflow_bytes: 0,
+        }
+    }
+
+    /// A bundle from a ready map (the caller already holds it, so no cap applies
+    /// to what it contains; later inserts are capped at the larger of the
+    /// default and the map size).
     pub fn from_files(files: BTreeMap<String, Vec<u8>>) -> Self {
+        let cap = DEFAULT_ENTRY_CAP.max(files.len());
         Self {
             files,
-            ..Self::default()
+            ..Self::with_entry_cap(cap)
         }
+    }
+
+    fn full(&self) -> bool {
+        self.files.len() + self.skipped.len() + self.rejected.len() >= self.entry_cap
+    }
+
+    fn overflow(&mut self, bytes: u64) {
+        self.overflow_entries = self.overflow_entries.saturating_add(1);
+        self.overflow_bytes = self.overflow_bytes.saturating_add(bytes);
     }
 
     /// Add one entry. A second entry with the same name is kept out and
     /// reported as a duplicate, so the first one cannot be silently replaced.
     pub fn insert(&mut self, name: impl Into<String>, bytes: Vec<u8>) {
-        let name = name.into();
-        match self.files.entry(name) {
+        if self.full() {
+            self.overflow(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+            return;
+        }
+        match self.files.entry(name.into()) {
             Entry::Occupied(taken) => {
                 let name = taken.key().clone();
                 self.rejected.push((name, "duplicate_entry".to_string()));
@@ -68,12 +118,20 @@ impl Bundle {
     /// Record an entry that was not loaded because its declared size is over a
     /// limit. Nothing is allocated for it; it counts toward the totals.
     pub fn skip_oversize(&mut self, name: impl Into<String>, declared_bytes: u64) {
+        if self.full() {
+            self.overflow(declared_bytes);
+            return;
+        }
         self.skipped.push((name.into(), declared_bytes));
     }
 
     /// Record an entry the caller refused (a symlink, an unreadable name).
     /// It is reported as a `path_traversal` finding with `reason` in the detail.
     pub fn reject(&mut self, name: impl Into<String>, reason: impl Into<String>) {
+        if self.full() {
+            self.overflow(0);
+            return;
+        }
         self.rejected.push((name.into(), reason.into()));
     }
 
@@ -92,14 +150,19 @@ impl Bundle {
         self.files.keys().map(String::as_str)
     }
 
-    /// All entries seen, loaded or not.
+    /// All entries seen, loaded or not, including those past the cap.
     pub fn entry_count(&self) -> usize {
-        self.files.len() + self.skipped.len() + self.rejected.len()
+        self.files
+            .len()
+            .saturating_add(self.skipped.len())
+            .saturating_add(self.rejected.len())
+            .saturating_add(self.overflow_entries)
     }
 
-    /// Bytes across the whole bundle, declared sizes of skipped entries included.
+    /// Bytes across the whole bundle, declared sizes of skipped entries and
+    /// entries past the cap included.
     pub fn total_bytes(&self) -> u64 {
-        let loaded = self.files.values().fold(0u64, |a, v| {
+        let loaded = self.files.values().fold(self.overflow_bytes, |a, v| {
             a.saturating_add(u64::try_from(v.len()).unwrap_or(u64::MAX))
         });
         self.skipped
@@ -181,8 +244,8 @@ pub enum Code {
     PersonPhotoStock,
     /// A page without a mobile viewport tag.
     MissingViewport,
-    /// A page nested so deep that parsing it would be slow. It is not parsed.
-    HtmlTooDeep,
+    /// A page over a token, attribute or value cap. Reading stopped there.
+    HtmlTooComplex,
     /// An image without an `alt` attribute (warning).
     MissingAlt,
     /// An em-dash in the words (warning).
@@ -221,7 +284,7 @@ impl Code {
             Code::ExternalForm => "external_form",
             Code::PersonPhotoStock => "person_photo_stock",
             Code::MissingViewport => "missing_viewport",
-            Code::HtmlTooDeep => "html_too_deep",
+            Code::HtmlTooComplex => "html_too_complex",
             Code::MissingAlt => "missing_alt",
             Code::EmDash => "em_dash",
             Code::LargeImage => "large_image",

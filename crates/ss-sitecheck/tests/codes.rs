@@ -333,19 +333,89 @@ fn phone_mismatch() {
 }
 
 #[test]
-fn phone_mismatch_for_local_format() {
+fn every_south_african_spelling_of_the_right_number_passes() {
+    for written in [
+        "+27825550142",
+        "0825550142",
+        "082 555 0142",
+        "082-555-0142",
+        "+27 82 555 0142",
+        "+27 (0)82 555 0142",
+        "0027825550142",
+        "0027 (0) 82 555 0142",
+        "27825550142",
+        "%2B27%2082%20555%200142",
+        "+27%20(0)82%20555%200142",
+    ] {
+        let mut b = good();
+        edit_pages(&mut b, |s| {
+            s.replace("tel:+27825550142", &format!("tel:{written}"))
+        });
+        let r = run(&b);
+        assert!(r.findings.is_empty(), "{written}: {:#?}", r.findings);
+    }
+}
+
+#[test]
+fn every_spelling_of_a_wrong_number_blocks() {
+    for written in [
+        "+27825550143",
+        "0825550143",
+        "082 555 0143",
+        "+27 (0)82 555 0143",
+        "0027825550143",
+        "+44825550142",
+        "825550142",
+        "0825550",
+        "",
+    ] {
+        let mut b = good();
+        edit_pages(&mut b, |s| {
+            s.replace("tel:+27825550142", &format!("tel:{written}"))
+        });
+        let r = run(&b);
+        // "825550142" with no zero and no country code is lenient and passes.
+        if written == "825550142" {
+            assert!(r.findings.is_empty(), "{:#?}", r.findings);
+        } else {
+            assert_eq!(
+                blocking(&r),
+                BTreeSet::from([Code::PhoneMismatch]),
+                "{written:?}: {:#?}",
+                r.findings
+            );
+        }
+    }
+}
+
+#[test]
+fn tel_links_are_judged_on_any_element_with_an_href() {
     let mut b = good();
-    edit_pages(&mut b, |s| s.replace("tel:+27825550142", "tel:0825550142"));
+    edit(&mut b, "contact.html", |s| {
+        s.replace(
+            "</main>",
+            "<link rel=\"alternate\" href=\"tel:+27825550199\"></main>",
+        )
+    });
+    assert_only(&b, Code::PhoneMismatch);
+    let mut b = good();
+    edit(&mut b, "contact.html", |s| {
+        s.replace(
+            "</main>",
+            "<area href=\"tel:+27825550199\"><div href=\"tel:0825550199\"></div></main>",
+        )
+    });
     assert_only(&b, Code::PhoneMismatch);
 }
 
 #[test]
-fn phone_with_spaces_and_encoding_still_matches() {
+fn facts_without_a_phone_never_match_a_bare_tel_link() {
+    let mut f = facts();
+    f.phone_e164 = String::new();
     let mut b = good();
-    edit_pages(&mut b, |s| {
-        s.replace("tel:+27825550142", "tel:%2B27%2082%20555%200142")
-    });
-    assert!(run(&b).findings.is_empty());
+    edit_pages(&mut b, |s| s.replace("tel:+27825550142", "tel:"));
+    let r = check(&b, &f, &Limits::default());
+    assert!(r.has(Code::PhoneMismatch), "{:#?}", r.findings);
 }
 
 #[test]
@@ -866,61 +936,121 @@ fn total_over_the_limit_stops_early() {
     assert_eq!(blocking(&r), BTreeSet::from([Code::TooBig]));
 }
 
-#[test]
-fn deeply_nested_html_is_named_and_not_parsed() {
-    // The html parser is quadratic in depth: 300,000 open divs would run for
-    // hours. The checker must refuse the page before parsing it.
+/// Build one html page of about 8 MiB (the largest file allowed) by repeating
+/// `unit` after `head`.
+fn big_page(head: &str, unit: &str) -> String {
+    let mut s = String::from(head);
+    while s.len() + unit.len() <= 8 * 1024 * 1024 {
+        s.push_str(unit);
+    }
+    s
+}
+
+fn check_one_page(page: &str) -> (f64, Report) {
     let mut b = good();
-    let html = format!(
-        "<!doctype html><html><body>{}x{}</body></html>",
-        "<div>".repeat(300_000),
-        "</div>".repeat(300_000)
-    );
     b.remove("gallery.html");
-    b.insert("gallery.html", html.into_bytes());
+    b.insert("gallery.html", page.as_bytes().to_vec());
     let started = Instant::now();
     let r = run(&b);
-    assert!(r.has(Code::HtmlTooDeep), "{:#?}", r.findings);
-    assert!(r.has_blocking());
-    assert!(started.elapsed().as_secs_f64() < 5.0);
+    (started.elapsed().as_secs_f64(), r)
 }
 
 #[test]
-fn hostile_html_shapes_stay_fast() {
-    // Each is about 5 MB of one repeated shape. None may take long.
-    let shapes = [
-        "<b>",
-        "<a href=x>",
-        "<table>",
-        "<p>",
-        "<li>",
-        "<td>",
-        "<font>",
-        "<span>",
-        "<option>",
-        "<i><b>",
-        "<select>",
-        "<svg><g>",
-        "<ul><li>",
-        "<button>",
-        "<form>",
-        "<h1>",
-        "<tr><td>",
-    ];
-    for shape in shapes {
-        let mut b = good();
-        let n = 5_000_000 / shape.len();
-        b.remove("gallery.html");
-        let mut page =
-            String::from("<meta name=\"viewport\" content=\"width=device-width\">Sunrise Tyres ");
-        page.push_str(&shape.repeat(n));
-        b.insert("gallery.html", page.into_bytes());
-        let started = Instant::now();
-        let r = run(&b);
-        let took = started.elapsed().as_secs_f64();
-        assert!(took < 10.0, "{shape}: {took}s");
-        let _ = r;
+fn bypass_shapes_from_the_review_are_cut_off_by_a_named_cap() {
+    // None of these may run long. Each one is over a cap, so each is named.
+    let mut deep_b = String::from("<p>");
+    for _ in 0..199 {
+        deep_b.push_str("<b a=\"N\">");
     }
+    let shapes: Vec<(&str, String)> = vec![
+        ("self-closing divs", big_page("", "<div/>")),
+        ("div then stray end tag", big_page("", "<div></span>")),
+        ("empty comment then divs", big_page("<!-->", "<div>")),
+        ("quote in an attribute name", big_page("<a x'>", "<div>")),
+        ("svg title then divs", big_page("<svg><title>", "<div>")),
+        ("199 unclosed b then p x", big_page(&deep_b, "<p>x")),
+        ("300000 plain divs", big_page("", "<div>")),
+        ("tiny tags", big_page("", "<b></b>")),
+    ];
+    let bound = if cfg!(debug_assertions) { 30.0 } else { 1.0 };
+    for (name, page) in shapes {
+        let (took, r) = check_one_page(&page);
+        println!("SHAPE {name}: {} bytes, {took:.3}s", page.len());
+        assert!(r.has(Code::HtmlTooComplex), "{name}: {:#?}", r.findings);
+        assert!(r.has_blocking());
+        assert!(took < bound, "{name}: {took}s");
+    }
+}
+
+#[test]
+fn shapes_under_the_caps_are_read_in_full_and_fast() {
+    // Big but not over a cap: the whole 8 MiB is read.
+    let bound = if cfg!(debug_assertions) { 30.0 } else { 1.0 };
+    let shapes: Vec<(&str, String)> = vec![
+        ("one text run", big_page("", "word ")),
+        (
+            "one comment",
+            format!("<!--{}-->", "x".repeat(8 * 1024 * 1024 - 10)),
+        ),
+        (
+            "entity soup",
+            big_page("", "&aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        ),
+        (
+            "raw script",
+            format!("<script>{}</script>", "<a ".repeat(2_000_000)),
+        ),
+        (
+            "unterminated tag",
+            format!("<a b='{}", "x".repeat(8 * 1024 * 1024 - 10)),
+        ),
+        (
+            "one long attribute",
+            format!("<a b='{}'>", "x".repeat(900_000)),
+        ),
+    ];
+    for (name, page) in shapes {
+        let (took, r) = check_one_page(&page);
+        println!("SHAPE {name}: {} bytes, {took:.3}s", page.len());
+        assert!(!r.has(Code::HtmlTooComplex), "{name}: {:#?}", r.findings);
+        assert!(took < bound, "{name}: {took}s");
+    }
+}
+
+#[test]
+fn each_cap_has_its_own_plain_detail() {
+    let (_, r) = check_one_page(&format!("<a {}>", "q ".repeat(1_000)));
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("attributes")));
+    let (_, r) = check_one_page(&format!("<a x='{}'>", "v".repeat(2 * 1024 * 1024)));
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("value")));
+    let (_, r) = check_one_page(&"<b>".repeat(400_000));
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("tokens")));
+}
+
+#[test]
+fn the_token_budget_is_shared_by_the_whole_bundle() {
+    let mut b = good();
+    let page = "<b></b>".repeat(20_000); // 40,000 tokens
+    for i in 0..60 {
+        b.insert(format!("extra/p{i}.html"), page.clone().into_bytes());
+    }
+    let r = run(&b);
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("whole bundle")),
+        "{:#?}",
+        r.findings
+    );
 }
 
 #[test]
@@ -929,7 +1059,73 @@ fn ordinary_deep_pages_pass() {
     edit(&mut b, "contact.html", |s| {
         s.replace(
             "</main>",
-            &format!("{}x{}</main>", "<div>".repeat(120), "</div>".repeat(120)),
+            &format!("{}x{}</main>", "<div>".repeat(500), "</div>".repeat(500)),
+        )
+    });
+    assert!(run(&b).findings.is_empty());
+}
+
+#[test]
+fn character_references_cannot_hide_a_host() {
+    for href in [
+        "&#47;&#47;cdn.example.test/x.js",
+        "&sol;&sol;cdn.example.test/x.js",
+        "&#x2F;/cdn.example.test/x.js",
+        "ht&Tab;tps://cdn.example.test/x.js",
+        "https&colon;//cdn.example.test/x.js",
+        "&#104;ttps://cdn.example.test/x.js",
+    ] {
+        let mut b = good();
+        edit(&mut b, "index.html", |s| {
+            s.replace(
+                "</main>",
+                &format!("<script src=\"{href}\"></script></main>"),
+            )
+        });
+        assert_only(&b, Code::RemoteScript);
+    }
+}
+
+#[test]
+fn character_references_cannot_hide_placeholder_text_or_the_name() {
+    let mut b = good();
+    edit(&mut b, "prices.html", |s| {
+        s.replace("</main>", "<p>&#91;COMPANY NAME&#93;</p></main>")
+    });
+    assert_only(&b, Code::PlaceholderText);
+    let mut b = good();
+    edit_pages(&mut b, |s| s.replace("Sunrise Tyres", "Sunrise&nbsp;Tyres"));
+    // A no-break space still counts as whitespace in the name.
+    assert!(!run(&b).has(Code::NameMissing));
+}
+
+#[test]
+fn svg_style_and_script_are_still_scanned() {
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</main>",
+            "<svg><style>@import url(//cdn.example.test/a.css);</style></svg></main>",
+        )
+    });
+    assert_only(&b, Code::RemoteScript);
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</main>",
+            "<svg><script src=\"//cdn.example.test/a.js\"></script></svg></main>",
+        )
+    });
+    assert_only(&b, Code::RemoteScript);
+}
+
+#[test]
+fn a_script_string_that_looks_like_markup_is_not_flagged() {
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</main>",
+            "<script>document.write('<a href=\"/x\"><img src=\"//e.test/a.png\">')</script></main>",
         )
     });
     assert!(run(&b).findings.is_empty());
@@ -1074,15 +1270,16 @@ fn maximum_bundle_is_checked_quickly() {
 
 #[test]
 fn maximum_bundle_of_pure_html_is_checked_quickly() {
-    // The worst case for the parser: three files of 8 MB, all dense html.
+    // 12 MB of dense html in 120 files: about 1.6 million tokens, inside the
+    // bundle budget of 2 million.
     let mut b = Bundle::new();
     let chunk = "<div class=\"a\"><p>Sunrise Tyres <a href=\"x.html\">link</a> <b>bold</b></p>\
                  <img src=\"x.png\" alt=\"i\"><ul><li>one<li>two</ul></div>\n";
     let mut page = String::from("<meta name=\"viewport\" content=\"width=device-width\">");
-    while page.len() < 8 * 1024 * 1024 - chunk.len() {
+    while page.len() < 100_000 - chunk.len() {
         page.push_str(chunk);
     }
-    for i in 0..3 {
+    for i in 0..120 {
         b.insert(format!("p{i}.html"), page.clone().into_bytes());
     }
     let started = Instant::now();
@@ -1092,9 +1289,102 @@ fn maximum_bundle_of_pure_html_is_checked_quickly() {
         "pure html bundle: {} bytes, checked in {took:.3}s",
         b.total_bytes()
     );
-    assert!(!r.has(Code::TooBig));
+    assert!(
+        !r.has(Code::TooBig) && !r.has(Code::HtmlTooComplex),
+        "{:#?}",
+        r.findings
+    );
     let bound = if cfg!(debug_assertions) { 30.0 } else { 2.0 };
     assert!(took < bound, "took {took}s");
+}
+
+// ---------- names: unicode, windows, caps ----------
+
+#[test]
+fn nfc_and_nfd_spellings_of_one_name_collide() {
+    let mut b = good();
+    b.insert("caf\u{e9}.html", b"<p>one</p>".to_vec());
+    b.insert("cafe\u{301}.html", b"<p>two</p>".to_vec());
+    let r = run(&b);
+    let hits: Vec<_> = r
+        .findings
+        .iter()
+        .filter(|f| f.code == Code::PathTraversal && f.detail.contains("case collision"))
+        .collect();
+    assert_eq!(hits.len(), 2, "{:#?}", r.findings);
+    // Names differing in case and form at once also collide.
+    let mut b = good();
+    b.insert("CAFE\u{301}.png", vec![1]);
+    b.insert("caf\u{e9}.png", vec![1]);
+    assert!(run(&b).has(Code::PathTraversal));
+}
+
+#[test]
+fn a_link_in_nfd_finds_a_file_stored_in_nfc() {
+    let mut b = good();
+    b.insert("caf\u{e9}.png", vec![1]);
+    edit(&mut b, "index.html", |s| {
+        s.replace("</main>", "<a href=\"cafe\u{301}.png\">x</a></main>")
+    });
+    assert!(run(&b).findings.is_empty());
+}
+
+#[test]
+fn windows_names_are_refused() {
+    for name in [
+        "nul .html",
+        "NUL.txt",
+        "assets/CONIN$.png",
+        "assets/conout$",
+        "assets/COM\u{b9}.png",
+        "assets/lpt\u{b2}.css",
+        "assets/a<b.png",
+        "assets/a>b.png",
+        "assets/a\"b.png",
+        "assets/a|b.png",
+        "assets/a?b.png",
+        "assets/a*b.png",
+        "assets/a\u{202e}gnp.exe",
+        "assets/a\u{200b}b.png",
+        "assets/a\u{feff}b.png",
+        "assets/a.png ",
+        "assets/a.png.",
+    ] {
+        let mut b = good();
+        b.insert(name, vec![1]);
+        let r = run(&b);
+        assert!(
+            r.findings
+                .iter()
+                .any(|f| f.code == Code::PathTraversal && f.blocking),
+            "{name:?}: {:#?}",
+            r.findings
+        );
+    }
+}
+
+#[test]
+fn the_bundle_never_holds_more_than_its_entry_cap() {
+    let mut b = Bundle::new();
+    for i in 0..50_000 {
+        b.insert(format!("f{i}.txt"), vec![0u8; 10]);
+    }
+    for i in 0..50_000 {
+        b.skip_oversize(format!("s{i}.png"), 100);
+        b.reject(format!("r{i}"), "symlink");
+    }
+    assert_eq!(b.names().count(), 2_001);
+    assert_eq!(b.entry_count(), 150_000);
+    assert_eq!(b.total_bytes(), 50_000 * 10 + 50_000 * 100);
+    let r = run(&b);
+    assert_eq!(blocking(&r), BTreeSet::from([Code::TooManyFiles]));
+    // A larger cap is opt in.
+    let mut big = Bundle::with_entry_cap(10);
+    for i in 0..20 {
+        big.insert(format!("f{i}.txt"), vec![]);
+    }
+    assert_eq!(big.names().count(), 10);
+    assert_eq!(big.entry_count(), 20);
 }
 
 // ---------- the command line tool ----------

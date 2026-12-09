@@ -1,6 +1,9 @@
 //! Names, sizes, structure and the manifest. Nothing here reads html.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
+
+use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 use super::{html, Sink};
 use crate::limits::IMAGE_EXTENSIONS;
@@ -8,10 +11,32 @@ use crate::{Bundle, Code, Limits, Manifest, PhotoSource, POSTS_REQUIRED, REVIEW_
 
 const EM_DASH: char = '\u{2014}';
 
-/// Names that passed the safety rules, loaded or not. Link targets resolve
-/// against this set.
-pub(crate) struct Names<'a> {
-    pub(crate) exists: HashSet<&'a str>,
+/// Names that passed the safety rules, loaded or not, in NFC form. Link and
+/// manifest targets resolve against this set, so a name written in NFD finds
+/// the file the way macOS would.
+pub(crate) struct Names {
+    exists: HashSet<String>,
+}
+
+impl Names {
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.exists.contains(nfc(name).as_ref())
+    }
+}
+
+/// Canonical composed form of a name.
+fn nfc(name: &str) -> Cow<'_, str> {
+    if name.is_ascii() || is_nfc_quick(name.chars()) == IsNormalized::Yes {
+        Cow::Borrowed(name)
+    } else {
+        Cow::Owned(name.nfc().collect())
+    }
+}
+
+/// The key two names collide on: composed, then case folded, then composed
+/// again (lower casing can decompose).
+fn collision_key(name: &str) -> String {
+    nfc(name).to_lowercase().nfc().collect()
 }
 
 /// Counts and sizes. Returns false when the bundle is over a hard limit; the
@@ -68,9 +93,9 @@ pub(crate) fn within_limits(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -
 }
 
 /// Name safety, extensions, case collisions, refused entries, large images.
-pub(crate) fn check_names<'a>(bundle: &'a Bundle, limits: &Limits, sink: &mut Sink) -> Names<'a> {
-    let mut exists: HashSet<&'a str> = HashSet::new();
-    let mut by_lower: BTreeMap<String, Vec<&'a str>> = BTreeMap::new();
+pub(crate) fn check_names(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> Names {
+    let mut exists: HashSet<String> = HashSet::new();
+    let mut by_key: BTreeMap<String, Vec<&str>> = BTreeMap::new();
 
     for (name, why) in bundle.rejected() {
         sink.push(
@@ -94,8 +119,8 @@ pub(crate) fn check_names<'a>(bundle: &'a Bundle, limits: &Limits, sink: &mut Si
             );
             continue;
         }
-        exists.insert(name);
-        by_lower.entry(name.to_lowercase()).or_default().push(name);
+        exists.insert(nfc(name).into_owned());
+        by_key.entry(collision_key(name)).or_default().push(name);
 
         let ext = Limits::extension_of(name);
         if !limits.extension_allowed(&ext) {
@@ -119,12 +144,15 @@ pub(crate) fn check_names<'a>(bundle: &'a Bundle, limits: &Limits, sink: &mut Si
         }
     }
 
-    for group in by_lower.values().filter(|g| g.len() > 1) {
+    for group in by_key.values().filter(|g| g.len() > 1) {
         for name in group {
             sink.push(
                 Code::PathTraversal,
                 Some(name),
-                &format!("case collision: {} names differ only by case", group.len()),
+                &format!(
+                    "case collision: {} names are the same once case and unicode form are ignored",
+                    group.len()
+                ),
             );
         }
     }
@@ -133,17 +161,12 @@ pub(crate) fn check_names<'a>(bundle: &'a Bundle, limits: &Limits, sink: &mut Si
 }
 
 /// `index.html`, review shots and `manifest.json`.
-pub(crate) fn check_structure(
-    bundle: &Bundle,
-    limits: &Limits,
-    names: &Names<'_>,
-    sink: &mut Sink,
-) {
-    if !names.exists.contains("index.html") {
+pub(crate) fn check_structure(bundle: &Bundle, limits: &Limits, names: &Names, sink: &mut Sink) {
+    if !names.has("index.html") {
         sink.push(Code::MissingIndex, None, "index.html is not in the bundle");
     }
     for shot in REVIEW_SHOTS {
-        if !names.exists.contains(shot) {
+        if !names.has(shot) {
             sink.push(
                 Code::MissingReviewShots,
                 Some(shot),
@@ -154,7 +177,7 @@ pub(crate) fn check_structure(
     check_manifest(bundle, limits, names, sink);
 }
 
-fn check_manifest(bundle: &Bundle, limits: &Limits, names: &Names<'_>, sink: &mut Sink) {
+fn check_manifest(bundle: &Bundle, limits: &Limits, names: &Names, sink: &mut Sink) {
     const FILE: &str = "manifest.json";
     let Some(bytes) = bundle.get(FILE) else {
         sink.push(
@@ -201,7 +224,7 @@ fn check_manifest(bundle: &Bundle, limits: &Limits, names: &Names<'_>, sink: &mu
                 Some(FILE),
                 &format!("page file is not html: {}", page.file),
             );
-        } else if !names.exists.contains(page.file.as_str()) {
+        } else if !names.has(page.file.as_str()) {
             sink.push(
                 Code::ManifestInvalid,
                 Some(FILE),
@@ -210,7 +233,7 @@ fn check_manifest(bundle: &Bundle, limits: &Limits, names: &Names<'_>, sink: &mu
         }
     }
     for photo in &manifest.photos {
-        if !names.exists.contains(photo.file.as_str()) {
+        if !names.has(photo.file.as_str()) {
             sink.push(
                 Code::ManifestInvalid,
                 Some(FILE),
@@ -226,7 +249,7 @@ fn check_manifest(bundle: &Bundle, limits: &Limits, names: &Names<'_>, sink: &mu
         }
     }
     for post in &manifest.posts {
-        if !names.exists.contains(post.image.as_str()) {
+        if !names.has(post.image.as_str()) {
             sink.push(
                 Code::ManifestInvalid,
                 Some(FILE),

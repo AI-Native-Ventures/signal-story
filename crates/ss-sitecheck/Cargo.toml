@@ -12,6 +12,10 @@ name = "check"
 path = "src/bin/check.rs"
 
 [dependencies]
-scraper = { version = "0.29", default-features = false }
+markup5ever = "0.40"
+unicode-normalization = "0.1"
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+peak_alloc = "0.3"
