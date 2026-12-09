@@ -186,11 +186,25 @@ async fn change_admin(
                 return Err(ApiError::last_everything_admin());
             }
             ss_admins::set_removed(&mut tx, target).await?;
+            // The agents they owned go to the admin removing them (an Everything admin, so the
+            // new owner holds every right), in this same transaction. An admin removing
+            // themself hands them to another active Everything admin; one exists, because the
+            // last-Everything check above passed for an Everything admin.
+            let new_owner = if actor.id == target {
+                everything
+                    .iter()
+                    .copied()
+                    .find(|id| *id != target)
+                    .ok_or_else(ApiError::last_everything_admin)?
+            } else {
+                actor.id
+            };
+            let agents = ss_admins::transfer_agents(&mut tx, target, new_owner).await?;
             log_admin_event(
                 &mut tx,
                 actor.id,
                 "admin.removed",
-                json!({"adminId": target}),
+                json!({"adminId": target, "agents": agents}),
             )
             .await?;
         }

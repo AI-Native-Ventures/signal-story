@@ -279,7 +279,7 @@ async fn removing_an_admin_signs_them_out() {
     assert_eq!(res.status(), 200, "{}", res.json());
     let log = t.db.last_activity().await;
     assert_eq!(log.action, "admin.removed");
-    assert_eq!(log.details, json!({"adminId": thabo.id}));
+    assert_eq!(log.details, json!({"adminId": thabo.id, "agents": []}));
     assert_eq!(log.actor_id, Some(t.owner_admin.id));
     assert_eq!(t.as_admin(&thabo).get("/api/ss/me").await.status(), 401);
     let listed = t
@@ -384,6 +384,130 @@ async fn two_admins_demoting_themselves_never_leave_nobody() {
         assert_eq!(ok, 1, "{} and {}", first.status(), other.status());
         assert_eq!(active_everything_count(&t).await, 1);
     }
+}
+
+async fn give_agents(t: &TestApp, owner: Uuid, slugs: &[&str]) {
+    for slug in slugs {
+        sqlx::query(
+            "INSERT INTO ss_agents (slug, owner_admin_id, daily_job_cap) VALUES ($1, $2, 10)",
+        )
+        .bind(slug)
+        .bind(owner)
+        .execute(&t.db.owner)
+        .await
+        .unwrap();
+    }
+}
+
+async fn agent_owners(t: &TestApp) -> Vec<(String, Uuid)> {
+    sqlx::query_as("SELECT slug, owner_admin_id FROM ss_agents ORDER BY slug")
+        .fetch_all(&t.db.owner)
+        .await
+        .unwrap()
+}
+
+/// Ruling R70: the agents of a removed admin move to the admin who removed them, in the same
+/// transaction, and the activity line lists the slugs. Agents owned by others do not move.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn removing_an_admin_moves_their_agents_to_the_remover() {
+    let t = TestApp::new().await;
+    let second = t.admin(Role::Everything).await;
+    let third = t.admin(Role::Everything).await;
+    give_agents(&t, second.id, &["scout", "publisher", "designer"]).await;
+    give_agents(&t, third.id, &["support"]).await;
+
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(second.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+
+    let owners = agent_owners(&t).await;
+    assert_eq!(
+        owners,
+        vec![
+            ("designer".to_owned(), t.owner_admin.id),
+            ("publisher".to_owned(), t.owner_admin.id),
+            ("scout".to_owned(), t.owner_admin.id),
+            ("support".to_owned(), third.id),
+        ]
+    );
+    let log = t.db.last_activity().await;
+    assert_eq!(log.action, "admin.removed");
+    assert_eq!(
+        log.details,
+        json!({"adminId": second.id, "agents": ["designer", "publisher", "scout"]})
+    );
+    assert_eq!(log.actor_id, Some(t.owner_admin.id));
+}
+
+/// An Everything admin removing themself hands their agents to another active Everything admin.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn removing_yourself_hands_your_agents_to_another_everything_admin() {
+    let t = TestApp::new().await;
+    let second = t.admin(Role::Everything).await;
+    give_agents(&t, second.id, &["scout", "messenger"]).await;
+    let res = t
+        .as_admin(&second)
+        .patch(&admin_url(second.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(
+        agent_owners(&t).await,
+        vec![
+            ("messenger".to_owned(), t.owner_admin.id),
+            ("scout".to_owned(), t.owner_admin.id),
+        ]
+    );
+    assert_eq!(
+        t.db.last_activity().await.details,
+        json!({"adminId": second.id, "agents": ["messenger", "scout"]})
+    );
+}
+
+/// Guard: one transaction. When the activity line cannot be written (a trigger refuses it,
+/// standing in for any failure after the agents moved), the removal, the sign-out and the agent
+/// move all roll back together.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_mid_removal_leaves_admin_devices_and_agents_unchanged() {
+    let t = TestApp::new().await;
+    let second = t.admin(Role::Everything).await;
+    give_agents(&t, second.id, &["scout", "publisher"]).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse_removed_line() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN IF NEW.action = 'admin.removed' THEN RAISE EXCEPTION 'injected failure'; END IF; \
+         RETURN NEW; END $$; \
+         CREATE TRIGGER refuse_removed_line BEFORE INSERT ON ss_activity_stub \
+         FOR EACH ROW EXECUTE FUNCTION refuse_removed_line();",
+    )
+    .execute(&t.db.owner)
+    .await
+    .unwrap();
+
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(second.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 500);
+
+    let status: String = sqlx::query_scalar("SELECT status FROM ss_admins WHERE id = $1")
+        .bind(second.id)
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(status, "active");
+    assert_eq!(t.as_admin(&second).get("/api/ss/me").await.status(), 200);
+    assert_eq!(
+        agent_owners(&t).await,
+        vec![
+            ("publisher".to_owned(), second.id),
+            ("scout".to_owned(), second.id),
+        ]
+    );
+    assert_eq!(t.db.activity_count().await, 0);
 }
 
 // ---- the other routes -----------------------------------------------------------------------

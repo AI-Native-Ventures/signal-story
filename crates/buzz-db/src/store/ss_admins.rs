@@ -149,6 +149,27 @@ pub async fn set_removed(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::
     Ok(())
 }
 
+/// Hand every agent `from` owns to `to` and return the slugs moved, sorted. The caller runs it in
+/// the same transaction as the removal of `from`, so the agents never point at a removed admin.
+/// Cost: one update over `ss_agents`, which holds seven rows.
+pub async fn transfer_agents(
+    conn: &mut PgConnection,
+    from: Uuid,
+    to: Uuid,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "UPDATE ss_agents SET owner_admin_id = $2 WHERE owner_admin_id = $1 RETURNING slug",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *conn)
+    .await
+    .map(|mut slugs: Vec<String>| {
+        slugs.sort();
+        slugs
+    })
+}
+
 /// The profile fields an admin may change about themself. `None` leaves a field alone;
 /// `Some(None)` clears an optional one.
 #[derive(Debug, Clone, Default)]
