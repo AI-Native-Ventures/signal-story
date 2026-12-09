@@ -10,8 +10,5 @@
   "a830095865eb38f8420e110ee956feaf": "ui-refs/fixtures/images/sample-post-5.webp",
   "b4e33bc389fec6d4174caefc8cc39a5f": "ui-refs/fixtures/images/sample-post-6.webp",
   "eced182f4eb8dbc69363d03c2d765854": "ui-refs/fixtures/images/sample-post-7.webp",
-  "b11e86e0cf682d3b9c7f285322689ca6": {
-    "path": "ui-refs/fixtures/images/sample-site-kasi-coals.webp",
-    "source": "AI-made or the owner's own. Confirmed by the owner on 9 Dec 2026; it may stay in the repository."
-  }
+  "b11e86e0cf682d3b9c7f285322689ca6": "ui-refs/fixtures/images/sample-site-kasi-coals.webp"
 }
