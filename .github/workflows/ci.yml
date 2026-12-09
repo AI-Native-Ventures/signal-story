@@ -595,6 +595,12 @@ jobs:
     needs: [changes, ui, ui-visual, tools, deploy-guard, agents, screens, rust-lint, rust-test, postgres-test, desktop]
     runs-on: windows-latest
     timeout-minutes: 15
+    # `actions: read` lets the gate list the run's jobs. A matrix job's `needs` result is one value for all of its
+    # shards and hides a cancelled one (PR 77: `ci` green with 2 of 4 ui-visual shards cancelled), so the gate reads
+    # every job of the run from the API and refuses any that did not finish success or skipped.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -603,4 +609,5 @@ jobs:
         shell: bash
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-gate.mjs

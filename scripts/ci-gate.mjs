@@ -5,7 +5,7 @@
 // paths did not change. In particular a `changes` job that was cancelled, failed or never ran (for example the hosted
 // runner was never acquired) leaves every lane skipped, and that must not pass.
 //
-//   NEEDS_JSON='<toJSON(needs)>' node scripts/ci-gate.mjs
+//   NEEDS_JSON='<toJSON(needs)>' GITHUB_TOKEN=... node scripts/ci-gate.mjs   (add --needs-only to skip the API check)
 import { pathToFileURL } from "node:url";
 
 /** Every job the gate waits for, and when the plan says it must run. `o` is `needs.changes.outputs`. */
@@ -68,7 +68,53 @@ export function gateProblems(needs) {
   return problems;
 }
 
-function main() {
+/**
+ * The second check, on the run's own jobs from the GitHub API. A matrix job's `needs` result is one value for all of its
+ * shards and hides a cancelled one: PR 77 showed `ci` green with 2 of 4 `ui-visual` shards cancelled (the macOS runner
+ * was never acquired). Every job except the gate itself must have finished with `success` or `skipped`.
+ * @param {Array<{name: string, status: string, conclusion: string | null}>} jobs the run's latest jobs
+ * @param {string} [gateName] the name of the gate job, which is still running when it reads this
+ * @returns {string[]} the reasons the gate must fail
+ */
+export function jobsProblems(jobs, gateName = "ci") {
+  if (!Array.isArray(jobs) || jobs.length === 0) return ["the run's job list is empty or missing"];
+  const problems = [];
+  for (const job of jobs) {
+    if (job.name === gateName) continue;
+    if (job.status !== "completed") {
+      problems.push(`job ${job.name} has not finished (${job.status})`);
+    } else if (job.conclusion !== "success" && job.conclusion !== "skipped") {
+      problems.push(`job ${job.name} ${job.conclusion}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Every job of the run, newest execution of each (`filter=latest`, so a re-run shard replaces its cancelled one).
+ * Throws on any API failure: the gate fails closed.
+ */
+export async function fetchRunJobs({ apiUrl, repo, runId, token, fetchImpl = fetch }) {
+  const jobs = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const url = `${apiUrl}/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`;
+    const response = await fetchImpl(url, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!response.ok) throw new Error(`GET ${url} answered ${response.status}`);
+    const body = await response.json();
+    if (!Array.isArray(body.jobs)) throw new Error("the jobs answer has no jobs list");
+    jobs.push(...body.jobs);
+    if (jobs.length >= body.total_count || body.jobs.length === 0) return jobs;
+  }
+  throw new Error("more than 2000 jobs: refusing to guess");
+}
+
+async function main() {
   let needs;
   try {
     needs = JSON.parse(process.env.NEEDS_JSON ?? "");
@@ -77,9 +123,25 @@ function main() {
     process.exit(1);
   }
   const problems = gateProblems(needs);
+
+  // The API check is on unless `--needs-only` is passed (local use). In Actions it needs `actions: read`.
+  if (!process.argv.includes("--needs-only")) {
+    const { GITHUB_API_URL: apiUrl, GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId, GITHUB_TOKEN: token } = process.env;
+    if (!apiUrl || !repo || !runId || !token) {
+      problems.push("GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_TOKEN are required to read the run's jobs");
+    } else {
+      try {
+        const jobs = await fetchRunJobs({ apiUrl, repo, runId, token });
+        problems.push(...jobsProblems(jobs, process.env.CI_GATE_JOB_NAME || "ci"));
+      } catch (error) {
+        problems.push(`could not read the run's jobs, so no matrix shard was checked: ${error.message}`);
+      }
+    }
+  }
+
   for (const problem of problems) console.error(`::error::${problem}`);
   if (problems.length > 0) process.exit(1);
-  console.log("ok: every planned lane succeeded, and the others were skipped by the plan");
+  console.log("ok: every planned lane succeeded, every job of the run finished success or skipped");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

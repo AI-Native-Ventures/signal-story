@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { gateProblems, NEEDED_JOBS } from "./ci-gate.mjs";
+import { fetchRunJobs, gateProblems, jobsProblems, NEEDED_JOBS } from "./ci-gate.mjs";
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "ci-gate.mjs");
 
@@ -101,7 +103,7 @@ test("a needed job missing from the context fails", () => {
 
 test("the script exits 1 for a cancelled changes job and 0 for a clean plan", () => {
   const run = (context) =>
-    spawnSync(process.execPath, [script], {
+    spawnSync(process.execPath, [script, "--needs-only"], {
       env: { ...process.env, NEEDS_JSON: JSON.stringify(context) },
       encoding: "utf8",
     });
@@ -109,7 +111,7 @@ test("the script exits 1 for a cancelled changes job and 0 for a clean plan", ()
   assert.equal(cancelled.status, 1);
   assert.match(cancelled.stderr, /changes cancelled/);
   assert.equal(run(needs()).status, 0);
-  const garbage = spawnSync(process.execPath, [script], {
+  const garbage = spawnSync(process.execPath, [script, "--needs-only"], {
     env: { ...process.env, NEEDS_JSON: "not json" },
     encoding: "utf8",
   });
@@ -131,4 +133,138 @@ test("the deploy-guard lane: planned and green passes, cancelled or skipped when
   assert.deepEqual(gateProblems(needs({ outputs, results: { "deploy-guard": "success" } })), []);
   assert.deepEqual(gateProblems(needs({ outputs, results: { "deploy-guard": "cancelled" } })), ["deploy-guard cancelled"]);
   assert.deepEqual(gateProblems(needs({ outputs })), ["deploy-guard was planned but skipped"]);
+});
+
+// The jobs of the run, from the GitHub API. `needs` has one result per matrix job and hides a cancelled shard.
+
+// Recorded from the API: GET /repos/{repo}/actions/runs/48309165313/attempts/1/jobs, the run of PR 77 where the `ci`
+// gate went green with ui-visual shards 1 and 3 cancelled (runner never acquired) and 2 and 4 successful.
+const recorded = JSON.parse(readFileSync(path.join(path.dirname(script), "fixtures/ci-gate/run-48309165313-attempt-1-jobs.json"), "utf8"));
+const named = (jobs, name) => jobs.find((job) => job.name === name);
+// What the gate sees while it runs: the same jobs, the gate itself still in progress.
+const atGateTime = () =>
+  recorded.jobs.map((job) => (job.name === "ci" ? { ...job, status: "in_progress", conclusion: null, completed_at: null } : { ...job }));
+const withConclusion = (jobs, name, conclusion, status = "completed") =>
+  jobs.map((job) => (job.name === name ? { ...job, conclusion, status } : job));
+
+test("the recorded PR 77 run has the shape that fooled the gate: 2 shards success, 2 cancelled", () => {
+  const shards = recorded.jobs.filter((job) => job.name.startsWith("ui-visual"));
+  assert.deepEqual(shards.map((job) => job.conclusion).sort(), ["cancelled", "cancelled", "success", "success"]);
+  assert.equal(named(recorded.jobs, "ci").conclusion, "success");
+});
+
+test("the PR 77 jobs fail the gate: both cancelled shards are named", () => {
+  assert.deepEqual(jobsProblems(atGateTime()), ["job ui-visual (1/4) cancelled", "job ui-visual (3/4) cancelled"]);
+  // Reading the recorded run afterwards, with the gate completed, gives the same answer: the gate is skipped by name.
+  assert.deepEqual(jobsProblems(recorded.jobs), ["job ui-visual (1/4) cancelled", "job ui-visual (3/4) cancelled"]);
+});
+
+test("the same run with every shard re-run to success passes", () => {
+  let jobs = atGateTime();
+  jobs = withConclusion(jobs, "ui-visual (1/4)", "success");
+  jobs = withConclusion(jobs, "ui-visual (3/4)", "success");
+  assert.deepEqual(jobsProblems(jobs), []);
+});
+
+test("a failed job, a job still queued or running, and a missing job list all fail", () => {
+  assert.deepEqual(jobsProblems(withConclusion(withConclusion(withConclusion(atGateTime(), "ui-visual (1/4)", "success"), "ui-visual (3/4)", "success"), "ui", "failure")), ["job ui failure"]);
+  const queued = withConclusion(withConclusion(atGateTime(), "ui-visual (1/4)", null, "queued"), "ui-visual (3/4)", "success");
+  assert.deepEqual(jobsProblems(queued), ["job ui-visual (1/4) has not finished (queued)"]);
+  assert.deepEqual(jobsProblems([]), ["the run's job list is empty or missing"]);
+  assert.deepEqual(jobsProblems(undefined), ["the run's job list is empty or missing"]);
+});
+
+test("skipped jobs are fine and the gate's own name is the only exemption", () => {
+  assert.equal(named(recorded.jobs, "tools").conclusion, "skipped");
+  const jobs = [
+    { name: "changes", status: "completed", conclusion: "success" },
+    { name: "tools", status: "completed", conclusion: "skipped" },
+    { name: "ci", status: "in_progress", conclusion: null },
+  ];
+  assert.deepEqual(jobsProblems(jobs), []);
+  assert.deepEqual(jobsProblems(jobs, "gate"), ["job ci has not finished (in_progress)"]);
+});
+
+test("fetchRunJobs reads every page of the latest jobs and fails closed on an API error", async () => {
+  const urls = [];
+  const page = (jobs, total) => ({ ok: true, status: 200, json: async () => ({ total_count: total, jobs }) });
+  const answers = [page(recorded.jobs.slice(0, 4), 9), page(recorded.jobs.slice(4, 8), 9), page(recorded.jobs.slice(8), 9)];
+  const fetchImpl = async (url, options) => {
+    urls.push(url);
+    assert.equal(options.headers.Authorization, "Bearer t0ken");
+    return answers.shift();
+  };
+  const jobs = await fetchRunJobs({ apiUrl: "https://api.example", repo: "o/r", runId: "7", token: "t0ken", fetchImpl });
+  assert.equal(jobs.length, 9);
+  assert.match(urls[0], /\/repos\/o\/r\/actions\/runs\/7\/jobs\?filter=latest&per_page=100&page=1$/);
+  assert.equal(urls.length, 3);
+  const denied = async () => ({ ok: false, status: 403, json: async () => ({}) });
+  await assert.rejects(fetchRunJobs({ apiUrl: "https://api.example", repo: "o/r", runId: "7", token: "x", fetchImpl: denied }), /403/);
+  const odd = async () => ({ ok: true, status: 200, json: async () => ({ message: "nope" }) });
+  await assert.rejects(fetchRunJobs({ apiUrl: "https://api.example", repo: "o/r", runId: "7", token: "x", fetchImpl: odd }), /no jobs list/);
+});
+
+/** Runs the real script against a local server that plays the GitHub API. */
+async function runWithApi(respond, extraEnv = {}) {
+  const server = createServer((request, response) => {
+    const [status, body] = respond(request);
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const env = {
+    ...process.env,
+    NEEDS_JSON: JSON.stringify(needs()),
+    GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`,
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_RUN_ID: "48309165313",
+    GITHUB_TOKEN: "t0ken",
+    ...extraEnv,
+  };
+  try {
+    return await new Promise((resolve) => {
+      const child = spawn(process.execPath, [script], { env });
+      let stderr = "";
+      let stdout = "";
+      child.stderr.on("data", (chunk) => (stderr += chunk));
+      child.stdout.on("data", (chunk) => (stdout += chunk));
+      child.on("close", (status) => resolve({ status, stderr, stdout }));
+    });
+  } finally {
+    server.close();
+  }
+}
+
+test("the gate script fails on the PR 77 jobs, passes when they are green, fails closed on API errors", async () => {
+  const jobsAnswer = (jobs) => () => [200, { total_count: jobs.length, jobs }];
+  const bad = await runWithApi(jobsAnswer(atGateTime()));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /job ui-visual \(1\/4\) cancelled/);
+  assert.match(bad.stderr, /job ui-visual \(3\/4\) cancelled/);
+
+  let green = withConclusion(atGateTime(), "ui-visual (1/4)", "success");
+  green = withConclusion(green, "ui-visual (3/4)", "success");
+  const good = await runWithApi(jobsAnswer(green));
+  assert.equal(good.status, 0, good.stderr);
+
+  const seen = [];
+  await runWithApi((request) => {
+    seen.push([request.url, request.headers.authorization]);
+    return [200, { total_count: green.length, jobs: green }];
+  });
+  assert.match(seen[0][0], /^\/repos\/o\/r\/actions\/runs\/48309165313\/jobs\?filter=latest/);
+  assert.equal(seen[0][1], "Bearer t0ken");
+
+  const denied = await runWithApi(() => [403, { message: "Resource not accessible by integration" }]);
+  assert.equal(denied.status, 1);
+  assert.match(denied.stderr, /could not read the run's jobs/);
+
+  const noToken = await runWithApi(jobsAnswer(green), { GITHUB_TOKEN: "" });
+  assert.equal(noToken.status, 1);
+  assert.match(noToken.stderr, /GITHUB_TOKEN are required/);
+
+  // A planned lane that the needs context says failed still fails when the jobs list is clean.
+  const needsBad = await runWithApi(jobsAnswer(green), { NEEDS_JSON: JSON.stringify(needs({ changes: "cancelled" })) });
+  assert.equal(needsBad.status, 1);
+  assert.match(needsBad.stderr, /changes cancelled/);
 });
