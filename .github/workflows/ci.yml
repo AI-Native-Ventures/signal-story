@@ -200,10 +200,11 @@ jobs:
       # A run narrowed to some story files is what most PRs get, and a full run never exercises it. Prove it on every
       # visual run: the smallest story file alone, where every hand-written spec for another family must skip cleanly
       # (and a spec that throws "no story <id>" fails here, not on the first Phase 1 PR). Once, on shard 1: it takes
-      # a few seconds.
+      # a few seconds. --require-tests: a narrowed run passes with no tests by default, and this step must not (a renamed
+      # or emptied icons.stories.tsx would otherwise pass without running anything).
       - name: Narrowed run smoke test
         if: matrix.shard == 1
-        run: pnpm -C packages/ui test:visual --story-files icons.stories.tsx
+        run: pnpm -C packages/ui test:visual --story-files icons.stories.tsx --require-tests
       # The diff images and Playwright artifacts of a failed visual run, so a mismatch can be looked at.
       # One artifact per shard: the same name twice would be an upload conflict.
       - name: Upload visual test results

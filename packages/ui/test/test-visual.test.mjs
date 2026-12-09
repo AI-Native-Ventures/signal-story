@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { MAX_SHARDS, planRun, planShards, prepareProofEnv } from "../scripts/test-visual.mjs";
+import { MAX_SHARDS, countStoryTests, planRun, planShards, prepareProofEnv } from "../scripts/test-visual.mjs";
 
 const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -85,6 +85,53 @@ test("--story-files runs exactly those files, allows zero tests, and passes --sh
   assert.equal(plan.run, true);
   assert.equal(plan.env.SS_STORY_FILES, "buttons.stories.tsx,lists.stories.tsx");
   assert.deepEqual(plan.args, ["test", "--pass-with-no-tests", "--shard=2/4"]);
+});
+
+test("--require-tests keeps a named story file from passing with zero tests, and is not handed to Playwright", () => {
+  const plain = planRun({ args: ["--story-files", "icons.stories.tsx"], env: {}, git: fakeGit() });
+  assert.deepEqual(plain.args, ["test", "--pass-with-no-tests"]);
+  const strict = planRun({ args: ["--story-files", "icons.stories.tsx", "--require-tests", "--shard=1/2"], env: {}, git: fakeGit() });
+  assert.equal(strict.run, true);
+  assert.equal(strict.env.SS_STORY_FILES, "icons.stories.tsx");
+  assert.deepEqual(strict.args, ["test", "--shard=1/2"]);
+  assert.equal(strict.requireTests, true);
+  assert.equal(plain.requireTests, false);
+  // The same flag on a --changed run that narrowed to story files.
+  const changed = planRun({
+    args: ["--changed", "--require-tests"],
+    env: {},
+    git: fakeGit({ files: ["packages/ui/src/icons/paths.ts"] }),
+    select: pickOf({ files: ["icons.stories.tsx"] }),
+  });
+  assert.deepEqual(changed.args, ["test"]);
+});
+
+test("countStoryTests counts the visual comparisons in a --list json and nothing else", () => {
+  const spec = (file) => ({ file, specs: [{ file, title: "t" }] });
+  const list = JSON.stringify({ suites: [spec("test/visual.spec.ts"), { file: "x", suites: [spec("test/visual.spec.ts")], specs: [] }, spec("test/loading.spec.ts")] });
+  assert.equal(countStoryTests(list), 2);
+  assert.equal(countStoryTests(JSON.stringify({ suites: [spec("test/loading.spec.ts")] })), 0);
+});
+
+test("a real --require-tests run fails for a story file that holds no story, and passes for one that does", () => {
+  const run = (file, ...extra) =>
+    spawnSync(process.execPath, [path.join(uiDir, "scripts", "test-visual.mjs"), "--story-files", file, "--require-tests", "--list", ...extra], {
+      cwd: uiDir,
+      encoding: "utf8",
+      env: { ...process.env, SS_GALLERY_PORT: process.env.SS_GALLERY_PORT ?? "5791" },
+    });
+  const missing = run("renamed.stories.tsx");
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stderr, /no story comparison comes from renamed\.stories\.tsx/);
+  const present = run("icons.stories.tsx");
+  assert.equal(present.status, 0, present.stdout + present.stderr);
+});
+
+test("the CI smoke step runs the narrowed icons run with --require-tests", () => {
+  const ci = readFileSync(path.join(uiDir, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  const step = /- name: Narrowed run smoke test\n(?:(?: {8}.*)\n)+/.exec(ci);
+  assert.ok(step, "the smoke step is in ci.yml");
+  assert.match(step[0], /test:visual --story-files icons\.stories\.tsx --require-tests/);
 });
 
 test("--story-files with --changed, with nothing, or with no value is refused", () => {
