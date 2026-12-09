@@ -85,20 +85,3 @@ not (
   or (package(buzz-db) and test(=p0_pool_acquisitions_use_typed_operation_pairs_without_other))
 )
 """
-
-# Wall-clock timing tests in buzz-acp: they assert "at least 400/500/200 ms elapsed" and wait out 2 second idle timers,
-# so a busy shared runner (hosted Mac: idle_resets_on_stdout_activity at acp.rs:3714, keepalive_resets_idle_past_deadline
-# at acp.rs:3912) fails them without any code being wrong. Retried up to 2 times, by exact name, and only in this
-# profile. They are NOT excluded. Later: move them to tokio's paused time (`#[tokio::test(start_paused = true)]`), which
-# makes them instant and deterministic, then delete this override.
-[[profile.rust-ci.overrides]]
-filter = """
-package(buzz-acp) and (
-  test(=acp::tests::idle_resets_on_stdout_activity)
-  or test(=acp::tests::keepalive_resets_idle_past_deadline)
-  or test(=acp::tests::hard_deadline_fires_under_continuous_valid_json_stream)
-  or test(=acp::tests::tool_call_resets_idle_then_silence_times_out)
-  or test(=acp::tests::claude_named_adapter_wire_lifecycle_records_prompt_and_cost)
-)
-"""
-retries = 2
