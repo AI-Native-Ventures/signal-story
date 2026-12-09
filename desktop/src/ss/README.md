@@ -5,31 +5,31 @@ board in the browser, on fixture data, before any server exists.
 
 ## Add a screen
 
-1. `src/ss/screens/X.vm.ts`: `export type XVm = { ... }` (plain data, no functions needed to draw it).
-2. `src/ss/screens/X.tsx`: `export function XScreen({ vm }: { vm: XVm })`. Use only `@signal-story/ui` components and
-   tokens (`var(--ss-...)`), no `className`, no Tailwind, no Colony component. Every string through `t("key")` from
-   `@signal-story/i18n` (add the keys to `packages/i18n/locales/en.json`, sorted). Light theme only. No em-dashes.
+1. `src/ss/screens/X.vm.ts`: `export type XVm = { ... }` (plain data).
+2. `src/ss/screens/X.tsx`: `export function XScreen({ vm }: { vm: XVm })`. Library components first, then tokens
+   (`var(--ss-...)`). `pnpm -C desktop test` (`scripts/ss-screen-rules.mjs`) refuses: `className`, Tailwind, imports
+   other than react, `@signal-story/ui`, `@signal-story/i18n` and local files, literal colours (hex, rgb, hsl, named),
+   and literal font-size, weight, line-height, letter-spacing, radius, shadow (use the `--ss-type-*`, `--ss-radius-*`
+   tokens). Allowed: plain `div`/`main`/`section`/`form` and literal layout sizes (width, gap, padding, margin, top,
+   left) where the board has no token. Strings through `t("key")` (keys in `packages/i18n/locales/en.json`, sorted).
 3. `ui-refs/fixtures/<surface>/<Board>.json`: the VM itself (a JSON object), from the board's sample data.
 4. One line in `src/ss/harness/screens.ts`, keeping the list sorted:
    `"admin/Home": () => import("../screens/Home.tsx").then((m) => m.HomeScreen),`
    One screen can serve several boards (one fixture and one line per board, as SignIn does for its three states).
 5. Check it: `pnpm -C desktop test:screens --grep Home`. It renders the screen at the board's width (admin 1440, phone
-   390), crops the board from `ui-refs/html` in the same Chromium, and checks pixels at 0.5% (`tools/pixel`) plus exact
-   copy: the visible text of board and screen (whitespace collapsed, field placeholders included) must be equal, and a
-   failure lists the missing and extra words. Pixel diffs are in `desktop/test-results/ss-screens/diffs/`.
-
-## Look at it
-
-`pnpm -C desktop exec vite --config vite.ss-harness.config.ts` then open
-`http://127.0.0.1:5611/ss-harness.html?screen=admin/SignIn` (no `screen` lists every registered screen).
+   390), crops the board from `ui-refs/html` in the same Chromium and checks pixels at 0.1% (the spec says 0.5%; a
+   looser limit needs a named entry with a reason in `PINNED` in the spec) plus exact copy: the visible text of board
+   and screen (whitespace collapsed, placeholders included) must be equal; a failure lists missing and extra words.
+   Pixel diffs: `desktop/test-results/ss-screens/diffs/`.
 
 ## Commands
 
-- `pnpm -C desktop test:screens`: every registered screen.
-- `pnpm -C desktop test:screens --changed`: only screens whose file, fixture or board changed against `origin/develop`
-  (a change to the library, i18n, harness or pixel tools runs all). `SS_SCREENS=admin/Home,admin/Agents` picks by hand.
-- `pnpm -C desktop test`: includes `screens.test.mjs`, which fails if an entry has no fixture, board or screen file,
-  or if a screen imports anything but react, `@signal-story/ui`, `@signal-story/i18n` and its own folder.
+- `pnpm -C desktop test:screens`: every registered screen. `--changed`: only screens whose file, fixture or board
+  changed against `origin/develop` (library, i18n, harness or pixel tools changes run all). `SS_SCREENS=admin/Home` picks.
+- Look at one: `pnpm -C desktop exec vite --config vite.ss-harness.config.ts`, then open
+  `http://127.0.0.1:5611/ss-harness.html?screen=admin/SignIn` (no `screen` lists every registered screen).
+- `pnpm -C desktop test` includes `screens.test.mjs` (every entry has a fixture, board and screen file, and every
+  screen passes the scan). CI runs `test:screens` on PRs that touch screens, `ui-refs`, `packages/ui` or i18n.
 
 ## Notes
 

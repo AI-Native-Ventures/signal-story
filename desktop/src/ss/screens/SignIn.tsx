@@ -10,8 +10,10 @@ import {
 import { type CSSProperties, type ReactNode, useState } from "react";
 import type { SignInVm } from "./SignIn.vm.ts";
 
-// admin/SignIn, SignInSent and SignInExpired: a centred card on the page colour. The page and the "while waiting"
-// box are layout, drawn here with tokens; everything else is a library component.
+// admin/SignIn, SignInSent and SignInExpired: a centred card on the page colour. The page layout and the "while waiting"
+// box (no library component matches: Panel outlined is 14 16 with radius 12, Card section 20 with radius 16, the board
+// draws 16 with radius 14) are built from tokens and literal layout sizes; everything else is a library component.
+// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 const PAGE: CSSProperties = {
   position: "relative",
   flex: 1,
@@ -39,8 +41,25 @@ const CARD: CSSProperties = {
   display: "flex",
   flexDirection: "column",
 };
-const BODY: CSSProperties = { margin: 0, fontSize: 15, lineHeight: "22px" };
-const NOTE: CSSProperties = { fontSize: 14, color: "var(--ss-color-muted)" };
+// Text has no library component yet, so it takes the type tokens. The board's 15 over 22 paragraph is the phone
+// body-sm role (the only token with those numbers); the note is the admin meta role; "while waiting" the eyebrow role.
+const BODY: CSSProperties = {
+  margin: 0,
+  fontSize: "var(--ss-type-phone-body-sm-size)",
+  lineHeight: "var(--ss-type-phone-body-sm-line-height)",
+};
+const NOTE: CSSProperties = {
+  fontSize: "var(--ss-type-admin-meta-size)",
+  color: "var(--ss-color-muted)",
+};
+const EYEBROW: CSSProperties = {
+  color: "var(--ss-color-muted)",
+  fontSize: "var(--ss-type-eyebrow-size)",
+  fontWeight: "var(--ss-type-eyebrow-weight)",
+  letterSpacing: "var(--ss-type-eyebrow-tracking)",
+  textTransform:
+    "var(--ss-type-eyebrow-transform)" as CSSProperties["textTransform"],
+};
 
 // The email form board draws its page box without border-box (so it is 64px taller than the sent and expired boards).
 // The board is the truth, so `plain` keeps that.
@@ -106,17 +125,7 @@ function Sent({ vm }: { vm: SignInVm }) {
           gap: "var(--ss-space-10)",
         }}
       >
-        <span
-          style={{
-            ...NOTE,
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-          }}
-        >
-          {t("signIn.sent.waiting")}
-        </span>
+        <span style={EYEBROW}>{t("signIn.sent.waiting")}</span>
         <div
           style={{
             boxSizing: "border-box",

@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scanScreenSource } from "../../../scripts/ss-screen-rules.mjs";
 import { SCREENS } from "./screens.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -78,29 +79,17 @@ test("every loader is a function (loaded lazily, so Node never needs to parse JS
   for (const key of keys) assert.equal(typeof SCREENS[key], "function", key);
 });
 
-test("screens use only the library: no className, no Colony import, no em-dash", () => {
+test("screens use only the library and tokens (scripts/ss-screen-rules.mjs), and no em-dash", () => {
   const files = readdirSync(screensDir).filter(
     (f) => f.endsWith(".tsx") || f.endsWith(".ts"),
   );
+  const problems = [];
   for (const file of files) {
     const source = readFileSync(path.join(screensDir, file), "utf8");
-    assert.doesNotMatch(
-      source,
-      /className\s*=/,
-      `${file}: no CSS class in a screen, use a library component`,
-    );
-    assert.doesNotMatch(source, /—/, `${file}: no em-dash`);
-    for (const m of source.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)) {
-      const spec = m[1];
-      const ok =
-        spec === "react" ||
-        spec === "@signal-story/ui" ||
-        spec === "@signal-story/i18n" ||
-        /^\.\/[A-Za-z0-9.]+\.(vm\.ts|tsx)$/.test(spec);
-      assert.ok(
-        ok,
-        `${file}: import "${spec}" is not allowed (react, @signal-story/ui, @signal-story/i18n, sibling screen files)`,
-      );
+    if (source.includes("\u2014")) problems.push(`${file}: no em-dash`);
+    for (const v of scanScreenSource(file, source)) {
+      problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
     }
   }
+  assert.deepEqual(problems, []);
 });
