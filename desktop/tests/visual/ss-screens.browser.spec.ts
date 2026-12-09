@@ -5,13 +5,19 @@
 // Run through `pnpm -C desktop test:screens` (scripts/test-ss-screens.mjs): it handles --changed and --grep.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { pathToFileURL } from "node:url";
+import { type Browser, expect, test } from "@playwright/test";
 import { inkMismatch } from "../../../packages/ui/test/helpers.ts";
 import {
   comparePng,
   describeComparison,
 } from "../../../tools/pixel/compare.mjs";
 import { cropRef, snappedScreenshot } from "../../../tools/pixel/crop-ref.mjs";
+import {
+  collapseText,
+  copyDiff,
+  describeCopyDiff,
+} from "../../scripts/ss-copy.mjs";
 import { REF_SELECTORS, SCREENS } from "../../src/ss/harness/screens.ts";
 
 const HARNESS_ORIGIN = `http://127.0.0.1:${process.env.SS_HARNESS_PORT ?? "5611"}/`;
@@ -26,6 +32,49 @@ const viewports = {
   client: { width: 390, height: 844 },
   entrepreneur: { width: 390, height: 844 },
 } as const;
+
+const repoRoot = path.resolve(import.meta.dirname, "../../..");
+
+/** The text a person can read in an element: its innerText plus the placeholder (or value) of its fields. */
+const visibleCopy = (el: Element) => {
+  const fields = [...el.querySelectorAll("input, textarea")]
+    .map(
+      (f) =>
+        (f as HTMLInputElement).value || (f as HTMLInputElement).placeholder,
+    )
+    .filter(Boolean);
+  return [(el as HTMLElement).innerText, ...fields].join(" ");
+};
+
+/** The visible copy of the board element the screen draws, read in the same Chromium that crops it. */
+async function boardCopy(
+  browser: Browser,
+  surface: string,
+  board: string,
+  selector: string,
+  nth: number,
+) {
+  const context = await browser.newContext({
+    viewport: viewports[surface as keyof typeof viewports],
+    deviceScaleFactor: 1,
+  });
+  try {
+    const page = await context.newPage();
+    await page.route("**/*", (route) =>
+      route.request().url().startsWith("file:")
+        ? route.continue()
+        : route.abort(),
+    );
+    await page.goto(
+      pathToFileURL(
+        path.join(repoRoot, "ui-refs", "html", surface, `${board}.html`),
+      ).href,
+    );
+    return await page.locator(selector).nth(nth).evaluate(visibleCopy);
+  } finally {
+    await context.close();
+  }
+}
 
 // `pnpm test:screens --changed` and SS_SCREENS=a/B,c/D narrow the run to these entries.
 const only = process.env.SS_SCREENS
@@ -116,6 +165,24 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
           nth: REF_SELECTORS[key]?.nth,
           browser,
         });
+
+        // Copy check: pixels at 0.5% let a small slip through on a big board, so the words must match exactly.
+        const screenCopy = await page
+          .locator("[data-screen]")
+          .evaluate(visibleCopy);
+        const boardWords = await boardCopy(
+          browser,
+          surface,
+          board,
+          REF_SELECTORS[key]?.selector ?? "body > div",
+          REF_SELECTORS[key]?.nth ?? 0,
+        );
+        expect
+          .soft(
+            describeCopyDiff(copyDiff(boardWords, screenCopy)),
+            `copy check (${collapseText(boardWords).slice(0, 60)}...)`,
+          )
+          .toBe("");
 
         mkdirSync(diffDir, { recursive: true });
         const id = key.replace("/", "-");

@@ -14,8 +14,9 @@ board in the browser, on fixture data, before any server exists.
    `"admin/Home": () => import("../screens/Home.tsx").then((m) => m.HomeScreen),`
    One screen can serve several boards (one fixture and one line per board, as SignIn does for its three states).
 5. Check it: `pnpm -C desktop test:screens --grep Home`. It renders the screen at the board's width (admin 1440, phone
-   390), crops the board from `ui-refs/html` in the same Chromium, and compares at 0.5% (`tools/pixel`). On failure the
-   diff is in `desktop/test-results/ss-screens/diffs/`.
+   390), crops the board from `ui-refs/html` in the same Chromium, and checks pixels at 0.5% (`tools/pixel`) plus exact
+   copy: the visible text of board and screen (whitespace collapsed, field placeholders included) must be equal, and a
+   failure lists the missing and extra words. Pixel diffs are in `desktop/test-results/ss-screens/diffs/`.
 
 ## Look at it
 
@@ -35,5 +36,4 @@ board in the browser, on fixture data, before any server exists.
 - A board whose screen is not its first `body > div`: add `"admin/X": { selector: "..." }` to `REF_SELECTORS`.
 - The harness loads only the library's CSS. If a screen needs a style the library lacks, add a component to
   `packages/ui` (with its story), not CSS here.
-- The board is the truth, quirks included: `admin/SignIn` is 784 tall (its page box is not border-box), so the screen is.
-- 0.5% of a 1440 wide board is thousands of pixels, so a small copy slip can pass: check text against the board by eye.
+- The board is the truth, quirks included: `admin/SignIn` is 784 tall, not the manifest's 720, so the screen is.
