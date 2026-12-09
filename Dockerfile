@@ -129,3 +129,8 @@ FROM runtime-base AS runtime
 COPY --from=stripped-binaries /build/target/release/buzz-relay /usr/local/bin/buzz-relay
 COPY --from=stripped-binaries /build/target/release/buzz-admin /usr/local/bin/buzz-admin
 COPY --from=stripped-binaries /build/target/release/buzz-pair-relay /usr/local/bin/buzz-pair-relay
+
+# Fly keeps the image ENTRYPOINT for a release command. This entrypoint runs that command (migrations, as the
+# table owner) on the temporary release machine, and starts the relay with the same arguments everywhere else.
+COPY --chmod=0555 scripts/fly-entrypoint.sh /usr/local/bin/fly-entrypoint
+ENTRYPOINT ["/usr/local/bin/fly-entrypoint"]

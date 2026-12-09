@@ -19,6 +19,8 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "Dockerfile"
+      - "scripts/fly-entrypoint.sh"
+      - "scripts/canary-deploy-guard*"
       - "deploy/fly/signal-story-relay-canary.toml"
       - ".github/workflows/deploy-canary.yml"
   workflow_dispatch:
@@ -53,13 +55,18 @@ jobs:
         run: echo "DEPLOY_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      - name: Guard tests
+        run: node --test scripts/canary-deploy-guard.test.mjs
+
       - name: Refuse anything that is not the canary app on develop
-        run: node scripts/canary-deploy-guard.mjs
+        run: node scripts/canary-deploy-guard-cli.mjs
 
       - uses: superfly/flyctl-actions/setup-flyctl@1.5
 

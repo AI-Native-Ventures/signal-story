@@ -14,8 +14,24 @@ primary_region = "iad"
 # The Dockerfile and its build target ("runtime") are passed on the flyctl command line by the
 # workflow, so the build context is the repository root whatever this file's location.
 
+# MIGRATIONS. The running relay connects as ss_app, which has no right to change the schema (migration
+# 1002), so it must never migrate: BUZZ_AUTO_MIGRATE is NOT set anywhere for the app, and a test fails
+# if it appears here. Fly runs this release command on a temporary machine before any relay machine is
+# replaced. `buzz-admin migrate` applies the migrations and exits; DATABASE_URL is pointed at the owner
+# role (SS_MIGRATION_DATABASE_URL, ss_owner) for that one process only. A failed migration fails the
+# release, so the old machines keep serving. The image entrypoint (scripts/fly-entrypoint.sh) runs it.
+# The relay itself still holds SS_MIGRATION_DATABASE_URL as a secret: at startup it uses the owner role
+# only to create future partitions, then closes that pool.
+[deploy]
+release_command = "sh -c '[ -n \"$SS_MIGRATION_DATABASE_URL\" ] || { echo SS_MIGRATION_DATABASE_URL is not set >&2; exit 1; }; DATABASE_URL=\"$SS_MIGRATION_DATABASE_URL\" exec /usr/local/bin/buzz-admin migrate'"
+release_command_timeout = "5m"
+
 [env]
 SS_ENV = "canary"
+# The canary holds real owners from Phase 2, so the relay is never open: both settings default to false
+# when unset (and only "true" or "1" count), so they are set here and a test fails if they are removed.
+BUZZ_REQUIRE_AUTH_TOKEN = "true"
+BUZZ_REQUIRE_RELAY_MEMBERSHIP = "true"
 SS_PUBLIC_BASE_URL = "https://api.canary.signalstory.co.za"
 BUZZ_BIND_ADDR = "0.0.0.0:3000"
 BUZZ_HEALTH_PORT = "8080"

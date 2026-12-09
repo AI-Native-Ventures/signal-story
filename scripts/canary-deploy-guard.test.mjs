@@ -1,9 +1,11 @@
 // Proves the canary deploy can only ever target the canary app, from develop. Two layers: the guard function
 // the workflow runs before it touches Fly, and structural checks on the workflow and Fly config text.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CANARY_APP, CANARY_CONFIG, CANARY_REF, checkCanaryTarget } from "./canary-deploy-guard.mjs";
 
@@ -11,6 +13,20 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const read = (rel) => readFileSync(path.join(repoRoot, rel), "utf8");
 const workflow = read(".github/workflows/deploy-canary.yml");
 const toml = read(CANARY_CONFIG);
+
+const cliPath = path.join(repoRoot, "scripts/canary-deploy-guard-cli.mjs");
+const scratch = mkdtempSync(path.join(tmpdir(), "canary-guard-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+const goodEnv = { GITHUB_REF: CANARY_REF, FLY_APP: CANARY_APP, FLY_CONFIG: CANARY_CONFIG };
+// Runs the real command line from the repository root with exactly this environment.
+function runCli(env, { script = cliPath, args = [] } = {}) {
+  return spawnSync(process.execPath, [script, ...args], {
+    cwd: repoRoot,
+    env: { PATH: process.env.PATH, ...env },
+    encoding: "utf8",
+  });
+}
 
 const good = { ref: CANARY_REF, app: CANARY_APP, config: CANARY_CONFIG, toml };
 
@@ -70,7 +86,7 @@ test("the workflow triggers only on develop pushes and manual runs", () => {
 test("the workflow job is gated to develop, uses the canary environment and runs the guard before flyctl", () => {
   assert.match(workflow, /if: github\.ref == 'refs\/heads\/develop'/);
   assert.match(workflow, /^\s+environment: canary$/m);
-  const guard = workflow.indexOf("canary-deploy-guard.mjs");
+  const guard = workflow.indexOf("canary-deploy-guard-cli.mjs");
   const deploy = workflow.indexOf("flyctl deploy");
   assert.ok(guard > 0 && deploy > guard, "the guard step must come before flyctl deploy");
   assert.match(workflow, /FLY_APP: signal-story-relay-canary/);
@@ -107,7 +123,140 @@ test("the only secret the workflow reads is the canary Fly deploy token", () => 
 });
 
 test("no em-dashes in the deploy files", () => {
-  for (const text of [workflow, toml, read("scripts/canary-deploy-guard.mjs")]) {
+  const files = ["scripts/canary-deploy-guard.mjs", "scripts/canary-deploy-guard-cli.mjs", "scripts/fly-entrypoint.sh"];
+  for (const text of [workflow, toml, ...files.map(read)]) {
     assert.ok(!text.includes("—"));
   }
+});
+
+// Fail closed: the command line the workflow runs.
+
+test("the command line passes for the canary on develop", () => {
+  const r = runCli(goodEnv);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /canary deploy target ok/);
+});
+
+test("the command line exits 1 for main, another app, another config, with the reasons", () => {
+  const cases = [
+    { ...goodEnv, GITHUB_REF: "refs/heads/main" },
+    { ...goodEnv, FLY_APP: "signal-story-relay" },
+    { ...goodEnv, FLY_CONFIG: "deploy/fly/fly.prod.toml" },
+  ];
+  for (const env of cases) {
+    const r = runCli(env);
+    assert.equal(r.status, 1, JSON.stringify(env));
+    assert.match(r.stderr, /canary deploy refused/);
+  }
+});
+
+test("the command line exits 1 when run through a symlinked path (no silent pass)", () => {
+  const dir = path.join(scratch, "linked");
+  mkdirSync(dir);
+  const link = path.join(dir, "guard.mjs");
+  symlinkSync(cliPath, link);
+  const bad = runCli({ ...goodEnv, GITHUB_REF: "refs/heads/main" }, { script: link });
+  assert.equal(bad.status, 1, "a symlinked invocation must still check, and refuse main");
+  assert.match(bad.stderr, /canary deploy refused/);
+  const ok = runCli(goodEnv, { script: link });
+  assert.equal(ok.status, 0, ok.stderr);
+});
+
+test("the command line exits 1 for missing values, unknown arguments and an unreadable config", () => {
+  for (const missing of ["GITHUB_REF", "FLY_APP", "FLY_CONFIG"]) {
+    const env = { ...goodEnv };
+    delete env[missing];
+    const r = runCli(env);
+    assert.equal(r.status, 1, `${missing} missing`);
+    assert.match(r.stderr, /missing environment/);
+  }
+  assert.equal(runCli({ ...goodEnv, GITHUB_REF: "" }).status, 1);
+  const extra = runCli(goodEnv, { args: ["--force"] });
+  assert.equal(extra.status, 1);
+  assert.match(extra.stderr, /unexpected arguments/);
+  const noFile = runCli({ ...goodEnv, FLY_CONFIG: "deploy/fly/does-not-exist.toml" });
+  assert.equal(noFile.status, 1);
+  assert.match(noFile.stderr, /cannot read the Fly config/);
+});
+
+// The relay is never open, and never migrates as the app role.
+
+test("the guard fails when the relay would start open", () => {
+  for (const key of ["BUZZ_REQUIRE_AUTH_TOKEN", "BUZZ_REQUIRE_RELAY_MEMBERSHIP"]) {
+    assert.match(toml, new RegExp(`^${key} = "true"$`, "m"), `${key} is set to true in the canary config`);
+    const missing = toml.replace(new RegExp(`^${key} = "true"\\n`, "m"), "");
+    assert.notEqual(missing, toml);
+    assert.ok(checkCanaryTarget({ ...good, toml: missing }).some((p) => p.includes(key)), `${key} missing is refused`);
+    for (const value of ["false", "0", "", "TRUE", "yes"]) {
+      const wrong = toml.replace(`${key} = "true"`, `${key} = "${value}"`);
+      assert.ok(checkCanaryTarget({ ...good, toml: wrong }).some((p) => p.includes(key)), `${key}=${value} is refused`);
+    }
+  }
+});
+
+test("migrations are a release command run as the owner role, never at relay start", () => {
+  assert.doesNotMatch(toml, /^\s*BUZZ_AUTO_MIGRATE\s*=/m);
+  assert.ok(checkCanaryTarget({ ...good, toml: `${toml}\nBUZZ_AUTO_MIGRATE = "true"\n` }).some((p) => p.includes("BUZZ_AUTO_MIGRATE")));
+  const release = /^release_command = "(.*)"$/m.exec(toml);
+  assert.ok(release, "release_command is set");
+  assert.match(release[1], /buzz-admin migrate/);
+  const noRelease = toml.replace(/^release_command = .*\n/m, "");
+  assert.ok(checkCanaryTarget({ ...good, toml: noRelease }).some((p) => p.includes("release_command")));
+  const appRole = toml.replaceAll("SS_MIGRATION_DATABASE_URL", "DATABASE_URL");
+  assert.ok(checkCanaryTarget({ ...good, toml: appRole }).some((p) => p.includes("release_command")));
+});
+
+// Run the real release command text with a stub in place of buzz-admin: it must hand the OWNER url to the
+// migrate process as DATABASE_URL, and must not run at all without it.
+function runRelease(env) {
+  const release = /^release_command = "(.*)"$/m.exec(toml)[1].replace(/\\"/g, '"');
+  const bin = path.join(scratch, "bin");
+  mkdirSync(bin, { recursive: true });
+  const stub = path.join(bin, "buzz-admin");
+  writeFileSync(stub, '#!/bin/sh\necho "ARGS=$* DATABASE_URL=$DATABASE_URL"\n');
+  chmodSync(stub, 0o755);
+  const script = release.replace("/usr/local/bin/buzz-admin", stub);
+  // Same path Fly takes: the entrypoint runs the release command when RELEASE_COMMAND=1.
+  const m = /^sh -c '(.*)'$/s.exec(script);
+  assert.ok(m, "release_command is sh -c '...'");
+  return spawnSync(path.join(repoRoot, "scripts/fly-entrypoint.sh"), ["sh", "-c", m[1]], {
+    env: { PATH: process.env.PATH, RELEASE_COMMAND: "1", ...env },
+    encoding: "utf8",
+  });
+}
+
+test("the release command migrates with the owner url as DATABASE_URL, for that process only", () => {
+  const r = runRelease({ DATABASE_URL: "postgres://app-role", SS_MIGRATION_DATABASE_URL: "postgres://owner-role" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "ARGS=migrate DATABASE_URL=postgres://owner-role");
+});
+
+test("the release command refuses to run without the owner url (it never falls back to the app role)", () => {
+  for (const env of [{ DATABASE_URL: "postgres://app-role" }, { DATABASE_URL: "postgres://app-role", SS_MIGRATION_DATABASE_URL: "" }]) {
+    const r = runRelease(env);
+    assert.notEqual(r.status, 0);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /SS_MIGRATION_DATABASE_URL is not set/);
+  }
+});
+
+test("the entrypoint refuses an empty release command", () => {
+  const r = spawnSync(path.join(repoRoot, "scripts/fly-entrypoint.sh"), [], {
+    env: { PATH: process.env.PATH, RELEASE_COMMAND: "1" },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 64);
+});
+
+test("CI and the deploy workflow both run these tests", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /node --test .*scripts\/canary-deploy-guard\.test\.mjs/);
+  assert.match(ci, /'scripts\/canary-deploy-guard\*'/);
+  const tests = workflow.indexOf("node --test scripts/canary-deploy-guard.test.mjs");
+  const guard = workflow.indexOf("canary-deploy-guard-cli.mjs");
+  assert.ok(tests > 0 && guard > tests, "the guard tests run before the guard step");
+});
+
+test("the workflow does not leave checkout credentials in the workspace", () => {
+  assert.match(workflow, /persist-credentials: false/);
 });

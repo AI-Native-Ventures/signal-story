@@ -33,8 +33,11 @@ The relay does not connect as the table owner. Two roles split the work:
    Also set `SS_ENV` to `canary` or `prod`; the relay refuses to start with an owner URL and no
    `SS_ENV`.
 
-4. Start the relay. It runs the migrations as `ss_owner` (migration 1002 gives `ss_app` its
-   rights) and then serves as `ss_app`.
+4. Deploy. On canary the migrations are Fly's release command in `deploy/fly/signal-story-relay-canary.toml`
+   (`buzz-admin migrate` with `DATABASE_URL` set to the `ss_owner` URL for that one process; migration 1002
+   gives `ss_app` its rights). The running relay serves as `ss_app`, leaves `BUZZ_AUTO_MIGRATE` unset, and
+   uses `ss_owner` only to create future partitions at startup. On a developer machine you can instead set
+   `BUZZ_AUTO_MIGRATE=true` with `SS_MIGRATION_DATABASE_URL`, and the relay migrates as `ss_owner` itself.
 
 ## Running it again
 
