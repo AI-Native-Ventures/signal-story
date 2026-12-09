@@ -10,7 +10,9 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 export const SCREENS: Record<string, ScreenLoader> = {
-  "admin/SignIn": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
+  "admin/SettingsMsgs": () => import("../screens/SettingsMessages.tsx").then((m) => m.SettingsMessagesScreen),
+  "admin/SettingsNumbers": () => import("../screens/SettingsNumbers.tsx").then((m) => m.SettingsNumbersScreen),
+  "admin/SignIn":() => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInExpired": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInSent": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
 };
