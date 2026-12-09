@@ -13,6 +13,7 @@ export const SCREENS: Record<string, ScreenLoader> = {
   "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
   "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
   "admin/LeadsList": () => import("../screens/LeadsList.tsx").then((m) => m.LeadsListScreen),
+  "admin/Outreach": () => import("../screens/Outreach.tsx").then((m) => m.OutreachScreen),
   "admin/SignIn": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInExpired": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInSent": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),

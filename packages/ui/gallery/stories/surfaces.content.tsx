@@ -62,7 +62,15 @@ export function Bar({ percent, track, label }: { percent: string; track: string;
 export function DayFigure({ value, caption }: { value: string; caption: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
-      <span style={{ fontSize: 24, lineHeight: "30px", fontWeight: 700 }}>{value}</span>
+      <span
+        style={{
+          fontSize: "var(--ss-type-day-figure-size)",
+          lineHeight: "var(--ss-type-day-figure-line-height)",
+          fontWeight: "var(--ss-type-day-figure-weight)",
+        }}
+      >
+        {value}
+      </span>
       <span style={{ fontSize: 13, color: FAINT }}>{caption}</span>
     </div>
   );
