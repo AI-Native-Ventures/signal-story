@@ -128,6 +128,10 @@ pub async fn bind_deployment_community<R: HostResolver>(
 pub use buzz_core::tenant::relay_url_authority;
 
 /// The tenant of a request in Signal Story: always the default community.
+///
+/// No production caller yet: [`resolve_tenant`] and this type are the seam the admin API sign-in
+/// middleware (Task 8) builds its session on, and the Task 6 brief names them. The production
+/// request path already binds the community through [`HostResolver`] below.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SsTenant {
     /// The community id: always [`SS_COMMUNITY_ID`].

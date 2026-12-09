@@ -386,39 +386,51 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
     // Signal Story has exactly one community (migration 1000 inserts its row), so the membership
     // backfill and the owner bootstrap below always target it. Colony derived a community per
     // relay URL host and seeded it here; that machinery is gone.
-    let deployment_community = Some(buzz_core::tenant::CommunityId::from_uuid(
-        buzz_core::tenant::SS_COMMUNITY_ID,
-    ));
+    let deployment_community =
+        buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID);
+
+    // Fail fast when migration 1000 has not run: without the community row every write that
+    // names a community breaks on its foreign key, and the backfill and owner bootstrap below
+    // would only log it.
+    let community_row_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM communities WHERE id = $1)")
+            .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+            .fetch_one(db.ss_writer_pool())
+            .await
+            .map_err(|e| anyhow::anyhow!("could not check for the default community: {e}"))?;
+    if !community_row_exists {
+        return Err(anyhow::anyhow!(
+            "the default community {} is missing: migration 1000_ss_default_community has not run \
+             (run the migrations as the table owner, see SS_MIGRATION_DATABASE_URL)",
+            buzz_core::tenant::SS_COMMUNITY_ID
+        ));
+    }
 
     // NIP-43: migrate any existing pubkey_allowlist entries to relay_members.
     // Idempotent — safe to run every startup. Must run before bootstrap_owner
     // so that existing allowlist users become relay members before the owner
     // is promoted (otherwise enabling membership locks everyone out).
-    if let Some(community) = deployment_community {
-        match db.backfill_from_allowlist(community).await {
-            Ok(0) => {}
-            Ok(n) => info!("Backfilled {n} pubkey_allowlist entries into relay_members"),
-            Err(e) => {
-                if config.require_relay_membership {
-                    error!(
-                        "Fatal: failed to backfill allowlist with membership enforcement enabled: {e}"
-                    );
-                    return Err(anyhow::anyhow!(
-                        "Failed to backfill pubkey_allowlist (required when BUZZ_REQUIRE_RELAY_MEMBERSHIP=true): {e}"
-                    ));
-                } else {
-                    error!("Failed to backfill pubkey_allowlist (non-fatal): {e}");
-                }
+    match db.backfill_from_allowlist(deployment_community).await {
+        Ok(0) => {}
+        Ok(n) => info!("Backfilled {n} pubkey_allowlist entries into relay_members"),
+        Err(e) => {
+            if config.require_relay_membership {
+                error!(
+                    "Fatal: failed to backfill allowlist with membership enforcement enabled: {e}"
+                );
+                return Err(anyhow::anyhow!(
+                    "Failed to backfill pubkey_allowlist (required when BUZZ_REQUIRE_RELAY_MEMBERSHIP=true): {e}"
+                ));
+            } else {
+                error!("Failed to backfill pubkey_allowlist (non-fatal): {e}");
             }
         }
     }
 
     // NIP-43: ensure the configured relay owner always holds the owner role
     // within the deployment community.
-    if let (Some(community), Some(owner_pubkey)) =
-        (deployment_community, config.relay_owner_pubkey.as_ref())
-    {
-        match db.bootstrap_owner(community, owner_pubkey).await {
+    if let Some(owner_pubkey) = config.relay_owner_pubkey.as_ref() {
+        match db.bootstrap_owner(deployment_community, owner_pubkey).await {
             Ok(()) => info!(pubkey = %owner_pubkey, "Relay owner bootstrapped"),
             Err(e) => {
                 if config.require_relay_membership {

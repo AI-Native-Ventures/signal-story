@@ -43,6 +43,11 @@ pub async fn lock_key(conn: &mut PgConnection, key: &str) -> Result<(), sqlx::Er
 }
 
 /// Append one version. The caller has already validated `value` against the key's kind.
+///
+/// Do not call this from anywhere but `buzz_relay::ss::settings::set_checked` (reached through
+/// `set_in_tx`): that is the only path that validates the value against its `SettingDef`, takes
+/// the key lock and writes the activity line. A test in `buzz-relay` fails when any other file
+/// calls it. The table itself has no CHECK on the value or on versions being contiguous.
 pub async fn append(
     conn: &mut PgConnection,
     key: &str,

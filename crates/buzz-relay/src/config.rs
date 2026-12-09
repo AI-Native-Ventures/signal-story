@@ -1116,6 +1116,9 @@ impl SsEnv {
 
     /// True only for an explicit `dev` or `canary`. Use this for anything gated on those two
     /// (for example the test clock). Unset is false.
+    ///
+    /// No production caller in Task 6: the first one is P2-T17's test clock guard
+    /// (`ss_test_clock_from_lookup`), which is why this lives next to [`SsEnv`] now.
     pub fn is_dev_or_canary(self) -> bool {
         matches!(self, Self::Dev | Self::Canary)
     }
@@ -1190,6 +1193,15 @@ impl SsConfig {
         let migration_database_url = lookup("SS_MIGRATION_DATABASE_URL")
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
+        // Only a deployed host (canary or prod) or a developer with a split-role database sets the
+        // owner URL, and every one of them also names its environment. An owner URL with no
+        // `SS_ENV` means a deploy forgot the variable, so refuse rather than start as `Unset`.
+        if migration_database_url.is_some() && env == SsEnv::Unset {
+            return Err(ConfigError::InvalidValue(
+                "SS_MIGRATION_DATABASE_URL is set but SS_ENV is not: set SS_ENV to dev, canary or prod"
+                    .to_string(),
+            ));
+        }
         Ok(Self {
             env,
             test_endpoints,
@@ -2910,10 +2922,10 @@ mod tests {
 
     #[test]
     fn ss_migration_database_url_is_trimmed_and_blank_means_unset() {
-        let c = SsConfig::from_lookup(lookup(&[(
-            "SS_MIGRATION_DATABASE_URL",
-            "  postgres://owner@db/x  ",
-        )]))
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_ENV", "dev"),
+            ("SS_MIGRATION_DATABASE_URL", "  postgres://owner@db/x  "),
+        ]))
         .unwrap();
         assert_eq!(
             c.migration_database_url.as_deref(),
@@ -2922,12 +2934,35 @@ mod tests {
         let c = SsConfig::from_lookup(lookup(&[("SS_MIGRATION_DATABASE_URL", "   ")])).unwrap();
         assert_eq!(c.migration_database_url, None);
         // The URL is a credential: it must never show up in the Debug output.
-        let c = SsConfig::from_lookup(lookup(&[(
-            "SS_MIGRATION_DATABASE_URL",
-            "postgres://owner:secret@db/x",
-        )]))
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_ENV", "canary"),
+            ("SS_MIGRATION_DATABASE_URL", "postgres://owner:secret@db/x"),
+        ]))
         .unwrap();
         assert!(!format!("{c:?}").contains("secret"));
+    }
+
+    /// An owner URL with no `SS_ENV` is a deploy that forgot the variable: refuse to start.
+    #[test]
+    fn owner_url_without_ss_env_is_refused() {
+        for env in [None, Some("")] {
+            let mut set = vec![("SS_MIGRATION_DATABASE_URL", "postgres://owner@db/x")];
+            if let Some(env) = env {
+                set.push(("SS_ENV", env));
+            }
+            let err = SsConfig::from_lookup(lookup(&set)).expect_err("must refuse");
+            assert!(err.to_string().contains("SS_ENV is not"), "{env:?}: {err}");
+            let err = Config::from_lookup(lookup(&set)).expect_err("Config must refuse too");
+            assert!(err.to_string().contains("SS_ENV is not"), "{env:?}: {err}");
+        }
+        // Setting the environment makes it fine, for each environment.
+        for env in ["dev", "canary", "prod"] {
+            SsConfig::from_lookup(lookup(&[
+                ("SS_ENV", env),
+                ("SS_MIGRATION_DATABASE_URL", "postgres://owner@db/x"),
+            ]))
+            .unwrap_or_else(|e| panic!("{env}: {e}"));
+        }
     }
 
     /// The case that matters: an operator who pinned the old flag to `false`

@@ -152,6 +152,45 @@ fn migrations_fingerprint() -> String {
     hex::encode(&hasher.finalize()[..8])
 }
 
+/// The migrations are embedded into `buzz-db` when it is compiled (`sqlx::migrate!`), but the
+/// template is named after the files on disk. After editing a `.sql` file without rebuilding
+/// `buzz-db`, the migrator would apply the OLD text under the NEW name, and that wrong template
+/// would then be reused by every later run. Compare what was applied (sqlx records the SHA-384 of
+/// each file's text) with the files now on disk; `Some(message)` when they differ.
+async fn embedded_migrations_differ_from_disk(pool: &PgPool) -> Option<String> {
+    let applied: Vec<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT version, checksum FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(pool)
+            .await
+            .expect("read the migration ledger");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    for (version, checksum) in applied {
+        let prefix = format!("{version:04}_");
+        let Some(file) = std::fs::read_dir(&dir)
+            .expect("read the migrations directory")
+            .map(|entry| entry.expect("migration entry").path())
+            .find(|path| {
+                path.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".sql"))
+            })
+        else {
+            return Some(format!(
+                "migration {version} was applied but has no file on disk: rebuild buzz-db"
+            ));
+        };
+        let text = std::fs::read(&file).expect("read a migration");
+        if sha2::Sha384::digest(&text).as_slice() != checksum.as_slice() {
+            return Some(format!(
+                "migration {} on disk differs from the one compiled into buzz-db: touch \
+                 crates/buzz-db/src/runtime/migration.rs (or run `cargo clean -p buzz-db`) and run again",
+                file.display()
+            ));
+        }
+    }
+    None
+}
+
 /// Make sure the migrated template exists and return its name. Safe to call from many test
 /// processes at once: one builds it under an advisory lock, the rest wait and reuse it.
 async fn ensure_template(admin: &PgPool, admin_url: &str) -> String {
@@ -188,7 +227,17 @@ async fn ensure_template(admin: &PgPool, admin_url: &str) -> String {
         buzz_db::migration::run_migrations(&pool)
             .await
             .expect("run migrations as owner");
+        let stale = embedded_migrations_differ_from_disk(&pool).await;
         pool.close().await;
+        if let Some(message) = stale {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "DROP DATABASE IF EXISTS {building}"
+            )))
+            .execute(&mut *conn)
+            .await
+            .expect("drop the stale template");
+            panic!("{message}");
+        }
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "ALTER DATABASE {building} RENAME TO {template}"
         )))

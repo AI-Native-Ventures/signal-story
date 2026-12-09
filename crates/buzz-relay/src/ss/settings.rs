@@ -49,6 +49,17 @@ pub enum SettingError {
         /// Largest allowed value.
         max: i64,
     },
+    /// The caller said which version it was changing, and the setting has moved on since.
+    /// Nothing was stored.
+    #[error("{key} is at version {current_version}, not the version you were changing")]
+    Stale {
+        /// The setting's key.
+        key: String,
+        /// The version now in force.
+        current_version: i32,
+        /// The value now in force.
+        current_value: Value,
+    },
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -106,12 +117,43 @@ pub async fn set_in_tx<'c, A>(
 where
     A: Acquire<'c, Database = Postgres>,
 {
+    set_checked(db, key, value, actor, None).await
+}
+
+/// [`set_in_tx`] with an optional compare-and-set: when `expected_version` is given and is not the
+/// version in force once this change holds the key's lock, nothing is stored and the result is
+/// [`SettingError::Stale`] with the version and value now in force. Two admins who both loaded
+/// version 3 therefore cannot both succeed: the second one is told, instead of silently
+/// overwriting the first. A key with no stored row is at version 1 (its default).
+pub async fn set_checked<'c, A>(
+    db: A,
+    key: &str,
+    value: Value,
+    actor: Actor,
+    expected_version: Option<i32>,
+) -> Result<i32, SettingError>
+where
+    A: Acquire<'c, Database = Postgres>,
+{
     let def = find(key)?;
     check(def, &value)?;
 
     let mut tx = db.begin().await?;
     buzz_db::ss_settings::lock_key(&mut tx, key).await?;
-    let (from_version, from) = match buzz_db::ss_settings::latest(&mut tx, key).await? {
+    let stored = buzz_db::ss_settings::latest(&mut tx, key).await?;
+    if let Some(expected) = expected_version {
+        let (current_version, current_value) =
+            stored.clone().unwrap_or_else(|| (1, def.default.clone()));
+        if expected != current_version {
+            // The transaction is dropped here, which rolls it back: nothing was written.
+            return Err(SettingError::Stale {
+                key: key.to_owned(),
+                current_version,
+                current_value,
+            });
+        }
+    }
+    let (from_version, from) = match stored {
         Some(current) => current,
         None => {
             // A key added in code after the seeding migration: store its default as version 1
@@ -193,6 +235,16 @@ impl IntoResponse for SettingError {
                 &format!("Use a value between {min} and {max}."),
                 json!({"min": min, "max": max}),
             ),
+            SettingError::Stale {
+                current_version,
+                current_value,
+                ..
+            } => error(
+                StatusCode::CONFLICT,
+                "stale_version",
+                "Someone else changed this setting. Review the new value and try again.",
+                json!({"version": current_version, "value": current_value}),
+            ),
             SettingError::Database(e) => {
                 tracing::error!(error = %e, "settings database error");
                 error(
@@ -225,6 +277,9 @@ async fn get_setting(
 #[derive(Deserialize)]
 struct PutBody {
     value: Value,
+    /// The version the caller loaded. When present and out of date the change is refused (409).
+    #[serde(default)]
+    expected_version: Option<i32>,
 }
 
 async fn put_setting(
@@ -249,7 +304,11 @@ async fn put_setting(
             json!({}),
         );
     }
-    let Ok(PutBody { value }) = serde_json::from_slice(&body) else {
+    let Ok(PutBody {
+        value,
+        expected_version,
+    }) = serde_json::from_slice(&body)
+    else {
         return error(
             StatusCode::BAD_REQUEST,
             "bad_body",
@@ -257,7 +316,15 @@ async fn put_setting(
             json!({}),
         );
     };
-    match set_in_tx(&pool, &key, value.clone(), session.actor()).await {
+    match set_checked(
+        &pool,
+        &key,
+        value.clone(),
+        session.actor(),
+        expected_version,
+    )
+    .await
+    {
         Ok(version) => {
             Json(json!({"key": key, "value": value, "version": version})).into_response()
         }
@@ -274,4 +341,71 @@ pub fn router(pool: PgPool) -> Router {
             get_route(get_setting).put(put_setting),
         )
         .with_state(pool)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                rust_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Guard: `buzz_db::ss_settings::append` and `lock_key` trust their caller to have validated
+    /// the value, so the only caller in the workspace is `set_checked` in this file. Another
+    /// caller would skip `SettingDef` validation, the key lock and the activity line.
+    #[test]
+    fn only_set_checked_appends_to_ss_settings() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(&crates)
+            .expect("read crates dir")
+            .flatten()
+        {
+            rust_files(&entry.path().join("src"), &mut files);
+            rust_files(&entry.path().join("tests"), &mut files);
+        }
+        assert!(
+            files.len() > 100,
+            "the scan found too few files to mean anything"
+        );
+
+        // Built from pieces so this file does not match its own needles.
+        let needles = [
+            ["ss_settings", "::append("].concat(),
+            ["ss_settings", "::lock_key("].concat(),
+        ];
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let allowed = [
+            manifest.join("src/ss/settings.rs"),
+            manifest.join("../buzz-db/src/store/ss_settings.rs"),
+        ]
+        .map(|p| p.canonicalize().expect("allowed file exists"));
+        let offenders: Vec<_> = files
+            .iter()
+            .filter(|path| {
+                !path
+                    .canonicalize()
+                    .is_ok_and(|canonical| allowed.contains(&canonical))
+            })
+            .filter(|path| {
+                let text = std::fs::read_to_string(path).unwrap_or_default();
+                needles.iter().any(|needle| text.contains(needle.as_str()))
+            })
+            .collect();
+        assert!(
+            offenders.is_empty(),
+            "only set_checked may append to ss_settings, found: {offenders:?}"
+        );
+    }
 }

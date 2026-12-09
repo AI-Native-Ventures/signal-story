@@ -211,6 +211,200 @@ async fn cluster_global_app_role_is_append_only_on_settings_and_cannot_change_sc
         .expect("app can read the existing relay tables");
 }
 
+/// The append-only list, read from where it lives: migration 1002.
+fn append_only_list() -> Vec<String> {
+    const GRANTS: &str = include_str!("../../../../migrations/1002_ss_app_grants.sql");
+    let between = GRANTS
+        .split("-- begin append-only list")
+        .nth(1)
+        .and_then(|rest| rest.split("-- end append-only list").next())
+        .expect("migration 1002 has the begin and end markers around the append-only list");
+    let names: Vec<String> = between
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .trim_end_matches(',')
+                .strip_prefix('\'')?
+                .strip_suffix('\'')
+                .map(str::to_owned)
+        })
+        .collect();
+    assert!(
+        names.len() >= 6,
+        "the list in 1002 lost entries, parsed: {names:?}"
+    );
+    names
+}
+
+fn is_permission_denied(err: &sqlx::Error) -> bool {
+    err.to_string().contains("permission denied")
+}
+
+async fn run_as_app(t: &TestDb, sql: String) -> Result<(), sqlx::Error> {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&t.app)
+        .await
+        .map(|_| ())
+}
+
+/// Guard: migration 1002's append-only list. For every table named there, the app role can read
+/// and append, and every UPDATE, DELETE and TRUNCATE is refused by Postgres itself.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn cluster_global_app_role_is_refused_on_every_append_only_table() {
+    let t = TestDb::new().await;
+    for table in append_only_list() {
+        let column: String = sqlx::query_scalar(
+            "SELECT attname::text FROM pg_attribute \
+             WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped \
+               AND attidentity = '' AND attgenerated = '' \
+             ORDER BY attnum LIMIT 1",
+        )
+        .bind(&table)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap_or_else(|e| panic!("{table} is in the list but not in the database: {e}"));
+
+        run_as_app(&t, format!("SELECT count(*) FROM {table}"))
+            .await
+            .unwrap_or_else(|e| panic!("{table}: app can read: {e}"));
+        let can_insert: bool =
+            sqlx::query_scalar("SELECT has_table_privilege('ss_app', $1, 'INSERT')")
+                .bind(&table)
+                .fetch_one(&t.owner)
+                .await
+                .unwrap();
+        assert!(can_insert, "{table}: the app must still be able to append");
+
+        for sql in [
+            format!("UPDATE {table} SET {column} = {column}"),
+            format!("DELETE FROM {table}"),
+            format!("TRUNCATE {table}"),
+        ] {
+            let err = run_as_app(&t, sql.clone())
+                .await
+                .expect_err(&format!("{sql} must be refused"));
+            assert!(is_permission_denied(&err), "{sql}: {err}");
+        }
+    }
+}
+
+/// Every table in `public` (not a partition) whose name contains "audit" or "activity" that the
+/// list does not name.
+async fn unlisted_history_tables(t: &TestDb, list: &[String]) -> Vec<String> {
+    let found: Vec<String> = sqlx::query_scalar(
+        "SELECT c.relname::text FROM pg_class c \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition \
+           AND c.relname ~* '(audit|activity)' \
+         ORDER BY 1",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    assert!(
+        found.len() >= 5,
+        "the name match found too little to be a real guard: {found:?}"
+    );
+    found.into_iter().filter(|n| !list.contains(n)).collect()
+}
+
+/// Guard: a new audit or activity table cannot be forgotten. The blanket grant and the default
+/// privileges give every table UPDATE and DELETE, so a history table that is not in the list is
+/// open to the app role.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn cluster_global_every_audit_or_activity_table_is_in_the_append_only_list() {
+    let t = TestDb::new().await;
+    let list = append_only_list();
+    assert_eq!(
+        unlisted_history_tables(&t, &list).await,
+        Vec::<String>::new(),
+        "name these tables in the append-only list in migration 1002"
+    );
+
+    // The guard bites: a new table that looks like history and is not in the list is reported,
+    // and is in fact fully writable by the app role until it is listed.
+    sqlx::raw_sql("CREATE TABLE ss_future_audit_trail (id int, note text)")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        unlisted_history_tables(&t, &list).await,
+        vec!["ss_future_audit_trail".to_string()]
+    );
+    run_as_app(&t, "DELETE FROM ss_future_audit_trail".to_string())
+        .await
+        .expect("an unlisted table really is open to the app role");
+}
+
+/// Guard: migration 1002 gives the app role no way to move a sequence. USAGE (nextval) and SELECT
+/// only, for the sequences that exist and for ones created later.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn cluster_global_app_role_cannot_set_a_sequence() {
+    let t = TestDb::new().await;
+    // A sequence created after the migration, as a later migration would.
+    sqlx::raw_sql("CREATE SEQUENCE ss_future_seq")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let rows: Vec<(String, bool, bool, bool)> = sqlx::query_as(
+        "SELECT sequencename::text, \
+                has_sequence_privilege('ss_app', quote_ident(schemaname) || '.' || quote_ident(sequencename), 'USAGE'), \
+                has_sequence_privilege('ss_app', quote_ident(schemaname) || '.' || quote_ident(sequencename), 'SELECT'), \
+                has_sequence_privilege('ss_app', quote_ident(schemaname) || '.' || quote_ident(sequencename), 'UPDATE') \
+         FROM pg_sequences WHERE schemaname = 'public' ORDER BY 1",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    assert!(
+        rows.iter().any(|r| r.0 == "ss_future_seq") && rows.len() >= 2,
+        "expected the existing sequences and the new one: {rows:?}"
+    );
+    for (name, usage, select, update) in &rows {
+        assert!(*usage && *select, "{name}: app needs USAGE and SELECT");
+        assert!(!*update, "{name}: app must not be able to setval");
+    }
+
+    // And the behaviour, not just the catalog: nextval works (an insert that takes the next id),
+    // setval is refused.
+    sqlx::query(
+        "INSERT INTO ss_activity_stub (community_id, actor_kind, action) \
+         SELECT id, 'system', 'test.nextval' FROM communities",
+    )
+    .execute(&t.app)
+    .await
+    .expect("the app can draw the next id");
+    let err = run_as_app(
+        &t,
+        "SELECT setval(pg_get_serial_sequence('ss_activity_stub', 'id'), 1000000)".to_string(),
+    )
+    .await
+    .expect_err("setval must be refused");
+    assert!(is_permission_denied(&err), "{err}");
+}
+
+/// Guard: migration 1002. The migration ledger belongs to the owner role alone.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn cluster_global_app_role_has_no_access_to_the_migration_ledger() {
+    let t = TestDb::new().await;
+    for sql in [
+        "SELECT count(*) FROM _sqlx_migrations",
+        "INSERT INTO _sqlx_migrations DEFAULT VALUES",
+        "UPDATE _sqlx_migrations SET success = true",
+        "DELETE FROM _sqlx_migrations",
+        "TRUNCATE _sqlx_migrations",
+    ] {
+        let err = run_as_app(&t, sql.to_string())
+            .await
+            .expect_err(&format!("{sql} must be refused"));
+        assert!(is_permission_denied(&err), "{sql}: {err}");
+    }
+}
+
 /// Guard: migration 1000. Signal Story has exactly one community, with the fixed id.
 #[tokio::test]
 #[ignore = "requires Postgres"]
@@ -423,4 +617,137 @@ async fn http_put_reports_wrong_type_and_out_of_range_plainly() {
         "{status}"
     );
     assert_eq!(t.activity_count().await, 0);
+}
+
+async fn stored_versions(t: &TestDb, key: &str) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM ss_settings WHERE key = $1")
+        .bind(key)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap()
+}
+
+/// Guard: `expected_version` on PUT. Two admins who both loaded version 1: the first wins, the
+/// second gets 409 with what is now in force, and nothing of the second is stored or logged.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn http_put_with_a_stale_expected_version_is_409_and_stores_nothing() {
+    let t = TestDb::new().await;
+    let key = "computers.takeover_minutes";
+    let uri = format!("/api/ss/settings/{key}");
+    let s = session(&t, &[Permission::ChangeAgentInstructions]);
+
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        &uri,
+        Some(json!({"value": 20, "expected_version": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 2);
+
+    // The second writer also loaded version 1.
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        &uri,
+        Some(json!({"value": 30, "expected_version": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "stale_version");
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["value"], 20);
+    assert_eq!(
+        stored_versions(&t, key).await,
+        2,
+        "the refused change stored nothing"
+    );
+    assert_eq!(t.activity_count().await, 1, "and logged nothing");
+    assert_eq!(settings::get(&t.app, key).await.unwrap(), json!(20));
+
+    // Retrying with the version it was told about works.
+    let (status, body) = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        &uri,
+        Some(json!({"value": 30, "expected_version": 2})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 3);
+
+    // Without expected_version (or with null) nothing changes: the change goes through.
+    for (value, body_json) in [
+        (40, json!({"value": 40})),
+        (50, json!({"value": 50, "expected_version": null})),
+    ] {
+        let (status, body) = call(&t, Some(s.clone()), Method::PUT, &uri, Some(body_json)).await;
+        assert_eq!(status, StatusCode::OK, "{value}: {body}");
+    }
+    assert_eq!(settings::get(&t.app, key).await.unwrap(), json!(50));
+
+    // An expected_version that is not a whole number is a bad request, not a guess.
+    let (status, body) = call(
+        &t,
+        Some(s),
+        Method::PUT,
+        &uri,
+        Some(json!({"value": 60, "expected_version": "two"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(settings::get(&t.app, key).await.unwrap(), json!(50));
+}
+
+/// Guard: the version check happens under the key's lock. Two writers racing with the same
+/// expected_version: exactly one succeeds, the other is told 409.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires Postgres"]
+async fn http_put_two_racing_writers_with_the_same_expected_version_one_wins() {
+    let t = TestDb::new().await;
+    let key = "connections.check_interval_minutes";
+    let uri = format!("/api/ss/settings/{key}");
+    let s = session(&t, &[Permission::ConnectAccountsInviteAdmins]);
+
+    let a = call(
+        &t,
+        Some(s.clone()),
+        Method::PUT,
+        &uri,
+        Some(json!({"value": 20, "expected_version": 1})),
+    );
+    let b = call(
+        &t,
+        Some(s),
+        Method::PUT,
+        &uri,
+        Some(json!({"value": 25, "expected_version": 1})),
+    );
+    let ((status_a, body_a), (status_b, body_b)) = tokio::join!(a, b);
+
+    let mut statuses = [status_a, status_b];
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::OK, StatusCode::CONFLICT],
+        "{body_a} / {body_b}"
+    );
+    let (winner_value, loser_body) = if status_a == StatusCode::OK {
+        (20, body_b)
+    } else {
+        (25, body_a)
+    };
+    assert_eq!(loser_body["version"], 2);
+    assert_eq!(loser_body["value"], winner_value);
+    assert_eq!(stored_versions(&t, key).await, 2);
+    assert_eq!(t.activity_count().await, 1);
+    assert_eq!(
+        settings::get(&t.app, key).await.unwrap(),
+        json!(winner_value)
+    );
 }
