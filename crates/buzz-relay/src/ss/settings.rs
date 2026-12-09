@@ -1,0 +1,411 @@
+//! Typed, versioned settings: read, change (with an activity line) and the HTTP routes.
+//!
+//! The registry of keys, kinds, ranges and defaults is `buzz_core::ss::settings`; the table is
+//! `ss_settings` (append-only, one row per version). A change validates the value, takes a
+//! per-key lock, appends the next version and writes the `setting.changed` activity line, all in
+//! one transaction.
+//!
+//! Cost shape (see `buzz_db::ss_settings`): a read is one primary key lookup returning one row.
+//! A change is a lock, one lookup, one insert and one activity insert: four statements on a
+//! table that only ever holds a few hundred rows.
+
+use axum::body::Bytes;
+use axum::extract::{FromRequestParts, Path, State};
+use axum::http::request::Parts;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get as get_route;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sqlx::{Acquire, PgPool, Postgres};
+
+use buzz_core::ss::settings::{self as registry, SettingDef, ValueError};
+
+use super::activity::{self, Actor};
+use super::auth::{AdminSession, Permission};
+
+/// Why a setting could not be read or changed.
+#[derive(Debug, thiserror::Error)]
+pub enum SettingError {
+    /// No setting has this key.
+    #[error("no setting named {0}")]
+    UnknownKey(String),
+    /// The value is not the kind of thing this setting holds.
+    #[error("{key} must be {expected}")]
+    TypeMismatch {
+        /// The setting's key.
+        key: String,
+        /// What it holds, in plain words.
+        expected: &'static str,
+    },
+    /// The value is the right kind but outside the allowed range.
+    #[error("{key} must be between {min} and {max}")]
+    OutOfRange {
+        /// The setting's key.
+        key: String,
+        /// Smallest allowed value.
+        min: i64,
+        /// Largest allowed value.
+        max: i64,
+    },
+    /// The caller said which version it was changing, and the setting has moved on since.
+    /// Nothing was stored.
+    #[error("{key} is at version {current_version}, not the version you were changing")]
+    Stale {
+        /// The setting's key.
+        key: String,
+        /// The version now in force.
+        current_version: i32,
+        /// The value now in force.
+        current_value: Value,
+    },
+    /// The database failed.
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+}
+
+fn find(key: &str) -> Result<&'static SettingDef, SettingError> {
+    registry::def(key).ok_or_else(|| SettingError::UnknownKey(key.to_owned()))
+}
+
+fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
+    def.validate(value).map_err(|e| match e {
+        ValueError::TypeMismatch { expected } => SettingError::TypeMismatch {
+            key: def.key.to_owned(),
+            expected,
+        },
+        ValueError::OutOfRange { min, max } => SettingError::OutOfRange {
+            key: def.key.to_owned(),
+            min,
+            max,
+        },
+    })
+}
+
+/// The value in force and its version. A key with no stored row reports its default as version 1.
+pub async fn get_versioned<'c, A>(db: A, key: &str) -> Result<(i32, Value), SettingError>
+where
+    A: Acquire<'c, Database = Postgres>,
+{
+    let def = find(key)?;
+    let mut conn = db.acquire().await?;
+    Ok(buzz_db::ss_settings::latest(&mut conn, key)
+        .await?
+        .unwrap_or_else(|| (1, def.default.clone())))
+}
+
+/// The value in force for `key`.
+pub async fn get<'c, A>(db: A, key: &str) -> Result<Value, SettingError>
+where
+    A: Acquire<'c, Database = Postgres>,
+{
+    Ok(get_versioned(db, key).await?.1)
+}
+
+/// Change a setting and log it. Returns the new version.
+///
+/// `db` may be a pool (a transaction is opened and committed here) or a transaction or
+/// connection the caller already holds (the change joins it, and the caller commits). The
+/// setting row and the `setting.changed` activity line always commit or roll back together.
+pub async fn set_in_tx<'c, A>(
+    db: A,
+    key: &str,
+    value: Value,
+    actor: Actor,
+) -> Result<i32, SettingError>
+where
+    A: Acquire<'c, Database = Postgres>,
+{
+    set_checked(db, key, value, actor, None).await
+}
+
+/// [`set_in_tx`] with an optional compare-and-set: when `expected_version` is given and is not the
+/// version in force once this change holds the key's lock, nothing is stored and the result is
+/// [`SettingError::Stale`] with the version and value now in force. Two admins who both loaded
+/// version 3 therefore cannot both succeed: the second one is told, instead of silently
+/// overwriting the first. A key with no stored row is at version 1 (its default).
+pub async fn set_checked<'c, A>(
+    db: A,
+    key: &str,
+    value: Value,
+    actor: Actor,
+    expected_version: Option<i32>,
+) -> Result<i32, SettingError>
+where
+    A: Acquire<'c, Database = Postgres>,
+{
+    let def = find(key)?;
+    check(def, &value)?;
+
+    let mut tx = db.begin().await?;
+    buzz_db::ss_settings::lock_key(&mut tx, key).await?;
+    let stored = buzz_db::ss_settings::latest(&mut tx, key).await?;
+    if let Some(expected) = expected_version {
+        let (current_version, current_value) =
+            stored.clone().unwrap_or_else(|| (1, def.default.clone()));
+        if expected != current_version {
+            // The transaction is dropped here, which rolls it back: nothing was written.
+            return Err(SettingError::Stale {
+                key: key.to_owned(),
+                current_version,
+                current_value,
+            });
+        }
+    }
+    let (from_version, from) = match stored {
+        Some(current) => current,
+        None => {
+            // A key added in code after the seeding migration: store its default as version 1
+            // so history is complete and the activity line has a real "from".
+            buzz_db::ss_settings::append(&mut tx, key, 1, &def.default, None).await?;
+            (1, def.default.clone())
+        }
+    };
+    let version = from_version + 1;
+    buzz_db::ss_settings::append(&mut tx, key, version, &value, actor.id).await?;
+    activity::record(
+        &mut tx,
+        actor,
+        "setting.changed",
+        json!({"key": key, "from": from, "to": value}),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(version)
+}
+
+// ---- HTTP ---------------------------------------------------------------------------------
+
+/// The permission a key's area asks for. An area with no permission yet is closed to everyone.
+fn permission_for(def: &SettingDef) -> Option<Permission> {
+    match def.area() {
+        "computers" => Some(Permission::ChangeAgentInstructions),
+        "connections" => Some(Permission::ConnectAccountsInviteAdmins),
+        _ => None,
+    }
+}
+
+/// The signed-in admin, if the sign-in middleware (Task 8) put one in the request.
+struct MaybeSession(Option<AdminSession>);
+
+impl<S: Send + Sync> FromRequestParts<S> for MaybeSession {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(parts.extensions.get::<AdminSession>().cloned()))
+    }
+}
+
+fn error(status: StatusCode, code: &str, message: &str, extra: Value) -> Response {
+    let mut body = json!({"error": message, "code": code});
+    if let (Some(map), Value::Object(extra)) = (body.as_object_mut(), extra) {
+        map.extend(extra);
+    }
+    (status, Json(body)).into_response()
+}
+
+fn not_signed_in() -> Response {
+    error(
+        StatusCode::UNAUTHORIZED,
+        "not_signed_in",
+        "Sign in to continue.",
+        json!({}),
+    )
+}
+
+impl IntoResponse for SettingError {
+    fn into_response(self) -> Response {
+        match self {
+            SettingError::UnknownKey(_) => error(
+                StatusCode::NOT_FOUND,
+                "unknown_setting",
+                "There is no setting with that name.",
+                json!({}),
+            ),
+            SettingError::TypeMismatch { expected, .. } => error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "wrong_type",
+                &format!("This setting must be {expected}."),
+                json!({"expected": expected}),
+            ),
+            SettingError::OutOfRange { min, max, .. } => error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "out_of_range",
+                &format!("Use a value between {min} and {max}."),
+                json!({"min": min, "max": max}),
+            ),
+            SettingError::Stale {
+                current_version,
+                current_value,
+                ..
+            } => error(
+                StatusCode::CONFLICT,
+                "stale_version",
+                "Someone else changed this setting. Review the new value and try again.",
+                json!({"version": current_version, "value": current_value}),
+            ),
+            SettingError::Database(e) => {
+                tracing::error!(error = %e, "settings database error");
+                error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "Something went wrong. Try again.",
+                    json!({}),
+                )
+            }
+        }
+    }
+}
+
+async fn get_setting(
+    State(pool): State<PgPool>,
+    MaybeSession(session): MaybeSession,
+    Path(key): Path<String>,
+) -> Response {
+    if session.is_none() {
+        return not_signed_in();
+    }
+    match get_versioned(&pool, &key).await {
+        Ok((version, value)) => {
+            Json(json!({"key": key, "value": value, "version": version})).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct PutBody {
+    value: Value,
+    /// The version the caller loaded. When present and out of date the change is refused (409).
+    #[serde(default)]
+    expected_version: Option<i32>,
+}
+
+async fn put_setting(
+    State(pool): State<PgPool>,
+    MaybeSession(session): MaybeSession,
+    Path(key): Path<String>,
+    body: Bytes,
+) -> Response {
+    // Order matters: who you are, then what you may touch, only then what you sent.
+    let Some(session) = session else {
+        return not_signed_in();
+    };
+    let def = match find(&key) {
+        Ok(def) => def,
+        Err(e) => return e.into_response(),
+    };
+    if !permission_for(def).is_some_and(|p| session.allows(p)) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "You do not have permission to change this setting.",
+            json!({}),
+        );
+    }
+    let Ok(PutBody {
+        value,
+        expected_version,
+    }) = serde_json::from_slice(&body)
+    else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "bad_body",
+            "Send the new value as {\"value\": ...}.",
+            json!({}),
+        );
+    };
+    match set_checked(
+        &pool,
+        &key,
+        value.clone(),
+        session.actor(),
+        expected_version,
+    )
+    .await
+    {
+        Ok(version) => {
+            Json(json!({"key": key, "value": value, "version": version})).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+/// `GET` and `PUT /api/ss/settings/{key}`. Every request needs an [`AdminSession`] in its
+/// extensions (Task 8's middleware); until that exists every request is answered 401.
+pub fn router(pool: PgPool) -> Router {
+    Router::new()
+        .route(
+            "/api/ss/settings/{key}",
+            get_route(get_setting).put(put_setting),
+        )
+        .with_state(pool)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                rust_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Guard: `buzz_db::ss_settings::append` and `lock_key` trust their caller to have validated
+    /// the value, so the only caller in the workspace is `set_checked` in this file. Another
+    /// caller would skip `SettingDef` validation, the key lock and the activity line.
+    #[test]
+    fn only_set_checked_appends_to_ss_settings() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(&crates)
+            .expect("read crates dir")
+            .flatten()
+        {
+            rust_files(&entry.path().join("src"), &mut files);
+            rust_files(&entry.path().join("tests"), &mut files);
+        }
+        assert!(
+            files.len() > 100,
+            "the scan found too few files to mean anything"
+        );
+
+        // Built from pieces so this file does not match its own needles.
+        let needles = [
+            ["ss_settings", "::append("].concat(),
+            ["ss_settings", "::lock_key("].concat(),
+        ];
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let allowed = [
+            manifest.join("src/ss/settings.rs"),
+            manifest.join("../buzz-db/src/store/ss_settings.rs"),
+        ]
+        .map(|p| p.canonicalize().expect("allowed file exists"));
+        let offenders: Vec<_> = files
+            .iter()
+            .filter(|path| {
+                !path
+                    .canonicalize()
+                    .is_ok_and(|canonical| allowed.contains(&canonical))
+            })
+            .filter(|path| {
+                let text = std::fs::read_to_string(path).unwrap_or_default();
+                needles.iter().any(|needle| text.contains(needle.as_str()))
+            })
+            .collect();
+        assert!(
+            offenders.is_empty(),
+            "only set_checked may append to ss_settings, found: {offenders:?}"
+        );
+    }
+}

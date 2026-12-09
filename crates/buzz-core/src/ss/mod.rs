@@ -12,6 +12,8 @@ pub mod jobs;
 pub mod leaving;
 pub mod pacing;
 pub mod replies;
+/// Typed admin settings: the registry of keys, their kinds, ranges and defaults.
+pub mod settings;
 /// Pipeline stage machine: which stage moves are allowed, move-on percent and stuck cards.
 pub mod stage;
 /// Test mode: whether an effect runs or is simulated.

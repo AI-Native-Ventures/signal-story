@@ -184,6 +184,7 @@ CLOUD_ENV=(
 )
 
 nohup env \
+  SS_ENV=dev \
   DATABASE_URL=postgres://buzz:buzz_dev@localhost:5432/buzz \
   REDIS_URL=redis://localhost:6379 \
   RELAY_URL=ws://localhost:3000 \
