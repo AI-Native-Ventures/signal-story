@@ -37,6 +37,17 @@ pub struct Applied {
     pub uses: Vec<CreditUse>,
 }
 
+/// One credit against one amount due: `(to_charge, credit_left)`. The charge
+/// never goes below zero and any extra credit carries over. A negative amount
+/// or credit is an error.
+pub fn apply_credit(due_cents: i64, credit_cents: i64) -> Result<(i64, i64), BillingError> {
+    let applied = apply_credits(due_cents, &[Credit::new("credit", credit_cents)])?;
+    Ok((
+        applied.charged_cents,
+        credit_cents - applied.credit_used_cents,
+    ))
+}
+
 /// Take `credits` off `due_cents` in the order given: the caller must pass them
 /// oldest first, this function does not sort or check. The charge never goes below
 /// zero and a credit never gives up more than it holds. A negative credit

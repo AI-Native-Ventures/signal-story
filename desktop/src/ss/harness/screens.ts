@@ -4,12 +4,14 @@
 // The browser harness (main.tsx), the pixel check (tests/visual/ss-screens.browser.spec.ts) and the Electron harness
 // (Task 10) all walk this list. One screen may serve several boards, each with its own fixture (a state per board).
 import type { ComponentType } from "react";
+import { addPhase6 } from "../../../tests/visual/screens.p6.ts";
 
 /** Loads a screen component. `vm: never` lets every screen's own VM type fit in one list; the harness casts the fixture. */
 export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
-export const SCREENS: Record<string, ScreenLoader> = {
+// The Phase 1 to 5 entries, sorted by hand and tested as text (screens.test.mjs). Phase 6 entries are NOT written here.
+export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
   "admin/Batch": () => import("../screens/DailyList.tsx").then((m) => m.DailyListScreen),
   "admin/Campaign": () => import("../screens/Campaign.tsx").then((m) => m.CampaignScreen),
@@ -30,6 +32,10 @@ export const SCREENS: Record<string, ScreenLoader> = {
   "admin/StopList": () => import("../screens/StopList.tsx").then((m) => m.StopListScreen),
   "admin/TypeDetails": () => import("../screens/TypeDetails.tsx").then((m) => m.TypeDetailsScreen),
 };
+
+// Phase 6 adds its boards in desktop/tests/visual/p6/*.screens.ts (see screens.p6.ts). This is the list everyone walks: the
+// two joined and sorted. A key written in both places throws here, at load, naming both files.
+export const SCREENS: Record<string, ScreenLoader> = addPhase6(SCREENS_BASE);
 
 /**
  * Only for a board whose screen is not the first `body > div`: the board element the screen draws, as a selector
