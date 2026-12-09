@@ -5,6 +5,7 @@
 mod facts;
 mod files;
 mod html;
+mod urls;
 
 use std::collections::HashMap;
 

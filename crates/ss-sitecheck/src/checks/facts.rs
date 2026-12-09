@@ -37,19 +37,11 @@ pub(crate) fn phone_key(raw: &str) -> String {
     }
 }
 
+/// Turn what the pages said into findings. Mismatching links were already
+/// refused while the pages were read; this only asks whether the right ones
+/// are there.
 pub(crate) fn judge(summary: &Summary, facts: &BusinessFacts, sink: &mut Sink) {
-    let phone = phone_key(&facts.phone_e164);
-    let whatsapp = facts.whatsapp_e164.as_deref().map(phone_key);
-
-    if summary.tel_overflow || summary.whatsapp_overflow {
-        sink.push(
-            Code::PhoneMismatch,
-            None,
-            "more than 100 different tel or WhatsApp links in the bundle",
-        );
-    }
-
-    if phone.is_empty() {
+    if phone_key(&facts.phone_e164).is_empty() {
         sink.push(
             Code::PhoneMismatch,
             None,
@@ -57,50 +49,42 @@ pub(crate) fn judge(summary: &Summary, facts: &BusinessFacts, sink: &mut Sink) {
         );
     }
 
-    if summary.tel.is_empty() {
-        sink.push(Code::NoCallButton, None, "no tel: link on any page");
-    }
-    for (file, written) in &summary.tel {
-        if phone.is_empty() || phone_key(written) != phone {
-            sink.push(
-                Code::PhoneMismatch,
-                Some(file),
-                &format!(
-                    "tel: link has {written:?}, the business number is {}",
-                    facts.phone_e164
-                ),
-            );
-        }
+    if !summary.tel_found {
+        sink.push(
+            Code::NoCallButton,
+            None,
+            &format!(
+                "no page has the link tel:{} exactly",
+                facts.phone_e164.trim()
+            ),
+        );
     }
 
-    if whatsapp.is_some() && summary.whatsapp.is_empty() {
+    if facts.whatsapp_e164.is_some() && !summary.wa_found {
         sink.push(
             Code::NoWhatsappButton,
             None,
-            "the business has a WhatsApp number but no page links to it",
+            "the business has a WhatsApp number but no page has its exact https://wa.me link",
         );
-    }
-    for (file, number) in &summary.whatsapp {
-        let Some(number) = number else { continue };
-        let key = phone_key(number);
-        let known = key == phone || whatsapp.as_deref() == Some(key.as_str());
-        if !known || key.is_empty() {
-            sink.push(
-                Code::PhoneMismatch,
-                Some(file),
-                &format!("WhatsApp link has {number}, which is not a business number"),
-            );
-        }
     }
 
     if normalize_name(&facts.name).is_empty() {
         sink.push(Code::NameMissing, None, "the business facts have no name");
-    } else if !summary.name_found {
-        sink.push(
-            Code::NameMissing,
-            None,
-            "the business name does not appear in the words of any page",
-        );
+    } else if summary.index_seen {
+        if !summary.title_has_name {
+            sink.push(
+                Code::NameMissing,
+                Some("index.html"),
+                "the business name is not in the <title> of the index page",
+            );
+        }
+        if !summary.h1_has_name {
+            sink.push(
+                Code::NameMissing,
+                Some("index.html"),
+                "the business name is not in the text of a visible <h1> on the index page",
+            );
+        }
     }
 }
 

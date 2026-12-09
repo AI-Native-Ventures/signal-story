@@ -7,6 +7,49 @@ use std::time::Instant;
 
 use ss_sitecheck::{check, Bundle, BusinessFacts, Code, Limits, Report};
 
+/// Measures how long a call took. Wall time on a busy machine says little, so
+/// where `ps` can report this process's CPU time (macOS and Linux) the CPU
+/// seconds are used; elsewhere, wall seconds. Run under nextest (one process
+/// per test) so that other tests do not add to the CPU time.
+struct Clock {
+    wall: Instant,
+    cpu: Option<f64>,
+}
+
+impl Clock {
+    fn start() -> Self {
+        Self {
+            wall: Instant::now(),
+            cpu: cpu_seconds(),
+        }
+    }
+
+    fn elapsed(&self) -> f64 {
+        match (self.cpu, cpu_seconds()) {
+            (Some(before), Some(after)) => (after - before).max(0.0),
+            _ => self.wall.elapsed().as_secs_f64(),
+        }
+    }
+}
+
+/// CPU seconds this process has used, from `ps -o time=` (`[[d-]h:]m:ss.ss`).
+fn cpu_seconds() -> Option<f64> {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "time=", "-p", &std::process::id().to_string()])
+        .output()
+        .ok()?;
+    let text = std::str::from_utf8(&out.stdout).ok()?.trim().to_string();
+    let (days, rest) = match text.split_once('-') {
+        Some((d, r)) => (d.parse::<f64>().ok()?, r.to_string()),
+        None => (0.0, text),
+    };
+    let mut secs = 0.0;
+    for part in rest.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some(days * 86_400.0 + secs)
+}
+
 fn fixtures() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures"))
 }
@@ -329,13 +372,19 @@ fn phone_mismatch() {
     edit_pages(&mut b, |s| {
         s.replace("tel:+27825550142", "tel:+27825550143")
     });
+    let r = run(&b);
+    assert!(r.has(Code::PhoneMismatch), "{:#?}", r.findings);
+    // The right link is then missing everywhere, too.
+    assert!(r.has(Code::NoCallButton));
+    let mut b = good();
+    edit(&mut b, "contact.html", |s| {
+        s.replace("</main>", "<a href=\"tel:+27825550143\">x</a></main>")
+    });
     assert_only(&b, Code::PhoneMismatch);
 }
-
 #[test]
-fn every_south_african_spelling_of_the_right_number_passes() {
+fn other_spellings_of_the_right_number_are_named_not_exact() {
     for written in [
-        "+27825550142",
         "0825550142",
         "082 555 0142",
         "082-555-0142",
@@ -352,10 +401,17 @@ fn every_south_african_spelling_of_the_right_number_passes() {
             s.replace("tel:+27825550142", &format!("tel:{written}"))
         });
         let r = run(&b);
-        assert!(r.findings.is_empty(), "{written}: {:#?}", r.findings);
+        assert!(
+            r.findings
+                .iter()
+                .any(|f| f.code == Code::HtmlNotAllowed && f.detail.contains("tel:+27825550142")),
+            "{written}: {:#?}",
+            r.findings
+        );
+        // Nothing else says the number is wrong: it is the right number.
+        assert!(!r.has(Code::PhoneMismatch), "{written}: {:#?}", r.findings);
     }
 }
-
 #[test]
 fn every_spelling_of_a_wrong_number_blocks() {
     for written in [
@@ -365,7 +421,6 @@ fn every_spelling_of_a_wrong_number_blocks() {
         "+27 (0)82 555 0143",
         "0027825550143",
         "+44825550142",
-        "825550142",
         "0825550",
         "",
     ] {
@@ -374,22 +429,23 @@ fn every_spelling_of_a_wrong_number_blocks() {
             s.replace("tel:+27825550142", &format!("tel:{written}"))
         });
         let r = run(&b);
-        // "825550142" with no zero and no country code is lenient and passes.
-        if written == "825550142" {
-            assert!(r.findings.is_empty(), "{:#?}", r.findings);
-        } else {
-            assert_eq!(
-                blocking(&r),
-                BTreeSet::from([Code::PhoneMismatch]),
-                "{written:?}: {:#?}",
-                r.findings
-            );
-        }
+        assert!(r.has(Code::PhoneMismatch), "{written:?}: {:#?}", r.findings);
+        assert!(r.has_blocking());
     }
 }
-
 #[test]
-fn tel_links_are_judged_on_any_element_with_an_href() {
+fn tel_links_are_judged_on_every_link_element() {
+    let mut b = good();
+    edit(&mut b, "contact.html", |s| {
+        s.replace("</main>", "<area href=\"tel:+27825550199\"></main>")
+    });
+    assert_only(&b, Code::PhoneMismatch);
+    // Any other element with a tel href is not a link at all.
+    let mut b = good();
+    edit(&mut b, "contact.html", |s| {
+        s.replace("</main>", "<div href=\"tel:+27825550142\"></div></main>")
+    });
+    assert_only(&b, Code::HtmlNotAllowed);
     let mut b = good();
     edit(&mut b, "contact.html", |s| {
         s.replace(
@@ -397,17 +453,8 @@ fn tel_links_are_judged_on_any_element_with_an_href() {
             "<link rel=\"alternate\" href=\"tel:+27825550199\"></main>",
         )
     });
-    assert_only(&b, Code::PhoneMismatch);
-    let mut b = good();
-    edit(&mut b, "contact.html", |s| {
-        s.replace(
-            "</main>",
-            "<area href=\"tel:+27825550199\"><div href=\"tel:0825550199\"></div></main>",
-        )
-    });
-    assert_only(&b, Code::PhoneMismatch);
+    assert_only(&b, Code::HtmlNotAllowed);
 }
-
 #[test]
 fn facts_without_a_phone_never_match_a_bare_tel_link() {
     let mut f = facts();
@@ -424,11 +471,12 @@ fn whatsapp_to_another_number_is_a_phone_mismatch() {
     edit_pages(&mut b, |s| {
         s.replace("wa.me/27825550144", "wa.me/27825559999")
     });
-    assert_only(&b, Code::PhoneMismatch);
+    let r = run(&b);
+    assert!(r.has(Code::PhoneMismatch), "{:#?}", r.findings);
+    assert!(r.has(Code::NoWhatsappButton));
 }
-
 #[test]
-fn whatsapp_api_link_forms_are_understood() {
+fn whatsapp_api_link_forms_are_not_the_exact_link() {
     let mut b = good();
     edit_pages(&mut b, |s| {
         s.replace(
@@ -436,9 +484,10 @@ fn whatsapp_api_link_forms_are_understood() {
             "https://api.whatsapp.com/send?phone=27825550144&text=Hi",
         )
     });
-    assert!(run(&b).findings.is_empty());
+    let r = run(&b);
+    assert!(r.has(Code::PhoneMismatch), "{:#?}", r.findings);
+    assert!(r.has(Code::NoWhatsappButton));
 }
-
 #[test]
 fn no_call_button() {
     let mut b = good();
@@ -531,8 +580,7 @@ fn relative_links_with_query_fragment_and_dot_segments_pass() {
         s.replace(
             "</main>",
             "<a href=\"prices.html#top\">a</a><a href=\"./gallery.html?x=1\">b</a>\
-             <a href=\"assets/../contact.html\">c</a><a href=\"#\">d</a><a href=\"\">e</a>\
-             <a href=\"mailto:hi@example.test\">f</a></main>",
+             <a href=\"assets/../contact.html\">c</a><a href=\"#\">d</a></main>",
         )
     });
     assert!(run(&b).findings.is_empty());
@@ -571,19 +619,18 @@ fn root_relative_src_and_css_url() {
 }
 
 #[test]
-fn protocol_relative_anchor_is_not_a_root_relative_link() {
+fn protocol_relative_anchor_is_blocked_but_not_as_root_relative() {
     let mut b = good();
     edit(&mut b, "index.html", |s| {
         s.replace("</main>", "<a href=\"//cdn.example.test/x\">x</a></main>")
     });
-    assert!(run(&b).findings.is_empty());
+    assert_only(&b, Code::HtmlNotAllowed);
     let mut b = good();
     edit(&mut b, "index.html", |s| {
         s.replace("</main>", "<a href=\"prices.html\">x</a></main>")
     });
     assert!(run(&b).findings.is_empty());
 }
-
 #[test]
 fn protocol_relative_script_and_image_are_remote() {
     let mut b = good();
@@ -593,7 +640,8 @@ fn protocol_relative_script_and_image_are_remote() {
             "<script src=\"//cdn.example.test/x.js\"></script></main>",
         )
     });
-    assert_only(&b, Code::RemoteScript);
+    let r = run(&b);
+    assert!(r.has(Code::RemoteScript), "{:#?}", r.findings);
     let mut b = good();
     edit(&mut b, "index.html", |s| {
         s.replace(
@@ -603,7 +651,6 @@ fn protocol_relative_script_and_image_are_remote() {
     });
     assert_only(&b, Code::HotlinkedImage);
 }
-
 #[test]
 fn remote_script() {
     let mut b = good();
@@ -613,13 +660,22 @@ fn remote_script() {
             "<script src=\"https://cdn.example.test/x.js\"></script></head>",
         )
     });
-    assert_only(&b, Code::RemoteScript);
+    let r = run(&b);
+    assert!(r.has(Code::RemoteScript), "{:#?}", r.findings);
+    // The script element is refused whatever it loads.
+    assert!(r.has(Code::HtmlNotAllowed));
 }
-
 #[test]
-fn remote_stylesheet_frame_and_css_import_are_remote_scripts() {
+fn remote_stylesheet_is_a_remote_script_and_css_import_is_not_allowed() {
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</main>",
+            "<link rel=\"stylesheet\" href=\"https://fonts.example.test/a.css\"></main>",
+        )
+    });
+    assert_only(&b, Code::RemoteScript);
     for snippet in [
-        "<link rel=\"stylesheet\" href=\"https://fonts.example.test/a.css\">",
         "<style>@import url(\"https://fonts.example.test/a.css\");</style>",
         "<style>@import 'https://fonts.example.test/a.css';</style>",
     ] {
@@ -627,10 +683,10 @@ fn remote_stylesheet_frame_and_css_import_are_remote_scripts() {
         edit(&mut b, "index.html", |s| {
             s.replace("</main>", &format!("{snippet}</main>"))
         });
-        assert_only(&b, Code::RemoteScript);
+        let r = run(&b);
+        assert!(r.has(Code::HtmlNotAllowed), "{snippet}: {:#?}", r.findings);
     }
 }
-
 #[test]
 fn a_remote_frame_is_a_remote_script_and_not_allowed() {
     let mut b = good();
@@ -683,17 +739,24 @@ fn external_form() {
 }
 
 #[test]
-fn own_form_and_mailto_form_pass() {
+fn own_form_target_passes_and_mailto_form_target_does_not() {
     let mut b = good();
     edit(&mut b, "contact.html", |s| {
         s.replace(
             "</main>",
-            "<button formaction=\"contact.html\">a</button><button formaction=\"mailto:hi@example.test\">b</button></main>",
+            "<button formaction=\"contact.html\">a</button></main>",
         )
     });
     assert!(run(&b).findings.is_empty());
+    let mut b = good();
+    edit(&mut b, "contact.html", |s| {
+        s.replace(
+            "</main>",
+            "<button formaction=\"mailto:hi@example.test\">b</button></main>",
+        )
+    });
+    assert_only(&b, Code::HtmlNotAllowed);
 }
-
 #[test]
 fn person_photo_stock() {
     let mut b = good();
@@ -934,10 +997,10 @@ fn too_many_entries_stops_before_any_file_is_read() {
     for i in 0..2_001 {
         b.insert(format!("assets/f{i}.png"), vec![1]);
     }
-    let started = Instant::now();
+    let started = Clock::start();
     let r = run(&b);
     assert_eq!(blocking(&r), BTreeSet::from([Code::TooManyFiles]));
-    assert!(started.elapsed().as_secs_f64() < 1.0);
+    assert!(started.elapsed() < 1.0);
 }
 
 #[test]
@@ -964,9 +1027,9 @@ fn check_one_page(page: &str) -> (f64, Report) {
     let mut b = good();
     b.remove("gallery.html");
     b.insert("gallery.html", page.as_bytes().to_vec());
-    let started = Instant::now();
+    let started = Clock::start();
     let r = run(&b);
-    (started.elapsed().as_secs_f64(), r)
+    (started.elapsed(), r)
 }
 
 #[test]
@@ -1104,24 +1167,21 @@ fn ordinary_deep_pages_pass_and_absurd_ones_are_named() {
 #[test]
 fn character_references_cannot_hide_a_host() {
     for href in [
-        "&#47;&#47;cdn.example.test/x.js",
-        "&sol;&sol;cdn.example.test/x.js",
-        "&#x2F;/cdn.example.test/x.js",
-        "ht&Tab;tps://cdn.example.test/x.js",
-        "https&colon;//cdn.example.test/x.js",
-        "&#104;ttps://cdn.example.test/x.js",
+        "&#47;&#47;cdn.example.test/x.png",
+        "&sol;&sol;cdn.example.test/x.png",
+        "&#x2F;/cdn.example.test/x.png",
+        "ht&Tab;tps://cdn.example.test/x.png",
+        "https&colon;//cdn.example.test/x.png",
+        "&#104;ttps://cdn.example.test/x.png",
     ] {
         let mut b = good();
         edit(&mut b, "index.html", |s| {
-            s.replace(
-                "</main>",
-                &format!("<script src=\"{href}\"></script></main>"),
-            )
+            s.replace("</main>", &format!("<img src=\"{href}\" alt=\"x\"></main>"))
         });
-        assert_only(&b, Code::RemoteScript);
+        let r = run(&b);
+        assert!(r.has(Code::HotlinkedImage), "{href}: {:#?}", r.findings);
     }
 }
-
 #[test]
 fn character_references_cannot_hide_placeholder_text_or_the_name() {
     let mut b = good();
@@ -1145,14 +1205,15 @@ fn svg_style_and_script_are_not_allowed_and_still_scanned() {
         edit(&mut b, "index.html", |s| {
             s.replace("</main>", &format!("{snippet}</main>"))
         });
-        assert_eq!(
-            blocking(&run(&b)),
-            BTreeSet::from([Code::RemoteScript, Code::HtmlNotAllowed]),
-            "{snippet}"
+        let r = run(&b);
+        assert!(r.has(Code::HtmlNotAllowed), "{snippet}: {:#?}", r.findings);
+        assert!(
+            r.has(Code::RemoteScript) || r.has(Code::HotlinkedImage),
+            "{snippet}: {:#?}",
+            r.findings
         );
     }
 }
-
 #[test]
 fn an_inline_script_is_not_allowed_whatever_it_holds() {
     let mut b = good();
@@ -1200,37 +1261,28 @@ fn oversized_manifest_is_refused_unparsed() {
 #[test]
 fn backslash_urls_are_read_the_way_browsers_read_them() {
     // A browser turns \\host into //host, so these are remote, not relative.
-    let mut b = good();
-    edit(&mut b, "index.html", |s| {
-        s.replace(
-            "</main>",
-            "<script src=\"\\\\cdn.example.test\\x.js\"></script></main>",
-        )
-    });
-    assert_only(&b, Code::RemoteScript);
-    // And /\ is root relative-or-remote, never a quiet pass.
-    let mut b = good();
-    edit(&mut b, "index.html", |s| {
-        s.replace(
-            "</main>",
-            "<img src=\"/\\cdn.example.test/x.png\" alt=\"x\"></main>",
-        )
-    });
-    assert_only(&b, Code::HotlinkedImage);
+    for src in ["\\\\cdn.example.test\\x.png", "/\\cdn.example.test/x.png"] {
+        let mut b = good();
+        edit(&mut b, "index.html", |s| {
+            s.replace("</main>", &format!("<img src=\"{src}\" alt=\"x\"></main>"))
+        });
+        let r = run(&b);
+        assert!(r.has(Code::HotlinkedImage), "{src}: {:#?}", r.findings);
+        assert!(r.has(Code::HtmlNotAllowed), "{src}: {:#?}", r.findings);
+    }
 }
-
 #[test]
 fn control_characters_inside_a_scheme_do_not_hide_it() {
     let mut b = good();
     edit(&mut b, "index.html", |s| {
         s.replace(
             "</main>",
-            "<script src=\"ht\ttps://cdn.example.test/x.js\"></script></main>",
+            "<img src=\"ht\ttps://cdn.example.test/x.png\" alt=\"x\"></main>",
         )
     });
-    assert_only(&b, Code::RemoteScript);
+    let r = run(&b);
+    assert!(r.has(Code::HotlinkedImage), "{:#?}", r.findings);
 }
-
 #[test]
 fn findings_are_capped() {
     let mut b = good();
@@ -1287,9 +1339,9 @@ fn maximum_bundle_is_checked_quickly() {
     let b = maximum_bundle();
     assert_eq!(b.entry_count(), 2_000);
     assert!(b.total_bytes() <= 25 * 1024 * 1024);
-    let started = Instant::now();
+    let started = Clock::start();
     let r = run(&b);
-    let took = started.elapsed().as_secs_f64();
+    let took = started.elapsed();
     println!(
         "maximum bundle: {} bytes, checked in {took:.3}s",
         b.total_bytes()
@@ -1323,9 +1375,9 @@ fn maximum_bundle_of_pure_html_is_checked_quickly() {
     for i in 0..110 {
         b.insert(format!("p{i}.html"), page.clone().into_bytes());
     }
-    let started = Instant::now();
+    let started = Clock::start();
     let r = run(&b);
-    let took = started.elapsed().as_secs_f64();
+    let took = started.elapsed();
     println!(
         "pure html bundle: {} bytes, checked in {took:.3}s",
         b.total_bytes()

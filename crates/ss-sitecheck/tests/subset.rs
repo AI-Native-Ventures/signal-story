@@ -489,14 +489,12 @@ fn the_doctype_must_be_the_one_html_doctype_at_the_start() {
 // ---------- script, style, title ----------
 
 #[test]
-fn script_only_as_a_local_src_with_no_body() {
-    let ok = with_body("<script src=\"assets/style.css\"></script>");
-    assert!(!run(&ok).has_blocking(), "{:#?}", run(&ok).findings);
+fn scripts_are_never_allowed() {
     for snippet in [
+        "<script src=\"assets/style.css\"></script>",
         "<script>x()</script>",
         "<script></script>",
         "<script src=\"assets/style.css\">x()</script>",
-        "<script src=\"assets/style.css\"> </script>",
         "<script src=\"\"></script>",
         "<script type=\"module\">import 'x'</script>",
         "<script src=\"assets/style.css\">",
@@ -504,7 +502,6 @@ fn script_only_as_a_local_src_with_no_body() {
         assert_not_allowed(&with_body(snippet), snippet);
     }
 }
-
 #[test]
 fn style_and_title_bodies_hold_no_less_than_sign() {
     let ok = with_body("<style>a > b { color: red }</style>");
@@ -580,7 +577,6 @@ fn every_url_attribute_is_checked_on_any_element() {
         ("lowsrc", Code::HotlinkedImage),
         ("icon", Code::HotlinkedImage),
         ("data", Code::RemoteScript),
-        ("ping", Code::RemoteScript),
         ("manifest", Code::RemoteScript),
         ("action", Code::ExternalForm),
         ("formaction", Code::ExternalForm),
@@ -610,7 +606,6 @@ fn every_url_attribute_is_checked_on_any_element() {
         "action",
         "formaction",
         "cite",
-        "ping",
         "manifest",
         "icon",
         "lowsrc",
@@ -675,7 +670,7 @@ fn n8_svg_and_legacy_attribute_attack_strings_are_blocked() {
     assert!(r.has(Code::PhoneMismatch), "{:#?}", r.findings);
     assert!(r.has_blocking());
     let r = run(&with_body("<p cite=\"tel:+27999999999\"></p>"));
-    assert!(r.has(Code::PhoneMismatch), "{:#?}", r.findings);
+    assert!(r.has(Code::HtmlNotAllowed), "{:#?}", r.findings);
 }
 
 #[test]
@@ -720,30 +715,22 @@ fn n9_sigma_and_final_sigma_collide() {
 // ---------- N4 to N7: cost bounds stay correct ----------
 
 #[test]
-fn many_distinct_tel_and_whatsapp_links_are_a_finding() {
-    let links: String = (0..150)
+fn many_distinct_tel_and_whatsapp_links_are_blocked_and_bounded() {
+    let links: String = (0..500)
         .map(|i| format!("<a href=\"tel:+2782555{i:04}\">x</a>"))
         .collect();
     let r = run(&with_body(&links));
     assert!(r.has(Code::PhoneMismatch));
     assert!(r.has_blocking());
-    assert!(
-        r.findings
-            .iter()
-            .any(|f| f.detail.contains("more than 100")),
-        "{:#?}",
-        r.findings
-    );
-    let links: String = (0..150)
+    assert!(r.truncated);
+    assert!(r.findings.len() <= ss_sitecheck::MAX_FINDINGS);
+    let links: String = (0..500)
         .map(|i| format!("<a href=\"https://wa.me/2782555{i:04}\">x</a>"))
         .collect();
     let r = run(&with_body(&links));
-    assert!(r
-        .findings
-        .iter()
-        .any(|f| f.detail.contains("more than 100")));
+    assert!(r.has(Code::PhoneMismatch));
+    assert!(r.truncated);
 }
-
 #[test]
 fn url_checks_are_charged_to_the_token_budget() {
     // 150 srcset entries per tag, many tags: stops at the file budget.

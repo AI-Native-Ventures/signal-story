@@ -145,6 +145,12 @@ pub(crate) fn check_names(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> 
                 Some(name),
                 &format!("extension .{ext} is not allowed"),
             );
+        } else if ext == "json" && name != "manifest.json" {
+            sink.push(
+                Code::BadExtension,
+                Some(name),
+                "only manifest.json may be a json file",
+            );
         }
         if IMAGE_EXTENSIONS.contains(&ext.as_str()) && !name.starts_with("review/") {
             if let Some(bytes) = bundle.get(name) {

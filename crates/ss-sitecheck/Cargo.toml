@@ -14,6 +14,7 @@ path = "src/bin/check.rs"
 [dependencies]
 markup5ever = "0.40"
 unicode-normalization = "0.1"
+url = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 

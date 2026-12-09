@@ -196,6 +196,13 @@ pub struct BusinessFacts {
     /// Street address, when the business has one.
     #[serde(default)]
     pub address: Option<String>,
+    /// Public email address; the only `mailto:` link a page may carry.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// The business's Facebook page url (https); the only Facebook link a page
+    /// may carry.
+    #[serde(default)]
+    pub facebook_url: Option<String>,
 }
 
 /// What a finding is about. Serialized as the snake case word.
