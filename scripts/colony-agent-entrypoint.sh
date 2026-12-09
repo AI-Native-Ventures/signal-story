@@ -38,15 +38,6 @@ else
     as_agent=()
 fi
 
-# Match the desktop's URL-scoped git credential configuration without
-# installing a helper globally. The relay origin is the boot URL's origin.
-if [[ "$COLONY_CLOUD_BOOT_URL" =~ ^(https?://[^/]+) ]]; then
-    relay_http_url="${BASH_REMATCH[1]}"
-    "${as_agent[@]}" git config --global "credential.${relay_http_url}/git.helper" \
-        /usr/local/bin/git-credential-nostr
-    "${as_agent[@]}" git config --global "credential.${relay_http_url}/git.useHttpPath" true
-fi
-
 cd "$workspace_dir"
 
 if [[ "$(id -u)" == 0 ]]; then

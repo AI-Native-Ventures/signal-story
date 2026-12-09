@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use buzz_core::ss::clock::TestClockAllowed;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tracing::warn;
@@ -26,6 +27,26 @@ pub enum ConfigError {
     /// A configuration value failed validation.
     #[error("invalid config: {0}")]
     InvalidValue(String),
+}
+
+/// The startup guard for the Signal Story test clock (`SS_TEST_CLOCK`).
+///
+/// The test clock moves every calendar rule forward so canary can prove billing
+/// cycles and payouts in hours, so it must never run on production. The rule lives in
+/// [`TestClockAllowed::check`]: any spelling of "on" counts as requested (only empty,
+/// `0`, `false`, `off` and `no` do not), and a request is refused unless `SS_ENV` is
+/// exactly `dev` or `canary`. `Ok(None)` means the test clock is off. `lookup` is
+/// injected like the other `*_from_lookup` helpers, so tests never touch process env.
+///
+/// The returned witness is the only way to build an offset clock; keep it.
+pub fn ss_test_clock_from_lookup(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<Option<TestClockAllowed>, ConfigError> {
+    TestClockAllowed::check(
+        lookup("SS_ENV").as_deref(),
+        lookup("SS_TEST_CLOCK").as_deref(),
+    )
+    .map_err(|refused| ConfigError::InvalidValue(refused.to_string()))
 }
 
 /// Authentication mode for the deployment-admin API.
@@ -891,38 +912,6 @@ pub struct Config {
     /// are permitted regardless of auth method (API token, NIP-42).
     pub require_relay_membership: bool,
 
-    /// Whether this deployment can serve huddle (voice) audio.
-    ///
-    /// Huddle audio frames are relayed peer-to-peer *within a single pod*
-    /// (`AudioRoomManager` is an in-process map; only huddle lifecycle events
-    /// cross pods via Redis). Under horizontal scaling (any-pod-any-connection,
-    /// plan §4 fork B) two peers in the same huddle can land on different pods
-    /// and never hear each other. Rather than sticky-route huddles or ship a
-    /// silent split-room (plan §5b, decided by Tyler), a horizontally-scaled
-    /// deployment sets this `false` and the relay surfaces a clear, client-
-    /// handleable "huddle audio unavailable" signal on join.
-    ///
-    /// Defaults to `true` so single-pod deployments (the N=1 case) keep today's
-    /// behavior unchanged. Operators running multiple relay pods MUST set
-    /// `BUZZ_HUDDLE_AUDIO_AVAILABLE=false` until the out-of-relay media/SFU
-    /// service lands.
-    pub huddle_audio_available: bool,
-
-    /// Inter-relay mesh configuration (`BUZZ_MESH`, `BUZZ_MESH_BIND_ADDR`).
-    /// Opt-in: mesh forms only when `BUZZ_MESH=on` is explicit. The default
-    /// (absent/off) is exact single-instance behavior — no bind, no Redis
-    /// registry write — so an image upgrade with untouched env is a strict
-    /// no-regression rollout.
-    pub mesh: buzz_relay_mesh::MeshConfig,
-
-    /// Testbed-only reliable-stream echo consumer (`BUZZ_MESH_DEMO_ECHO`).
-    /// When `on`, the owner side of an inbound reliable mesh stream echoes
-    /// every validated `Data` frame back to the sender — a transport/
-    /// session-routing smoke for cross-pod evidence runs, NOT a product flow.
-    /// Same strict opt-in as `BUZZ_MESH`; default off means inbound reliable
-    /// streams are accepted, logged, and closed (no session consumer yet).
-    pub mesh_demo_echo: bool,
-
     /// Optional hex-encoded pubkey of the relay owner.
     /// When set, this pubkey is automatically bootstrapped into `relay_members`
     /// with the `owner` role on first startup.
@@ -1086,6 +1075,11 @@ pub struct Config {
     /// Whether the configured web bundle serves Git browser routes in addition
     /// to the public invite landing page. Defaults to false.
     pub serve_git_web_gui: bool,
+
+    /// Proof that the Signal Story test clock is allowed (`SS_ENV` is dev or canary and
+    /// `SS_TEST_CLOCK` asked for it). `None` means the test clock is off. Offset clocks
+    /// can only be built from this value, so offsets cannot be wired in without it.
+    pub ss_test_clock: Option<TestClockAllowed>,
 }
 
 fn parse_bind_addr(raw: &str) -> Result<SocketAddr, ConfigError> {
@@ -1421,6 +1415,10 @@ impl Config {
 
     /// Loads configuration from environment variables, falling back to development defaults.
     pub fn from_env() -> Result<Self, ConfigError> {
+        // Refuse to start with the test clock on anywhere but dev and canary, and
+        // keep the proof: it is the only way to build an offset clock.
+        let ss_test_clock = ss_test_clock_from_lookup(|name| std::env::var(name).ok())?;
+
         let bind_addr_raw =
             std::env::var("BUZZ_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
         let bind_addr = parse_bind_addr(&bind_addr_raw)?;
@@ -1551,39 +1549,6 @@ impl Config {
 
         let require_relay_membership = std::env::var("BUZZ_REQUIRE_RELAY_MEMBERSHIP")
             .map(|v| v == "true" || v == "1")
-            .unwrap_or(false);
-
-        // Defaults true → single-pod (N=1) keeps today's huddle behavior. A
-        // horizontally-scaled deployment sets this false; see the field doc.
-        let huddle_audio_available = std::env::var("BUZZ_HUDDLE_AUDIO_AVAILABLE")
-            .map(|v| !(v == "false" || v == "0"))
-            .unwrap_or(true);
-
-        // Mesh opt-in: default OFF. Strict rollout no-regression — an image
-        // upgrade with untouched env must not bind a new UDP port or write a
-        // new Redis key. Horizontally-scaled deployments explicitly set
-        // `BUZZ_MESH=on`; anything else (absent, `off`, other values) keeps
-        // exact single-instance behavior.
-        let mesh_enabled = std::env::var("BUZZ_MESH")
-            .map(|v| v.eq_ignore_ascii_case("on") || v == "true" || v == "1")
-            .unwrap_or(false);
-        let mesh_bind_addr = std::env::var("BUZZ_MESH_BIND_ADDR")
-            .map(|raw| {
-                raw.parse::<SocketAddr>().map_err(|e| {
-                    ConfigError::InvalidValue(format!("invalid BUZZ_MESH_BIND_ADDR: {e}"))
-                })
-            })
-            .unwrap_or_else(|_| Ok("0.0.0.0:3478".parse().expect("static default parses")))?;
-        let mesh = buzz_relay_mesh::MeshConfig {
-            enabled: mesh_enabled,
-            bind_addr: mesh_bind_addr,
-            registry_refresh: std::time::Duration::from_secs(15),
-        };
-
-        // Demo echo opt-in: same strict pattern as BUZZ_MESH — explicit
-        // `on`/`true`/`1` only, anything else (absent, `off`, typos) is off.
-        let mesh_demo_echo = std::env::var("BUZZ_MESH_DEMO_ECHO")
-            .map(|v| v.eq_ignore_ascii_case("on") || v == "true" || v == "1")
             .unwrap_or(false);
 
         let allow_nip_oa_auth = std::env::var("BUZZ_ALLOW_NIP_OA_AUTH")
@@ -2160,9 +2125,6 @@ impl Config {
             metrics_port,
             pubkey_allowlist_enabled,
             require_relay_membership,
-            huddle_audio_available,
-            mesh,
-            mesh_demo_echo,
             relay_owner_pubkey,
             relay_operator_api_origin,
             relay_operator_pubkeys,
@@ -2198,6 +2160,7 @@ impl Config {
             admin,
             web_dir,
             serve_git_web_gui,
+            ss_test_clock,
         })
     }
 }
@@ -2601,6 +2564,96 @@ mod tests {
         }
     }
 
+    #[test]
+    fn clock_guard() {
+        // Every spelling of "on" is refused outside dev and canary, so a consumer
+        // that parses the flag more loosely can never turn the clock on in prod.
+        for flag in ["1", "true", "TRUE", "on", "yes", "01"] {
+            for env in [
+                Some("prod"),
+                Some("production"),
+                Some("staging"),
+                Some(""),
+                None,
+            ] {
+                let mut set = vec![("SS_TEST_CLOCK", flag)];
+                if let Some(env) = env {
+                    set.push(("SS_ENV", env));
+                }
+                let err = ss_test_clock_from_lookup(env_of(&set)).unwrap_err();
+                assert!(
+                    err.to_string().contains("SS_TEST_CLOCK is not allowed"),
+                    "{flag} {env:?}: {err}"
+                );
+            }
+        }
+        for env in ["dev", "canary"] {
+            let set = [("SS_ENV", env), ("SS_TEST_CLOCK", "1")];
+            assert!(ss_test_clock_from_lookup(env_of(&set)).unwrap().is_some());
+        }
+        // Off (unset, 0, false, empty) is fine everywhere, including prod.
+        for flag in [None, Some("0"), Some("false"), Some("")] {
+            let mut set = vec![("SS_ENV", "prod")];
+            if let Some(f) = flag {
+                set.push(("SS_TEST_CLOCK", f));
+            }
+            assert!(ss_test_clock_from_lookup(env_of(&set)).unwrap().is_none());
+        }
+    }
+
+    /// Run `Config::from_env` with the Signal Story clock variables set, then restore.
+    fn config_with_ss_clock_env(
+        ss_env: Option<&str>,
+        flag: Option<&str>,
+    ) -> Result<Config, ConfigError> {
+        const KEYS: [&str; 2] = ["SS_ENV", "SS_TEST_CLOCK"];
+        let previous: Vec<_> = KEYS
+            .iter()
+            .map(|key| (*key, std::env::var_os(key)))
+            .collect();
+        for (key, value) in KEYS.iter().zip([ss_env, flag]) {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        let config = Config::from_env();
+        for (key, value) in previous {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        config
+    }
+
+    /// The production seam: `Config::from_env` itself refuses to start. Removing the
+    /// guard call from `from_env` fails this test.
+    #[test]
+    fn from_env_refuses_the_test_clock_on_prod() {
+        let _guard = ENV_MUTEX.lock().unwrap();
+        for flag in ["1", "true", "on"] {
+            let err = config_with_ss_clock_env(Some("prod"), Some(flag)).unwrap_err();
+            assert!(
+                err.to_string().contains("SS_TEST_CLOCK is not allowed"),
+                "{flag}: {err}"
+            );
+        }
+        // Fail closed with no SS_ENV at all.
+        assert!(config_with_ss_clock_env(None, Some("1")).is_err());
+    }
+
+    #[test]
+    fn from_env_keeps_the_proof_on_dev_and_canary_only() {
+        let _guard = ENV_MUTEX.lock().unwrap();
+        for env in ["dev", "canary"] {
+            let config = config_with_ss_clock_env(Some(env), Some("1")).expect("allowed");
+            assert!(config.ss_test_clock.is_some(), "{env}");
+        }
+        let config = config_with_ss_clock_env(Some("prod"), None).expect("off is fine");
+        assert!(config.ss_test_clock.is_none());
+    }
+
     /// The case that matters: an operator who pinned the old flag to `false`
     /// must be told it is inert, not left believing media reads are still open.
     #[test]
@@ -2694,10 +2747,6 @@ mod tests {
         assert!(
             config.join_policy.is_none(),
             "join_policy should default to None so policy prompts and acceptance receipts are opt-in"
-        );
-        assert!(
-            config.huddle_audio_available,
-            "huddle_audio_available should default to true so single-pod (N=1) keeps today's huddle behavior"
         );
     }
 
@@ -3665,18 +3714,6 @@ mod tests {
             Err(ConfigError::InvalidValue(ref message))
                 if message.contains("BUZZ_PUSH_EXECUTOR_KEY_ID")
         ));
-    }
-
-    #[test]
-    fn huddle_audio_available_can_be_disabled_for_horizontal_scaling() {
-        let _guard = ENV_MUTEX.lock().unwrap();
-        std::env::set_var("BUZZ_HUDDLE_AUDIO_AVAILABLE", "false");
-        let config = Config::from_env().expect("config");
-        std::env::remove_var("BUZZ_HUDDLE_AUDIO_AVAILABLE");
-        assert!(
-            !config.huddle_audio_available,
-            "BUZZ_HUDDLE_AUDIO_AVAILABLE=false must disable huddle audio (multi-pod deployments)"
-        );
     }
 
     #[test]

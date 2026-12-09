@@ -77,14 +77,7 @@ export function nativeHostFilename(platform) {
 export function sidecarFilenames(platform) {
   assertPlatform(platform);
   const extension = platform === "win32" ? ".exe" : "";
-  const binaries = [
-    "buzz-acp",
-    "buzz-agent",
-    "buzz-dev-mcp",
-    "git-credential-nostr",
-    "buzz",
-  ];
-  if (platform !== "win32") binaries.push("buzz-backend-kubernetes");
+  const binaries = ["buzz-acp", "buzz-agent", "buzz-dev-mcp", "buzz"];
   return binaries.map((binary) => `${binary}${extension}`);
 }
 

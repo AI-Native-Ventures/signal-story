@@ -10,7 +10,7 @@ export type LaneProps = {
   count?: number | string;
   dot?: LaneDot;
   /** The link under the cards when more are hidden, for example "29 more". */
-  more?: { label: string; href: string };
+  more?: { label: string; href: string; onClick?: (event: MouseEvent<HTMLElement>) => void };
   children: ReactNode;
 };
 
@@ -28,7 +28,7 @@ export function Lane({ title, count, dot = "neutral", more, children }: LaneProp
       </div>
       {children}
       {more ? (
-        <a className="ss-lane__more" href={more.href}>
+        <a className="ss-lane__more" href={more.href} onClick={more.onClick}>
           {more.label}
         </a>
       ) : null}

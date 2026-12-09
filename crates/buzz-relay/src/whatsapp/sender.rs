@@ -45,6 +45,9 @@ const PHONE_REFRESH_EVERY: Duration = Duration::minutes(30);
 const TEMPLATE_RESYNC_EVERY: Duration = Duration::hours(6);
 const MAX_TEXT_CHARS: usize = 4096;
 
+/// Colony's gap between two paced new-chat sends: 20 to 360 seconds.
+const COLONY_GAP_SECS: (i64, i64) = (20, 360);
+
 fn paced_new_chat_decision(
     now: DateTime<Utc>,
     last_new_chat_at: Option<DateTime<Utc>>,
@@ -52,7 +55,14 @@ fn paced_new_chat_decision(
     cap: i32,
     row_id: &Uuid,
 ) -> NewChatDecision {
-    decide_new_chat(now, last_new_chat_at, sent_today, cap, row_id)
+    decide_new_chat(
+        now,
+        last_new_chat_at,
+        sent_today,
+        cap,
+        row_id,
+        COLONY_GAP_SECS,
+    )
 }
 
 /// What a send turned out to be.

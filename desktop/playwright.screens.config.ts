@@ -4,8 +4,11 @@ import { defineConfig } from "@playwright/test";
 const PORT = Number(process.env.SS_HARNESS_PORT ?? 5611);
 
 export default defineConfig({
-  testDir: "tests/visual",
-  testMatch: "ss-screens.browser.spec.ts",
+  // One testMatch for every screens spec: every tests/visual/ss-*.browser.spec.ts (board pixel check, harness tests,
+  // per-area behaviour specs) and the behaviour specs that live beside the screens they test
+  // (src/ss/screens/**/Name.spec.ts). Patterns are relative to testDir.
+  testDir: ".",
+  testMatch: ["tests/visual/ss-*.browser.spec.ts", "src/ss/screens/**/*.spec.ts"],
   outputDir: "test-results/ss-screens/artifacts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

@@ -7,8 +7,6 @@ pub(crate) const SHOW_WINDOW: &str = "electron-shell:show-window";
 pub(crate) const QUIT_APP: &str = "electron-shell:quit";
 pub(crate) const WINDOW_ACTION: &str = "electron-shell:window-action";
 pub(crate) const SET_WINDOW_VIBRANCY: &str = "electron-shell:set-window-vibrancy";
-pub(crate) const OPEN_HUDDLE_WINDOW: &str = "electron-shell:open-huddle-window";
-pub(crate) const CLOSE_HUDDLE_WINDOW: &str = "electron-shell:close-huddle-window";
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -26,10 +24,6 @@ pub(crate) fn window_action_payload(action: WindowAction) -> Value {
 
 pub(crate) fn vibrancy_payload(enabled: bool, material: Option<String>) -> Value {
     json!({ "enabled": enabled, "material": material })
-}
-
-pub(crate) fn huddle_window_payload(channel_id: &str) -> Value {
-    json!({ "channelId": channel_id })
 }
 
 fn dispatch(enabled: bool, event: &str, payload: Value, send: impl FnOnce(&str, Value)) -> bool {
@@ -96,18 +90,12 @@ mod tests {
     }
 
     #[test]
-    fn huddle_and_vibrancy_payloads_match_the_electron_shell_contract() {
+    fn vibrancy_payloads_match_the_electron_shell_contract() {
         assert_eq!(SHOW_WINDOW, "electron-shell:show-window");
         #[cfg(target_os = "macos")]
         assert_eq!(QUIT_APP, "electron-shell:quit");
-        assert_eq!(OPEN_HUDDLE_WINDOW, "electron-shell:open-huddle-window");
-        assert_eq!(CLOSE_HUDDLE_WINDOW, "electron-shell:close-huddle-window");
         assert_eq!(SET_WINDOW_VIBRANCY, "electron-shell:set-window-vibrancy");
         assert_eq!(WINDOW_ACTION, "electron-shell:window-action");
-        assert_eq!(
-            huddle_window_payload("huddle-123"),
-            json!({ "channelId": "huddle-123" })
-        );
         assert_eq!(
             vibrancy_payload(true, Some("sidebar".to_owned())),
             json!({ "enabled": true, "material": "sidebar" })

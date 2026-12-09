@@ -294,20 +294,6 @@ fn p0_pool_acquisitions_use_typed_operation_pairs_without_other() {
     assert!(channel_members.contains("async fn get_users_bulk_with_operation("));
     assert!(channel_members.contains("pub async fn get_users_bulk_for_event_write("));
 
-    let huddle_link = event
-        .split_once("async fn huddle_started_link_exists_with_operation(")
-        .expect("huddle link lookup must accept caller-owned intent")
-        .1
-        .split_once("/// Insert a Nostr event")
-        .expect("huddle link lookup must precede event insertion")
-        .0;
-    assert!(huddle_link.contains("acquire_writer(pool, operation)"));
-    assert!(event.contains("pub async fn huddle_started_link_exists_for_event_write("));
-    let ingest = include_str!("../../buzz-relay/src/handlers/ingest.rs");
-    assert!(ingest.contains(".huddle_started_link_exists_for_event_write("));
-    let audio = include_str!("../../buzz-relay/src/audio/handler.rs");
-    assert!(audio.contains(".huddle_started_link_exists("));
-
     let workflow_sink = include_str!("../../buzz-relay/src/workflow_sink.rs");
     assert!(workflow_sink.contains(".get_members_for_event_write("));
     assert!(workflow_sink.contains(".get_users_bulk_for_event_write("));

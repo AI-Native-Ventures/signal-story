@@ -1,7 +1,8 @@
 import { t } from "@signal-story/i18n";
-import { type ReactNode, useId } from "react";
+import { type MouseEvent, type ReactNode, useId } from "react";
 import { Button } from "../buttons/Button.tsx";
 import { CardLink } from "../buttons/CardLink.tsx";
+import { isPlainLeftClick } from "../buttons/link.ts";
 import { Icon } from "../icons/Icon.tsx";
 import { Badge, type BadgeTone } from "../status/Badge.tsx";
 
@@ -19,8 +20,10 @@ export type MediaCardProps =
   | (MediaCardCommon & {
       /** The whole card is one link (the industries list). Put no other link or button inside it. */
       href: string;
-      /** A small white badge laid over the top left of the picture ("Fits us now"). Read after the title and subtitle. */
+      /** A small white badge laid over the top left of the picture ("Fits us now"). It sits before the title in the markup, as the board draws it, so it is read first. */
       badge?: { tone: BadgeTone; label: string };
+      /** Gets the raw click. Call `preventDefault()` only when `isPlainLeftClick(event)`, so Cmd-click and Ctrl-click still open a new tab. */
+      onClick?: (event: MouseEvent<HTMLElement>) => void;
     })
   | (MediaCardCommon & {
       href?: undefined;
@@ -31,6 +34,8 @@ export type MediaCardProps =
       onSelect: () => void;
       /** Where "Details" goes. */
       detailsHref: string;
+      /** Called for a plain left click on "Details" (a Cmd or Ctrl click is left to the browser). Call `preventDefault()` to stay on the page. */
+      onDetails?: (event: MouseEvent<HTMLElement>) => void;
     });
 
 /**
@@ -46,14 +51,8 @@ export function MediaCard(props: MediaCardProps) {
   if (props.href !== undefined) {
     const { badge } = props;
     return (
-      <CardLink href={props.href} surface="admin" media>
+      <CardLink href={props.href} surface="admin" media onClick={props.onClick}>
         <span className="ss-media-card__photo">{props.photo}</span>
-        <span className="ss-media-card__body" data-layout="link">
-          <span className="ss-media-card__title" data-style="link">
-            {props.title}
-          </span>
-          {props.subtitle !== undefined ? <span className="ss-media-card__subtitle">{props.subtitle}</span> : null}
-        </span>
         {badge ? (
           <span className="ss-media-card__overlay">
             <Badge tone={badge.tone} size="small" onWhite>
@@ -61,10 +60,16 @@ export function MediaCard(props: MediaCardProps) {
             </Badge>
           </span>
         ) : null}
+        <span className="ss-media-card__body" data-layout="link">
+          <span className="ss-media-card__title" data-style="link">
+            {props.title}
+          </span>
+          {props.subtitle !== undefined ? <span className="ss-media-card__subtitle">{props.subtitle}</span> : null}
+        </span>
       </CardLink>
     );
   }
-  const { eyebrow, selected, onSelect, detailsHref } = props;
+  const { eyebrow, selected, onSelect, detailsHref, onDetails } = props;
   return (
     <div className="ss-media-card" data-selected={selected ? "true" : undefined} role="group" aria-labelledby={titleId}>
       <div className="ss-media-card__photo">{props.photo}</div>
@@ -81,7 +86,10 @@ export function MediaCard(props: MediaCardProps) {
             {selected ? <Icon name="check" size={16} strokeWidth={2.5} /> : null}
             {selected ? t("surfaces.media.selected") : t("surfaces.media.select")}
           </button>
-          <Button size="admin-36" variant="quiet" href={detailsHref}>
+          <Button size="admin-36" variant="quiet"
+            href={detailsHref}
+            onClick={onDetails && ((event) => isPlainLeftClick(event) && onDetails(event))}
+          >
             {t("surfaces.media.details")}
           </Button>
         </div>

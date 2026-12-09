@@ -1,0 +1,183 @@
+{
+  "name": "Furniture",
+  "fitsNow": true,
+  "blurb": "From the people who make it to the shops, restorers and rental businesses that bring it home.",
+  "photo": {
+    "col": 5,
+    "row": 1
+  },
+  "sectors": [
+    "Makers & manufacturers",
+    "Furniture & event hire",
+    "Repair & upholstery",
+    "Wholesale",
+    "Shops & retailers"
+  ],
+  "types": [
+    {
+      "id": "furniture-upholstery-repair-businesses",
+      "sector": "Repair & upholstery",
+      "name": "Furniture & Upholstery Repair Businesses",
+      "examples": "upholsterers, furniture reupholstery",
+      "photo": {
+        "col": 4,
+        "row": 0
+      },
+      "selected": true
+    },
+    {
+      "id": "antique-and-vintage-furniture-dealers",
+      "sector": "Shops & retailers",
+      "name": "Antique and vintage furniture dealers",
+      "examples": "antique furniture shops",
+      "photo": {
+        "col": 0,
+        "row": 0
+      },
+      "selected": false
+    },
+    {
+      "id": "bedroom-furniture-retailers",
+      "sector": "Shops & retailers",
+      "name": "Bedroom furniture retailers",
+      "examples": "bedroom furniture stores",
+      "photo": {
+        "col": 1,
+        "row": 0
+      },
+      "selected": false
+    },
+    {
+      "id": "custom-furniture-makers",
+      "sector": "Makers & manufacturers",
+      "name": "Custom furniture makers",
+      "examples": "bespoke furniture makers, cabinetmakers",
+      "photo": {
+        "col": 2,
+        "row": 0
+      },
+      "selected": false
+    },
+    {
+      "id": "furniture-appliance-rental",
+      "sector": "Furniture & event hire",
+      "name": "Furniture & appliance rental",
+      "examples": "home furniture hire, appliance rental",
+      "photo": {
+        "col": 3,
+        "row": 0
+      },
+      "selected": false
+    },
+    {
+      "id": "furniture-manufacturers",
+      "sector": "Makers & manufacturers",
+      "name": "Furniture manufacturers",
+      "examples": "furniture makers, Manufacture of wooden furniture",
+      "photo": {
+        "col": 0,
+        "row": 1
+      },
+      "selected": false
+    },
+    {
+      "id": "furniture-wholesalers",
+      "sector": "Wholesale",
+      "name": "Furniture wholesalers",
+      "examples": "",
+      "photo": {
+        "col": 1,
+        "row": 1
+      },
+      "selected": false
+    },
+    {
+      "id": "home-furnishings-retailers",
+      "sector": "Shops & retailers",
+      "name": "Home furnishings retailers",
+      "examples": "home décor stores, housewares shops",
+      "photo": {
+        "col": 2,
+        "row": 1
+      },
+      "selected": false
+    },
+    {
+      "id": "mattress-retailers",
+      "sector": "Shops & retailers",
+      "name": "Mattress retailers",
+      "examples": "bed shops, mattress stores",
+      "photo": {
+        "col": 3,
+        "row": 1
+      },
+      "selected": false
+    },
+    {
+      "id": "office-furniture-retailers",
+      "sector": "Shops & retailers",
+      "name": "Office furniture retailers",
+      "examples": "office furniture stores",
+      "photo": {
+        "col": 4,
+        "row": 1
+      },
+      "selected": false
+    },
+    {
+      "id": "outdoor-living-and-patio-retailers",
+      "sector": "Shops & retailers",
+      "name": "Outdoor living and patio retailers",
+      "examples": "patio furniture stores, outdoor furniture stores",
+      "photo": {
+        "col": 0,
+        "row": 2
+      },
+      "selected": false
+    },
+    {
+      "id": "second-hand-goods-stores",
+      "sector": "Shops & retailers",
+      "name": "Second-hand goods stores",
+      "examples": "thrift shops, resale stores",
+      "photo": {
+        "col": 2,
+        "row": 2
+      },
+      "selected": false
+    },
+    {
+      "id": "sofa-couch-retailers",
+      "sector": "Shops & retailers",
+      "name": "Sofa & Couch Retailers",
+      "examples": "sofa shops, couch stores",
+      "photo": {
+        "col": 1,
+        "row": 2
+      },
+      "selected": false
+    },
+    {
+      "id": "appliance-furniture-and-home-goods-retailer",
+      "sector": "Shops & retailers",
+      "name": "Appliance, Furniture and Home Goods Retailer",
+      "examples": "Retail sale of electrical household appliances, furniture, lighting equipment and other household articles",
+      "photo": null,
+      "selected": false
+    },
+    {
+      "id": "event-and-party-rental-businesses",
+      "sector": "Furniture & event hire",
+      "name": "Event and Party Rental Businesses",
+      "examples": "party hire, event hire",
+      "photo": null,
+      "selected": false
+    }
+  ],
+  "alsoSelected": [
+    {
+      "id": "joinery-custom-furniture-makers",
+      "name": "Custom furniture makers"
+    }
+  ]
+}

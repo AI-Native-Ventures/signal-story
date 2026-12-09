@@ -362,6 +362,16 @@ test.describe("lane and cards", () => {
     await expect(page.getByRole("link", { name: /Sunrise Upholstery/ })).toBeFocused();
   });
 
+  test("the more link calls more.onClick", async ({ page }) => {
+    await open(page, "surfaces-lane");
+    const more = page.getByRole("link", { name: "29 more" });
+    const clicks = () =>
+      page.evaluate(() => (window as unknown as { __ssLane?: { more: number } }).__ssLane?.more ?? 0);
+    expect(await clicks()).toBe(0);
+    await more.click();
+    expect(await clicks()).toBe(1);
+  });
+
   test("a card with a title is named by it", async ({ page }) => {
     await open(page, "surfaces-card-section");
     await expect(page.getByRole("region", { name: "Quick actions" })).toHaveCount(1);

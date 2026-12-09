@@ -56,7 +56,7 @@ access information.
 ```
 crates/
   # Relay + core
-  buzz-relay          # WebSocket relay server — main entry point; also hosts git + huddle audio
+  buzz-relay          # WebSocket relay server, main entry point; also hosts git
   buzz-core           # Core types, event verification, filter matching, kind registry
   buzz-db             # Postgres event store and data access layer
   buzz-auth           # Authentication and authorization
@@ -73,8 +73,6 @@ crates/
   # Clients + interop
   buzz-pair-relay     # Ephemeral sidecar relay for NIP-AB device pairing
   buzz-pairing-cli    # CLI for NIP-AB device pairing interop testing
-  git-sign-nostr      # Sign git objects with a Nostr key
-  git-credential-nostr # Git credential helper for Nostr-authed push/fetch
   # Tooling + shared
   buzz-cli            # Agent-first CLI
   buzz-sdk            # Typed Nostr event builders

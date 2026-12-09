@@ -1,0 +1,27 @@
+{
+  "stage": "all",
+  "stageCounts": {
+    "all": 1120,
+    "notContacted": 32,
+    "offerSent": 890,
+    "saidBuildIt": 31,
+    "previewSent": 53,
+    "withEntrepreneur": 14,
+    "paying": 42,
+    "lost": 58
+  },
+  "search": "",
+  "filters": {},
+  "needsAPerson": 5,
+  "rows": [
+    { "id": "bravo-upholstery", "initials": "BU", "name": "Bravo Upholstery", "location": "Soweto", "contactName": "Vusi", "phone": "071 555 0133", "stage": "previewSent", "planMonth": 500, "whatsapp": "replied", "nextStep": "Lerato K. calls today", "action": "chat" },
+    { "id": "kasi-coals", "initials": "KC", "name": "Kasi Coals", "location": "Tembisa", "contactName": "Thabo", "phone": "082 555 0142", "stage": "previewSent", "planMonth": 500, "whatsapp": "replied", "nextStep": "Answer the price question", "action": "chat" },
+    { "id": "mpho-catering", "initials": "MC", "name": "Mpho Catering", "location": "Soweto", "contactName": "Mpho", "phone": "073 555 0188", "stage": "saidBuildIt", "planMonth": null, "whatsapp": "replied", "nextStep": "Preview is being built", "action": "review" },
+    { "id": "tl-reupholstery", "initials": "TL", "name": "TL Reupholstery", "location": "Soweto", "phone": "083 555 0145", "stage": "offerSent", "planMonth": null, "whatsapp": "sent", "nextStep": "Wait for a reply", "action": "chat" },
+    { "id": "sunrise-upholstery", "initials": "SU", "name": "Sunrise Upholstery", "location": "Soweto", "phone": "079 555 0176", "stage": "notContacted", "planMonth": null, "whatsapp": "inBatch", "nextStep": "Offer goes tomorrow 08:00", "action": "batch" },
+    { "id": "sunrise-locksmith", "initials": "SL", "name": "Sunrise Locksmith", "location": "Katlehong", "phone": "084 555 0110", "stage": "withEntrepreneur", "planMonth": null, "whatsapp": "sent", "nextStep": "Sipho N. calls again", "action": "review" },
+    { "id": "tembisa-spares", "initials": "TS", "name": "Tembisa Spares", "location": "Tembisa", "contactName": "Lucky", "phone": "072 555 0171", "stage": "paying", "planMonth": 500, "whatsapp": "replied", "nextStep": null, "action": "client" },
+    { "id": "ace-tyres", "initials": "AT", "name": "Ace Tyres", "location": "Tembisa", "phone": "081 555 0127", "stage": "lost", "planMonth": null, "whatsapp": "optedOut", "nextStep": null, "action": "review" }
+  ],
+  "page": { "from": 1, "to": 8, "total": 1120, "hasPrevious": false, "hasNext": true }
+}

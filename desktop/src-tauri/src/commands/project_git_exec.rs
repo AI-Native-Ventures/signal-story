@@ -1,11 +1,11 @@
 //! Shared git subprocess plumbing for the project commands.
 //!
-//! Runs the system `git` with an ephemeral, env-only auth configuration:
-//! the identity nsec is handed to `git-credential-nostr` via environment
-//! variables so nothing key-related ever touches disk or global git config.
+//! Runs the system `git` with an ephemeral, env-only configuration so nothing
+//! touches disk or global git config. No credential helper is installed; remotes
+//! authenticate through whatever the user's own git setup provides.
 
 use crate::{app_state::AppState, managed_agents::resolve_command};
-use nostr::{Keys, ToBech32};
+use nostr::Keys;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -46,8 +46,6 @@ fn git_needs_credentials(args: &[&str]) -> bool {
 
 pub(crate) struct GitAuthConfig {
     git_path: std::path::PathBuf,
-    credential_helper: Option<std::path::PathBuf>,
-    nsec: String,
     allow_file_transport: bool,
 }
 
@@ -76,7 +74,7 @@ pub(crate) fn run_git(
     } else {
         LOCAL_GIT_TIMEOUT
     };
-    configure_git_auth(&mut command, auth, needs_credentials);
+    configure_git_auth(&mut command, auth);
     command.stdin(Stdio::null());
     command.stdout(Stdio::piped());
     command.stderr(Stdio::piped());
@@ -128,7 +126,7 @@ pub(crate) fn run_git(
     Ok(stdout)
 }
 
-fn configure_git_auth(command: &mut Command, auth: &GitAuthConfig, needs_credentials: bool) {
+fn configure_git_auth(command: &mut Command, auth: &GitAuthConfig) {
     command.env("GIT_TERMINAL_PROMPT", "0");
     command.env("GIT_CONFIG_NOSYSTEM", "1");
     for key in [
@@ -148,9 +146,9 @@ fn configure_git_auth(command: &mut Command, auth: &GitAuthConfig, needs_credent
 
     // Base entries: disable any inherited credential helper, and neutralize
     // repo-local hooks — every process git spawns inherits our environment
-    // (including NOSTR_PRIVATE_KEY below), and a cloned repository's hooks
-    // must never run with the identity key in reach.
-    let mut entries: Vec<(&str, String)> = vec![
+    // (including any identity key in the environment), and a cloned
+    // repository's hooks must never run with the identity key in reach.
+    let entries: Vec<(&str, String)> = vec![
         ("credential.helper", String::new()),
         ("core.hooksPath", "/dev/null".to_string()),
         ("core.fsmonitor", "false".to_string()),
@@ -168,26 +166,7 @@ fn configure_git_auth(command: &mut Command, auth: &GitAuthConfig, needs_credent
             .to_string(),
         ),
     ];
-    if needs_credentials {
-        let Some(cred_helper) = &auth.credential_helper else {
-            return apply_git_config(command, &entries);
-        };
-        command.env("NOSTR_PRIVATE_KEY", &auth.nsec);
-        entries.push((
-            "credential.helper",
-            credential_helper_config_value(cred_helper),
-        ));
-        entries.push(("credential.useHttpPath", "true".to_string()));
-    }
     apply_git_config(command, &entries);
-}
-
-/// Format a path for git `credential.helper`.
-///
-/// Git for Windows invokes helpers via MinGW bash, which treats `\` as
-/// escapes. Forward slashes work on every platform git supports.
-fn credential_helper_config_value(path: &std::path::Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
 }
 
 fn apply_git_config(command: &mut Command, entries: &[(&str, String)]) {
@@ -211,25 +190,16 @@ pub(crate) fn build_git_clone_auth_config(
         return Ok(GitAuthConfig {
             git_path: resolve_command("git")
                 .ok_or_else(|| "git was not found on PATH".to_string())?,
-            credential_helper: None,
-            nsec: String::new(),
             allow_file_transport: false,
         });
     }
     build_git_auth_config(state)
 }
 
-pub(crate) fn build_git_auth_config_for_keys(keys: &Keys) -> Result<GitAuthConfig, String> {
+pub(crate) fn build_git_auth_config_for_keys(_keys: &Keys) -> Result<GitAuthConfig, String> {
     let git_path = resolve_command("git").ok_or_else(|| "git was not found on PATH".to_string())?;
-    let credential_helper = resolve_command("git-credential-nostr");
-    let nsec = keys
-        .secret_key()
-        .to_bech32()
-        .map_err(|error| format!("encode identity key: {error}"))?;
     Ok(GitAuthConfig {
         git_path,
-        credential_helper,
-        nsec,
         allow_file_transport: false,
     })
 }
@@ -393,20 +363,9 @@ fn validate_clone_url_against_relay(clone_url: &str, relay_base: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::{
-        clean_branch, clean_target_ref, credential_helper_config_value, git_needs_credentials,
-        git_subcommand, validate_clone_url, validate_clone_url_against_relay,
-        validate_local_clone_url,
+        clean_branch, clean_target_ref, git_needs_credentials, git_subcommand, validate_clone_url,
+        validate_clone_url_against_relay, validate_local_clone_url,
     };
-
-    #[test]
-    fn credential_helper_config_value_uses_forward_slashes() {
-        let path =
-            std::path::PathBuf::from(r"C:\Users\x\AppData\Local\Colony\git-credential-nostr.exe");
-        assert_eq!(
-            credential_helper_config_value(&path),
-            "C:/Users/x/AppData/Local/Colony/git-credential-nostr.exe",
-        );
-    }
 
     #[test]
     fn git_subcommand_skips_global_config_options() {

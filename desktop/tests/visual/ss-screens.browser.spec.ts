@@ -5,8 +5,7 @@
 // Run through `pnpm -C desktop test:screens` (scripts/test-ss-screens.mjs): it handles --changed and --grep.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { type Browser, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { inkMismatch } from "../../../packages/ui/test/helpers.ts";
 import {
   comparePng,
@@ -21,13 +20,25 @@ import {
 import { boardOf } from "../../scripts/ss-board.mjs";
 import { limitFor } from "../../scripts/ss-limits.mjs";
 import { REF_SELECTORS, SCREENS } from "../../src/ss/harness/screens.ts";
+import {
+  boardViewport,
+  readBoard,
+  screenViewport,
+  visibleCopy,
+} from "./ss-screen-checks.ts";
 
 /**
  * Screens are held to 0.1% differing pixels (the spec allows 0.5%; on a 1440 wide board that is thousands of pixels).
- * A screen gets a looser limit, never above 0.5%, only by a named entry here with a one-line reason. There are none.
+ * A screen gets a looser limit, never above 0.5%, only by a named entry here with a one-line reason. Do not copy an entry as a precedent.
  * Example: "admin/Map": { maxRatio: 0.003, reason: "map tiles anti-alias differently on each GPU" },
  */
-const PINNED: Record<string, { maxRatio: number; reason: string }> = {};
+const PINNED: Record<string, { maxRatio: number; reason: string }> = {
+  "admin/AddLead": {
+    maxRatio: 0.004,
+    reason:
+      "temporary until the board is redrawn (R33): it draws Add lead orange beside the duplicate notice, the screen is disabled (grey)",
+  },
+};
 const registered = Object.keys(SCREENS);
 
 const HARNESS_ORIGIN = `http://127.0.0.1:${process.env.SS_HARNESS_PORT ?? "5611"}/`;
@@ -35,56 +46,6 @@ const diffDir = path.resolve(
   import.meta.dirname,
   "../../test-results/ss-screens/diffs",
 );
-
-/** Same viewports as tools/pixel/crop-ref.mjs: admin 1440 x 900, phone boards 390 x 844, scale factor 1. */
-const viewports = {
-  admin: { width: 1440, height: 900 },
-  client: { width: 390, height: 844 },
-  entrepreneur: { width: 390, height: 844 },
-} as const;
-
-const repoRoot = path.resolve(import.meta.dirname, "../../..");
-
-/** The text a person can read in an element: its innerText plus the placeholder (or value) of its fields. */
-const visibleCopy = (el: Element) => {
-  const fields = [...el.querySelectorAll("input, textarea")]
-    .map(
-      (f) =>
-        (f as HTMLInputElement).value || (f as HTMLInputElement).placeholder,
-    )
-    .filter(Boolean);
-  return [(el as HTMLElement).innerText, ...fields].join(" ");
-};
-
-/** The visible copy of the board element the screen draws, read in the same Chromium that crops it. */
-async function boardCopy(
-  browser: Browser,
-  surface: string,
-  board: string,
-  selector: string,
-  nth: number,
-) {
-  const context = await browser.newContext({
-    viewport: viewports[surface as keyof typeof viewports],
-    deviceScaleFactor: 1,
-  });
-  try {
-    const page = await context.newPage();
-    await page.route("**/*", (route) =>
-      route.request().url().startsWith("file:")
-        ? route.continue()
-        : route.abort(),
-    );
-    await page.goto(
-      pathToFileURL(
-        path.join(repoRoot, "ui-refs", "html", surface, `${board}.html`),
-      ).href,
-    );
-    return await page.locator(selector).nth(nth).evaluate(visibleCopy);
-  } finally {
-    await context.close();
-  }
-}
 
 // `pnpm test:screens --changed` and SS_SCREENS=a/B,c/D narrow the run to these entries.
 const only = process.env.SS_SCREENS
@@ -96,7 +57,7 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
   const inSurface = keys.filter((key) => key.startsWith(`${surface}/`));
   if (inSurface.length === 0) continue;
   test.describe(`screens ${surface}`, () => {
-    test.use({ viewport: viewports[surface], deviceScaleFactor: 1 });
+    test.use({ viewport: boardViewport(surface), deviceScaleFactor: 1 });
 
     for (const key of inSurface) {
       test(`matches board: ${key}`, async ({ page, browser }) => {
@@ -119,6 +80,18 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
           if (message.type() === "error")
             problems.push(`console error: ${message.text()}`);
         });
+
+        // The board first: the screen is drawn in a viewport as high as the board element it is compared with (for a
+        // crop entry, the crop's own size), so a `100vh` frame equals the board.
+        const selector = REF_SELECTORS[key]?.selector ?? "body > div";
+        const nth = REF_SELECTORS[key]?.nth ?? 0;
+        const boardRead = await readBoard(browser, {
+          surface,
+          board,
+          selector,
+          nth,
+        });
+        await page.setViewportSize(screenViewport(surface, boardRead.height));
 
         await page.goto(`/ss-harness.html?screen=${encodeURIComponent(key)}`);
         await page
@@ -173,27 +146,21 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
         const refPng = await cropRef({
           surface,
           board,
-          selector: REF_SELECTORS[key]?.selector ?? "body > div",
-          nth: REF_SELECTORS[key]?.nth,
+          selector,
+          nth,
           browser,
         });
 
         // Copy check: pixels at 0.5% let a small slip through on a big board, so the words must match exactly.
+        // Text a screen reader keeps and the eye does not see (the sr-only lead word of a Notice) is not copy.
         const screenCopy = await page
           .locator(shot ?? "[data-screen]")
           .first()
-          .evaluate(visibleCopy);
-        const boardWords = await boardCopy(
-          browser,
-          surface,
-          board,
-          REF_SELECTORS[key]?.selector ?? "body > div",
-          REF_SELECTORS[key]?.nth ?? 0,
-        );
+          .evaluate(visibleCopy, true);
         expect
           .soft(
-            describeCopyDiff(copyDiff(boardWords, screenCopy)),
-            `copy check (${collapseText(boardWords).slice(0, 60)}...)`,
+            describeCopyDiff(copyDiff(boardRead.copy, screenCopy)),
+            `copy check (${collapseText(boardRead.copy).slice(0, 60)}...)`,
           )
           .toBe("");
 

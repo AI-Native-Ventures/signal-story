@@ -10,11 +10,19 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 export const SCREENS: Record<string, ScreenLoader> = {
+  "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
   "admin/AgentsControlBanner": () => import("../screens/TestMode.tsx").then((m) => m.TestModeScreen),
   "admin/AgentsControlTestMode": () => import("../screens/TestMode.tsx").then((m) => m.TestModeScreen),
+  "admin/Campaign": () => import("../screens/Campaign.tsx").then((m) => m.CampaignScreen),
+  "admin/Industry": () => import("../screens/DiscoveryIndustry.tsx").then((m) => m.DiscoveryIndustryScreen),
+  "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
+  "admin/LeadsList": () => import("../screens/LeadsList.tsx").then((m) => m.LeadsListScreen),
+  "admin/Outreach": () => import("../screens/Outreach.tsx").then((m) => m.OutreachScreen),
+  "admin/Pipeline": () => import("../screens/Pipeline.tsx").then((m) => m.PipelineScreen),
   "admin/SignIn": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInExpired": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInSent": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
+  "admin/TypeDetails": () => import("../screens/TypeDetails.tsx").then((m) => m.TypeDetailsScreen),
 };
 
 /**
