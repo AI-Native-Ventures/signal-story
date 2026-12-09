@@ -3,7 +3,7 @@
 // ui-refs/fixtures/<surface>/<Board>.json, at the board's width. Only the library's CSS is loaded here: no Colony global
 // CSS, no Tailwind. With no `screen` the page lists every registered screen.
 // Each harness's own main.tsx passes its registry and a fixtures glob; everything else lives here once.
-import { type ComponentType, StrictMode } from "react";
+import { Component, type ComponentType, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../packages/ui/src/fonts.css";
 import "../../packages/ui/src/tokens/tokens.css";
@@ -47,6 +47,28 @@ function Failure({ message }: { message: string }) {
       {message}
     </pre>
   );
+}
+
+/**
+ * A screen that throws while rendering (a missing t() key above all) must not unmount the page with nothing on it: the
+ * check would wait for [data-screen] until its timeout and say nothing about why. This shows the error where the check
+ * looks for it ([data-screen-error]), with the message of the error (it names the missing key).
+ */
+class ScreenErrorBoundary extends Component<
+  { screenKey: string; children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+  render() {
+    if (this.state.error)
+      return (
+        <Failure message={`Could not render "${this.props.screenKey}": ${this.state.error.message}`} />
+      );
+    return this.props.children;
+  }
 }
 
 function Index({ keys }: { keys: string[] }) {
@@ -118,12 +140,14 @@ export async function startHarness(options: HarnessOptions) {
   const surface = key.split("/")[0] ?? "";
   root.render(
     <StrictMode>
-      <div
-        data-screen={key}
-        style={{ width: WIDTHS[surface] ?? 1440, display: "flow-root" }}
-      >
-        <Screen vm={vm} />
-      </div>
+      <ScreenErrorBoundary screenKey={key}>
+        <div
+          data-screen={key}
+          style={{ width: WIDTHS[surface] ?? 1440, display: "flow-root" }}
+        >
+          <Screen vm={vm} />
+        </div>
+      </ScreenErrorBoundary>
     </StrictMode>,
   );
 }

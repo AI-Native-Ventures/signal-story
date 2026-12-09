@@ -87,7 +87,7 @@ test("screens use only the library and tokens (tools/pixel/ss-screen-rules.mjs),
   for (const file of files) {
     const source = readFileSync(path.join(screensDir, file), "utf8");
     if (source.includes("\u2014")) problems.push(`${file}: no em-dash`);
-    for (const v of scanScreenSource(file, source)) {
+    for (const v of scanScreenSource(file, source, { keys: { surface: "admin", legacyKeys: true } })) {
       problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
     }
   }

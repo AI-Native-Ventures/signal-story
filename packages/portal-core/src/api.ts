@@ -6,7 +6,8 @@
 // - After setPreviewToken(t), every call also sends the header X-Preview-Token (the owner's preview link, before sign-in).
 //   setPreviewToken(null) stops sending it.
 // - A failure is an ApiError { status, code }. `code` is the server's {"error": "..."} when there is one (a 401 with
-//   {"error":"signed_out"} is code "signed_out"), else `http_<status>`; a network failure is status 0, code "network".
+//   {"error":"signed_out"} is code "signed_out"), else `http_<status>`; a network failure is status 0, code "network", and a 2xx
+//   whose body is not JSON is the response's status with code "bad_response".
 
 /** A failed portal call. `code` is a short machine word to branch on, never text to show. */
 export class ApiError extends Error {
@@ -56,7 +57,13 @@ async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unkn
   }
   if (!response.ok) throw new ApiError(response.status, await errorCode(response));
   const text = await response.text();
-  return (text === "" ? undefined : JSON.parse(text)) as T;
+  if (text === "") return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    // A 2xx that is not JSON (a proxy's page): a caller that branches on code still gets an ApiError.
+    throw new ApiError(response.status, "bad_response");
+  }
 }
 
 export const portalApi = {

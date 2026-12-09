@@ -227,3 +227,15 @@ test("close() while connected closes the connection and a late event is ignored"
   assert.deepEqual(got, []);
   assert.equal(source(0).closed, true);
 });
+
+test("a 2xx whose body is not JSON (a proxy page) is an ApiError with code bad_response", async () => {
+  reply = () => new Response("<html>gateway</html>", { status: 200 });
+  await assert.rejects(portalApi.get("/api/portal/me"), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 200);
+    assert.equal(error.code, "bad_response");
+    return true;
+  });
+  reply = () => new Response(null, { status: 204 });
+  assert.equal(await portalApi.put("/api/portal/x", {}), undefined);
+});

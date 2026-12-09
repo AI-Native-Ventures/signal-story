@@ -71,13 +71,25 @@ jobs:
               - 'desktop/playwright.screens.config.ts'
               - 'desktop/scripts/*ss-*'
               - 'tools/pixel/**'
-            # The portals (portals/client now, the entrepreneur portal in Phase 5) and the code they share. The last
-            # two lines are files a client screen owns that live outside portals/: its fixture and its strings.
+            # The portals (portals/client now, the entrepreneur portal in Phase 5) and everything a client screen is
+            # drawn from: the library, the strings, the boards and fixtures, the pixel check and its tools, and the
+            # install (lockfile, workspace, root package) and this file. Same list as `screens`, plus the portal's own
+            # code and the tools and install files the `ui` filter keeps, so a change that can turn client/Terms red
+            # runs this job in the same pull request.
             portals:
               - 'portals/**'
               - 'packages/portal-core/**'
-              - 'ui-refs/fixtures/client/**'
-              - 'packages/i18n/locales/ss-client/**'
+              - 'ui-refs/**'
+              - 'packages/ui/**'
+              - 'packages/i18n/**'
+              - 'tools/pixel/**'
+              - 'tools/refs/**'
+              - 'tools/node-tsx/**'
+              - 'tools/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - '.github/workflows/ci.yml'
       # The plan reads only node built-ins and git, so it needs no install. It is the `--changed` decision of
       # packages/ui/scripts/test-visual.mjs: which story files are affected and so how many shards to start.
       # actions/checkout is shallow and has no origin/develop. --changed compares trees against it (two-dot
@@ -316,14 +328,15 @@ jobs:
           if-no-files-found: ignore
 
   # The portals (portals/client): typecheck, unit and DOM tests, and the phone screens against their boards (pixels at
-  # 0.1% plus exact copy, 390 x 844, Chromium, fixture data, no server). Runs only when portals/** or
-  # packages/portal-core/** (or a client screen's fixture or strings) change. The install is filtered to the portal, the
-  # shared packages it needs and tools (pixel check), not the Colony desktop. macOS only, like every job here.
+  # 0.1% plus exact copy, 390 x 844, Chromium, fixture data, no server). Runs when the `portals` filter above matches
+  # (the portals, portal-core, the library, strings, boards, pixel tools or the install files change). The install is
+  # filtered to the portal, the shared packages it needs and tools (pixel check), not the Colony desktop. macOS only.
+  # Five minutes (the brief): the checks themselves take about 10 seconds locally (measured 9 Dec), the rest is install and the browser.
   portals:
     needs: changes
     if: needs.changes.outputs.portals == 'true'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

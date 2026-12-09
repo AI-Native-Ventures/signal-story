@@ -6,6 +6,13 @@
 // box-shadow and font values (these come from var(--ss-...) tokens or from library components).
 // Allowed: literal layout sizes (width, height, gap, padding, margin, top, left) where the board's value has no token,
 // and plain layout elements (div, main, section, form).
+//
+// Strings (R42): with `options.keys` the scan also checks every t() call. A screen may only read the keys of its OWN
+// per-screen file (Terms.tsx: client.terms.*, AddLead.tsx: admin.add-lead.*) and the shared common file of its surface
+// (client.common.*, admin.common.*). Another screen's file, the other surface (admin.* in a client screen) and the old
+// global en.json are refused. A client screen's key must be a literal (or a template whose literal start names the
+// file) so the scan can read it. `legacyKeys: true` (desktop screens written before the per-screen files) also lets
+// un-prefixed en.json keys and computed keys through, until each screen moves to its own file.
 
 const NAMED_COLOURS = new Set(
   `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue
@@ -54,12 +61,22 @@ function stripComments(source) {
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 const unquote = (v) => v.trim().replace(/^["'`]|["'`]$/g, "");
 
+/** `AddLead.tsx` as `add-lead`, `Terms.tsx` as `terms`: the name of the screen's own string file. */
+export function ownFileName(file) {
+  const stem = file.replace(/^.*[\\/]/, "").split(".")[0] ?? "";
+  return stem
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .toLowerCase();
+}
+
 /**
  * @param {string} file name, for messages
  * @param {string} source
+ * @param {{ keys?: { surface: "client" | "admin", legacyKeys?: boolean } }} [options]
  * @returns {{ rule: string, line: number, message: string }[]}
  */
-export function scanScreenSource(file, source) {
+export function scanScreenSource(file, source, options = {}) {
   const text = stripComments(source);
   const found = [];
   const add = (rule, index, message) =>
@@ -154,6 +171,41 @@ export function scanScreenSource(file, source) {
         m.index,
         `${m[1]}: ${value} is a literal, use a var(--ss-...) token or a library component`,
       );
+  }
+
+  if (options.keys) {
+    const { surface, legacyKeys = false } = options.keys;
+    const own = `${surface}.${ownFileName(file)}.`;
+    const common = `${surface}.common.`;
+    const other = surface === "client" ? "admin." : "client.";
+    for (const m of text.matchAll(/(?<![\w$.])t\(\s*(["'`])?/g)) {
+      const quote = m[1];
+      if (quote === undefined) {
+        if (!legacyKeys)
+          add(
+            "literal-key",
+            m.index,
+            `t() needs a literal key so the scan can check it belongs to ${own}* or ${common}*`,
+          );
+        continue;
+      }
+      const rest = text.slice(m.index + m[0].length);
+      const end = quote === "`" ? rest.search(/`|\$\{/) : rest.indexOf(quote);
+      const key = end < 0 ? rest : rest.slice(0, end);
+      if (key.startsWith(own) || key.startsWith(common)) continue;
+      const legacy = !/^(?:client|admin)\./.test(key);
+      if (legacyKeys && legacy) continue;
+      const why = key.startsWith(other)
+        ? `${other}* is the other surface's strings`
+        : legacy
+          ? "the global en.json is not for screens"
+          : "another screen's strings";
+      add(
+        "foreign-key",
+        m.index,
+        `t("${key}"): ${why}. ${file} reads ${own}* and ${common}* only`,
+      );
+    }
   }
   return found;
 }

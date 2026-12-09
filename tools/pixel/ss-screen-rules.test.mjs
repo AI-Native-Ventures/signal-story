@@ -89,3 +89,61 @@ test("every real screen under desktop/src/ss/screens passes the scan", () => {
   }
   assert.deepEqual(problems, []);
 });
+
+// Strings (R42): a screen reads only its own per-screen file and its surface's common file.
+const keyRules = (file, source, keys) =>
+  scanScreenSource(file, source, { keys }).map((v) => `${v.rule}: ${v.message}`);
+const CLIENT = { surface: "client" };
+
+test("the own file name of a screen is its file name in kebab case", async () => {
+  const { ownFileName } = await import("./ss-screen-rules.mjs");
+  assert.equal(ownFileName("Terms.tsx"), "terms");
+  assert.equal(ownFileName("AddLead.tsx"), "add-lead");
+  assert.equal(ownFileName("src/screens/DiscoveryHome.tsx"), "discovery-home");
+  assert.equal(ownFileName("SignIn.vm.ts"), "sign-in");
+});
+
+test("a client screen may read its own file and the client common file", () => {
+  assert.deepEqual(
+    keyRules("Terms.tsx", `const a = t("client.terms.title") + t(\`client.terms.points.\${id}\`, v) + t("client.common.back");`, CLIENT),
+    [],
+  );
+  assert.deepEqual(keyRules("AddLead.tsx", `t("admin.add-lead.title")`, { surface: "admin" }), []);
+});
+
+test("another screen's file is refused", () => {
+  const out = keyRules("Terms.tsx", `t("client.plans.title")`, CLIENT);
+  assert.equal(out.length, 1);
+  assert.match(out[0], /foreign-key: .*another screen's strings/);
+  assert.match(out[0], /client\.terms\./);
+});
+
+test("the other surface is refused: admin.* in a client screen, client.* in an admin screen", () => {
+  assert.match(keyRules("Terms.tsx", `t("admin.add-lead.title")`, CLIENT)[0], /other surface/);
+  assert.match(keyRules("AddLead.tsx", `t("client.terms.title")`, { surface: "admin" })[0], /other surface/);
+});
+
+test("the old global en.json is refused in a screen", () => {
+  assert.match(keyRules("Terms.tsx", `t("addLead.title")`, CLIENT)[0], /global en\.json/);
+});
+
+test("a prefix that only looks like the own file is refused (client.terms-extra, client.termsx)", () => {
+  assert.equal(keyRules("Terms.tsx", `t("client.terms-extra.title")`, CLIENT).length, 1);
+  assert.equal(keyRules("Terms.tsx", `t("client.termsx.title")`, CLIENT).length, 1);
+});
+
+test("a client screen's key must be a literal the scan can read", () => {
+  assert.match(keyRules("Terms.tsx", `const k = "client.terms.title"; t(k)`, CLIENT)[0], /literal-key/);
+  assert.deepEqual(keyRules("Terms.tsx", `t(k)`, { surface: "client", legacyKeys: true }), []);
+});
+
+test("legacyKeys lets the un-prefixed en.json keys of the first desktop screens through, never another screen's file", () => {
+  const admin = { surface: "admin", legacyKeys: true };
+  assert.deepEqual(keyRules("AddLead.tsx", `t("addLead.title")`, admin), []);
+  assert.equal(keyRules("AddLead.tsx", `t("admin.leads.title")`, admin).length, 1);
+  assert.equal(keyRules("AddLead.tsx", `t("client.terms.title")`, admin).length, 1);
+});
+
+test("calls that are not t() are not read (format(, obj.t(, text())", () => {
+  assert.deepEqual(keyRules("Terms.tsx", `format("x"); obj.t("y"); text("z"); const split = it("w");`, CLIENT), []);
+});

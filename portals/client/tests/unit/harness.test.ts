@@ -60,7 +60,7 @@ test("screens use only the library and tokens (tools/pixel/ss-screen-rules.mjs),
     if (/\.test\.tsx?$/.test(file)) continue;
     const text = readFileSync(path.join(dir, file), "utf8");
     if (text.includes(String.fromCharCode(0x2014))) problems.push(`${file}: no em-dash`);
-    for (const v of scanScreenSource(file, text)) problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
+    for (const v of scanScreenSource(file, text, { keys: { surface: "client" } })) problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
   }
   assert.deepEqual(problems, []);
 });
