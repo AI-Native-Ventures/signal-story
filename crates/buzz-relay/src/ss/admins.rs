@@ -50,7 +50,7 @@ pub const AGENT_SEED: [(&str, i32); 7] = [
 
 /// Write one admin activity line inside the caller's transaction. Every admin change goes
 /// through here, so moving to Task 7's `activity::record(tx, Entry { .. })` is one edit.
-async fn log_admin_event(
+pub(crate) async fn log_admin_event(
     conn: &mut PgConnection,
     actor: Uuid,
     action: &str,
