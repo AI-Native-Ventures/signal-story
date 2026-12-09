@@ -1,6 +1,5 @@
 {
   "needsAPerson": 5,
-  "reply": { "state": "open" },
   "tab": "withEntrepreneurs",
   "tabs": {
     "needsYou": 2,
@@ -56,6 +55,7 @@
     "name": "Corner Bakery",
     "stageLabel": "Preview sent",
     "ownerNumber": "+27 82 555 0147",
+    "reply": { "state": "open" },
     "groups": [
       {
         "day": "4 December",

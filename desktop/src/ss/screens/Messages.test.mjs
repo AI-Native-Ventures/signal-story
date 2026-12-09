@@ -216,14 +216,25 @@ test("composer: Send emits onSend(body) once, empties the box, and a second pres
   assert.equal(box.value, "");
 });
 
-test("reply: the text stays until the send is accepted, text typed meanwhile stays, and a press while sending sends nothing", async () => {
+// The parent keeps one reply state per chat and hands the open chat its own (ThreadVm.reply).
+const withReply = (reply, id = "corner-bakery", name = "Corner Bakery") => {
+  const v = vm();
+  v.thread.id = id;
+  v.thread.name = name;
+  v.thread.reply = reply;
+  return v;
+};
+const sendDisabled = (screen) =>
+  screen.getByRole("button", { name: "Send" }).getAttribute("aria-disabled");
+
+test("reply: the box is read-only while a send is in flight, nothing typed then can be sent twice, accept empties it", async () => {
   const { screen, fireEvent, waitFor } = await tools();
   const sent = [];
   let accept;
   await draw({
     vm: vm(),
-    onSend: (body) => {
-      sent.push(body);
+    onSend: (body, threadId) => {
+      sent.push([body, threadId]);
       return new Promise((resolve) => {
         accept = resolve;
       });
@@ -233,30 +244,25 @@ test("reply: the text stays until the send is accepted, text typed meanwhile sta
   fireEvent.change(box, { target: { value: "First" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.equal(sent.length, 1));
-  assert.equal(box.value, "First", "kept while on its way");
+  assert.equal(box.readOnly, true, "locked while on its way");
+  assert.equal(sendDisabled(screen), "true");
+  // Typing, a press and Enter during the send change nothing and send nothing.
+  fireEvent.change(box, { target: { value: "First and more" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   fireEvent.submit(box.closest("form"));
-  assert.deepEqual(sent, ["First"]);
+  assert.equal(box.value, "First", "text typed during a send is not taken");
   accept();
   await waitFor(() => assert.equal(box.value, ""));
-  // More typed while a send is on its way is not wiped when that send is accepted.
-  fireEvent.change(box, { target: { value: "Second" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => assert.equal(sent.length, 2));
-  fireEvent.change(box, { target: { value: "Second, and more" } });
-  accept();
   await waitFor(() =>
-    assert.equal(
-      screen
-        .getByRole("button", { name: "Send" })
-        .getAttribute("aria-disabled"),
-      null,
-    ),
+    assert.equal(box.readOnly, false, "unlocked after accept"),
   );
-  assert.equal(box.value, "Second, and more");
+  // Nothing is left in the box, so there is nothing to send a second time.
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.submit(box.closest("form"));
+  assert.deepEqual(sent, [["First", "corner-bakery"]]);
 });
 
-test("reply refused: the text stays, the server's message shows under the box, and Send works again", async () => {
+test("reply refused: the box unlocks with the text intact, the server's message shows under it, and Send works again", async () => {
   const { screen, fireEvent, waitFor } = await tools();
   const sent = [];
   const refuse = (body) => {
@@ -268,18 +274,12 @@ test("reply refused: the text stays, the server's message shows under the box, a
   fireEvent.change(box, { target: { value: "A long reply" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.equal(sent.length, 1));
-  await waitFor(() =>
-    assert.equal(
-      screen
-        .getByRole("button", { name: "Send" })
-        .getAttribute("aria-disabled"),
-      null,
-    ),
-  );
+  await waitFor(() => assert.equal(box.readOnly, false));
   assert.equal(box.value, "A long reply");
   view.redraw({
-    vm: vm({
-      reply: { state: "refused", message: "That number asked us to stop." },
+    vm: withReply({
+      state: "refused",
+      message: "That number asked us to stop.",
     }),
     onSend: refuse,
   });
@@ -287,6 +287,54 @@ test("reply refused: the text stays, the server's message shows under the box, a
   assert.equal(screen.getByLabelText("Message").value, "A long reply");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.equal(sent.length, 2));
+});
+
+test("reply is per chat: a refusal for chat A never shows under chat B, and shows again back in A", async () => {
+  const { act } = await tools();
+  const { screen, fireEvent, waitFor } = await tools();
+  const calls = [];
+  let refuse;
+  const onSend = (body, threadId) => {
+    calls.push([body, threadId]);
+    return new Promise((_, reject) => {
+      refuse = reject;
+    });
+  };
+  const A = (reply) => withReply(reply, "corner-bakery", "Corner Bakery");
+  const B = (reply) => withReply(reply, "nomsa-beauty", "Nomsa Beauty");
+  const open = { state: "open" };
+  const view = await draw({ vm: A(open), onSend });
+  fireEvent.change(screen.getByLabelText("Message"), {
+    target: { value: "Reply for A" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => assert.equal(calls.length, 1));
+  // The admin opens chat B while A's send is still on its way.
+  view.redraw({ vm: B(open), onSend });
+  assert.equal(screen.getByLabelText("Message").value, "", "B has its own box");
+  assert.equal(
+    screen.getByLabelText("Message").readOnly,
+    false,
+    "B is not locked",
+  );
+  // A's refusal lands. The parent keeps it for A, so B's own state is untouched.
+  await act(async () => refuse(new Error("409")));
+  assert.equal(screen.queryByText("Window closed for A.") === null, true);
+  assert.equal(
+    screen.getByLabelText("Message").getAttribute("aria-invalid"),
+    null,
+    "B shows no error",
+  );
+  // Back in A: its refusal is shown and its text is intact.
+  view.redraw({
+    vm: A({ state: "refused", message: "Window closed for A." }),
+    onSend,
+  });
+  assert.ok(screen.getByText("Window closed for A."));
+  assert.equal(screen.getByLabelText("Message").value, "Reply for A");
+  assert.equal(screen.getByLabelText("Message").readOnly, false);
+  // The send went out with A's id, not the open chat's.
+  assert.deepEqual(calls, [["Reply for A", "corner-bakery"]]);
 });
 
 test("reply closed: outside the 24 hour window the box and Send are off and a notice says why", async () => {
@@ -299,15 +347,12 @@ test("reply closed: outside the 24 hour window the box and Send are off and a no
     "no notice when open",
   );
   view.redraw({
-    vm: vm({ reply: { state: "closed" } }),
+    vm: withReply({ state: "closed" }),
     onSend: (body) => sent.push(body),
   });
   const box = screen.getByLabelText("Message");
   assert.equal(box.disabled, true);
-  assert.equal(
-    screen.getByRole("button", { name: "Send" }).getAttribute("aria-disabled"),
-    "true",
-  );
+  assert.equal(sendDisabled(screen), "true");
   assert.match(
     screen.getByRole("status").textContent,
     /^Outside the 24 hour WhatsApp window\. You can reply when they write again\.$/,
@@ -318,17 +363,16 @@ test("reply closed: outside the 24 hour window the box and Send are off and a no
   assert.deepEqual(sent, []);
 });
 
-test("composer: a draft stays with its chat, another chat starts with an empty box", async () => {
+test("composer: a draft stays with its chat, another chat starts with an empty box, and back in the first the draft is there", async () => {
   const { screen, fireEvent } = await tools();
   const view = await draw({ vm: vm() });
   fireEvent.change(screen.getByLabelText("Message"), {
     target: { value: "half a thought" },
   });
-  const next = vm();
-  next.thread.id = "jozi-tiles";
-  next.thread.name = "Jozi Tiles";
-  view.redraw({ vm: next });
+  view.redraw({ vm: withReply({ state: "open" }, "jozi-tiles", "Jozi Tiles") });
   assert.equal(screen.getByLabelText("Message").value, "");
+  view.redraw({ vm: vm() });
+  assert.equal(screen.getByLabelText("Message").value, "half a thought");
 });
 
 test("Take over shows only when the chat can be taken over, and calls onTakeOver", async () => {

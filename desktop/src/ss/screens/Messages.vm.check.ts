@@ -1,6 +1,6 @@
 // A type test, run by `pnpm -C desktop typecheck`: the thread an entrepreneur sees must never carry a phone number.
 // If `EntrepreneurThreadVm` (or anything inside it) gains a field called `ownerNumber`, `waId`, `phone`, or any name
-// with "number", "phone" or "waId" in it (any case), this file stops compiling. Free text is not checked here: the
+// with "number", "phone" or "waId" in it (any case, also wa_id, msisdn and mobile), this file stops compiling. Free text is not checked here: the
 // server replaces numbers in a message body with "[number hidden]", and that is the real defence for text.
 import type { EntrepreneurThreadVm, ThreadVm } from "./Messages.vm.ts";
 
@@ -17,6 +17,9 @@ type NumberLike<K> = K extends string
       | `${string}number${string}`
       | `${string}phone${string}`
       | `${string}waid${string}`
+      | `${string}wa_id${string}`
+      | `${string}msisdn${string}`
+      | `${string}mobile${string}`
     ? K
     : never
   : never;
@@ -41,6 +44,19 @@ export type SeesPhone = Expect<
   "phone" extends NumberLike<DeepKeys<{ a: { b: { phone: string } } }>>
     ? true
     : false
+>;
+export type SeesWaUnderscoreId = Expect<
+  "wa_id" extends NumberLike<DeepKeys<{ rows: { wa_id: string }[] }>>
+    ? true
+    : false
+>;
+export type SeesMsisdn = Expect<
+  "MSISDN" extends NumberLike<DeepKeys<{ a: { MSISDN: string } }>>
+    ? true
+    : false
+>;
+export type SeesMobile = Expect<
+  "mobile" extends NumberLike<DeepKeys<{ mobile: string }>> ? true : false
 >;
 export type SeesAnyCase = Expect<
   "WhatsAppNumber" extends NumberLike<DeepKeys<{ WhatsAppNumber: string }>>

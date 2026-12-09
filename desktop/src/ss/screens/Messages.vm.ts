@@ -76,6 +76,12 @@ export type EntrepreneurThreadVm = ThreadCore;
 export type ThreadVm = ThreadCore & {
   facts: ChatFacts;
   ownerNumber: string;
+  /**
+   * The state of THIS chat's reply box. It belongs to the chat, so a refusal for chat A is never drawn under chat B:
+   * the parent keeps one `ReplyVm` per chat and hands the open chat its own. The parent sets a chat's reply back to
+   * `open` when a reply to it is accepted (a `refused` message does not clear itself).
+   */
+  reply: ReplyVm;
 };
 
 /**
@@ -89,8 +95,6 @@ export type ReplyVm =
   | { state: "refused"; message: string };
 
 export type MessagesVm = {
-  /** The state of the reply box of the open chat. */
-  reply: ReplyVm;
   /** The red count on the "Needs a person" nav item. */
   needsAPerson: number;
   tab: MessagesTabKey;

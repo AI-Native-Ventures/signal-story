@@ -19,6 +19,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -46,11 +47,13 @@ export type MessagesScreenProps = {
   /** A chat in the list was opened. */
   onOpenThread?: (id: string) => void;
   /**
-   * Send was pressed with text in the box. Called once per send, with the text as typed. Return a promise: the text
-   * stays in the box until it resolves (the reply was accepted). Reject when the server refuses: the text stays, and
-   * the parent shows why by setting `vm.reply` to `refused` with the server's message.
+   * Send was pressed with text in the box of chat `threadId`. Called once per send, with the text as typed (the box
+   * is read-only until the promise settles, so the same text cannot go twice). Return a promise: the text is cleared
+   * when it resolves (the reply was accepted). Reject when the server refuses: the box unlocks with the text intact,
+   * and the parent shows why by setting that chat's `reply` to `refused` with the server's message. Always act on the
+   * `threadId` given here, never on the chat that is open when the answer arrives.
    */
-  onSend?: (body: string) => Promise<void> | void;
+  onSend?: (body: string, threadId: string) => Promise<void> | void;
   /** "Take over" was pressed (only drawn when `vm.canTakeOver`). */
   onTakeOver?: () => void;
   /** "Open lead" was pressed. */
@@ -298,42 +301,84 @@ function Group({ group }: { group: ThreadGroup }) {
   );
 }
 
+/** The drafts and in-flight sends of every chat, kept by thread id so a chat keeps its own box while another is open. */
+type Composers = {
+  body: (threadId: string) => string;
+  setBody: (threadId: string, body: string) => void;
+  sending: (threadId: string) => boolean;
+  send: (threadId: string, reply: ReplyVm) => void;
+};
+
 /**
- * The reply box. The text stays in the box until `onSend` resolves (the parent accepted the reply); if it rejects the
- * text stays, so nothing typed is lost, and the parent says why through `reply` (refused). While a send is on its way a
- * second press sends nothing. Outside the 24 hour window (`closed`) the box and Send are off and a notice says why.
+ * One draft and one lock per chat. The text of a chat stays in its box until `onSend` resolves (the parent accepted the
+ * reply). While a send is in flight that chat's box is read-only and Send does nothing, so nothing typed during a send
+ * can be sent a second time: a duplicate WhatsApp message to a business owner is a real harm. On accept the box is
+ * emptied, on refusal it unlocks with the text intact. `onSend` gets the thread id with the text, so a late answer
+ * belongs to the chat it was sent from, not to the one on screen.
  */
-function Composer({
-  reply,
-  onSend,
-}: {
-  reply: ReplyVm;
-  onSend?: (body: string) => Promise<void> | void;
-}) {
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
-  const latest = useRef(body);
-  latest.current = body;
-  const busy = useRef(false);
-  const id = useId();
-  const closed = reply.state === "closed";
-  const canSend = body.trim() !== "" && !closed && !sending;
-  const send = async () => {
-    if (body.trim() === "" || closed || busy.current) return;
-    const sent = body;
-    busy.current = true;
-    setSending(true);
+function useComposers(
+  onSend?: (body: string, threadId: string) => Promise<void> | void,
+): Composers {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [inFlight, setInFlight] = useState<Record<string, boolean>>({});
+  const busy = useRef(new Set<string>());
+  const drafted = useRef(drafts);
+  drafted.current = drafts;
+  const setBody = (threadId: string, body: string) => {
+    if (busy.current.has(threadId)) return;
+    setDrafts((all) => ({ ...all, [threadId]: body }));
+  };
+  const send = async (threadId: string, reply: ReplyVm) => {
+    const body = drafted.current[threadId] ?? "";
+    if (
+      body.trim() === "" ||
+      reply.state === "closed" ||
+      busy.current.has(threadId)
+    )
+      return;
+    busy.current.add(threadId);
+    setInFlight((all) => ({ ...all, [threadId]: true }));
     try {
-      await onSend?.(sent);
-      // Clear only what was sent: text typed while the send was on its way stays.
-      if (latest.current === sent) setBody("");
+      await onSend?.(body, threadId);
+      setDrafts((all) => ({ ...all, [threadId]: "" }));
     } catch {
-      // Refused: the text stays, and the parent's `reply` says why.
+      // Refused: the text stays, and the parent's `reply` for that chat says why.
     } finally {
-      busy.current = false;
-      setSending(false);
+      busy.current.delete(threadId);
+      setInFlight((all) => ({ ...all, [threadId]: false }));
     }
   };
+  return {
+    body: (threadId) => drafts[threadId] ?? "",
+    setBody,
+    sending: (threadId) => inFlight[threadId] === true,
+    send: (threadId, reply) => void send(threadId, reply),
+  };
+}
+
+/**
+ * The reply box of the open chat. Outside the 24 hour window (`closed`) the box and Send are off and a notice says why.
+ * While a send is in flight the box is read-only (the look and the focus stay), and Send is off.
+ */
+function Composer({
+  threadId,
+  reply,
+  composers,
+}: {
+  threadId: string;
+  reply: ReplyVm;
+  composers: Composers;
+}) {
+  const id = useId();
+  const body = composers.body(threadId);
+  const sending = composers.sending(threadId);
+  const closed = reply.state === "closed";
+  const canSend = body.trim() !== "" && !closed && !sending;
+  // The library field has no read-only look of its own; the input itself is locked, so it keeps its colours and focus.
+  useEffect(() => {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    if (input) input.readOnly = sending;
+  }, [id, sending]);
   return (
     <>
       {closed ? (
@@ -345,7 +390,7 @@ function Composer({
         style={COMPOSER}
         onSubmit={(event) => {
           event.preventDefault();
-          void send();
+          composers.send(threadId, reply);
         }}
       >
         <label htmlFor={id} style={OFFSCREEN}>
@@ -355,7 +400,7 @@ function Composer({
           <TextField
             id={id}
             value={body}
-            onChange={setBody}
+            onChange={(next) => composers.setBody(threadId, next)}
             placeholder={t("messages.composer.placeholder")}
             disabled={closed}
             error={reply.state === "refused" ? reply.message : undefined}
@@ -389,13 +434,13 @@ function Fact({
 function Thread({
   vm,
   thread,
-  onSend,
+  composers,
   onTakeOver,
   onOpenLead,
 }: {
   vm: MessagesVm;
   thread: ThreadVm;
-  onSend?: (body: string) => Promise<void> | void;
+  composers: Composers;
   onTakeOver?: () => void;
   onOpenLead?: () => void;
 }) {
@@ -434,7 +479,11 @@ function Thread({
             <Group key={index} group={group} />
           ))}
         </div>
-        <Composer key={thread.id} reply={vm.reply} onSend={onSend} />
+        <Composer
+          threadId={thread.id}
+          reply={thread.reply}
+          composers={composers}
+        />
       </Card>
     </div>
   );
@@ -496,6 +545,7 @@ export function MessagesScreen({
   onOpenLead,
   onOpenCampaigns,
 }: MessagesScreenProps) {
+  const composers = useComposers(onSend);
   return (
     // The board is drawn 1180 high whatever its content (the SignIn board does the same with 720), so the frame is.
     <div style={{ display: "grid", minHeight: 1180 }}>
@@ -543,7 +593,7 @@ export function MessagesScreen({
             <Thread
               vm={vm}
               thread={vm.thread}
-              onSend={onSend}
+              composers={composers}
               onTakeOver={onTakeOver}
               onOpenLead={onOpenLead}
             />

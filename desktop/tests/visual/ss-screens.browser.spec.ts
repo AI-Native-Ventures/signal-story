@@ -30,7 +30,8 @@ const PINNED: Record<string, { maxRatio: number; reason: string }> = {
   // Temporary: the board draws Send ready (orange) on an empty box, the screen draws it disabled (0.155% measured).
   "admin/Messages": {
     maxRatio: 0.002,
-    reason: "until the board redraws Send disabled (board item 42)",
+    reason:
+      "until the admin/Messages board redraws Send disabled (docs board batch 6, item 42)",
   },
 };
 const registered = Object.keys(SCREENS);
