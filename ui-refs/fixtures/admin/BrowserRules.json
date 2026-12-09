@@ -1,0 +1,84 @@
+{
+  "needsCount": 5,
+  "tabs": {
+    "now": 3,
+    "approvals": 16
+  },
+  "table": [
+    {
+      "key": "read_page",
+      "label": "Read a page",
+      "example": "A lead's Facebook page, a Google listing",
+      "decision": "go"
+    },
+    {
+      "key": "fill_without_send",
+      "label": "Fill in, without sending",
+      "example": "Write a post, type a reply",
+      "decision": "go"
+    },
+    {
+      "key": "send_post_schedule",
+      "label": "Send, post or schedule",
+      "example": "Schedule a week of posts, answer a review",
+      "decision": "ask_until_trusted"
+    },
+    {
+      "key": "change_settings",
+      "label": "Change settings",
+      "example": "Opening hours on Google, page details",
+      "decision": "ask_always"
+    },
+    {
+      "key": "delete",
+      "label": "Delete",
+      "example": "Remove a post",
+      "decision": "ask_always"
+    },
+    {
+      "key": "buy_address",
+      "label": "Buy a website address",
+      "example": "From the prepaid balance, up to R200 each",
+      "decision": "go_up_to_cap"
+    },
+    {
+      "key": "pay_other",
+      "label": "Pay any other way",
+      "example": "A card form, a new subscription",
+      "decision": "hand_over"
+    },
+    {
+      "key": "credential_or_code",
+      "label": "Passwords, codes, robot checks",
+      "example": "Sign in, a code sent to your phone",
+      "decision": "hand_over"
+    }
+  ],
+  "checks": [
+    {
+      "text": "The page name and page number match the client"
+    },
+    {
+      "text": "The words and picture match what the client approved"
+    },
+    {
+      "text": "It is not posted or scheduled already"
+    },
+    {
+      "text": "The page looks the way it did last time",
+      "note": "If a button has moved, the agent stops and asks"
+    }
+  ],
+  "pace": {
+    "oneJobAtATime": true,
+    "gapText": "2 to 5",
+    "workFrom": "08:00",
+    "workTo": "18:00",
+    "scheduleAhead": true
+  },
+  "proof": {
+    "keep": true,
+    "days": 90,
+    "saveLink": true
+  }
+}
