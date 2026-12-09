@@ -234,16 +234,13 @@ test("sidecar staging includes real runtime binaries for each platform", () => {
     "buzz-acp",
     "buzz-agent",
     "buzz-dev-mcp",
-    "git-credential-nostr",
     "buzz",
-    "buzz-backend-kubernetes",
   ]);
   assert.deepEqual(sidecarFilenames("linux"), sidecarFilenames("darwin"));
   assert.deepEqual(sidecarFilenames("win32"), [
     "buzz-acp.exe",
     "buzz-agent.exe",
     "buzz-dev-mcp.exe",
-    "git-credential-nostr.exe",
     "buzz.exe",
   ]);
   assert.throws(() => sidecarFilenames("freebsd"), /Unsupported platform/);

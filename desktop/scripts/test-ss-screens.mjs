@@ -41,6 +41,12 @@ const EVERYTHING = [
   "desktop/vite.ss-harness.config.ts",
   "desktop/playwright.screens.config.ts",
   "desktop/tests/visual/ss-screens.browser.spec.ts",
+  "desktop/scripts/ss-copy.mjs",
+  "desktop/scripts/ss-limits.mjs",
+  "desktop/scripts/ss-screen-rules.mjs",
+  "desktop/tests/visual/ss-harness.browser.spec.ts",
+  "desktop/tests/visual/ss-screen-checks.ts",
+  "desktop/tests/visual/fixtures/ss-harness/",
   "desktop/scripts/test-ss-screens.mjs",
 ];
 const SCREENS_DIR = "desktop/src/ss/screens/";
@@ -118,7 +124,7 @@ export function planRun({ args, env, registry, git = defaultGit }) {
     if (file.startsWith(SCREENS_DIR)) {
       const stem = file
         .slice(SCREENS_DIR.length)
-        .replace(/\.vm\.ts$|\.tsx$/, "");
+        .replace(/\.vm\.ts$|\.spec\.ts$|\.tsx$/, "");
       // A file in screens/ that no entry loads is a shared helper: it can affect any screen.
       if (!stems.has(stem))
         return all(`screens: every screen (${file} is shared)`);

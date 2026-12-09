@@ -572,35 +572,6 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
     }
     let state = Arc::new(app_state);
 
-    // Inter-relay mesh (BUZZ_MESH seam). `boot_mesh` returns None when the
-    // kill switch is off — nothing is bound, published, or spawned, so the
-    // relay behaves byte-identically to a build without the mesh. When
-    // enabled, a misconfigured mesh is fatal here (bind/Redis failure): an
-    // operator who asked for the mesh gets it or gets told why not.
-    if let Some(handle) = buzz_relay::mesh_boot::boot_mesh(
-        &state.config,
-        state.redis_pool.clone(),
-        state.db.clone(),
-        &state.relay_keypair,
-        Arc::clone(&state.shutting_down),
-    )
-    .await?
-    {
-        let runtime_id = handle.local_runtime_id;
-        // Register the per-profile inbound consumers (huddle datagram fan-in,
-        // HuddleControl accept loop, reliable-stream accept + optional
-        // BUZZ_MESH_DEMO_ECHO) before peers can route traffic here.
-        handle.wire_consumers(
-            Arc::clone(&state.audio_rooms),
-            state.config.mesh_demo_echo,
-            Arc::clone(&state.shutting_down),
-        );
-        if state.mesh.set(handle).is_err() {
-            unreachable!("mesh handle is set exactly once, right here");
-        }
-        info!(runtime_id = %runtime_id, "Inter-relay mesh started");
-    }
-
     // Git-on-object-storage: admit the configured S3/MinIO backend against the
     // linearizable conditional-write axiom (A3) before serving git traffic.
     // Failure is fatal: a backend that cannot satisfy pointer CAS invalidates
@@ -848,18 +819,6 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
                 }
             }
         });
-    }
-
-    // NIP-PL matcher and worker are enabled as one unit behind the explicit
-    // deployment opt-in. The gateway URL alone never enables push.
-    if state.config.push_enabled {
-        tokio::spawn(buzz_relay::push_runtime::run_matcher(Arc::clone(&state)));
-        tokio::spawn(buzz_relay::push_runtime::run_delivery_worker(Arc::clone(
-            &state,
-        )));
-        info!("NIP-PL push matcher and delivery worker started");
-    } else {
-        info!("NIP-PL push disabled by BUZZ_PUSH_ENABLED");
     }
 
     // Admin outbox delivery worker — drives `relay_admin_outbox` rows.

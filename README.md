@@ -25,6 +25,8 @@ Where Signal Story's own work lives today:
 
 The other top-level folders (`desktop`, `crates`, `migrations`, `docs` and so on) come from Colony. The first cut removed the Colony phone app (`mobile`), the browser clients (`web`, `admin-web`), the benchmarks (`benchmarks`, `perf`), the marketing site (`site`, except the cover pictures above), the per-agent tool folders (`.agents`, `.codex`, `.goose`) and the Helm charts under `deploy`. `deploy` now holds only the Docker Compose and Fly files.
 
+The first Rust cut removed Colony crates Signal Story does not use: the relay mesh, the push gateway, voice, the Kubernetes backend, the git credential and signing helpers, `ifc-core`, `buzz-conformance` and the `examples` folder. The huddle code is gone too, in the desktop Rust app and in the relay (event validation, database link lookups). `buzz-deletion` and `buzz-admin` stay for now and are trimmed later.
+
 ## Develop
 
 You need Node 24.15.0 and pnpm 11.4.0. The repo pins both in `bin/`, so `./bin/node` and `./bin/pnpm` work with nothing installed. A system Node and pnpm at those versions also work.

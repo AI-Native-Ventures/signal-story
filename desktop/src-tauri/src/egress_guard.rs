@@ -10,7 +10,7 @@
 //! | 2 | `sync_managed_agent_profile` | `relay.rs` |
 //! | 3 | pre-signed path into the boundary-1 funnel | `relay/submit.rs` |
 //! | 4 | `submit_signed_event_with_keys` | `relay.rs` |
-//! | 5 | huddle STT publisher | `huddle/pipeline.rs` |
+//! | 5 | (retired: huddle STT publisher) | |
 //! | 6 | `submit_engram_event` (team snapshot) | `commands/team_snapshot.rs` |
 //! | 7 | `submit_engram_event` (persona import) | `commands/personas/snapshot/import.rs` |
 //! | 8 | native websocket send loop (all webview relay WS) | `native_websocket.rs` |

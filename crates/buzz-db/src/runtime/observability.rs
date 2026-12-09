@@ -1464,17 +1464,6 @@ mod tests {
         let _ = writer_db
             .get_users_bulk_for_event_write(test_scope, &[vec![11; 32]])
             .await;
-        let _ = writer_db
-            .huddle_started_link_exists_for_event_write(
-                test_scope,
-                Uuid::new_v4(),
-                Uuid::new_v4(),
-                &[12; 32],
-            )
-            .await;
-        let _ = writer_db
-            .huddle_started_link_exists(test_scope, Uuid::new_v4(), Uuid::new_v4(), &[13; 32])
-            .await;
         let _ = writer_db.list_archived(test_scope).await;
         let _ = writer_db
             .query_events_routed("pool_operation_matrix_writer", &query)
