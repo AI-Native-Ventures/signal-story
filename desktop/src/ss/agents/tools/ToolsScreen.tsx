@@ -54,19 +54,13 @@ function cell(access: ToolAccess): ReactNode {
 export function ToolsScreen({ vm }: { vm: ToolsVm }) {
   const keys = vm.agents.map((agent) => `agent-${agent}`);
   // The board writes each name again under its picture. The column header already names the agent (the picture is a named
-  // image), so this row is for the eye only and is hidden from assistive technology: each name is read once.
+  // image), so this row is decorative: hidden from assistive technology, so each name is read once and no blank row is met.
   const names: Record<string, ReactNode> = {
-    tool: (
-      <span aria-hidden="true" style={MUTED_HEADING}>
-        {t("p6.agentsTools.tool")}
-      </span>
-    ),
+    tool: <span style={MUTED_HEADING}>{t("p6.agentsTools.tool")}</span>,
   };
   vm.agents.forEach((agent, index) => {
     names[keys[index] ?? agent] = (
-      <span aria-hidden="true" style={HEADING}>
-        {t(`status.agents.${agent}`)}
-      </span>
+      <span style={HEADING}>{t(`status.agents.${agent}`)}</span>
     );
   });
   return (
@@ -93,7 +87,7 @@ export function ToolsScreen({ vm }: { vm: ToolsVm }) {
             })),
           ]}
           rows={[
-            { id: "names", cells: names },
+            { id: "names", decorative: true, cells: names },
             ...vm.rows.map((row, rowIndex) => {
               const cells: Record<string, ReactNode> = {
                 tool: <span style={TOOL}>{row.label}</span>,

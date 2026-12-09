@@ -13,6 +13,8 @@ export type BadgeProps = {
    * Inline: the badge is part of the line of text it sits in, as the boards draw it in table cells and rows. Its tint
    * reaches 3px above and below the text but adds nothing to the line, so the row keeps its height. Without it the badge is
    * a box and makes the line as tall as the box. Use it for a badge beside text, never for one that is laid out on its own.
+   * Inline drops the badge's flex layout, so the gap between a spinner and the word goes with it: a badge that
+   * shows the loading ring (Checking) must not be inline.
    */
   inline?: boolean;
   /** The label. The text carries the meaning, the colour only backs it up. */

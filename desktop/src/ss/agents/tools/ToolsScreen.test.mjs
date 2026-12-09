@@ -51,8 +51,8 @@ test("the screen draws every tool and every agent column", async () => {
     name: "Which agent may use which tool",
   });
   const rows = t.within(table).getAllByRole("row");
-  // header row with the pictures, the names row, then the 14 tools
-  assert.equal(rows.length, 16);
+  // header row with the pictures, then the 14 tools (the names row under the pictures is hidden from the tree)
+  assert.equal(rows.length, 15);
   assert.equal(t.within(table).getAllByRole("columnheader").length, 8);
   for (const row of fromFixture("AgentTools").rows) {
     assert.ok(t.within(table).getByText(row.label), row.label);
@@ -106,9 +106,7 @@ test("each tool is a row header, so a tick is read with its tool", async () => {
   const table = t.screen.getByRole("table", {
     name: "Which agent may use which tool",
   });
-  // The first row header is the names row the board draws, whose words are for the eye (hidden from assistive technology).
-  const [names, ...heads] = t.within(table).getAllByRole("rowheader");
-  assert.equal(names.firstElementChild.getAttribute("aria-hidden"), "true");
+  const heads = t.within(table).getAllByRole("rowheader");
   assert.deepEqual(
     heads.map((h) => h.textContent),
     fromFixture("AgentTools").rows.map((r) => r.label),
@@ -145,4 +143,19 @@ test("each agent name is read once: the picture names the column, the name under
     const drawn = t.within(table).getByText(name);
     assert.ok(drawn.closest('[aria-hidden="true"]'), name);
   }
+});
+
+test("the names row is hidden from the accessibility tree: no blank row, no extra row header", async () => {
+  const t = await show();
+  const table = t.screen.getByRole("table", {
+    name: "Which agent may use which tool",
+  });
+  const namesRow = t.within(table).getByText("Scout").closest("tr");
+  assert.equal(namesRow.parentElement.tagName, "TBODY");
+  assert.equal(namesRow.getAttribute("aria-hidden"), "true");
+  // the header row and the 14 tools; the names row is not among them
+  const rows = t.within(table).getAllByRole("row");
+  assert.equal(rows.length, 15);
+  assert.ok(!rows.includes(namesRow));
+  assert.equal(t.within(table).getAllByRole("rowheader").length, 14);
 });
