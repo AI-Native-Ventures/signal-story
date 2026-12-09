@@ -11,10 +11,12 @@ import {
 } from "@signal-story/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { AgentsSubNav } from "../AgentsSubNav.tsx";
+import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import type { ToolAccess, ToolsVm } from "./ToolsScreen.vm.ts";
 
 // admin/AgentTools: which agent may use which tool. A read-only grid: a tick where it may, "Asks you" where it may after
-// asking, nothing where it may not. The board draws the agent's picture over its name, so the grid carries both.
+// asking, nothing where it may not. The board draws the agent's picture over its name, so the grid carries both: the picture
+// names the column for assistive technology and the name under it is for the eye. The tool is the row header.
 
 const HEAD: CSSProperties = {
   display: "flex",
@@ -34,36 +36,37 @@ const MUTED_HEADING: CSSProperties = {
 const TOOL: CSSProperties = {
   fontWeight: "var(--ss-type-admin-emphasis-weight)",
 };
-// The board draws the badge as plain inline text with a tint, so it adds nothing to the line; the library badge is a box,
-// so this lifts its padding off the line and the row keeps the board's height.
-const BADGE_LINE: CSSProperties = {
-  display: "inline-flex",
-  // The badge's own padding is lifted off the line (3 above and below), so only its text sits on the baseline.
-  margin: "calc(-1 * var(--ss-space-3)) 0",
-};
-
 function cell(access: ToolAccess): ReactNode {
   if (access === "yes")
     return <CheckBadge size={22} label={t("p6.agentsTools.yes")} />;
   if (access === "asks") {
     return (
-      <span style={BADGE_LINE}>
-        <Badge tone="attention">{t("p6.agentsTools.asks")}</Badge>
-      </span>
+      <Badge tone="attention" inline>
+        {t("p6.agentsTools.asks")}
+      </Badge>
     );
   }
-  return null;
+  // The board leaves the cell empty. The words say so to a screen reader and draw nothing.
+  return <VisuallyHidden>{t("p6.agentsTools.no")}</VisuallyHidden>;
 }
 
 /** The "Tools" page of Agents. Read only: it draws what is allowed and changes nothing. */
 export function ToolsScreen({ vm }: { vm: ToolsVm }) {
   const keys = vm.agents.map((agent) => `agent-${agent}`);
+  // The board writes each name again under its picture. The column header already names the agent (the picture is a named
+  // image), so this row is for the eye only and is hidden from assistive technology: each name is read once.
   const names: Record<string, ReactNode> = {
-    tool: <span style={MUTED_HEADING}>{t("p6.agentsTools.tool")}</span>,
+    tool: (
+      <span aria-hidden="true" style={MUTED_HEADING}>
+        {t("p6.agentsTools.tool")}
+      </span>
+    ),
   };
   vm.agents.forEach((agent, index) => {
     names[keys[index] ?? agent] = (
-      <span style={HEADING}>{t(`status.agents.${agent}`)}</span>
+      <span aria-hidden="true" style={HEADING}>
+        {t(`status.agents.${agent}`)}
+      </span>
     );
   });
   return (
@@ -78,7 +81,12 @@ export function ToolsScreen({ vm }: { vm: ToolsVm }) {
         <Table
           label={t("p6.agentsTools.label")}
           columns={[
-            { key: "tool", header: t("p6.agentsTools.tool"), hideHeader: true },
+            {
+              key: "tool",
+              header: t("p6.agentsTools.tool"),
+              hideHeader: true,
+              rowHeader: true,
+            },
             ...vm.agents.map((agent, index) => ({
               key: keys[index] ?? agent,
               header: <AgentPortrait agent={agent} size={32} />,

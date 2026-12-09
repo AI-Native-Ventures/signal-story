@@ -337,6 +337,7 @@
         "open": "Open",
         "result": "Result",
         "seeAll": "See all",
+        "seeAllFor": "work for {name}",
         "title": "Latest work",
         "took": "Took",
         "when": "When"
@@ -381,7 +382,7 @@
       },
       "pause": {
         "cancel": "Cancel",
-        "text": "All agents stop taking new work until you turn them on again.",
+        "text": "This pauses every agent. Turn each one back on with its On switch.",
         "title": "Pause all agents?"
       },
       "pauseAll": "Pause all",
@@ -428,6 +429,7 @@
     "agentsTools": {
       "asks": "Asks you",
       "label": "Which agent may use which tool",
+      "no": "Cannot use it",
       "title": "Agents",
       "tool": "Tool",
       "yes": "Can use it"
@@ -436,6 +438,7 @@
       "always": {
         "title": "Always stays with you"
       },
+      "groupFor": "How much it asks: {what}",
       "modes": {
         "ask": "Ask every time",
         "spot_check": "Spot check",

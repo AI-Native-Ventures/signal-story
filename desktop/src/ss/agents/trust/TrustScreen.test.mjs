@@ -192,3 +192,35 @@ test("the two switches report which one and the value they ask for", async () =>
     "false",
   );
 });
+
+test("each row's pills are a group named for that row, and the rows are headed by what they decide", async () => {
+  const t = await show();
+  const vm = fromFixture("Autonomy");
+  for (const row of vm.rows) {
+    const group = t.screen.getByRole("group", {
+      name: `How much it asks: ${row.label}`,
+    });
+    assert.equal(t.within(group).getAllByRole("button").length, 3, row.key);
+  }
+  const table = t.screen.getByRole("table");
+  assert.deepEqual(
+    t
+      .within(table)
+      .getAllByRole("rowheader")
+      .map((h) => h.textContent.includes(vm.rows[0].label))
+      .slice(0, 1),
+    [true],
+  );
+});
+
+test("the fallback pills are a group named by the words beside them", async () => {
+  const t = await show();
+  const group = t.screen.getByRole("group", { name: "It goes back to" });
+  assert.deepEqual(
+    t
+      .within(group)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+    ["Ask every time", "Spot check"],
+  );
+});

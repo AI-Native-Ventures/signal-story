@@ -9,7 +9,8 @@
   },
   "heldBack": {
     "text": "Held back Zodwa Hair Studio: the photos do not match the business.",
-    "jobId": "job-zodwa"
+    "jobId": "job-zodwa",
+    "business": "Zodwa Hair Studio"
   },
   "metrics": [
     {

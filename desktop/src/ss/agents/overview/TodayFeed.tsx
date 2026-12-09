@@ -37,14 +37,6 @@ const TONE: Record<"danger" | "neutral" | "success", BadgeTone> = {
   success: "success",
 };
 
-// The board draws the badge as plain inline text with a tint, so it adds nothing to the line; the library badge is a box,
-// so this lifts its padding off the line and the row keeps the board's height.
-const BADGE_LINE: CSSProperties = {
-  display: "inline-flex",
-  // The badge's own padding is lifted off the line (3 above and below), so only its text sits on the baseline.
-  margin: "calc(-1 * var(--ss-space-3)) 0",
-};
-
 export type TodayFeedProps = {
   feed: OverviewVm["feed"];
   /** A chip other than the open one was pressed. The open tab is `feed.tab`; it changes when the caller changes the view model. */
@@ -94,9 +86,9 @@ export function TodayFeed({ feed, onFeedTab, onFeedPage }: TodayFeedProps) {
             time: row.time,
             agent: row.agent,
             what: (
-              <span style={BADGE_LINE}>
-                <Badge tone={TONE[row.tone]}>{row.what}</Badge>
-              </span>
+              <Badge tone={TONE[row.tone]} inline>
+                {row.what}
+              </Badge>
             ),
             text: row.text,
           },

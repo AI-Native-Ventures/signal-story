@@ -1,7 +1,14 @@
 import { t } from "@signal-story/i18n";
-import { AdminNav, AdminShell, Button, Notice } from "@signal-story/ui";
-import type { CSSProperties, MouseEvent } from "react";
+import {
+  AdminNav,
+  AdminShell,
+  Button,
+  isPlainLeftClick,
+  Notice,
+} from "@signal-story/ui";
+import type { CSSProperties } from "react";
 import { AgentFrame, type AgentFrameTab } from "../AgentFrame.tsx";
+import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import { AboutCard } from "./AboutCard.tsx";
 import { DoingNow, PerDay } from "./DoingNow.tsx";
 import { LatestWork } from "./LatestWork.tsx";
@@ -63,7 +70,7 @@ export function ProfileScreen({
   onTab,
   onSeeAllWork,
 }: ProfileScreenProps) {
-  const navigate = (tab: AgentFrameTab, _event: MouseEvent<HTMLElement>) => {
+  const navigate = (tab: AgentFrameTab) => {
     if (tab === "talk") onTalk?.();
     else if (tab !== "profile") onTab?.(tab);
   };
@@ -84,9 +91,16 @@ export function ProfileScreen({
             <Button
               size="admin-34"
               variant="secondary"
-              onClick={() => vm.heldBack && onOpenJob?.(vm.heldBack.jobId)}
+              href={`#job/${vm.heldBack.jobId}`}
+              onClick={(event) => {
+                if (!vm.heldBack || !onOpenJob || !isPlainLeftClick(event))
+                  return;
+                event.preventDefault();
+                onOpenJob(vm.heldBack.jobId);
+              }}
             >
               {t("p6.agentProfile.open")}
+              <VisuallyHidden>{` ${vm.heldBack.business}`}</VisuallyHidden>
             </Button>
           </Notice>
         ) : null}
@@ -96,6 +110,7 @@ export function ProfileScreen({
             <DoingNow vm={vm} />
             <PerDay vm={vm} />
             <LatestWork
+              agent={vm.agent}
               rows={vm.latest}
               onOpenJob={onOpenJob}
               onSeeAll={onSeeAllWork}

@@ -7,7 +7,8 @@ import {
   isPlainLeftClick,
 } from "@signal-story/ui";
 import type { CSSProperties } from "react";
-import { type AgentRowVm, rands } from "./OverviewScreen.vm.ts";
+import { rand } from "../../screens/pipelineFormat.ts";
+import type { AgentRowVm } from "./OverviewScreen.vm.ts";
 
 // The seven agents, one row each: who, what it is doing, today's figures and the On switch. Library Table, portrait,
 // badge and switch; only the name cell (a link with the role under it) is arranged here.
@@ -47,7 +48,11 @@ export function AgentTable({
     <Table
       label={t("p6.agentsOverview.table.label")}
       columns={[
-        { key: "agent", header: t("p6.agentsOverview.table.agent") },
+        {
+          key: "agent",
+          header: t("p6.agentsOverview.table.agent"),
+          rowHeader: true,
+        },
         { key: "doingNow", header: t("p6.agentsOverview.table.doingNow") },
         {
           key: "doneToday",
@@ -96,11 +101,13 @@ export function AgentTable({
           without: `${agent.withoutPersonPercent}%`,
           handedOver:
             agent.handedOver > 0 ? (
-              <Badge tone="danger">{agent.handedOver}</Badge>
+              <Badge tone="danger" inline>
+                {agent.handedOver}
+              </Badge>
             ) : (
               agent.handedOver
             ),
-          cost: rands(agent.costCents),
+          cost: rand(agent.costCents / 100),
           on: (
             <Switch
               surface="admin"

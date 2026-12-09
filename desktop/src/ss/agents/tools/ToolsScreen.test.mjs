@@ -67,7 +67,7 @@ test("ticks and Asks you sit under the right agent", async () => {
   const cellOf = (tool, agentIndex) =>
     t
       .within(t.within(table).getByText(tool).closest("tr"))
-      .getAllByRole("cell")[agentIndex + 1];
+      .getAllByRole("cell")[agentIndex];
   // Search Google Maps: Scout only
   assert.equal(
     t.within(cellOf("Search Google Maps", 0)).getAllByRole("img").length,
@@ -94,9 +94,55 @@ test("a changed view model changes the grid, and nothing on it can be pressed", 
   });
   const first = t.within(table).getByText("Search Google Maps").closest("tr");
   const cells = t.within(first).getAllByRole("cell");
-  assert.equal(t.within(cells[1]).queryAllByRole("img").length, 0);
-  assert.equal(t.within(cells[7]).getAllByRole("img").length, 1);
+  assert.equal(t.within(cells[0]).queryAllByRole("img").length, 0);
+  assert.equal(t.within(cells[6]).getAllByRole("img").length, 1);
   assert.equal(t.within(table).queryAllByRole("button").length, 0);
   assert.equal(t.within(table).queryAllByRole("switch").length, 0);
   assert.equal(t.within(table).queryAllByRole("link").length, 0);
+});
+
+test("each tool is a row header, so a tick is read with its tool", async () => {
+  const t = await show();
+  const table = t.screen.getByRole("table", {
+    name: "Which agent may use which tool",
+  });
+  // The first row header is the names row the board draws, whose words are for the eye (hidden from assistive technology).
+  const [names, ...heads] = t.within(table).getAllByRole("rowheader");
+  assert.equal(names.firstElementChild.getAttribute("aria-hidden"), "true");
+  assert.deepEqual(
+    heads.map((h) => h.textContent),
+    fromFixture("AgentTools").rows.map((r) => r.label),
+  );
+  assert.equal(heads[0].getAttribute("scope"), "row");
+});
+
+test("a tool an agent may not use says so to a screen reader", async () => {
+  const t = await show();
+  const vm = fromFixture("AgentTools");
+  const no = vm.rows.flatMap((r) => r.cells).filter((c) => c === "no").length;
+  assert.ok(no > 0);
+  assert.equal(t.screen.getAllByText("Cannot use it").length, no);
+  // the first row: Scout may, the other six may not
+  const first = t.screen.getByText("Search Google Maps").closest("tr");
+  const cells = t.within(first).getAllByRole("cell");
+  assert.equal(
+    t.within(cells[1]).getByText("Cannot use it").textContent,
+    "Cannot use it",
+  );
+});
+
+test("each agent name is read once: the picture names the column, the name under it is for the eye", async () => {
+  const t = await show();
+  const table = t.screen.getByRole("table", {
+    name: "Which agent may use which tool",
+  });
+  for (const name of ["Scout", "Messenger"]) {
+    assert.equal(t.within(table).getAllByRole("img", { name }).length, 1);
+    assert.equal(
+      t.within(table).getAllByRole("columnheader", { name }).length,
+      1,
+    );
+    const drawn = t.within(table).getByText(name);
+    assert.ok(drawn.closest('[aria-hidden="true"]'), name);
+  }
 });

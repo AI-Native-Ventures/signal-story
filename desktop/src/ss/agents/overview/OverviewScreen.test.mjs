@@ -272,3 +272,25 @@ test("the handed-over caption follows the count", async () => {
   await show({ vm: none });
   assert.ok(!document.body.textContent.includes("still open"));
 });
+
+test("the caption: both open, a number, or nothing, from one rule", async () => {
+  const { handedOverCaption } = await import("./OverviewScreen.vm.ts");
+  assert.deepEqual(handedOverCaption(2, 2), { key: "bothOpen", count: 2 });
+  assert.deepEqual(handedOverCaption(5, 2), { key: "stillOpen", count: 2 });
+  assert.deepEqual(handedOverCaption(2, 1), { key: "stillOpen", count: 1 });
+  assert.equal(handedOverCaption(2, 0), undefined);
+  assert.equal(handedOverCaption(0, 0), undefined);
+});
+
+test("Today asks for another day", async () => {
+  const picks = [];
+  const t = await show({ onPickDay: () => picks.push("day") });
+  t.fireEvent.click(t.screen.getByRole("button", { name: "Today" }));
+  assert.deepEqual(picks, ["day"]);
+});
+
+test("each agent row names its agent in table mode, and the table has one row header per agent", async () => {
+  const t = await show();
+  const heads = agentTable(t).getAllByRole("rowheader");
+  assert.equal(heads.length, fromFixture("Agents").agents.length);
+});

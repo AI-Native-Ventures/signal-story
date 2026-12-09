@@ -12,8 +12,9 @@ import {
   Switch,
   Table,
 } from "@signal-story/ui";
-import { type CSSProperties, type ReactNode, useId } from "react";
+import { type CSSProperties, useId } from "react";
 import { AgentsSubNav } from "../AgentsSubNav.tsx";
+import { TileRow } from "../TileRow.tsx";
 import {
   MODES,
   type TrustMode,
@@ -79,22 +80,6 @@ const ITEM_WRAP: CSSProperties = {
   fontWeight: "var(--ss-type-admin-item-weight)",
 };
 
-/** A flex item that holds one tile and lets it fill the item, so tiles of one row stay level. */
-function TileSlot({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr)",
-        flex: "1 1 200px",
-        minWidth: 0,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 const MUTED: CSSProperties = { color: "var(--ss-color-muted)" };
 const CAPTION: CSSProperties = {
   fontSize: "var(--ss-type-stat-caption-size)",
@@ -109,15 +94,27 @@ function Modes<T extends TrustMode>({
   modes,
   value,
   gap,
+  label,
+  labelledBy,
   onPick,
 }: {
   modes: readonly T[];
   value: TrustMode;
   gap: CSSProperties;
+  /** The group's name when no text on screen names it. */
+  label?: string;
+  /** The id of the text on screen that names the group. */
+  labelledBy?: string;
   onPick?: (mode: T) => void;
 }) {
   return (
-    <div style={gap}>
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset brings a border and legend the board does not draw
+    <div
+      role="group"
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      style={gap}
+    >
       {modes.map((mode) => (
         <ChoicePill
           key={mode}
@@ -164,7 +161,7 @@ export function TrustScreen({
   onWithdrawTo,
   onWithdrawOn,
 }: TrustScreenProps) {
-  const ids = [useId(), useId()];
+  const ids = [useId(), useId(), useId()];
   const { week } = vm;
   return (
     <AdminShell
@@ -174,49 +171,48 @@ export function TrustScreen({
         <PageTitle surface="admin">{t("p6.agentsTrust.title")}</PageTitle>
       </div>
       <AgentsSubNav active="autonomy" />
-      <div style={WRAP_ROW}>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsTrust.week.approvals")}
-            value={week.approvals}
-          />
-        </TileSlot>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsTrust.week.changed")}
-            value={week.changedByYou}
-            caption={
-              <span
-                style={{ ...MUTED, ...CAPTION }}
-              >{`${week.changedPercent}%`}</span>
-            }
-          />
-        </TileSlot>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsTrust.week.ready")}
-            value={week.readyToTrust}
-            caption={
-              <span style={{ ...MUTED, ...CAPTION }}>
-                {t("p6.agentsTrust.week.readyHint")}
-              </span>
-            }
-          />
-        </TileSlot>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsTrust.week.time")}
-            value={t("p6.agentsTrust.week.minutes", {
-              count: week.minutesPerDay,
-            })}
-          />
-        </TileSlot>
-      </div>
+      <TileRow>
+        <StatTile
+          label={t("p6.agentsTrust.week.approvals")}
+          value={week.approvals}
+        />
+
+        <StatTile
+          label={t("p6.agentsTrust.week.changed")}
+          value={week.changedByYou}
+          caption={
+            <span
+              style={{ ...MUTED, ...CAPTION }}
+            >{`${week.changedPercent}%`}</span>
+          }
+        />
+
+        <StatTile
+          label={t("p6.agentsTrust.week.ready")}
+          value={week.readyToTrust}
+          caption={
+            <span style={{ ...MUTED, ...CAPTION }}>
+              {t("p6.agentsTrust.week.readyHint")}
+            </span>
+          }
+        />
+
+        <StatTile
+          label={t("p6.agentsTrust.week.time")}
+          value={t("p6.agentsTrust.week.minutes", {
+            count: week.minutesPerDay,
+          })}
+        />
+      </TileRow>
       <Card>
         <Table
           label={t("p6.agentsTrust.table.label")}
           columns={[
-            { key: "what", header: t("p6.agentsTrust.table.what") },
+            {
+              key: "what",
+              header: t("p6.agentsTrust.table.what"),
+              rowHeader: true,
+            },
             { key: "record", header: t("p6.agentsTrust.table.record") },
             {
               key: "mode",
@@ -234,6 +230,7 @@ export function TrustScreen({
                   modes={MODES}
                   value={row.mode}
                   gap={PILLS}
+                  label={t("p6.agentsTrust.groupFor", { what: row.label })}
                   onPick={(mode) => onMode?.(row.key, mode)}
                 />
               ),
@@ -282,13 +279,14 @@ export function TrustScreen({
                 />
               </HairlineRow>
               <HairlineRow surface="admin" wrap>
-                <span style={ITEM_WRAP}>
+                <span id={ids[2]} style={ITEM_WRAP}>
                   {t("p6.agentsTrust.withdraw.goesBackTo")}
                 </span>
                 <Modes
                   modes={WITHDRAW_MODES}
                   value={vm.withdrawTo}
                   gap={PILLS_WIDE}
+                  labelledBy={ids[2]}
                   onPick={(mode) => onWithdrawTo?.(mode)}
                 />
               </HairlineRow>

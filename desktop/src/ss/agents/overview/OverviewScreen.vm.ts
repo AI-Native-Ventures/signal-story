@@ -81,8 +81,13 @@ export type OverviewVm = {
   limits: LimitRow[];
 };
 
-/** 8800 cents -> "R88". Whole rand, a comma for thousands. */
-export function rands(cents: number): string {
-  const whole = String(Math.round(cents / 100));
-  return `R${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+/** Which line sits under the "Handed to a person" figure, and the count it names. Nothing when none is still open. */
+export function handedOverCaption(
+  handedOver: number,
+  stillOpen: number,
+): { key: "bothOpen" | "stillOpen"; count: number } | undefined {
+  if (stillOpen <= 0) return undefined;
+  // The board draws "Both still open" for two handed over and two open; any other count is said as a number.
+  if (handedOver === 2 && stillOpen === 2) return { key: "bothOpen", count: 2 };
+  return { key: "stillOpen", count: stillOpen };
 }

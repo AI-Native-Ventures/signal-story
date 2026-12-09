@@ -112,22 +112,69 @@ test("the screen writes what the vm holds", async () => {
   }
 });
 
-test("Open on the banner and on each row reports that job", async () => {
+test("Open on the banner and on each row is a link named for its job, and a plain click reports that job", async () => {
   const opened = [];
   const t = await show({ onOpenJob: (id) => opened.push(id) });
   const banner = t.screen.getByRole("alert");
-  t.fireEvent.click(t.within(banner).getByRole("button", { name: "Open" }));
+  const bannerOpen = t.within(banner).getByRole("link", {
+    name: "Open Zodwa Hair Studio",
+  });
+  assert.equal(bannerOpen.getAttribute("href"), "#job/job-zodwa");
+  t.fireEvent.click(bannerOpen);
   assert.deepEqual(opened, ["job-zodwa"]);
   const table = t.screen.getByRole("table", { name: "Latest work" });
-  const buttons = t.within(table).getAllByRole("button", { name: "Open" });
-  assert.equal(buttons.length, 4);
-  for (const b of buttons) t.fireEvent.click(b);
+  for (const business of [
+    "Zodwa Hair Studio",
+    "Royal Furniture Repair",
+    "Bravo Upholstery",
+    "Tembisa Spares",
+  ]) {
+    t.fireEvent.click(
+      t.within(table).getByRole("link", { name: `Open ${business}` }),
+    );
+  }
   assert.deepEqual(opened.slice(1), [
     "job-zodwa",
     "job-royal",
     "job-bravo",
     "job-tembisa",
   ]);
+});
+
+test("a modified click on Open or See all is left to the browser", async () => {
+  const log = [];
+  const t = await show({
+    onOpenJob: (id) => log.push(id),
+    onSeeAllWork: () => log.push("all"),
+  });
+  t.fireEvent.click(
+    t.screen.getByRole("link", { name: "Open Royal Furniture Repair" }),
+    { metaKey: true },
+  );
+  t.fireEvent.click(
+    t.screen.getByRole("link", { name: "See all work for Designer" }),
+    { ctrlKey: true },
+  );
+  assert.deepEqual(log, []);
+});
+
+test("See all is a link to the agent's work and a plain click reports it", async () => {
+  const calls = [];
+  const t = await show({ onSeeAllWork: () => calls.push("all") });
+  const link = t.screen.getByRole("link", {
+    name: "See all work for Designer",
+  });
+  assert.equal(link.getAttribute("href"), "#agent/designer/work");
+  t.fireEvent.click(link);
+  assert.deepEqual(calls, ["all"]);
+});
+
+test("Can use is a list of its five tools", async () => {
+  const t = await show();
+  const list = t.screen
+    .getAllByRole("list")
+    .find((l) => l.textContent.includes("Google listing and photos"));
+  assert.equal(t.within(list).getAllByRole("listitem").length, 5);
 });
 
 test("no banner when nothing was held back", async () => {

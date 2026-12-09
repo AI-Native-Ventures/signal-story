@@ -18,7 +18,9 @@ import {
   isPlainLeftClick,
 } from "@signal-story/ui";
 import { type CSSProperties, Fragment, type ReactNode, useState } from "react";
+import { rand } from "../../screens/pipelineFormat.ts";
 import { AgentsSubNav } from "../AgentsSubNav.tsx";
+import { TileRow } from "../TileRow.tsx";
 import { AgentTable } from "./AgentTable.tsx";
 import { TodayFeed } from "./TodayFeed.tsx";
 import {
@@ -27,7 +29,7 @@ import {
   type LimitRow,
   type OverviewVm,
   type StripCardVm,
-  rands,
+  handedOverCaption,
 } from "./OverviewScreen.vm.ts";
 
 // admin/Agents: the Agents overview. A strip of the seven agents in the order the work moves, four tiles for today, the
@@ -136,22 +138,6 @@ function Slot({
   );
 }
 
-/** Like Slot, but a grid, so the one tile inside is as tall as the row: tiles of one row stay level. */
-function TileSlot({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr)",
-        flex: "1 1 200px",
-        minWidth: 0,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 function StripCard({
   card,
   name,
@@ -163,7 +149,7 @@ function StripCard({
   chip: AgentChip;
   onOpenAgent?: (slug: string) => void;
 }) {
-  const figure = "cents" in card ? rands(card.cents) : card.count;
+  const figure = "cents" in card ? rand(card.cents / 100) : card.count;
   return (
     <div style={STRIP_CELL}>
       <CardLink
@@ -195,7 +181,7 @@ function StripCard({
 }
 
 function limitValue(row: LimitRow): string {
-  return "cents" in row ? rands(row.cents) : String(row.count);
+  return "cents" in row ? rand(row.cents / 100) : String(row.count);
 }
 
 export type OverviewScreenProps = {
@@ -227,12 +213,11 @@ export function OverviewScreen({
   const [asking, setAsking] = useState(false);
   const byslug = new Map(vm.agents.map((agent) => [agent.slug, agent]));
   const { tiles } = vm;
+  const caption = handedOverCaption(tiles.handedOver, tiles.stillOpen);
   const open =
-    tiles.handedOver > 0 && tiles.stillOpen > 0
-      ? tiles.stillOpen === 2 && tiles.handedOver === 2
-        ? t("p6.agentsOverview.tiles.bothOpen")
-        : t("p6.agentsOverview.tiles.stillOpen", { count: tiles.stillOpen })
-      : undefined;
+    caption === undefined
+      ? undefined
+      : t(`p6.agentsOverview.tiles.${caption.key}`, { count: caption.count });
   return (
     <AdminShell
       nav={<AdminNav active="agents" counts={{ needs: vm.needsCount }} />}
@@ -274,40 +259,33 @@ export function OverviewScreen({
           );
         })}
       </div>
-      <div style={WRAP_ROW}>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsOverview.tiles.jobsDone")}
-            value={tiles.jobsDone}
-          />
-        </TileSlot>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsOverview.tiles.without")}
-            value={`${tiles.withoutPersonPercent}%`}
-          />
-        </TileSlot>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsOverview.tiles.handedOver")}
-            value={tiles.handedOver}
-            caption={
-              open === undefined ? undefined : (
-                <span style={DANGER}>{open}</span>
-              )
-            }
-          />
-        </TileSlot>
-        <TileSlot>
-          <StatTile
-            label={t("p6.agentsOverview.tiles.cost")}
-            value={rands(tiles.costCents)}
-            caption={t("p6.agentsOverview.tiles.perClient", {
-              amount: rands(tiles.costPerClientCents),
-            })}
-          />
-        </TileSlot>
-      </div>
+      <TileRow>
+        <StatTile
+          label={t("p6.agentsOverview.tiles.jobsDone")}
+          value={tiles.jobsDone}
+        />
+
+        <StatTile
+          label={t("p6.agentsOverview.tiles.without")}
+          value={`${tiles.withoutPersonPercent}%`}
+        />
+
+        <StatTile
+          label={t("p6.agentsOverview.tiles.handedOver")}
+          value={tiles.handedOver}
+          caption={
+            open === undefined ? undefined : <span style={DANGER}>{open}</span>
+          }
+        />
+
+        <StatTile
+          label={t("p6.agentsOverview.tiles.cost")}
+          value={rand(tiles.costCents / 100)}
+          caption={t("p6.agentsOverview.tiles.perClient", {
+            amount: rand(tiles.costPerClientCents / 100),
+          })}
+        />
+      </TileRow>
       <Card>
         <AgentTable
           agents={vm.agents}

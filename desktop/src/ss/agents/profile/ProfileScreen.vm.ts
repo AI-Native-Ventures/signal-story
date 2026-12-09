@@ -28,7 +28,7 @@ export type ProfileVm = {
   /** The header every one-agent page shares (name, chip, role, the On switch). */
   agent: AgentFrameAgent;
   /** The banner when the agent held something back. */
-  heldBack?: { text: string; jobId: string };
+  heldBack?: { text: string; jobId: string; business: string };
   /** The figures under the header. Data, so another agent shows its own set: four generic and one its own. */
   metrics: { label: string; value: string; hint?: string }[];
   /** What it is working on right now. */
@@ -53,9 +53,3 @@ export type ProfileVm = {
     description: string;
   };
 };
-
-/** 900 cents -> "R9". */
-export function rands(cents: number): string {
-  const whole = String(Math.round(cents / 100));
-  return `R${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
-}

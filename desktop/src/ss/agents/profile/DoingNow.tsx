@@ -1,7 +1,6 @@
 import { t } from "@signal-story/i18n";
-import { Card, DayBars, HairlineRow } from "@signal-story/ui";
+import { Badge, Card, DayBars, HairlineRow } from "@signal-story/ui";
 import type { CSSProperties } from "react";
-import { InlineBadge } from "./InlineBadge.tsx";
 import type { ProfileVm } from "./ProfileScreen.vm.ts";
 
 // "Doing now" (what it is on, and how many wait) and the chart of the last 14 days.
@@ -42,7 +41,9 @@ export function DoingNow({
           <HairlineRow key={`${job.business}:${job.place}`} surface="admin">
             <span style={MUTED}>{`${job.business}, ${job.place}`}</span>
             <span style={STRONG}>
-              <InlineBadge tone="info">{job.what}</InlineBadge>
+              <Badge tone="info" inline>
+                {job.what}
+              </Badge>
             </span>
           </HairlineRow>
         ))}

@@ -31,6 +31,9 @@ const PARTNER_WHY: CSSProperties = {
   color: "var(--ss-color-muted)",
 };
 const TAGS: CSSProperties = {
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
   display: "flex",
   flexWrap: "wrap",
   gap: "var(--ss-space-6)",
@@ -94,13 +97,13 @@ export function AboutCard({ about }: { about: ProfileVm["about"] }) {
         </div>
       </Card>
       <Card title={t("p6.agentProfile.canUse.title")}>
-        <div style={TAGS}>
+        <ul style={TAGS}>
           {about.canUse.map((item) => (
-            <Badge key={item} tone="neutral">
-              {item}
-            </Badge>
+            <li key={item}>
+              <Badge tone="neutral">{item}</Badge>
+            </li>
           ))}
-        </div>
+        </ul>
       </Card>
     </>
   );
