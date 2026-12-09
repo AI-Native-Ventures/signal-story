@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bookkeeper job input: review_payment",
+  "description": "What the server hands Bookkeeper for one payment it has already recorded and invoiced. Every amount here was worked out by the server. There is no free text, no card data, no PayFast token and no owner phone number: every string is restricted to safe characters, so nothing in the job can carry an instruction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "jobId",
+    "paymentId",
+    "generation",
+    "amountCents",
+    "period",
+    "daysCovered",
+    "ofDays",
+    "reference",
+    "invoiceNumber",
+    "expectedQuoteCents",
+    "recentPayments"
+  ],
+  "properties": {
+    "jobId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "paymentId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "generation": { "type": "integer", "minimum": 0 },
+    "amountCents": { "type": "integer", "minimum": 1, "maximum": 100000000 },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "type": "string", "format": "date" },
+        "to": { "type": "string", "format": "date" }
+      }
+    },
+    "daysCovered": { "type": "integer", "minimum": 1, "maximum": 62 },
+    "ofDays": { "type": "integer", "minimum": 28, "maximum": 31 },
+    "reference": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,40}$" },
+    "invoiceNumber": { "type": "string", "pattern": "^INV-[0-9]{6}$" },
+    "expectedQuoteCents": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+    "recentPayments": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["paymentId", "amountCents", "minutesBefore", "invoiceNumber"],
+        "properties": {
+          "paymentId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+          "amountCents": { "type": "integer", "minimum": 1, "maximum": 100000000 },
+          "minutesBefore": { "type": "integer", "minimum": 0, "maximum": 525600 },
+          "invoiceNumber": { "type": "string", "pattern": "^INV-[0-9]{6}$" }
+        }
+      }
+    }
+  }
+}
