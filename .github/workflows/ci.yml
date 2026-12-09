@@ -173,7 +173,7 @@ jobs:
     name: ui-visual (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards != '' && needs.changes.outputs.visual_shards != '[]'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     strategy:
       # Let every shard finish: each one uploads its own diff images when it fails.
@@ -279,7 +279,7 @@ jobs:
   screens:
     needs: changes
     if: needs.changes.outputs.screens == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     env:
       # The desktop install must not download the Electron app: the screens never start it.
