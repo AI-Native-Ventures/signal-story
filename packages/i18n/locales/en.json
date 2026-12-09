@@ -323,6 +323,65 @@
       "overview": "Overview",
       "tools": "Tools"
     },
+    "browserApprovals": {
+      "agentOn": "{agent}, on {site}",
+      "approve": "Approve",
+      "approveAll": "Approve the {posts} posts",
+      "approveFor": "for {client}",
+      "askFirst": "Ask {owner} first",
+      "checksPassed": "{count} checks passed",
+      "edit": "Edit",
+      "figures": "Figures",
+      "groups": {
+        "answer_review": "Answer a Google review",
+        "schedule_posts": "Schedule next week's posts"
+      },
+      "include": "Include {client}",
+      "look": "Look",
+      "lookFor": "at {client}",
+      "oldest": {
+        "both": "{hours} h {minutes} min",
+        "hours": "{hours} h",
+        "minutes": "{minutes} min"
+      },
+      "replyAs": "Reply, as {client}",
+      "reviewBy": "{reviewer}, {stars} stars, for {client}",
+      "stats": {
+        "clients": "{clients} clients",
+        "clientsEach": "{clients} clients, {each} each",
+        "last30": "Last 30 days",
+        "noChange": "Approved with no change",
+        "oldest": "Oldest",
+        "posts": "Posts for next week",
+        "waiting": "Waiting for you"
+      }
+    },
+    "browserNow": {
+      "approve": "Approve",
+      "asks": "{agent} asks",
+      "checks": {
+        "not_there_already": "Not there already",
+        "page": "Right page",
+        "words_and_picture": "Right words and pictures"
+      },
+      "drivingStopped": "{agent} is driving. It has stopped at a button.",
+      "edit": "Edit",
+      "next": "Next",
+      "pause": "Pause",
+      "skip": "Skip",
+      "state": {
+        "asks_to_schedule": "Asks to schedule",
+        "reading_only": "Reading only"
+      },
+      "steps": "Steps",
+      "stopAsking": "Stop asking for this client",
+      "takeOver": "Take over",
+      "waiting": "Waiting for you",
+      "working": "Working"
+    },
+    "browserShell": {
+      "title": "Agents"
+    },
     "browserTabs": {
       "approvals": "Approvals",
       "history": "History",
@@ -330,6 +389,9 @@
       "now": "Now",
       "rules": "Rules",
       "sites": "Sites and sign-ins"
+    },
+    "checkList": {
+      "notDone": "Not passed"
     }
   },
   "shells": {
