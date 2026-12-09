@@ -21,7 +21,17 @@ function FullHeightFrame() {
   );
 }
 
+/** Content taller than any board the tests use: the frame grows past the viewport, as a too long screen does. */
+function TallContent() {
+  return (
+    <AdminShell nav={<nav aria-label="Fixture" style={{ width: 232 }} />}>
+      <div style={{ height: 1200 }}>Tall</div>
+    </AdminShell>
+  );
+}
+
 export const FIXTURE_SCREENS: Record<string, ComponentType<{ vm: never }>> = {
   "fixture/FullHeightFrame": FullHeightFrame,
   "fixture/NoticeAttention": NoticeAttention,
+  "fixture/TallContent": TallContent,
 };

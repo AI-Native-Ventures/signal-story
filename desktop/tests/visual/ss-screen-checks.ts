@@ -22,8 +22,9 @@ export function boardViewport(surface: string) {
 }
 
 /**
- * The viewport a screen is drawn in: the board's width and the board's own height, so a frame that is `100vh` tall
- * (AdminShell) is as tall as the board it is checked against, whatever that height is (880, 784, 1100).
+ * The viewport a screen is drawn in: the surface's page width (admin 1440, phone 390) and the board element's own
+ * height, so a frame that is `100vh` tall (AdminShell) is as tall as the board it is checked against, whatever that
+ * height is (880, 784, 1100).
  */
 export function screenViewport(surface: string, boardHeight: number) {
   return {
@@ -35,36 +36,116 @@ export function screenViewport(surface: string, boardHeight: number) {
 /**
  * The text a person can read in an element: its innerText plus the placeholder (or value) of its fields.
  * `ignoreHidden` (the screen side only) leaves out text inside visually hidden elements, the standard screen reader
- * only pattern: out of the flow (position absolute or fixed), no bigger than 1px each way, and clipped away (overflow
- * hidden, `clip` or `clip-path`). The library draws such words on purpose (the lead word of a Notice, a hidden table
- * header), so the board never has them. Found from computed style, not from class names, so any new sr-only class works.
+ * only pattern. An element counts as hidden only when ALL hold: overflow hidden, a box of at most 1px by 1px, and a
+ * clip that leaves nothing (`clip: rect(0 0 0 0)` on a positioned box, or a `clip-path: inset()` that covers the box,
+ * such as inset(50%)). The library draws such words on purpose (the lead word of a Notice, a hidden table header), so
+ * the board never has them. Found from computed style, not from class names, so any new sr-only class works.
+ * A fixed child escapes the clip of its 1px parent, so text of a position:fixed descendant whose own box is bigger
+ * than 1px by 1px and inside the viewport stays: it is on screen, so it is copy. Words only a person can see are never
+ * dropped; a 1px box that clips nothing (overflow visible, or a big clip window) is not hidden.
  * Runs inside the page (`locator.evaluate(visibleCopy, true)`), so it must not use anything outside itself.
  */
 export function visibleCopy(el: Element, ignoreHidden = false) {
-  const hidden: { node: HTMLElement; value: string; priority: string }[] = [];
+  type Saved = { node: HTMLElement; value: string; priority: string };
+  const hidden: Saved[] = [];
+  const shown: Saved[] = [];
+  const hiddenRoots: HTMLElement[] = [];
+  const shownRoots: HTMLElement[] = [];
+  const save = (node: HTMLElement): Saved => ({
+    node,
+    value: node.style.getPropertyValue("visibility"),
+    priority: node.style.getPropertyPriority("visibility"),
+  });
+  const numbers = (text: string) =>
+    (text.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+  /** A clip that shows nothing of a box this size. */
+  const clipsEverything = (
+    style: CSSStyleDeclaration,
+    box: DOMRect,
+  ): boolean => {
+    const positioned =
+      style.position === "absolute" || style.position === "fixed";
+    if (positioned && style.clip.startsWith("rect(")) {
+      const [top = 0, right = 0, bottom = 0, left = 0] = numbers(style.clip);
+      if (bottom - top <= 0 || right - left <= 0) return true;
+    }
+    if (style.clipPath.startsWith("inset(")) {
+      const inner = style.clipPath.slice(6, -1).split(/\s+round\s+/)[0] ?? "";
+      const parts = inner.trim().split(/\s+/);
+      const [t, r = t, b = t, l = r] = parts;
+      const side = (value: string | undefined, size: number) => {
+        const n = Number.parseFloat(value ?? "0");
+        if (Number.isNaN(n)) return 0;
+        if (size <= 0) return 1;
+        return value?.endsWith("%") ? n / 100 : n / size;
+      };
+      const rows = side(t, box.height) + side(b, box.height);
+      const columns = side(l, box.width) + side(r, box.width);
+      if (rows >= 0.999 || columns >= 0.999) return true;
+    }
+    return false;
+  };
+  /** A box that makes a position:fixed descendant lay out against it instead of the viewport. */
+  const holdsFixed = (style: CSSStyleDeclaration) =>
+    style.transform !== "none" ||
+    style.filter !== "none" ||
+    style.perspective !== "none" ||
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|filter|perspective/.test(style.willChange);
+  const onScreen = (node: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()].some(
+      (r) =>
+        r.width > 1 &&
+        r.height > 1 &&
+        r.right > 0 &&
+        r.bottom > 0 &&
+        r.left < window.innerWidth &&
+        r.top < window.innerHeight,
+    );
+  };
+
   if (ignoreHidden) {
     for (const node of el.querySelectorAll<HTMLElement>("*")) {
       const style = getComputedStyle(node);
-      if (style.position !== "absolute" && style.position !== "fixed") continue;
+      const clipped = (v: string) => v === "hidden" || v === "clip";
+      if (!clipped(style.overflowX) || !clipped(style.overflowY)) continue;
       const box = node.getBoundingClientRect();
-      if (box.width > 1 || box.height > 1) continue;
-      const clipped =
-        style.overflow === "hidden" ||
-        (style.clip !== "auto" && style.clip !== "") ||
-        (style.clipPath !== "none" && style.clipPath !== "");
-      if (!clipped) continue;
-      hidden.push({
-        node,
-        value: node.style.getPropertyValue("display"),
-        priority: node.style.getPropertyPriority("display"),
-      });
+      if (box.width > 1.01 || box.height > 1.01) continue;
+      if (!clipsEverything(style, box)) continue;
+      hiddenRoots.push(node);
+      hidden.push(save(node));
+      // What a fixed descendant shows on screen is not hidden by this box, unless the box holds fixed boxes itself.
+      if (holdsFixed(style)) continue;
+      for (const inner of node.querySelectorAll<HTMLElement>("*")) {
+        if (getComputedStyle(inner).position !== "fixed") continue;
+        let held = false;
+        for (
+          let up = inner.parentElement;
+          up && up !== node;
+          up = up.parentElement
+        )
+          if (holdsFixed(getComputedStyle(up))) held = true;
+        if (!held && onScreen(inner)) {
+          shownRoots.push(inner);
+          shown.push(save(inner));
+        }
+      }
     }
   }
   try {
-    // display: none takes the words out of innerText; the box was out of the layout already, so nothing moves.
+    // visibility takes the words out of innerText and moves nothing: the boxes keep their place.
     for (const { node } of hidden)
-      node.style.setProperty("display", "none", "important");
+      node.style.setProperty("visibility", "hidden", "important");
+    for (const { node } of shown)
+      node.style.setProperty("visibility", "visible", "important");
     const fields = [...el.querySelectorAll("input, textarea")]
+      .filter(
+        (f) =>
+          !hiddenRoots.some((root) => root.contains(f)) ||
+          shownRoots.some((root) => root.contains(f)),
+      )
       .map(
         (f) =>
           (f as HTMLInputElement).value || (f as HTMLInputElement).placeholder,
@@ -72,9 +153,9 @@ export function visibleCopy(el: Element, ignoreHidden = false) {
       .filter(Boolean);
     return [(el as HTMLElement).innerText, ...fields].join(" ");
   } finally {
-    for (const { node, value, priority } of hidden) {
-      if (value) node.style.setProperty("display", value, priority);
-      else node.style.removeProperty("display");
+    for (const { node, value, priority } of [...shown, ...hidden]) {
+      if (value) node.style.setProperty("visibility", value, priority);
+      else node.style.removeProperty("visibility");
     }
   }
 }
