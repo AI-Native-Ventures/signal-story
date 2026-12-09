@@ -172,6 +172,8 @@ struct Options {
     origin: Option<String>,
     link_ttl: Duration,
     closer: Option<Arc<dyn SocketCloser>>,
+    /// A replay guard to use instead of the real Redis one.
+    replay: Option<Arc<dyn buzz_auth::Nip98ReplayGuard>>,
 }
 
 impl Default for Options {
@@ -180,7 +182,24 @@ impl Default for Options {
             origin: Some(ORIGIN.to_owned()),
             link_ttl: Duration::from_secs(15 * 60),
             closer: None,
+            replay: None,
         }
+    }
+}
+
+/// A replay guard whose Redis is down.
+struct DownReplayGuard;
+
+impl buzz_auth::Nip98ReplayGuard for DownReplayGuard {
+    fn try_mark_in_scope<'a>(
+        &'a self,
+        _scope: &'a str,
+        _event_id: &'a nostr::EventId,
+        _ttl_secs: u64,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<bool, buzz_auth::AuthError>> + Send + 'a>,
+    > {
+        Box::pin(async { Err(buzz_auth::AuthError::Internal("redis down".to_owned())) })
     }
 }
 
@@ -240,7 +259,9 @@ impl AuthApp {
             limiter: Arc::new(buzz_pubsub::rate_limiter::RedisRateLimiter::new(
                 redis.clone(),
             )),
-            replay: Arc::new(buzz_pubsub::RedisNip98ReplayGuard::new(redis.clone())),
+            replay: options.replay.unwrap_or_else(|| {
+                Arc::new(buzz_pubsub::RedisNip98ReplayGuard::new(redis.clone()))
+            }),
             mailer: Arc::new(mailer.clone()),
             closer: options
                 .closer
@@ -664,6 +685,121 @@ async fn the_relay_wiring_builds_and_stays_off_until_configured() {
     assert_eq!(res.status().as_u16(), 401);
 }
 
+/// Minor 2, with sign-in switched on: `SsAuth::from_state` over a relay state that has
+/// `SS_PUBLIC_ORIGIN`, a sender and the account key builds a ready auth, derives its hash key from
+/// that account key, and a link request for a real admin gets as far as the mail (which fails
+/// here, there being no Resend key) while an unknown address gets none.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn the_relay_wiring_with_origin_and_key_reaches_the_mail() {
+    let kek = [7u8; 32];
+    let db = TestDb::new().await;
+    let mut state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let redis = deadpool_redis::Config::from_url(redis_url())
+        .create_pool(Some(deadpool_redis::Runtime::Tokio1))
+        .expect("redis pool");
+    {
+        let state = Arc::get_mut(&mut state).expect("the test state is not shared yet");
+        state.redis_pool = redis.clone();
+        state.admission_rate_limiter = Arc::new(buzz_pubsub::rate_limiter::RedisRateLimiter::new(
+            redis.clone(),
+        ));
+        state.nip98_replay = Arc::new(buzz_pubsub::RedisNip98ReplayGuard::new(redis.clone()));
+        let config = Arc::make_mut(&mut state.config);
+        config.ss.public_origin = Some(ORIGIN.to_owned());
+        config.ss.mail_from = Some("Signal Story <no-reply@example.invalid>".to_owned());
+        config.accounts =
+            crate::config::AccountConfig::test_config(Some(kek), None, Vec::new(), None);
+    }
+    let auth = SsAuth::from_state(&state);
+    let (origin, key) = auth.ready().expect("origin and account key are set");
+    assert_eq!(origin, ORIGIN);
+    assert_eq!(key, &super::session::derive_hash_key(&kek));
+    let router = routes(auth);
+
+    // A random address each run: the 30 second gap lives in Redis under a key derived from `kek`.
+    let tag = Uuid::new_v4().simple().to_string();
+    let email = format!("wired-{}@example.test", &tag[..12]);
+    let mut conn = db.app.acquire().await.expect("acquire");
+    buzz_db::ss_admins::insert(&mut conn, &email, "Wired", "everything", None)
+        .await
+        .expect("insert the admin");
+    drop(conn);
+
+    let recorder = metrics_util::debugging::DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let _guard = metrics::set_default_local_recorder(&recorder);
+    let ask = |email: String| {
+        let router = router.clone();
+        async move {
+            router
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/api/ss/auth/link")
+                        .header("content-type", "application/json")
+                        .body(Body::from(json!({ "email": email }).to_string()))
+                        .expect("request"),
+                )
+                .await
+                .expect("answer")
+                .status()
+                .as_u16()
+        }
+    };
+    assert_eq!(ask(email).await, 202);
+    let mut failed = 0;
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        for (key, _, _, value) in snapshotter.snapshot().into_vec() {
+            if key.key().name() == "buzz_ss_link_mail_total"
+                && key.key().labels().any(|l| l.value() == "failed")
+            {
+                if let metrics_util::debugging::DebugValue::Counter(n) = value {
+                    failed += n;
+                }
+            }
+        }
+        if failed > 0 {
+            break;
+        }
+    }
+    assert_eq!(failed, 1, "the real admin's request reached the mail step");
+
+    let stranger = format!("nobody-{}@example.test", &tag[..12]);
+    assert_eq!(ask(stranger).await, 202);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let more: u64 = snapshotter
+        .snapshot()
+        .into_vec()
+        .into_iter()
+        .filter(|(key, ..)| key.key().name() == "buzz_ss_link_mail_total")
+        .filter_map(|(_, _, _, value)| match value {
+            metrics_util::debugging::DebugValue::Counter(n) => Some(n),
+            _ => None,
+        })
+        .sum();
+    assert_eq!(more, 0, "an unknown address sends nothing");
+}
+
+/// Minor 9: when Redis, and with it the replay guard, is down, a signed request is answered 503
+/// `replay_check_unavailable` in the `{error, message}` shape, not 401: the caller did nothing
+/// wrong and must not be told to sign in again.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn a_replay_guard_outage_is_a_503_not_a_signature_failure() {
+    let t = AuthApp::build(Options {
+        replay: Some(Arc::new(DownReplayGuard)),
+        ..Options::default()
+    })
+    .await;
+    let res = t.signed_get(&t.device_a, "/api/ss/me").await;
+    assert_eq!(res.status(), 503, "{}", res.text());
+    assert_eq!(res.error().as_deref(), Some("replay_check_unavailable"));
+    assert!(res.json()["message"].is_string());
+    assert_eq!(res.json().as_object().map(|o| o.len()), Some(2));
+}
+
 /// Guard (minor 6): every address, known, unknown or malformed, costs exactly one admin lookup.
 /// A malformed one is looked up as a fixed probe address, so removing the probe fails this.
 #[tokio::test]
@@ -1007,7 +1143,7 @@ fn remote_socket(
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn an_unreachable_socket_is_closed_by_its_next_recheck_when_the_publish_fails() {
-    use super::socket_guard::{check_once, write_allowed, Recheck, StateLookup};
+    use super::socket_guard::{check_once, write_verdict, Recheck, StateLookup, WriteVerdict};
 
     let db = TestDb::new().await;
     let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
@@ -1024,7 +1160,7 @@ async fn an_unreachable_socket_is_closed_by_its_next_recheck_when_the_publish_fa
 
     // Before sign-out the socket is fine, may write, and the unrelated key is not a device.
     assert_eq!(check_once(&socket, &lookup).await, Recheck::Active);
-    assert!(write_allowed(&socket, &lookup).await);
+    assert_eq!(write_verdict(&socket, &lookup).await, WriteVerdict::Allowed);
     assert_eq!(check_once(&other, &lookup).await, Recheck::Closed);
 
     let res = t
@@ -1042,7 +1178,10 @@ async fn an_unreachable_socket_is_closed_by_its_next_recheck_when_the_publish_fa
     );
 
     // A write goes first: refused at once, no recheck needed, and the socket is closed with it.
-    assert!(!write_allowed(&socket, &lookup).await);
+    assert_eq!(
+        write_verdict(&socket, &lookup).await,
+        WriteVerdict::SignedOut
+    );
     assert!(socket.cancel.is_cancelled());
     let notice = frames.try_recv().expect("the socket was told why");
     assert!(format!("{notice:?}").contains("signed out"), "{notice:?}");
@@ -1076,6 +1215,36 @@ async fn an_unreachable_socket_of_a_removed_admin_is_closed_by_the_recheck() {
         .expect("remove the admin");
     assert_eq!(check_once(&socket, &lookup).await, Recheck::Closed);
     assert!(socket.cancel.is_cancelled());
+}
+
+/// R88: a registered agent key (a `relay_members` row in the Signal Story community, not an admin
+/// device) keeps its socket through the recheck and may write; a key that is neither is closed.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_registered_agent_key_keeps_its_socket_through_the_recheck() {
+    use super::socket_guard::{check_once, write_verdict, Recheck, StateLookup, WriteVerdict};
+
+    let db = TestDb::new().await;
+    let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let owner_pool = db.owner.clone();
+    let _t = AuthApp::build_on(db, None).await;
+    let lookup = StateLookup(Arc::clone(&state));
+
+    let agent = Keys::generate();
+    sqlx::query("INSERT INTO relay_members (community_id, pubkey, role) VALUES ($1, $2, 'member')")
+        .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+        .bind(agent.public_key().to_hex())
+        .execute(&owner_pool)
+        .await
+        .expect("register the agent key");
+
+    let (socket, _frames) = remote_socket(agent.public_key());
+    assert_eq!(check_once(&socket, &lookup).await, Recheck::Active);
+    assert_eq!(write_verdict(&socket, &lookup).await, WriteVerdict::Allowed);
+    assert!(!socket.cancel.is_cancelled());
+
+    let (stranger, _frames) = remote_socket(Keys::generate().public_key());
+    assert_eq!(check_once(&stranger, &lookup).await, Recheck::Closed);
 }
 
 /// Guard: the token is never written to a log line, on the good path or any refusal.

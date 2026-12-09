@@ -8,7 +8,7 @@
 //!   most every [`RECHECK_EVERY`] (30 seconds) and closes when the device is signed out or its
 //!   admin was removed ([`watch`]);
 //! - every write (`EVENT`) looks the row up before the event is handled and is refused, and the
-//!   socket closed, when the device is gone ([`write_allowed`]).
+//!   socket closed, when the device is gone ([`write_verdict`]).
 //!
 //! The work is bounded: one primary key lookup (two index probes, see `device_state`) per socket
 //! per interval, one per write, none for reads (`REQ`, `COUNT`, `CLOSE`) in between. A signed-out
@@ -71,7 +71,26 @@ pub(crate) struct StateLookup(pub(crate) Arc<AppState>);
 #[async_trait]
 impl DeviceLookup for StateLookup {
     async fn standing(&self, pubkey_hex: &str) -> Result<SsDevice, String> {
-        ss_device(&self.0, pubkey_hex).await
+        match ss_device(&self.0, pubkey_hex).await? {
+            // Not an admin device: still welcome when it is a registered agent key (R88).
+            SsDevice::Unknown => {
+                let member = self
+                    .0
+                    .db
+                    .is_relay_member(
+                        buzz_core::tenant::CommunityId::from_uuid(SS_COMMUNITY_ID),
+                        pubkey_hex,
+                    )
+                    .await
+                    .map_err(|e| format!("relay membership check failed: {e}"))?;
+                Ok(if member {
+                    SsDevice::Active
+                } else {
+                    SsDevice::Unknown
+                })
+            }
+            known => Ok(known),
+        }
     }
 }
 
@@ -157,14 +176,63 @@ pub(crate) async fn watch(
     }
 }
 
+/// What a write is told when its device was signed out.
+pub(crate) const WRITE_SIGNED_OUT: &str = SIGNED_OUT_NOTICE;
+
+/// What a write is told when the database could not be asked. The device may be perfectly fine,
+/// so this never says "signed out". The code before the colon is the machine-readable part.
+pub(crate) const WRITE_UNAVAILABLE: &str =
+    "session_check_unavailable: Could not check this computer's sign-in. Try again.";
+
+/// The answer to "may this socket write right now".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteVerdict {
+    /// Go ahead (also: not a Signal Story socket).
+    Allowed,
+    /// The device is signed out (or removed); the socket was told and closed.
+    SignedOut,
+    /// The database could not be asked: this write is refused, the socket stays open.
+    Unavailable,
+}
+
+impl WriteVerdict {
+    /// The refusal text for the client, `None` when the write may go ahead.
+    pub(crate) fn refusal(self) -> Option<&'static str> {
+        match self {
+            Self::Allowed => None,
+            Self::SignedOut => Some(WRITE_SIGNED_OUT),
+            Self::Unavailable => Some(WRITE_UNAVAILABLE),
+        }
+    }
+}
+
 /// Whether this socket may write right now. Looks the device up before the event is handled.
 /// A Signal Story socket whose device is gone is closed; one whose device cannot be read is
-/// refused this write (fail closed) and left open. Other communities are always allowed.
-pub(crate) async fn write_allowed(conn: &ConnectionState, lookup: &dyn DeviceLookup) -> bool {
-    matches!(
-        check_once(conn, lookup).await,
-        Recheck::NotApplicable | Recheck::Active
-    )
+/// refused this write (fail closed, with its own words) and left open. Other communities are
+/// always allowed.
+pub(crate) async fn write_verdict(
+    conn: &ConnectionState,
+    lookup: &dyn DeviceLookup,
+) -> WriteVerdict {
+    match check_once(conn, lookup).await {
+        Recheck::NotApplicable | Recheck::Active => WriteVerdict::Allowed,
+        Recheck::Closed => WriteVerdict::SignedOut,
+        Recheck::Unavailable => {
+            metrics::counter!("buzz_ss_write_check_unavailable_total").increment(1);
+            WriteVerdict::Unavailable
+        }
+    }
+}
+
+/// How long ending a socket waits for its watch task after asking it to stop.
+const WATCH_STOP_BOUND: Duration = Duration::from_secs(1);
+
+/// End the watch task of a socket that is going away. The task may be inside a device lookup
+/// (a pool acquire can wait for the pool's whole timeout), so it is aborted instead of waited
+/// for, and the join is bounded: a stuck lookup never delays the socket's cleanup.
+pub(crate) async fn stop_watch(task: tokio::task::JoinHandle<()>) {
+    task.abort();
+    let _ = tokio::time::timeout(WATCH_STOP_BOUND, task).await;
 }
 
 #[cfg(test)]
@@ -302,18 +370,76 @@ mod tests {
     async fn a_write_is_checked_before_it_is_handled() {
         let conn = ss_conn(SS_COMMUNITY_ID);
         let fake = Fake::default();
-        assert!(write_allowed(&conn, &fake).await);
-        assert!(write_allowed(&conn, &fake).await);
+        assert_eq!(write_verdict(&conn, &fake).await, WriteVerdict::Allowed);
+        assert_eq!(write_verdict(&conn, &fake).await, WriteVerdict::Allowed);
         assert_eq!(fake.asked.load(Ordering::SeqCst), 2, "one lookup per write");
 
         fake.unreadable.store(true, Ordering::SeqCst);
-        assert!(!write_allowed(&conn, &fake).await, "fail closed");
+        assert_eq!(
+            write_verdict(&conn, &fake).await,
+            WriteVerdict::Unavailable,
+            "fail closed"
+        );
         assert!(!conn.cancel.is_cancelled(), "but the socket stays");
 
         fake.unreadable.store(false, Ordering::SeqCst);
         fake.signed_out.store(true, Ordering::SeqCst);
-        assert!(!write_allowed(&conn, &fake).await);
+        assert_eq!(write_verdict(&conn, &fake).await, WriteVerdict::SignedOut);
         assert!(conn.cancel.is_cancelled());
+    }
+
+    /// A lookup that never answers, as a stuck pool would.
+    struct Stuck;
+
+    #[async_trait]
+    impl DeviceLookup for Stuck {
+        async fn standing(&self, _pubkey_hex: &str) -> Result<SsDevice, String> {
+            std::future::pending().await
+        }
+    }
+
+    /// The write refusal for an unreadable database is its own thing: it carries the code
+    /// `session_check_unavailable`, and never the words "signed out".
+    #[test]
+    fn an_unreadable_database_is_not_called_signed_out() {
+        let unavailable = WriteVerdict::Unavailable.refusal().expect("refused");
+        assert!(unavailable.starts_with("session_check_unavailable: "));
+        assert!(unavailable.contains("Could not check this computer's sign-in. Try again."));
+        assert!(!unavailable.contains("signed out"));
+        let signed_out = WriteVerdict::SignedOut.refusal().expect("refused");
+        assert!(signed_out.contains("signed out"));
+        assert_eq!(WriteVerdict::Allowed.refusal(), None);
+    }
+
+    /// Ending a socket whose watch is stuck inside a device lookup does not wait for the lookup:
+    /// the cleanup finishes inside the bound (here with the clock paused, so the only way to pass
+    /// is to not wait at all, or to wait exactly the bound).
+    #[tokio::test(start_paused = true)]
+    async fn a_stuck_lookup_does_not_hold_up_the_end_of_the_socket() {
+        let conn = ss_conn(SS_COMMUNITY_ID);
+        let task = tokio::spawn(watch(
+            Arc::clone(&conn),
+            Arc::new(Stuck) as Arc<dyn DeviceLookup>,
+            RECHECK_EVERY,
+        ));
+        settle().await;
+        // The watch is now inside the lookup that never returns.
+        advance(Duration::from_secs(31)).await;
+        assert!(!task.is_finished());
+        conn.cancel.cancel();
+        settle().await;
+        assert!(!task.is_finished(), "the lookup still holds the watch");
+
+        let handle = task.abort_handle();
+        let started = tokio::time::Instant::now();
+        tokio::time::timeout(Duration::from_secs(2), stop_watch(task))
+            .await
+            .expect("cleanup must finish inside the bound");
+        assert!(
+            started.elapsed() < Duration::from_millis(100),
+            "an aborted watch is not waited for"
+        );
+        assert!(handle.is_finished(), "and the stuck lookup was dropped");
     }
 
     /// Other communities, and sockets that have not signed in, are never looked up.
@@ -322,7 +448,7 @@ mod tests {
         let fake = Fake::default();
         fake.signed_out.store(true, Ordering::SeqCst);
         let colony = ss_conn(uuid::Uuid::from_u128(7));
-        assert!(write_allowed(&colony, &fake).await);
+        assert_eq!(write_verdict(&colony, &fake).await, WriteVerdict::Allowed);
         assert!(!colony.cancel.is_cancelled());
 
         let (pending, _rx) = crate::connection::tests::test_conn_with_auth(AuthState::Failed);

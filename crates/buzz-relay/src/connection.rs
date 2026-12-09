@@ -455,9 +455,6 @@ async fn handle_active_connection(
 
     let _ = send_task.await;
     let _ = heartbeat_task.await;
-    if let Some(task) = device_watch_task {
-        let _ = task.await;
-    }
     let _ = auth_timeout_task.await;
     let _ = auth_cancel_task.await;
 
@@ -487,6 +484,11 @@ async fn handle_active_connection(
                 .clear_presence(&conn.tenant, &auth_ctx.pubkey)
                 .await;
         }
+    }
+    // Last, and bounded: the watch may be inside a device lookup that waits on a stuck pool, and
+    // that must never hold up the registry cleanup above.
+    if let Some(task) = device_watch_task {
+        crate::ss::socket_guard::stop_watch(task).await;
     }
     metrics::gauge!("buzz_ws_connections_active").decrement(1.0);
     info!(conn_id = %conn_id, addr = %addr, "WebSocket connection closed");
@@ -910,10 +912,11 @@ async fn handle_text_message(text: String, conn: Arc<ConnectionState>, state: Ar
                     // Signal Story: a write looks the device up first, so a signed-out device
                     // writes nothing even inside the 30 second recheck interval.
                     let lookup = crate::ss::socket_guard::StateLookup(Arc::clone(&state));
-                    if !crate::ss::socket_guard::write_allowed(&conn, &lookup).await {
+                    let verdict = crate::ss::socket_guard::write_verdict(&conn, &lookup).await;
+                    if let Some(refusal) = verdict.refusal() {
                         conn.send(request_rejection_message(
                             RejectionTarget::Event(event.id),
-                            "restricted: this computer was signed out",
+                            refusal,
                         ));
                         drop(permit);
                         return;
@@ -1657,6 +1660,235 @@ pub(crate) mod tests {
         assert_eq!(frame[2], false);
         assert_eq!(frame[3], "restricted: this computer was signed out");
         assert!(conn.cancel.is_cancelled(), "and the socket is closed");
+    }
+
+    /// When the database cannot be read, the device may be perfectly fine, so a write through the
+    /// real `handle_text_message` is refused with `session_check_unavailable` and the words
+    /// "Could not check this computer's sign-in. Try again.", never "signed out"; the socket
+    /// stays open, no NOTICE about signing out is sent, and a metric is left.
+    #[tokio::test]
+    #[ignore = "requires Postgres and Redis"]
+    async fn an_unreadable_database_refuses_the_write_without_saying_signed_out() {
+        use crate::ss::test_support::TestDb;
+        use buzz_core::tenant::{CommunityId, SS_COMMUNITY_ID};
+
+        let db = TestDb::new().await;
+        let mut state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+        let redis_url = std::env::var("BUZZ_TEST_REDIS_URL")
+            .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_owned());
+        let redis = deadpool_redis::Config::from_url(redis_url)
+            .create_pool(Some(deadpool_redis::Runtime::Tokio1))
+            .expect("redis pool");
+        Arc::get_mut(&mut state)
+            .expect("the test state is not shared yet")
+            .admission_rate_limiter =
+            Arc::new(buzz_pubsub::rate_limiter::RedisRateLimiter::new(redis));
+
+        let keys = Keys::generate();
+        let pubkey_hex = keys.public_key().to_hex();
+        let mut tx = db.app.begin().await.expect("begin");
+        let admin =
+            buzz_db::ss_admins::insert(&mut tx, "ada@example.test", "Ada", "everything", None)
+                .await
+                .expect("admin");
+        assert!(buzz_db::ss_admins::register_device(
+            &mut tx,
+            &pubkey_hex,
+            admin,
+            "Mac",
+            "macos",
+            None
+        )
+        .await
+        .expect("device"));
+        tx.commit().await.expect("commit");
+
+        let (send_tx, mut rx) = mpsc::channel(8);
+        let (ctrl_tx, _ctrl_rx) = mpsc::channel(8);
+        let conn = Arc::new(ConnectionState {
+            conn_id: Uuid::new_v4(),
+            tenant: TenantContext::resolved(
+                CommunityId::from_uuid(SS_COMMUNITY_ID),
+                "ss.test".to_owned(),
+            ),
+            remote_addr: "127.0.0.1:1234".parse().expect("socket addr"),
+            auth_state: StdMutex::new(AuthState::Authenticated(AuthContext {
+                pubkey: keys.public_key(),
+                scopes: Vec::new(),
+                channel_ids: None,
+                auth_method: AuthMethod::Nip42,
+                agent_owner_pubkey: None,
+            })),
+            subscriptions: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            send_tx,
+            ctrl_tx,
+            cancel: CancellationToken::new(),
+            backpressure_count: Arc::new(AtomicU8::new(0)),
+            grace_limit: 3,
+        });
+
+        // The database becomes unreadable: every pool clone is closed.
+        db.app.close().await;
+
+        let recorder = metrics_util::debugging::DebuggingRecorder::new();
+        let snapshotter = recorder.snapshotter();
+        let _recorder_guard = metrics::set_default_local_recorder(&recorder);
+
+        let event = EventBuilder::new(Kind::TextNote, "hello")
+            .sign_with_keys(&keys)
+            .expect("sign event");
+        let event_id = event.id.to_hex();
+        let raw = serde_json::json!(["EVENT", event]).to_string();
+        handle_text_message(raw, Arc::clone(&conn), Arc::clone(&state)).await;
+
+        let frame = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .expect("the write is answered")
+            .expect("a frame");
+        let frame: serde_json::Value =
+            serde_json::from_str(frame_text(&frame)).expect("frame is JSON");
+        assert_eq!(frame[0], "OK", "the only answer is the OK refusal: {frame}");
+        assert_eq!(frame[1], event_id);
+        assert_eq!(frame[2], false);
+        let words = frame[3].as_str().expect("refusal text");
+        assert_eq!(
+            words,
+            "session_check_unavailable: Could not check this computer's sign-in. Try again."
+        );
+        assert!(!words.contains("signed out"));
+        assert!(rx.try_recv().is_err(), "no signed-out notice follows");
+        assert!(!conn.cancel.is_cancelled(), "the socket stays open");
+        assert_eq!(
+            counter_value(
+                &snapshotter.snapshot().into_vec(),
+                "buzz_ss_write_check_unavailable_total",
+                None,
+            ),
+            1
+        );
+    }
+
+    /// R88 on the WebSocket: a registered agent key (a `relay_members` row, not an admin device)
+    /// signs in over a real socket through the real `handle_active_connection`, and a key that is
+    /// not registered is refused at AUTH.
+    #[tokio::test]
+    #[ignore = "requires Postgres and Redis"]
+    async fn a_registered_agent_key_signs_in_on_the_websocket_and_a_stranger_does_not() {
+        use crate::ss::test_support::TestDb;
+        use buzz_core::tenant::{CommunityId, SS_COMMUNITY_ID};
+
+        let db = TestDb::new().await;
+        let mut state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+        let redis_url = std::env::var("BUZZ_TEST_REDIS_URL")
+            .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_owned());
+        let redis = deadpool_redis::Config::from_url(redis_url)
+            .create_pool(Some(deadpool_redis::Runtime::Tokio1))
+            .expect("redis pool");
+        Arc::get_mut(&mut state)
+            .expect("the test state is not shared yet")
+            .admission_rate_limiter =
+            Arc::new(buzz_pubsub::rate_limiter::RedisRateLimiter::new(redis));
+
+        let agent = Keys::generate();
+        let stranger = Keys::generate();
+        sqlx::query(
+            "INSERT INTO relay_members (community_id, pubkey, role) VALUES ($1, $2, 'member')",
+        )
+        .bind(SS_COMMUNITY_ID)
+        .bind(agent.public_key().to_hex())
+        .execute(&db.owner)
+        .await
+        .expect("register the agent key");
+
+        let tenant = TenantContext::resolved(
+            CommunityId::from_uuid(SS_COMMUNITY_ID),
+            "api.canary.signalstory.co.za".to_owned(),
+        );
+        let expected_relay_url: RelayUrl =
+            crate::api::bridge::nip42_expected_relay_url(&state.config.relay_url, &tenant)
+                .parse()
+                .expect("expected NIP-42 relay URL");
+        let route_state = Arc::clone(&state);
+        let route_tenant = tenant.clone();
+        let app = Router::new().route(
+            "/",
+            get(move |ws: WebSocketUpgrade| {
+                let state = Arc::clone(&route_state);
+                let tenant = route_tenant.clone();
+                async move {
+                    ws.on_upgrade(move |socket| async move {
+                        let control = CommunityConnectionControl::new(CancellationToken::new());
+                        handle_active_connection(
+                            socket,
+                            state,
+                            "127.0.0.1:1234".parse().expect("client address"),
+                            tenant,
+                            Uuid::new_v4(),
+                            control,
+                        )
+                        .await;
+                    })
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let address = listener.local_addr().expect("listener address");
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve");
+        });
+
+        let mut answers = Vec::new();
+        for keys in [&agent, &stranger] {
+            let (mut client, _) = connect_async(format!("ws://{address}/"))
+                .await
+                .expect("connect");
+            let Some(Ok(Message::Text(challenge_text))) = client.next().await else {
+                panic!("expected the AUTH challenge")
+            };
+            let challenge_json: serde_json::Value =
+                serde_json::from_str(&challenge_text).expect("challenge json");
+            let challenge = challenge_json[1].as_str().expect("challenge string");
+            let auth_event = EventBuilder::auth(challenge, expected_relay_url.clone())
+                .sign_with_keys(keys)
+                .expect("sign AUTH");
+            client
+                .send(Message::Text(
+                    serde_json::json!(["AUTH", auth_event]).to_string().into(),
+                ))
+                .await
+                .expect("send AUTH");
+            let ok = tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    match client.next().await {
+                        Some(Ok(Message::Text(text))) => {
+                            let frame: serde_json::Value =
+                                serde_json::from_str(&text).expect("json");
+                            if frame[0] == "OK" {
+                                return frame;
+                            }
+                        }
+                        Some(Ok(_)) => {}
+                        other => panic!("the socket ended before AUTH was answered: {other:?}"),
+                    }
+                }
+            })
+            .await
+            .expect("AUTH answered");
+            answers.push(ok);
+        }
+        server.abort();
+        let _ = server.await;
+
+        assert_eq!(
+            answers[0][2], true,
+            "the registered agent key signs in: {}",
+            answers[0]
+        );
+        assert_eq!(
+            answers[1][2], false,
+            "a stranger is refused: {}",
+            answers[1]
+        );
     }
 
     /// Ruling R82 through the real connection: a real WebSocket authenticates as a Signal Story
