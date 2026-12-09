@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser } from "@playwright/test";
 
-const repoRoot = path.resolve(import.meta.dirname, "../../..");
+const repoRoot = path.resolve(import.meta.dirname, "../..");
 
 /** Page width per surface: admin boards are 1440 wide, phone boards (client, entrepreneur) 390. */
 const WIDTHS: Record<string, number> = {

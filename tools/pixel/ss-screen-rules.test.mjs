@@ -73,10 +73,10 @@ test("comments are not scanned", () => {
   );
 });
 
-test("every real screen under src/ss/screens passes the scan", () => {
+test("every real screen under desktop/src/ss/screens passes the scan", () => {
   const dir = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
-    "../src/ss/screens",
+    "../../desktop/src/ss/screens",
   );
   const problems = [];
   for (const file of readdirSync(dir).filter((f) => /\.(tsx|ts)$/.test(f))) {

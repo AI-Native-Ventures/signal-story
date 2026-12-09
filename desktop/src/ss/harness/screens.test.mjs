@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { scanScreenSource } from "../../../scripts/ss-screen-rules.mjs";
+import { scanScreenSource } from "../../../../tools/pixel/ss-screen-rules.mjs";
 import { SCREENS } from "./screens.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -79,7 +79,7 @@ test("every loader is a function (loaded lazily, so Node never needs to parse JS
   for (const key of keys) assert.equal(typeof SCREENS[key], "function", key);
 });
 
-test("screens use only the library and tokens (scripts/ss-screen-rules.mjs), and no em-dash", () => {
+test("screens use only the library and tokens (tools/pixel/ss-screen-rules.mjs), and no em-dash", () => {
   const files = readdirSync(screensDir).filter(
     (f) => f.endsWith(".tsx") || f.endsWith(".ts"),
   );

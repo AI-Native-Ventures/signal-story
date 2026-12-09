@@ -1,4 +1,4 @@
-// Source scan for desktop/src/ss/screens/**: a screen is built from @signal-story/ui components and tokens, so it must not
+// Source scan for the Signal Story screens (desktop/src/ss/screens and portals/client/src/screens): a screen is built from @signal-story/ui components and tokens, so it must not
 // carry its own look. Used by screens.test.mjs (every real screen) and ss-screen-rules.test.mjs (the rules themselves).
 //
 // Refused: className or class, Tailwind, imports other than react, @signal-story/ui, @signal-story/i18n and local files,

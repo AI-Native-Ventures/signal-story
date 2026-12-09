@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import { comparePng } from "../../../tools/pixel/compare.mjs";
 import { snappedScreenshot } from "../../../tools/pixel/crop-ref.mjs";
-import { copyDiff, describeCopyDiff } from "../../scripts/ss-copy.mjs";
-import { readBoard, screenViewport, visibleCopy } from "./ss-screen-checks.ts";
+import { copyDiff, describeCopyDiff } from "../../../tools/pixel/ss-copy.mjs";
+import { readBoard, screenViewport, visibleCopy } from "../../../tools/pixel/ss-screen-checks.ts";
 
 const fixtures = path.resolve(import.meta.dirname, "fixtures/ss-harness");
 

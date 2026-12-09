@@ -85,7 +85,7 @@ test("--changed runs everything when the library, the harness or the checker cha
     "desktop/src/ss/harness/main.tsx",
     "tools/pixel/compare.mjs",
     "desktop/src/ss/screens/shared.ts",
-    "desktop/tests/visual/ss-screen-checks.ts",
+    "tools/pixel/ss-screen-checks.ts",
     "desktop/tests/visual/ss-harness.browser.spec.ts",
   ];
   for (const file of everything) {
