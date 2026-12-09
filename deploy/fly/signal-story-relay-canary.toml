@@ -20,6 +20,10 @@ primary_region = "iad"
 # replaced. `buzz-admin migrate` applies the migrations and exits; DATABASE_URL is pointed at the owner
 # role (SS_MIGRATION_DATABASE_URL, ss_owner) for that one process only. A failed migration fails the
 # release, so the old machines keep serving. The image entrypoint (scripts/fly-entrypoint.sh) runs it.
+# The release machine inherits everything in [env] below, so nothing there may limit a migration: do not
+# add a statement or lock timeout (BUZZ_DB_STATEMENT_TIMEOUT_MS, BUZZ_DB_LOCK_TIMEOUT_MS) to [env] without
+# first checking how long the migrations take. Do not put a RELEASE_COMMAND key in [env] either: Fly sets
+# it on the release machine only, and the guard refuses it.
 # The relay itself still holds SS_MIGRATION_DATABASE_URL as a secret: at startup it uses the owner role
 # only to create future partitions, then closes that pool.
 [deploy]

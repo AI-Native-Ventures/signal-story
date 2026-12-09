@@ -2,7 +2,26 @@
 // Pure check function (no I/O, no network, no secrets). The command line that the workflow runs is
 // canary-deploy-guard-cli.mjs, which calls this and fails closed.
 
-export const CANARY_APP = "signal-story-relay-canary";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// This file is a library. Running it directly checks nothing, so a direct run must never look like a pass:
+// it exits 1. Compared by real path, so a symlink to this file is caught too (import.meta.url is already the
+// real path). Importing it, as the CLI and the tests do, has no side effect.
+{
+  let direct = false;
+  try {
+    direct = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    direct = false;
+  }
+  if (direct) {
+    console.error("canary deploy refused: this file is a library and checks nothing when run. Use canary-deploy-guard-cli.mjs");
+    process.exit(1);
+  }
+}
+
+export const CANARY_APP ="signal-story-relay-canary";
 export const CANARY_CONFIG = "deploy/fly/signal-story-relay-canary.toml";
 export const CANARY_REF = "refs/heads/develop";
 
@@ -31,6 +50,9 @@ export function checkCanaryTarget({ ref, app, config, toml }) {
   // The app role cannot change the schema, so the running relay never migrates. Migrations are the release
   // command, run as the owner role.
   if (/^\s*BUZZ_AUTO_MIGRATE\s*=/m.test(text)) problems.push("Fly config must not set BUZZ_AUTO_MIGRATE (the app role cannot migrate)");
+  // Fly sets RELEASE_COMMAND=1 itself on the release machine, and the image entrypoint only runs the release
+  // command when it is 1. A RELEASE_COMMAND in [env] would hand it to every relay machine too.
+  if (/^\s*RELEASE_COMMAND\s*=/m.test(text)) problems.push("Fly config must not set RELEASE_COMMAND (Fly sets it on the release machine only)");
   const release = tomlValue(text, "release_command") ?? /^release_command = "(.*)"$/m.exec(text)?.[1];
   if (release === undefined) {
     problems.push("Fly config must have a release_command that runs the migrations as the owner role");

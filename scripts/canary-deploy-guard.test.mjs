@@ -260,3 +260,47 @@ test("CI and the deploy workflow both run these tests", () => {
 test("the workflow does not leave checkout credentials in the workspace", () => {
   assert.match(workflow, /persist-credentials: false/);
 });
+
+// Fix round 2.
+
+test("running the library directly never passes: it exits 1, also through a symlink", () => {
+  const lib = path.join(repoRoot, "scripts/canary-deploy-guard.mjs");
+  const direct = runCli(goodEnv, { script: lib });
+  assert.equal(direct.status, 1, "good values must not make a direct run pass either");
+  assert.match(direct.stderr, /canary-deploy-guard-cli\.mjs/);
+  const bad = runCli({ ...goodEnv, GITHUB_REF: "refs/heads/main" }, { script: lib });
+  assert.equal(bad.status, 1);
+  const dir = path.join(scratch, "linked-lib");
+  mkdirSync(dir);
+  const link = path.join(dir, "lib.mjs");
+  symlinkSync(lib, link);
+  assert.equal(runCli(goodEnv, { script: link }).status, 1);
+});
+
+test("the guard step runs exactly the CLI, and the library file name appears nowhere else in the workflow", () => {
+  const lines = workflow.split("\n");
+  const guardRuns = lines.filter((l) => /^\s+run: node scripts\/canary-deploy-guard-cli\.mjs$/.test(l));
+  assert.equal(guardRuns.length, 1);
+  assert.ok(!workflow.includes("canary-deploy-guard.mjs"), "the library is never run by the workflow");
+  const nodeGuardLines = lines.filter((l) => /\bnode\b.*canary-deploy-guard/.test(l) && !l.includes(".test.mjs"));
+  assert.deepEqual(
+    nodeGuardLines.map((l) => l.trim()),
+    ["run: node scripts/canary-deploy-guard-cli.mjs"],
+  );
+});
+
+test("the guard refuses a RELEASE_COMMAND key in the Fly config", () => {
+  for (const line of ['RELEASE_COMMAND = "1"', "RELEASE_COMMAND=1", '  RELEASE_COMMAND = "1"']) {
+    const bad = toml.replace('SS_ENV = "canary"', `SS_ENV = "canary"\n${line}`);
+    assert.notEqual(bad, toml);
+    assert.ok(checkCanaryTarget({ ...good, toml: bad }).some((p) => p.includes("RELEASE_COMMAND")), line);
+  }
+  assert.doesNotMatch(toml, /^\s*RELEASE_COMMAND\s*=/m);
+  assert.deepEqual(checkCanaryTarget(good), []);
+});
+
+test("the toml warns that the release machine inherits [env], so no timeout may be added without checking migrations", () => {
+  assert.match(toml, /The release machine inherits everything in \[env\] below/);
+  assert.match(toml, /do not\n# add a statement or lock timeout/);
+  assert.doesNotMatch(toml, /^BUZZ_DB_(STATEMENT|LOCK)_TIMEOUT_MS\s*=/m);
+});
