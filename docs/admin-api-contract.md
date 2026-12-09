@@ -24,7 +24,7 @@ This contract is the source of truth for field names. If the UI needs something 
 
 ## 1a. Address and sign-in (owner decision, 2 Nov 2026)
 
-**Address:** `https://admin.colony.global`. `deploy/fly/fly.prod.toml` now sets `BUZZ_ADMIN_HOST = "admin.colony.global"` and `RELAY_OPERATOR_API_ORIGIN = "https://admin.colony.global"` (was `admin.colony.ainative.ventures`). The admin bundle (`admin-web`) is already in the production image (`BUZZ_ADMIN_WEB_DIR=/srv/buzz/admin-web`, Dockerfile) and is served by the relay itself on that exact host. Canary keeps `admin-canary.colony.ainative.ventures`.
+**Address:** `https://admin.colony.global`. the Colony production Fly config (removed from this repository) set `BUZZ_ADMIN_HOST = "admin.colony.global"` and `RELAY_OPERATOR_API_ORIGIN = "https://admin.colony.global"` (was `admin.colony.ainative.ventures`). The admin bundle (`admin-web`) is already in the production image (`BUZZ_ADMIN_WEB_DIR=/srv/buzz/admin-web`, Dockerfile) and is served by the relay itself on that exact host. Canary keeps `admin-canary.colony.ainative.ventures`.
 
 **Why the old host "returns 404":** it is by design for non-browser requests. The relay answers the admin host with the web page only when the request says `Accept: text/html`; anything else (curl's default `Accept: */*`, API probes without a signature) gets 404 so the relay protocol is not exposed there. Checked 2 Nov: `curl -H 'Accept: text/html' https://admin.colony.ainative.ventures/` returns 200, plain `curl` returns 404. So the old host was reachable; it was just unused. The new host `admin.colony.global` has **no DNS record yet**, so it cannot work until the coordinator steps below are done.
 

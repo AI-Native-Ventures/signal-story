@@ -1,8 +1,15 @@
 import type { MouseEvent, ReactElement } from "react";
 import { Button } from "../../src/buttons/Button.tsx";
 import { IconButton } from "../../src/buttons/IconButton.tsx";
+import { Switch } from "../../src/choices/Switch.tsx";
 import { ChatInput } from "../../src/fields/ChatInput.tsx";
+import { NumberField } from "../../src/fields/NumberField.tsx";
 import { Icon, type IconName } from "../../src/icons/Icon.tsx";
+import { SettingRow, WithUnit } from "../../src/lists/SettingRow.tsx";
+import { Table } from "../../src/lists/Table.tsx";
+import { Badge } from "../../src/status/Badge.tsx";
+import { Card } from "../../src/surfaces/Card.tsx";
+import { Notice } from "../../src/surfaces/Notice.tsx";
 import { AdminNav, type AdminNavId } from "../../src/shells/AdminNav.tsx";
 import { AdminShell } from "../../src/shells/AdminShell.tsx";
 import { NavItem } from "../../src/shells/NavItem.tsx";
@@ -10,6 +17,7 @@ import { PhoneShell } from "../../src/shells/PhoneShell.tsx";
 import { PhoneTopBar } from "../../src/shells/PhoneTopBar.tsx";
 import { PillNav, type PillLink } from "../../src/shells/PillNav.tsx";
 import { StickyFooter } from "../../src/shells/StickyFooter.tsx";
+import { SettingsLayout } from "../../src/shells/SettingsLayout.tsx";
 import { SubNav, SubNavItem, type SubNavLink } from "../../src/shells/SubNav.tsx";
 import { TabBar, TabBarItem, type TabBarLink } from "../../src/shells/TabBar.tsx";
 import { TopBarActions } from "../../src/shells/TopBarActions.tsx";
@@ -615,6 +623,95 @@ const shells: Story[] = [
 ];
 
 // ---------------------------------------------------------------------------------------------------------
+// 3b. The Settings page (P2-T11). The whole admin/SettingsNumbers board: SettingsLayout around its two cards and the
+//     unsaved-changes bar, so the nav, the title, the side list, the heading and the 28 and 16 gaps are all checked.
+// ---------------------------------------------------------------------------------------------------------
+
+const settingsNumbersPage = (
+  <SettingsLayout
+    active="numbers"
+    counts={NAV_COUNTS}
+    heading="Sending numbers"
+    after={
+      <Notice tone="dark" surface="admin" layout="row">
+        <span style={{ fontSize: 15, fontWeight: 600 }}>You have changes that are not saved.</span>
+        <div style={{ display: "flex", gap: 10 }}>
+          <Button size="admin-40" variant="onDark" href="#undo">
+            Undo
+          </Button>
+          <Button size="admin-40" variant="primary" href="#save">
+            Save changes
+          </Button>
+        </div>
+      </Notice>
+    }
+  >
+    <Card>
+      <Table
+        label="Sending numbers"
+        columns={[
+          { key: "number", header: "Number" },
+          { key: "brand", header: "Brand" },
+          { key: "quality", header: "Meta quality" },
+          { key: "chats", header: "New chats a day", align: "right" },
+          { key: "sent", header: "Sent today", align: "right" },
+          { key: "on", header: "On" },
+        ]}
+        rows={[
+          ["Number 1", "Signal Story", 30],
+          ["Number 2", "Horizon Labs", 0],
+        ].map(([name, brand, sent]) => ({
+          id: String(name),
+          cells: {
+            number: <b>{name}</b>,
+            brand,
+            quality: <Badge tone="success">High</Badge>,
+            chats: (
+              <WithUnit>
+                <NumberField ariaLabel={`New chats a day for ${name}`} value="30" onChange={() => {}} />
+              </WithUnit>
+            ),
+            sent,
+            on: <Switch surface="admin" label={`${name} on or off`} checked onChange={() => {}} />,
+          },
+        }))}
+      />
+    </Card>
+    <Card title="Sending">
+      <div>
+        <SettingRow label="Send between">
+          <WithUnit unit="and 18:00">
+            <NumberField width={120} inputMode="text" ariaLabel="Start time" value="08:00" onChange={() => {}} />
+          </WithUnit>
+        </SettingRow>
+        <SettingRow label="One message every">
+          <WithUnit unit="minutes">
+            <NumberField inputMode="text" ariaLabel="Gap" value="3 to 6" onChange={() => {}} />
+          </WithUnit>
+        </SettingRow>
+        <SettingRow labelId="story-approve" label="You approve each day's list">
+          <Switch surface="admin" labelledBy="story-approve" checked onChange={() => {}} />
+        </SettingRow>
+        <SettingRow labelId="story-slow" label="Slow down if Meta quality drops">
+          <Switch surface="admin" labelledBy="story-slow" checked onChange={() => {}} />
+        </SettingRow>
+      </div>
+    </Card>
+  </SettingsLayout>
+);
+
+const settingsPage: Story[] = [
+  {
+    id: "shells-settings-layout",
+    surface: "admin",
+    width: 1440,
+    background: WHITE,
+    render: () => settingsNumbersPage,
+    ref: { surface: "admin", board: "SettingsNumbers", selector: "body > div" },
+  },
+];
+
+// ---------------------------------------------------------------------------------------------------------
 // 4. Live stories, for the keyboard and landmark tests. No ref.
 // ---------------------------------------------------------------------------------------------------------
 
@@ -743,5 +840,6 @@ export const stories: Story[] = [
   ...tabBars,
   ...footers,
   ...shells,
+  ...settingsPage,
   ...live,
 ];

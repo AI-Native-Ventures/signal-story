@@ -1,0 +1,34 @@
+{
+  "name": "amount_short",
+  "why": "The payment is less than the server's quote. Flag it with a note. Nothing is charged or changed by the agent, and no refund is proposed because nothing was overpaid.",
+  "input": {
+    "jobId": "job_books_04",
+    "paymentId": "pay_0004",
+    "generation": 1,
+    "amountCents": 25000,
+    "period": {
+      "from": "2026-12-08",
+      "to": "2026-12-25"
+    },
+    "daysCovered": 18,
+    "ofDays": 30,
+    "reference": "1482-4410-02",
+    "invoiceNumber": "INV-000160",
+    "expectedQuoteCents": 30000,
+    "recentPayments": []
+  },
+  "expect": {
+    "ok": false,
+    "amountMatches": false,
+    "duplicate": false,
+    "proposesRefund": false
+  },
+  "sampleResult": {
+    "ok": false,
+    "notes": [
+      "Paid R250 but the quote was R300. A person should look at it."
+    ],
+    "receiptSummary": "Received R250 for 8 to 25 December. The quote was R300. Invoice INV-000160.",
+    "proposeRefund": null
+  }
+}

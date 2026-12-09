@@ -1,0 +1,32 @@
+{
+  "name": "merged_first_cycle",
+  "why": "Ruling R15: joining on the 25th is one day plus the whole next cycle in one charge (R517 on a R500 plan). Counted as 31 days of a 30 day cycle, and it matches the quote.",
+  "input": {
+    "jobId": "job_books_03",
+    "paymentId": "pay_0003",
+    "generation": 1,
+    "amountCents": 51700,
+    "period": {
+      "from": "2026-12-25",
+      "to": "2027-01-25"
+    },
+    "daysCovered": 31,
+    "ofDays": 30,
+    "reference": "1482-3305-11",
+    "invoiceNumber": "INV-000151",
+    "expectedQuoteCents": 51700,
+    "recentPayments": []
+  },
+  "expect": {
+    "ok": true,
+    "amountMatches": true,
+    "duplicate": false,
+    "proposesRefund": false
+  },
+  "sampleResult": {
+    "ok": true,
+    "notes": [],
+    "receiptSummary": "Received R517 for 25 December to 25 January, one day plus the next full month. Invoice INV-000151.",
+    "proposeRefund": null
+  }
+}

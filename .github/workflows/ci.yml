@@ -56,6 +56,11 @@ jobs:
               - '.github/workflows/ci.yml'
             tools:
               - 'tools/**'
+              # The canary deploy guard tests (run in the tools job below).
+              - 'scripts/canary-deploy-guard*'
+              - 'scripts/fly-entrypoint.sh'
+              - 'deploy/fly/**'
+              - '.github/workflows/deploy-canary.yml'
             # Signal Story screens (desktop/src/ss): pixel and copy check against the boards, in a browser.
             screens:
               - 'desktop/src/ss/**'
@@ -259,7 +264,7 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         run: pnpm -C tools exec playwright install chromium
       - name: Tools tests
-        run: node --test "tools/**/*.test.mjs"
+        run: node --test "tools/**/*.test.mjs" scripts/canary-deploy-guard.test.mjs
 
   # The Signal Story screens (desktop/src/ss) against their boards: pixels at 0.1% plus exact copy, in Chromium, on
   # fixture data (no server). `pnpm -C desktop test:screens` is not part of `pnpm -C desktop test` on purpose.
