@@ -47,6 +47,8 @@ pub mod protocol;
 mod readiness;
 /// Axum router construction.
 pub mod router;
+/// Signal Story records and rules that need the database or the relay.
+pub mod ss;
 /// Shared application state.
 pub mod state;
 pub mod storage_sweep;
