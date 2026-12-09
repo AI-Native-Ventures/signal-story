@@ -26,14 +26,18 @@
 -- an operator purges by running the executor against the owner role's URL. Cost of the
 -- exception: one primary key lookup on `communities` per purged row, in a rare operator purge.
 --
--- Indexes. Every read is "newest first, after a cursor, limited". The four indexes below match
--- the ways admins filter (nothing, who, what, who and what), each ending in (created_at DESC, id DESC) so
--- a keyset page is an index range scan that stops after LIMIT rows. They are partial
+-- Indexes. Every read is "newest first, after a cursor, limited". Four partial indexes match
+-- the ways admins filter (nothing, who, what, who and what), each ending in
+-- (created_at DESC, id DESC), so a keyset page is an index range scan that stops after LIMIT
+-- rows. A fifth, for the system actor only (its actor_id is NULL, which the who-and-what index
+-- cannot serve in order), is described at its definition below. They are partial
 -- (`actor_kind IS NOT NULL`): Colony's own per-event audit entries are not activity lines, can
 -- be far more numerous, and must neither slow a page nor bloat the indexes. The read in
--- `ss::activity::page` repeats the predicate so the planner can use them. Cost shape: each
--- activity insert maintains four small btrees plus the unique one; a page reads LIMIT+1 index entries and as many
--- heap rows, whatever the table size (measured at 1,000,000 rows in the task report).
+-- `ss::activity::page` repeats the predicate so the planner can use them. A sixth, unique
+-- index on (community_id, id) keeps the keyset tie-break unique. Cost shape: each activity
+-- insert maintains the five partial indexes (the system one only for system lines) plus the
+-- unique one; a page reads LIMIT+1 index entries and as many heap rows, whatever the table size
+-- (measured at 1,000,000 rows in the task report).
 --
 -- ADD COLUMN ... IDENTITY rewrites `audit_log` once. Signal Story's database holds only its own
 -- few entries when this runs, so the rewrite is instant. Do not run this migration on a database
@@ -86,7 +90,7 @@ CREATE UNIQUE INDEX idx_audit_log_community_id ON audit_log (community_id, id);
 
 CREATE FUNCTION audit_log_refuse_change() RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
     executor_community TEXT := pg_catalog.current_setting('buzz.deletion_executor_community', true);
@@ -102,8 +106,10 @@ BEGIN
     --     the executor sets (any connection can set those, so they are only half of the proof);
     --   * the community is in a state the executor purges in: 'fenced' (the purge) or
     --     'tombstone' (a resumed purge), the same two states `verify_lease_and_fence` requires.
-    -- `public.communities` is schema-qualified and the function pins its search_path, so a
-    -- temporary table named communities cannot stand in for the real one.
+    -- `public.communities` is schema-qualified and the function pins its search_path with
+    -- pg_temp LAST (a temporary table is otherwise looked up first), so a temporary table named
+    -- communities cannot stand in for the real one. pgschema writes the body without the
+    -- `public.` prefix, so the pinned path is what protects the schema.sql copy.
     IF TG_OP = 'DELETE'
        AND session_user <> 'ss_app'
        AND current_user <> 'ss_app'

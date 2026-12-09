@@ -1437,7 +1437,7 @@ CREATE UNIQUE INDEX idx_audit_log_community_id ON audit_log (community_id, id);
 -- The log is append-only for everyone, owner included (migration 1003).
 CREATE FUNCTION audit_log_refuse_change() RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
     executor_community TEXT := pg_catalog.current_setting('buzz.deletion_executor_community', true);
@@ -1453,8 +1453,10 @@ BEGIN
     --     the executor sets (any connection can set those, so they are only half of the proof);
     --   * the community is in a state the executor purges in: 'fenced' (the purge) or
     --     'tombstone' (a resumed purge), the same two states `verify_lease_and_fence` requires.
-    -- `public.communities` is schema-qualified and the function pins its search_path, so a
-    -- temporary table named communities cannot stand in for the real one.
+    -- `public.communities` is schema-qualified and the function pins its search_path with
+    -- pg_temp LAST (a temporary table is otherwise looked up first), so a temporary table named
+    -- communities cannot stand in for the real one. pgschema writes the body without the
+    -- `public.` prefix, so the pinned path is what protects the schema.sql copy.
     IF TG_OP = 'DELETE'
        AND session_user <> 'ss_app'
        AND current_user <> 'ss_app'

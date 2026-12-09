@@ -374,22 +374,58 @@ async fn line_ids_cannot_repeat() {
     );
 }
 
-/// Guard: a line's time comes from the database clock and never runs backwards along the chain
-/// (a relay clock far in the past or future makes no difference).
+/// Guard: a line's time comes from the database clock and never runs backwards along the chain.
+/// The head is stamped an hour ahead; a plain `now()` would put the next lines before it.
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn line_times_never_run_backwards() {
     let t = TestDb::new().await;
-    t.record_n(6).await;
+    t.record_n(3).await;
+    // The chain head is stamped an hour ahead (a relay clock that ran fast, or a database clock
+    // stepped back afterwards). As the owner, because the app role cannot write such a line.
+    let future: String = sqlx::query_scalar("SELECT (clock_timestamp() + interval '1 hour')::text")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    t.insert_lines_at(1, &future, "admin.signed_in", "person")
+        .await;
+    let head: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT created_at FROM audit_log ORDER BY seq DESC LIMIT 1")
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert!(head > chrono::Utc::now() + chrono::Duration::minutes(50));
+
+    // A plain now() would stamp this line before the head; the guard keeps it at or after.
+    t.record_n(2).await;
     let times: Vec<chrono::DateTime<chrono::Utc>> =
         sqlx::query_scalar("SELECT created_at FROM audit_log ORDER BY seq")
             .fetch_all(&t.owner)
             .await
             .unwrap();
     assert_eq!(times.len(), 6);
+    assert!(
+        times[4..].iter().all(|at| *at >= head),
+        "a new line is stamped before the head: head {head}, got {:?}",
+        &times[4..]
+    );
     assert!(times.windows(2).all(|w| w[0] <= w[1]), "{times:?}");
-    let drift = chrono::Utc::now() - *times.last().unwrap();
-    assert!(drift.num_seconds().abs() < 60, "{drift}");
+}
+
+/// Guard: the trigger function pins its search_path with pg_temp last. pgschema strips the
+/// `public.` prefix from the body of the schema.sql copy, so this pin is what stops a temporary
+/// table named `communities` from standing in for the real one.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn trigger_function_pins_search_path_with_temp_last() {
+    let t = TestDb::new().await;
+    let config: Vec<String> = sqlx::query_scalar(
+        "SELECT unnest(proconfig) FROM pg_proc WHERE proname = 'audit_log_refuse_change'",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(config, ["search_path=pg_catalog, public, pg_temp"]);
 }
 
 /// Guard: the app role holds exactly SELECT and INSERT on the log (catalog view of the same

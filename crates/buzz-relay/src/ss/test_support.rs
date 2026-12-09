@@ -38,7 +38,9 @@ pub struct ActivityLine {
 pub struct TestDb {
     /// Pool that runs as the connecting role (owner of every table).
     pub owner: PgPool,
-    /// Pool whose connections run `SET ROLE ss_app`: what the relay sees in deployment.
+    /// Pool whose connections run `SET ROLE ss_app`. A test stand-in: in deployment the relay
+    /// logs in as `ss_app` directly (never as the owner followed by SET ROLE, which could
+    /// RESET ROLE), so privileges and triggers are exercised the same way here.
     pub app: PgPool,
     /// A stand-in admin id (any uuid: no admin table exists yet).
     pub owner_admin: Uuid,
