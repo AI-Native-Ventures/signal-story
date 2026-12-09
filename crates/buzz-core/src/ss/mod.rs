@@ -2,3 +2,5 @@
 
 pub mod pacing;
 pub mod replies;
+/// Pipeline stage machine: which stage moves are allowed, move-on percent and stuck cards.
+pub mod stage;
