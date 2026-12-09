@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invokeTauri } from "@/shared/api/tauri";
 import { setGlobalAgentConfig } from "@/shared/api/tauriGlobalAgentConfig";
 import type { GlobalAgentConfig } from "@/shared/api/types";
-import { OnboardingConnectionError } from "./startFree";
+import { OnboardingConnectionError } from "./onboardingConnectionError";
 
 export type OnboardingConnectionProof = {
   reply: string;

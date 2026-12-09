@@ -60,7 +60,7 @@ export function scoutGuidance(
       status: HELP,
       pose: "hello",
     };
-  else if (/subscription|credits|openrouter|connect|funding/.test(scene))
+  else if (/subscription|openrouter|connect|funding/.test(scene))
     guidance = {
       title: "Choose how I think.",
       copy: "I run on the AI you connect. Use an app you already have, or start with Colony Agent. You can switch at any time.",
@@ -104,7 +104,6 @@ export function scoutGuidance(
   const working =
     scene === "testing" ||
     scene === "subscription-scan" ||
-    scene === "credits-pending" ||
     scene === "community-entry" ||
     connectionChecking;
   if (working)
@@ -137,8 +136,6 @@ export function scoutGuidance(
     "business-error",
     "connection-error",
     "community-entry-error",
-    "credits-failed",
-    "credits-price-error",
     "openrouter-error",
     "openrouter-limit",
     "subscription-models-error",

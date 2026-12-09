@@ -46,7 +46,7 @@ import { runtimeIsReadyForOnboarding } from "./onboardingRuntimeSelection";
 import { buildOnboardingRuntimeCandidate } from "./saveOnboardingRuntime";
 import { thisComputer } from "./OnboardingResultScenes";
 import { getRuntimeDisplayLabel, RuntimeIcon } from "./RuntimeIcon";
-import { onboardingFailureCopy } from "./startFree";
+import { onboardingFailureCopy } from "./onboardingConnectionError";
 
 /** An explicit candidate that bypasses the selected-runtime path. */
 type CandidateOverride = {
