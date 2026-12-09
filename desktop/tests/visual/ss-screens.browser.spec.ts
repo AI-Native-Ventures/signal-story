@@ -18,6 +18,7 @@ import {
   copyDiff,
   describeCopyDiff,
 } from "../../scripts/ss-copy.mjs";
+import { boardOf } from "../../scripts/ss-board.mjs";
 import { limitFor } from "../../scripts/ss-limits.mjs";
 import { REF_SELECTORS, SCREENS } from "../../src/ss/harness/screens.ts";
 
@@ -99,7 +100,7 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
 
     for (const key of inSurface) {
       test(`matches board: ${key}`, async ({ page, browser }) => {
-        const board = REF_SELECTORS[key]?.board ?? key.split("/")[1] ?? key;
+        const { board } = boardOf(key, REF_SELECTORS);
         // A crop screen compares one element of the screen (`shot`) with one element of the board.
         const shot = REF_SELECTORS[key]?.shot;
         // Nothing but the local harness may load: fonts and pictures are local files.

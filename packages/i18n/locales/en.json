@@ -173,6 +173,7 @@
     },
     "confirmAgent": {
       "body": "{name} will send, charge and publish for real.",
+      "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
       "title": "Turn test mode off for {name}?"
     }
   }

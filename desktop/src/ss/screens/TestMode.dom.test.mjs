@@ -199,3 +199,30 @@ test("the dialog closes if its agent leaves the list: no id that is no longer on
   assert.equal(screen.queryByRole("dialog"), null);
   assert.deepEqual(agent.calls, []);
 });
+
+test("the agent dialog tells the truth while global test mode is on", async () => {
+  const agent = recorder();
+  const { screen, fireEvent } = await draw(
+    { global: true, agents: AGENTS },
+    { onAgentChange: agent.fn },
+  );
+  fireEvent.click(screen.getByRole("switch", { name: "Test mode for Scout" }));
+  const text = screen.getByRole("dialog").textContent;
+  assert.match(
+    text,
+    /Scout stays in test mode while test mode is on for all agents\./,
+  );
+  assert.doesNotMatch(text, /send, charge and publish for real/);
+});
+
+test("a press on the overlay closes the dialog and emits nothing", async () => {
+  const on = recorder();
+  const { screen, fireEvent } = await draw(
+    { global: true },
+    { onChange: on.fn },
+  );
+  fireEvent.click(screen.getByRole("switch", { name: "On or off" }));
+  fireEvent.mouseDown(document.querySelector(".ss-modal-layer"));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.deepEqual(on.calls, []);
+});

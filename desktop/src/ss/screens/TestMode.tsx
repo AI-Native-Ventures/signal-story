@@ -147,7 +147,12 @@ export function TestModeScreen({
       >
         <p style={BODY}>
           {askedAgent
-            ? t("testMode.confirmAgent.body", { name: askedAgent.name })
+            ? t(
+                vm.global
+                  ? "testMode.confirmAgent.bodyGlobalOn"
+                  : "testMode.confirmAgent.body",
+                { name: askedAgent.name },
+              )
             : t("testMode.confirm.body")}
         </p>
       </Modal>

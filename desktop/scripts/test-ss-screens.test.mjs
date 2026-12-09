@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseRegistry, planRun } from "./test-ss-screens.mjs";
+import { loadRegistry, parseRegistry, planRun } from "./test-ss-screens.mjs";
 
 const SOURCE = `
 export const SCREENS = {
@@ -104,4 +104,41 @@ test("--changed without a base ref runs everything", () => {
   });
   assert.equal(plan.run, true);
   assert.equal(plan.env.SS_SCREENS, undefined);
+});
+
+// A crop screen has its own key but draws part of another board (REF_SELECTORS[key].board).
+const CROPS = [
+  {
+    key: "admin/AgentsControlBanner",
+    file: "TestMode",
+    board: "admin/AgentsControl",
+  },
+  {
+    key: "admin/AgentsControlTestMode",
+    file: "TestMode",
+    board: "admin/AgentsControl",
+  },
+  { key: "admin/Home", file: "Home", board: "admin/Home" },
+];
+
+test("--changed maps a changed board to every key that crops it", () => {
+  const plan = planRun({
+    env: {},
+    registry: CROPS,
+    args: ["--changed"],
+    git: diff(["ui-refs/html/admin/AgentsControl.html"]),
+  });
+  assert.equal(plan.run, true);
+  assert.equal(
+    plan.env.SS_SCREENS,
+    "admin/AgentsControlBanner,admin/AgentsControlTestMode",
+  );
+});
+
+test("loadRegistry gives the real registry's crop keys their board (from REF_SELECTORS)", async () => {
+  const real = await loadRegistry();
+  const banner = real.find((e) => e.key === "admin/AgentsControlBanner");
+  assert.equal(banner?.board, "admin/AgentsControl");
+  const signIn = real.find((e) => e.key === "admin/SignIn");
+  assert.equal(signIn?.board, "admin/SignIn");
 });

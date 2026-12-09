@@ -9,7 +9,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { boardOf } from "./ss-board.mjs";
 
 const desktopDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -128,7 +129,7 @@ export function planRun({ args, env, registry, git = defaultGit }) {
     for (const e of registry) {
       if (
         file === `ui-refs/fixtures/${e.key}.json` ||
-        file === `ui-refs/html/${e.key}.html`
+        file === `ui-refs/html/${e.board ?? e.key}.html`
       )
         selected.add(e.key);
     }
@@ -149,8 +150,20 @@ export function planRun({ args, env, registry, git = defaultGit }) {
   };
 }
 
-function main() {
-  const registry = parseRegistry(readFileSync(registryFile, "utf8"));
+/**
+ * The registry entries with the board each one is checked against: its own, or the one a crop key names in REF_SELECTORS.
+ * @returns {Promise<{ key: string, file: string, board: string }[]>}
+ */
+export async function loadRegistry() {
+  const { REF_SELECTORS } = await import(pathToFileURL(registryFile).href);
+  return parseRegistry(readFileSync(registryFile, "utf8")).map((e) => ({
+    ...e,
+    board: boardOf(e.key, REF_SELECTORS).path,
+  }));
+}
+
+async function main() {
+  const registry = await loadRegistry();
   const plan = planRun({
     args: process.argv.slice(2),
     env: process.env,
@@ -172,4 +185,4 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 )
-  main();
+  await main();

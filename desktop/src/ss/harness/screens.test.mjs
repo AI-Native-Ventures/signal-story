@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { boardOf } from "../../../scripts/ss-board.mjs";
 import { scanScreenSource } from "../../../scripts/ss-screen-rules.mjs";
 import { REF_SELECTORS, SCREENS } from "./screens.ts";
 
@@ -39,8 +40,7 @@ test("every entry has a fixture file holding a JSON object", () => {
 test("every entry has a board in ui-refs/html", () => {
   for (const key of keys) {
     // A crop screen has its own key and names the board it crops (REF_SELECTORS[key].board).
-    const [surface, name] = key.split("/");
-    const board = `${surface}/${REF_SELECTORS[key]?.board ?? name}`;
+    const board = boardOf(key, REF_SELECTORS).path;
     assert.ok(
       existsSync(path.join(repoRoot, "ui-refs", "html", `${board}.html`)),
       `no board ui-refs/html/${board}.html`,
