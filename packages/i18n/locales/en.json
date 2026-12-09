@@ -393,6 +393,12 @@
         "toLabel": "Sending hours, to"
       },
       "title": "Rules and timers"
+    },
+    "search": {
+      "label": "Search",
+      "nothing": "Nothing found for this search.",
+      "resultMany": "{count} results",
+      "resultOne": "1 result"
     }
   },
   "shells": {

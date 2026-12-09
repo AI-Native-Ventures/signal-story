@@ -157,7 +157,7 @@ const variants: Story[] = [
     width: 1144,
     background: WHITE,
     render: () => (
-      <SearchField ariaLabel="Search" size={56} value="bakery" trailingText="4 results" onChange={noop} />
+      <SearchField ariaLabel="Search" size={56} value="bakery" trailingText="4 results" trailingLive onChange={noop} />
     ),
     ref: { surface: "admin", board: "Search", selector: "div:has(> input#sq)" },
   },
