@@ -1105,11 +1105,12 @@
   },
   "error": null,
   "loading": {
-   "width": "90px",
+   "width": "97.390625px",
    "padding": "0",
    "position": "relative",
    "spinner": "16px ring, 2px, #0B0B0E",
-   "label": "visually hidden, kept for screen readers; ring replaces it"
+   "label": "visually hidden, kept for screen readers; ring replaces it",
+   "note": "width equals the idle (default) cell width, 97.390625px (a loading button keeps its idle box)"
   }
  },
  "phone.button.quiet-48": {
