@@ -62,6 +62,8 @@ const messages = (props = {}) =>
     React.createElement(SettingsMessagesScreen, { vm: messagesVm, ...props }),
   );
 
+// Built from its code point: the check must not put the character in the source.
+const EM_DASH = String.fromCharCode(0x2014);
 const BAR = "You have changes that are not saved.";
 const FAILED = "Your changes were not saved. Try again.";
 const type = (el, value) => rtl.fireEvent.change(el, { target: { value } });
@@ -684,8 +686,8 @@ test("templates_table: seven rows in board order, First offer Marketing Approved
 
 test("no em-dash in what either screen shows", () => {
   const a = numbers({ vm: numbersFixture });
-  assert.equal(a.container.textContent.includes("—"), false);
+  assert.equal(a.container.textContent.includes(EM_DASH), false);
   rtl.cleanup();
   const b = messages();
-  assert.equal(b.container.textContent.includes("—"), false);
+  assert.equal(b.container.textContent.includes(EM_DASH), false);
 });
