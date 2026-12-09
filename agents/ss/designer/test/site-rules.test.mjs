@@ -547,7 +547,10 @@ test("the Designer prompt says each of these rules in plain words", () => {
     "no `.js` files",
     "on* attributes",
     "No `.json` file except the root `manifest.json`",
-    "Close every element",
+    "Close every HTML element",
+    "svg may self-close",
+    "no `video`, `audio`, `source`, `track` or `area`",
+    "no JavaScript at all",
     "<!doctype html>",
     "explicit `html`, `head` and `body`",
     "`data:`",
@@ -625,4 +628,99 @@ test("the Designer prompt says each of these rules in plain words", () => {
       `the attribute list names ${word}`,
     );
   }
+});
+
+test("html: images only, svg may self-close, svg url() is a local #id", () => {
+  for (const m of [
+    '<video src="assets/1.png"></video>',
+    '<audio src="assets/1.png"></audio>',
+    '<picture><source srcset="assets/1.png"></picture>',
+    '<map name="m"><area href="contact.html"></map>',
+  ]) {
+    refuses(variant(inBody(m)), /is not allowed/, m);
+  }
+  const good =
+    '<svg viewBox="0 0 8 8"><defs><linearGradient id="g"></linearGradient></defs><path d="M0 0" fill="url(#g)"/><rect x="1" y="1" width="2" height="2" clip-path="url(#g)"/></svg>';
+  assert.deepEqual(findings(variant(inBody(good))), []);
+  for (const attr of ["fill", "stroke", "clip-path", "mask", "stop-color"]) {
+    refuses(
+      variant(
+        inBody(
+          `<svg viewBox="0 0 8 8"><path d="M0 0" ${attr}="url(assets/1.png)"/></svg>`,
+        ),
+      ),
+      /must point at a local #id/,
+      attr,
+    );
+    refuses(
+      variant(
+        inBody(
+          `<svg viewBox="0 0 8 8"><path d="M0 0" ${attr}="url(https://example.test/a.svg#x)"/></svg>`,
+        ),
+      ),
+      /must point at a local #id/,
+      attr,
+    );
+  }
+  // an html element may not self-close
+  refuses(
+    variant(inBody("<div/>")),
+    /not allowed, close the element/,
+    "html self-close",
+  );
+});
+
+test("html: the only charset declarations are meta charset first and an optional content-type utf-8", () => {
+  const withCt = variant((h) =>
+    h.replace(
+      "<title>",
+      '<meta http-equiv="content-type" content="text/html; charset=utf-8">\n<title>',
+    ),
+  );
+  assert.deepEqual(findings(withCt), []);
+  refuses(
+    variant((h) =>
+      h.replace(
+        "<title>",
+        '<meta http-equiv="content-type" content="text/html; charset=iso-8859-1">\n<title>',
+      ),
+    ),
+    /http-equiv/,
+    "content-type naming another charset",
+  );
+  refuses(
+    variant((h) => h.replace("<title>", '<meta charset="utf-8">\n<title>')),
+    /charset/,
+    "a second meta charset",
+  );
+});
+
+test("the contract and instructions say no JavaScript at all, and the example lint is not the gate (R76)", () => {
+  for (const f of ["bundle-contract.md", "instructions.md"]) {
+    const doc = readFileSync(join(PACK, f), "utf8");
+    assert.ok(
+      !/inline script is allowed/i.test(doc),
+      `${f}: no inline script allowance`,
+    );
+    assert.ok(
+      !/no scripts from other sites/i.test(doc),
+      `${f}: no softer script rule`,
+    );
+    assert.ok(
+      doc.includes("no JavaScript at all") ||
+        doc.includes("There is no JavaScript at all"),
+      `${f}: says no JavaScript at all`,
+    );
+  }
+  const contract = readFileSync(join(PACK, "bundle-contract.md"), "utf8");
+  assert.ok(
+    contract.includes(
+      "only a lint for the example bundle, not a second checker (R76)",
+    ),
+  );
+  assert.ok(contract.includes("ss-sitecheck"));
+  assert.match(
+    readFileSync(join(PACK, "lib/site-rules.mjs"), "utf8").slice(0, 400),
+    /R76: the real gate is the Rust site checker/,
+  );
 });

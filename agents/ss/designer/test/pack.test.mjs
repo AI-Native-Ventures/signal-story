@@ -1441,25 +1441,33 @@ test("schemas use only keywords the shared schema-lite supports (it throws on an
   );
 });
 
-test("the shared and the pack fence-format.md agree on the Designer parts", () => {
+test("the shared and the pack fence-format.md agree: the common section is the same text, byte for byte", () => {
   const pack = read("fence-format.md");
   const shared = readFileSync(join(PACK, "../shared/fence-format.md"), "utf8");
+  const section = (doc, end) => {
+    const a = doc.indexOf("## Where the fence lives");
+    const b = doc.indexOf(end);
+    assert.ok(a >= 0 && b > a, `section markers: ${end}`);
+    return doc.slice(a, b);
+  };
+  // from "Where the fence lives" to the trusted header: sanitising, the id, the block, the JSON line
+  const commonShared = section(shared, "## The trusted header\n");
+  const commonPack = section(pack, "## The Designer payload");
+  assert.ok(
+    commonShared.length > 3000,
+    "the common section is the whole text, not a stub",
+  );
+  assert.equal(commonPack, commonShared);
+  // the Designer parts that both files carry
   const lines = pack.split("\n");
-  // the lines that must be the same text in both files
   const same = [
     ...lines.filter((l) => /^\| \((a|b|c)\) /.test(l)),
     ...lines.filter((l) => /^[1-4]\. (Normalise|Convert|Split|Take)/.test(l)),
     ...lines.filter((l) => l.startsWith("Photos are never URLs")),
     ...lines.filter((l) => l.startsWith("The one URL field")),
     ...lines.filter((l) => l.startsWith("Shapes (b) and (c) skip")),
-    "=====BEGIN UNTRUSTED DATA FROM THE OWNER <id>=====",
-    "=====END UNTRUSTED DATA FROM THE OWNER <id>=====",
-    REMINDER,
   ];
-  assert.ok(
-    same.length >= 13,
-    "the comparison covers the shapes, the steps and the block",
-  );
+  assert.ok(same.length >= 8, "the comparison covers the shapes and the steps");
   for (const line of same) {
     assert.ok(
       shared.includes(line),
@@ -1477,4 +1485,5 @@ test("the shared and the pack fence-format.md agree on the Designer parts", () =
     /\| Designer \| `Job:` and `Preview:` as JSON strings, `Generation:` and `Tries left:` as bare numbers/,
   );
   assert.match(pack, /`generation` and `triesLeft` are bare JSON numbers/);
+  assert.ok(pack.includes("## The Designer payload"));
 });

@@ -1,3 +1,7 @@
+// R76: the real gate is the Rust site checker (P3-T04, crates/ss-sitecheck). This file is
+// a lint for the Designer's example bundle only, NOT a second checker; do not chase its
+// looseness. A later sweep runs the example through ss-sitecheck itself.
+//
 // A pure JS mirror of the site checker's strict allow-list, for the Designer's example
 // bundle (P3-T05). The real checker is crates/ss-sitecheck (P3-T04, branch
 // p3/t04-sitecheck: src/checks/html.rs, urls.rs, files.rs, rulings R59, R61, R71, R73,
@@ -36,6 +40,12 @@ export const BANNED = new Set([
   "textarea",
   "form",
   "input",
+  "video",
+  "audio",
+  "source",
+  "track",
+  "area",
+  "map",
 ]);
 
 /** The only elements inside `<svg>`. There is no `use` (R73). */
@@ -471,6 +481,14 @@ export function checkPage(html, { file, facts, names }) {
       }
       if (/^\s*(javascript|data|vbscript):/i.test(a.value))
         bad(`the ${n} attribute holds a script or data url`);
+      if (inSvg && /url\(/i.test(a.value)) {
+        for (const u of a.value.matchAll(
+          /url\(\s*["']?([^)"']*)["']?\s*\)/gi,
+        )) {
+          if (!u[1].startsWith("#"))
+            bad(`svg ${n} must point at a local #id, not ${u[1]}`);
+        }
+      }
       if (n === "style")
         out.push(
           ...checkCss(a.value, { label: `${file} style attribute`, resource }),

@@ -16,7 +16,7 @@ manifest.json
 - The seven post images are files under `assets/` and are listed in `manifest.photos` too.
 - The job gives photo names only, as `photos/<n>.<ext>` in the job working folder (R57). The Designer copies the photos it uses into `assets/` and references them only by local paths. A page or post never loads an image from another site.
 - Paths are lower case, use `/`, never start with `/` and never contain `..`.
-- A page may inline its own CSS in a `<style>` tag, or use extra `.css` files. No scripts from other sites. An inline script is allowed only when the page really needs it.
+- A page may inline its own CSS in a `<style>` tag, or use extra `.css` files. There is no JavaScript at all: no script elements, no `.js` files and no `on*` attributes, inline or from another site.
 
 ## `manifest.json`
 
@@ -47,7 +47,7 @@ The exact shape is `manifest.schema.json`.
 
 ## Site checker rules
 
-The site checker accepts a strict list of what a page may hold and refuses everything else, whatever it is (finding `html_not_allowed`, or `html_too_complex` when a page is too big). These are the rules in plain words. Follow every one. They come from the site checker (P3-T04, rulings R59, R61, R71, R73, R74).
+The site checker accepts a strict list of what a page may hold and refuses everything else, whatever it is (finding `html_not_allowed`, or `html_too_complex` when a page is too big). These are the rules in plain words. Follow every one. They come from the site checker (P3-T04, rulings R59, R61, R71, R73, R74). The real gate is that Rust checker (`ss-sitecheck`). The file `lib/site-rules.mjs` in this pack is only a lint for the example bundle, not a second checker (R76); a later sweep runs the example through `ss-sitecheck` itself.
 
 **Files**
 
@@ -58,8 +58,9 @@ The site checker accepts a strict list of what a page may hold and refuses every
 **Every page**
 
 - Start with `<!doctype html>`. Then explicit `html`, `head` and `body` elements, once each, each closed with its end tag.
-- Close every element with its end tag. Only `img`, `br`, `hr`, `meta`, `link`, `source`, `wbr`, `col`, `area` and `track` have no end tag, and they never get one.
-- `<meta charset="utf-8">` is the first element in `head`, inside the first 1024 bytes. No other charset declaration.
+- Close every HTML element with its end tag. Only `img`, `br`, `hr`, `meta`, `link`, `wbr` and `col` have no end tag, and they never get one. Elements inside an svg may self-close (`<path/>`).
+- Images only: no `video`, `audio`, `source`, `track` or `area` (and no image map).
+- The only charset declarations allowed are `<meta charset="utf-8">`, the first element in `head` and inside the first 1024 bytes, and, if you want it, one `meta` with `http-equiv="content-type"` whose content names utf-8. Nothing else declares a charset.
 - Exactly one viewport meta, and its content is exactly `width=device-width, initial-scale=1`.
 - The business name is in the title and in a visible `h1` (not hidden, not `display:none`). Write the name as it is in the facts.
 - `head` holds only `meta`, `title`, `link` and `style`. Nothing is inside `title` or `style` that starts with `<`.
@@ -81,6 +82,7 @@ The site checker accepts a strict list of what a page may hold and refuses every
 **Inline svg**
 
 - Only these elements: `svg`, `g`, `path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`. There is no svg `use` element, no `image`, no `a`, no `script`.
+- A `fill`, `stroke`, `clip-path`, `mask` or `stop-color` value that uses `url()` points only at a `#id` in the same svg, never at a file or a link.
 - Only svg presentation attributes (for example `viewBox`, `d`, `fill`, `stroke`, `stroke-width`, `cx`, `cy`, `r`, `x`, `y`, `width`, `height`, `transform`, `opacity`, `offset`, `stop-color`). No `href` and no `xlink:href`.
 
 **Allowed attributes** (R74). An attribute that is not on this list is refused, so never use `ping`, `srcdoc`, `download`, `target`, `formaction`, `contenteditable`, `accesskey` or anything unusual.

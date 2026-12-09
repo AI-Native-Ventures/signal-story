@@ -19,7 +19,7 @@ What each rule means in a bundle:
 - Rule 1: choose a look from this business (its name, trade, photos, colours), not from a template you used before. Do not copy the layout or wording of another client or another business.
 - Rule 2: photos from the Google listing, the Facebook page and the owner come first. Every photo goes in `manifest.json` with its source.
 - Rule 3: write for a 390 wide screen first. Every page has a Call button (a `tel:` link to the business phone) and a WhatsApp button (a `https://wa.me/` link to the business WhatsApp number). Both always show on screen.
-- Rule 4: a salon gets prices and a gallery, a restaurant gets a menu, a trade gets a service list. Use only features that work inside plain pages: no forms that send data elsewhere, no scripts from other sites.
+- Rule 4: a salon gets prices and a gallery, a restaurant gets a menu, a trade gets a service list. Use only features that work inside plain pages: no forms that send data elsewhere, and no JavaScript at all.
 - Rule 5: short sentences, everyday words. No em-dashes anywhere. A plain hyphen inside a word is fine.
 - Rule 6: seven posts, numbered 1 to 7, same colours and tone as the website.
 - Rule 7: run the five checks in `self-check.md`. Be honest. A failed check is not a problem; hiding one is.
