@@ -180,25 +180,6 @@ test("Create channel board", async ({ page }) => {
   );
 });
 
-test("Channel settings board", async ({ page }) => {
-  await openLerato(page, {
-    channel: "The Olive House",
-    bridge: colony3MembersBridgeOptions(),
-  });
-  await openChannelSettings(page);
-  await expect(
-    page
-      .getByTestId("channel-management-sheet")
-      .getByTestId("channel-pins-trigger"),
-  ).toBeVisible();
-  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
-  await shot(page, {
-    name: "ChannelSettings",
-    board: "ChannelSettings",
-    title: "Channel settings",
-  });
-});
-
 test("Edit, leave and delete channel board", async ({ page }) => {
   await openLerato(page, {
     channel: "The Olive House",

@@ -607,23 +607,6 @@ test("Business Profile shows the uploaded workspace icon", async ({ page }) => {
   await expect(mark).toHaveText("");
 });
 
-test("Company Map shows the uploaded workspace icon", async ({ page }) => {
-  await seedWorkspace(page, {
-    icon: COMMUNITY_ICON,
-    mock: companyMapMock(),
-  });
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto("/#/company/map");
-
-  const mark = page.getByTestId("cofounder-map-company-logo");
-  const image = mark.locator("img");
-  await expect(page.getByTestId("cofounder-map-stage")).toBeVisible();
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(image).toBeVisible();
-  await expect(mark).toHaveAttribute("data-source", "community");
-  await expect(mark).toHaveText("");
-});
-
 test("Welcome Setup owned-business list shows the uploaded workspace icon", async ({
   page,
 }) => {

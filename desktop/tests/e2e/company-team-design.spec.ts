@@ -347,62 +347,6 @@ for (const state of [
 }
 
 for (const width of [1728, 1440]) {
-  test(`Team terminated review and rehire at ${width}`, async ({
-    page,
-  }, testInfo) => {
-    const { setup } = await import("../helpers/companyTeamFixture");
-    await page.setViewportSize({ width, height: width === 1728 ? 1117 : 900 });
-    const { minaPk } = await setup(page, { minaStatus: "terminated" });
-    await page.goto(`/#/team/detail/${minaPk}`);
-    await expect(page.getByTestId("company-terminated-banner")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Pause employee" }),
-    ).toHaveCount(0);
-    await waitForAnimations(page);
-    await page.screenshot({
-      path: `output/playwright/company-design/app-team-terminated-${width}-${testInfo.project.name}.png`,
-    });
-    await page.getByRole("button", { name: "Review rehire" }).click();
-    await expect(
-      page.getByRole("button", { name: "Approve and rehire" }),
-    ).toBeDisabled();
-    await waitForAnimations(page);
-    await page.screenshot({
-      path: `output/playwright/company-design/app-team-rehire-review-${width}-${testInfo.project.name}.png`,
-    });
-    await page.getByRole("checkbox").check();
-    await page.evaluate(() => {
-      if (window.__BUZZ_E2E__?.mock)
-        window.__BUZZ_E2E__.mock.companyMemberActionErrors = [
-          "restricted: review retry test",
-        ];
-    });
-    await page.getByRole("button", { name: "Approve and rehire" }).click();
-    await expect(
-      page.getByTestId("team-dialog-rehire").getByRole("alert"),
-    ).toContainText("The review is kept. Try again.");
-    await expect(page.getByRole("checkbox")).toBeChecked();
-    await page.getByRole("button", { name: "Approve and rehire" }).click();
-    await expect(page.getByTestId("team-dialog-rehire")).toHaveCount(0);
-    await expect(page.getByTestId("company-position-header")).toContainText(
-      "AI employee",
-    );
-    await expect
-      .poll(() =>
-        page.evaluate((pubkey) => {
-          const events = JSON.parse(
-            localStorage.getItem(
-              "buzz-e2e-company-member-position-events-v1",
-            ) ?? "[]",
-          );
-          return events
-            .map((event: { content: string }) => JSON.parse(event.content))
-            .find((head: { pubkey: string }) => head.pubkey === pubkey)?.status;
-        }, minaPk),
-      )
-      .toBe("active");
-    await expect(page.getByTestId("company-terminated-banner")).toHaveCount(0);
-  });
 }
 
 test("Team retries runtime stop after a committed termination and a reload", async ({

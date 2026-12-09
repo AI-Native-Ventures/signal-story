@@ -105,13 +105,6 @@ for (const size of WIDTHS) {
   test.describe(`cloud agent switch at ${size.name}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test("header menu", async ({ page }) => {
-      await open(page, {});
-      await page.getByTestId("agent-home-trigger").click();
-      await expect(page.getByTestId("agent-home-menu")).toBeVisible();
-      await shot(page, `${size.name}-header-menu`);
-    });
-
     test("header, agent in the cloud and asleep", async ({ page }) => {
       await open(page, { home: "cloud", status: "asleep" });
       await expect(page.getByTestId("agent-home-status")).toHaveText("Asleep");

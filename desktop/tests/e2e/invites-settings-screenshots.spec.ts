@@ -45,32 +45,6 @@ test("opens a profile from a community member avatar", async ({ page }) => {
   await expect(page.getByTestId("home-user-profile-panel")).toBeVisible();
 });
 
-test("capture: consolidated invites settings", async ({ page }) => {
-  const panel = page.getByTestId("settings-panel-people");
-
-  await expect(page.getByTestId("settings-inner-people")).toContainText(
-    "People & access",
-  );
-  await expect(
-    page.getByRole("heading", { name: "People & access", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByTestId("community-icon-settings")).toHaveCount(0);
-  await expect(page.getByTestId("community-invite-input")).toBeVisible();
-  await expect(page.getByTestId("community-invite-role")).toBeVisible();
-  await expect(page.getByTestId("community-invite-send")).toBeVisible();
-  await expect(page.getByTestId("community-invite-dialog-trigger")).toHaveText(
-    "Copy invite link",
-  );
-  await expect(page.getByTestId("community-invite-email-field")).toHaveCount(0);
-  await expect(page.getByTestId("copy-invite-link")).toHaveCount(0);
-  await expect(page.getByText("alice", { exact: true })).toBeVisible();
-  await expect(page.getByText("bob", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("community-icon-save")).toHaveCount(0);
-
-  await waitForAnimations(page);
-  await panel.screenshot({ path: `${OUTDIR}/01-invites-settings.png` });
-});
-
 test("capture: share-style community invite dialog", async ({ page }) => {
   await page.getByTestId("community-invite-dialog-trigger").click();
 

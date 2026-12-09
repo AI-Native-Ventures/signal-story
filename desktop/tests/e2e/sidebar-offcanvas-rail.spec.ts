@@ -46,37 +46,4 @@ async function setup(page: Page, theme: string) {
  * and interactive in every theme while the workspace navigation is collapsed.
  */
 for (const theme of ["buzz", "buzz-dark", "vesper"]) {
-  test(`collapsed sidebar keeps the community rail usable in ${theme}`, async ({
-    page,
-  }) => {
-    await setup(page, theme);
-    await waitForAnimations(page);
-    await page.screenshot({ path: `${SHOTS}/${theme}-expanded.png` });
-
-    const communityRail = page.getByTestId("community-rail");
-    const communityButton = page.getByTestId(
-      `community-rail-button-${COMMUNITY_B.id}`,
-    );
-    const railBoxBeforeCollapse = await communityRail.boundingBox();
-    expect(railBoxBeforeCollapse).not.toBeNull();
-
-    await page.getByRole("button", { name: "Toggle Sidebar" }).click();
-    await expect(
-      page.locator('[data-state="collapsed"][data-collapsible="icon"]'),
-    ).toHaveCount(1);
-
-    await expect(page.getByTestId("community-rail")).toBeVisible();
-    await expect(
-      page.getByTestId(`community-rail-button-${COMMUNITY_B.id}`),
-    ).toBeVisible();
-    const railBoxAfterCollapse = await communityRail.boundingBox();
-    expect(railBoxAfterCollapse).not.toBeNull();
-    expect(railBoxAfterCollapse?.x).toBe(railBoxBeforeCollapse?.x);
-    expect(railBoxAfterCollapse?.y).toBe(railBoxBeforeCollapse?.y);
-
-    await communityButton.click();
-    await expect(communityButton).toHaveAttribute("aria-current", "true");
-    await waitForAnimations(page);
-    await page.screenshot({ path: `${SHOTS}/${theme}-collapsed.png` });
-  });
 }

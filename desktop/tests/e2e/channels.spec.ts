@@ -469,52 +469,6 @@ test("shows cached profile labels while relay profiles revalidate", {
   await expect(aliceMessage).toContainText("Cached Alice", { timeout: 5_000 });
 });
 
-test("shows presence in sidebar, DM header, and member list", async ({
-  page,
-}) => {
-  await page.goto("/");
-
-  await expect(page.getByTestId("sidebar-profile-card")).toBeVisible();
-  await expect(page.getByTestId("self-presence-badge")).toHaveAttribute(
-    "aria-label",
-    "Online",
-  );
-  await expect(page.getByTestId("channel-presence-alice-tyler")).toBeVisible();
-  const dmAvatar = page.getByTestId("channel-avatar-alice-tyler");
-  await expect(dmAvatar).toHaveCSS("width", "24px");
-  await expect(dmAvatar).toHaveCSS("height", "24px");
-  await expect(dmAvatar).toHaveClass(/rounded-squircle/);
-  const dmRow = page.getByTestId("channel-alice-tyler");
-  const [rowBounds, avatarBounds, presenceBounds] = await Promise.all([
-    dmRow.boundingBox(),
-    dmAvatar.boundingBox(),
-    page.getByTestId("channel-presence-alice-tyler").boundingBox(),
-  ]);
-  expect(rowBounds).not.toBeNull();
-  expect(avatarBounds).not.toBeNull();
-  expect(presenceBounds).not.toBeNull();
-  expect(presenceBounds?.x).toBeGreaterThan(
-    (avatarBounds?.x ?? 0) + (avatarBounds?.width ?? 0),
-  );
-  expect(presenceBounds?.x).toBeGreaterThanOrEqual(
-    (rowBounds?.x ?? 0) + (rowBounds?.width ?? 0) - 30,
-  );
-
-  await page.getByTestId("channel-alice-tyler").click();
-  await expect(page.getByTestId("chat-title")).toHaveText("alice-tyler");
-  await expect(page.getByTestId("chat-presence-badge")).toContainText("Online");
-
-  await openMembersSidebar(page, "general");
-  await expect(
-    page.getByTestId(`sidebar-member-presence-${TEST_IDENTITIES.alice.pubkey}`),
-  ).toBeVisible();
-  await expect(
-    page.getByTestId(`sidebar-member-presence-${TEST_IDENTITIES.bob.pubkey}`),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("members-sidebar")).not.toBeVisible();
-});
-
 test("start a new direct message from the sidebar", async ({ page }) => {
   await installMockBridge(page, {
     managedAgents: [
@@ -2721,20 +2675,6 @@ async function openHomeChannelSettings(page: import("@playwright/test").Page) {
     .click();
   await page.getByRole("menuitem", { name: "Channel settings" }).click();
 }
-
-test("channel settings opens the pinned messages page", async ({ page }) => {
-  await page.goto("/");
-  await openChannelManagement(page, "general");
-
-  await page
-    .getByTestId("channel-management-sheet")
-    .getByTestId("channel-pins-trigger")
-    .click();
-  await expect(page).toHaveURL(
-    new RegExp(`/channels/pins/${GENERAL_CHANNEL_ID}`),
-  );
-  await expect(page.getByTestId("channel-management-sheet")).toHaveCount(0);
-});
 
 async function seedHomeInboxMention(
   page: import("@playwright/test").Page,

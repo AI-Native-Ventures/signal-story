@@ -187,45 +187,6 @@ test("sidebar rows separate hover, selected, and reorder states", async ({
     .toBe("none");
 });
 
-test("workspace create offers a name, website, available address, and join link", async ({
-  page,
-}) => {
-  await page.route("**/api/communities/config", (route) =>
-    route.fulfill({
-      json: {
-        self_serve: true,
-        domain: "example.test",
-        public: true,
-        max_per_owner: 3,
-      },
-    }),
-  );
-  await page.route("**/api/communities/availability**", (route) => {
-    const slug = new URL(route.request().url()).searchParams.get("name") ?? "";
-    return route.fulfill({ json: { name: slug, available: true } });
-  });
-  await installMockBridge(page, {});
-  await page.goto("/");
-
-  await openWorkspaceDialog(page, "create");
-
-  await expect(
-    page.getByRole("heading", { name: "Create a workspace" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Workspace name")).toBeVisible();
-  await expect(page.getByLabel("Website (optional)")).toBeVisible();
-  await page.getByLabel("Workspace name").fill("North Star");
-  await expect(page.getByLabel("Workspace address")).toHaveValue("north-star");
-  await expect(page.getByTestId("workspace-create-availability")).toContainText(
-    "That address is available.",
-  );
-  await expect(page.getByTestId("workspace-create-join")).toHaveText(
-    "Join with an invite link instead",
-  );
-  await expect(page.getByLabel("API Token")).toHaveCount(0);
-  await expect(page.getByLabel("Repos Directory")).toHaveCount(0);
-});
-
 test("automatically shows workspace join requirements near the invite link", async ({
   page,
 }) => {

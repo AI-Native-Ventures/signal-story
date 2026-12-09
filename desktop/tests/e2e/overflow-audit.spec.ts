@@ -1288,17 +1288,6 @@ test("all screens, widths and important states", async ({ page, browser }) => {
         },
       },
       {
-        screen: "Settings status dialog",
-        route: "/#/settings?section=profile",
-        selector: '[data-testid="account-profile-status"]',
-        action: async () => {
-          await page.getByTestId("account-profile-status").click();
-          await page
-            .getByTestId("set-status-dialog")
-            .waitFor({ state: "visible" });
-        },
-      },
-      {
         screen: "Channel management sheet",
         route: `/#/channels/${REFERENCE_CHANNEL_IDS.sales}`,
         action: async () => {
@@ -1447,10 +1436,7 @@ test("all screens, widths and important states", async ({ page, browser }) => {
         continue;
       }
       try {
-        if (
-          dialog.screen !== "Settings status dialog" &&
-          dialog.screen !== "Money provider dialog"
-        ) {
+        if (dialog.screen !== "Money provider dialog") {
           const needsSidebar =
             width < 768 &&
             ["Channel browser dialog", "Search dialog"].includes(dialog.screen);

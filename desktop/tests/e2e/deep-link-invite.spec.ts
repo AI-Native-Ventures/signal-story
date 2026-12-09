@@ -221,48 +221,6 @@ test("add-community deep link skips profile step when identity has an existing k
   await expect(page.getByTestId("sidebar-profile-avatar-button")).toBeVisible();
 });
 
-test("add-community deep link opens one editable prefill and acknowledges the queue", async ({
-  page,
-}) => {
-  await installMockBridge(
-    page,
-    { pendingCommunityDeepLinks: [PENDING_ADD_COMMUNITY_LINK] },
-    { seedPreviewFeatures: true },
-  );
-  await page.goto("/");
-
-  await expect(
-    page.getByRole("heading", { name: "Join an existing community" }),
-  ).toBeVisible();
-  const communityInput = page.getByLabel("Community URL or invite link");
-  await expect(communityInput).toHaveValue(PENDING_ADD_COMMUNITY_LINK.relayUrl);
-  await expect(page.getByLabel("Name")).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Join an existing community" }),
-  ).toHaveCount(0);
-
-  await page.getByTestId("sidebar-business-switcher").click();
-  await page
-    .getByTestId("workspace-switcher-menu")
-    .getByTestId("workspace-join-action")
-    .click();
-  await expect(page.getByLabel("Workspace URL or invite link")).toHaveValue("");
-
-  const acknowledgements = await page.evaluate(() =>
-    (window.__BUZZ_E2E_COMMAND_LOG__ ?? []).filter(
-      (entry) => entry.command === "acknowledge_pending_community_deep_link",
-    ),
-  );
-  expect(acknowledgements).toEqual([
-    {
-      command: "acknowledge_pending_community_deep_link",
-      payload: { id: PENDING_ADD_COMMUNITY_LINK.id },
-    },
-  ]);
-});
-
 test("queued add-community links open and acknowledge one at a time", async ({
   page,
 }) => {

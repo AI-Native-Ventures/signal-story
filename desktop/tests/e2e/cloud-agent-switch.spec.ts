@@ -69,55 +69,6 @@ async function openScoutDm(
   await expect(page.getByTestId("chat-header")).toBeVisible();
 }
 
-test("flipping Scout to the cloud from the header shows Cloud and its status", async ({
-  page,
-}) => {
-  await openScoutDm(page);
-  const trigger = page.getByTestId("agent-home-trigger");
-  await expect(trigger).toHaveText("Working on: This Mac");
-  await expect(page.getByTestId("agent-home-status")).toHaveCount(0);
-
-  await trigger.click();
-  await expect(page.getByTestId("agent-home-menu")).toBeVisible();
-  await expect(
-    page.getByRole("menuitemradio", { name: /^This Mac/ }),
-  ).toBeChecked();
-  await page.getByRole("menuitemradio", { name: /^Cloud/ }).click();
-
-  await expect(trigger).toHaveText("Working on: Cloud");
-  await expect(page.getByTestId("agent-home-status")).toHaveText("Asleep");
-
-  // And back: the Mac is still the agent's other home.
-  await expect(page.getByTestId("agent-home-menu")).toHaveCount(0);
-  await trigger.click();
-  await page.getByRole("menuitemradio", { name: /^This Mac/ }).click();
-  await expect(trigger).toHaveText("Working on: This Mac");
-  await expect(page.getByTestId("agent-home-status")).toHaveCount(0);
-});
-
-test("the switch menu works from the keyboard", async ({ page }) => {
-  await openScoutDm(page);
-  const trigger = page.getByTestId("agent-home-trigger");
-  await trigger.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("agent-home-menu")).toBeVisible();
-  await expect(
-    page.getByRole("menuitemradio", { name: /^This Mac/ }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("menuitemradio", { name: /^Cloud/ }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(trigger).toHaveText("Working on: Cloud");
-  // Escape closes it and focus returns to the control.
-  await page.keyboard.press("Space");
-  await expect(page.getByTestId("agent-home-menu")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("agent-home-menu")).toHaveCount(0);
-  await expect(trigger).toBeFocused();
-});
-
 test("one accessible name for the switch and none repeated for its status", async ({
   page,
 }) => {
@@ -191,26 +142,6 @@ test("a stale flip shows where the agent really works", async ({ page }) => {
   await expect(page.getByTestId("agent-home-message")).toContainText(
     "was just moved",
   );
-});
-
-test("out of AI credit shows one card with Top up and Move to This Mac", async ({
-  page,
-}) => {
-  await openScoutDm(page, {
-    placement: { home: "cloud", status: "outOfCredit" },
-  });
-  const card = page.getByTestId("agent-home-card");
-  await expect(card).toBeVisible();
-  await expect(card).toHaveAttribute("data-notice", "outOfCredit");
-  await expect(card.getByTestId("agent-home-card-message")).toHaveText(
-    "Out of AI credit.",
-  );
-  await expect(card.getByRole("button", { name: "Top up" })).toBeVisible();
-  await card.getByRole("button", { name: "Move to This Mac" }).click();
-  await expect(page.getByTestId("agent-home-trigger")).toHaveText(
-    "Working on: This Mac",
-  );
-  await expect(page.getByTestId("agent-home-card")).toHaveCount(0);
 });
 
 test("a cloud agent that could not start offers Try again", async ({

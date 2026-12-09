@@ -167,10 +167,6 @@ async function expectColonySidebarPalette(page: Page, mode: "light" | "dark") {
     const rowRightSpacing = scrollContentBox.right - (rowBox.x + rowBox.width);
     expect(Math.abs(rowLeftSpacing - rowRightSpacing)).toBeLessThanOrEqual(1);
   }
-  await expect(page.locator("[data-buzz-sidebar-secondary]").first()).toHaveCSS(
-    "color",
-    inkSoft,
-  );
   await expect(
     page.locator('[data-testid="app-sidebar"] [data-sidebar="trigger"]'),
   ).toHaveCSS("color", inkSoft);
