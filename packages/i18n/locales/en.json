@@ -352,6 +352,45 @@
         "title": "Works with"
       }
     },
+    "agentRules": {
+      "actionFailed": "That did not go through. Try again.",
+      "changes": {
+        "title": "Changes"
+      },
+      "checks": {
+        "spotCheck": "A person looks at 1 in {n}",
+        "title": "Checks before sending"
+      },
+      "editor": {
+        "addLabel": "New instruction",
+        "cancel": "Cancel",
+        "done": "Done",
+        "editLabel": "Edit instruction: {text}",
+        "empty": "Write the instruction first.",
+        "tooLong": "Use at most 500 characters."
+      },
+      "instructions": {
+        "add": "Add an instruction",
+        "edit": "Edit",
+        "label": "Instructions",
+        "title": "Instructions",
+        "version": "Version {n}"
+      },
+      "levels": {
+        "alone": "Alone",
+        "askFirst": "Ask first",
+        "groupFor": "How far it may go: {what}",
+        "never": "Never"
+      },
+      "limits": {
+        "numbersOnly": "Use numbers only",
+        "title": "Limits"
+      },
+      "mayDo": {
+        "label": "What {name} may do",
+        "title": "What {name} may do"
+      }
+    },
     "agentsOverview": {
       "chip": {
         "done": "Done",
