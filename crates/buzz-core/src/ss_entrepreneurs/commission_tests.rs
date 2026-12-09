@@ -32,6 +32,14 @@ fn plan(price_cents: i64, started_on: NaiveDate) -> BillingItem {
         started_on,
         ended_on: None,
         is_support: false,
+        is_plan: true,
+    }
+}
+
+fn add_on(price_cents: i64, started_on: NaiveDate) -> BillingItem {
+    BillingItem {
+        is_plan: false,
+        ..plan(price_cents, started_on)
     }
 }
 
@@ -41,6 +49,7 @@ fn support_item(price_cents: i64, started_on: NaiveDate) -> BillingItem {
         started_on,
         ended_on: None,
         is_support: true,
+        is_plan: false,
     }
 }
 
@@ -117,7 +126,7 @@ fn two_steps_is_20_percent() {
 fn add_on_without_support_does_not_count() {
     let mut month = december(vec![
         plan(50_000, day(2026, 11, 1)),
-        plan(50_000, day(2026, 12, 3)),
+        add_on(50_000, day(2026, 12, 3)),
     ]);
     month.credits = vec![credit(1, Step::GotPayment)];
     let lines = stream_lines(&rules(), &month);
@@ -130,7 +139,7 @@ fn add_on_without_support_does_not_count() {
 fn add_on_with_support_counts() {
     let mut month = december(vec![
         plan(50_000, day(2026, 11, 1)),
-        plan(50_000, day(2026, 12, 3)),
+        add_on(50_000, day(2026, 12, 3)),
     ]);
     month.credits = vec![credit(1, Step::GotPayment)];
     month.support_periods = vec![SupportPeriod {
@@ -147,7 +156,7 @@ fn add_on_with_support_counts() {
 fn add_on_after_a_support_period_ended_does_not_count() {
     let mut month = december(vec![
         plan(50_000, day(2026, 11, 1)),
-        plan(50_000, day(2026, 12, 3)),
+        add_on(50_000, day(2026, 12, 3)),
     ]);
     month.credits = vec![credit(1, Step::GotPayment)];
     month.support_periods = vec![SupportPeriod {
@@ -237,9 +246,16 @@ fn div_half_up_ties_and_signs() {
     assert_eq!(div_half_up(4, 2), 2);
     assert_eq!(div_half_up(1, 3), 0);
     assert_eq!(div_half_up(2, 3), 1);
-    assert_eq!(div_half_up(-5, 2), -3);
-    assert_eq!(div_half_up(5, -2), -3);
+    // Halves go up, toward positive infinity: -2.5 is -2, -3.5 is -3.
+    assert_eq!(div_half_up(-5, 2), -2);
+    assert_eq!(div_half_up(5, -2), -2);
+    assert_eq!(div_half_up(-7, 2), -3);
+    assert_eq!(div_half_up(-7, -2), 4);
+    assert_eq!(div_half_up(-1, 3), 0);
+    assert_eq!(div_half_up(-2, 3), -1);
     assert_eq!(div_half_up(-80_000, 30), -2_667);
+    // Same definition as ss-billing round_half_up with a step of 1 on a ratio.
+    assert_eq!(div_half_up(0, 7), 0);
     assert_eq!(div_half_up(7, 0), 0);
     assert_eq!(div_half_up(i64::MAX, 1), i64::MAX);
     assert_eq!(pct_bps(i64::MAX, 20_000), i64::MAX);
@@ -253,7 +269,7 @@ fn upgrades_never_ignores_later_changes_but_not_the_support_add_on() {
     rules.upgrades = UpgradeRule::Never;
     let mut month = december(vec![
         plan(50_000, day(2026, 11, 1)),
-        plan(50_000, day(2026, 12, 3)),
+        add_on(50_000, day(2026, 12, 3)),
     ]);
     month.credits = vec![credit(1, Step::GotPayment)];
     month.support_periods = vec![SupportPeriod {
@@ -301,20 +317,97 @@ fn base_plan_only_leaves_out_support_and_changes() {
     assert_eq!(stream_lines(&rules, &month)[0].basis.base_cents, 150_000);
 }
 
-#[test]
-fn swapped_plan_is_counted_once_and_future_items_not_at_all() {
+/// R500 joined 1 Nov, upgraded alone to plan2 R900 on 14 Dec (plan1 ends 13 Dec).
+fn upgraded(month_start: NaiveDate, pay: NaiveDate) -> BusinessMonth {
     let mut old = plan(50_000, day(2026, 11, 1));
-    old.ended_on = Some(day(2026, 12, 9));
-    let new = plan(90_000, day(2026, 12, 10));
-    let future = plan(70_000, day(2027, 1, 5));
-    let mut month = december(vec![old, new, future]);
+    old.ended_on = Some(day(2026, 12, 13));
+    let mut month = december(vec![old, plan(90_000, day(2026, 12, 14))]);
+    month.month_start = month_start;
+    month.payments_in_month = vec![pay];
+    month.credits = vec![credit(1, Step::GotPayment)];
+    month
+}
+
+#[test]
+fn an_upgrade_never_drops_the_joined_plan() {
+    // No support period: the upgrade earns nothing, the joined R500 stays in the base, in
+    // the month of the upgrade and the next.
+    let december = upgraded(day(2026, 12, 1), day(2026, 12, 20));
+    let january = upgraded(day(2027, 1, 1), day(2027, 1, 20));
+    for month in [december, january] {
+        let lines = stream_lines(&rules(), &month);
+        assert_eq!(lines[0].basis.base_cents, 50_000);
+        assert_eq!(lines[0].monthly_cents, 5_000);
+    }
+    // Upgrades = never: same.
+    let mut never = rules();
+    never.upgrades = UpgradeRule::Never;
+    let mut with_support = upgraded(day(2026, 12, 1), day(2026, 12, 20));
+    with_support.support_periods = vec![SupportPeriod {
+        started_on: day(2026, 11, 1),
+        ended_on: None,
+    }];
+    assert_eq!(
+        stream_lines(&never, &with_support)[0].basis.base_cents,
+        50_000
+    );
+    // With a support period covering the upgrade: joined R500 plus the R400 difference.
+    let lines = stream_lines(&rules(), &with_support);
+    assert_eq!(lines[0].basis.base_cents, 90_000);
+    assert_eq!(lines[0].monthly_cents, 9_000);
+    let counted: Vec<i64> = lines[0]
+        .basis
+        .counted_items
+        .iter()
+        .map(|line| line.counted_cents)
+        .collect();
+    assert_eq!(counted, vec![50_000, 40_000]);
+    // A later cheaper plan never takes the base below the joined price.
+    let mut down = with_support.clone();
+    down.items[1].price_cents = 30_000;
+    assert_eq!(stream_lines(&rules(), &down)[0].basis.base_cents, 50_000);
+}
+
+#[test]
+fn the_joined_plan_counts_even_when_it_ended_before_the_month() {
+    let mut old = plan(50_000, day(2026, 6, 1));
+    old.ended_on = Some(day(2026, 11, 15));
+    let mut month = december(vec![old]);
+    month.joined_on = day(2026, 6, 1);
+    month.credits = vec![credit(1, Step::GotPayment)];
+    assert_eq!(stream_lines(&rules(), &month)[0].monthly_cents, 5_000);
+}
+
+#[test]
+fn only_what_was_active_on_the_payment_date_counts() {
+    let mut cancelled = add_on(50_000, day(2026, 12, 1));
+    cancelled.ended_on = Some(day(2026, 12, 28));
+    let mut month = december(vec![plan(50_000, day(2026, 11, 1)), cancelled]);
     month.credits = vec![credit(1, Step::GotPayment)];
     month.support_periods = vec![SupportPeriod {
         started_on: day(2026, 11, 1),
         ended_on: None,
     }];
-    let lines = stream_lines(&rules(), &month);
-    assert_eq!(lines[0].basis.base_cents, 90_000);
+    // Paid on the 25th, add-on cancelled on the 28th: counts this month.
+    month.payments_in_month = vec![day(2026, 12, 25)];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 100_000);
+    // Add-on cancelled on the 10th: counts if paid on the 8th, not if paid on the 25th.
+    month.items[1].ended_on = Some(day(2026, 12, 10));
+    month.payments_in_month = vec![day(2026, 12, 8)];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 100_000);
+    month.payments_in_month = vec![day(2026, 12, 25)];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 50_000);
+    // Bought on the 29th, after the 25th payment: not this month.
+    month.items[1].started_on = day(2026, 12, 29);
+    month.items[1].ended_on = None;
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 50_000);
+    // The first payment of the month sets the day when there are two (8th and 25th).
+    month.items[1].started_on = day(2026, 12, 20);
+    month.payments_in_month = vec![day(2026, 12, 25), day(2026, 12, 8)];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 50_000);
+    // The support add-on counts from the day it starts: bought on the 8th, paid on the 8th.
+    month.items[1] = support_item(50_000, day(2026, 12, 8));
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 100_000);
 }
 
 #[test]
@@ -366,7 +459,7 @@ fn no_float() {
         let text = std::fs::read_to_string(&path).expect("read source");
         scanned += 1;
         for (number, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("");
+            let code = strip_line_comment(line);
             for needle in &needles {
                 assert!(
                     !code.contains(needle.as_str()),
@@ -378,4 +471,30 @@ fn no_float() {
         }
     }
     assert!(scanned >= 7, "scanned only {scanned} files");
+}
+
+/// The part of a line before a `//` comment, ignoring any `//` inside a string literal.
+fn strip_line_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let (mut in_string, mut escaped) = (false, false);
+    for (index, byte) in bytes.iter().enumerate() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            b'/' if !in_string && bytes.get(index + 1) == Some(&b'/') => return &line[..index],
+            _ => {}
+        }
+    }
+    line
+}
+
+#[test]
+fn comment_stripping_keeps_code_after_a_slash_slash_in_a_string() {
+    assert_eq!(strip_line_comment("let a = 1; // note"), "let a = 1; ");
+    assert_eq!(
+        strip_line_comment(r#"let url = "a//b"; let x = 1;"#),
+        r#"let url = "a//b"; let x = 1;"#
+    );
+    assert_eq!(strip_line_comment("// all comment"), "");
 }

@@ -7,8 +7,8 @@
 //! - Commission stream: (sum of the step bps the person holds) x base, rounded half up once on
 //!   the sum.
 //! - Support stream: the flat support pay for the primary supporter.
-//! - Base: the monthly price of what the client joined on, plus add-ons that count (see
-//!   [`Rules`]).
+//! - Base: the monthly price of the plan the client joined on (an upgrade never drops it), plus
+//!   the add-ons and upgrades that count and were in force on the payment date (see [`Rules`]).
 //! - A client counts in a month if at least one paid payment landed in it, once.
 
 use chrono::{Datelike, NaiveDate};
@@ -75,7 +75,7 @@ pub struct Rules {
     /// Flat monthly support pay in cents (`support.pay_cents`).
     pub support_cents: i64,
     /// Days in a month for absence and cover math (`billing.month_days`, 30). Carried for
-    /// Task 23; the stream engine itself does not divide by it.
+    /// Task 23 (it reads it); this module does not use it.
     pub month_days: u32,
     /// `commission.upgrades`.
     pub upgrades: UpgradeRule,
@@ -96,6 +96,9 @@ pub struct BillingItem {
     pub ended_on: Option<NaiveDate>,
     /// True for the support add-on.
     pub is_support: bool,
+    /// True for a plan (plan1, plan2), false for an add-on. The plan the client joined on is
+    /// the base; a later plan counts only the difference over it.
+    pub is_plan: bool,
 }
 
 /// A stretch of days a supporter looked after the client. `ended_on` is the last day, inclusive.
@@ -126,7 +129,7 @@ pub struct BusinessMonth {
     /// The Johannesburg dates of payments of state paid. Several in a month count once;
     /// payments outside the month are ignored.
     pub payments_in_month: Vec<NaiveDate>,
-    /// The client's billing items (plan and add-ons), including ended ones.
+    /// The client's billing items (plans and add-ons), including ended ones.
     pub items: Vec<BillingItem>,
     /// The day the client joined. Items starting on or before it are the joined package.
     pub joined_on: NaiveDate,
@@ -147,6 +150,16 @@ pub enum StreamKind {
     Support,
 }
 
+/// One billing item that counted, and the cents it added (a later plan adds only its
+/// difference over the plan joined on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CountedItem {
+    /// The item as billed.
+    pub item: BillingItem,
+    /// What it added to the base.
+    pub counted_cents: i64,
+}
+
 /// The working behind a stream, so a statement can print it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Basis {
@@ -154,8 +167,8 @@ pub struct Basis {
     pub bps: u32,
     /// The base in cents the bps were applied to (0 for support).
     pub base_cents: i64,
-    /// The items that made up the base, in input order.
-    pub counted_items: Vec<BillingItem>,
+    /// The items that made up the base, in input order, with what each added.
+    pub counted_items: Vec<CountedItem>,
     /// The steps the person holds, in step order (empty for support).
     pub steps: Vec<Step>,
 }
@@ -190,40 +203,52 @@ fn next_month_start(month_start: NaiveDate) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, 1).unwrap_or(month_start)
 }
 
-/// Does `item` count towards the base in this month?
-fn item_counts(
+/// Was `item` in force on `day`?
+fn active_on(item: &BillingItem, day: NaiveDate) -> bool {
+    item.started_on <= day && item.ended_on.is_none_or(|end| end >= day)
+}
+
+/// The cents `item` adds to the base, or `None` when it adds nothing this month.
+///
+/// `pay_day` is the date of the month's first paid payment; `joined_price` is the price of the
+/// plan the client joined on.
+fn counted_cents(
     rules: &Rules,
     month: &BusinessMonth,
     item: &BillingItem,
-    month_end: NaiveDate,
-) -> bool {
-    if item.started_on > month_end {
-        return false;
+    pay_day: NaiveDate,
+    joined_price: i64,
+) -> Option<i64> {
+    let joined_package = item.started_on <= month.joined_on;
+    // The plan the client joined on is the base. A later upgrade or cancel never drops it:
+    // the client paid this month, so it counts at its joined price whatever happened since.
+    if item.is_plan && joined_package {
+        return Some(item.price_cents);
     }
-    // The plan or add-on must still be in force on the last day of the month, so a swapped
-    // plan is counted once (the new one), not twice.
-    if item.ended_on.is_some_and(|end| end < month_end) {
-        return false;
+    if rules.base == BaseRule::PlanOnly || !active_on(item, pay_day) {
+        return None;
     }
-    let in_joined_package = item.started_on <= month.joined_on;
-    match rules.base {
-        BaseRule::PlanOnly => in_joined_package && !item.is_support,
-        BaseRule::Joined => {
-            if in_joined_package {
-                return true;
-            }
-            if item.is_support {
-                // The support add-on counts the day it starts.
-                return true;
-            }
-            match rules.upgrades {
-                UpgradeRule::Never => false,
-                UpgradeRule::WithSupport => month
-                    .support_periods
-                    .iter()
-                    .any(|period| covers(period, item.started_on)),
-            }
-        }
+    if joined_package || item.is_support {
+        // Joined add-ons and the support add-on (it counts the day it starts) count while
+        // in force on the payment date.
+        return Some(item.price_cents);
+    }
+    // Any other later change is an upgrade: it counts only as set, and a later plan counts
+    // only what it adds over the plan joined on.
+    let allowed = match rules.upgrades {
+        UpgradeRule::Never => false,
+        UpgradeRule::WithSupport => month
+            .support_periods
+            .iter()
+            .any(|period| covers(period, item.started_on)),
+    };
+    if !allowed {
+        return None;
+    }
+    if item.is_plan {
+        Some(item.price_cents.saturating_sub(joined_price).max(0))
+    } else {
+        Some(item.price_cents)
     }
 }
 
@@ -232,27 +257,43 @@ fn item_counts(
 ///
 /// Order is stable: commission streams by entrepreneur id, then the support stream.
 /// A client with no paid payment in the month produces nothing. Zero amounts are not emitted.
+///
+/// The base is read at the month's first paid payment date: an item counts only if it was in
+/// force that day (so a payment on the 25th and a cancel on the 28th still counts).
 pub fn stream_lines(rules: &Rules, month: &BusinessMonth) -> Vec<Stream> {
     let month_end = next_month_start(month.month_start)
         .pred_opt()
         .unwrap_or(month.month_start);
-    let paid_in_month = month
+    let Some(pay_day) = month
         .payments_in_month
         .iter()
-        .any(|day| *day >= month.month_start && *day <= month_end);
-    if !paid_in_month {
+        .copied()
+        .filter(|day| *day >= month.month_start && *day <= month_end)
+        .min()
+    else {
         return Vec::new();
-    }
+    };
 
-    let counted: Vec<BillingItem> = month
+    let joined_price: i64 = month
         .items
         .iter()
-        .filter(|item| item_counts(rules, month, item, month_end))
-        .copied()
+        .filter(|item| item.is_plan && !item.is_support && item.started_on <= month.joined_on)
+        .fold(0_i64, |sum, item| sum.saturating_add(item.price_cents));
+    let counted: Vec<CountedItem> = month
+        .items
+        .iter()
+        .filter_map(|item| {
+            counted_cents(rules, month, item, pay_day, joined_price).map(|counted_cents| {
+                CountedItem {
+                    item: *item,
+                    counted_cents,
+                }
+            })
+        })
         .collect();
     let base_cents: i64 = counted
         .iter()
-        .fold(0_i64, |sum, item| sum.saturating_add(item.price_cents));
+        .fold(0_i64, |sum, line| sum.saturating_add(line.counted_cents));
 
     let first_month = month.joined_on.year() == month.month_start.year()
         && month.joined_on.month() == month.month_start.month();
