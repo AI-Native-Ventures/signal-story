@@ -13,6 +13,12 @@
 --   must use the same reading.
 --   The money fields are fixed once the row exists (a trigger refuses to change them, for every
 --   role). Only the outcome columns change: status, payment_id, decline_code, attempted_at.
+--   The status can only move forward, and the same trigger enforces it, so a live charge can never
+--   leave the one-live-charge index by an UPDATE (which would let a second charge in):
+--     pending -> paid, declined, errored or simulated
+--     errored -> paid or declined       (settled after a gateway status lookup)
+--     paid, declined and simulated are final. A refund is a separate record, not a status change.
+--   An update that leaves the status as it is (for example setting payment_id) is allowed.
 --   The app role cannot delete a charge. Every payment reference starts SS.
 --
 -- DOUBLE-CHARGE GUARDS IN THE DATABASE (they do not trust a key a caller builds):
@@ -115,8 +121,9 @@ CREATE INDEX ss_charges_unsettled_idx
     ON ss_charges (created_at)
     WHERE status IN ('pending', 'errored');
 
--- The money fields of a charge never change after it is written.
-CREATE FUNCTION ss_charges_freeze_money() RETURNS trigger
+-- The money fields of a charge never change after it is written, and its status only moves along
+-- the allowed steps (see the header). Both refusals use SQLSTATE 23001 (restrict_violation).
+CREATE FUNCTION ss_charges_guard_update() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
@@ -129,13 +136,22 @@ BEGIN
         RAISE EXCEPTION 'ss_charges: the money fields of a charge cannot be changed'
             USING ERRCODE = 'restrict_violation';
     END IF;
+    IF NEW.status IS DISTINCT FROM OLD.status
+       AND NOT (
+           (OLD.status = 'pending' AND NEW.status IN ('paid', 'declined', 'errored', 'simulated'))
+        OR (OLD.status = 'errored' AND NEW.status IN ('paid', 'declined'))
+       )
+    THEN
+        RAISE EXCEPTION 'ss_charges: a charge cannot go from % to %', OLD.status, NEW.status
+            USING ERRCODE = 'restrict_violation';
+    END IF;
     RETURN NEW;
 END
 $$;
 
-CREATE TRIGGER ss_charges_freeze_money
+CREATE TRIGGER ss_charges_guard_update
     BEFORE UPDATE ON ss_charges
-    FOR EACH ROW EXECUTE FUNCTION ss_charges_freeze_money();
+    FOR EACH ROW EXECUTE FUNCTION ss_charges_guard_update();
 
 CREATE TABLE ss_dunning (
     id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),

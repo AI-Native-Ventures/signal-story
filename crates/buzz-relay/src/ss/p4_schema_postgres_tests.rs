@@ -441,23 +441,31 @@ async fn p4_schema_one_live_charge_per_business_cycle() {
         "{err}"
     );
 
-    // Still refused once the cycle charge is paid, and when it is simulated or errored.
-    for status in ["paid", "simulated", "errored"] {
-        sqlx::query("UPDATE ss_charges SET status = $2 WHERE id = $1")
-            .bind(cycle)
-            .bind(status)
-            .execute(&t.app)
-            .await
-            .unwrap();
+    // Still refused when the first charge is paid, simulated or errored (each on its own business,
+    // because a charge that has left pending cannot be moved back).
+    for (n, status) in ["paid", "simulated", "errored"].into_iter().enumerate() {
+        let other = Uuid::new_v4();
+        insert_charge_full(
+            &t,
+            other,
+            "cycle",
+            dec,
+            0,
+            status,
+            &format!("cycle:{status}:2026-12-25"),
+            &format!("SS-4{n}"),
+        )
+        .await
+        .unwrap();
         let err = insert_charge_full(
             &t,
-            business,
+            other,
             "fix_now",
             dec,
             0,
             "pending",
-            "fixnow:b1:x",
-            "SS-4",
+            &format!("fixnow:{status}:x"),
+            &format!("SS-5{n}"),
         )
         .await
         .expect_err(status);
@@ -660,7 +668,164 @@ async fn p4_schema_one_live_charge_per_business_cycle() {
     );
 }
 
-/// Guard: `ss_charges_freeze_money`. After a charge exists its amounts, reference, key, kind, cycle
+/// Guard: `ss_charges_guard_update`, the status steps. As the real `ss_app` login a live charge can
+/// never leave the one-live-charge index by an UPDATE: pending goes to paid, declined, errored or
+/// simulated, errored goes to paid or declined, and nothing else moves. After a refused flip a
+/// second live charge is still refused.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn p4_schema_charge_status_only_moves_forward() {
+    let t = TestDb::new().await;
+    let live_idx = "ss_charges_one_live_per_cycle_idx";
+    let all = ["pending", "paid", "declined", "errored", "simulated"];
+    let allowed = [
+        ("pending", "paid"),
+        ("pending", "declined"),
+        ("pending", "errored"),
+        ("pending", "simulated"),
+        ("errored", "paid"),
+        ("errored", "declined"),
+    ];
+    // Every pair of statuses, each on a fresh charge that starts in `from`: only the six allowed
+    // steps go through, every other change is refused with 23001 and leaves the status alone.
+    let mut n = 0;
+    for from in all {
+        for to in all {
+            if from == to {
+                continue;
+            }
+            n += 1;
+            let business = Uuid::new_v4();
+            let charge = insert_charge_full(
+                &t,
+                business,
+                "cycle",
+                "2026-12-25",
+                0,
+                from,
+                &format!("cycle:{n}"),
+                &format!("SS-{n}"),
+            )
+            .await
+            .unwrap();
+            let result = sqlx::query("UPDATE ss_charges SET status = $2 WHERE id = $1")
+                .bind(charge)
+                .bind(to)
+                .execute(&t.app)
+                .await;
+            let now: String = sqlx::query_scalar("SELECT status FROM ss_charges WHERE id = $1")
+                .bind(charge)
+                .fetch_one(&t.owner)
+                .await
+                .unwrap();
+            if allowed.contains(&(from, to)) {
+                result.unwrap_or_else(|e| panic!("{from} to {to} must be allowed: {e}"));
+                assert_eq!(now, to);
+            } else {
+                let err = result.expect_err(&format!("{from} to {to} must be refused"));
+                assert_eq!(code(&err), "23001", "{from} to {to}: {err}");
+                assert_eq!(now, from, "{from} to {to} changed the status anyway");
+            }
+        }
+    }
+
+    // The named cases, once more by hand: a paid charge cannot be flipped to declined to make room
+    // for another charge. The flip is refused and a second live charge is still refused.
+    let business = Uuid::new_v4();
+    let paid = insert_charge_full(
+        &t,
+        business,
+        "cycle",
+        "2026-12-25",
+        0,
+        "pending",
+        "cycle:flip",
+        "SS-900",
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE ss_charges SET status = 'paid' WHERE id = $1")
+        .bind(paid)
+        .execute(&t.app)
+        .await
+        .unwrap();
+    for to in ["declined", "pending", "errored", "simulated"] {
+        let err = sqlx::query("UPDATE ss_charges SET status = $2 WHERE id = $1")
+            .bind(paid)
+            .bind(to)
+            .execute(&t.app)
+            .await
+            .expect_err(to);
+        assert_eq!(code(&err), "23001", "paid to {to}: {err}");
+    }
+    let err = insert_charge_full(
+        &t,
+        business,
+        "fix_now",
+        "2026-12-25",
+        0,
+        "pending",
+        "fixnow:flip",
+        "SS-901",
+    )
+    .await
+    .expect_err("a second live charge after the refused flip");
+    assert_eq!(constraint(&err), live_idx, "{err}");
+
+    // errored to declined is the settle after a gateway status lookup: it frees the cycle for a retry.
+    let business = Uuid::new_v4();
+    let errored = insert_charge_full(
+        &t,
+        business,
+        "cycle",
+        "2026-12-25",
+        0,
+        "errored",
+        "cycle:timeout",
+        "SS-902",
+    )
+    .await
+    .unwrap();
+    let err = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        "2026-12-25",
+        1,
+        "pending",
+        "retry:early",
+        "SS-903",
+    )
+    .await
+    .expect_err("no retry while the timeout is unsettled");
+    assert_eq!(constraint(&err), live_idx, "{err}");
+    sqlx::query("UPDATE ss_charges SET status = 'declined', decline_code = 'lookup' WHERE id = $1")
+        .bind(errored)
+        .execute(&t.app)
+        .await
+        .expect("errored to declined is allowed");
+    insert_charge_full(
+        &t,
+        business,
+        "retry",
+        "2026-12-25",
+        1,
+        "pending",
+        "retry:after",
+        "SS-904",
+    )
+    .await
+    .expect("a retry after the timeout was settled as declined");
+
+    // An update that keeps the status and only sets an outcome column is allowed on a final charge.
+    sqlx::query("UPDATE ss_charges SET payment_id = gen_random_uuid() WHERE id = $1")
+        .bind(paid)
+        .execute(&t.app)
+        .await
+        .expect("setting payment_id on a paid charge");
+}
+
+/// Guard: `ss_charges_guard_update`, the money fields. After a charge exists its amounts, reference, key, kind, cycle
 /// and lines cannot be rewritten (not even by the owner), while the outcome columns change.
 #[tokio::test]
 #[ignore = "requires Postgres"]
