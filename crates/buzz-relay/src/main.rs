@@ -407,19 +407,9 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         }
     }
 
-    // NIP-43: if membership enforcement is on, a valid owner pubkey is required.
-    // config.rs already strips invalid values with a warning; catch the resulting
-    // None here so we fail fast with a clear message rather than starting a relay
-    // that no one can administer.
-    if config.require_relay_membership && config.relay_owner_pubkey.is_none() {
-        error!(
-            "BUZZ_REQUIRE_RELAY_MEMBERSHIP=true but RELAY_OWNER_PUBKEY is not set or invalid. \
-             Set RELAY_OWNER_PUBKEY to a valid 64-char hex pubkey."
-        );
-        return Err(anyhow::anyhow!(
-            "RELAY_OWNER_PUBKEY required when BUZZ_REQUIRE_RELAY_MEMBERSHIP=true"
-        ));
-    }
+    // Signal Story has no roster owner (ruling R91): its member list is written only by Signal
+    // Story code, so there is no owner to bootstrap and RELAY_OWNER_PUBKEY is refused below.
+    // The relay is always closed, whatever BUZZ_REQUIRE_RELAY_MEMBERSHIP says.
 
     // NIP-43: relay membership requires a stable signing key.
     // Check this before any DB mutations so we fail fast — no point backfilling
@@ -431,15 +421,8 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         ));
     }
 
-    // Signal Story has exactly one community (migration 1000 inserts its row), so the membership
-    // backfill and the owner bootstrap below always target it. Colony derived a community per
-    // relay URL host and seeded it here; that machinery is gone.
-    let deployment_community =
-        buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID);
-
     // Fail fast when migration 1000 has not run: without the community row every write that
-    // names a community breaks on its foreign key, and the backfill and owner bootstrap below
-    // would only log it.
+    // names a community breaks on its foreign key.
     let community_row_exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM communities WHERE id = $1)")
             .bind(buzz_core::tenant::SS_COMMUNITY_ID)
@@ -454,48 +437,15 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         ));
     }
 
-    // NIP-43: migrate any existing pubkey_allowlist entries to relay_members.
-    // Idempotent — safe to run every startup. Must run before bootstrap_owner
-    // so that existing allowlist users become relay members before the owner
-    // is promoted (otherwise enabling membership locks everyone out).
-    match db.backfill_from_allowlist(deployment_community).await {
-        Ok(0) => {}
-        Ok(n) => info!("Backfilled {n} pubkey_allowlist entries into relay_members"),
-        Err(e) => {
-            if config.require_relay_membership {
-                error!(
-                    "Fatal: failed to backfill allowlist with membership enforcement enabled: {e}"
-                );
-                return Err(anyhow::anyhow!(
-                    "Failed to backfill pubkey_allowlist (required when BUZZ_REQUIRE_RELAY_MEMBERSHIP=true): {e}"
-                ));
-            } else {
-                error!("Failed to backfill pubkey_allowlist (non-fatal): {e}");
-            }
-        }
-    }
-
-    // NIP-43: ensure the configured relay owner always holds the owner role
-    // within the deployment community.
-    if let Some(owner_pubkey) = config.relay_owner_pubkey.as_ref() {
-        match db.bootstrap_owner(deployment_community, owner_pubkey).await {
-            Ok(()) => info!(pubkey = %owner_pubkey, "Relay owner bootstrapped"),
-            Err(e) => {
-                if config.require_relay_membership {
-                    // Membership enforcement is on — a missing owner means no one
-                    // can administer the relay. Fail fast rather than silently start
-                    // in a broken state.
-                    error!("Fatal: failed to bootstrap relay owner with membership enforcement enabled: {e}");
-                    return Err(anyhow::anyhow!(
-                        "Failed to bootstrap relay owner (required when BUZZ_REQUIRE_RELAY_MEMBERSHIP=true): {e}"
-                    ));
-                } else {
-                    error!(
-                        "Failed to bootstrap relay owner (non-fatal, membership not required): {e}"
-                    );
-                }
-            }
-        }
+    // Ruling R91: the roster of the Signal Story community is written only by Signal Story code.
+    // No allowlist backfill and no owner bootstrap run here; and the relay refuses to start (fail
+    // closed) when RELAY_OWNER_PUBKEY is set or the community already has an owner or admin row,
+    // because either would be a member who can add members and mint invites.
+    if let Err(reason) =
+        buzz_relay::ss::roster::check_startup(&db, config.relay_owner_pubkey.as_deref()).await
+    {
+        error!("Fatal: {reason}");
+        return Err(anyhow::anyhow!(reason));
     }
 
     // NIP-33: backfill d_tag for any existing parameterized replaceable events
