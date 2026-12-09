@@ -407,19 +407,64 @@ fn reduce_rounds_half_up_once() {
 }
 
 #[test]
-fn last_absent_day_is_the_day_before_the_return() {
+fn window_holds_its_first_day_and_not_the_return_day() {
     let window = Window {
         start: date(2026, 12, 8),
         end: date(2026, 12, 22),
     };
-    assert_eq!(last_absent_day(&window), Some(date(2026, 12, 21)));
-    let open = Window {
-        start: date(2026, 12, 8),
-        end: NaiveDate::MAX,
-    };
-    assert_eq!(last_absent_day(&open), None);
     assert!(window.contains(date(2026, 12, 8)));
     assert!(window.contains(date(2026, 12, 21)));
     assert!(!window.contains(date(2026, 12, 22)));
     assert!(!window.contains(date(2026, 12, 7)));
+}
+
+#[test]
+fn label_groups_thousands_with_a_comma() {
+    // A whole month away on R1,000 a month: R1,000.
+    let whole = break_preview(100_000, 100, MONTH_DAYS);
+    assert_eq!(whole.less_cents, 100_000);
+    assert_eq!(whole.label, "About R1,000");
+    // R12,500 and a seven figure amount.
+    assert_eq!(
+        break_preview(1_250_000, 30, MONTH_DAYS).label,
+        "About R12,500"
+    );
+    assert_eq!(
+        break_preview(123_456_700, 30, MONTH_DAYS).label,
+        "About R1,234,570"
+    );
+    // Just under and just over a thousand rand.
+    assert_eq!(break_preview(99_900, 30, MONTH_DAYS).label, "About R1,000");
+    assert_eq!(break_preview(99_400, 30, MONTH_DAYS).label, "About R990");
+    assert_eq!(break_preview(100_000, 29, MONTH_DAYS).label, "About R970");
+}
+
+#[test]
+fn month_range_is_the_calendar_month() {
+    assert_eq!(
+        month_range(date(2026, 12, 17)),
+        (date(2026, 12, 1), date(2027, 1, 1))
+    );
+    assert_eq!(
+        month_range(date(2026, 2, 1)),
+        (date(2026, 2, 1), date(2026, 3, 1))
+    );
+}
+
+#[test]
+fn the_divisor_is_the_setting_not_the_calendar_length() {
+    // A 31-day December with 14 absent days pays 16/30, never 17/31.
+    let events = [on(
+        2026,
+        12,
+        8,
+        Kind::BreakStart {
+            until: date(2026, 12, 22),
+        },
+    )];
+    let absent = absent_days(&events, december(), MONTH_DAYS, LeaveRule::Stops);
+    assert_eq!(reduce(100_000, absent, MONTH_DAYS), 53_333);
+    // Calendar count before the cap: 31 in December, still 30 as a divisor.
+    let paused = windows(&[on(2026, 11, 20, Kind::PauseStart)], LeaveRule::Stops);
+    assert_eq!(absent_days_in_month(&paused, december()), 31);
 }

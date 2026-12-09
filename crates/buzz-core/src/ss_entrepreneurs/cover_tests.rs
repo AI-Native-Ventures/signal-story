@@ -1,6 +1,6 @@
 //! Tests for cover days and cover pay.
 
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use chrono_tz::Africa::Johannesburg;
 use uuid::Uuid;
 
@@ -202,4 +202,135 @@ fn a_paused_person_is_covered_until_the_resume() {
     ];
     let covered: Vec<NaiveDate> = days(&rows, &pause).iter().map(|cover| cover.day).collect();
     assert_eq!(covered, vec![date(2026, 12, 10), date(2026, 12, 13)]);
+}
+
+fn december() -> NaiveDate {
+    date(2026, 12, 1)
+}
+
+#[test]
+fn gate_figure_for_corner_bakery_is_333_a_day() {
+    // Corner Bakery R100 a month: 10000 / 30 = 333.33, so 333 a day, 666 for two days.
+    assert_eq!(pay(10_000, CoveredBy::Another, MONTH_DAYS), 333);
+    assert_eq!(total_pay(10_000, CoveredBy::Another, MONTH_DAYS, 2), 666);
+    // Nomsa Beauty R800 a month: 2667 a day, 5334 for two days.
+    assert_eq!(total_pay(80_000, CoveredBy::Another, MONTH_DAYS, 2), 5_334);
+    assert_eq!(total_pay(80_000, CoveredBy::Success, MONTH_DAYS, 2), 0);
+}
+
+#[test]
+fn a_31_day_month_pays_30_cover_days_and_never_more_than_the_monthly() {
+    // Paused all of December: every one of its 31 days is absent and covered.
+    let pause = windows(
+        &[Event {
+            at: at(2026, 11, 20, 9, 0),
+            kind: Kind::PauseStart,
+        }],
+        LeaveRule::Stops,
+    );
+    let rows: Vec<Evidence> = (1..=31)
+        .map(|day| evidence(thabo(), nomsa_beauty(), day, 10))
+        .collect();
+    let covered = days_in_month(&rows, &pause, december(), MONTH_DAYS);
+    // The earliest 30 days: 1 to 30 December, not the 31st.
+    assert_eq!(covered.len(), 30);
+    assert_eq!(
+        covered.first().map(|cover| cover.day),
+        Some(date(2026, 12, 1))
+    );
+    assert_eq!(
+        covered.last().map(|cover| cover.day),
+        Some(date(2026, 12, 30))
+    );
+    // Thirty days at 2667 would be 80010: the total stops at the monthly amount.
+    let paid = total_pay(80_000, CoveredBy::Another, MONTH_DAYS, 30);
+    assert_eq!(paid, 80_000);
+    let unrounded = pay(80_000, CoveredBy::Another, MONTH_DAYS) * 30;
+    assert_eq!(unrounded, 80_010);
+    assert!(paid <= 80_000);
+    // And 31 days, had they all counted, would pass it.
+    assert!(pay(80_000, CoveredBy::Another, MONTH_DAYS) * 31 > 80_000);
+}
+
+#[test]
+fn cover_days_beyond_the_absent_days_are_cut_back() {
+    // A 14 day break. Two people each cover every day of it: 28 rows for 14 absent days.
+    let rows: Vec<Evidence> = (8..=21)
+        .flat_map(|day| {
+            [
+                evidence(thabo(), corner_bakery(), day, 10),
+                evidence(lerato(), corner_bakery(), day, 11),
+            ]
+        })
+        .collect();
+    assert_eq!(days(&rows, &break_windows()).len(), 28);
+    let covered = days_in_month(&rows, &break_windows(), december(), MONTH_DAYS);
+    // At most 14 for the business, earliest first: 8 to 14 December, both people.
+    assert_eq!(covered.len(), 14);
+    assert!(covered.iter().all(|cover| cover.day <= date(2026, 12, 14)));
+    assert!(covered
+        .iter()
+        .all(|cover| cover.business == corner_bakery()));
+}
+
+#[test]
+fn the_cap_is_per_business() {
+    let rows: Vec<Evidence> = (8..=21)
+        .flat_map(|day| {
+            [
+                evidence(thabo(), corner_bakery(), day, 10),
+                evidence(thabo(), nomsa_beauty(), day, 10),
+            ]
+        })
+        .collect();
+    let covered = days_in_month(&rows, &break_windows(), december(), MONTH_DAYS);
+    // 14 each: neither business eats the other's days.
+    assert_eq!(covered.len(), 28);
+}
+
+#[test]
+fn only_the_days_of_the_month_count_and_the_cap_follows_the_month() {
+    // 28 December until 5 January: 4 absent days in each month.
+    let crossing = windows(
+        &[Event {
+            at: at(2026, 12, 28, 9, 0),
+            kind: Kind::BreakStart {
+                until: date(2027, 1, 5),
+            },
+        }],
+        LeaveRule::Stops,
+    );
+    let mut rows: Vec<Evidence> = (28..=31)
+        .map(|day| evidence(thabo(), corner_bakery(), day, 10))
+        .collect();
+    rows.extend((1..=4).map(|day| Evidence {
+        who: thabo(),
+        business: corner_bakery(),
+        at: at(2027, 1, day, 10, 0),
+    }));
+    assert_eq!(days(&rows, &crossing).len(), 8);
+    let dec = days_in_month(&rows, &crossing, december(), MONTH_DAYS);
+    assert_eq!(dec.len(), 4);
+    assert!(dec.iter().all(|cover| cover.day.month() == 12));
+    let jan = days_in_month(&rows, &crossing, date(2027, 1, 1), MONTH_DAYS);
+    assert_eq!(jan.len(), 4);
+    assert!(jan.iter().all(|cover| cover.day.month() == 1));
+}
+
+#[test]
+fn month_cap_does_not_depend_on_input_order() {
+    let mut rows: Vec<Evidence> = (8..=21)
+        .flat_map(|day| {
+            [
+                evidence(thabo(), corner_bakery(), day, 10),
+                evidence(lerato(), corner_bakery(), day, 11),
+            ]
+        })
+        .collect();
+    let first = days_in_month(&rows, &break_windows(), december(), MONTH_DAYS);
+    rows.reverse();
+    assert_eq!(
+        days_in_month(&rows, &break_windows(), december(), MONTH_DAYS),
+        first
+    );
 }

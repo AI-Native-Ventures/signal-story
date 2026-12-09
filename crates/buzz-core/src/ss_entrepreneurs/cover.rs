@@ -8,13 +8,14 @@
 //! Pure: evidence arrives already filtered to the absent person's clients. Days are
 //! Johannesburg calendar days.
 
-use std::collections::BTreeSet;
+use std::cmp::min;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Africa::Johannesburg;
 use uuid::Uuid;
 
-use super::absence::Window;
+use super::absence::{absent_days_in_month, month_range, Window};
 use super::cents::div_half_up;
 
 /// Setting `entrepreneurs.cover_pays`: who covers an absent person's clients.
@@ -68,12 +69,66 @@ pub fn days(evidence: &[Evidence], absent_windows: &[Window]) -> Vec<CoverDay> {
     found.into_iter().collect()
 }
 
+/// The cover days that count in one month, capped per business.
+///
+/// Takes the days [`days`] finds inside the month (`month_start` is a Johannesburg date in it,
+/// normally its first day) and keeps, for each business, at most
+/// `min(absent days in that month, month_days)` of them, earliest first (then by person, so the
+/// result never depends on input order). The cap stops a month's cover pay from passing the
+/// absent person's monthly amount.
+///
+/// `month_days` is the fixed divisor setting `billing.month_days` (30), never the calendar
+/// length of the month: with every day of a 31-day month absent and covered, 30 days are kept.
+/// The caller (Task 35) passes the setting. Sorted, with no repeats.
+pub fn days_in_month(
+    evidence: &[Evidence],
+    absent_windows: &[Window],
+    month_start: NaiveDate,
+    month_days: u32,
+) -> Vec<CoverDay> {
+    let (from, to) = month_range(month_start);
+    let cap = min(
+        absent_days_in_month(absent_windows, month_start),
+        month_days,
+    ) as usize;
+    let mut in_month: Vec<CoverDay> = days(evidence, absent_windows)
+        .into_iter()
+        .filter(|cover| from <= cover.day && cover.day < to)
+        .collect();
+    in_month.sort_unstable_by_key(|cover| (cover.business, cover.day, cover.who));
+    let mut kept_per_business: BTreeMap<Uuid, usize> = BTreeMap::new();
+    in_month.retain(|cover| {
+        let kept = kept_per_business.entry(cover.business).or_insert(0);
+        *kept += 1;
+        *kept <= cap
+    });
+    in_month.sort_unstable();
+    in_month
+}
+
 /// What one cover day pays: `absent_monthly / month_days` half up for another person, 0 when
 /// Success covers. `absent_monthly` is the absent person's full monthly amount on that client.
 pub fn pay(absent_monthly: i64, covered_by: CoveredBy, month_days: u32) -> i64 {
     match covered_by {
         CoveredBy::Another => div_half_up(absent_monthly, i64::from(month_days)),
         CoveredBy::Success => 0,
+    }
+}
+
+/// What `cover_days` cover days on one client pay in all: `cover_days` times [`pay`], but never
+/// more than the absent person's full monthly amount (each day rounds up on its own, so 30 days
+/// of R800 would otherwise be 80010 cents). Success pays 0.
+pub fn total_pay(
+    absent_monthly: i64,
+    covered_by: CoveredBy,
+    month_days: u32,
+    cover_days: u32,
+) -> i64 {
+    let total = pay(absent_monthly, covered_by, month_days).saturating_mul(i64::from(cover_days));
+    if absent_monthly >= 0 {
+        min(total, absent_monthly)
+    } else {
+        total
     }
 }
 

@@ -13,7 +13,7 @@
 
 use std::cmp::{max, min};
 
-use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use chrono_tz::Africa::Johannesburg;
 
 use super::cents::{div_half_up, div_half_up_wide};
@@ -33,7 +33,8 @@ pub enum LeaveRule {
 pub enum Kind {
     /// Back from a break or a pause: that day is a working day.
     Resume,
-    /// A break from this day, back on `until` (a Johannesburg date, a working day).
+    /// A break from this day, back on `until` (a Johannesburg date, a working day). A break
+    /// with no return date yet ("until I say") uses `until = NaiveDate::MAX`, not a pause.
     BreakStart {
         /// The first day back at work.
         until: NaiveDate,
@@ -79,8 +80,9 @@ fn johannesburg_day(at: DateTime<Utc>) -> NaiveDate {
 /// A break ends at its `until` day or at the first resume or leave, whichever comes first. A
 /// pause ends at the first resume or leave after it, and has no end until then. A resume closes
 /// everything open. Leaving closes everything open and, under [`LeaveRule::Stops`], starts an
-/// absence with no end; under [`LeaveRule::CarriesOn`] it adds nothing. Events after leaving
-/// are ignored. Input order does not matter.
+/// absence with no end; under [`LeaveRule::CarriesOn`] it adds nothing (a break or pause that
+/// was open still counts up to the day they left, like absence anywhere else). Events after
+/// leaving are ignored. Input order does not matter.
 pub fn windows(events: &[Event], leave_rule: LeaveRule) -> Vec<Window> {
     let mut sorted: Vec<Event> = events.to_vec();
     sorted.sort_unstable();
@@ -129,19 +131,21 @@ fn close_all(open: &mut Vec<(NaiveDate, NaiveDate)>, found: &mut Vec<Window>, da
     }
 }
 
-/// The first day of the month after the month holding `day`.
-fn next_month_start(day: NaiveDate) -> NaiveDate {
+/// The Johannesburg calendar month holding `day`: its first day and the first day of the next
+/// month (half open, like [`Window`]).
+pub fn month_range(day: NaiveDate) -> (NaiveDate, NaiveDate) {
     let first = day.with_day(1).unwrap_or(day);
-    first
+    let next = first
         .checked_add_months(Months::new(1))
-        .unwrap_or(NaiveDate::MAX)
+        .unwrap_or(NaiveDate::MAX);
+    (first, next)
 }
 
-/// How many days of the month (`month_start` is a Johannesburg date in it, normally its first
-/// day) fall inside the windows. Never more than the days of the month itself.
-pub fn days_in_month(windows: &[Window], month_start: NaiveDate) -> u32 {
-    let from = month_start.with_day(1).unwrap_or(month_start);
-    let to = next_month_start(from);
+/// How many days of the calendar month holding `month_start` (normally its first day, a
+/// Johannesburg date) fall inside the windows. Never more than the days of the month itself.
+/// This is the real calendar count, not capped at the divisor: see [`absent_days`].
+pub fn absent_days_in_month(windows: &[Window], month_start: NaiveDate) -> u32 {
+    let (from, to) = month_range(month_start);
     let total: i64 = windows
         .iter()
         .map(|window| {
@@ -153,8 +157,11 @@ pub fn days_in_month(windows: &[Window], month_start: NaiveDate) -> u32 {
     u32::try_from(total).unwrap_or(u32::MAX)
 }
 
-/// Absent days in the month, from the events, capped at `month_days` (the divisor,
-/// `billing.month_days`, 30). A 31-day month with every day absent is still 30.
+/// Absent days in the month, from the events, capped at `month_days`.
+///
+/// `month_days` is the fixed divisor setting `billing.month_days` (30), never the calendar
+/// length of the month: a 31-day month with every day absent is still 30. The caller (Task 35)
+/// passes the setting.
 pub fn absent_days(
     events: &[Event],
     month_start: NaiveDate,
@@ -162,14 +169,15 @@ pub fn absent_days(
     leave_rule: LeaveRule,
 ) -> u32 {
     min(
-        days_in_month(&windows(events, leave_rule), month_start),
+        absent_days_in_month(&windows(events, leave_rule), month_start),
         month_days,
     )
 }
 
 /// A stream after absence: `stream * (month_days - min(absent, month_days)) / month_days`,
 /// rounded half up once. `absent == 0` returns the stream unchanged and `absent >= month_days`
-/// returns 0. A zero `month_days` returns 0.
+/// returns 0. A zero `month_days` returns 0. `month_days` is the `billing.month_days` setting
+/// (30), not the calendar length of the month.
 pub fn reduce(stream: i64, absent: u32, month_days: u32) -> i64 {
     let worked = i128::from(month_days) - i128::from(min(absent, month_days));
     let wide = div_half_up_wide(i128::from(stream) * worked, i128::from(month_days));
@@ -179,13 +187,15 @@ pub fn reduce(stream: i64, absent: u32, month_days: u32) -> i64 {
 /// What a break of some days costs, for the Break screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BreakPreview {
-    /// The exact cents lost: the monthly amount minus what [`reduce`] leaves, so it always adds
-    /// up with the real payout.
+    /// The exact cents lost: the monthly amount minus what [`reduce`] leaves, so for one stream
+    /// it adds up with the real payout. Over several streams each rounds on its own, so a sum
+    /// of previews can differ from the preview of the sum by a few cents.
     pub less_cents: i64,
     /// `less_cents` rounded to the nearest R10 (half up), in cents.
     pub label_cents: i64,
-    /// The words shown: "About R470". English only: a screen that needs French builds its
-    /// own text from `label_cents`.
+    /// The words shown: "About R470", with a comma between thousands ("About R1,000",
+    /// "About R12,500"). English only: a screen that needs French builds its own text from
+    /// `label_cents`.
     pub label: String,
 }
 
@@ -197,18 +207,24 @@ pub fn break_preview(monthly: i64, days: u32, month_days: u32) -> BreakPreview {
     BreakPreview {
         less_cents,
         label_cents,
-        label: format!("About R{}", label_cents / 100),
+        label: format!("About R{}", group_thousands(label_cents / 100)),
     }
 }
 
-/// The last day an absence window covers, for callers that show it ("back on ..."): the day
-/// before `end`, or `None` for an absence with no end.
-pub fn last_absent_day(window: &Window) -> Option<NaiveDate> {
-    if window.end == NaiveDate::MAX {
-        None
-    } else {
-        window.end.checked_sub_days(Days::new(1))
+/// Whole rand with a comma between thousands: 12500 becomes "12,500".
+fn group_thousands(rand: i64) -> String {
+    let digits = rand.unsigned_abs().to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3 + 1);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
     }
+    if rand < 0 {
+        grouped.insert(0, '-');
+    }
+    grouped
 }
 
 #[cfg(test)]
