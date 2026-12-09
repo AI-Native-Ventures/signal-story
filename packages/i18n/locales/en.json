@@ -315,6 +315,41 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentHistory": {
+      "changes": {
+        "title": "Changes to its instructions"
+      },
+      "weeks": {
+        "cost": "Cost",
+        "held": "Held back",
+        "jobs": "Jobs",
+        "paid": "Owners who paid",
+        "title": "Week by week",
+        "weekOf": "Week of",
+        "without": "Without a person"
+      }
+    },
+    "agentJob": {
+      "actionFailed": "That did not go through. Try again.",
+      "facts": {
+        "askedBy": "Asked by",
+        "cost": "Cost",
+        "ranOn": "Ran on",
+        "started": "Started",
+        "title": "This job",
+        "took": "Took"
+      },
+      "openPreview": "Open the preview",
+      "runAgain": "Run it again",
+      "steps": {
+        "minutes": "{n} min",
+        "title": "What it did"
+      },
+      "used": {
+        "title": "It used"
+      },
+      "work": "Work"
+    },
     "agentProfile": {
       "about": {
         "answersTo": "Answers to",
@@ -372,7 +407,6 @@
       "instructions": {
         "add": "Add an instruction",
         "edit": "Edit",
-        "label": "Instructions",
         "title": "Instructions",
         "version": "Version {n}"
       },
@@ -387,8 +421,30 @@
         "title": "Limits"
       },
       "mayDo": {
-        "label": "What {name} may do",
         "title": "What {name} may do"
+      }
+    },
+    "agentWork": {
+      "table": {
+        "business": "Business",
+        "job": "Job",
+        "label": "Jobs",
+        "open": "Open",
+        "started": "Started",
+        "state": "State",
+        "took": "Took"
+      },
+      "tabs": {
+        "heldBack": "Held back",
+        "label": "Show jobs",
+        "today": "Today",
+        "week": "This week"
+      },
+      "tiles": {
+        "heldBack": "Held back",
+        "jobsToday": "Jobs today",
+        "usualTime": "Usual time for a preview",
+        "withoutPerson": "Finished without a person"
       }
     },
     "agentsOverview": {
