@@ -52,13 +52,14 @@ const SRCSET_CAP: usize = 200;
 const CHARSET_WINDOW: usize = 1024;
 /// Longest `<h1>` text kept for the business name check.
 const H1_CAP: usize = 4096;
-/// Most elements one svg document may hold.
-const SVG_ELEMENT_CAP: usize = 10_000;
+/// Most svg elements a whole page (or svg file) may hold, all its svgs together.
+const SVG_ELEMENT_CAP: usize = 2_000;
 /// Deepest nesting inside one svg document, counted from its `<svg>`.
 const SVG_DEPTH_CAP: usize = 64;
-/// Most `url(#id)` references one svg document may hold.
+/// Most `url(#id)` references a whole page may hold, all its svgs together.
 const SVG_REFERENCE_CAP: usize = 200;
-/// Most elements inside one mask, clipPath, pattern, marker or filter.
+/// Most elements inside masks, clipPaths, patterns, markers and filters, all
+/// of them on the page together.
 const SVG_CONTAINER_CAP: usize = 200;
 /// Svg elements that other elements draw through by reference.
 const SVG_CONTAINERS: &[&str] = &["mask", "clippath", "pattern", "marker", "filter"];
@@ -170,7 +171,7 @@ pub(crate) fn scan_all(
         };
         if ext == "css" {
             if let Some(text) = read_text(&mut ctx, bytes, "css file") {
-                ctx.css(text);
+                ctx.stylesheet(text);
                 if ctx.over {
                     let limit = ctx.limit;
                     let file = ctx.file;
@@ -789,15 +790,16 @@ struct Page<'p, 'c> {
     svg_depth: usize,
     /// Stack length where the outermost open `<svg>` started.
     svg_base: usize,
-    /// Elements seen in the current svg document.
+    /// Svg elements seen on the page, in every svg.
     svg_elements: usize,
     /// Open clipPath and mask elements.
     mask_depth: usize,
-    /// `url(#id)` references seen in the current svg document.
+    /// `url(#id)` references seen on the page, in every svg.
     svg_references: usize,
-    /// Elements counted inside each open mask, clipPath, pattern, marker or
-    /// filter (innermost last).
-    container_counts: Vec<usize>,
+    /// Open mask, clipPath, pattern, marker and filter elements.
+    container_depth: usize,
+    /// Elements seen inside those, on the whole page.
+    container_children: usize,
     head_depth: usize,
     /// Open elements that are hidden.
     hidden_depth: usize,
@@ -959,7 +961,7 @@ impl Page<'_, '_> {
                 if text.contains('<') {
                     self.violation(|| "a style body may not contain <".to_string());
                 }
-                self.ctx.css(text);
+                self.ctx.stylesheet(text);
             }
             _ => {
                 if text.contains('<') {
@@ -1138,7 +1140,14 @@ impl Page<'_, '_> {
             }
         };
         match attr("href") {
-            Some(href) => self.ctx.resource(href, kind, "link", false),
+            Some(href) => {
+                self.ctx.resource(href, kind, "link", false);
+                if rel.as_deref() == Some("stylesheet") && !names_a_css_file(href) {
+                    self.violation(|| {
+                        format!("a stylesheet link may only name a .css file, not {href}")
+                    });
+                }
+            }
             None => self.violation(|| "a <link> needs a local href".to_string()),
         }
     }
@@ -1170,7 +1179,7 @@ impl Page<'_, '_> {
         let in_svg = self.svg_depth > 0 || tag == "svg" || self.mode == Mode::SvgFile;
         if in_svg && name.contains(':') {
             let ok = match name {
-                "xlink:href" | "xml:lang" | "xml:space" => true,
+                "xml:lang" | "xml:space" => true,
                 "xmlns:xlink" => value == "http://www.w3.org/1999/xlink",
                 _ => false,
             };
@@ -1181,7 +1190,7 @@ impl Page<'_, '_> {
         if in_svg && name == "xmlns" && value != "http://www.w3.org/2000/svg" {
             self.violation(|| "xmlns must be the svg namespace".to_string());
         }
-        if !allow::attribute_allowed_in(extra, tag, name, in_svg) {
+        if !allow::attribute_allowed_in(extra, name, in_svg) {
             self.violation(|| {
                 if allow::attribute_refused(name) {
                     format!("the {name} attribute is not allowed")
@@ -1201,7 +1210,7 @@ impl Page<'_, '_> {
             });
         }
         match name {
-            "style" => self.ctx.css(value),
+            "style" => self.ctx.stylesheet(value),
             "alt" | "title" | "placeholder" | "aria-label" => {
                 if self.mode == Mode::Html {
                     self.visible.push_str(value);
@@ -1218,13 +1227,6 @@ impl Page<'_, '_> {
                 "link" => {}
                 "script" => self.ctx.resource(value, Kind::Code, "href", false),
                 "image" | "feimage" => self.ctx.resource(value, Kind::Image, "href", false),
-                "lineargradient" | "radialgradient" => {
-                    if !is_local_id(value) {
-                        self.violation(|| {
-                            format!("<{tag}> must point at a local #id, not {value}")
-                        });
-                    }
-                }
                 _ => self.ctx.resource(value, Kind::Other, "href", true),
             },
             "src" => {
@@ -1291,9 +1293,6 @@ impl Page<'_, '_> {
             self.violation(|| format!("<{tag}> is not an element Designer may use"));
         }
         if tag == "svg" && self.svg_depth == 0 {
-            self.svg_elements = 0;
-            self.svg_references = 0;
-            self.container_counts.clear();
             self.svg_base = self.stack.len();
         }
         if self.svg_depth > 0 || tag == "svg" {
@@ -1301,9 +1300,9 @@ impl Page<'_, '_> {
             if self.svg_elements > SVG_ELEMENT_CAP {
                 return Err(Abort::SvgElements);
             }
-            if let Some(count) = self.container_counts.last_mut() {
-                *count += 1;
-                if *count > SVG_CONTAINER_CAP {
+            if self.container_depth > 0 {
+                self.container_children += 1;
+                if self.container_children > SVG_CONTAINER_CAP {
                     return Err(Abort::SvgChildren);
                 }
             }
@@ -1347,7 +1346,7 @@ impl Page<'_, '_> {
         match tag {
             "svg" => self.svg_depth += 1,
             name if self.svg_depth > 0 && SVG_CONTAINERS.contains(&name) => {
-                self.container_counts.push(0);
+                self.container_depth += 1;
                 if matches!(name, "clippath" | "mask") {
                     self.mask_depth += 1;
                 }
@@ -1398,7 +1397,7 @@ impl Page<'_, '_> {
         match name {
             "svg" => self.svg_depth = self.svg_depth.saturating_sub(1),
             name if self.svg_depth > 0 && SVG_CONTAINERS.contains(&name) => {
-                self.container_counts.pop();
+                self.container_depth = self.container_depth.saturating_sub(1);
                 if matches!(name, "clippath" | "mask") {
                     self.mask_depth = self.mask_depth.saturating_sub(1);
                 }
@@ -1415,6 +1414,13 @@ impl Page<'_, '_> {
             _ => {}
         }
     }
+}
+
+/// Does a link target name a file whose extension is `css` (any case), not
+/// counting a query or fragment?
+fn names_a_css_file(href: &str) -> bool {
+    let path = href.split(['?', '#']).next().unwrap_or(href);
+    Limits::extension_of(path) == "css"
 }
 
 /// Is `value` exactly one `url(#id)` (letters, digits, `_` and `-` in the id),
@@ -1475,14 +1481,6 @@ fn charset_in_content_type(content: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// Is the value `#id` with something after the hash and nothing hidden?
-fn is_local_id(v: &str) -> bool {
-    v.len() > 1
-        && v.starts_with('#')
-        && !v.contains(':')
-        && !v.chars().any(|c| c.is_control() || c == '\\')
-}
-
 /// Scan one html page or svg file. Charges its tokens and url checks to
 /// `ctx.used`.
 fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summary) {
@@ -1519,7 +1517,8 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
         svg_elements: 0,
         mask_depth: 0,
         svg_references: 0,
-        container_counts: Vec::new(),
+        container_depth: 0,
+        container_children: 0,
         started: false,
         doctype_seen: false,
         html_seen: false,
@@ -1559,14 +1558,14 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
             Abort::Depth => format!("tags are nested more than {} deep", page.max_depth),
             Abort::Srcset => format!("a srcset has more than {SRCSET_CAP} entries"),
             Abort::SvgElements => {
-                format!("an svg has more than {SVG_ELEMENT_CAP} elements")
+                format!("the page has more than {SVG_ELEMENT_CAP} svg elements")
             }
             Abort::SvgDepth => format!("an svg is nested more than {SVG_DEPTH_CAP} deep"),
             Abort::SvgReferences => {
-                format!("an svg has more than {SVG_REFERENCE_CAP} url(#id) references")
+                format!("the page has more than {SVG_REFERENCE_CAP} svg url(#id) references")
             }
             Abort::SvgChildren => format!(
-                "a mask, clipPath, pattern, marker or filter holds more than {SVG_CONTAINER_CAP} elements"
+                "the masks, clipPaths, patterns, markers and filters of the page hold more than {SVG_CONTAINER_CAP} elements"
             ),
         };
         let file = page.ctx.file;

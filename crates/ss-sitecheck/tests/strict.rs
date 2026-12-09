@@ -1196,9 +1196,9 @@ fn n3_svg_documents_are_capped_in_elements_and_depth() {
     assert_clean(&with_body(&nest(60)), "60 deep");
     let r = assert_blocked(&with_body(&nest(70)), "70 deep");
     assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
-    // Elements: 10,000 pass, more do not.
+    // Elements: 2,000 per page pass, more do not (see also b2).
     let wide = |n: usize| format!("<svg>{}</svg>", "<g></g>".repeat(n));
-    assert_clean(&with_body(&wide(9_000)), "9000 wide");
+    assert_clean(&with_body(&wide(1_999)), "2000 elements");
     let started = std::time::Instant::now();
     let r = assert_blocked(&with_body(&wide(10_050)), "10050 wide");
     assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
@@ -1274,7 +1274,6 @@ fn n4_the_allowed_attributes_pass() {
         "<details open><summary>x</summary>y</details>",
         "<picture><source srcset=\"assets/logo.png\" media=\"(min-width:600px)\" type=\"image/png\"><img src=\"assets/logo.png\" alt=\"x\"></picture>",
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" role=\"img\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M0 0L5 5\" stroke-linecap=\"round\" transform=\"rotate(1)\"/><circle cx=\"1\" cy=\"1\" r=\"1\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" rx=\"1\"/><polygon points=\"0,0 1,1 2,0\"/><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"1\"/></linearGradient></defs></svg>",
-        "<svg><defs><linearGradient id=\"a\"></linearGradient><linearGradient id=\"b\" xlink:href=\"#a\"></linearGradient></defs></svg>",
     ] {
         assert_clean(&with_body(snippet), snippet);
     }
@@ -1597,11 +1596,12 @@ fn r83_n7_the_mask_and_clip_path_fan_out_is_capped() {
     );
     let r = assert_blocked(&with_body(&fills), "201 fills");
     assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // The budget is per page: 150 + 150 in two svgs is 300.
     let two_docs = format!(
         "<svg><defs><linearGradient id=\"g\"></linearGradient></defs>{0}</svg><svg><defs><linearGradient id=\"h\"></linearGradient></defs>{0}</svg>",
         "<rect fill=\"url(#g)\"/>".repeat(150)
     );
-    assert_clean(&with_body(&two_docs), "150 + 150 in two documents");
+    assert_blocked(&with_body(&two_docs), "150 + 150 in two documents");
 }
 
 #[test]
@@ -1638,4 +1638,405 @@ fn r83_svg_references_must_be_one_local_id() {
         &with_body("<svg><rect style=\"fill:url(#g)\"/></svg>"),
         "style fill",
     );
+}
+
+// ===========================================================================
+// P3-T04b (R87): css property list, svg caps per page, no svg href,
+// stylesheet links name .css files
+// ===========================================================================
+
+/// The good page with `css` as an extra style element in its head.
+fn page_with_css(css: &str) -> Bundle {
+    with_head(&format!("<style>{css}</style>"))
+}
+
+/// A style body, a style attribute and a .css file, each holding `css`.
+fn blocked_everywhere(css: &str) -> Vec<Report> {
+    css_in_all_three_places(css)
+        .into_iter()
+        .enumerate()
+        .map(|(n, b)| assert_blocked(&b, &format!("place {n}: {css}")))
+        .collect()
+}
+
+// ---------- 1. the css property list ----------
+
+#[test]
+fn b1_the_review_freeze_properties_are_blocked_in_every_place() {
+    for css in [
+        // F1 (nested multicolumn) and its relatives.
+        ".i{columns:2;column-gap:1px}",
+        ".i{columns:2}",
+        ".i{column-count:2}",
+        ".i{column-width:10px}",
+        ".i{column-fill:auto}",
+        ".i{column-gap:1px}",
+        ".i{column-rule:1px solid red}",
+        ".i{column-span:all}",
+        ".i{COLUMNS:2}",
+        ".i{ columns : 2 }",
+        // F4.
+        ".b{position:fixed;left:0;top:0;width:100%;height:100%;filter:blur(40px);background:linear-gradient(red,blue)}",
+        ".b{backdrop-filter:blur(4px)}",
+        ".b{-webkit-backdrop-filter:blur(4px)}",
+        ".b{mix-blend-mode:multiply}",
+        ".b{-webkit-filter:blur(1px)}",
+        // css masks and clip paths.
+        ".b{mask:url(logo.png)}",
+        ".b{mask-image:linear-gradient(red,blue)}",
+        ".b{-webkit-mask-image:linear-gradient(red,blue)}",
+        ".b{mask-size:10px}",
+        ".b{clip-path:circle(10px)}",
+        // Anything unknown.
+        ".b{foo:bar}",
+        ".b{all:unset}",
+        ".b{perspective:10px}",
+        ".b{background-blend-mode:multiply}",
+        ".b{-webkit-box-shadow:0 0 1px red}",
+        ".b{will-change:filter}",
+        ".b{container-type:size}",
+        ".b{contain:strict}",
+        ".b{content-visibility:auto}",
+        ".b{--a:1;filter:var(--a)}",
+    ] {
+        for r in blocked_everywhere(css) {
+            assert!(r.has(Code::HtmlNotAllowed), "{css}: {:#?}", r.findings);
+        }
+    }
+}
+
+#[test]
+fn b1_a_string_or_a_selector_cannot_hide_a_property() {
+    for css in [
+        // A string holding a boundary only adds pieces.
+        ".b{content:\"a;filter:blur(9px)\"}",
+        ".b{content:'}';filter:blur(9px)}",
+        // A newline in a string: the browser drops the declaration and carries on.
+        ".b{content:\"abc\n;filter:blur(9px)}",
+        ".b{content:\"abc\n}.c{filter:blur(9px)}",
+        // Nesting and last declarations without `;`.
+        ".b{color:red;.c{filter:blur(9px)}}",
+        ".b{color:red;filter:blur(9px)",
+        ".b{color:red;filter:blur(9px)}",
+        "@media (min-width:600px){.b{filter:blur(9px)}}",
+        "@keyframes k{from{filter:blur(0)}to{filter:blur(9px)}}",
+        "@font-face{font-family:x;filter:blur(1px)}",
+        // Separators with odd spacing.
+        ".b{color:red;\nfilter\n:\nblur(9px)}",
+        ".b{color:red;;;filter:blur(9px)}",
+    ] {
+        for r in blocked_everywhere(css) {
+            assert!(r.has(Code::HtmlNotAllowed), "{css}: {:#?}", r.findings);
+        }
+    }
+}
+
+#[test]
+fn b1_other_at_rules_block() {
+    for css in [
+        "@import url(x.css);",
+        "@charset 'utf-8';",
+        "@namespace svg url(x);",
+        "@property --x{syntax:'*';inherits:false}",
+        "@container (min-width:1px){.b{color:red}}",
+        "@layer a{.b{color:red}}",
+        "@page{margin:0}",
+        "@supports (display:grid){.b{color:red}}",
+        "@scope (.a){.b{color:red}}",
+        "@starting-style{.b{color:red}}",
+        "@MEDIA (min-width:1px){.b{color:red}}@x{}",
+        ".b{color:red}@",
+    ] {
+        for r in blocked_everywhere(css) {
+            assert!(r.has(Code::HtmlNotAllowed), "{css}: {:#?}", r.findings);
+        }
+    }
+}
+
+#[test]
+fn b1_ordinary_designer_css_passes() {
+    for css in [
+        "body{margin:0;font-family:system-ui,sans-serif;color:#2a2a30;background:#fff7fa;padding-bottom:72px}",
+        "header h1{margin:0;font-size:20px}nav{display:flex;flex-wrap:wrap;gap:12px;padding:12px 16px}",
+        "nav a[aria-current]{text-decoration:underline}a:hover{color:red}p::before{content:'x'}",
+        ".g{display:grid;grid-template-columns:repeat(2,1fr);grid-gap:0;gap:8px 4px}",
+        ".c{border:1px solid #ccc;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.2);opacity:.9}",
+        ".t{transition:color .2s ease,background .2s ease;transform:translateY(-2px) rotate(1deg)}",
+        "@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}.p{animation:pop .3s ease both}",
+        "@media (min-width:600px){.g{grid-template-columns:repeat(3,1fr)}}",
+        ":root{--accent:#c0392b;--gap:12px}.a{color:var(--accent);margin:var(--gap)}",
+        "@font-face{font-family:Brand;src:url(assets/brand.woff2) format('woff2');font-display:swap}",
+        ".h{background:linear-gradient(#fff,#eee) no-repeat;background-size:cover}",
+        ".i{object-fit:cover;aspect-ratio:4/3;max-width:100%;height:auto}",
+        ".s{fill:currentColor;stroke:none;stroke-width:2}",
+    ] {
+        // A css file in assets/ names `brand.woff2` relative to itself; the
+        // other pages check with a style element and a style attribute only
+        // where the text has no braces.
+        let mut b = good();
+        b.insert("assets/brand.woff2", vec![0u8; 8]);
+        edit(&mut b, "index.html", |s| {
+            s.replace("</head>", &format!("<style>{css}</style></head>"))
+        });
+        let r = run(&b);
+        assert!(r.findings.is_empty(), "{css}: {:#?}", r.findings);
+    }
+    // A declaration list in a style attribute.
+    assert_clean(
+        &with_body("<p style=\"color:red;margin:0 auto;display:flex;--x:1;COLOR:blue\">x</p>"),
+        "style attribute",
+    );
+}
+
+#[test]
+fn b1_shadows_have_at_most_four_layers() {
+    let layers = |n: usize| {
+        (0..n)
+            .map(|i| format!("{i}px {i}px 1px red"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    for prop in ["box-shadow", "text-shadow"] {
+        // At the limit, with commas inside rgba() not counted.
+        assert_clean(&page_with_css(&format!(".b{{{prop}:{}}}", layers(4))), prop);
+        assert_clean(
+            &page_with_css(&format!(
+                ".b{{{prop}:0 0 1px rgba(0,0,0,.1),0 0 2px rgba(0,0,0,.1),0 0 3px rgba(0,0,0,.1),0 0 4px rgba(0,0,0,.1)}}"
+            )),
+            prop,
+        );
+        // One over.
+        for css in [
+            format!(".b{{{prop}:{}}}", layers(5)),
+            format!(".b{{{prop}:{} !important}}", layers(5)),
+            format!(".b{{{}:{}}}", prop.to_uppercase(), layers(9)),
+            format!(".b{{{prop}:var(--s)}}"),
+            format!(".b{{{prop}:{},var(--s)}}", layers(1)),
+        ] {
+            for r in blocked_everywhere(&css) {
+                assert!(r.has(Code::HtmlNotAllowed), "{css}: {:#?}", r.findings);
+            }
+        }
+    }
+}
+
+#[test]
+fn b1_custom_properties_cannot_reach_a_url() {
+    // A custom property is allowed; a var() inside url() is not a plain path.
+    assert_clean(
+        &page_with_css(":root{--x:1px}.b{margin:var(--x)}"),
+        "custom",
+    );
+    for css in [
+        ":root{--u:logo.png}.b{background:url(var(--u))}",
+        ":root{--u:logo.png}.b{background:url('assets/'var(--u))}",
+        ".b{--a:url(http://evil.example/x.png)}",
+        ".b{--a:url(a b)}",
+        ".b{--:1}",
+        ".b{--a b:1}",
+    ] {
+        for r in blocked_everywhere(css) {
+            assert!(r.has_blocking(), "{css}: {:#?}", r.findings);
+        }
+    }
+}
+
+#[test]
+fn b1_the_property_scan_is_fast_on_the_worst_8_mib_inputs() {
+    let limit = 8 * 1024 * 1024 - 100;
+    for unit in [
+        "a:b;",
+        "a{b:c}",
+        "{",
+        ";",
+        "}",
+        ":",
+        "@",
+        "@x ",
+        "filter:blur(1px);",
+        "color:red;",
+        "box-shadow:0 0,0 0,0 0,0 0,0 0;",
+    ] {
+        let css = unit.repeat(limit / unit.len());
+        let started = std::time::Instant::now();
+        let r = run(&with_css_file(&css));
+        let took = started.elapsed().as_secs_f64();
+        assert!(
+            r.has_blocking() || unit == "color:red;" || unit == "}",
+            "{unit}"
+        );
+        assert!(took < 5.0, "{unit}: {took}s");
+    }
+}
+
+// ---------- 2. svg caps are per page ----------
+
+/// An svg holding one mask with `children` circles and `refs` rects that use
+/// it; ids are made unique with `id`.
+fn masked_svg(id: usize, children: usize, refs: usize) -> String {
+    format!(
+        "<svg viewBox=\"0 0 10 10\"><defs><mask id=\"m{id}\">{}</mask></defs>{}</svg>",
+        "<circle r=\"1\"/>".repeat(children),
+        format!("<rect width=\"1\" height=\"1\" mask=\"url(#m{id})\"/>").repeat(refs)
+    )
+}
+
+#[test]
+fn b2_references_and_container_children_are_summed_over_the_page() {
+    // The review's F3: twenty svgs of 200 and 200.
+    let twenty: String = (0..20).map(|k| masked_svg(k, 200, 200)).collect();
+    let r = assert_blocked(&with_body(&twenty), "twenty svgs");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // Two svgs of 101 and 100 references: 201 over the page.
+    let two = format!("{}{}", masked_svg(0, 5, 101), masked_svg(1, 5, 100));
+    let r = assert_blocked(&with_body(&two), "101 + 100 references");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // 100 + 100 references: at the limit.
+    let two = format!("{}{}", masked_svg(0, 5, 100), masked_svg(1, 5, 100));
+    assert_clean(&with_body(&two), "100 + 100 references");
+    // Container children: 101 + 100 over, 100 + 100 at the limit.
+    let two = format!("{}{}", masked_svg(0, 101, 1), masked_svg(1, 100, 1));
+    let r = assert_blocked(&with_body(&two), "101 + 100 children");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    let two = format!("{}{}", masked_svg(0, 100, 1), masked_svg(1, 100, 1));
+    assert_clean(&with_body(&two), "100 + 100 children");
+    // One svg: 200 and 200 pass, 201 of either blocks.
+    assert_clean(&with_body(&masked_svg(0, 200, 200)), "200 + 200");
+    assert_blocked(&with_body(&masked_svg(0, 201, 1)), "201 children");
+    assert_blocked(&with_body(&masked_svg(0, 1, 201)), "201 references");
+    // The count runs on across pages? No: it is per page; two pages of 150 each pass.
+    let mut b = good();
+    for page in ["index.html", "prices.html"] {
+        edit(&mut b, page, |s| {
+            s.replace("</main>", &format!("{}</main>", masked_svg(7, 5, 150)))
+        });
+    }
+    assert_clean(&b, "150 on each of two pages");
+}
+
+#[test]
+fn b2_the_page_holds_at_most_2000_svg_elements() {
+    // The svg element itself counts: 1 + 1,999 groups = 2,000.
+    let svg = |n: usize| format!("<svg>{}</svg>", "<g></g>".repeat(n));
+    assert_clean(&with_body(&svg(1_999)), "2000 elements");
+    let r = assert_blocked(&with_body(&svg(2_000)), "2001 elements");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // Summed over every svg on the page.
+    let many = |k: usize, each: usize| (0..k).map(|_| svg(each)).collect::<String>();
+    assert_clean(&with_body(&many(10, 199)), "10 x 200");
+    let r = assert_blocked(&with_body(&many(10, 200)), "10 x 201");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // Another page starts at zero.
+    let mut b = good();
+    for page in ["index.html", "prices.html"] {
+        edit(&mut b, page, |s| {
+            s.replace("</main>", &format!("{}</main>", svg(1_999)))
+        });
+    }
+    assert_clean(&b, "2000 on each of two pages");
+}
+
+// ---------- 3. no href on any svg element ----------
+
+#[test]
+fn b3_svg_elements_carry_no_href() {
+    for tag in [
+        "linearGradient",
+        "radialGradient",
+        "pattern",
+        "path",
+        "g",
+        "rect",
+        "mask",
+        "clipPath",
+        "symbol",
+        "stop",
+        "svg",
+    ] {
+        for attr in ["href", "xlink:href", "HREF", "XLINK:HREF"] {
+            let page = format!("<svg><{tag} {attr}=\"#a\"></{tag}></svg>");
+            let r = assert_blocked(&with_body(&page), &page);
+            assert!(r.has(Code::HtmlNotAllowed), "{page}: {:#?}", r.findings);
+        }
+    }
+    // The review's F2 chain.
+    let mut chain = String::from("<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\"><defs>");
+    for i in 0..9000 {
+        chain.push_str(&format!(
+            "<linearGradient id=\"g{i}\" xlink:href=\"#g{}\"/>",
+            i + 1
+        ));
+    }
+    chain.push_str("<linearGradient id=\"g9000\"><stop offset=\"0\"/></linearGradient></defs><rect fill=\"url(#g0)\"/></svg>");
+    let started = std::time::Instant::now();
+    let r = assert_blocked(&with_body(&chain), "gradient chain");
+    assert!(r.has(Code::HtmlTooComplex) || r.has(Code::HtmlNotAllowed));
+    assert!(started.elapsed().as_secs_f64() < 5.0);
+    // A gradient with its own stops needs no href.
+    assert_clean(
+        &with_body("<svg><defs><linearGradient id=\"a\"><stop offset=\"0\" stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient></defs><rect fill=\"url(#a)\"/></svg>"),
+        "plain gradient",
+    );
+    // An svg file follows the same rule.
+    let mut b = good();
+    b.insert(
+        "assets/g.svg",
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"><linearGradient id=\"a\" href=\"#b\"/></svg>"
+            .to_vec(),
+    );
+    assert_blocked(&b, "svg file href");
+}
+
+// ---------- 4. stylesheet links ----------
+
+#[test]
+fn b4_a_stylesheet_link_names_a_css_file() {
+    let css = b"a{color:red}".to_vec();
+    let link = |b: &mut Bundle, href: &str| {
+        edit(b, "index.html", |s| {
+            s.replace(
+                "</head>",
+                &format!("<link rel=\"stylesheet\" href=\"{href}\"></head>"),
+            )
+        });
+    };
+    for href in [
+        "assets/style.css",
+        "assets/two.css",
+        "assets/Other.CSS",
+        "assets/style.css?v=2",
+        "assets/style.css#a",
+    ] {
+        let mut b = good();
+        b.insert("assets/two.css", css.clone());
+        b.insert("assets/Other.CSS", css.clone());
+        link(&mut b, href);
+        let r = run(&b);
+        assert!(r.findings.is_empty(), "{href}: {:#?}", r.findings);
+    }
+    // Files that are not css, in any spelling that ends in another extension.
+    for (name, href) in [
+        ("notes.txt", "notes.txt"),
+        ("assets/style.css.txt", "assets/style.css.txt"),
+        ("assets/style.css.png", "assets/style.css.png"),
+        ("notes.txt", "notes.txt?x.css"),
+        ("notes.txt", "notes.txt#x.css"),
+        ("assets/logo.png", "assets/logo.png"),
+        ("contact.html", "contact.html"),
+    ] {
+        let mut b = good();
+        b.insert(name, css.clone());
+        link(&mut b, href);
+        let r = assert_blocked(&b, href);
+        assert!(r.has(Code::HtmlNotAllowed), "{href}: {:#?}", r.findings);
+    }
+    // Icons are not stylesheets and keep their own rule.
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</head>",
+            "<link rel=\"icon\" href=\"assets/logo.png\"></head>",
+        )
+    });
+    assert_clean(&b, "icon");
 }
