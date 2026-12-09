@@ -175,6 +175,7 @@ pub(crate) fn scan_all(
             shared: &mut shared,
             image_uses: std::collections::HashMap::new(),
             linked_css: Vec::new(),
+            css_seen: 0,
         };
         if ext == "css" {
             if let Some(text) = read_text(&mut ctx, bytes, "css file") {
@@ -212,6 +213,7 @@ pub(crate) fn scan_all(
             is_css: ext == "css",
             images: std::mem::take(&mut ctx.image_uses),
             linked_css: std::mem::take(&mut ctx.linked_css),
+            css_bytes: ctx.css_seen,
         });
         budget = budget.saturating_sub(used.get());
     }
@@ -922,7 +924,7 @@ impl Page<'_, '_> {
     fn event(&mut self, ev: Event<'_>) -> Result<(), Abort> {
         match ev {
             Event::Text(t) => self.text(t)?,
-            Event::RawText { tag, text } => self.raw_text(tag, text),
+            Event::RawText { tag, text } => self.raw_text(tag, text)?,
             Event::Start {
                 name,
                 attrs,
@@ -965,16 +967,24 @@ impl Page<'_, '_> {
                 Parent::Other => {}
             }
         }
-        let counted = if self.mode == Mode::Html {
+        if self.mode == Mode::Html {
             let decoded = decode_refs(t, false);
             self.visible.push_str(&decoded);
             if self.h1_open.is_some() && self.hidden_depth == 0 && self.h1_text.len() < H1_CAP {
                 self.h1_text.push_str(&decoded);
             }
-            decoded.bytes().filter(|c| !is_ws(*c)).count()
+            self.count_text(&decoded)
         } else {
-            t.bytes().filter(|c| !is_ws(*c)).count()
-        };
+            self.count_text(t)
+        }
+    }
+
+    /// Count the visible text of the page (white space is free) against the
+    /// cap. Text nodes, `<title>` and the text of the alt, title, aria-label,
+    /// aria-description, placeholder and value attributes all count, because
+    /// all of them can be shown.
+    fn count_text(&mut self, text: &str) -> Result<(), Abort> {
+        let counted = text.bytes().filter(|c| !is_ws(*c)).count();
         self.text_bytes = self.text_bytes.saturating_add(counted);
         if self.text_bytes > allow::PAGE_TEXT_BYTES {
             return Err(Abort::Text);
@@ -982,7 +992,7 @@ impl Page<'_, '_> {
         Ok(())
     }
 
-    fn raw_text(&mut self, tag: &str, text: &str) {
+    fn raw_text(&mut self, tag: &str, text: &str) -> Result<(), Abort> {
         match tag {
             // The element itself was refused when it started.
             "script" => {}
@@ -997,6 +1007,7 @@ impl Page<'_, '_> {
                     self.violation(|| "a title may not contain <".to_string());
                 } else if self.mode == Mode::Html {
                     let decoded = decode_refs(text, false);
+                    self.count_text(&decoded)?;
                     self.visible.push_str(&decoded);
                     self.visible.push(' ');
                     if self.is_index
@@ -1009,6 +1020,7 @@ impl Page<'_, '_> {
                 }
             }
         }
+        Ok(())
     }
 
     fn gap(&mut self, tag: &str) {
@@ -1238,8 +1250,19 @@ impl Page<'_, '_> {
                 )
             });
         }
+        if matches!(
+            name,
+            "alt" | "title" | "aria-label" | "aria-description" | "placeholder" | "value"
+        ) {
+            self.count_text(value)?;
+        }
         match name {
-            "style" => self.ctx.stylesheet(value),
+            "style" => {
+                if matches!(tag, "head" | "title" | "meta" | "link" | "style" | "script") {
+                    self.violation(|| format!("<{tag}> may not carry a style attribute"));
+                }
+                self.ctx.stylesheet(value);
+            }
             "alt" | "title" | "placeholder" | "aria-label" => {
                 if self.mode == Mode::Html {
                     self.visible.push_str(value);

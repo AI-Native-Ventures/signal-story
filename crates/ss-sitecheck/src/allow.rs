@@ -593,9 +593,12 @@ pub const CSS_FAMILIES_PER_BUNDLE: usize = 16;
 pub const CSS_FONT_FACES_PER_BUNDLE: usize = 16;
 /// Longest `content` value, in bytes.
 pub const CSS_CONTENT_BYTES: usize = 64;
-/// Most css text in a bundle (every style element, style attribute and css
-/// file together), in bytes.
-pub const CSS_BUNDLE_BYTES: usize = 200_000;
+/// Most css text one page may use, in bytes: its own style elements and style
+/// attributes, plus every css file it links, each counted once.
+pub const CSS_PAGE_BYTES: usize = 200_000;
+/// Most css text the checker reads in a whole bundle (every style element,
+/// style attribute and css file together), in bytes. Past it, css is not read.
+pub const CSS_BUNDLE_BYTES: usize = 1024 * 1024;
 /// Largest blur or spread of a `box-shadow` or `text-shadow` layer, in px.
 pub const CSS_SHADOW_PX: f64 = 64.0;
 /// Most nested `(`, `[` and rule blocks css may hold.
@@ -608,8 +611,9 @@ pub const IMAGE_MAX_PIXELS: u64 = 16 * MEGAPIXEL;
 /// Most pixels the images of one page may have, each counted once per use:
 /// 60 megapixels.
 pub const PAGE_MAX_PIXELS: u64 = 60 * MEGAPIXEL;
-/// Most times one svg file may be used on one page (`img src`, css `url()` and
-/// `srcset` together, stylesheets the page links included).
+/// Most uses of svg files on one page, all svg files together: each `img src`,
+/// `srcset` entry, svg `image` and icon link counts once. An svg file may not be
+/// used from css `url()` at all.
 pub const SVG_USES_PER_PAGE: usize = 20;
 /// Most elements one page may hold.
 pub const PAGE_ELEMENTS: usize = 5_000;

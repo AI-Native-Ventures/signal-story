@@ -274,6 +274,9 @@ pub(super) struct Ctx<'a> {
     pub(super) image_uses: HashMap<String, usize>,
     /// Local stylesheets this file links, by the path as written.
     pub(super) linked_css: Vec<String>,
+    /// Bytes of css judged in this file (style elements and attributes; the
+    /// whole text of a css file).
+    pub(super) css_seen: usize,
 }
 
 impl Ctx<'_> {
@@ -330,6 +333,16 @@ impl Ctx<'_> {
             }),
             Res::Bad(why) => self.not_allowed(|| format!("{what} {why}: {raw}")),
             Res::Path(path) => {
+                if kind == Kind::Image
+                    && Limits::extension_of(&path) == "svg"
+                    && !matches!(what, "src" | "srcset image" | "href" | "link")
+                {
+                    self.not_allowed(|| {
+                        format!(
+                            "an svg file may only be used by an img (src or srcset) or an icon link, not by {what}: {raw}"
+                        )
+                    });
+                }
                 self.exists(&path, raw, what);
                 if kind == Kind::Image {
                     *self.image_uses.entry(path).or_insert(0) += 1;

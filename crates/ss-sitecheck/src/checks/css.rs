@@ -64,23 +64,8 @@ const GENERIC_FAMILIES: &[&str] = &[
     "status-bar",
 ];
 
-/// Words of the `font` shorthand that are not part of a family name.
-const FONT_WORDS: &[&str] = &[
-    "normal",
-    "italic",
-    "oblique",
-    "bold",
-    "bolder",
-    "lighter",
-    "small-caps",
-    "ultra-condensed",
-    "extra-condensed",
-    "condensed",
-    "semi-condensed",
-    "semi-expanded",
-    "expanded",
-    "extra-expanded",
-    "ultra-expanded",
+/// Keywords that can be the size in a `font` shorthand.
+const SIZE_WORDS: &[&str] = &[
     "xx-small",
     "x-small",
     "small",
@@ -92,6 +77,10 @@ const FONT_WORDS: &[&str] = &[
     "smaller",
     "larger",
 ];
+
+/// Heads of the elements a page never shows. A rule that names one of them
+/// may not set `display`.
+const HEAD_ELEMENTS: &[&str] = &["head", "title", "meta", "link", "style", "script"];
 
 /// Words that can sit in a `transition` item but are not its property.
 const TRANSITION_WORDS: &[&str] = &[
@@ -192,25 +181,48 @@ fn family_key(name: &str) -> String {
     out
 }
 
-/// The family part of the first item of a `font` shorthand: every token that
-/// is not a size, weight, style or line height. A family name cannot start with
-/// a digit, so nothing that names a font is dropped.
+/// Is the token the size of a `font` shorthand: a length or percentage (an
+/// angle is the slant of `oblique`), a size keyword, or a size function, with
+/// an optional `/line-height` stuck to it?
+fn is_font_size(token: &str) -> bool {
+    let head = token.split('/').next().unwrap_or(token);
+    let lower = head.to_ascii_lowercase();
+    if SIZE_WORDS.contains(&lower.as_str()) {
+        return true;
+    }
+    if ["calc(", "clamp(", "min(", "max("]
+        .iter()
+        .any(|f| lower.starts_with(f))
+    {
+        return true;
+    }
+    split_number(head).is_some_and(|(_, unit)| {
+        !unit.is_empty()
+            && !matches!(
+                unit.to_ascii_lowercase().as_str(),
+                "deg" | "rad" | "grad" | "turn"
+            )
+    })
+}
+
+/// The family part of the first item of a `font` shorthand: everything after
+/// the size and its optional line height, whatever the words are (the family
+/// of `12px bold small Foo` is `bold small Foo`). An item with no size
+/// (`inherit`, `menu`) is all family.
 fn shorthand_family(first: &str) -> String {
-    let kept: Vec<&str> = split_top(first, is_space)
-        .into_iter()
-        .filter(|t| {
-            let b = t.as_bytes();
-            let numeric = match b {
-                [c, ..] if c.is_ascii_digit() || matches!(c, b'.' | b'+' | b'/') => true,
-                [b'-', d, ..] => d.is_ascii_digit() || *d == b'.',
-                _ => false,
-            };
-            !(numeric
-                || t.contains(['(', ')'])
-                || FONT_WORDS.contains(&t.to_ascii_lowercase().as_str()))
-        })
-        .collect();
-    kept.join(" ")
+    let tokens = split_top(first, is_space);
+    let Some(size) = tokens.iter().position(|t| is_font_size(t)) else {
+        return tokens.join(" ");
+    };
+    let mut from = size + 1;
+    if tokens[size].ends_with('/') {
+        from += 1;
+    } else if tokens.get(from).is_some_and(|t| *t == "/") {
+        from += 2;
+    } else if tokens.get(from).is_some_and(|t| t.starts_with('/')) {
+        from += 1;
+    }
+    tokens.get(from..).unwrap_or_default().join(" ")
 }
 
 /// Is the token a number with a unit, as the start of a css length or time?
@@ -271,6 +283,59 @@ fn length_px(token: &str) -> Option<f64> {
     Some(n * factor)
 }
 
+/// What the innermost open rule block says about its declarations.
+#[derive(Clone, Copy, Default)]
+struct Block {
+    /// Inside an `@keyframes` block.
+    keyframes: bool,
+    /// The rule's selector names head, title, meta, link, style or script.
+    head_display: bool,
+}
+
+/// Does a selector list name one of [`HEAD_ELEMENTS`] as a type selector
+/// (`title`, `head > meta`, `a, link`, `:is(style)`; not `.title`, `#head`,
+/// `a:link` or `[title]`)?
+fn names_head_element(prelude: &str) -> bool {
+    let b = prelude.as_bytes();
+    let (mut quote, mut bracket, mut i) = (0u8, 0usize, 0usize);
+    while i < b.len() {
+        let c = b[i];
+        if quote != 0 {
+            if c == quote || c == b'\n' {
+                quote = 0;
+            }
+            i += 1;
+            continue;
+        }
+        match c {
+            b'"' | b'\'' => quote = c,
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            _ if bracket == 0 && c.is_ascii_alphabetic() => {
+                let len = b[i..]
+                    .iter()
+                    .take_while(|c| c.is_ascii_alphanumeric() || matches!(**c, b'-' | b'_'))
+                    .count();
+                let starts_compound = i == 0
+                    || matches!(
+                        b[i - 1],
+                        b' ' | b'\n' | b',' | b'>' | b'+' | b'~' | b'(' | b'|'
+                    );
+                if starts_compound
+                    && HEAD_ELEMENTS.contains(&prelude[i..i + len].to_ascii_lowercase().as_str())
+                {
+                    return true;
+                }
+                i += len;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
 fn is_keyframes_prelude(prelude: &str) -> bool {
     let t = trim_css(prelude);
     t.strip_prefix('@').is_some_and(|rest| {
@@ -297,13 +362,14 @@ impl Ctx<'_> {
     /// attribute or a css file): the bundle size cap, the character and url
     /// rules of [`Ctx::css`], the property allow-list, then the walk.
     pub(super) fn stylesheet(&mut self, text: &str) {
+        self.css_seen = self.css_seen.saturating_add(text.len());
         self.shared.css_bytes = self.shared.css_bytes.saturating_add(text.len());
         if self.shared.css_bytes > allow::CSS_BUNDLE_BYTES {
             if !self.shared.css_reported {
                 self.shared.css_reported = true;
                 self.too_complex(|| {
                     format!(
-                        "the bundle holds more than {} bytes of css (style elements, style attributes and css files together)",
+                        "the bundle holds more than {} bytes of css (style elements, style attributes and css files together); the rest is not read",
                         allow::CSS_BUNDLE_BYTES
                     )
                 });
@@ -370,7 +436,7 @@ impl Ctx<'_> {
         let b = text.as_bytes();
         let mut quote = 0u8;
         let mut closers: Vec<u8> = Vec::new();
-        let mut blocks: Vec<bool> = Vec::new();
+        let mut blocks: Vec<Block> = Vec::new();
         let mut piece = 0;
         let mut k = 0;
         while k < b.len() {
@@ -414,7 +480,7 @@ impl Ctx<'_> {
                         });
                         return;
                     }
-                    let here = blocks.last().copied().unwrap_or(false);
+                    let here = blocks.last().copied().unwrap_or_default();
                     match c {
                         b';' => self.css_value(&text[piece..k - 1], here),
                         b'{' => {
@@ -422,7 +488,11 @@ impl Ctx<'_> {
                                 self.not_allowed(|| "css rules are nested too deep".to_string());
                                 return;
                             }
-                            blocks.push(here || is_keyframes_prelude(&text[piece..k - 1]));
+                            let prelude = &text[piece..k - 1];
+                            blocks.push(Block {
+                                keyframes: here.keyframes || is_keyframes_prelude(prelude),
+                                head_display: here.head_display || names_head_element(prelude),
+                            });
                         }
                         _ => {
                             self.css_value(&text[piece..k - 1], here);
@@ -438,7 +508,7 @@ impl Ctx<'_> {
             self.not_allowed(|| "css has a ( or [ that is never closed".to_string());
             return;
         }
-        let here = blocks.last().copied().unwrap_or(false);
+        let here = blocks.last().copied().unwrap_or_default();
         self.css_value(&text[piece..], here);
     }
 
@@ -462,9 +532,8 @@ impl Ctx<'_> {
         }
     }
 
-    /// One declaration, as cut by the walk. `in_keyframes` is true inside an
-    /// `@keyframes` block.
-    fn css_value(&mut self, piece: &str, in_keyframes: bool) {
+    /// One declaration, as cut by the walk, in the innermost rule block.
+    fn css_value(&mut self, piece: &str, block: Block) {
         let piece = trim_css(piece);
         let Some(colon) = piece.find(':') else {
             return;
@@ -472,7 +541,7 @@ impl Ctx<'_> {
         let name = piece[..colon].trim_end_matches([' ', '\n']);
         let value = strip_important(&piece[colon + 1..]);
         let lname = name.to_ascii_lowercase();
-        if in_keyframes && lname != "transform" && lname != "opacity" {
+        if block.keyframes && lname != "transform" && lname != "opacity" {
             self.not_allowed(|| {
                 format!("@keyframes may only animate transform and opacity, not {name}")
             });
@@ -481,12 +550,19 @@ impl Ctx<'_> {
         if !allow::css_property_allowed(name) {
             return;
         }
+        if block.head_display && lname == "display" {
+            self.not_allowed(|| {
+                "display may not be set on head, title, meta, link, style or script".to_string()
+            });
+        }
         match lname.as_str() {
             "font-family" => self.font_family(&lname, value, false),
             "font" => self.font_family(&lname, value, true),
             "content" => {
                 if find_ci(value, 0, "var(").is_some() {
                     self.not_allowed(|| "content may not use var()".to_string());
+                } else if find_ci(value, 0, "attr(").is_some() {
+                    self.not_allowed(|| "content may not use attr()".to_string());
                 } else if value.len() > allow::CSS_CONTENT_BYTES {
                     self.too_complex(|| {
                         format!(
@@ -677,13 +753,59 @@ mod tests {
     }
 
     #[test]
-    fn shorthand_keeps_only_the_family() {
+    fn shorthand_keeps_everything_after_the_size() {
         assert_eq!(
             shorthand_family("italic bold 12px/1.5 Open Sans"),
             "Open Sans"
         );
         assert_eq!(shorthand_family("600 16px/1.4 \"Inter\""), "\"Inter\"");
         assert_eq!(shorthand_family("16px -apple-system"), "-apple-system");
+        assert_eq!(shorthand_family("12px bold small Foo"), "bold small Foo");
+        assert_eq!(shorthand_family("12px / 1.5 Foo"), "Foo");
+        assert_eq!(shorthand_family("12px /1.5 Foo"), "Foo");
+        assert_eq!(shorthand_family("12px/ 1.5 Foo"), "Foo");
+        assert_eq!(shorthand_family("small bold Foo"), "bold Foo");
+        assert_eq!(shorthand_family("oblique 10deg 12px Foo"), "Foo");
+        assert_eq!(
+            shorthand_family("italic small-caps 700 large/1.2 Foo"),
+            "Foo"
+        );
+        assert_eq!(shorthand_family("inherit"), "inherit");
+        assert_eq!(shorthand_family("clamp(1rem,2vw,3rem)/1.5 Foo"), "Foo");
+    }
+
+    #[test]
+    fn head_elements_are_found_by_type_selector_only() {
+        for yes in [
+            "title",
+            "head,title",
+            "HEAD",
+            "html > head",
+            "a, link",
+            ":is(style)",
+            "head title",
+            "a\ntitle",
+            "title::before",
+            "meta[name]",
+        ] {
+            assert!(names_head_element(yes), "{yes}");
+        }
+        for no in [
+            ".title",
+            "#head",
+            "a:link",
+            "[title]",
+            "a[title]",
+            "header",
+            "a[href=\"title\"]",
+            ".link,.meta",
+            "@media (min-width:1px)",
+            ".styled",
+            "p.script",
+            "x-link",
+        ] {
+            assert!(!names_head_element(no), "{no}");
+        }
         assert_eq!(family_key("  \"Open   Sans\" "), "open sans");
     }
 }
