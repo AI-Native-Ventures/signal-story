@@ -58,8 +58,14 @@ pub fn round_half_up(value: i64, step: i64) -> i64 {
     i64::try_from(rounded).unwrap_or(if value >= 0 { i64::MAX } else { i64::MIN })
 }
 
-/// One line: `monthly x days / month_days`, rounded half up to `round_to_cents`.
+/// One line. A line for a whole month (`days == month_days`) is the exact
+/// monthly price, never rounded (R45: a client never pays two amounts for the
+/// same full month). A part month is `monthly x days / month_days`, rounded
+/// half up to `round_to_cents` (R1).
 fn prorate(rules: &BillingRules, monthly_cents: i64, days: u32) -> Result<i64, BillingError> {
+    if days >= rules.month_days() {
+        return Ok(monthly_cents);
+    }
     let rounded = round_ratio_half_up(
         i128::from(monthly_cents) * i128::from(days),
         i128::from(rules.month_days()),
@@ -91,7 +97,9 @@ fn add(a: i64, b: i64) -> Result<i64, BillingError> {
 ///
 /// When the days left are at most `merge_next_cycle_if_days_left_at_most` (one
 /// day, on the 25th), the first charge also covers the whole next cycle: every
-/// item gets a second, full month line (rounded by the same rule). Lines are
+/// item gets a second, full month line. A full month line (here and for a join
+/// that leaves the whole month) is the exact monthly price, never rounded; only
+/// part-month lines are rounded. Lines are
 /// listed by period: all part-month lines in item order, then all full-month
 /// lines.
 pub fn quote(
@@ -145,8 +153,7 @@ pub fn quote(
             .ok_or(BillingError::DateOutOfRange)?;
         to = next.end;
         for item in items {
-            // The same rounding rule as every other line, so a whole month
-            // costs the same as the 26th's full-month line.
+            // A whole month: the exact monthly price (see `prorate`).
             let cents = prorate(rules, item.monthly_cents, of_days)?;
             total_cents = add(total_cents, cents)?;
             lines.push(QuoteLine {

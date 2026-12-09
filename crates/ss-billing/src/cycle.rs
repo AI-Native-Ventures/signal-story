@@ -40,8 +40,8 @@ pub(crate) fn try_cycle_containing(rules: &BillingRules, d: NaiveDate) -> Option
 /// Only at the very edge of chrono's calendar (year 262143 or -262143), where
 /// the cycle cannot be built. No real date gets there. It panics rather than
 /// return a made-up cycle, because Phase 4 loops on these functions and a fake
-/// value would never advance. Use [`quote`](crate::quote), which returns
-/// `DateOutOfRange`, when the date comes from outside.
+/// value would never advance. Untrusted dates (a request, a stored row) must go
+/// through [`quote`](crate::quote), which returns `DateOutOfRange` instead.
 pub fn cycle_containing(rules: &BillingRules, d: NaiveDate) -> Cycle {
     match try_cycle_containing(rules, d) {
         Some(cycle) => cycle,
@@ -55,6 +55,8 @@ pub fn cycle_containing(rules: &BillingRules, d: NaiveDate) -> Cycle {
 ///
 /// # Panics
 /// Only at the very edge of chrono's calendar, as for [`cycle_containing`].
+/// Dates that come from outside (a request, a stored row) must go through
+/// [`quote`](crate::quote), which returns `DateOutOfRange` instead of panicking.
 pub fn next_charge_on(rules: &BillingRules, after: NaiveDate) -> NaiveDate {
     let next = after
         .succ_opt()

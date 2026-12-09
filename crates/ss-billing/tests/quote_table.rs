@@ -435,6 +435,13 @@ fn next_charge_on_panics_at_the_chrono_maximum() {
 }
 
 #[test]
+#[should_panic(expected = "edge of the calendar")]
+fn next_charge_on_panics_at_the_chrono_minimum() {
+    // The cycle of the day after MIN starts a month before the calendar begins.
+    let _ = next_charge_on(&rules(), NaiveDate::MIN);
+}
+
+#[test]
 fn next_charge_is_always_after_and_a_loop_on_it_terminates() {
     // The guarantee Phase 4 relies on, up to the last day the functions accept.
     let mut day = d(2026, 12, 8);
@@ -454,21 +461,31 @@ fn next_charge_is_always_after_and_a_loop_on_it_terminates() {
 }
 
 #[test]
-fn whole_month_lines_use_the_same_rounding_rule() {
+fn a_full_month_is_the_exact_monthly_price_never_rounded() {
+    // R45: a client never pays two amounts for the same full month.
     // A price that is not whole rand: R499.50 a month.
     let items = vec![Item::new("odd", 49_950)];
-    // 26th join: a full month, 49950 rounded half up to the rand is 50000.
+    // 26th join: a full month, exactly 49950, equal to the recurring price.
     let q = quote(&rules(), &items, d(2026, 12, 26)).unwrap();
-    assert_eq!(q.lines[0].cents, 50_000);
-    assert_eq!(q.total_cents, 50_000);
-    // 25th join: 1 day (1665 -> 1700) plus a full month, the same 50000 as the 26th.
+    assert_eq!(q.lines[0].kind, LineKind::FullMonth);
+    assert_eq!(q.lines[0].cents, 49_950);
+    assert_eq!(q.total_cents, 49_950);
+    assert_eq!(q.total_cents, q.recurring_cents);
+    // 25th join: 1 day (49950/30 = 1665 rounds to 1700) plus the exact full month.
     let q = quote(&rules(), &items, d(2026, 12, 25)).unwrap();
+    assert_eq!(q.lines[0].kind, LineKind::PartMonth);
     assert_eq!(q.lines[0].cents, 1_700);
-    assert_eq!(q.lines[1].cents, 50_000);
-    assert_eq!(q.total_cents, 51_700);
-    // The recurring price stays the real monthly price.
-    assert_eq!(q.recurring_cents, 49_950);
-    assert_eq!(q.total_cents % 100, 0);
+    assert_eq!(q.lines[1].kind, LineKind::FullMonth);
+    assert_eq!(q.lines[1].cents, 49_950);
+    assert_eq!(q.lines[1].cents, q.recurring_cents);
+    assert_eq!(q.total_cents, 51_650);
+    // Part-month lines at R499.50 still round half up to the rand (R1).
+    let q = quote(&rules(), &items, d(2026, 12, 24)).unwrap(); // 2 days: 3330
+    assert_eq!(q.total_cents, 3_300);
+    let q = quote(&rules(), &items, d(2026, 12, 8)).unwrap(); // 18 days: 29970
+    assert_eq!(q.total_cents, 30_000);
+    let q = quote(&rules(), &items, d(2026, 12, 4)).unwrap(); // 22 days: 36630
+    assert_eq!(q.total_cents, 36_600);
 }
 
 #[test]
