@@ -77,9 +77,18 @@ pub fn next_charge_on(rules: &BillingRules, after: NaiveDate) -> NaiveDate {
 /// # Panics
 /// Only at the edge of chrono's calendar, as for [`cycle_containing`].
 pub fn days_left(rules: &BillingRules, on: NaiveDate) -> u32 {
-    let cycle = cycle_containing(rules, on);
-    let raw = u32::try_from((cycle.end - on).num_days() + 1).unwrap_or(0);
-    raw.min(rules.month_days())
+    match try_days_left(rules, on) {
+        Some(days) => days,
+        None => panic!("ss-billing: no billing cycle for {on}, it is at the edge of the calendar"),
+    }
+}
+
+/// [`days_left`] without the panic: `None` when `on` is outside chrono's
+/// calendar range. Result-returning callers use this form.
+pub(crate) fn try_days_left(rules: &BillingRules, on: NaiveDate) -> Option<u32> {
+    let cycle = try_cycle_containing(rules, on)?;
+    let raw = u32::try_from((cycle.end - on).num_days() + 1).ok()?;
+    Some(raw.min(rules.month_days()))
 }
 
 /// The business date (Africa/Johannesburg, UTC+2, no daylight saving) of an
