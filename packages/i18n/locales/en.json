@@ -315,6 +315,15 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentProblem": {
+      "everythingElse": "Everything else",
+      "eyebrow": "Needs you",
+      "fix": "Sign in to the registrar",
+      "remind": "Remind me in an hour",
+      "since": "Since",
+      "still_running": "Still running",
+      "waitingBecause": "Waiting because of it"
+    },
     "agentsSubNav": {
       "autonomy": "How much they ask",
       "browser": "Browser",
@@ -355,6 +364,40 @@
         "posts": "Posts for next week",
         "waiting": "Waiting for you"
       }
+    },
+    "browserHandoff": {
+      "agentSees": {
+        "nothing": "{agent} sees nothing"
+      },
+      "alsoHandsOver": "Also hands you the tab for",
+      "handBack": "Hand back to {agent}",
+      "needsYou": "Needs you",
+      "pictureLabel": "Picture of the page on {host}",
+      "pictures": "Pictures of this step",
+      "picturesState": {
+        "not_kept": "Not kept"
+      },
+      "remind": "Remind me in an hour",
+      "waiting": "Waiting behind it",
+      "whileYouType": "While you type",
+      "yourTurn": "Your turn. {agent} has stepped away from this tab."
+    },
+    "browserHistory": {
+      "approvedBy": "Approved by",
+      "clientSees": "The client sees",
+      "columns": {
+        "agent": "Agent",
+        "did": "Did",
+        "on": "On",
+        "open": "Open",
+        "outcome": "Outcome",
+        "when": "When"
+      },
+      "dayLabel": "Day: {day}",
+      "open": "Open",
+      "savedOn": "Saved on",
+      "tableLabel": "Browser runs",
+      "took": "Took"
     },
     "browserNow": {
       "approve": "Approve",
