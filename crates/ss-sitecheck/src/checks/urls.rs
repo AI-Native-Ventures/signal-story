@@ -455,108 +455,193 @@ impl Ctx<'_> {
 
     /// Judge css text (a style attribute, a style body, a css file, or any
     /// attribute holding `url(`).
+    ///
+    /// A character-level allow-list on the raw text, with no comment or string
+    /// state deciding anything: only printable ASCII, spaces and newlines; no
+    /// backslash, no `/*`, no `//`, no `@import`. Every `url(`, `src(`,
+    /// `image(` and `image-set(` found anywhere in the text (a plain substring
+    /// scan, so nothing can hide one) must name a local file written as
+    /// `^\s*(["']?)(\.?/)?[A-Za-z0-9_\-./]+\1\s*$`.
     pub(super) fn css(&mut self, css: &str) {
-        if css.contains('\\') {
-            self.not_allowed(|| "css may not contain a backslash".to_string());
-            return;
+        if let Some(c) = css_bad_char(css) {
+            self.not_allowed(|| {
+                format!(
+                    "css may only hold printable ASCII, spaces and newlines, and no backslash (found U+{:04X})",
+                    u32::from(c)
+                )
+            });
         }
-        // The raw text is judged, never a comment-stripped copy: a comment
-        // marker inside a string or an unquoted url makes a stripper and a
-        // browser disagree about what is left. A local path never needs `//`,
-        // and every remote url, protocol-relative url and `//` comment trick
-        // has one.
+        if css.contains("/*") {
+            self.not_allowed(|| "css comments are not allowed".to_string());
+        }
+        // Keep scanning after these: a remote url is then named by its own code.
         if css.contains("//") {
-            // Keep scanning: a remote url is then named by its own code too.
             self.not_allowed(|| "css may not contain //".to_string());
         }
-        let text = css;
-        if find_ci(text, 0, "@import").is_some() {
+        if find_ci(css, 0, "@import").is_some() {
             self.not_allowed(|| "@import is not allowed in css".to_string());
         }
-        let b = text.as_bytes();
-        // Depth of parentheses inside an `image-set(`; strings in there are
-        // targets, not plain strings.
-        let mut set_depth = 0usize;
-        let mut i = 0usize;
-        while i < b.len() {
+        for function in ["url(", "src(", "image("] {
+            self.css_arguments(css, function);
             if self.over {
                 return;
             }
-            match b[i] {
-                q @ (b'"' | b'\'') => {
-                    let Some(len) = b[i + 1..].iter().position(|&c| c == q) else {
-                        self.not_allowed(|| "a css string is never closed".to_string());
-                        return;
-                    };
-                    let s = &text[i + 1..i + 1 + len];
-                    if set_depth > 0 {
-                        self.resource(s, Kind::Image, "css image-set", true);
-                    } else if self.charge() && (s.contains(':') || s.starts_with("//")) {
-                        self.not_allowed(|| {
-                            format!("a css string holding a colon or starting with //: {s}")
-                        });
-                    }
-                    i += len + 2;
-                }
-                b'(' if set_depth > 0 => {
-                    set_depth += 1;
-                    i += 1;
-                }
-                b')' if set_depth > 0 => {
-                    set_depth -= 1;
-                    i += 1;
-                }
-                b'u' | b'U' | b's' | b'S' | b'i' | b'I' => match function_at(text, i) {
-                    Some((name_len, true)) => {
-                        set_depth += 1;
-                        i += name_len;
-                    }
-                    Some((name_len, false)) => i = self.css_url_argument(text, i + name_len),
-                    None => i += 1,
-                },
-                _ => i += 1,
+        }
+        self.css_image_sets(css);
+    }
+
+    /// Judge the argument of every `function` call in `text`.
+    fn css_arguments(&mut self, text: &str, function: &str) {
+        let b = text.as_bytes();
+        let mut from = 0;
+        while let Some(at) = find_ci(text, from, function) {
+            if !self.charge() {
+                return;
+            }
+            let start = at + function.len();
+            from = start;
+            let window = &b[start..b.len().min(start + CSS_ARGUMENT_CAP)];
+            let Some(len) = window.iter().position(|&c| c == b')') else {
+                self.not_allowed(|| format!("a css {function} is never closed or is too long"));
+                continue;
+            };
+            match text.get(start..start + len) {
+                Some(argument) => self.css_target(argument),
+                None => self.not_allowed(|| format!("a css {function} holds odd characters")),
             }
         }
     }
 
-    /// Judge the one argument of `url(` or `src(` whose text starts at `start`.
-    /// Returns the index after the closing parenthesis.
-    fn css_url_argument(&mut self, text: &str, start: usize) -> usize {
-        let b = text.as_bytes();
-        let rest = &text[start..];
-        let lead = rest.len() - rest.trim_start().len();
-        let first = start + lead;
-        if let Some(&q @ (b'"' | b'\'')) = b.get(first) {
-            let Some(len) = b[first + 1..].iter().position(|&c| c == q) else {
-                self.not_allowed(|| "a css string is never closed".to_string());
-                return b.len();
-            };
-            let target = &text[first + 1..first + 1 + len];
-            self.resource(target, Kind::Image, "css url", true);
-            let after = first + len + 2;
-            return text[after..].find(')').map_or(b.len(), |c| after + c + 1);
+    /// Judge one `url(` argument, or one quoted `image-set(` target.
+    fn css_target(&mut self, argument: &str) {
+        match local_css_path(argument) {
+            Some(path) => self.resource(path, Kind::Image, "css url", false),
+            None => {
+                self.not_allowed(|| {
+                    format!("a css url may only name a local file like assets/logo.png: {argument}")
+                });
+                // Also name a remote target by its own code.
+                let loose = argument.trim_matches(|c| matches!(c, ' ' | '\n' | '"' | '\''));
+                self.resource(loose, Kind::Image, "css url", false);
+            }
         }
-        let Some(close) = text[start..].find(')') else {
-            self.not_allowed(|| "a css url( is never closed".to_string());
-            return b.len();
+    }
+
+    /// Judge every `image-set(`: each entry is a quoted local file or a
+    /// `url(` (judged on its own) and at most one `1x` style resolution.
+    fn css_image_sets(&mut self, text: &str) {
+        const NAME: &str = "image-set(";
+        let b = text.as_bytes();
+        let mut from = 0;
+        while let Some(at) = find_ci(text, from, NAME) {
+            if !self.charge() {
+                return;
+            }
+            let start = at + NAME.len();
+            from = start;
+            let end = b.len().min(start + CSS_IMAGE_SET_CAP);
+            let mut depth = 1usize;
+            let mut close = None;
+            for (k, &c) in b[start..end].iter().enumerate() {
+                match c {
+                    b'(' => depth += 1,
+                    b')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = Some(start + k);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let body = close.and_then(|c| text.get(start..c));
+            let Some(body) = body else {
+                self.not_allowed(|| "a css image-set( is never closed or is too long".to_string());
+                continue;
+            };
+            for entry in body.split(',') {
+                self.css_image_set_entry(entry);
+                if self.over {
+                    return;
+                }
+            }
+        }
+    }
+
+    fn css_image_set_entry(&mut self, entry: &str) {
+        let t = entry.trim_matches(|c| matches!(c, ' ' | '\n'));
+        let rest = match t.as_bytes().first() {
+            Some(&q @ (b'"' | b'\'')) => match t[1..].find(char::from(q)) {
+                Some(close) => {
+                    self.css_target(&t[..close + 2]);
+                    &t[close + 2..]
+                }
+                None => {
+                    self.not_allowed(|| "a css string in image-set( is never closed".to_string());
+                    return;
+                }
+            },
+            // The url( inside is judged by the scan for url( on its own.
+            _ if find_ci(t, 0, "url(") == Some(0) => t.find(')').map_or("", |c| &t[c + 1..]),
+            _ => {
+                self.not_allowed(|| format!("an image-set( entry must be a local file: {t}"));
+                return;
+            }
         };
-        let target = text[start..start + close].trim();
-        self.resource(target, Kind::Image, "css url", true);
-        start + close + 1
+        let mut tokens = rest.split_whitespace();
+        let resolution_ok = |tok: &str| {
+            tok.strip_suffix('x').is_some_and(|n| {
+                !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+            })
+        };
+        let ok = match (tokens.next(), tokens.next()) {
+            (None, _) => true,
+            (Some(tok), None) => resolution_ok(tok),
+            _ => false,
+        };
+        if !ok {
+            self.not_allowed(|| {
+                format!("an image-set( entry may only add a resolution like 2x: {t}")
+            });
+        }
     }
 }
 
-/// If a css function name `url`, `src` or `image-set` followed by `(` starts at
-/// `i`, return the length of name and `(`, and whether it is `image-set`.
-fn function_at(text: &str, i: usize) -> Option<(usize, bool)> {
-    let rest = text.as_bytes().get(i..)?;
-    for (name, is_set) in [("url(", false), ("src(", false), ("image-set(", true)] {
-        let n = name.as_bytes();
-        if rest.len() >= n.len() && rest[..n.len()].eq_ignore_ascii_case(n) {
-            return Some((n.len(), is_set));
+/// Longest `url(` argument that is looked at.
+const CSS_ARGUMENT_CAP: usize = 512;
+/// Longest `image-set(` body that is looked at.
+const CSS_IMAGE_SET_CAP: usize = 512;
+
+/// The first character css may not hold: anything but printable ASCII, a space
+/// or a newline, and a backslash.
+fn css_bad_char(css: &str) -> Option<char> {
+    let at = css
+        .bytes()
+        .position(|b| !(b == b'\n' || (0x20..0x7f).contains(&b)) || b == b'\\')?;
+    css[at..].chars().next()
+}
+
+/// The path named by a `url(` argument, when it is exactly
+/// `^\s*(["']?)(\.?/)?[A-Za-z0-9_\-./]+\1\s*$` (the optional leading `./` or
+/// `/` is part of the character class) with no `//`.
+fn local_css_path(argument: &str) -> Option<&str> {
+    let t = argument.trim_matches(|c| matches!(c, ' ' | '\n'));
+    let inner = match t.as_bytes().first() {
+        Some(&q @ (b'"' | b'\'')) => {
+            if t.len() >= 2 && t.as_bytes()[t.len() - 1] == q {
+                &t[1..t.len() - 1]
+            } else {
+                return None;
+            }
         }
-    }
-    None
+        _ => t,
+    };
+    let plain = !inner.is_empty()
+        && inner
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b'/'));
+    (plain && !inner.contains("//")).then_some(inner)
 }
 
 /// Index of the first `needle` (ASCII, lower case) at or after `from`, ignoring
@@ -623,11 +708,50 @@ mod tests {
     }
 
     #[test]
-    fn css_functions_are_found() {
-        assert_eq!(function_at("url(x)", 0), Some((4, false)));
-        assert_eq!(function_at("URL(x)", 0), Some((4, false)));
-        assert_eq!(function_at("-webkit-image-set(x)", 8), Some((10, true)));
-        assert_eq!(function_at("src('x')", 0), Some((4, false)));
-        assert_eq!(function_at("user", 0), None);
+    fn css_targets_follow_the_pattern() {
+        for ok in [
+            "assets/logo.png",
+            " 'assets/logo.png' ",
+            "\"./a.png\"",
+            "/a.png",
+            "a_b-c.d/e.png",
+            "\n a.png \n",
+        ] {
+            assert!(local_css_path(ok).is_some(), "{ok:?}");
+        }
+        for bad in [
+            "",
+            " ",
+            "''",
+            "'a.png",
+            "a.png'",
+            "'a.png\"",
+            "a b.png",
+            "a//b.png",
+            "//a.png",
+            "http://a",
+            "a:b",
+            "a.png?x",
+            "a.png#x",
+            "a%20b.png",
+            "\"a.png\" 1x",
+            "a\tb.png",
+            "#frag",
+            "data:x",
+            "'a.png'x",
+        ] {
+            assert!(local_css_path(bad).is_none(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn css_characters_are_printable_ascii() {
+        assert_eq!(css_bad_char("a{b:c}\n x"), None);
+        assert_eq!(css_bad_char("a\tb"), Some('\t'));
+        assert_eq!(css_bad_char("a\\b"), Some('\\'));
+        assert_eq!(css_bad_char("a\u{200b}b"), Some('\u{200b}'));
+        assert_eq!(css_bad_char("a\u{a0}b"), Some('\u{a0}'));
+        assert_eq!(css_bad_char("a\rb"), Some('\r'));
+        assert_eq!(css_bad_char("a\u{7f}b"), Some('\u{7f}'));
     }
 }

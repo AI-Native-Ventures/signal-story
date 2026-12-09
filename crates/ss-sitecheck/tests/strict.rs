@@ -172,7 +172,6 @@ fn o2_css_attack_strings_are_blocked_in_style_attributes_bodies_and_files() {
         "background:url(data:image/png;base64,AAAA)",
         "background:url(javascript:x)",
         "content:'http://evil.example/'",
-        "content:'a:b'",
         "content:'//evil.example'",
         "background:url( '/x.png' )",
         "background:url(gone.png)",
@@ -212,7 +211,6 @@ fn local_css_is_still_fine() {
         "background:image-set('assets/logo.png' 1x, 'assets/photo-1.png' 2x)",
         "background:-webkit-image-set(url(assets/logo.png) 1x)",
         "font-family:'Helvetica Neue',sans-serif",
-        "color:red;/* a comment: with a colon */",
     ] {
         let b = with_body(&format!("<p style=\"{css}\">x</p>"));
         let r = run(&b);
@@ -1051,12 +1049,12 @@ fn r71_any_double_slash_blocks_in_every_place() {
 }
 
 #[test]
-fn r71_plain_local_css_with_a_comment_still_passes() {
+fn r71_plain_local_css_still_passes() {
     for css in [
         "a{color:red}",
-        "/* the footer */ a{color:red}",
         "a{background:url(assets/logo.png)}",
-        "a{background:url( 'assets/logo.png' ) /* logo */}",
+        "a{background:url( 'assets/logo.png' )}",
+        "a{content:'a:b'}",
     ] {
         let single = css.replace('"', "'");
         assert_clean(&with_head(&format!("<style>{css}</style>")), css);
@@ -1409,4 +1407,235 @@ fn r79_the_first_repeat_of_an_attribute_wins_with_few_and_many_attributes() {
         );
         assert_clean(&with_body(&dup), &format!("repeated names, {n}"));
     }
+}
+
+// ===========================================================================
+// Round 6 (R83): css is a character-level allow-list, svg references are capped
+// ===========================================================================
+
+#[test]
+fn r83_n6_a_quote_in_a_comment_cannot_hide_a_tab_split_url() {
+    let t = "\t";
+    for css in [
+        // The reviewer's probes.
+        format!("p{{background:/*'*/url(\"/{t}/evil.test/d1.png\")/*'*/}}"),
+        format!("p{{background:/*'*/url('/{t}/evil.test/e1.png')/*'*/}}"),
+        format!("p{{background-image:/*'*/image-set(\"/{t}/evil.test/d6.png\" 1x)/*'*/}}"),
+        format!("p{{background-image:/*\"*/image-set('/{t}/evil.test/d6.png' 1x)/*\"*/}}"),
+        // Variants: other control characters inside the split, no comment.
+        format!("p{{background:url(\"/{t}/evil.test/x.png\")}}"),
+        "p{background:url('/\n/evil.test/x.png')}".to_string(),
+        "p{background:url('/\r/evil.test/x.png')}".to_string(),
+        "p{background:url('/\u{b}/evil.test/x.png')}".to_string(),
+        "p{background:url('/\u{c}/evil.test/x.png')}".to_string(),
+        format!("p{{background:image-set('/{t}/evil.test/x.png' 1x)}}"),
+        // A comment alone, anywhere.
+        "p{color:red}/**/".to_string(),
+        "/* a */p{color:red}".to_string(),
+        "p{color:red/*".to_string(),
+    ] {
+        for (n, b) in css_in_all_three_places(&css).into_iter().enumerate() {
+            assert_blocked(&b, &format!("place {n}: {css:?}"));
+        }
+    }
+    // The entity spellings of the same attribute.
+    for page in [
+        "<p style=\"background:/*'*/url('/&#9;/evil.test/e1.png')/*'*/\">x</p>",
+        "<p style=\"background:/*'*/url(&quot;/&#x9;/evil.test/e1.png&quot;)/*'*/\">x</p>",
+        "<p style=\"background:/*&quot;*/url('/&Tab;/evil.test/e1.png')/*&quot;*/\">x</p>",
+    ] {
+        assert_blocked(&with_body(page), page);
+    }
+}
+
+#[test]
+fn r83_invisible_characters_block_inside_urls_and_strings() {
+    for ch in [
+        '\t', '\u{200b}', '\u{a0}', '\u{feff}', '\u{200d}', '\u{2028}', '\u{7f}', '\u{e9}', '\u{0}',
+    ] {
+        for css in [
+            format!("p{{background:url(assets/lo{ch}go.png)}}"),
+            format!("p{{background:url('assets/lo{ch}go.png')}}"),
+            format!("p{{background:url({ch}assets/logo.png)}}"),
+            format!("p{{content:'a{ch}b'}}"),
+            format!("p{{content:\"a{ch}b\"}}"),
+            format!("p{{background:image-set('assets/lo{ch}go.png' 1x)}}"),
+            format!("p{{color:red{ch}}}"),
+        ] {
+            for (n, b) in css_in_all_three_places(&css).into_iter().enumerate() {
+                assert_blocked(&b, &format!("place {n}: {css:?}"));
+            }
+        }
+    }
+}
+
+#[test]
+fn r83_urls_must_match_the_pattern_exactly() {
+    for arg in [
+        "assets/logo.png",
+        "'assets/logo.png'",
+        "\"assets/logo.png\"",
+        "  assets/logo.png  ",
+        " 'assets/logo.png' ",
+        "./assets/logo.png",
+    ] {
+        assert_clean(
+            &with_body(&format!(
+                "<p style=\"background:url({})\">x</p>",
+                arg.replace('"', "'")
+            )),
+            arg,
+        );
+    }
+    for arg in [
+        "",
+        "'assets/logo.png",
+        "assets/logo.png'",
+        "assets/logo.png?v=2",
+        "assets/logo.png#a",
+        "#frag",
+        "assets/photo%2D1.png",
+        "assets//logo.png",
+        "//assets/logo.png",
+        "assets/lo go.png",
+        "assets/logo.png 1x",
+        "http://evil.example/x.png",
+        "data:image/png;base64,AAAA",
+        "url(assets/logo.png",
+    ] {
+        let page = format!(
+            "<p style=\"background:url({})\">x</p>",
+            arg.replace('"', "'")
+        );
+        assert_blocked(&with_body(&page), arg);
+    }
+    // image-set: quoted local files with one resolution.
+    assert_clean(
+        &with_body("<p style=\"background:image-set('assets/logo.png' 1x, 'assets/photo-1.png' 2x)\">x</p>"),
+        "image-set",
+    );
+    for set in [
+        "image-set(assets/logo.png 1x)",
+        "image-set('assets/logo.png' 1x 2x)",
+        "image-set('assets/logo.png' big)",
+        "image-set('assets/logo.png' 1x,)",
+        "image-set('assets/logo.png' 1x",
+        "image-set('http://evil.example/x.png' 1x)",
+        "image-set('assets/logo.png?x' 1x)",
+        "-webkit-image-set(foo)",
+    ] {
+        let page = format!("<p style=\"background:{set}\">x</p>");
+        assert_blocked(&with_body(&page), set);
+    }
+}
+
+#[test]
+fn r83_a_css_comment_is_never_allowed() {
+    for css in [
+        "/* the footer */ a{color:red}",
+        "a{background:url( 'assets/logo.png' ) /* logo */}",
+        "a{color:red}/**/",
+        "a{color:red}/*",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            let r = assert_blocked(&b, &format!("place {n}: {css}"));
+            assert!(r.has(Code::HtmlNotAllowed), "{css}: {:#?}", r.findings);
+        }
+    }
+}
+
+// ---------- R83: svg reference caps ----------
+
+/// One mask with `children` circles, referenced by `refs` rects.
+fn mask_fan_out(kind: &str, children: usize, refs: usize) -> String {
+    let (open, close, attr) = match kind {
+        "mask" => ("<mask id=\"m\">", "</mask>", "mask"),
+        _ => ("<clipPath id=\"m\">", "</clipPath>", "clip-path"),
+    };
+    format!(
+        "<svg viewBox=\"0 0 10 10\"><defs>{open}{}{close}</defs>{}</svg>",
+        "<circle r=\"1\"/>".repeat(children),
+        format!("<rect width=\"1\" height=\"1\" {attr}=\"url(#m)\"/>").repeat(refs)
+    )
+}
+
+#[test]
+fn r83_n7_the_mask_and_clip_path_fan_out_is_capped() {
+    for kind in ["mask", "clipPath"] {
+        // At the caps: 200 children, 200 references.
+        assert_clean(&with_body(&mask_fan_out(kind, 200, 200)), kind);
+        // One over, either way.
+        let r = assert_blocked(&with_body(&mask_fan_out(kind, 201, 5)), kind);
+        assert!(
+            r.has(Code::HtmlTooComplex),
+            "{kind} children: {:#?}",
+            r.findings
+        );
+        let r = assert_blocked(&with_body(&mask_fan_out(kind, 5, 201)), kind);
+        assert!(
+            r.has(Code::HtmlTooComplex),
+            "{kind} refs: {:#?}",
+            r.findings
+        );
+        // The review's shape: 4,000 children, 5,000 references.
+        let started = std::time::Instant::now();
+        let r = assert_blocked(&with_body(&mask_fan_out(kind, 4000, 5000)), kind);
+        assert!(r.has(Code::HtmlTooComplex));
+        assert!(started.elapsed().as_secs_f64() < 5.0);
+    }
+    // Nested groups inside the mask count too.
+    let nested = format!(
+        "<svg><defs><mask id=\"m\">{}</mask></defs></svg>",
+        "<g><circle r=\"1\"/></g>".repeat(101)
+    );
+    let r = assert_blocked(&with_body(&nested), "nested in mask");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // The reference budget is per document, and gradient fills count.
+    let fills = format!(
+        "<svg><defs><linearGradient id=\"g\"><stop offset=\"0\"/></linearGradient></defs>{}</svg>",
+        "<rect fill=\"url(#g)\"/>".repeat(201)
+    );
+    let r = assert_blocked(&with_body(&fills), "201 fills");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    let two_docs = format!(
+        "<svg><defs><linearGradient id=\"g\"></linearGradient></defs>{0}</svg><svg><defs><linearGradient id=\"h\"></linearGradient></defs>{0}</svg>",
+        "<rect fill=\"url(#g)\"/>".repeat(150)
+    );
+    assert_clean(&with_body(&two_docs), "150 + 150 in two documents");
+}
+
+#[test]
+fn r83_svg_references_must_be_one_local_id() {
+    for fill in [
+        "url(#g)",
+        " url(#g) ",
+        "url(#g) red",
+        "url(#g) #fff",
+        "url(#a-b_C1)",
+    ] {
+        let svg = format!(
+            "<svg><defs><linearGradient id=\"g\"></linearGradient></defs><rect fill=\"{fill}\"/></svg>"
+        );
+        assert_clean(&with_body(&svg), fill);
+    }
+    for fill in [
+        "url(g)",
+        "url(#)",
+        "url(#a b)",
+        "url(#a.b)",
+        "url(#g) url(#h)",
+        "url(#g) red blue",
+        "URL(#g)",
+        "url(#g",
+        "url(http://evil.example/x.png)",
+        "url(#g) url(http://evil.example/x.png)",
+    ] {
+        let svg = format!("<svg><rect fill=\"{fill}\"/></svg>");
+        assert_blocked(&with_body(&svg), fill);
+    }
+    // A css style may not reference by fragment at all.
+    assert_blocked(
+        &with_body("<svg><rect style=\"fill:url(#g)\"/></svg>"),
+        "style fill",
+    );
 }

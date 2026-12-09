@@ -56,6 +56,12 @@ const H1_CAP: usize = 4096;
 const SVG_ELEMENT_CAP: usize = 10_000;
 /// Deepest nesting inside one svg document, counted from its `<svg>`.
 const SVG_DEPTH_CAP: usize = 64;
+/// Most `url(#id)` references one svg document may hold.
+const SVG_REFERENCE_CAP: usize = 200;
+/// Most elements inside one mask, clipPath, pattern, marker or filter.
+const SVG_CONTAINER_CAP: usize = 200;
+/// Svg elements that other elements draw through by reference.
+const SVG_CONTAINERS: &[&str] = &["mask", "clippath", "pattern", "marker", "filter"];
 
 /// The only elements allowed directly inside `<head>`.
 const HEAD_ALLOWED: &[&str] = &["meta", "title", "link", "style"];
@@ -217,6 +223,8 @@ enum Abort {
     Srcset,
     SvgElements,
     SvgDepth,
+    SvgReferences,
+    SvgChildren,
 }
 
 struct Attr<'a> {
@@ -785,6 +793,11 @@ struct Page<'p, 'c> {
     svg_elements: usize,
     /// Open clipPath and mask elements.
     mask_depth: usize,
+    /// `url(#id)` references seen in the current svg document.
+    svg_references: usize,
+    /// Elements counted inside each open mask, clipPath, pattern, marker or
+    /// filter (innermost last).
+    container_counts: Vec<usize>,
     head_depth: usize,
     /// Open elements that are hidden.
     hidden_depth: usize,
@@ -1234,7 +1247,19 @@ impl Page<'_, '_> {
                 if super::urls::find_ci(value, 0, "url(").is_some()
                     || super::urls::find_ci(value, 0, "image-set(").is_some()
                 {
-                    self.ctx.css(value);
+                    // In svg, a paint or reference attribute may name one local
+                    // `#id`; anything else is judged as css, which allows no `#`.
+                    if in_svg
+                        && matches!(name, "fill" | "stroke" | "clip-path" | "mask")
+                        && is_local_reference(value)
+                    {
+                        self.svg_references += 1;
+                        if self.svg_references > SVG_REFERENCE_CAP {
+                            return Err(Abort::SvgReferences);
+                        }
+                    } else {
+                        self.ctx.css(value);
+                    }
                 } else if !is_text_attribute(name) && starts_with_bad_scheme(value) {
                     self.violation(|| format!("the {name} attribute holds a script or data url"));
                 }
@@ -1267,12 +1292,20 @@ impl Page<'_, '_> {
         }
         if tag == "svg" && self.svg_depth == 0 {
             self.svg_elements = 0;
+            self.svg_references = 0;
+            self.container_counts.clear();
             self.svg_base = self.stack.len();
         }
         if self.svg_depth > 0 || tag == "svg" {
             self.svg_elements += 1;
             if self.svg_elements > SVG_ELEMENT_CAP {
                 return Err(Abort::SvgElements);
+            }
+            if let Some(count) = self.container_counts.last_mut() {
+                *count += 1;
+                if *count > SVG_CONTAINER_CAP {
+                    return Err(Abort::SvgChildren);
+                }
             }
             if !allow::SVG_ELEMENTS.contains(&tag) {
                 self.violation(|| format!("<{tag}> is not allowed inside svg"));
@@ -1313,7 +1346,12 @@ impl Page<'_, '_> {
         }
         match tag {
             "svg" => self.svg_depth += 1,
-            "clippath" | "mask" if self.svg_depth > 0 => self.mask_depth += 1,
+            name if self.svg_depth > 0 && SVG_CONTAINERS.contains(&name) => {
+                self.container_counts.push(0);
+                if matches!(name, "clippath" | "mask") {
+                    self.mask_depth += 1;
+                }
+            }
             "head" => self.head_depth += 1,
             _ => {}
         }
@@ -1359,8 +1397,11 @@ impl Page<'_, '_> {
         }
         match name {
             "svg" => self.svg_depth = self.svg_depth.saturating_sub(1),
-            "clippath" | "mask" if self.svg_depth > 0 => {
-                self.mask_depth = self.mask_depth.saturating_sub(1);
+            name if self.svg_depth > 0 && SVG_CONTAINERS.contains(&name) => {
+                self.container_counts.pop();
+                if matches!(name, "clippath" | "mask") {
+                    self.mask_depth = self.mask_depth.saturating_sub(1);
+                }
             }
             "head" => self.head_depth = self.head_depth.saturating_sub(1),
             "html" => self.html_closed = true,
@@ -1374,6 +1415,27 @@ impl Page<'_, '_> {
             _ => {}
         }
     }
+}
+
+/// Is `value` exactly one `url(#id)` (letters, digits, `_` and `-` in the id),
+/// optionally followed by one plain fallback word such as `red` or `#fff`?
+fn is_local_reference(value: &str) -> bool {
+    let t = value.trim_matches(|c| matches!(c, ' ' | '\n'));
+    let Some(rest) = t.strip_prefix("url(#") else {
+        return false;
+    };
+    let Some(close) = rest.find(')') else {
+        return false;
+    };
+    let id = &rest[..close];
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        && rest[close + 1..]
+            .trim()
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'#')
 }
 
 /// Is `content` exactly the two pairs `width=device-width` and
@@ -1456,6 +1518,8 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
         svg_base: 0,
         svg_elements: 0,
         mask_depth: 0,
+        svg_references: 0,
+        container_counts: Vec::new(),
         started: false,
         doctype_seen: false,
         html_seen: false,
@@ -1498,6 +1562,12 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
                 format!("an svg has more than {SVG_ELEMENT_CAP} elements")
             }
             Abort::SvgDepth => format!("an svg is nested more than {SVG_DEPTH_CAP} deep"),
+            Abort::SvgReferences => {
+                format!("an svg has more than {SVG_REFERENCE_CAP} url(#id) references")
+            }
+            Abort::SvgChildren => format!(
+                "a mask, clipPath, pattern, marker or filter holds more than {SVG_CONTAINER_CAP} elements"
+            ),
         };
         let file = page.ctx.file;
         page.ctx
@@ -2176,6 +2246,31 @@ mod hostile {
             "many urls in style attrs",
             shape("", "<i style=url(x)></i>"),
         );
+    }
+
+    #[test]
+    fn round_six_shapes() {
+        let style =
+            |unit: &str| format!("<style>{}</style>", unit.repeat(MAX_FILE / unit.len() - 2));
+        assert_bounded("css of open url(", style("url("));
+        assert_bounded("css of nested url(", style("url(url(url(url("));
+        assert_bounded("css of open image-set(", style("image-set("));
+        assert_bounded("css of image-set entries", style("image-set(url(x) 1x,"));
+        assert_bounded("css of local urls", style("a{background:url(x.png)}"));
+        assert_bounded("css of invisible characters", style("\u{200b}"));
+        assert_bounded("css of tabs", style("\t"));
+        assert_bounded(
+            "svg of references",
+            shape(
+                "<svg><mask id=\"m\"><circle/></mask>",
+                "<rect mask=\"url(#m)\"/>",
+            ),
+        );
+        assert_bounded(
+            "svg of one huge mask",
+            shape("<svg><mask id=\"m\">", "<circle/>"),
+        );
+        assert_bounded("svg of masks", shape("<svg>", "<mask><circle/></mask>"));
     }
 
     #[test]
