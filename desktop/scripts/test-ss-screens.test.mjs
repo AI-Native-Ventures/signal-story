@@ -69,6 +69,15 @@ test("--changed picks an entry whose fixture or board changed", () => {
   assert.equal(board.env.SS_SCREENS, "admin/SignInSent");
 });
 
+test("--changed maps a behaviour spec beside a screen to that screen's entries", () => {
+  const plan = planRun({
+    ...base,
+    args: ["--changed"],
+    git: diff(["desktop/src/ss/screens/SignIn.spec.ts"]),
+  });
+  assert.equal(plan.env.SS_SCREENS, "admin/SignIn,admin/SignInSent");
+});
+
 test("--changed runs everything when the library, the harness or the checker changed", () => {
   const everything = [
     "packages/ui/src/buttons/Button.tsx",
@@ -76,6 +85,8 @@ test("--changed runs everything when the library, the harness or the checker cha
     "desktop/src/ss/harness/main.tsx",
     "tools/pixel/compare.mjs",
     "desktop/src/ss/screens/shared.ts",
+    "desktop/tests/visual/ss-screen-checks.ts",
+    "desktop/tests/visual/ss-harness.browser.spec.ts",
   ];
   for (const file of everything) {
     const plan = planRun({ ...base, args: ["--changed"], git: diff([file]) });

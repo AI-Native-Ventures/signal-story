@@ -21,6 +21,9 @@ board in the browser, on fixture data, before any server exists.
    looser limit needs a named entry with a reason in `PINNED` in the spec) plus exact copy: the visible text of board
    and screen (whitespace collapsed, placeholders included) must be equal; a failure lists missing and extra words.
    Pixel diffs: `desktop/test-results/ss-screens/diffs/`.
+6. Behaviour (click, tick, type, keyboard, callbacks) lives in a spec beside the screen, `src/ss/screens/X.spec.ts`.
+   `pnpm -C desktop test:screens` collects `src/ss/screens/**/*.spec.ts` with the board checks (one `testMatch` in
+   `playwright.screens.config.ts`).
 
 ## Commands
 
@@ -36,4 +39,13 @@ board in the browser, on fixture data, before any server exists.
 - A board whose screen is not its first `body > div`: add `"admin/X": { selector: "..." }` to `REF_SELECTORS`.
 - The harness loads only the library's CSS. If a screen needs a style the library lacks, add a component to
   `packages/ui` (with its story), not CSS here.
+- Use the library for what it draws: `Notice`, `Table` and `AdminShell` as they are, never a local copy. The copy check
+  ignores text that is visually hidden (the standard sr-only pattern: out of the flow, 1px, clipped), found from computed
+  style, so the lead word of a `Notice` ("Heads up:") and the header text of a `Table` with `hideHeader` are not copy.
+  The board side is read as it is. Hidden text is for screen readers and stays in the screen.
+- The page is as high as the board: each screen is drawn in a viewport of the board's own width and height (the size of
+  the element the board draws, read from the board itself), so an `AdminShell` frame (`min-height: 100vh`) is as tall as
+  a board of any height (880, 784, 1100). Do not drop `AdminShell` or add a height to make a short board fit.
+- The harness's own tests (`tests/visual/ss-harness.browser.spec.ts`) draw fixture screens from
+  `src/ss/harness/fixture-screens.tsx` (`?screen=fixture/<Name>`, not in the registry) against fixture boards.
 - The board is the truth, quirks included: `admin/SignIn` is 784 tall, not the manifest's 720, so the screen is.

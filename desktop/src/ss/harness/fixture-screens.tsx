@@ -1,0 +1,27 @@
+// Fixture screens for the harness's own tests (tests/visual/ss-harness.browser.spec.ts). They are NOT in the screen
+// registry (screens.ts), so no board pixel check runs on them; `ss-harness.html?screen=fixture/<Name>` renders one.
+import { AdminShell, Notice } from "@signal-story/ui";
+import type { ComponentType } from "react";
+
+/** The library Notice, tone attention: it carries a visually hidden lead word for screen readers. */
+function NoticeAttention() {
+  return (
+    <Notice surface="admin" tone="attention" title="Payment is late">
+      Check the card on file.
+    </Notice>
+  );
+}
+
+/** The library AdminShell: a frame that is `min-height: 100vh`. */
+function FullHeightFrame() {
+  return (
+    <AdminShell nav={<nav aria-label="Fixture" style={{ width: 232 }} />}>
+      <p>Frame</p>
+    </AdminShell>
+  );
+}
+
+export const FIXTURE_SCREENS: Record<string, ComponentType<{ vm: never }>> = {
+  "fixture/FullHeightFrame": FullHeightFrame,
+  "fixture/NoticeAttention": NoticeAttention,
+};
