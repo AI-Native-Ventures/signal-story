@@ -3,8 +3,9 @@
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use ss_p6_rules::browser::{
-    buy_address, checks, classify, first_failure, gap_for, pace, site_trust_after, AddressBuy,
-    Check, Ctx, Decision, Expected, Observed, Outcome, Pace, Refusal, SiteTrust, Window,
+    buy_address, checks, classify, first_failure, gap_for, known_actions, pace, site_trust_after,
+    AddressBuy, Check, Ctx, Decision, Expected, Observed, Outcome, Pace, Refusal, Scope, SiteTrust,
+    Slot, Window,
 };
 use std::path::PathBuf;
 use std::time::Duration;
@@ -16,6 +17,8 @@ struct Row {
     decision: String,
     example_actions: Vec<String>,
     action_keys: Vec<String>,
+    #[serde(default)]
+    scheduling_actions: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,7 +68,10 @@ fn classify_matches_the_golden_table() {
 
 #[test]
 fn unknown_and_empty_actions_ask_even_on_a_trusted_site() {
-    let trusted = Ctx { site_trusted: true };
+    let trusted = Ctx {
+        site_trusted: true,
+        ..Ctx::default()
+    };
     for a in ["something_new", "", "   ", "Read a page and then delete it"] {
         assert_eq!(classify(a, &Ctx::default()), Decision::AskAlways, "{a:?}");
         assert_eq!(classify(a, &trusted), Decision::AskAlways, "{a:?} trusted");
@@ -79,7 +85,13 @@ fn action_names_ignore_case_and_outer_spaces() {
         Decision::AskUntilTrusted
     );
     assert_eq!(
-        classify("SEND_POST_SCHEDULE", &Ctx { site_trusted: true }),
+        classify(
+            "SEND_POST_SCHEDULE",
+            &Ctx {
+                site_trusted: true,
+                ..Ctx::default()
+            }
+        ),
         Decision::Go
     );
 }
@@ -108,7 +120,10 @@ fn address_buy_fails_closed_on_nonsense_money() {
 
 #[test]
 fn trusted_site_still_hands_over_credentials_and_payments() {
-    let ctx = Ctx { site_trusted: true };
+    let ctx = Ctx {
+        site_trusted: true,
+        ..Ctx::default()
+    };
     assert_eq!(classify("credential_or_code", &ctx), Decision::HandOver);
     assert_eq!(classify("pay_other", &ctx), Decision::HandOver);
     assert_eq!(classify("send_post_schedule", &ctx), Decision::Go);
@@ -116,15 +131,136 @@ fn trusted_site_still_hands_over_credentials_and_payments() {
 
 #[test]
 fn trust_never_lifts_the_always_ask_or_the_capped_rows() {
-    let trusted = Ctx { site_trusted: true };
-    for row in golden().rows {
-        let before = classify(&row.key, &Ctx::default());
-        let after = classify(&row.key, &trusted);
-        if before == Decision::AskUntilTrusted {
-            assert_eq!(after, Decision::Go, "{}", row.key);
-        } else {
-            assert_eq!(after, before, "{}", row.key);
+    for scope in [Scope::SchedulingOnly, Scope::Anything] {
+        let trusted = Ctx {
+            site_trusted: true,
+            scope,
+        };
+        for row in golden().rows {
+            let before = classify(&row.key, &Ctx::default());
+            let after = classify(&row.key, &trusted);
+            if before == Decision::AskUntilTrusted {
+                assert_eq!(after, Decision::Go, "{} {scope:?}", row.key);
+            } else {
+                assert_eq!(after, before, "{} {scope:?}", row.key);
+            }
+            // The aliases of the always-ask rows stay asking on a trusted site, both scopes.
+            if before != Decision::AskUntilTrusted {
+                for a in &row.action_keys {
+                    assert_eq!(classify(a, &trusted), before, "{a} {scope:?}");
+                }
+            }
         }
+    }
+}
+
+#[test]
+fn trust_covers_only_scheduling_by_default_and_the_whole_row_when_widened() {
+    let mut s = SiteTrust::new();
+    for _ in 0..20 {
+        s = site_trust_after(s, Outcome::ApprovedUnchanged, 20);
+    }
+    assert!(s.trusted);
+    assert_eq!(s.scope, Scope::SchedulingOnly);
+    assert_eq!(classify("schedule_post", &s.ctx()), Decision::Go);
+    assert_eq!(classify("send_post_schedule", &s.ctx()), Decision::Go);
+    assert_eq!(classify("Schedule a week of posts", &s.ctx()), Decision::Go);
+    for ask in ["answer_review", "Answer a review"] {
+        assert_eq!(classify(ask, &s.ctx()), Decision::AskUntilTrusted, "{ask}");
+    }
+
+    let mut wide = SiteTrust::with_scope(Scope::Anything);
+    for _ in 0..20 {
+        wide = site_trust_after(wide, Outcome::ApprovedUnchanged, 20);
+    }
+    assert!(wide.trusted);
+    assert_eq!(classify("answer_review", &wide.ctx()), Decision::Go);
+    assert_eq!(classify("schedule_post", &wide.ctx()), Decision::Go);
+    for ask in ["change_settings", "delete", "remove_post"] {
+        assert_eq!(classify(ask, &wide.ctx()), Decision::AskAlways, "{ask}");
+    }
+    assert_eq!(classify("pay_other", &wide.ctx()), Decision::HandOver);
+}
+
+#[test]
+fn an_untrusted_site_asks_for_scheduling_whatever_the_scope() {
+    for scope in [Scope::SchedulingOnly, Scope::Anything] {
+        let ctx = Ctx {
+            site_trusted: false,
+            scope,
+        };
+        assert_eq!(classify("schedule_post", &ctx), Decision::AskUntilTrusted);
+        assert_eq!(classify("answer_review", &ctx), Decision::AskUntilTrusted);
+    }
+}
+
+#[test]
+fn actions_that_are_not_on_the_board_are_unknown_and_ask() {
+    for a in ["send_message", "post_now"] {
+        for ctx in [
+            Ctx::default(),
+            Ctx {
+                site_trusted: true,
+                scope: Scope::Anything,
+            },
+        ] {
+            assert_eq!(classify(a, &ctx), Decision::AskAlways, "{a}");
+        }
+    }
+}
+
+#[test]
+fn the_scope_survives_every_answer() {
+    for scope in [Scope::SchedulingOnly, Scope::Anything] {
+        let mut s = SiteTrust::with_scope(scope);
+        for out in [
+            Outcome::ApprovedUnchanged,
+            Outcome::Edited,
+            Outcome::Rejected,
+            Outcome::Mistake,
+        ] {
+            s = site_trust_after(s, out, 20);
+            assert_eq!(s.scope, scope, "{out:?}");
+        }
+    }
+}
+
+#[test]
+fn the_rust_table_is_in_the_golden_file_too() {
+    // The reverse of classify_matches_the_golden_table: nothing is known in Rust only. Every golden alias and
+    // scheduling action is known; and a name that is not in the golden file is unknown (asks).
+    let rows = golden().rows;
+    let golden_names: Vec<String> = rows
+        .iter()
+        .flat_map(|r| {
+            r.action_keys
+                .iter()
+                .chain(r.example_actions.iter())
+                .chain(r.scheduling_actions.iter())
+        })
+        .map(|s| s.to_lowercase())
+        .collect();
+    for name in known_actions() {
+        assert!(
+            golden_names.iter().any(|g| g == name),
+            "{name} is known in Rust but not in the golden file"
+        );
+    }
+    // Scheduling actions listed in the golden file lift on a trusted site under the default scope, and no
+    // other action in the file does.
+    let trusted = Ctx {
+        site_trusted: true,
+        ..Ctx::default()
+    };
+    let scheduling: Vec<String> = rows
+        .iter()
+        .flat_map(|r| r.scheduling_actions.iter().map(|s| s.to_lowercase()))
+        .collect();
+    assert_eq!(scheduling.len(), 3);
+    for n in &golden_names {
+        let lifted = classify(n, &trusted) == Decision::Go
+            && classify(n, &Ctx::default()) == Decision::AskUntilTrusted;
+        assert_eq!(lifted, scheduling.contains(n), "{n}");
     }
 }
 
@@ -183,6 +319,7 @@ fn a_zero_threshold_never_earns_trust_and_counts_do_not_overflow() {
     let near_max = SiteTrust {
         trusted: false,
         clean_approvals: u32::MAX,
+        scope: Scope::SchedulingOnly,
     };
     let _ = site_trust_after(near_max, Outcome::ApprovedUnchanged, 20);
 }
@@ -269,6 +406,105 @@ fn other_days_already_scheduled_do_not_block_these_days() {
         ..observed_ok()
     };
     assert_eq!(first_fail(&o), None);
+}
+
+fn with_slots(job: &[&str], page: &[&str]) -> Option<&'static str> {
+    let exp = Expected {
+        slots: job.iter().map(|s| s.to_string()).collect(),
+        ..expected()
+    };
+    let obs = Observed {
+        already_scheduled: page.iter().map(|s| s.to_string()).collect(),
+        ..observed_ok()
+    };
+    first_failure(&checks(&obs, &exp))
+}
+
+#[test]
+fn slots_match_whatever_the_spelling_or_case() {
+    // The page says "mon", the job says "Mon": the same slot, so the job must ask.
+    assert_eq!(with_slots(&["Mon"], &["mon"]), Some("not_there_already"));
+    assert_eq!(
+        with_slots(&["Mon"], &[" MONDAY "]),
+        Some("not_there_already")
+    );
+    assert_eq!(
+        with_slots(&["Monday 09:00"], &["mon 9:00"]),
+        Some("not_there_already")
+    );
+    assert_eq!(
+        with_slots(&["Mon, 15:00"], &["monday 15:00"]),
+        Some("not_there_already")
+    );
+    // A day with no time on one side could be any time that day.
+    assert_eq!(
+        with_slots(&["Mon 09:00"], &["Mon"]),
+        Some("not_there_already")
+    );
+    assert_eq!(
+        with_slots(&["Mon"], &["Mon 09:00"]),
+        Some("not_there_already")
+    );
+}
+
+#[test]
+fn different_slots_do_not_block() {
+    assert_eq!(with_slots(&["Mon 09:00"], &["Mon 15:00"]), None);
+    assert_eq!(with_slots(&["Mon 09:00"], &["Tue 09:00", "wed"]), None);
+    assert_eq!(
+        with_slots(&["Mon", "Wed", "Fri"], &["Tue", "Thu 10:00"]),
+        None
+    );
+    assert_eq!(with_slots(&["Mon"], &[]), None);
+}
+
+#[test]
+fn a_page_slot_that_cannot_be_read_counts_as_possibly_there_already() {
+    for bad in [
+        "14 Dec",
+        "Mon 14 Dec",
+        "tomorrow",
+        "",
+        "   ",
+        "Mon 24:00",
+        "Mon 9:5",
+        "Mon 09:00 extra",
+        "Monn",
+        "2026-12-14T09:00",
+    ] {
+        assert_eq!(
+            with_slots(&["Tue"], &[bad]),
+            Some("not_there_already"),
+            "{bad:?}"
+        );
+        // Even next to a readable slot that does not clash.
+        assert_eq!(
+            with_slots(&["Tue"], &["Mon", bad]),
+            Some("not_there_already"),
+            "{bad:?} with another"
+        );
+    }
+}
+
+#[test]
+fn a_job_slot_that_cannot_be_read_asks_too() {
+    assert_eq!(with_slots(&["next week"], &[]), Some("not_there_already"));
+    assert_eq!(
+        with_slots(&["Mon", "?"], &["Tue"]),
+        Some("not_there_already")
+    );
+}
+
+#[test]
+fn slot_parse_reads_the_board_spellings() {
+    let want = |s: &str| Slot::parse(s).unwrap_or_else(|| panic!("{s} should parse"));
+    assert_eq!(want("Mon, 15:00"), want("monday 15:00"));
+    assert_eq!(want("Wed 15:00").minute, Some(15 * 60));
+    assert_eq!(want("fri").minute, None);
+    assert_eq!(want("sun 0:00").minute, Some(0));
+    assert_eq!(want("sat 23:59").minute, Some(23 * 60 + 59));
+    assert_eq!(Slot::parse("Mon 9"), None);
+    assert_eq!(Slot::parse("Mon 9:00 am"), None);
 }
 
 #[test]
