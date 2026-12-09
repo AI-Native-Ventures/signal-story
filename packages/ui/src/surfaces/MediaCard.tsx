@@ -84,9 +84,7 @@ export function MediaCard(props: MediaCardProps) {
             {selected ? <Icon name="check" size={16} strokeWidth={2.5} /> : null}
             {selected ? t("surfaces.media.selected") : t("surfaces.media.select")}
           </button>
-          <Button
-            size="admin-36"
-            variant="quiet"
+          <Button size="admin-36" variant="quiet"
             href={detailsHref}
             onClick={onDetails && ((event) => isPlainLeftClick(event) && onDetails(event))}
           >

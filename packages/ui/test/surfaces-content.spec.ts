@@ -112,6 +112,17 @@ test.describe("media card: choice", () => {
     await expect(page.getByRole("group", { name: /Furniture & Upholstery/ }).getByRole("button")).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("Details: a plain click calls onDetails (and the page stays put), a Ctrl click does not", async ({ page }) => {
+    await open(page, "surfaces-media-live");
+    const details = page.getByRole("group", { name: "Antique and vintage furniture dealers" }).getByRole("link", { name: "Details" });
+    await expect(page.locator("output")).toHaveText("Details opened: none");
+    await details.click({ modifiers: ["Control"] });
+    await expect(page.locator("output")).toHaveText("Details opened: none");
+    await details.click();
+    await expect(page.locator("output")).toHaveText("Details opened: antique");
+    expect(new URL(page.url()).hash).toBe("#surfaces-media-live");
+  });
+
   test("selected: a 2px accent border, a dark button with a tick; not selected: a 1px hairline and an outlined button", async ({ page }) => {
     await open(page, "surfaces-media-live");
     const on = page.getByRole("group", { name: /Furniture & Upholstery/ });

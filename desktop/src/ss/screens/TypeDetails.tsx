@@ -1,7 +1,19 @@
 import { t } from "@signal-story/i18n";
-import { AdminNav, Button, ChoicePill, ModalSurface } from "@signal-story/ui";
-import { type CSSProperties, type ReactNode, useId, useState } from "react";
-import { SpritePhoto } from "./SpritePhoto.tsx";
+import {
+  AdminNav,
+  Button,
+  ChoicePill,
+  ModalSurface,
+  SpritePhoto,
+  isPlainLeftClick,
+} from "@signal-story/ui";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useId,
+  useState,
+} from "react";
 import type { TypeDetailsVm } from "./TypeDetails.vm.ts";
 
 // admin/TypeDetails: the business type card (a library modal surface) on the solid admin scrim, beside the admin nav.
@@ -93,6 +105,27 @@ export type TypeDetailsScreenProps = {
   onBack?: () => void;
 };
 
+type Local = {
+  signature: string;
+  picked: readonly string[];
+  showAll: boolean;
+};
+
+const initial = (vm: TypeDetailsVm, signature: string): Local => ({
+  signature,
+  picked: vm.selectedTags
+    .filter((tag) => vm.tags.includes(tag))
+    .slice(0, MAX_TAGS),
+  showAll: false,
+});
+
+/** A click on a link-button that the page handles itself: plain clicks only, so Cmd and Ctrl keep opening new tabs. */
+const handle = (action: () => void) => (event: MouseEvent<HTMLElement>) => {
+  if (!isPlainLeftClick(event)) return;
+  event.preventDefault();
+  action();
+};
+
 /** Discovery: business type details. Up to 3 tags narrow the search; "Show all" reveals every tag. */
 export function TypeDetailsScreen({
   vm,
@@ -103,16 +136,25 @@ export function TypeDetailsScreen({
   onAlsoTry,
   onBack,
 }: TypeDetailsScreenProps) {
-  const [picked, setPicked] = useState<readonly string[]>(() =>
-    vm.selectedTags.slice(0, MAX_TAGS),
-  );
-  const [showAll, setShowAll] = useState(false);
+  // Derived from the view model: other content starts the picks and "Show all" again, and a pick that is no longer
+  // in the tag list is dropped, so `onFind` never sends a tag that left the screen.
+  const signature = JSON.stringify(vm);
+  const [state, setState] = useState(() => initial(vm, signature));
+  let local = state;
+  if (state.signature !== signature) {
+    local = initial(vm, signature);
+    setState(local);
+  }
+  const { picked, showAll } = local;
 
   const full = picked.length >= MAX_TAGS;
   const toggle = (tag: string) => {
     const on = picked.includes(tag);
     if (!on && full) return;
-    setPicked(on ? picked.filter((p) => p !== tag) : [...picked, tag]);
+    setState({
+      ...local,
+      picked: on ? picked.filter((p) => p !== tag) : [...picked, tag],
+    });
     onToggleTag?.(tag, !on);
   };
   const tags = showAll ? vm.tags : vm.tags.slice(0, vm.visibleTagCount);
@@ -132,14 +174,14 @@ export function TypeDetailsScreen({
                 size="admin-34"
                 variant="secondary"
                 href="#industry"
-                onClick={onBack ? () => onBack() : undefined}
+                onClick={onBack ? handle(onBack) : undefined}
               >
                 {t("typeDetails.back")}
               </Button>
               <Button
                 size="admin-40"
                 href="#campaign"
-                onClick={onFind ? () => onFind([...picked]) : undefined}
+                onClick={onFind ? handle(() => onFind([...picked])) : undefined}
               >
                 {t("typeDetails.find")}
               </Button>
@@ -152,6 +194,9 @@ export function TypeDetailsScreen({
             </div>
             <span style={DESCRIPTION}>{vm.description}</span>
           </div>
+          {/* The board draws these names, "Find this type in" and "Also try" as the same toggle pills (aria-pressed buttons).
+              The library has no pill that is a plain button or link, so they keep the toggle look and role. The names
+              here are display only: pressing one does nothing. The other two groups call a handler and never stay on. */}
           <Section label={t("typeDetails.aliases")}>
             {vm.aliases.map((name) => (
               <ChoicePill
@@ -184,7 +229,7 @@ export function TypeDetailsScreen({
                 surface="admin"
                 selected={false}
                 onChange={() => {
-                  setShowAll(true);
+                  setState({ ...local, showAll: true });
                   onShowAllTags?.();
                 }}
               >

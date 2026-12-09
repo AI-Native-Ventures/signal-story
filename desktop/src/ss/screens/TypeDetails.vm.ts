@@ -1,4 +1,4 @@
-import type { SpriteCell } from "./DiscoveryIndustry.vm.ts";
+import type { SpriteCell } from "@signal-story/ui";
 
 /** The business type details card ("Discovery: business type details"). */
 export type TypeDetailsVm = {

@@ -9,10 +9,11 @@ import {
   MediaCard,
   PageTitle,
   SearchField,
+  SpritePhoto,
+  isPlainLeftClick,
 } from "@signal-story/ui";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type MouseEvent, useState } from "react";
 import type { BusinessTypeCard, IndustryVm } from "./DiscoveryIndustry.vm.ts";
-import { SpritePhoto } from "./SpritePhoto.tsx";
 
 // admin/Industry: the admin shell, a header card, sector chips with a search box, the business type cards and a dark
 // bottom line that counts the selection. The header card and the bottom line have no library component (the header
@@ -103,12 +104,37 @@ export type DiscoveryIndustryScreenProps = {
   vm: IndustryVm;
   /** A card's Select button was pressed; `selected` is the new state. */
   onToggleType?: (id: string, selected: boolean) => void;
-  /** "Details" was followed on a card. */
+  /**
+   * "Details" was followed on a card. When given, a plain click is handled here and the link's own address is not
+   * followed (so a router and the browser never both navigate); a Cmd or Ctrl click still opens a new tab.
+   */
   onDetails?: (id: string) => void;
-  /** "View selection": the ids picked on this page. */
+  /** "View selection": the ids counted in the bottom line (picked here, then those picked on other industry pages). */
   onViewSelection?: (ids: string[]) => void;
-  /** "Find prospects": the ids picked on this page. */
+  /** "Find prospects": the same ids as the bottom line counts. */
   onFind?: (ids: string[]) => void;
+};
+
+/** What the screen holds on top of its view model. It starts again whenever the view model's content changes. */
+type Local = {
+  signature: string;
+  sector: string | null;
+  search: string;
+  picked: ReadonlySet<string>;
+};
+
+const initial = (vm: IndustryVm, signature: string): Local => ({
+  signature,
+  sector: null,
+  search: "",
+  picked: new Set(vm.types.filter((c) => c.selected).map((c) => c.id)),
+});
+
+/** A click on a link-button that the page handles itself: plain clicks only, so Cmd and Ctrl keep opening new tabs. */
+const handle = (action: () => void) => (event: MouseEvent<HTMLElement>) => {
+  if (!isPlainLeftClick(event)) return;
+  event.preventDefault();
+  action();
 };
 
 /** Discovery: one industry. Sector chips and search narrow the cards; the bottom line counts what is selected. */
@@ -119,17 +145,25 @@ export function DiscoveryIndustryScreen({
   onViewSelection,
   onFind,
 }: DiscoveryIndustryScreenProps) {
-  const [sector, setSector] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [picked, setPicked] = useState<ReadonlySet<string>>(
-    () => new Set(vm.types.filter((c) => c.selected).map((c) => c.id)),
-  );
+  // Derived from the view model: a new view model (other content) starts the selection, filter and search again, so
+  // no id that left the screen can be sent. The same content passed again (a new object) changes nothing.
+  const signature = JSON.stringify(vm);
+  const [state, setState] = useState(() => initial(vm, signature));
+  let local = state;
+  if (state.signature !== signature) {
+    local = initial(vm, signature);
+    setState(local);
+  }
+  const { sector, search, picked } = local;
+  const setSector = (next: string | null) =>
+    setState({ ...local, sector: next });
+  const setSearch = (next: string) => setState({ ...local, search: next });
 
   const toggle = (id: string) => {
     const next = new Set(picked);
     const selected = !next.delete(id);
     if (selected) next.add(id);
-    setPicked(next);
+    setState({ ...local, picked: next });
     onToggleType?.(id, selected);
   };
 
@@ -140,11 +174,13 @@ export function DiscoveryIndustryScreen({
       (needle === "" ||
         `${c.name} ${c.examples}`.toLowerCase().includes(needle)),
   );
-  const names = [
-    ...vm.types.filter((c) => picked.has(c.id)).map((c) => c.name),
-    ...vm.alsoSelected.map((c) => c.name),
+  // The bottom line, "View selection" and "Find prospects" all read this one list: picked here, then picked elsewhere.
+  const selection = [
+    ...vm.types.filter((c) => picked.has(c.id)),
+    ...vm.alsoSelected,
   ];
-  const ids = vm.types.filter((c) => picked.has(c.id)).map((c) => c.id);
+  const names = selection.map((c) => c.name);
+  const ids = selection.map((c) => c.id);
 
   const card = (c: BusinessTypeCard) => (
     <div key={c.id} style={CELL}>
@@ -158,7 +194,14 @@ export function DiscoveryIndustryScreen({
         selected={picked.has(c.id)}
         onSelect={() => toggle(c.id)}
         detailsHref={`#type/${c.id}`}
-        onDetails={onDetails ? () => onDetails(c.id) : undefined}
+        onDetails={
+          onDetails
+            ? (event) => {
+                event.preventDefault();
+                onDetails(c.id);
+              }
+            : undefined
+        }
       />
     </div>
   );
@@ -257,14 +300,16 @@ export function DiscoveryIndustryScreen({
               size="admin-40"
               variant="onDark"
               href="#selection"
-              onClick={onViewSelection ? () => onViewSelection(ids) : undefined}
+              onClick={
+                onViewSelection ? handle(() => onViewSelection(ids)) : undefined
+              }
             >
               {t("industry.selection.view")}
             </Button>
             <Button
               size="admin-40"
               href="#campaign"
-              onClick={onFind ? () => onFind(ids) : undefined}
+              onClick={onFind ? handle(() => onFind(ids)) : undefined}
             >
               {t("industry.selection.find")}
             </Button>

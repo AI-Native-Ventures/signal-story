@@ -1,5 +1,4 @@
-/** One picture in a sprite sheet: column and row of the cell (each cell is one card header). */
-export type SpriteCell = { col: number; row: number };
+import type { SpriteCell } from "@signal-story/ui";
 
 /** A business type card on the industry page. */
 export type BusinessTypeCard = {
