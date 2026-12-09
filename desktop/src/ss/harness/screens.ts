@@ -14,6 +14,7 @@ export const SCREENS: Record<string, ScreenLoader> = {
   "admin/Campaign": () => import("../screens/Campaign.tsx").then((m) => m.CampaignScreen),
   "admin/Campaigns": () => import("../screens/Campaigns.tsx").then((m) => m.CampaignsScreen),
   "admin/Industry": () => import("../screens/DiscoveryIndustry.tsx").then((m) => m.DiscoveryIndustryScreen),
+  "admin/Lead": () => import("../screens/Lead.tsx").then((m) => m.LeadScreen),
   "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
   "admin/LeadsList": () => import("../screens/LeadsList.tsx").then((m) => m.LeadsListScreen),
   "admin/NewCampaign": () => import("../screens/NewCampaign.tsx").then((m) => m.NewCampaignScreen),

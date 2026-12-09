@@ -1,0 +1,69 @@
+{
+  "id": "l1",
+  "name": "Bravo Upholstery",
+  "now": "2026-12-09T09:20:00+02:00",
+  "navCounts": { "needs": 5 },
+  "stage": "Preview sent",
+  "with": "Lerato K.",
+  "commission": "10%, R50 a month",
+  "fit": {
+    "score": 92,
+    "label": "Strong fit",
+    "tags": [
+      "Furniture upholstery",
+      "Facebook only",
+      "No website",
+      "38 Google reviews",
+      "On WhatsApp"
+    ],
+    "onlineToday": "A Facebook page, last post in March",
+    "rating": "4.6 from 38 reviews",
+    "preview": "Opened 2 times, last 20 minutes ago"
+  },
+  "timeline": [
+    {
+      "at": "2026-12-09T09:00:00+02:00",
+      "text": "Opened the preview again. Lerato K. calls today."
+    },
+    {
+      "at": "2026-12-06T10:00:00+02:00",
+      "text": "Preview unopened for 72 hours. Sent to Lerato K."
+    },
+    {
+      "at": "2026-12-03T11:30:00+02:00",
+      "text": "Preview ready. Link sent on WhatsApp."
+    },
+    { "at": "2026-12-03T09:40:00+02:00", "text": "Tapped Build it." },
+    { "at": "2026-12-03T08:12:00+02:00", "text": "First offer sent." },
+    {
+      "at": "2026-12-02T16:00:00+02:00",
+      "text": "Found by Scout in Upholstery, Soweto and Tembisa."
+    }
+  ],
+  "whatsapp": {
+    "status": "Replied",
+    "number": "071 555 0133",
+    "firstMessage": "First offer, 3 Dec 08:12",
+    "replyWindow": "Open until 09:40 tomorrow"
+  },
+  "plan": "R500 a month",
+  "nextStep": "Call today",
+  "contact": {
+    "owner": "Vusi Dlamini",
+    "website": null,
+    "address": "Orlando East, Soweto"
+  },
+  "source": {
+    "foundOn": "Google Maps",
+    "campaign": "Upholstery",
+    "foundAt": "2026-12-02T16:00:00+02:00"
+  },
+  "lostReasons": [
+    "Not interested",
+    "Already has a website",
+    "Too expensive",
+    "No longer trading",
+    "Wrong number",
+    "Other"
+  ]
+}
