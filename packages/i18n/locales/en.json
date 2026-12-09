@@ -330,6 +330,69 @@
       "now": "Now",
       "rules": "Rules",
       "sites": "Sites and sign-ins"
+    },
+    "rules": {
+      "errors": {
+        "endCeiling": "End cannot be after {ceiling}.",
+        "numbers": "Use numbers only",
+        "range": "Use a whole number from {min} to {max}."
+      },
+      "freePreviews": {
+        "codes": "Codes last",
+        "confirm": "Before we build, confirm",
+        "confirmBoth": "WhatsApp and email, with a code each",
+        "confirmWhatsapp": "WhatsApp only",
+        "minutes": "minutes",
+        "perContact": "Free previews for one number or email",
+        "perDevice": "Previews from one phone or computer a day",
+        "realEmails": "Email addresses that must be real",
+        "realEmailsNote": "Checked before a code is sent",
+        "wrongTries": "Wrong tries before a new code is needed"
+      },
+      "paymentFails": {
+        "callLabel": "Days until someone calls",
+        "callText": "An entrepreneur or a person calls",
+        "day0": "Day 0",
+        "day0Text": "The payment fails",
+        "days": "days",
+        "downLabel": "Days until the website comes down",
+        "downText": "The website comes down",
+        "pauseLabel": "Days until the website pauses",
+        "pauseText": "The website pauses",
+        "retryLabel": "Days until the card is tried again",
+        "retryText": "The card is tried again"
+      },
+      "posts": {
+        "approveFirst": "Clients can switch to approve every post first",
+        "onTheDay": "Post on the day unless the client says stop"
+      },
+      "quiet": {
+        "agentSends": "The agent sends the message",
+        "callsLabel": "Calls to try",
+        "callsText": "Calls before giving up",
+        "callsUnit": "calls",
+        "hoursLabel": "Hours before an entrepreneur gets the call",
+        "hoursText": "With no reply, an entrepreneur gets the call",
+        "hoursUnit": "hours",
+        "lost": "Lost",
+        "lostText": "The lead is closed",
+        "offerSent": "Offer or preview sent"
+      },
+      "sections": {
+        "freePreviews": "Free previews from the website",
+        "paymentFails": "When a payment fails",
+        "posts": "Posts we put up for clients",
+        "quiet": "When an owner goes quiet",
+        "sending": "Sending"
+      },
+      "sending": {
+        "fromLabel": "Sending hours, from",
+        "hours": "Sending hours",
+        "newChats": "New chats a day, per number",
+        "to": "to",
+        "toLabel": "Sending hours, to"
+      },
+      "title": "Rules and timers"
     }
   },
   "shells": {
