@@ -94,6 +94,7 @@
       "add": "Add a number",
       "addDialog": {
         "cancel": "Cancel",
+        "failed": "This number was not added to the stop list. Try again.",
         "number": "Phone number",
         "said": "What they said",
         "save": "Add to the stop list",

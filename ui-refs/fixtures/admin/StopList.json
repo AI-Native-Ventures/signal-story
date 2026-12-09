@@ -2,6 +2,7 @@
   "onList": 37,
   "addedThisWeek": 4,
   "heldBack": 2,
+  "canExport": true,
   "rows": [
     { "id": "stop-sbu-spares", "business": "Sbu Spares", "endingDigits": "0144", "said": "Not interested, told Thabo M.", "when": "Monday", "campaign": "Car services, Tembisa" },
     { "id": "stop-thulis-salon", "business": "Thuli's Salon", "endingDigits": "2290", "said": "Stop", "when": "4 Dec", "campaign": "Hair and beauty, Soweto" },

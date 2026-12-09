@@ -173,22 +173,21 @@ test("hold, sort and the pager call back", async () => {
   assert.deepEqual(onPage.log, [["next"], ["previous"]]);
 });
 
-test("remove: the Remove button and the row's tick both hand back that row's business id", async () => {
+test("remove: the Remove button hands back that row's business id, and it is the only way to drop a business", async () => {
   const vm = fixture("Batch");
   const onRemove = calls();
-  const { getAllByRole, getByRole } = await mount(
+  const { getAllByRole, getByRole, queryAllByRole } = await mount(
     "DailyList.tsx",
     "DailyListScreen",
     { vm, onRemove },
   );
   getAllByRole("button", { name: "Remove" })[2].click();
-  getByRole("checkbox", {
-    name: "On tomorrow's list: Kopano Glass",
-  }).click();
-  assert.deepEqual(onRemove.log, [
-    ["biz-lindiwe-tailoring"],
-    ["biz-kopano-glass"],
-  ]);
+  assert.deepEqual(onRemove.log, [["biz-lindiwe-tailoring"]]);
+  // The row's tick is a picture as the board draws it: no control, and clicking it does nothing.
+  assert.equal(queryAllByRole("checkbox").length, 0);
+  const tick = getByRole("img", { name: "On tomorrow's list: Kopano Glass" });
+  tick.click();
+  assert.equal(onRemove.log.length, 1);
 });
 
 test("remove: after the list changes, only ids still on screen can be handed back", async () => {
@@ -280,38 +279,135 @@ test("open, export and the pager call back with their payloads", async () => {
   assert.deepEqual(onPage.log, [["next"]]);
 });
 
-test("add a number: the dialog hands back the typed number and words, and starts empty each time", async () => {
+/** Presses a button by name inside act, so the async work it starts (onAdd, state updates) settles before we look. */
+const press = (view, name) =>
+  view.act(async () => {
+    view.fireEvent.click(view.getByRole("button", { name }));
+  });
+
+/** Opens the Add dialog, types a number and words, and presses Add. */
+async function fillAndAdd(view, number, said) {
+  await press(view, "Add a number");
+  view.fireEvent.change(view.getByLabelText("Phone number"), {
+    target: { value: number },
+  });
+  view.fireEvent.change(view.getByLabelText("What they said"), {
+    target: { value: said },
+  });
+  await press(view, "Add to the stop list");
+}
+
+test("add a number: on success the number and words reach onAdd trimmed, the dialog closes and starts empty next time", async () => {
   const onAdd = calls();
-  const { getByRole, getByLabelText, queryByRole, fireEvent } = await mount(
-    "StopList.tsx",
-    "StopListScreen",
-    { vm: fixture("StopList"), onAdd },
-  );
+  const view = await mount("StopList.tsx", "StopListScreen", {
+    vm: fixture("StopList"),
+    onAdd,
+  });
+  const { getByLabelText, queryByRole } = view;
   assert.equal(queryByRole("dialog"), null);
 
-  fireEvent.click(getByRole("button", { name: "Add a number" }));
-  fireEvent.change(getByLabelText("Phone number"), {
-    target: { value: " 0710000144 " },
-  });
-  fireEvent.change(getByLabelText("What they said"), {
-    target: { value: "Stop" },
-  });
-  fireEvent.click(getByRole("button", { name: "Add to the stop list" }));
+  await fillAndAdd(view, " 0710000144 ", " Stop ");
   assert.deepEqual(onAdd.log, [["0710000144", "Stop"]]);
   assert.equal(queryByRole("dialog"), null);
 
   // Reopened: nothing left over from last time.
-  fireEvent.click(getByRole("button", { name: "Add a number" }));
+  await press(view, "Add a number");
   assert.equal(getByLabelText("Phone number").value, "");
   assert.equal(getByLabelText("What they said").value, "");
   // An empty number is not added.
-  fireEvent.click(getByRole("button", { name: "Add to the stop list" }));
+  await press(view, "Add to the stop list");
   assert.equal(onAdd.log.length, 1);
   // Cancel adds nothing.
-  fireEvent.change(getByLabelText("Phone number"), {
+  view.fireEvent.change(getByLabelText("Phone number"), {
     target: { value: "0710000999" },
   });
-  fireEvent.click(getByRole("button", { name: "Cancel" }));
+  await press(view, "Cancel");
   assert.equal(onAdd.log.length, 1);
   assert.equal(queryByRole("dialog"), null);
+});
+
+test("add a number: when onAdd rejects or throws the dialog stays open with the typed values and an error", async () => {
+  for (const failure of [
+    () => Promise.reject(new Error("422 bad number")),
+    () => {
+      throw new Error("offline");
+    },
+  ]) {
+    const calledWith = [];
+    const onAdd = (...args) => {
+      calledWith.push(args);
+      return failure();
+    };
+    const view = await mount("StopList.tsx", "StopListScreen", {
+      vm: fixture("StopList"),
+      onAdd,
+    });
+    const { getByLabelText, queryByRole, getByRole, unmount } = view;
+    await fillAndAdd(view, "0710000144", "Stop");
+    assert.match(text(getByRole("alert")), /was not added to the stop list/);
+    assert.ok(queryByRole("dialog"), "the dialog is still open");
+    assert.equal(getByLabelText("Phone number").value, "0710000144");
+    assert.equal(getByLabelText("What they said").value, "Stop");
+    assert.equal(calledWith.length, 1);
+    // The admin can try again.
+    await press(view, "Add to the stop list");
+    assert.equal(calledWith.length, 2);
+    unmount();
+  }
+});
+
+test("add a number: a failure then a success closes the dialog, clears the error and the typed number", async () => {
+  let attempt = 0;
+  const onAdd = async () => {
+    attempt += 1;
+    if (attempt === 1) throw new Error("offline");
+  };
+  const view = await mount("StopList.tsx", "StopListScreen", {
+    vm: fixture("StopList"),
+    onAdd,
+  });
+  const { getByLabelText, queryByRole } = view;
+  await fillAndAdd(view, "0710000144", "Stop");
+  assert.ok(queryByRole("alert"));
+  await press(view, "Add to the stop list");
+  assert.equal(queryByRole("dialog"), null);
+  await press(view, "Add a number");
+  assert.equal(getByLabelText("Phone number").value, "");
+  assert.equal(queryByRole("alert"), null);
+});
+
+test("add a number: while the add is in flight a second press does not send it twice and the dialog stays open", async () => {
+  let release = () => {};
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const calledWith = [];
+  const onAdd = (...args) => {
+    calledWith.push(args);
+    return gate;
+  };
+  const view = await mount("StopList.tsx", "StopListScreen", {
+    vm: fixture("StopList"),
+    onAdd,
+  });
+  const { queryByRole } = view;
+  await fillAndAdd(view, "0710000144", "Stop");
+  await press(view, "Add to the stop list");
+  assert.equal(calledWith.length, 1);
+  assert.ok(queryByRole("dialog"), "still open until it resolves");
+  await view.act(async () => release());
+  assert.equal(queryByRole("dialog"), null);
+});
+
+test("export: the Export button shows only when the view model says canExport", async () => {
+  const shown = await mount("StopList.tsx", "StopListScreen", {
+    vm: fixture("StopList"),
+  });
+  assert.ok(shown.queryByRole("button", { name: "Export" }));
+  shown.unmount();
+  const hidden = await mount("StopList.tsx", "StopListScreen", {
+    vm: { ...fixture("StopList"), canExport: false },
+  });
+  assert.ok(!hidden.queryByRole("button", { name: "Export" }), "Export hidden");
+  assert.ok(hidden.queryByRole("button", { name: "Add a number" }));
 });

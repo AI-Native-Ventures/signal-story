@@ -23,6 +23,11 @@ export type StopListVm = {
   addedThisWeek: number;
   /** Messages the list is holding back right now. */
   heldBack: number;
+  /**
+   * Whether this admin may export the list (the export file holds full numbers). The Export button shows only when
+   * true. The server still refuses an export to anyone without the right.
+   */
+  canExport: boolean;
   rows: StopRowVm[];
   /** The rows shown: "1 to 4 of 37". */
   page: { from: number; to: number; total: number };

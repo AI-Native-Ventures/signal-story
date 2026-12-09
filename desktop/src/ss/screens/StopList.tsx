@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Modal,
+  Notice,
   PageTitle,
   StatTile,
   Table,
@@ -31,8 +32,12 @@ const ACTIONS: CSSProperties = {
 
 export type StopListScreenProps = {
   vm: StopListVm;
-  /** The admin filled in the "Add a number" dialog. The number leaves the screen here and is never drawn. */
-  onAdd?: (number: string, said: string) => void;
+  /**
+   * The admin filled in the "Add a number" dialog. The number leaves the screen here and is never drawn.
+   * Resolve when the number is on the stop list. Reject (or throw) when it is not: the dialog then stays open with the
+   * typed number and an error, so the admin never believes a number is blocked when the add failed.
+   */
+  onAdd?: (number: string, said: string) => Promise<void> | void;
   onExport?: () => void;
   /** Open the business behind a stop (`StopRowVm.id`). */
   onOpen?: (id: string) => void;
@@ -50,15 +55,27 @@ export function StopListScreen({
   const [adding, setAdding] = useState(false);
   const [number, setNumber] = useState("");
   const [said, setSaid] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const close = () => {
     setAdding(false);
     setNumber("");
     setSaid("");
+    setFailed(false);
   };
-  const save = () => {
-    if (number.trim() === "") return;
-    onAdd?.(number.trim(), said.trim());
-    close();
+  // Closes and clears only when onAdd succeeds. A rejection keeps the dialog open with what was typed.
+  const save = async () => {
+    if (saving || !onAdd || number.trim() === "") return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await onAdd(number.trim(), said.trim());
+      close();
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <OutreachFrame minHeight={860}>
@@ -77,13 +94,15 @@ export function StopListScreen({
           >
             {t("outreach.stop.add")}
           </Button>
-          <Button
-            size="admin-34"
-            variant="secondary"
-            onClick={() => onExport?.()}
-          >
-            {t("outreach.stop.export")}
-          </Button>
+          {vm.canExport ? (
+            <Button
+              size="admin-34"
+              variant="secondary"
+              onClick={() => onExport?.()}
+            >
+              {t("outreach.stop.export")}
+            </Button>
+          ) : null}
         </div>
       </div>
       <StatRow>
@@ -135,19 +154,31 @@ export function StopListScreen({
       </Card>
       <Modal
         open={adding}
-        onClose={close}
+        onClose={() => {
+          if (!saving) close();
+        }}
         title={t("outreach.stop.addDialog.title")}
         footer={
           <>
-            <Button size="admin-34" variant="secondary" onClick={close}>
+            <Button
+              size="admin-34"
+              variant="secondary"
+              disabled={saving}
+              onClick={close}
+            >
               {t("outreach.stop.addDialog.cancel")}
             </Button>
-            <Button size="admin-34" onClick={save}>
+            <Button size="admin-34" loading={saving} onClick={save}>
               {t("outreach.stop.addDialog.save")}
             </Button>
           </>
         }
       >
+        {failed ? (
+          <Notice surface="admin" tone="danger">
+            {t("outreach.stop.addDialog.failed")}
+          </Notice>
+        ) : null}
         <TextField
           label={t("outreach.stop.addDialog.number")}
           type="tel"

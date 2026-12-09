@@ -4,9 +4,9 @@ import {
   Breadcrumb,
   Button,
   Card,
-  Checkbox,
   DropdownTrigger,
   HairlineRow,
+  Icon,
   PageTitle,
   ProgressBar,
   StatTile,
@@ -48,6 +48,19 @@ const COLUMN: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: "var(--ss-space-16)",
+};
+// The row's tick is a picture, not a control (the board draws a static box): a business leaves the list only through
+// its Remove button. Same box as the library's checked admin Checkbox, which is a button and so cannot be read-only.
+const TICK: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  boxSizing: "border-box",
+  width: "var(--ss-admin-checkbox-width)",
+  height: "var(--ss-admin-checkbox-width)",
+  borderRadius: "var(--ss-admin-checkbox-border-radius)",
+  background: "var(--ss-admin-checkbox-selected-background)",
+  color: "var(--ss-color-surface)",
 };
 const NAME: CSSProperties = {
   display: "block",
@@ -181,12 +194,13 @@ export function DailyListScreen({
     id: row.id,
     cells: {
       include: (
-        <Checkbox
-          surface="admin"
-          checked
-          onChange={() => onRemove?.(row.id)}
-          label={t("outreach.batch.who.included", { name: row.name })}
-        />
+        <span
+          role="img"
+          aria-label={t("outreach.batch.who.included", { name: row.name })}
+          style={TICK}
+        >
+          <Icon name="check" size={14} />
+        </span>
       ),
       business: (
         <>
