@@ -1440,3 +1440,41 @@ test("schemas use only keywords the shared schema-lite supports (it throws on an
     assertSupported({ type: "string", contentEncoding: "base64" }),
   );
 });
+
+test("the shared and the pack fence-format.md agree on the Designer parts", () => {
+  const pack = read("fence-format.md");
+  const shared = readFileSync(join(PACK, "../shared/fence-format.md"), "utf8");
+  const lines = pack.split("\n");
+  // the lines that must be the same text in both files
+  const same = [
+    ...lines.filter((l) => /^\| \((a|b|c)\) /.test(l)),
+    ...lines.filter((l) => /^[1-4]\. (Normalise|Convert|Split|Take)/.test(l)),
+    ...lines.filter((l) => l.startsWith("Photos are never URLs")),
+    ...lines.filter((l) => l.startsWith("The one URL field")),
+    ...lines.filter((l) => l.startsWith("Shapes (b) and (c) skip")),
+    "=====BEGIN UNTRUSTED DATA FROM THE OWNER <id>=====",
+    "=====END UNTRUSTED DATA FROM THE OWNER <id>=====",
+    REMINDER,
+  ];
+  assert.ok(
+    same.length >= 13,
+    "the comparison covers the shapes, the steps and the block",
+  );
+  for (const line of same) {
+    assert.ok(
+      shared.includes(line),
+      `shared fence-format.md has: ${line.slice(0, 70)}`,
+    );
+  }
+  // the old Designer rules are gone from both
+  for (const doc of [pack, shared]) {
+    assert.ok(!doc.includes("photoUrls"));
+    assert.ok(!doc.includes("narrower rule"));
+  }
+  // the Designer header: ids and note are strings, generation and tries left are bare numbers
+  assert.match(
+    shared,
+    /\| Designer \| `Job:` and `Preview:` as JSON strings, `Generation:` and `Tries left:` as bare numbers/,
+  );
+  assert.match(pack, /`generation` and `triesLeft` are bare JSON numbers/);
+});
