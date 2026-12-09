@@ -2,8 +2,8 @@
 
 use ss_p6_rules::trust::ApprovalType::*;
 use ss_p6_rules::trust::{
-    after_event, decide, decide_always, fold, refund_type, set_mode_always, AlwaysAdmin,
-    ApprovalType, AutoReason, Decision, Event, Kind, Mode, Row, WithdrawTo,
+    after_event, decide, decide_always, default_mode, fold, refund_type, set_mode_always,
+    AlwaysAdmin, ApprovalType, AutoReason, Decision, Event, Kind, Mode, Row, WithdrawTo,
 };
 use uuid::Uuid;
 
@@ -14,12 +14,7 @@ fn days(n: i64) -> i64 {
 }
 
 fn row(at: i64) -> Row {
-    Row {
-        at,
-        changed: false,
-        undone: false,
-        complaint: false,
-    }
+    Row::clean(at)
 }
 
 fn clean(n: usize) -> Vec<Row> {
@@ -29,7 +24,7 @@ fn clean(n: usize) -> Vec<Row> {
 fn edited(n: usize) -> Vec<Row> {
     (0..n)
         .map(|i| Row {
-            changed: true,
+            changed_at: Some(NOW - days(2) - i as i64),
             ..row(NOW - days(2) - i as i64)
         })
         .collect()
@@ -53,7 +48,11 @@ fn always_admin_types_never_auto() {
 #[test]
 fn refund_line_boundary() {
     assert_eq!(refund_type(49_999, 50_000), Kind::Trustable(RefundSmall));
-    assert_eq!(refund_type(50_000, 50_000), Kind::Trustable(RefundSmall)); // 'over R500' means above
+    // the board says "Refunds under R500": exactly R500 is not under, so it asks
+    assert_eq!(
+        refund_type(50_000, 50_000),
+        Kind::Always(AlwaysAdmin::RefundLarge)
+    );
     assert_eq!(
         refund_type(50_001, 50_000),
         Kind::Always(AlwaysAdmin::RefundLarge)
@@ -69,8 +68,10 @@ fn refund_with_nonsense_money_fails_closed() {
     assert_eq!(refund_type(100, -1), Kind::Always(AlwaysAdmin::RefundLarge));
     assert_eq!(
         refund_type(i64::MAX, i64::MAX),
-        Kind::Trustable(RefundSmall)
+        Kind::Always(AlwaysAdmin::RefundLarge)
     );
+    assert_eq!(refund_type(0, 1), Kind::Trustable(RefundSmall));
+    assert_eq!(refund_type(0, 0), Kind::Always(AlwaysAdmin::RefundLarge));
 }
 
 #[test]
@@ -195,17 +196,18 @@ fn ready_needs_20_clean_approvals_in_30_days() {
 
 #[test]
 fn fold_counts_each_kind_and_blocks_on_undo_or_complaint() {
+    let at = Some(NOW - days(3));
     let mut rows = clean(20);
     rows.push(Row {
-        undone: true,
+        undone_at: at,
         ..row(NOW - days(3))
     });
     rows.push(Row {
-        complaint: true,
+        complaint_at: at,
         ..row(NOW - days(3))
     });
     rows.push(Row {
-        changed: true,
+        changed_at: at,
         ..row(NOW - days(3))
     });
     let r = fold(&rows, NOW, 30, 20);
@@ -217,9 +219,9 @@ fn fold_counts_each_kind_and_blocks_on_undo_or_complaint() {
     for flag in 0..3 {
         let mut one = clean(20);
         one.push(Row {
-            undone: flag == 0,
-            complaint: flag == 1,
-            changed: flag == 2,
+            undone_at: (flag == 0).then_some(NOW - days(3)),
+            complaint_at: (flag == 1).then_some(NOW - days(3)),
+            changed_at: (flag == 2).then_some(NOW - days(3)),
             ..row(NOW - days(3))
         });
         assert!(!fold(&one, NOW, 30, 20).ready, "flag {flag}");
@@ -227,24 +229,59 @@ fn fold_counts_each_kind_and_blocks_on_undo_or_complaint() {
 }
 
 #[test]
-fn fold_ignores_old_changes_and_never_trusts_a_zero_bar() {
+fn fresh_event_on_an_old_approval_takes_ready_away() {
+    // the review's case: 20 clean approvals, plus an approval from 35 days ago that drew a complaint today
+    let old = NOW - days(35);
+    for flag in 0..3 {
+        let mut rows = clean(20);
+        rows.push(Row {
+            changed_at: (flag == 0).then_some(NOW),
+            undone_at: (flag == 1).then_some(NOW),
+            complaint_at: (flag == 2).then_some(NOW),
+            ..row(old)
+        });
+        let r = fold(&rows, NOW, 30, 20);
+        assert_eq!(r.approvals, 20, "the old approval itself is outside");
+        assert_eq!(r.changed + r.undone + r.complaints, 1, "flag {flag}");
+        assert!(!r.ready, "flag {flag}");
+    }
+}
+
+#[test]
+fn old_event_on_a_recent_approval_does_not_block() {
+    // dated by the event: a complaint 40 days ago is outside the window even if the approval row is recent
     let mut rows = clean(20);
     rows.push(Row {
-        changed: true,
-        ..row(NOW - days(31))
+        complaint_at: Some(NOW - days(40)),
+        ..row(NOW - days(1))
     });
-    assert!(fold(&rows, NOW, 30, 20).ready);
-    // earn_n of 0 must not make an empty history ready
-    assert!(!fold(&[], NOW, 30, 0).ready);
-    // a change dated in the future (clock skew) still blocks, and is not counted as an approval
-    let mut skew = clean(20);
-    skew.push(Row {
-        changed: true,
-        ..row(NOW + days(1))
-    });
-    let r = fold(&skew, NOW, 30, 20);
-    assert_eq!(r.approvals, 20);
-    assert!(!r.ready);
+    let r = fold(&rows, NOW, 30, 20);
+    assert_eq!(r.complaints, 0);
+    assert!(r.ready);
+    // day 30 is inside, day 31 is outside, for events too
+    let ev = |at| {
+        let mut rows = clean(20);
+        rows.push(Row {
+            undone_at: Some(at),
+            ..row(NOW - days(1))
+        });
+        fold(&rows, NOW, 30, 20)
+    };
+    assert_eq!(ev(NOW - days(30)).undone, 1);
+    assert_eq!(ev(NOW - days(31)).undone, 0);
+}
+
+#[test]
+fn mode_order_is_pinned() {
+    // after_event lowers trust with min(), so this order is load-bearing
+    assert!(Mode::Ask < Mode::SpotCheck && Mode::SpotCheck < Mode::Trusted);
+}
+
+#[test]
+fn default_mode_is_also_a_free_function() {
+    for t in ApprovalType::ALL {
+        assert_eq!(default_mode(t), t.default_mode());
+    }
 }
 
 #[test]

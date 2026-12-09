@@ -28,7 +28,7 @@ pub enum ApprovalType {
     SmallChange,
     /// Buying a website address (the R200 cap and the balance are checked by the caller in every mode).
     AddressBuy,
-    /// Refunds up to and including the refund line.
+    /// Refunds under the refund line (strictly below it).
     RefundSmall,
     /// Accepting an entrepreneur with a strong voice note.
     EntrepreneurAccept,
@@ -81,7 +81,7 @@ impl ApprovalType {
 pub enum AlwaysAdmin {
     /// The monthly payout run.
     PayoutRun,
-    /// Refunds over the refund line.
+    /// Refunds at or over the refund line (exactly the line asks too).
     RefundLarge,
     /// Prices, commission and billing rules.
     PriceCommissionChange,
@@ -194,6 +194,10 @@ pub enum Decision {
 /// Decide one ask of a trustable kind. A spot check asks when
 /// `u64::from_be_bytes(sha256(approval_id)[0..8]) % spot_every == 0`, so the same id always gets the same
 /// answer. `spot_every` of 0 or 1 asks every time (fail closed).
+///
+/// This decides the mode only. Integration contract: `AddressBuy` is `Trusted` by default, but the R200 cap and
+/// the prepaid balance are checked in every mode, so the caller must also pass `browser::buy_address` and ask
+/// when that says Ask. A `Trusted` answer here is never enough on its own for a purchase.
 pub fn decide(_kind: ApprovalType, mode: Mode, approval_id: Uuid, spot_every: u64) -> Decision {
     match mode {
         Mode::Ask => Decision::Ask,
@@ -255,27 +259,41 @@ pub fn set_mode_always(kind: AlwaysAdmin, mode: Mode) -> Result<Mode, AlwaysAdmi
     }
 }
 
-/// Which kind a refund is. Up to and including the line is `RefundSmall`; above it is `RefundLarge`.
-/// Both amounts are integer cents. A negative amount or a negative line is nonsense and goes to the admin.
+/// Which kind a refund is. The board says "Refunds under R500", so a small refund is strictly below the line:
+/// exactly the line is `RefundLarge` and asks. Both amounts are integer cents. A negative amount or a
+/// negative line is nonsense and goes to the admin.
 pub fn refund_type(amount_cents: i64, line_cents: i64) -> Kind {
-    if amount_cents < 0 || line_cents < 0 || amount_cents > line_cents {
-        Kind::Always(AlwaysAdmin::RefundLarge)
-    } else {
+    if amount_cents >= 0 && amount_cents < line_cents {
         Kind::Trustable(ApprovalType::RefundSmall)
+    } else {
+        Kind::Always(AlwaysAdmin::RefundLarge)
     }
 }
 
-/// One approval in a kind's history.
+/// One approval in a kind's history. Each thing that happened to it is dated by when it happened, not by
+/// when the approval was given: a complaint today on an approval from 35 days ago is a fresh complaint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Row {
     /// When it was approved, unix seconds.
     pub at: i64,
-    /// The admin changed it before it went out.
-    pub changed: bool,
-    /// It was undone afterwards.
-    pub undone: bool,
-    /// A client or owner complained about it.
-    pub complaint: bool,
+    /// When the admin changed it, if they did.
+    pub changed_at: Option<i64>,
+    /// When it was undone, if it was.
+    pub undone_at: Option<i64>,
+    /// When a client or owner complained about it, if they did.
+    pub complaint_at: Option<i64>,
+}
+
+impl Row {
+    /// A clean approval: nothing happened to it.
+    pub fn clean(at: i64) -> Row {
+        Row {
+            at,
+            changed_at: None,
+            undone_at: None,
+            complaint_at: None,
+        }
+    }
 }
 
 /// What the last `window_days` say about one kind.
@@ -283,11 +301,11 @@ pub struct Row {
 pub struct TypeRecord {
     /// Approvals in the window (a row exactly `window_days` old counts).
     pub approvals: u32,
-    /// Of those, how many were changed.
+    /// Changes that happened in the window, whatever the approval's age.
     pub changed: u32,
-    /// Of those, how many were undone.
+    /// Undos that happened in the window, whatever the approval's age.
     pub undone: u32,
-    /// Of those, how many drew a complaint.
+    /// Complaints that happened in the window, whatever the approval's age.
     pub complaints: u32,
     /// At least `earn_n` approvals and no change, undo or complaint.
     pub ready: bool,
@@ -295,9 +313,11 @@ pub struct TypeRecord {
 
 /// Fold a kind's history into its record. One pass, O(rows).
 ///
-/// Rows older than the window are ignored. A row dated after `now` (clock skew) is not counted as an
-/// approval, but a change, undo or complaint on it still counts against trust (fail closed). `earn_n` of 0
-/// still needs at least one approval, so an empty history is never ready.
+/// Approvals are counted by their own time and changes, undos and complaints by theirs, each against the
+/// same window, so a change or complaint inside the window blocks "ready" whatever the age of the approval
+/// it belongs to. An approval dated after `now` (clock skew) is not counted, but an event dated after `now`
+/// still counts against trust (fail closed). `earn_n` of 0 still needs at least one approval, so an empty
+/// history is never ready.
 pub fn fold(rows: &[Row], now: i64, window_days: u32, earn_n: u32) -> TypeRecord {
     let start = now.saturating_sub(i64::from(window_days).saturating_mul(DAY_SECONDS));
     let mut r = TypeRecord {
@@ -307,16 +327,22 @@ pub fn fold(rows: &[Row], now: i64, window_days: u32, earn_n: u32) -> TypeRecord
         complaints: 0,
         ready: false,
     };
-    for row in rows.iter().filter(|row| row.at >= start) {
-        if row.at <= now {
+    let inside = |at: Option<i64>| at.is_some_and(|t| t >= start);
+    for row in rows {
+        if row.at >= start && row.at <= now {
             r.approvals += 1;
         }
-        r.changed += u32::from(row.changed);
-        r.undone += u32::from(row.undone);
-        r.complaints += u32::from(row.complaint);
+        r.changed += u32::from(inside(row.changed_at));
+        r.undone += u32::from(inside(row.undone_at));
+        r.complaints += u32::from(inside(row.complaint_at));
     }
     r.ready = r.approvals >= earn_n.max(1) && r.changed == 0 && r.undone == 0 && r.complaints == 0;
     r
+}
+
+/// The mode a kind starts in, as a free function: `default_mode(kind)` is `kind.default_mode()`.
+pub fn default_mode(kind: ApprovalType) -> Mode {
+    kind.default_mode()
 }
 
 /// Something that takes trust back.
@@ -349,6 +375,10 @@ impl WithdrawTo {
 }
 
 /// The mode after an event. Any event lowers the mode to at most `withdraw_to`; it never raises it.
+///
+/// This leans on the derived order `Ask < SpotCheck < Trusted` (pinned by a test). The event is not read
+/// today because the board treats a change, an undo and a complaint the same; it stays in the signature so
+/// the three can split later without touching callers.
 pub fn after_event(mode: Mode, _event: Event, withdraw_to: WithdrawTo) -> Mode {
     mode.min(withdraw_to.mode())
 }
