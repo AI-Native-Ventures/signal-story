@@ -24,6 +24,8 @@ Where Signal Story's own work lives today:
 
 The other top-level folders (`desktop`, `web`, `admin-web`, `crates`, `migrations`, `docs` and so on) come from Colony.
 
+The first Rust cut removed Colony crates Signal Story does not use: the relay mesh, the push gateway, voice, the Kubernetes backend, the git credential and signing helpers, `ifc-core`, `buzz-conformance` and the `examples` folder. The desktop voice huddle code is gone too. `buzz-deletion` and `buzz-admin` stay for now and are trimmed later.
+
 ## Develop
 
 You need Node 24.15.0 and pnpm 11.4.0. The repo pins both in `bin/`, so `./bin/node` and `./bin/pnpm` work with nothing installed. A system Node and pnpm at those versions also work.

@@ -48,11 +48,6 @@ use crate::state::AppState;
 
 use super::event::dispatch_persistent_event;
 
-use crate::conformance::{
-    self as conf, channel_label, claimed_community_from_event, emit, msg_id_label,
-    state_for_request, EmitGuard, TraceAction, Verdict,
-};
-
 fn huddle_backing_channel_id(event: &Event) -> Result<Uuid, IngestError> {
     let content: serde_json::Value = serde_json::from_str(&event.content).map_err(|_| {
         IngestError::Rejected("invalid: Huddle event content must be a JSON object".into())
@@ -273,22 +268,6 @@ impl IngestAuth {
     pub fn is_http(&self) -> bool {
         matches!(self, Self::Http { .. })
     }
-}
-
-fn emit_product_feedback_success(
-    tracer: &Arc<dyn buzz_conformance::Tracer>,
-    tenant: &TenantContext,
-    event: &Event,
-    auth: &IngestAuth,
-) {
-    emit(
-        tracer,
-        TraceAction::WriteInsertGlobal {
-            msg_id: msg_id_label(event.id.as_bytes()),
-            claimed_community: claimed_community_from_event(event),
-        },
-        state_for_request(tenant, auth.pubkey()),
-    );
 }
 
 /// Increment the rejection counter with a bounded reason and transport label.
@@ -2319,15 +2298,6 @@ pub(crate) async fn remove_leaving_member(
 /// Shared by WebSocket and HTTP transports. The caller constructs [`IngestAuth`]
 /// from their transport-specific auth mechanism and maps the result to their
 /// transport-specific response format.
-///
-/// Builds a [`crate::conformance::EmitGuard`] around the actual ingest
-/// logic so the trace seam has fail-closed coverage: any exit path that
-/// doesn't emit a Write*/SanitizedError action will be caught by the
-/// guard's Drop → `ImplBug` → CoverageBreach. The wrapper also maps
-/// `IngestError` → SanitizedError in one place, sparing every individual
-/// `return Err(...)` from having to emit explicitly. See
-/// `crates/buzz-relay/src/conformance/mod.rs` and
-/// `docs/spec/MultiTenantRelay.tla`.
 pub async fn ingest_event(
     state: &Arc<AppState>,
     tenant: &TenantContext,
@@ -2342,14 +2312,7 @@ pub async fn ingest_event(
     // NIP-59 gift wraps deliberately use an unrelated ephemeral pubkey.
     let author_pubkey_bytes = auth.principal_pubkey_bytes();
 
-    let abstract_state = state_for_request(tenant, auth.pubkey());
-    let (_guard, tracer) = EmitGuard::arm(
-        state.tracer.clone(),
-        abstract_state.clone(),
-        "ingest_event_exited_without_trace",
-    );
-
-    let result = ingest_event_inner(state, &tracer, tenant, event, auth).await;
+    let result = ingest_event_inner(state, tenant, event, auth).await;
 
     // Fleet-wide stored counter: kind + author_type only, no community tag
     // (see the cardinality rationale on buzz_events_received_total —
@@ -2367,30 +2330,11 @@ pub async fn ingest_event(
         }
     }
 
-    // Map terminal error variants onto the closed SanitizedReason
-    // alphabet (spec line 778). The inner fn's success path emits
-    // WriteInsert/WriteInsertGlobal/WriteDuplicate explicitly at its
-    // dispatch points — so on Ok we don't emit here.
-    if let Err(err) = &result {
-        let reason = conf::sanitized_reason_for(err);
-        emit(
-            &tracer,
-            TraceAction::SanitizedError { reason },
-            abstract_state.clone(),
-        );
-    }
-
-    // _guard drops here. If `tracer` received no records during the
-    // request (a panic before the first emit, or a future new exit
-    // path that forgets to emit), Drop records an ImplBug step on
-    // the underlying tracer — the checker treats that as
-    // CoverageBreach.
     result
 }
 
 async fn ingest_event_inner(
     state: &Arc<AppState>,
-    tracer: &Arc<dyn buzz_conformance::Tracer>,
     tenant: &TenantContext,
     event: Event,
     auth: IngestAuth,
@@ -2522,10 +2466,6 @@ async fn ingest_event_inner(
         super::product_feedback::handle(tenant, &event, state)
             .await
             .map_err(IngestError::Rejected)?;
-        // Feedback is a host-resolved, channel-less write. Although its row is
-        // private to operator tooling rather than ordinary event reads, this is
-        // the matching modeled success action at the ingest isolation seam.
-        emit_product_feedback_success(tracer, tenant, &event, &auth);
         return Ok(IngestResult {
             event_id: event_id_hex,
             accepted: true,
@@ -2762,33 +2702,9 @@ async fn ingest_event_inner(
             || kind_u32 == KIND_NIP29_DELETE_EVENT
             || kind_u32 == KIND_NIP29_DELETE_GROUP;
         if !skip_membership {
-            // Spec AuthCheck (line 794): emit the verdict at the actual
-            // call site. claimed_community comes from the event's h tag
-            // (recorded separately to bite M2 / M8 — claim or A-host
-            // driving a B-channel verdict — at the checker). The verdict
-            // basis is `tenant.community()` server-resolved, confirmed
-            // at `check_channel_membership`'s `is_member_cached(tenant
-            // .community(), …)` call (see crates/buzz-relay/src/handlers
-            // /ingest.rs:424).
-            let auth_result =
-                check_channel_membership(tenant, state, ch_id, &pubkey_bytes, channel_row.as_ref())
-                    .await;
-            let claimed = claimed_community_from_event(&event);
-            let verdict = if auth_result.is_ok() {
-                Verdict::Allow
-            } else {
-                Verdict::Deny
-            };
-            emit(
-                tracer,
-                TraceAction::AuthCheck {
-                    channel: channel_label(ch_id),
-                    claimed_community: claimed,
-                    verdict,
-                },
-                state_for_request(tenant, auth.pubkey()),
-            );
-            auth_result.map_err(IngestError::Rejected)?;
+            check_channel_membership(tenant, state, ch_id, &pubkey_bytes, channel_row.as_ref())
+                .await
+                .map_err(IngestError::Rejected)?;
         }
     }
 
@@ -3163,14 +3079,6 @@ async fn ingest_event_inner(
                 ));
             }
         };
-        emit(
-            tracer,
-            TraceAction::WriteInsertGlobal {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                claimed_community: claimed_community_from_event(&event),
-            },
-            state_for_request(tenant, auth.pubkey()),
-        );
         return Ok(IngestResult {
             event_id: event_id_hex,
             accepted: true,
@@ -3269,7 +3177,7 @@ async fn ingest_event_inner(
         // the event in the same transaction. Ordering is load-bearing: active
         // duplicate reactions must return before storing a duplicate kind:7 event.
         let thread_params = thread_meta.as_ref().map(|m| m.as_params());
-        let (stored_event, was_inserted) = match state
+        let (stored_event, _was_inserted) = match state
             .db
             .insert_reaction_event_with_thread_metadata(
                 tenant.community(),
@@ -3302,31 +3210,6 @@ async fn ingest_event_inner(
         };
 
         let pubkey_hex = auth.pubkey().to_hex();
-        // Spec WriteInsert (line 514) / WriteDuplicate (line 606) /
-        // WriteInsertGlobal (line 559): emit the abstract write action. The
-        // persist API returns `was_inserted` (true → Insert/Global, false →
-        // Duplicate). Reactions on project events (issue/PR roots and their
-        // comments) carry no `h` tag, so `channel_id` can be `None` here —
-        // mirror the message write's three-way split instead of asserting a
-        // channel, which panicked the ingest worker on those events.
-        let claimed = claimed_community_from_event(&event);
-        let action = match (channel_id, was_inserted) {
-            (Some(ch), true) => TraceAction::WriteInsert {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                channel: channel_label(ch),
-                claimed_community: claimed,
-            },
-            (Some(ch), false) => TraceAction::WriteDuplicate {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                channel: channel_label(ch),
-                claimed_community: claimed,
-            },
-            (None, _) => TraceAction::WriteInsertGlobal {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                claimed_community: claimed,
-            },
-        };
-        emit(tracer, action, state_for_request(tenant, auth.pubkey()));
         dispatch_persistent_event(
             tenant,
             state,
@@ -3443,35 +3326,6 @@ async fn ingest_event_inner(
     }
 
     let pubkey_hex = auth.pubkey().to_hex();
-    // Spec WriteInsert (line 514) / WriteInsertGlobal (line 559) /
-    // WriteDuplicate (line 606): emit the abstract write at the trailing
-    // dispatch site. `channel_id.is_some()` distinguishes channel-bearing
-    // (Insert/Duplicate) from channel-less (InsertGlobal); `was_inserted`
-    // distinguishes accepted-new (Insert/Global) from no-op-on-conflict
-    // (Duplicate). The WriteInsertGlobal duplicate case is not modeled
-    // separately in the spec (channel-less duplicates collapse to the
-    // same observation shape as channel-less inserts at this seam);
-    // see docs/spec/MultiTenantRelay.tla lines 559-595.
-    {
-        let claimed = claimed_community_from_event(&event);
-        let action = match (channel_id, was_inserted) {
-            (Some(ch), true) => TraceAction::WriteInsert {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                channel: channel_label(ch),
-                claimed_community: claimed,
-            },
-            (Some(ch), false) => TraceAction::WriteDuplicate {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                channel: channel_label(ch),
-                claimed_community: claimed,
-            },
-            (None, _) => TraceAction::WriteInsertGlobal {
-                msg_id: msg_id_label(event.id.as_bytes()),
-                claimed_community: claimed,
-            },
-        };
-        emit(tracer, action, state_for_request(tenant, auth.pubkey()));
-    }
     dispatch_persistent_event(
         tenant,
         state,
@@ -3493,10 +3347,7 @@ async fn ingest_event_inner(
 
 #[cfg(test)]
 mod postgres_tests {
-    use std::sync::Mutex;
-
     use super::*;
-    use buzz_conformance::{TraceStep, Tracer};
     use buzz_core::kind::{
         KIND_CANVAS, KIND_FORUM_COMMENT, KIND_FORUM_POST, KIND_FORUM_VOTE, KIND_LONG_FORM,
         KIND_MANAGED_AGENT, KIND_PERSONA, KIND_PRESENCE_UPDATE, KIND_STREAM_MESSAGE,
@@ -3810,54 +3661,6 @@ mod postgres_tests {
             }
             other => panic!("fenced community must refuse persistent ingest, got {other:?}"),
         }
-    }
-
-    #[derive(Debug, Default)]
-    struct VecTracer {
-        steps: Mutex<Vec<TraceStep>>,
-    }
-
-    impl Tracer for VecTracer {
-        fn record(&self, step: TraceStep) {
-            self.steps.lock().expect("trace lock").push(step);
-        }
-    }
-
-    #[test]
-    fn feedback_success_action_satisfies_ingest_emit_guard() {
-        let community = buzz_core::CommunityId::from_uuid(Uuid::new_v4());
-        let tenant = TenantContext::resolved(community, "feedback.test");
-        let keys = nostr::Keys::generate();
-        let event = EventBuilder::new(
-            Kind::Custom(KIND_PRODUCT_FEEDBACK as u16),
-            "Useful feedback",
-        )
-        .sign_with_keys(&keys)
-        .expect("sign feedback");
-        let auth = IngestAuth::Http {
-            pubkey: keys.public_key(),
-            scopes: vec![Scope::MessagesWrite],
-            auth_method: HttpAuthMethod::Nip98,
-        };
-        let tracer = Arc::new(VecTracer::default());
-        let abstract_state = state_for_request(&tenant, auth.pubkey());
-
-        {
-            let (guard, counting) = EmitGuard::arm(
-                tracer.clone(),
-                abstract_state.clone(),
-                "ingest_event_exited_without_trace",
-            );
-            emit_product_feedback_success(&counting, &tenant, &event, &auth);
-            drop(guard);
-        }
-
-        let steps = tracer.steps.lock().expect("trace lock");
-        assert_eq!(steps.len(), 1);
-        assert!(matches!(
-            steps[0].action,
-            TraceAction::WriteInsertGlobal { .. }
-        ));
     }
 
     #[test]

@@ -10,19 +10,12 @@ mod rejection;
 
 /// REST API route handlers.
 pub mod api;
-/// WebSocket audio relay for huddle voice channels.
-pub mod audio;
 /// Cloud agents: placement fence, configuration and (later slices) the machine lifecycle.
 pub mod cloud_agents;
 /// Wakes for Scout in co-founder mode: daily start and event wakes.
 pub mod cofounder_wake;
 /// Relay configuration from environment variables.
 pub mod config;
-/// Runtime conformance harness — abstract trace emission at the
-/// ingest/read accept-reject boundary, replayed against
-/// `docs/spec/MultiTenantRelay.tla` by the independent `buzz-conformance`
-/// checker.
-pub mod conformance;
 /// WebSocket connection lifecycle and state.
 pub mod connection;
 /// Server-priced Colony credit packs.
@@ -37,8 +30,6 @@ pub mod handlers;
 pub mod invite_token;
 /// Fixed-schema evidence for the relay's earliest startup steps.
 pub mod lifecycle;
-/// Inter-relay mesh startup wiring (`BUZZ_MESH` seam).
-pub mod mesh_boot;
 /// Prometheus metrics: recorder, upkeep, HTTP middleware.
 pub mod metrics;
 /// Operator admin metrics: live collectors and the rollup job (counts only).
@@ -55,8 +46,6 @@ pub mod payfast;
 pub mod payments_provider;
 /// NIP-01 client/relay message parsing.
 pub mod protocol;
-/// Durable NIP-PL matcher and delivery worker.
-pub mod push_runtime;
 mod readiness;
 /// Axum router construction.
 pub mod router;
@@ -72,8 +61,6 @@ pub mod telemetry;
 pub mod tenant;
 #[cfg(test)]
 mod test_support;
-/// Relay-side tunnel session directory and routing.
-pub mod tunnel;
 /// Webhook secret generation and constant-time comparison.
 pub mod webhook_secret;
 /// WhatsApp outreach on the official Cloud API.

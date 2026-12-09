@@ -29,7 +29,6 @@ use buzz_search::SearchService;
 use buzz_workflow::WorkflowEngine;
 use deadpool_redis;
 
-use crate::audio::AudioRoomManager;
 use crate::config::Config;
 use crate::connection::{ConnectionSubscriptions, RestartClose};
 use crate::subscription::SubscriptionRegistry;
@@ -679,12 +678,6 @@ pub struct AppState {
     pub workflow_engine: Arc<WorkflowEngine>,
     /// Relay signing keypair — used to sign system messages (kind 40099).
     pub relay_keypair: nostr::Keys,
-    /// Process-local generation advertised for non-mesh huddle liveness.
-    ///
-    /// A fresh value on every relay start lets desktop clients retire persisted
-    /// admissions when an in-memory audio room is recreated at the same roster
-    /// revision after a restart. Mesh rooms use their Redis-fenced generation.
-    pub huddle_liveness_generation: Uuid,
 
     /// Recently-published event IDs for local-echo deduplication, keyed by
     /// `(community_id, event_id)`. Events fanned out in-process are added here;
@@ -726,8 +719,6 @@ pub struct AppState {
     /// Object storage remains authoritative; this only avoids repeated reads
     /// and index generation for content-addressed packs.
     pub git_pack_cache: Arc<crate::api::git::pack_cache::GitPackCache>,
-    /// Audio relay room manager — tracks active huddle audio rooms.
-    pub audio_rooms: Arc<AudioRoomManager>,
     /// Set to `true` on SIGTERM — readiness probe returns 503.
     pub shutting_down: Arc<AtomicBool>,
     /// Orders readiness gauge publication against terminal shutdown.
@@ -787,20 +778,6 @@ pub struct AppState {
     /// first-write-wins and set during auth before an agent's first event,
     /// so a short TTL only bounds staleness for the rare backfill race.
     pub author_type_cache: Arc<moka::sync::Cache<(CommunityId, Vec<u8>), bool>>,
-
-    /// Runtime conformance tracer. Production binds [`crate::conformance::NoopTracer`]
-    /// (zero cost). Conformance tests bind [`crate::conformance::JsonlTracer`] to
-    /// record traces for replay against `docs/spec/MultiTenantRelay.tla`.
-    /// See `crates/buzz-conformance/` and `crate::conformance` for the
-    /// schema, emitter helpers, and the independent checker.
-    pub tracer: Arc<dyn buzz_conformance::Tracer>,
-
-    /// Inter-relay mesh handle, set once by `main.rs` after `mesh_boot` (never
-    /// a constructor parameter, so `AppState::new` call sites are untouched).
-    /// `None`/unset ⇒ mesh-off / single-instance: consumers must behave
-    /// byte-identically to a relay without the mesh. Access via
-    /// [`AppState::mesh`].
-    pub mesh: Arc<std::sync::OnceLock<crate::mesh_boot::MeshHandle>>,
 }
 
 impl AppState {
@@ -922,7 +899,6 @@ impl AppState {
             media_upload_semaphore: Arc::new(Semaphore::new(media_max_concurrent_uploads)),
             workflow_engine,
             relay_keypair,
-            huddle_liveness_generation: Uuid::new_v4(),
 
             local_event_ids: Arc::new(
                 moka::sync::Cache::builder()
@@ -958,7 +934,6 @@ impl AppState {
             )),
             git_store,
             git_pack_cache,
-            audio_rooms: Arc::new(AudioRoomManager::new()),
             shutting_down: Arc::new(AtomicBool::new(false)),
             readiness: Arc::new(crate::readiness::ReadinessCoordinator::default()),
             started_at: Instant::now(),
@@ -992,12 +967,6 @@ impl AppState {
                     .time_to_live(std::time::Duration::from_secs(300))
                     .build(),
             ),
-            // Default to NoopTracer: production builds pay zero cost.
-            // Conformance tests overwrite this with a JsonlTracer after
-            // construction (see test helpers in
-            // `crates/buzz-test-client` once those land).
-            tracer: Arc::new(crate::conformance::NoopTracer),
-            mesh: Arc::new(std::sync::OnceLock::new()),
         };
         (
             state,
@@ -1023,12 +992,6 @@ impl AppState {
         self.readiness = Arc::new(crate::readiness::ReadinessCoordinator::with_evaluator(
             evaluator,
         ));
-    }
-
-    /// Inter-relay mesh handle. `None` ⇒ mesh-off / single-instance: callers
-    /// must no-op to today's behavior. Set once by `main.rs` after boot.
-    pub fn mesh(&self) -> Option<&crate::mesh_boot::MeshHandle> {
-        self.mesh.get()
     }
 
     /// Record an event ID as locally-published for dedup, scoped to the

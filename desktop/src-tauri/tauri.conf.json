@@ -56,9 +56,7 @@
     "externalBin": [
       "binaries/buzz-acp",
       "binaries/buzz-agent",
-      "binaries/buzz-backend-kubernetes",
       "binaries/buzz-dev-mcp",
-      "binaries/git-credential-nostr",
       "binaries/buzz"
     ],
     "icon": [

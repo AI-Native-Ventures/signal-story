@@ -8,14 +8,7 @@ use zeroize::Zeroize;
 ///
 /// `colony` is the name agents are taught. `buzz` stays so older agents,
 /// scripts, and saved memory that still say `buzz` keep working.
-pub(crate) const MULTICALL_NAMES: [&str; 6] = [
-    "rg",
-    "tree",
-    "buzz",
-    "colony",
-    "git-credential-nostr",
-    "git-sign-nostr",
-];
+pub(crate) const MULTICALL_NAMES: [&str; 4] = ["rg", "tree", "buzz", "colony"];
 
 /// True when a multicall name selects the Colony CLI personality, under either
 /// its current name (`colony`) or its legacy name (`buzz`).
@@ -27,13 +20,13 @@ pub(crate) fn is_cli_name(name: &str) -> bool {
 ///
 /// On install:
 /// 1. Creates a 0700 tempdir with symlinks back to our binary (multicall)
-/// 2. If `NOSTR_PRIVATE_KEY` is set: writes a 0600 keyfile, derives the pubkey,
-///    builds ephemeral `GIT_CONFIG_*` env vars, then removes the env var
+/// 2. If `NOSTR_PRIVATE_KEY` is set: derives the pubkey, builds ephemeral
+///    `GIT_CONFIG_*` env vars for the git author identity, then removes the env var
 /// 3. Prepends the shim dir to PATH
 ///
 /// Shell children receive `path_env`, `git_env`, and `BUZZ_PRIVATE_KEY` (for
-/// the buzz CLI). `NOSTR_PRIVATE_KEY` is removed from the process env after
-/// the keyfile is written — git helpers read from the keyfile only.
+/// the buzz CLI). `NOSTR_PRIVATE_KEY` is removed from the process env as soon
+/// as it is read.
 /// Cleaned up on drop (TempDir).
 pub struct Shim {
     _dir: TempDir,
@@ -62,16 +55,13 @@ impl Shim {
 
         // Read and unconditionally remove NOSTR_PRIVATE_KEY from this process's
         // env. The key must never leak to child processes regardless of whether
-        // keyfile creation succeeds.
+        // the identity can be derived.
         let mut nostr_key = std::env::var("NOSTR_PRIVATE_KEY").ok();
         std::env::remove_var("NOSTR_PRIVATE_KEY");
 
-        // Ephemeral git config: write key to 0600 keyfile, derive pubkey, build
-        // GIT_CONFIG_* env vars for nostr auth + signing.
-        let git_env = match nostr_key
-            .as_deref()
-            .and_then(|k| write_keyfile(dir.path(), k))
-        {
+        // Ephemeral git config: derive the pubkey and build GIT_CONFIG_* env
+        // vars for the git author identity.
+        let git_env = match nostr_key.as_deref().and_then(parse_key_info) {
             Some(info) => build_git_env(&info),
             None => Vec::new(),
         };
@@ -96,15 +86,14 @@ pub(crate) fn link_multicall_names(dir: &Path, target: &Path) -> std::io::Result
 }
 
 struct KeyInfo {
-    keyfile_path: String,
     pubkey_hex: String,
     npub: String,
 }
 
-/// Write the nostr private key to an owner-only file in the shim dir.
-/// Returns key metadata or None if key is empty/invalid.
+/// Parse the nostr private key and derive the identity used for git author
+/// config. Returns None if the key is empty/invalid.
 /// Warns to stderr if the key is invalid (operator mistake).
-fn write_keyfile(shim_dir: &Path, raw: &str) -> Option<KeyInfo> {
+fn parse_key_info(raw: &str) -> Option<KeyInfo> {
     if raw.is_empty() {
         return None;
     }
@@ -113,7 +102,7 @@ fn write_keyfile(shim_dir: &Path, raw: &str) -> Option<KeyInfo> {
         Err(e) => {
             eprintln!(
                 "buzz-dev-mcp: warning: NOSTR_PRIVATE_KEY is set but invalid ({e}); \
-                 git auth/signing will be disabled"
+                 git identity will be disabled"
             );
             return None;
         }
@@ -124,48 +113,7 @@ fn write_keyfile(shim_dir: &Path, raw: &str) -> Option<KeyInfo> {
         .to_bech32()
         .unwrap_or_else(|_| pubkey_hex.clone());
 
-    let keyfile = shim_dir.join(".nostr-key");
-    if write_keyfile_atomic(&keyfile, raw.as_bytes()).is_err() {
-        eprintln!(
-            "buzz-dev-mcp: warning: failed to write nostr keyfile; git auth/signing disabled"
-        );
-        return None;
-    }
-    let keyfile_path = match keyfile.to_str() {
-        Some(s) => s.to_owned(),
-        None => {
-            eprintln!(
-                "buzz-dev-mcp: warning: tempdir path is not valid UTF-8; git auth/signing disabled"
-            );
-            return None;
-        }
-    };
-
-    Some(KeyInfo {
-        keyfile_path,
-        pubkey_hex,
-        npub,
-    })
-}
-
-/// Write `data` to `path` with 0600 permissions set at creation time via
-/// `OpenOptions::mode()` (no window where the file is world-readable).
-/// Non-Unix: plain write — acceptable inside our 0700 tempdir.
-#[cfg(unix)]
-fn write_keyfile_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    f.write_all(data)
-}
-
-#[cfg(not(unix))]
-fn write_keyfile_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, data)
+    Some(KeyInfo { pubkey_hex, npub })
 }
 
 /// Derive a NIP-05-style email from the pubkey and relay URL.
@@ -312,19 +260,6 @@ fn build_git_env(info: &KeyInfo) -> Vec<(String, String)> {
         // Identity — Buzz display name (npub fallback), NIP-05-style email
         ("user.name", user_name),
         ("user.email", email),
-        // Nostr credential helper is additive — it silently declines non-Buzz
-        // remotes (exits 0, no credential), so git falls through to system
-        // helpers (osxkeychain, store, etc.) for GitHub/GitLab/etc.
-        ("credential.helper", "nostr".into()),
-        // Required: Buzz relay verifies NIP-98 against the full repo-root URL.
-        // Without useHttpPath, git only passes the host and auth is rejected.
-        ("credential.useHttpPath", "true".into()),
-        ("nostr.keyfile", info.keyfile_path.clone()),
-        ("gpg.format", "x509".into()),
-        ("gpg.x509.program", "git-sign-nostr".into()),
-        ("commit.gpgSign", "true".into()),
-        ("tag.gpgSign", "true".into()),
-        ("user.signingkey", info.pubkey_hex.clone()),
     ];
 
     // Compose with existing GIT_CONFIG_COUNT — don't clobber caller's config.
@@ -394,7 +329,6 @@ mod git_user_name_tests {
 
     fn key_info() -> KeyInfo {
         KeyInfo {
-            keyfile_path: "/tmp/.nostr-key".into(),
             pubkey_hex: PUBKEY_HEX.into(),
             npub: NPUB.into(),
         }
@@ -658,10 +592,6 @@ mod git_user_name_tests {
         assert_eq!(
             git_config(&env, "user.email").as_deref(),
             Some(format!("{PUBKEY_HEX}@buzz").as_str())
-        );
-        assert_eq!(
-            git_config(&env, "user.signingkey").as_deref(),
-            Some(PUBKEY_HEX)
         );
     }
 
