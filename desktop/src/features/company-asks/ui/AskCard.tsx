@@ -26,7 +26,6 @@ import { AskThreadOutcomeCard } from "./AskOutcomeCard";
 import type { OutcomeActorView } from "./AskOutcomeCard";
 import { AskResponseForm } from "./AskResponseForm";
 import { DutyAskCard } from "./DutyAskCard";
-import { HireAskCard } from "./HireAskCard";
 import {
   formatAskDate,
   formatClockTime,
@@ -432,36 +431,6 @@ export function AskCard({
             : []),
         ]
       : null;
-
-  const hireProposal = head.ask.hireProposal;
-  const hireDeclinedInThread =
-    kind === "hire" &&
-    showDetailLink &&
-    head.status === "resolved" &&
-    head.resolution?.outcome === "rejected";
-  if (
-    specializedDetail &&
-    kind === "hire" &&
-    hireProposal &&
-    !hireDeclinedInThread
-  ) {
-    return (
-      <HireAskCard
-        askId={askId}
-        askerIsAgent={askerIsAgent}
-        channelId={channelId}
-        channelName={channelName}
-        currentPubkey={currentPubkey}
-        headRecord={headRecord}
-        isOverdue={isOverdue}
-        membershipRole={membershipQuery.data?.role}
-        needsYou={needsYou}
-        profiles={profiles}
-        statusText={statusText}
-        key={askId}
-      />
-    );
-  }
 
   const dutyProposal = head.ask.dutyProposal;
   if (specializedDetail && kind === "duty" && dutyProposal) {

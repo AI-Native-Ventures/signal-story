@@ -9,6 +9,7 @@ import { AppShellOverlays } from "@/app/AppShellOverlays";
 import { AppShellChannelSurface } from "@/app/AppShellChannelSurface";
 import { AppShellFrame } from "@/app/AppShellFrame";
 import { AppTopChrome } from "@/app/AppTopChrome";
+import { MobileNavigationHeader } from "@/app/MobileNavigationHeader";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import { useBackForwardControls } from "@/app/navigation/useBackForwardControls";
@@ -679,7 +680,11 @@ export function AppShell() {
                     />
                     <AppShellChannelSurface
                       topChrome={
-                        showAppTopChrome ? (
+                        isNarrowWindow ? (
+                          <MobileNavigationHeader
+                            activeWorkspace={communitiesHook.activeCommunity}
+                          />
+                        ) : showAppTopChrome ? (
                           <AppTopChrome
                             canGoBack={canGoBack}
                             canGoForward={canGoForward}

@@ -76,26 +76,6 @@ test("ProfilePopover board: account menu", async ({ page }) => {
   );
 });
 
-test("EditAvatar board: presence menu", async ({ page }) => {
-  await openLerato(page, { route: "/#/" });
-  await waitForShell(page);
-  await openAccountMenu(page);
-  await page.getByTestId("profile-popover-presence-trigger").click();
-  const presence = page.locator(".pm-presence");
-  await expect(presence).toBeVisible();
-  await page.waitForTimeout(400);
-  await shot(
-    page,
-    {
-      name: "EditAvatar-presence",
-      board: "EditAvatar",
-      refRect: [350, 500, 224, 140],
-      title: "Presence menu",
-    },
-    presence,
-  );
-});
-
 test("EditAvatar board: choose", async ({ page }) => {
   await openLerato(page, { route: "/#/" });
   await waitForShell(page);

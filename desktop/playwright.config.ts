@@ -124,6 +124,7 @@ export default defineConfig({
       testMatch: [
         "**/colony3-*.spec.ts",
         "**/overflow-audit.spec.ts",
+        "**/mac-update-cards.spec.ts",
         "**/avatar-discoverability.spec.ts",
         "**/agent-avatar-everywhere.spec.ts",
         "**/scout-branding.spec.ts",
@@ -166,7 +167,6 @@ export default defineConfig({
         "**/thread-head-stale-edit.spec.ts",
         "**/doc-card-collapse.spec.ts",
         "**/doc-card-p10-screenshots.spec.ts",
-        "**/sidebar-offcanvas-rail.spec.ts",
         "**/sidebar-full-app.spec.ts",
         "**/workspace-header-icon.spec.ts",
         "**/sidebar-reference-fixture.spec.ts",
@@ -332,6 +332,7 @@ export default defineConfig({
         "**/whatsapp-outreach.spec.ts",
         "**/whatsapp-numbers.spec.ts",
         "**/whatsapp-outreach.visual.spec.ts",
+        "**/rate-limit-2.spec.ts",
       ],
       use: {
         ...devices["Desktop Chrome"],
@@ -362,6 +363,8 @@ export default defineConfig({
         "**/colony3-discovery-leads-proof.spec.ts",
         "**/colony3-agents-simple.spec.ts",
         "**/colony3-discovery-v4.spec.ts",
+        "**/colony3-all-prospects.spec.ts",
+        "**/colony3-multi-city-discovery.spec.ts",
         "**/colony3-discovery-tags.spec.ts",
         "**/colony3-qualify-ui.spec.ts",
         "**/day-divider-overlap.spec.ts",

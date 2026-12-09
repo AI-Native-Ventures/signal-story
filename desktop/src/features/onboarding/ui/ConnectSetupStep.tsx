@@ -87,7 +87,6 @@ export function ConnectSetupStep({
   // The last explicit candidate, reused by Try again.
   const lastOverride = React.useRef<CandidateOverride | undefined>(undefined);
   const [choice, setChoice] = React.useState<ConnectChoiceId>("own");
-  const choseByHand = React.useRef(false);
   const [scanning, setScanning] = React.useState(true);
   const [selectedModel, setSelectedModel] = React.useState<
     string | null | undefined
@@ -221,24 +220,8 @@ export function ConnectSetupStep({
     (runtime) => runtime.id === testedRuntimeId,
   );
 
-  // Nothing of the person's own is ready on this computer: lead with the way
-  // that needs no setup, unless they already chose.
-  const nothingOwnReady =
-    !scanning &&
-    !runtimes.isFetching &&
-    !candidateReady &&
-    !(runtimes.data ?? []).some(
-      (runtime) =>
-        (runtime.id === "claude" || runtime.id === "codex") &&
-        runtimeIsReadyForOnboarding(runtime, globalConfig, gitBashPrerequisite),
-    );
-  React.useEffect(() => {
-    if (nothingOwnReady && !choseByHand.current && choice === "own")
-      setChoice("colony");
-  }, [nothingOwnReady, choice]);
   const choose = (next: ConnectChoiceId) => {
     if (saving) return;
-    choseByHand.current = true;
     setChoice(next);
     if (next !== "colony") {
       // The OpenRouter panel unmounts with the Colony Agent card, so its
@@ -411,11 +394,7 @@ export function ConnectSetupStep({
           />
         </ConnectCard>
         <ConnectCard
-          chips={
-            <>
-              <ConnectChip>OpenRouter</ConnectChip>
-            </>
-          }
+          chips={<ConnectChip>OpenRouter</ConnectChip>}
           description="Runs inside Colony. Bring an OpenRouter key."
           id="colony"
           onSelect={() => choose("colony")}

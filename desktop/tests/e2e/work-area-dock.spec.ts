@@ -1,17 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { installMockBridge } from "../helpers/bridge";
-import {
-  installTerminalBackend,
-  readTerminalBackend,
-} from "./helpers/terminalBackend";
 
 // The conversation work area dock, bound through the real App: the Work area
-// button, the tab strip, the divider, the persisted per-channel layout, the
-// terminal hosted as a tab, and the guarantees that opening or resizing the
-// dock never costs the user a composer draft or a scroll position.
+// button, the tab strip, the divider, the persisted per-channel layout, and
+// the guarantees that opening or resizing the dock never costs the user a
+// composer draft or a scroll position.
 
-const TERM = 'section[aria-label="Colony Term"]';
 const STORAGE_PREFIX = "colony-work-area.v1:";
 const MAC = process.platform === "darwin";
 // The dock opens at the ChannelWorkArea board's width (799px of 1160px).
@@ -30,7 +25,6 @@ async function openChannel(page: Page, name: string) {
 
 async function boot(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await installTerminalBackend(page);
   await installMockBridge(page);
   await page.goto("/");
   await expect(page.getByTestId("home-inbox-list")).toBeVisible();
@@ -122,40 +116,37 @@ test.describe("work area dock", () => {
     await openFilesTab(page);
 
     await page.getByTestId("work-area-add-tab").click();
-    await page.getByTestId("work-area-add-terminal").click();
-    const terminalTab = dock(page).getByRole("tab", {
-      name: "Terminal",
+    await page.getByTestId("work-area-add-knowledge").click();
+    const knowledgeTab = dock(page).getByRole("tab", {
+      name: "Knowledge",
       exact: true,
     });
     const filesTab = dock(page).getByRole("tab", {
       name: "Files",
       exact: true,
     });
-    await expect(terminalTab).toHaveAttribute("aria-selected", "true");
-    await expect(dock(page).locator(TERM)).toBeVisible();
+    await expect(knowledgeTab).toHaveAttribute("aria-selected", "true");
     // Only the kind that is not open yet is offered.
     await page.getByTestId("work-area-add-tab").click();
     await expect(page.getByTestId("work-area-add-canvas")).toBeVisible();
     await expect(page.getByTestId("work-area-add-files")).toHaveCount(0);
-    await expect(page.getByTestId("work-area-add-terminal")).toHaveCount(0);
+    await expect(page.getByTestId("work-area-add-knowledge")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("work-area-add-canvas")).toHaveCount(0);
     // Escape closed the menu, not the dock.
     await expect(dock(page)).toBeVisible();
 
-    // Manual activation: arrows move focus, Enter or Space activates. (The
-    // terminal takes focus for itself when it is shown, so activating on
-    // arrow would trap keyboard users in it.)
-    await terminalTab.focus();
+    // Manual activation: arrows move focus, Enter or Space activates.
+    await knowledgeTab.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(filesTab).toBeFocused();
-    await expect(terminalTab).toHaveAttribute("aria-selected", "true");
+    await expect(knowledgeTab).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowLeft");
-    await expect(terminalTab).toBeFocused();
+    await expect(knowledgeTab).toBeFocused();
     await page.keyboard.press("Home");
     await expect(filesTab).toBeFocused();
     await page.keyboard.press("End");
-    await expect(terminalTab).toBeFocused();
+    await expect(knowledgeTab).toBeFocused();
     await page.keyboard.press("Home");
     await expect(filesTab).toBeFocused();
     // Modified arrows belong to the platform.
@@ -163,16 +154,14 @@ test.describe("work area dock", () => {
     await expect(filesTab).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(filesTab).toHaveAttribute("aria-selected", "true");
-    await expect(dock(page).locator(TERM)).toHaveCount(0);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Space");
-    await expect(terminalTab).toHaveAttribute("aria-selected", "true");
-    await expect(dock(page).locator(TERM)).toBeVisible();
+    await expect(knowledgeTab).toHaveAttribute("aria-selected", "true");
 
     await dock(page)
-      .getByRole("button", { name: "Close Terminal", exact: true })
+      .getByRole("button", { name: "Close Knowledge", exact: true })
       .click();
-    await expect(terminalTab).toHaveCount(0);
+    await expect(knowledgeTab).toHaveCount(0);
     await expect(filesTab).toHaveAttribute("aria-selected", "true");
 
     // Deleting the last tab closes the dock and hands focus back.
@@ -453,61 +442,5 @@ test.describe("work area dock", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(layout).toHaveAttribute("data-overlay", "false");
     await expect(divider(page)).toBeVisible();
-  });
-
-  test("the terminal is a dock tab: it keeps its sessions across dock close and channel switch", async ({
-    page,
-  }) => {
-    await boot(page);
-    await page.keyboard.press("Meta+j");
-    const term = dock(page).locator(TERM);
-    await expect(term).toBeVisible();
-    await expect(term).toHaveAttribute("data-terminal-placement", "embedded");
-    await expect(term).toHaveAttribute("data-terminal-mode", "docked");
-    await expect(
-      dock(page).getByRole("tab", { name: "Terminal", exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-    await expect
-      .poll(async () => (await readTerminalBackend(page)).attaches)
-      .toBe(1);
-
-    // The substrate's own window controls are replaced by the dock's.
-    await expect(
-      page.getByRole("button", { name: "Maximize Colony Term" }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Hide Colony Term" }),
-    ).toHaveCount(0);
-
-    const input = page.getByLabel("Terminal input");
-    await expect(input).toBeFocused();
-    await page.keyboard.type("echo dock");
-    await expect
-      .poll(async () => (await readTerminalBackend(page)).inputs.join(""))
-      .toContain("echo dock");
-
-    // Close and reopen: same session, no new attach, nothing closed or detached.
-    await dock(page).getByRole("button", { name: "Close work area" }).click();
-    await expect(page.locator(TERM)).toHaveCount(0);
-    await trigger(page).click();
-    await expect(dock(page).locator(TERM)).toBeVisible();
-    // Another channel has its own dock (closed) and its own sessions.
-    await openChannel(page, "random");
-    await expect(dock(page)).toHaveCount(0);
-    await expect(page.locator(TERM)).toHaveCount(0);
-    await openChannel(page, "general");
-    await expect(dock(page).locator(TERM)).toBeVisible();
-
-    let state = await readTerminalBackend(page);
-    expect(state).toMatchObject({ attaches: 1, detaches: 0, closes: 0 });
-
-    // The chord toggles it from the keyboard, and the dock closes with it.
-    await page.keyboard.press("Meta+j");
-    await expect(dock(page)).toHaveCount(0);
-    await expect(page.locator(TERM)).toHaveCount(0);
-    await page.keyboard.press("Meta+j");
-    await expect(dock(page).locator(TERM)).toBeVisible();
-    state = await readTerminalBackend(page);
-    expect(state).toMatchObject({ attaches: 1, detaches: 0, closes: 0 });
   });
 });

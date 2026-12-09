@@ -31,7 +31,7 @@ Buzz spans five repos. This one (`block/buzz`) is the OSS source for the relay, 
 
 | Repo | Purpose |
 |------|---------|
-| [block/buzz](https://github.com/block/buzz) | OSS source — relay, desktop app, CLI, agent harness |
+| [block/buzz](https://github.com/block/buzz) | OSS source: relay, desktop app, CLI, agent harness |
 | [squareup/buzz-releases](https://github.com/squareup/buzz-releases) | Buildkite pipelines producing Block-signed macOS + iOS builds with `-block` desktop version suffix |
 | [squareup/sprout-oss](https://github.com/squareup/sprout-oss) | CI pipeline building the relay Docker image and pushing to internal ECR |
 | [squareup/block-coder-tf-stacks](https://github.com/squareup/block-coder-tf-stacks) | Terraform + ArgoCD deploying the relay to the staging Kubernetes cluster |
@@ -646,7 +646,7 @@ Key files:
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, code style, PR process, how to add event kinds / CLI subcommands / HTTP endpoints
 - [TESTING.md](TESTING.md) — multi-agent E2E test guide
 - [ARCHITECTURE.md](ARCHITECTURE.md) — system design and component relationships
-- [RELEASING.md](RELEASING.md) — release process: `release-desktop`, `release-relay`, candidate tags, internal builds
+- [RELEASING.md](RELEASING.md): release process: `release-desktop`, `release-relay`, candidate tags, internal builds
 - [README.md](README.md) — project overview and quick start
 
 ### Mention editor contract

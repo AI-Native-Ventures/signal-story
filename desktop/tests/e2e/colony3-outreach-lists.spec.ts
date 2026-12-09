@@ -145,7 +145,6 @@ const RESTAURANT_NO_PHONE_CONTACT_ROWS = [
 
 type ReferenceOptions = {
   colony3Sidebar?: boolean;
-  mapShell?: boolean;
   whatsappGuesthouses?: boolean;
   mockWhatsApp?: boolean;
   outreachBoard?: boolean;
@@ -465,9 +464,6 @@ async function openReference(
       },
     );
   }
-  const mapShellOptions = options.mapShell
-    ? { previewFeatureOverrides: { map_home: true } }
-    : undefined;
   const mockBridge = {
     referenceWorkspace: true,
     referenceWorkspaceBusinessName: "Horizon Labs",
@@ -590,7 +586,7 @@ async function openReference(
     relayMembers: [{ pubkey: "deadbeef".repeat(8), role: "owner" }],
     relaySelf: RELAY_SELF,
   };
-  await installMockBridge(page, mockBridge, mapShellOptions);
+  await installMockBridge(page, mockBridge);
   await page.goto(`/#${route}`);
   await page.reload();
   if (route.startsWith("/channels/")) {
@@ -1072,7 +1068,6 @@ test.describe("Outreach lists", () => {
 
     for (const state of proofStates) {
       await openReference(page, "/lists", state.width, state.theme, {
-        mapShell: true,
         mockWhatsApp: true,
         outreachBoard: true,
         outreachStatusBoard: true,
@@ -1083,12 +1078,7 @@ test.describe("Outreach lists", () => {
       });
       const suffix = `${state.theme}-${state.width}x${state.height}`;
       const lists = page.getByTestId("outreach-lists-page");
-      await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-      await expect(page.getByTestId("map-outreach-desk-header")).toBeVisible();
-      await expect(page.getByTestId("map-outreach-tab-lists")).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      await expect(lists).toBeVisible();
       const tableStatus = page.getByTestId(`outreach-status-${STATUS_LIST_ID}`);
       await tableStatus.click();
       await page
@@ -1168,6 +1158,224 @@ test.describe("Outreach lists", () => {
     ).toBeVisible();
     await batch.getByRole("button", { name: "Open batch" }).click();
     await expect(page).toHaveURL(/\/whatsapp\/batches\//);
+  });
+
+  test("filters and selects leads and campaign prospects", async ({ page }) => {
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openReference(page, "/leads", 1440, "light", {
+      mockWhatsApp: true,
+      outreachBoard: true,
+    });
+    const leads = page.getByTestId("w10-leads-page");
+    await expect(leads).toBeVisible();
+    await seedOutreachUnread(page);
+    await capture(page, "OLSidebar", { x: 0, y: 0, width: 280, height: 1240 });
+    const whatsappMenu = page.locator(".c3l-whatsapp-filter-menu");
+    await whatsappMenu.locator(":scope > summary").click();
+    const whatsappMenuContent = page.locator(
+      ".c3l-whatsapp-filter-menu-content",
+    );
+    await expect(whatsappMenuContent).toBeVisible();
+    await expect(whatsappMenuContent).toContainText("97");
+    await expect(whatsappMenuContent).toContainText(
+      "In a batch, waiting for you4",
+    );
+    await expect(whatsappMenuContent).toContainText("Sent3");
+    await expect(whatsappMenuContent).toContainText("Replied1");
+    await expect(whatsappMenuContent).toContainText("Opted out1");
+    await expect(whatsappMenuContent).toContainText("No WhatsApp number2");
+    await expect(whatsappMenuContent).toContainText(
+      "In a batch, waiting for you",
+    );
+    await expect(whatsappMenuContent).toContainText(
+      "Counts are for leads with a phone number.",
+    );
+    await capture(page, "OLFilterMenu");
+    await whatsappMenu.locator(":scope > summary").click();
+
+    await page.locator(".c3l-filter-menu > summary").click();
+    const filterMenu = page.locator(".c3l-filter-menu-content");
+    await expect(filterMenu).toBeVisible();
+    const phoneOption = filterMenu
+      .locator("label")
+      .filter({ hasText: "Has phone number" });
+    const whatsappOption = filterMenu
+      .locator("label")
+      .filter({ hasText: "Not contacted" });
+    const stageOption = filterMenu.locator("label").filter({ hasText: "New" });
+    await expect(phoneOption).toContainText("106");
+    await expect(whatsappOption).toContainText("97");
+    await expect(stageOption).toContainText("96");
+    await phoneOption.getByRole("checkbox").check();
+    await whatsappOption.getByRole("checkbox").check();
+    await stageOption.getByRole("checkbox").check();
+    await expect(page.locator(".c3l-match-count")).toHaveText(
+      "96 of 108 match",
+    );
+    await page.locator(".c3l-filter-menu > summary").click();
+    await leads
+      .getByRole("checkbox", { name: "Select all 8 leads on this page" })
+      .check();
+    const selectionToolbar = page.getByRole("toolbar", {
+      name: "Selected leads",
+    });
+    await expect(selectionToolbar).toContainText("8 selected");
+    await expect(
+      page.getByRole("button", {
+        name: "Select all 96 matching leads",
+      }),
+    ).toBeVisible();
+    await capture(page, "OLLeadsSelect");
+    const desktopMore = selectionToolbar.locator(
+      ".c3l-selection-more > summary",
+    );
+    await desktopMore.click();
+    await expect(page.getByRole("button", { name: "Mark lost" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Discuss in Sales" }),
+    ).toBeVisible();
+    const leadStageMenu = selectionToolbar.locator(".c3l-selection-stage-menu");
+    await leadStageMenu.locator(":scope > summary").click();
+    await expect(
+      leadStageMenu.getByRole("button", { name: "Qualified" }),
+    ).toBeVisible();
+    await leadStageMenu.locator(":scope > summary").click();
+    await capture(page, "OLLeadsSelectMore");
+    await desktopMore.click();
+
+    await page
+      .getByRole("button", { name: "Select all 96 matching leads" })
+      .click();
+    await expect(selectionToolbar).toContainText("96 selected");
+    await selectionToolbar
+      .getByRole("button", { name: "Add to outreach list" })
+      .click();
+    const leadAddDialog = page.getByTestId("outreach-list-dialog");
+    await expect(leadAddDialog).toBeVisible();
+    await expect(leadAddDialog).toContainText(
+      "Add 96 leads to an outreach list",
+    );
+    await expect(leadAddDialog).toContainText(
+      "Every lead with a phone number, not contacted on WhatsApp, stage New.",
+    );
+    await expect(leadAddDialog).toContainText("12 leads · used today");
+    await expect(leadAddDialog).toContainText(
+      "41 leads · from Restaurants prospects",
+    );
+    await expect(leadAddDialog).toContainText("6 leads · used 3 weeks ago");
+    const newListName = leadAddDialog.getByRole("textbox", {
+      name: "New list name",
+    });
+    await expect(newListName).toBeVisible();
+    const newListOption = leadAddDialog.locator(".c3l-outreach-new-option");
+    await expect(newListOption).toHaveClass(/c3l-outreach-list-option/);
+    await expect(newListOption).toHaveClass(/is-selected/);
+    await expect(newListOption).toHaveCSS("border-top-width", "2px");
+    const newListOptionBackground = await newListOption.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    expect(newListOptionBackground).not.toBe("rgb(255, 255, 255)");
+    const newListNameBox = await newListName.boundingBox();
+    if (!newListNameBox) throw new Error("New list name has no bounds");
+    expect(newListNameBox.width).toBeGreaterThan(400);
+    await newListName.evaluate((input) => input.blur());
+    await capture(page, "OLAddToList");
+    await leadAddDialog.getByRole("button", { name: "Cancel" }).click();
+    await selectionToolbar.getByRole("button", { name: "Ask Scout" }).click();
+    await expect(page).toHaveURL(new RegExp(REFERENCE_CHANNEL_IDS.scoutDm));
+
+    await openReference(page, "/campaign", 1440, "light", {
+      mockWhatsApp: true,
+      restaurantsBoard: true,
+    });
+    const campaign = page.getByTestId("w10-campaign-page");
+    await expect(
+      campaign.getByRole("heading", { name: "Restaurants prospects" }),
+    ).toBeVisible();
+    await expect(campaign.locator(".c3d-run")).toHaveCount(1);
+    await expect(campaign.getByText(RUN_FINISHED_TITLE)).toBeVisible();
+    await expect(
+      campaign.getByRole("button", { name: "Find more" }),
+    ).toHaveCount(1);
+    await expect(
+      campaign.getByRole("button", { name: "Find more" }),
+    ).toBeVisible();
+    await expect(campaign.getByLabel("Filter prospects")).toHaveCount(1);
+    await expect(campaign.getByLabel("Export visible prospects")).toHaveCount(
+      1,
+    );
+    await campaign.locator(".c3l-filter-menu > summary").click();
+    const campaignFilters = campaign.locator(".c3l-filter-menu-content");
+    await expect(
+      campaignFilters.locator("label").filter({ hasText: "Has phone number" }),
+    ).toContainText("39");
+    await expect(
+      campaignFilters.locator("label").filter({ hasText: "Not contacted" }),
+    ).toContainText("39");
+    await campaignFilters
+      .locator("label")
+      .filter({ hasText: "Has phone number" })
+      .getByRole("checkbox")
+      .check();
+    await campaignFilters
+      .locator("label")
+      .filter({ hasText: "Not contacted" })
+      .getByRole("checkbox")
+      .check();
+    await campaign.locator(".c3l-filter-menu > summary").click();
+    await expect(campaign.locator(".c3l-match-count")).toHaveText(
+      "39 of 41 match",
+    );
+    await campaign
+      .getByRole("checkbox", { name: "Select all 7 prospects on this page" })
+      .check();
+    const campaignToolbar = page.getByRole("toolbar", {
+      name: "Selected prospects",
+    });
+    await expect(campaignToolbar).toContainText("7 selected");
+    await expect(
+      campaignToolbar.getByRole("button", { name: "Accept as lead" }),
+    ).toBeVisible();
+    const campaignMore = campaignToolbar.locator(
+      ".c3d-selection-more > summary",
+    );
+    await campaignMore.click();
+    await expect(
+      campaignToolbar.getByRole("button", { name: "Discuss in Sales" }),
+    ).toBeVisible();
+    const campaignStageMenu = campaignToolbar.locator(
+      ".c3d-selection-stage-menu",
+    );
+    await campaignStageMenu.locator(":scope > summary").click();
+    await expect(
+      campaignStageMenu.getByRole("button", { name: "Qualified" }),
+    ).toBeVisible();
+    await campaignStageMenu.locator(":scope > summary").click();
+    await campaignMore.click();
+    await expect(
+      campaignToolbar.getByRole("button", { name: "Clear selection" }),
+    ).toBeVisible();
+    const campaignToolbarBox = await campaignToolbar.boundingBox();
+    if (!campaignToolbarBox) throw new Error("Campaign toolbar has no bounds");
+    expect(campaignToolbarBox.height).toBeLessThanOrEqual(64);
+    expect(campaignToolbarBox.width).toBeLessThanOrEqual(1105);
+    await expect(
+      campaign.getByTestId("campaign-selection-page-notice"),
+    ).toContainText("All 7 on this page are selected.");
+    await expect(
+      campaign.getByRole("button", {
+        name: "Select all 39 matching prospects",
+      }),
+    ).toBeVisible();
+    await capture(page, "OLCampaignSelect");
+    await campaign
+      .getByRole("button", { name: "Select all 39 matching prospects" })
+      .click();
+    await expect(campaignToolbar).toContainText("39 selected");
+    await campaignToolbar.getByRole("button", { name: "Ask Scout" }).click();
+    await expect(page).toHaveURL(new RegExp(REFERENCE_CHANNEL_IDS.scoutDm));
   });
 
   test("creates and reviews a shared guesthouse outreach list", async ({
@@ -1518,6 +1726,140 @@ test.describe("Outreach lists", () => {
     await expect(boardPicker).toBeVisible();
     await capture(page, "OLMentionPicker");
     await expect(boardPicker).toBeVisible();
+  });
+
+  test("keeps lead selection and the shared list inside 390px and 1024px views", async ({
+    page,
+  }) => {
+    await openReference(page, "/leads", 390, "light", {
+      whatsappGuesthouses: true,
+      mockWhatsApp: true,
+      outreachBoard: true,
+    });
+    const leads = page.getByTestId("w10-leads-page");
+    await expect(leads).toBeVisible();
+    await expect(page.getByTestId("leads-mobile-header")).toBeVisible();
+    for (const name of [
+      "Jacaranda Lane Guesthouse",
+      "Koppie View Lodge",
+      "Bramble & Brick Guesthouse",
+      "Leafy Stoep Guesthouse",
+      "Melville Manor B&B",
+      "Hillside Hideaway",
+    ]) {
+      await leads.getByRole("checkbox", { name: `Select ${name}` }).check();
+    }
+    const toolbar = page.getByRole("toolbar", { name: "Selected leads" });
+    await expect(leads.locator(".c3l-match-select-all")).toBeVisible();
+    await expect(leads.locator(".c3l-page-selection-note")).toBeHidden();
+    await expect(toolbar.locator(".c3l-selection-link")).toBeHidden();
+    await expect(
+      toolbar.getByRole("button", { name: "Add to list" }),
+    ).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "Batch" })).toBeVisible();
+    await expect(
+      toolbar.locator(".c3l-selection-more > summary"),
+    ).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "Clear" })).toBeVisible();
+    const toolbarBox = await toolbar.boundingBox();
+    if (!toolbarBox) throw new Error("Selection toolbar has no bounds");
+    expect(toolbarBox.x).toBeGreaterThanOrEqual(0);
+    expect(toolbarBox.x + toolbarBox.width).toBeLessThanOrEqual(391);
+    await leads.evaluate((element) => element.scrollTo({ top: 0 }));
+    await capture(page, "OLMobileSelect");
+
+    await openReference(page, "/campaign", 390, "light", {
+      whatsappGuesthouses: true,
+      mockWhatsApp: true,
+    });
+    const campaign = page.getByTestId("w10-campaign-page");
+    await campaign
+      .getByRole("checkbox", { name: "Select Jacaranda Lane Guesthouse" })
+      .check();
+    const campaignToolbar = page.getByRole("toolbar", {
+      name: "Selected prospects",
+    });
+    await page
+      .getByRole("button", { name: "Select all 12 matching prospects" })
+      .click();
+    await expect(campaignToolbar).toContainText("12 selected");
+    await campaignToolbar
+      .getByRole("button", { name: "Add to outreach list" })
+      .click();
+    const dialog = page.getByTestId("outreach-list-dialog");
+    await dialog.getByLabel("New list name").fill("Melville guesthouses, Nov");
+    await dialog.getByRole("button", { name: "Create list" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.evaluate(() => {
+      window.location.hash = "/lists";
+    });
+    const lists = page.getByTestId("outreach-lists-page");
+    await expect(
+      lists.getByRole("link", { name: "Melville guesthouses, Nov" }),
+    ).toBeVisible();
+    await lists
+      .getByRole("link", { name: "Melville guesthouses, Nov" })
+      .click();
+    const mobileList = page.getByTestId("outreach-list-detail");
+    await expect(mobileList).toBeVisible();
+    await expect(page.getByTestId("list-mobile-header")).toBeVisible();
+    await mobileList
+      .getByLabel("Default WhatsApp template")
+      .selectOption("hl_vb:en");
+    await expect(mobileList).toContainText("Built a site for you");
+    await expect(mobileList.getByRole("status")).toBeHidden();
+    const firstMobileMember = mobileList
+      .locator(".c3l-list-members tbody tr")
+      .filter({ hasText: "Jacaranda Lane Guesthouse" });
+    await expect(
+      firstMobileMember.locator(".c3l-list-status-badge:visible"),
+    ).toHaveCount(1);
+    await mobileList.evaluate((element) => element.scrollTo({ top: 0 }));
+    await capture(page, "OLMobileList");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 1024, height: 1200 });
+    await waitForAnimations(page);
+    await expect(mobileList).toBeVisible();
+    const wideOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(wideOverflow).toBeLessThanOrEqual(2);
+    await mobileList.evaluate((element) => element.scrollTo({ top: 0 }));
+    await capture(page, "OLWideList");
+
+    await page.evaluate((channelId) => {
+      window.location.hash = `/channels/${channelId}`;
+    }, REFERENCE_CHANNEL_IDS.scoutDm);
+    await expect(page.getByTestId("message-input")).toBeVisible();
+    const composer = page.getByTestId("message-input");
+    const picker = await openReferencePicker(page);
+    await picker
+      .getByRole("region", { name: "People and agents" })
+      .getByRole("button", { name: /Scout/ })
+      .click({ force: true });
+    await composer.pressSequentially(" prepare messages for ");
+    await openReferencePicker(page, LIST_NAME);
+    await picker
+      .getByRole("region", { name: "Lists" })
+      .getByRole("button", { name: new RegExp(LIST_NAME) })
+      .click({ force: true });
+    await composer.pressSequentially(" with ");
+    await openReferencePicker(page, "bui");
+    await expect(
+      picker.getByLabel("Search mentions and references"),
+    ).toHaveValue("bui");
+    await expect(picker).toContainText("Built a site for you");
+    await capture(page, "OLMobileMention");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(2);
   });
 
   test("covers campaign prospects and the business phone default", async ({

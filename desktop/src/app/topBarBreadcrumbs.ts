@@ -51,7 +51,7 @@ const MAP_SHELL_SCREEN_NAMES: Record<string, string> = {
 /** Return the one or two labels shown after Map in the redesign shell. */
 function legacyMapShellTrailForPath(pathname: string): MapShellTrail | null {
   const path = pathname.split(/[?#]/, 1)[0].replace(/\/$/, "") || "/";
-  if (path === "/" || path === "/company/map") return null;
+  if (path === "/") return null;
 
   const job = MAP_SHELL_JOB_ROUTES.find((entry) => entry.match(path));
   if (job) return { part: job.part, job: job.job };
@@ -104,7 +104,7 @@ export function mapShellTrailForPath(
   context: MapShellTrailContext = {},
 ): MapShellTrail | null {
   const path = pathname.split(/[?#]/, 1)[0].replace(/\/$/, "") || "/";
-  if (path === "/" || path === "/company/map") return null;
+  if (path === "/") return null;
 
   const channelName = context.channelName?.trim().toLocaleLowerCase();
   if (path.startsWith("/channels/") && channelName === "outreach") {

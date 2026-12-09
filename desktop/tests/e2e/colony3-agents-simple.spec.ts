@@ -7,19 +7,8 @@ import {
   COLONY3_AGENT_PUBKEYS,
   installColony3Agents,
 } from "../helpers/colony3-agents-fixture";
-import {
-  HIRE_IDS,
-  HIRE_ROUTES,
-  installHireFixture,
-} from "../helpers/colony3-hire-fixture";
 import { appReady } from "../helpers/shell";
 
-const FREE_MODELS = [
-  "nvidia/nemotron-3-ultra-550b-a55b:free",
-  "google/gemma-4-31b-it:free",
-  "poolside/laguna-s-2.1:free",
-  "poolside/laguna-xs-2.1:free",
-];
 const THEME = process.env.COLONY3_PROOF_THEME ?? "light";
 const OUT =
   process.env.COLONY3_PROOF_DIR ??
@@ -44,15 +33,6 @@ test.afterAll(() => {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(`${OUT}/captures.json`, JSON.stringify(captures, null, 2));
 });
-
-async function installFreeModelCapabilities(page: Page) {
-  await page.route("**/api/credits-gateway/capabilities", (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      json: { enabled: true, runtime: "colony", freeModels: FREE_MODELS },
-    }),
-  );
-}
 
 async function openAgents(
   page: Page,
@@ -155,6 +135,55 @@ test("Scout profile displays the configured Colony Agent effort", async ({
     .filter({ hasText: "Effort" })
     .locator("xpath=following-sibling::dd[1]");
   await expect(scoutEffort).toHaveText("high");
+});
+
+test("agent edit saves the custom ant avatar", async ({ page }) => {
+  await openAgents(page, `/#/team/detail/${COLONY3_AGENT_PUBKEYS.aya}`);
+
+  await page.getByTestId("agent-edit-configuration").click();
+  const dialog = page.getByTestId("edit-agent-dialog");
+  await expect(dialog).toBeVisible();
+  await captureBoth(page, "AgentEdit", "AgentEditSimple");
+  await dialog.getByRole("button", { name: "Change picture" }).click();
+  const picker = page.getByTestId("agent-picture-picker");
+  await expect(picker).toBeVisible();
+  await expect(page.getByTestId("agent-ant-color-field")).toBeVisible();
+  await expect(page.getByTestId("agent-ant-hue")).toBeVisible();
+  const hex = page.getByTestId("agent-ant-hex");
+  await expect(hex).toBeVisible();
+  await hex.fill("#12AB34");
+  await page.getByRole("button", { name: "Open colour picker" }).click();
+  await expect(
+    page.getByTestId("agent-ant-custom-color-spectrum"),
+  ).toBeVisible();
+  const preview = dialog.locator('img[alt="Aya ant"]');
+  const previewUrl = await preview.getAttribute("src");
+  expect(decodeAvatarSource(previewUrl ?? "")).toContain("#12AB34");
+  await captureBoth(page, "AgentPicturePickerAya", "AgentPicturePickerAya");
+
+  await page.keyboard.press("Escape");
+  await page.getByTestId("edit-agent-dialog-submit").click();
+  await expect(dialog).toBeHidden();
+  const commands = await readCommandPayloads(page);
+  const update = [...commands]
+    .reverse()
+    .find((entry) => entry.command === "update_managed_agent");
+  expect(update).toBeDefined();
+  const input = (update?.payload as { input?: Record<string, unknown> })?.input;
+  expect(typeof input?.avatarUrl).toBe("string");
+  const upload = [...commands]
+    .reverse()
+    .find((entry) => entry.command === "upload_media_bytes");
+  const uploadPayload = upload?.payload as { data?: number[] } | undefined;
+  expect(uploadPayload?.data).toBeDefined();
+  const uploadedSvg = Buffer.from(uploadPayload?.data ?? []).toString("utf8");
+  expect(uploadedSvg).toContain("#12AB34");
+  const uploadedHash = createHash("sha256")
+    .update(Buffer.from(uploadPayload?.data ?? []))
+    .digest("hex");
+  expect(input?.avatarUrl).toBe(
+    `http://localhost:3000/media/${uploadedHash}.bin`,
+  );
 });
 
 test("Scout's ant picture can be recoloured with the full custom picker", async ({

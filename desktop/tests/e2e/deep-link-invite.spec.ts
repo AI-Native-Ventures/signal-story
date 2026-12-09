@@ -60,14 +60,6 @@ const PENDING_ADD_COMMUNITY_LINK = {
   name: "Acme Team",
 };
 
-const SECOND_PENDING_ADD_COMMUNITY_LINK = {
-  id: "dl-add-community-2",
-  kind: "add-community" as const,
-  relayUrl: "wss://beta.communities.buzz.xyz",
-  code: null,
-  name: "Beta Team",
-};
-
 test("join deep link shows the invite during setup and claims nothing before the person joins", async ({
   page,
 }) => {
@@ -219,59 +211,6 @@ test("add-community deep link skips profile step when identity has an existing k
   // handleCommunityOnboardingConnect already added the community when the
   // transaction reached "connecting", so the app lands in the full UI.
   await expect(page.getByTestId("sidebar-profile-avatar-button")).toBeVisible();
-});
-
-test("queued add-community links open and acknowledge one at a time", async ({
-  page,
-}) => {
-  await installMockBridge(
-    page,
-    {
-      pendingCommunityDeepLinks: [
-        PENDING_ADD_COMMUNITY_LINK,
-        SECOND_PENDING_ADD_COMMUNITY_LINK,
-      ],
-    },
-    { seedPreviewFeatures: true },
-  );
-  await page.goto("/");
-
-  const communityInput = page.getByLabel("Community URL or invite link");
-  await expect(communityInput).toHaveValue(PENDING_ADD_COMMUNITY_LINK.relayUrl);
-
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window.__BUZZ_E2E_COMMAND_LOG__ ?? [])
-          .filter(
-            (entry) =>
-              entry.command === "acknowledge_pending_community_deep_link",
-          )
-          .map((entry) => entry.payload),
-      ),
-    )
-    .toEqual([{ id: PENDING_ADD_COMMUNITY_LINK.id }]);
-
-  await page.getByRole("button", { name: "Close" }).click();
-
-  await expect(communityInput).toHaveValue(
-    SECOND_PENDING_ADD_COMMUNITY_LINK.relayUrl,
-  );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window.__BUZZ_E2E_COMMAND_LOG__ ?? [])
-          .filter(
-            (entry) =>
-              entry.command === "acknowledge_pending_community_deep_link",
-          )
-          .map((entry) => entry.payload),
-      ),
-    )
-    .toEqual([
-      { id: PENDING_ADD_COMMUNITY_LINK.id },
-      { id: SECOND_PENDING_ADD_COMMUNITY_LINK.id },
-    ]);
 });
 
 test("deleted public starter channels do not strand community onboarding", async ({

@@ -44,7 +44,6 @@ import { resetAgentStartWatches } from "@/features/agents/agentStartWatch";
 import { resetMentionReconciler } from "@/features/agents/mentionReconcilerHandle";
 import { resetPlacementStore } from "@/features/agents/placement/placementStore";
 import { resetScoutStartState } from "@/features/cofounder/scoutKeepAlive";
-import { resetCompanyMapOpenPart } from "@/features/cofounder/companyMapOpenPart";
 import { resetPrebuiltHireRunFence } from "@/features/cofounder/prebuiltHireRunFence";
 import { setStartFloorLookup } from "@/features/agents/startFloorLookup";
 import { resetAgentWorkingSignal } from "@/features/agents/agentWorkingSignal";
@@ -108,7 +107,6 @@ async function resetCommunityState({
   // The Scout start state (failures, back-off) belongs to the community it was
   // counted in.
   resetScoutStartState();
-  resetCompanyMapOpenPart();
   resetPrebuiltHireRunFence();
   setStartFloorLookup(null);
   if (isTauri() && isMacPlatform()) {

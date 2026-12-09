@@ -3,8 +3,6 @@ import { expect, test } from "@playwright/test";
 import { installRelayBridge, TEST_IDENTITIES } from "../helpers/bridge";
 
 const LIVE_ENABLED = process.env.BUZZ_E2E_COMPANY_TEAM_LIVE === "1";
-const COMMUNITY_A_ID = "company-team-live-a";
-const COMMUNITY_B_ID = "company-team-live-b";
 
 function required(name: string, value: string | undefined): string {
   if (!value) throw new Error(`${name} is required for the live Team gate`);
@@ -36,4 +34,73 @@ test.describe("company Team live relay journey", () => {
     !LIVE_ENABLED,
     "set BUZZ_E2E_COMPANY_TEAM_LIVE=1 for the isolated live relay gate",
   );
+
+  test("keeps the human profile position across reload", async ({ page }) => {
+    test.setTimeout(120_000);
+    const relayA = required(
+      "BUZZ_E2E_COMPANY_TEAM_RELAY_A",
+      process.env.BUZZ_E2E_COMPANY_TEAM_RELAY_A,
+    );
+    const relaySelf = await relaySelfPubkey(relayA);
+    await page.addInitScript(
+      ({ relayA, pubkey }) => {
+        window.localStorage.setItem(
+          "buzz-communities",
+          JSON.stringify([
+            {
+              id: "company-team-live-a",
+              name: "Team Relay A",
+              relayUrl: relayA,
+              pubkey,
+              addedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ]),
+        );
+        window.localStorage.setItem(
+          "buzz-active-community-id",
+          "company-team-live-a",
+        );
+      },
+      {
+        relayA: websocketUrl(relayA),
+        pubkey: TEST_IDENTITIES.tyler.pubkey,
+      },
+    );
+    await installRelayBridge(page, "tyler", {
+      relayHttpUrl: relayA,
+      relaySelf,
+      relayRequiresMembership: true,
+      skipCommunitySeed: true,
+    });
+
+    await page.goto("/#/team");
+    await expect(page.getByTestId("company-team-screen")).toBeVisible({
+      timeout: 20_000,
+    });
+    const ownerRow = page.getByTestId(
+      `company-team-member-${TEST_IDENTITIES.tyler.pubkey}`,
+    );
+    await expect(ownerRow).toBeVisible();
+    await ownerRow.click();
+    const profile = page.getByTestId("company-team-member-profile");
+    const role = page.getByTestId("company-human-role");
+    await expect(profile).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Edit role and reporting" }),
+    ).toHaveCount(0);
+    await expect(role).toBeVisible();
+    const positionBeforeReload = await role.innerText();
+
+    await page.reload();
+    await expect(profile).toBeVisible({ timeout: 20_000 });
+    await expect(role).toHaveText(positionBeforeReload);
+
+    await page.goto("/#/team");
+    await expect(page.getByTestId("company-team-screen")).toBeVisible();
+    await expect(page.getByTestId("company-team-list")).toBeVisible();
+    await ownerRow.waitFor({ state: "visible" });
+    await ownerRow.click();
+    await expect(profile).toBeVisible();
+    await expect(role).toHaveText(positionBeforeReload);
+  });
 });

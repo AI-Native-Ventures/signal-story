@@ -274,7 +274,7 @@ test("decodeRelayAskHead rejects tool consent records without bounded previews",
   );
 });
 
-test("decodeRelayAskHead validates a hire ask manager pubkey", () => {
+test("decodeRelayAskHead hides a hire proposal ask but still rejects a malformed one", () => {
   const proposal = {
     hireId: ASK_ID,
     rolePack: {
@@ -310,14 +310,14 @@ test("decodeRelayAskHead validates a hire ask manager pubkey", () => {
     signHead({ content: makeHireContent() }),
     RELAY_PUBKEY,
   );
-  assert.equal(decoded?.head.ask.hireProposal?.managerPubkey, "f".repeat(64));
+  assert.equal(decoded, null);
 
   delete proposal.providerId;
   const providerless = decodeRelayAskHead(
     signHead({ content: makeHireContent() }),
     RELAY_PUBKEY,
   );
-  assert.equal(providerless?.head.ask.hireProposal?.providerId, undefined);
+  assert.equal(providerless, null);
 
   proposal.effortLevel = "medium";
   assert.throws(

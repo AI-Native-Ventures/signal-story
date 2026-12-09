@@ -105,6 +105,19 @@ test.describe("Colony 3.0 Settings", () => {
     await expect(page.locator("html")).not.toHaveAttribute("data-typeface");
   });
 
+  test("Account saves a time zone", async ({ page }) => {
+    await installMockBridge(page, OWNER);
+    await page.goto("/#/settings?section=profile");
+
+    const zone = page.getByTestId("account-profile-timezone");
+    await zone.selectOption("Europe/London");
+    await page.getByTestId("account-profile-save").click();
+    await page.reload();
+    await expect(page.getByTestId("account-profile-timezone")).toHaveValue(
+      "Europe/London",
+    );
+  });
+
   test("Preferences picks a sound per kind of message, or none", async ({
     page,
   }) => {

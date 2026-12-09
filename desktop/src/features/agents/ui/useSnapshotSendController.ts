@@ -303,7 +303,7 @@ export type UseSnapshotSendControllerResult = {
    * false before opening another DM or encoding another snapshot.
    *
    * Eligibility is checked at two internal checkpoints by reading directly
-   * from the React Query cache — not from
+   * from the React Query cache, not from
    * rendered React state or component refs.  This closes both the
    * pre-flight/guard-entry race and the during-encode state-change race.
    *

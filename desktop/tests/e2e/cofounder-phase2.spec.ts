@@ -1286,6 +1286,75 @@ test.describe("Co-founder mode Phase 2", () => {
     await expect(page.getByTestId("cofounder-scout-entry")).toHaveCount(0);
   });
 
+  test("Scout guides onboarding one step at a time and then shows a plan in chat", async ({
+    page,
+  }) => {
+    await boot(page, { identity: TEST_IDENTITIES.tyler });
+    await page.goto(`/#/channels/${REFERENCE_CHANNEL_IDS.scoutDm}`);
+    await expect(page.getByTestId("cofounder-chat-surface")).toBeVisible();
+    await expect(page.getByTestId("cofounder-onboarding")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /what I know about Lerato Social/iu }),
+    ).toBeVisible();
+    await page.getByTestId("cofounder-brief-confirm").click();
+    await expect(page.getByTestId("cofounder-money-best")).toBeVisible();
+    await expect(page.getByTestId("cofounder-approval-save")).toHaveCount(0);
+
+    await page.getByTestId("cofounder-money-best").click();
+    await expect(page.getByTestId("cofounder-approval-save")).toBeVisible();
+    await page
+      .getByTestId("cofounder-approval-approveEveryDiscoveryCampaign")
+      .uncheck();
+    await page.getByTestId("cofounder-approval-save").click();
+    await expect(page.getByTestId("cofounder-account-connected")).toBeVisible();
+    await page.getByTestId("cofounder-account-connected").click();
+    await expect(page.getByTestId("cofounder-map-approve")).toBeVisible();
+    await page.getByTestId("cofounder-map-approve").click();
+    await expect(
+      page.getByRole("button", { name: "Finish onboarding" }),
+    ).toBeVisible();
+    await page.goto(`/#/channels/${REFERENCE_CHANNEL_IDS.scoutDm}`);
+    await expect(
+      page.getByRole("button", { name: "Finish onboarding" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Finish onboarding" }).click();
+
+    const plan = page.getByTestId(`cofounder-plan-${NOVEMBER_PLAN_ID}`);
+    await expect(plan).toBeVisible();
+    await expect(plan).toContainText("5 won");
+    await plan.getByTestId(`cofounder-plan-edit-${NOVEMBER_PLAN_ID}`).click();
+    await page
+      .getByTestId(`cofounder-plan-title-${NOVEMBER_PLAN_ID}`)
+      .fill("A revised guesthouse plan");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(plan).toContainText("A revised guesthouse plan");
+    await expect(plan).toContainText("Find 60 guesthouses");
+    await plan
+      .getByTestId(`cofounder-plan-approve-${NOVEMBER_PLAN_ID}`)
+      .click();
+    await expect(plan).toContainText("Approved");
+  });
+
+  test("an approved company map retries function slot writes before finishing", async ({
+    page,
+  }) => {
+    await boot(page, {
+      companyFunctionActionErrors: ["Temporary function slot write failure."],
+      identity: TEST_IDENTITIES.tyler,
+      step: "map",
+    });
+    await page.goto(`/#/channels/${REFERENCE_CHANNEL_IDS.scoutDm}`);
+    await page.getByTestId("cofounder-map-approve").click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Temporary function slot write failure.",
+    );
+
+    await page.getByRole("button", { name: "Finish onboarding" }).click();
+    await expect(
+      page.getByTestId(`cofounder-plan-${NOVEMBER_PLAN_ID}`),
+    ).toBeVisible();
+  });
+
   test("Scout plan can be rejected", async ({ page }) => {
     await boot(page, {
       identity: TEST_IDENTITIES.tyler,
