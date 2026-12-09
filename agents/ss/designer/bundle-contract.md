@@ -77,12 +77,16 @@ The site checker accepts a strict list of what a page may hold and refuses every
 **CSS** (a `style` element, a `style` attribute and a `.css` file are all the same)
 
 - There is no backslash, no `@import`, and no `//` anywhere in CSS, comments included. So no `// note`, and no comment such as `/* see http://... */`.
-- Every `url()`, `src()` and `image-set()` target is a local file in the bundle. A quoted string with a colon in it is refused.
+- CSS has no comments at all. A `/*` anywhere is refused. Leave every note out of the CSS.
+- CSS holds only printable ASCII characters, the space and the newline. No tab, no carriage return, no invisible or non-ASCII character.
+- Every `url()`, `src()` and `image-set()` argument is a plain local path made only of letters, digits, `_`, `-`, `.` and `/` (for example `assets/1.png`), and the file is in the bundle. No query, no `#`, no colon, no space, no escape.
+- A quoted string in CSS is printable ASCII with no backslash, no `//` and no colon.
 
 **Inline svg**
 
 - Only these elements: `svg`, `g`, `path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`. There is no svg `use` element, no `image`, no `a`, no `script`.
 - A `fill`, `stroke`, `clip-path`, `mask` or `stop-color` value that uses `url()` points only at a `#id` in the same svg, never at a file or a link.
+- At most 200 `url(#...)` references on one page, and at most 200 children inside any `mask`, `clipPath`, `pattern`, `marker` or `filter`.
 - Only svg presentation attributes (for example `viewBox`, `d`, `fill`, `stroke`, `stroke-width`, `cx`, `cy`, `r`, `x`, `y`, `width`, `height`, `transform`, `opacity`, `offset`, `stop-color`). No `href` and no `xlink:href`.
 
 **Allowed attributes** (R74). An attribute that is not on this list is refused, so never use `ping`, `srcdoc`, `download`, `target`, `formaction`, `contenteditable`, `accesskey` or anything unusual.

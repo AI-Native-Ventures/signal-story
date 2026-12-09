@@ -369,7 +369,7 @@ test("css: no backslash, no @import, no // anywhere (R71), url() and image-set()
     variant(
       inBody('<p style="background:url(https://example.test/a.png)">x</p>'),
     ),
-    /must be a local file/,
+    /plain local path/,
     "remote url in a style attribute",
   );
   refuses(
@@ -551,6 +551,11 @@ test("the Designer prompt says each of these rules in plain words", () => {
     "svg may self-close",
     "no `video`, `audio`, `source`, `track` or `area`",
     "no JavaScript at all",
+    "no comments at all",
+    "printable ASCII",
+    "plain local path",
+    "At most 200 `url(#...)` references",
+    "200 children",
     "<!doctype html>",
     "explicit `html`, `head` and `body`",
     "`data:`",
@@ -723,4 +728,105 @@ test("the contract and instructions say no JavaScript at all, and the example li
     readFileSync(join(PACK, "lib/site-rules.mjs"), "utf8").slice(0, 400),
     /R76: the real gate is the Rust site checker/,
   );
+});
+
+test("css (R83): no comment, no tab or invisible character, url() only plain local paths", () => {
+  const css = (s) =>
+    checkCss(s, {
+      label: "css",
+      resource: (raw) =>
+        raw.startsWith("assets/") ? [] : [`not local: ${raw}`],
+    });
+  assert.deepEqual(css("body{margin:0}\na{color:#fff}"), []);
+  assert.deepEqual(
+    css('body{background:url("assets/1.png");font-family:"Arial"}'),
+    [],
+  );
+  const bad = [
+    ["/* note */body{margin:0}", /comment/],
+    ["body{margin:0}/**/", /comment/],
+    ["body{/* a */margin:0}", /comment/],
+    ["body{\tmargin:0}", /printable ascii/],
+    ["body{margin:0}\r\n", /printable ascii/],
+    [`body{margin:0${String.fromCodePoint(0x200b)}}`, /printable ascii/],
+    [`body{margin:0${String.fromCodePoint(0xa0)}}`, /printable ascii/],
+    [`a{content:"caf${String.fromCodePoint(0xe9)}"}`, /printable ascii/],
+    ["a{content:'\\41'}", /backslash/],
+    ["a{content:'a//b'}", /\/\//],
+    ["body{background:url(assets/1.png?x=1)}", /plain local path/],
+    ["body{background:url(assets/1.png#a)}", /plain local path/],
+    ["body{background:url(#a)}", /plain local path/],
+    ["body{background:url(assets/a b.png)}", /plain local path|not local/],
+    ['body{background:url("assets/a:b.png")}', /plain local path|colon/],
+    ['body{background:image-set("assets/1.png?x" 1x)}', /plain local path/],
+    [
+      'body{background:image-set("https://example.test/a.png" 1x)}',
+      /plain local path/,
+    ],
+    ["body{background:src(assets/1.png?x)}", /plain local path/],
+  ];
+  for (const [s, re] of bad) {
+    assert.ok(
+      css(s).some((x) => re.test(x)),
+      `${JSON.stringify(s)} -> ${JSON.stringify(css(s))}`,
+    );
+  }
+  // in a real page too: a style element and a style attribute
+  refuses(
+    variant((h) => h.replace("</style>", "/* x */</style>")),
+    /comment/,
+    "comment in the style element",
+  );
+  refuses(
+    variant((h) => h.replace("</style>", "\tp{margin:0}</style>")),
+    /printable ascii/,
+    "tab in the style element",
+  );
+  refuses(
+    variant(inBody('<p style="margin:0 /* x */">x</p>')),
+    /comment/,
+    "comment in a style attribute",
+  );
+  refuses(
+    variant(inBody('<p style="background:url(assets/1.png?x=1)">x</p>')),
+    /plain local path/,
+    "query in a style attribute url",
+  );
+  refuses(
+    variant(
+      (h) =>
+        h.replace(
+          "<title>",
+          '<link rel="stylesheet" href="assets/site.css">\n<title>',
+        ),
+      { "assets/site.css": "/* note */body{margin:0}" },
+    ),
+    /comment/,
+    "comment in a css file",
+  );
+  refuses(
+    variant(
+      (h) =>
+        h.replace(
+          "<title>",
+          '<link rel="stylesheet" href="assets/site.css">\n<title>',
+        ),
+      { "assets/site.css": "body{\tmargin:0}" },
+    ),
+    /printable ascii/,
+    "tab in a css file",
+  );
+});
+
+test("svg (R83): at most 200 url(#...) references per page and 200 children in a mask or clipPath", () => {
+  const refs = (n) =>
+    `<svg viewBox="0 0 8 8"><defs><linearGradient id="g"></linearGradient></defs>${'<path d="M0 0" fill="url(#g)"/>'.repeat(n)}</svg>`;
+  assert.deepEqual(findings(variant(inBody(refs(200)))), []);
+  refuses(variant(inBody(refs(201))), /more than 200 url\(#/, "201 references");
+  const kids = (tag, n) =>
+    `<svg viewBox="0 0 8 8"><${tag} id="m">${'<rect x="1" y="1" width="2" height="2"/>'.repeat(n)}</${tag}></svg>`;
+  for (const tag of ["clipPath", "mask"]) {
+    assert.deepEqual(findings(variant(inBody(kids(tag, 200)))), [], tag);
+    refuses(variant(inBody(kids(tag, 201))), /more than 200 children/, tag);
+  }
 });

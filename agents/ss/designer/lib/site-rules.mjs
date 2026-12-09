@@ -17,6 +17,10 @@ export const MAX_ELEMENTS = 10000;
 export const MAX_DEPTH = 64;
 /** `<meta charset>` must end inside this many bytes from the start of the page. */
 export const CHARSET_WINDOW = 1024;
+/** Most url(#...) references per page, and most children in a mask, clipPath, pattern, marker or filter (R83). */
+export const MAX_URL_REFS = 200;
+export const MAX_CHILDREN = 200;
+const CONTAINERS = new Set(["mask", "clippath", "pattern", "marker", "filter"]);
 /** The one accepted viewport content, with all whitespace taken out. */
 export const VIEWPORT = "width=device-width,initial-scale=1";
 
@@ -223,20 +227,32 @@ export function allowedExternalLinks(facts) {
 
 /**
  * One css text (a style element, a style attribute or a .css file).
- * No backslash, no @import, no `//` anywhere including comments (R71), and every
- * url(), src() and image-set() target is a local resource.
+ * No comment at all, no backslash, no @import, no `//` anywhere (R71, R83), only printable
+ * ASCII plus space and newline, and every url(), src() and image-set() argument is a
+ * plain local path of letters, digits, _ - . and / that is a file in the bundle.
  */
 export function checkCss(css, { label = "css", resource = () => [] } = {}) {
   const out = [];
   if (css.includes("\\")) out.push(`${label}: css may not contain a backslash`);
+  if (css.includes("/*"))
+    out.push(`${label}: css may not contain a comment, /* is refused`);
+  if (/[^\x20-\x7e\n]/.test(css))
+    out.push(
+      `${label}: css may hold only printable ascii, space and newline (no tab, no invisible character)`,
+    );
   if (/@import/i.test(css)) out.push(`${label}: @import is not allowed in css`);
   if (css.includes("//"))
     out.push(`${label}: css may not contain // anywhere, comments included`);
   const targets = [];
-  for (const m of css.matchAll(
-    /(?:url|src)\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi,
-  ))
-    targets.push(m[1] ?? m[2] ?? m[3]);
+  // every url( and src( : the argument runs to the next ) and must be a plain path
+  for (const m of css.matchAll(/(?:url|src)\(/gi)) {
+    const start = m.index + m[0].length;
+    const close = css.indexOf(")", start);
+    let arg = (close < 0 ? css.slice(start) : css.slice(start, close)).trim();
+    const q = /^(["'])(.*)\1$/s.exec(arg);
+    if (q) arg = q[2];
+    targets.push(arg);
+  }
   for (const set of css.matchAll(/image-set\(/gi)) {
     let depth = 1;
     let i = set.index + set[0].length;
@@ -249,8 +265,11 @@ export function checkCss(css, { label = "css", resource = () => [] } = {}) {
     for (const s of css.slice(start, i).matchAll(/"([^"]*)"|'([^']*)'/g))
       targets.push(s[1] ?? s[2]);
   }
-  for (const t of targets)
-    out.push(...resource(t, `${label} url`, { fragment: true }));
+  for (const t of targets) {
+    if (!/^[A-Za-z0-9_\-./]+$/.test(t))
+      out.push(`${label}: a css url must be a plain local path, not ${t}`);
+    else out.push(...resource(t, `${label} url`));
+  }
   for (const s of css.matchAll(/"([^"]*)"|'([^']*)'/g)) {
     const v = s[1] ?? s[2];
     if (v.includes(":") || v.startsWith("//"))
@@ -366,6 +385,9 @@ export function checkPage(html, { file, facts, names }) {
   let seenDoctype = false;
   const seen = { html: 0, head: 0, body: 0 };
   let svgDepth = 0;
+  const urlRefs = html.match(/url\(\s*["']?#/gi)?.length ?? 0;
+  if (urlRefs > MAX_URL_REFS)
+    bad(`more than ${MAX_URL_REFS} url(#...) references`);
   let headChildren = 0;
   let charsetOk = false;
   let viewports = 0;
@@ -441,6 +463,11 @@ export function checkPage(html, { file, facts, names }) {
       return out;
     }
     const parent = stack.at(-1)?.name;
+    if (stack.length && CONTAINERS.has(parent)) {
+      stack.at(-1).kids++;
+      if (stack.at(-1).kids === MAX_CHILDREN + 1)
+        bad(`more than ${MAX_CHILDREN} children in <${parent}>`);
+    }
     if (parent === "head") headChildren++;
     const inSvg = svgDepth > 0 || el === "svg";
     if (BANNED.has(el)) bad(`<${el}> is not allowed`);
@@ -581,7 +608,7 @@ export function checkPage(html, { file, facts, names }) {
         bad(`<${el}/> is not allowed, close the element with an end tag`);
       continue;
     }
-    stack.push({ name: el });
+    stack.push({ name: el, kids: 0 });
     if (stack.length > MAX_DEPTH) {
       bad(`tags are nested more than ${MAX_DEPTH} deep`);
       return out;
