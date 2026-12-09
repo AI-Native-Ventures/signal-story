@@ -22,7 +22,8 @@ const HEADER = [
   "threadId: {{THREAD_ID}}",
   "messageId: {{MESSAGE_ID}}",
   "generation: {{GENERATION}}",
-  "priceFacts: {{PRICE_FACTS}}",
+  "priceFacts:",
+  "{{PRICE_FACTS}}",
 ].join("\n");
 
 /** The agent prompt for one job. It carries no owner text and no price. */

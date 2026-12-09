@@ -1,5 +1,6 @@
 // The untrusted fence, one format for every agent pack (ruling R48).
-// Normative format: agents/ss/designer/fence-format.md (P3-T05). Keep in step with it.
+// Normative format: agents/ss/shared/fence-format.md. This file and that one must agree;
+// change both in the same commit.
 //
 // A fenced block is exactly these lines:
 //   =====BEGIN UNTRUSTED DATA FROM THE OWNER <id>=====
@@ -70,9 +71,11 @@ export function testId(ids) {
   forcedIds = ids === null ? null : [].concat(ids);
 }
 
-function candidateId() {
+function candidateId(skipped) {
   if (forcedIds) {
-    if (forcedIds.length === 0) throw new Error("the fence id appears in the data");
+    if (forcedIds.length === 0) {
+      throw new Error(skipped ? "the fence id appears in the data" : "no test fence id left (testId lists are used in order)");
+    }
     return forcedIds.shift();
   }
   return randomBytes(8).toString("hex");
@@ -95,8 +98,12 @@ export function sanitiseThenValidate(schema, input, label = "input") {
 export function buildFence(payload) {
   const line = escapeLine(JSON.stringify(sanitiseDeep(payload)));
   let id;
-  do id = candidateId();
-  while (line.includes(id));
+  let skipped = 0;
+  for (;;) {
+    id = candidateId(skipped > 0);
+    if (!line.includes(id)) break;
+    skipped++;
+  }
   const block = [beginLine(id), line, endLine(id), REMINDER].join("\n");
   return { id, block };
 }
@@ -114,9 +121,11 @@ export function fillTemplate(template, values) {
  * value), escaped like the fenced line, so a value can never add a line or a marker.
  */
 export function fillTrusted(template, values) {
-  const encoded = Object.fromEntries(
-    Object.entries(values).map(([k, v]) => [k, escapeLine(JSON.stringify(sanitiseDeep(v)))]),
-  );
+  const one = (v) => escapeLine(JSON.stringify(sanitiseDeep(v)));
+  // D1: a string is JSON-quoted, a number is a bare JSON number.
+  // D2: an array is one "- <json>" line per item, or the word none when it is empty.
+  const render = (v) => (Array.isArray(v) ? (v.length === 0 ? "none" : v.map((item) => `- ${one(item)}`).join("\n")) : one(v));
+  const encoded = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, render(v)]));
   return fillTemplate(template, encoded);
 }
 

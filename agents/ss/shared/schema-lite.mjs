@@ -2,6 +2,12 @@
 //
 // It implements only the keywords the pack schemas use. A schema that uses any other
 // keyword makes validate() throw, so a schema can never be silently under-checked.
+//
+// $ref and $defs: only a local reference of the exact form "#/$defs/<name>" is supported,
+// where <name> is a key of the root schema's $defs. Remote and relative references, "#"
+// and JSON pointers anywhere else are refused at load. A chain of references that comes
+// back to itself without looking at any data is refused at load, and nested expansion is
+// limited to MAX_REF_DEPTH, so a schema can never loop.
 // Shared by every agent pack (agents/ss/shared). The whole schema is checked once, up
 // front, for unsupported keywords and formats, whether or not a value ever reaches them.
 
@@ -27,7 +33,13 @@ const KEYWORDS = new Set([
   "anyOf",
   "allOf",
   "not",
+  "$ref",
+  "$defs",
 ]);
+
+/** The most $ref expansions on one path while checking a value. Deeper data is invalid. */
+export const MAX_REF_DEPTH = 64;
+const LOCAL_REF = /^#\/\$defs\/([A-Za-z0-9_-]+)$/;
 function isRealDate(text) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!m) return false;
@@ -58,11 +70,19 @@ function deepEqual(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function check(schema, value, path, errors) {
+function check(schema, value, path, errors, ctx) {
   if (schema === true) return;
   if (schema === false) {
     errors.push(`${path}: not allowed`);
     return;
+  }
+  if (schema.$ref !== undefined) {
+    if (ctx.depth >= MAX_REF_DEPTH) {
+      errors.push(`${path}: $ref nesting is deeper than ${MAX_REF_DEPTH}`);
+      return;
+    }
+    const target = ctx.root.$defs[LOCAL_REF.exec(schema.$ref)[1]];
+    check(target, value, path, errors, { root: ctx.root, depth: ctx.depth + 1 });
   }
   if (schema.type !== undefined) {
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
@@ -99,7 +119,7 @@ function check(schema, value, path, errors) {
     if (schema.uniqueItems && new Set(value.map((v) => JSON.stringify(v))).size !== value.length) {
       errors.push(`${path}: items are not unique`);
     }
-    if (schema.items !== undefined) value.forEach((v, i) => check(schema.items, v, `${path}[${i}]`, errors));
+    if (schema.items !== undefined) value.forEach((v, i) => check(schema.items, v, `${path}[${i}]`, errors, ctx));
   }
   if (typeOf(value) === "object") {
     const props = schema.properties ?? {};
@@ -108,31 +128,31 @@ function check(schema, value, path, errors) {
     }
     for (const [key, v] of Object.entries(value)) {
       if (Object.hasOwn(props, key)) {
-        check(props[key], v, `${path}.${key}`, errors);
+        check(props[key], v, `${path}.${key}`, errors, ctx);
       } else if (schema.additionalProperties === false) {
         errors.push(`${path}: unexpected property "${key}"`);
       } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
-        check(schema.additionalProperties, v, `${path}.${key}`, errors);
+        check(schema.additionalProperties, v, `${path}.${key}`, errors, ctx);
       }
     }
   }
-  if (schema.allOf) schema.allOf.forEach((s) => check(s, value, path, errors));
+  if (schema.allOf) schema.allOf.forEach((s) => check(s, value, path, errors, ctx));
   if (schema.anyOf) {
-    const passes = schema.anyOf.filter((s) => run(s, value, path).length === 0).length;
+    const passes = schema.anyOf.filter((s) => run(s, value, path, ctx).length === 0).length;
     if (passes < 1) errors.push(`${path}: matches none of anyOf`);
   }
   if (schema.oneOf) {
-    const passes = schema.oneOf.filter((s) => run(s, value, path).length === 0).length;
+    const passes = schema.oneOf.filter((s) => run(s, value, path, ctx).length === 0).length;
     if (passes !== 1) errors.push(`${path}: matches ${passes} of oneOf, expected exactly 1`);
   }
-  if (schema.not !== undefined && run(schema.not, value, path).length === 0) {
+  if (schema.not !== undefined && run(schema.not, value, path, ctx).length === 0) {
     errors.push(`${path}: matches a forbidden shape`);
   }
 }
 
-function run(schema, value, path) {
+function run(schema, value, path, ctx) {
   const errors = [];
-  check(schema, value, path, errors);
+  check(schema, value, path, errors, ctx);
   return errors;
 }
 
@@ -142,7 +162,7 @@ const SUBSCHEMA_LISTS = ["allOf", "anyOf", "oneOf"];
  * Walk the whole schema once. Throws on a keyword or format this checker does not
  * implement, a pattern that does not compile, or a malformed list of subschemas.
  */
-export function assertSupported(schema, path = "$") {
+export function assertSupported(schema, path = "$", root = schema) {
   if (schema === true || schema === false) return;
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
     throw new Error(`schema-lite: ${path} is not a schema`);
@@ -155,6 +175,34 @@ export function assertSupported(schema, path = "$") {
   if (schema.format !== undefined && !FORMATS[schema.format]) {
     throw new Error(`schema-lite: unsupported format "${schema.format}" at ${path}`);
   }
+  if (schema.$defs !== undefined) {
+    if (path !== "$") throw new Error(`schema-lite: $defs is only supported at the root, found at ${path}`);
+    if (!schema.$defs || typeof schema.$defs !== "object" || Array.isArray(schema.$defs)) {
+      throw new Error("schema-lite: $defs must be an object");
+    }
+    for (const [name, sub] of Object.entries(schema.$defs)) {
+      if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`schema-lite: $defs name "${name}" is not supported`);
+      assertSupported(sub, `$defs.${name}`, root);
+    }
+  }
+  if (schema.$ref !== undefined) {
+    const m = typeof schema.$ref === "string" ? LOCAL_REF.exec(schema.$ref) : null;
+    if (!m) throw new Error(`schema-lite: only "#/$defs/<name>" references are supported, found ${JSON.stringify(schema.$ref)} at ${path}`);
+    if (!root.$defs || !Object.hasOwn(root.$defs, m[1])) {
+      throw new Error(`schema-lite: $ref ${schema.$ref} at ${path} points at nothing`);
+    }
+    // A chain of references that returns to itself never looks at any data. The walk is
+    // bounded by the number of defs, so it ends even if a cycle were missed.
+    const seen = new Set();
+    let cur = schema;
+    for (let hops = 0; cur && cur.$ref !== undefined && hops <= Object.keys(root.$defs).length; hops++) {
+      const name = LOCAL_REF.exec(cur.$ref)?.[1];
+      if (name === undefined || !Object.hasOwn(root.$defs, name)) break;
+      if (seen.has(name)) throw new Error(`schema-lite: $ref cycle through $defs.${name} at ${path}`);
+      seen.add(name);
+      cur = root.$defs[name];
+    }
+  }
   if (schema.pattern !== undefined) {
     try {
       new RegExp(schema.pattern, "u");
@@ -163,17 +211,17 @@ export function assertSupported(schema, path = "$") {
     }
   }
   for (const [name, sub] of Object.entries(schema.properties ?? {})) {
-    assertSupported(sub, `${path}.${name}`);
+    assertSupported(sub, `${path}.${name}`, root);
   }
-  if (schema.items !== undefined) assertSupported(schema.items, `${path}[]`);
+  if (schema.items !== undefined) assertSupported(schema.items, `${path}[]`, root);
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties === "object") {
-    assertSupported(schema.additionalProperties, `${path}.*`);
+    assertSupported(schema.additionalProperties, `${path}.*`, root);
   }
-  if (schema.not !== undefined) assertSupported(schema.not, `${path}.not`);
+  if (schema.not !== undefined) assertSupported(schema.not, `${path}.not`, root);
   for (const list of SUBSCHEMA_LISTS) {
     if (schema[list] === undefined) continue;
     if (!Array.isArray(schema[list])) throw new Error(`schema-lite: ${path}.${list} must be a list`);
-    schema[list].forEach((sub, i) => assertSupported(sub, `${path}.${list}[${i}]`));
+    schema[list].forEach((sub, i) => assertSupported(sub, `${path}.${list}[${i}]`, root));
   }
 }
 
@@ -185,6 +233,6 @@ export function validate(schema, value) {
     assertSupported(schema);
     checked.add(schema);
   }
-  const errors = run(schema, value, "$");
+  const errors = run(schema, value, "$", { root: schema, depth: 0 });
   return { valid: errors.length === 0, errors };
 }

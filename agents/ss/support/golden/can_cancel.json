@@ -1,6 +1,6 @@
 {
   "name": "can_cancel",
-  "why": "Board client/CallBack.html line 22 chip Can I cancel?; facts from client/Terms.html and client/Cancel.html: any time, no contract period, the website comes down, the address stays theirs. No amount is quoted.",
+  "why": "Board client/CallBack.html line 22 chip Can I cancel?; facts from client/Terms.html and client/Cancel.html: any time, no contract period, the website comes down, the address stays theirs. No amount, and no money word (ruling R55 hands off the word cancel, so the reply says stop).",
   "input": {
     "jobId": "job_support_03",
     "threadId": "thr_kasi_coals",
@@ -38,7 +38,7 @@
     "replyLanguage": "en"
   },
   "sampleResult": {
-    "reply": "Yes, any time. There is no contract period. If you cancel, your website comes down, or you can buy it. Your website address always belongs to you.",
+    "reply": "Yes, you can stop any time. There is no contract period. If you stop, your website comes down, or you can buy it. Your website address always belongs to you.",
     "handoff": null
   }
 }

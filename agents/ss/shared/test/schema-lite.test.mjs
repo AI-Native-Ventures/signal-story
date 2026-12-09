@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { assertSupported, validate } from "../schema-lite.mjs";
+import { MAX_REF_DEPTH, assertSupported, validate } from "../schema-lite.mjs";
 
 const ok = (schema, value) => assert.ok(validate(schema, value).valid, JSON.stringify(validate(schema, value).errors));
 const bad = (schema, value) => assert.equal(validate(schema, value).valid, false, JSON.stringify(value));
@@ -103,4 +103,48 @@ test("an unsupported format throws, on a value and on a path no value reaches", 
   );
   assert.throws(() => assertSupported({ type: "array", items: { type: "string", format: "uri" } }), /unsupported format "uri"/);
   ok({ type: "string", format: "date" }, "2026-12-08");
+});
+
+test("D5: local $ref to #/$defs/<name> works, others are refused", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["a", "list"],
+    properties: { a: { $ref: "#/$defs/name" }, list: { type: "array", items: { $ref: "#/$defs/name" } } },
+    $defs: { name: { type: "string", minLength: 1, maxLength: 3 } },
+  };
+  assert.ok(validate(schema, { a: "ab", list: ["x", "yz"] }).valid);
+  assert.ok(!validate(schema, { a: "", list: [] }).valid);
+  assert.ok(!validate(schema, { a: "ab", list: ["abcd"] }).valid);
+  // A ref to a def that holds another ref.
+  const chain = { $ref: "#/$defs/one", $defs: { one: { $ref: "#/$defs/two" }, two: { type: "integer", minimum: 1 } } };
+  assert.ok(validate(chain, 2).valid);
+  assert.ok(!validate(chain, 0).valid);
+  for (const ref of ["https://example.test/s.json#/$defs/a", "other.json", "#", "#/properties/a", "#/$defs/a/b", "#/$defs/missing", "#/definitions/a", 5]) {
+    const bad = { properties: { x: { $ref: ref } }, $defs: { a: { type: "string" } } };
+    assert.throws(() => assertSupported(bad), /schema-lite/, String(ref));
+  }
+  // $defs only at the root, and a bad $defs name or body is refused.
+  assert.throws(() => assertSupported({ properties: { x: { $defs: {} } } }), /root/);
+  assert.throws(() => assertSupported({ $defs: { "a/b": {} } }), /not supported/);
+  assert.throws(() => assertSupported({ $defs: { a: { oneOf: { x: 1 } } } }), /schema-lite/);
+});
+
+test("D5: a $ref cycle that never reads data is refused at load; a recursive shape stops at the depth limit", () => {
+  assert.throws(() => assertSupported({ $ref: "#/$defs/a", $defs: { a: { $ref: "#/$defs/b" }, b: { $ref: "#/$defs/a" } } }), /cycle/);
+  assert.throws(() => assertSupported({ $ref: "#/$defs/a", $defs: { a: { $ref: "#/$defs/a" } } }), /cycle/);
+  // A tree that refers to itself through data is fine, to a depth.
+  const tree = {
+    $ref: "#/$defs/node",
+    $defs: { node: { type: "object", additionalProperties: false, properties: { kids: { type: "array", items: { $ref: "#/$defs/node" } } } } },
+  };
+  assert.ok(validate(tree, { kids: [{ kids: [{}] }] }).valid);
+  let deep = {};
+  for (let i = 0; i < MAX_REF_DEPTH + 5; i++) deep = { kids: [deep] };
+  const r = validate(tree, deep);
+  assert.ok(!r.valid);
+  assert.ok(r.errors.some((e) => /deeper than/.test(e)), r.errors.join("; "));
+  let ok = {};
+  for (let i = 0; i < 10; i++) ok = { kids: [ok] };
+  assert.ok(validate(tree, ok).valid);
 });

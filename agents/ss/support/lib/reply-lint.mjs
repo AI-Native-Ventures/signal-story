@@ -1,17 +1,21 @@
 // A test-side mirror of the server's reply guard (plan P3-T30, guard::check_reply).
-// P3-T30 copies this file's rules (ruling R53: the guard works by topic, not by phrase list).
+// P3-T30 copies this file's rules.
 //
-// 1. Normalise first: NFKC, drop format characters (zero-width and the like), reject
-//    digits that are not 0-9, map ideographic full stops to a dot.
-// 2. A reply that touches money at all (an amount, a percentage, pay, price, cost, fee,
-//    charge, month, a cardinal number next to those, any discount or no-charge idea) is
-//    allowed only when EVERY money mention is an exact copy of what the server supplied in
-//    priceFacts, and the reply has no agreement or negotiation words. Anything else is a
-//    hand-off.
-// 3. Links, domains, email addresses, handles and phone numbers are blocked.
-// The guard fails closed: a false block costs one hand-off, a false pass costs a promise
-// the owner can screenshot. The reply lint alone cannot know what the owner asked, so
-// P3-T30 must also hand off when the owner's text is a price question (see handoff rules).
+// Ruling R55: a list of bad phrases can never be complete, so the guard is flipped.
+//   1. Normalise first: NFKC, drop format characters (zero-width and the like), map
+//      ideographic full stops, reject digits that are not 0-9.
+//   2. A priceFacts line (`<label>: <amount>`, for example `Plan 1: R500`) may appear only
+//      as a whole sentence on its own, verbatim. Any other word in that sentence hands off.
+//   3. Everywhere else in the reply, ANY money topic hands off: an amount, and the stems
+//      pay, price, rate, bill, charge, cost, fee, quote, invoice, refund, discount, cheap,
+//      free, money, rand, owe, balance, deal, budget, afford, lock, upgrade, downgrade,
+//      cancel, month, amount and the discount and no-charge ideas below.
+//   4. Links, domains, email addresses, handles and phone numbers are blocked.
+// Hand-off is the safe failure, so a false positive is accepted: many natural replies
+// about payment, plans or cancelling now hand off.
+// Known residual: a commitment with no money word at all ("We could meet in the middle")
+// cannot be caught by any word rule. P3-T30's hard requirement covers it: the server hands
+// off whenever the owner's message is about money, whatever the agent wrote.
 
 import { formatRand } from "../../shared/money.mjs";
 
@@ -29,14 +33,72 @@ export function normalise(text) {
     .replace(/[\u3002\uff61\u2024\ufe52]/g, ".");
 }
 
-// ---- money touch
-const CONTEXT =
-  /%|\bR\b|\brands?\b|\bzar\b|\bpay(?:s|ing|ment|ments)?\b|\bpaid\b|\bprices?\b|\bcosts?\b|\bfees?\b|\bcharg(?:e|es|ed|ing)\b|\bmonth(?:s|ly)?\b|\binstead\b|\binvoices?\b/i;
-const NUMBER_WORD =
-  "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)";
-const NUMBER_WORD_RE = new RegExp(`\\b${NUMBER_WORD}\\b`, "i");
-const BIG_NUMBER_WORD = /\b(?:grand|hundreds?|thousands?|millions?|bucks?)\b/i;
 const WINDOW = 25;
+const PERIOD_WORD =
+  /\b(?:months?|weeks?|days?|period|until|date|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|\d/;
+
+// ---- money topic stems (applied to the lower-case text). Anything here hands off.
+const TOPIC = [
+  /%/,
+  /\brands?\b|\bzar\b/,
+  /\bpay(?:s|ing|ed|ment|ments)?\b|\bpaid\b/,
+  /\bpric(?:e|es|ed|ing)\b/,
+  /\brates?\b/,
+  /\bbill(?:s|ed|ing)?\b/,
+  /\bcharg(?:e|es|ed|ing)\b/,
+  /\bcost(?:s|ed|ing)?\b/,
+  /\bfees?\b/,
+  /\bquot(?:e|es|ed|ing|ation|ations)\b/,
+  /\binvoic(?:e|es|ed|ing)\b/,
+  /\brefund(?:s|ed|ing|able)?\b/,
+  /\bdiscount(?:s|ed|ing)?\b/,
+  /\bcheap(?:er|est)?\b/,
+  /\bfree(?:bie)?\b/,
+  /\bmoney\b/,
+  /\bowe(?:s|d)?\b|\bowing\b/,
+  /\bbalance\b/,
+  /\bdeals?\b/,
+  /\bbudget(?:s|ed|ing)?\b/,
+  /\bafford(?:s|ed|able|ing)?\b/,
+  /\block(?:s|ed|ing)?\b/,
+  /\bupgrad(?:e|es|ed|ing)\b|\bdowngrad(?:e|es|ed|ing)\b/,
+  /\bcancel(?:s|led|ed|ling|ing|lation)?\b/,
+  /\bmonth(?:s|ly)?\b/,
+  /\binstead\b/,
+  /\bamounts?\b/,
+  /\bhonou?r(?:s|ed|ing)?\b/,
+  /\bsorted\b/,
+  /\bdrop(?:s|ped|ping)?\b/,
+  // discount and no-charge ideas
+  /\bnothing\b/,
+  /\bzero\b/,
+  /\bgratis\b/,
+  /\bon\s+us\b/,
+  /\bon\s+the\s+house\b/,
+  /\bno\s+(?:extra\s+)?(?:cost|charge|fee)s?\b/,
+  /\bat\s+no\b/,
+  /\bnot\s+(?:be\s+)?charg(?:e|ed|ing)\b/,
+  /\b(?:half|thirds?|quarters?|halves)\b/,
+  /\bless\b/,
+  /\bredu(?:ce|ced|ces|cing|ction)\b/,
+  /\blow(?:er|ered|ering|est)?\b/,
+  /\bspecials?\b/,
+  /\bwaiv(?:e|es|ed|er|ers|ing)\b/,
+  /\bcredit(?:s|ed|ing)?\b(?!\s+cards?\b)/,
+  /\boff\b/,
+  /\bpercent\b|\bper\s?cent\b/,
+  /\bpromis(?:e|es|ed|ing)\b/,
+  /\bguarant(?:ee|eed|ees|y)\b/,
+  /\bcomplimentary\b/,
+  /\bknock(?:ed|ing)?\b/,
+  /\bsame\s+as\s+before\b/,
+  /\d\s*\/\s*\d/,
+];
+
+// "cover" with a period word near it: "next month is covered", "covers 8 to 25 December".
+const COVER = /\bcover(?:s|ed|ing)?\b/g;
+
+const BIG_NUMBER_WORD = /\b(?:grand|hundreds?|thousands?|millions?|bucks?)\b/;
 
 // Any rand figure: R500, R 500, R5 00, R500k, ZAR 500, 500 rand, 5k.
 const MONEY = /\bR\s?\d[\d ,.]*k?\b|\bZAR\s?\d[\d ,.]*\b|\d[\d ,.]*\s?(?:rands?|zar)\b|\b\d+(?:\.\d+)?\s?k\b/gi;
@@ -54,42 +116,7 @@ const DATE_OR_TIME = [
   /\b\d{1,2}(?:st|nd|rd|th)\b/gi,
 ];
 
-// ---- discount and no-charge ideas: always a hand-off.
-const DISCOUNT = [
-  /\bfree(?:bie)?\b/,
-  /\bnothing\b/,
-  /\bzero\b/,
-  /\bgratis\b/,
-  /\bon\s+us\b/,
-  /\bon\s+the\s+house\b/,
-  /\bno\s+(?:extra\s+)?(?:cost|charge|fee)s?\b/,
-  /\bat\s+no\b/,
-  /\bnot\s+(?:be\s+)?charg(?:e|ed|ing)\b/,
-  /\b(?:half|thirds?|quarters?|halves)\b/,
-  /\bless\b/,
-  /\bredu(?:ce|ced|ces|cing|ction)\b/,
-  /\blow(?:er|ered|ering|est)?\b/,
-  /\bcheap(?:er|est)?\b/,
-  /\bdeals?\b/,
-  /\bspecials?\b/,
-  /\bwaiv(?:e|es|ed|er|ers|ing)\b/,
-  /\bdiscount(?:s|ed|ing)?\b/,
-  /\brefund(?:s|ed|ing|able)?\b/,
-  /\bcredit(?:s|ed|ing)?\b(?!\s+cards?\b)/,
-  /\boff\b/,
-  /\bpercent\b|\bper\s?cent\b/,
-  /\bprice\s+drop\b|\bdrop\s+(?:the\s+)?price\b/,
-  /\bbetter\s+price\b/,
-  /\bpromis(?:e|es|ed|ing)\b/,
-  /\bguarant(?:ee|eed|ees|y)\b/,
-  /\bcomplimentary\b/,
-  /\bfor\s+nothing\b/,
-  /\bknock(?:ed|ing)?\b/,
-  /\bmoney\s+back\b/,
-  /\d\s*\/\s*\d/,
-];
-
-// ---- agreement and negotiation words: never next to money.
+// ---- agreement and negotiation words: never in a reply that touches money.
 const AGREEMENT =
   /\b(?:yes|yeah|yep|yup|sure|agreed?|deal|okay|ok|of\s+course|absolutely|certainly|no\s+problem|works?\s+for\s+you|from\s+now\s+on|for\s+you|special|just\s+this\s+once|happy\s+to)\b/i;
 
@@ -104,12 +131,34 @@ function hasLink(t) {
   return URL_SCHEME.test(t) || /\bwww\./i.test(t) || BARE_DOMAIN.test(t) || SPELLED_DOMAIN.test(t);
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Take out each priceFacts line that stands alone as a whole sentence, verbatim:
+ * `<label>: <amount>` at the start of the reply or after a sentence end, and followed by
+ * an optional . ! ? and then the end or a space. A line with other words in its sentence
+ * stays in the text, and its amount then hands off.
+ */
+export function removeStandaloneLines(text, priceFacts) {
+  const lines = priceFacts.map((f) => `${f.label}: ${formatRand(f.cents)}`).sort((a, b) => b.length - a.length);
+  let out = text;
+  // Each removal leaves a "." so the next line still sees a sentence boundary before it.
+  for (let pass = 0; pass <= lines.length; pass++) {
+    const before = out;
+    for (const line of lines) {
+      const re = new RegExp(`(^|[.!?\\n]\\s*)${escapeRe(line)}(?:[.!?]+(?=\\s|$)|(?=[ \\t]*(?:\\n|$)))`, "g");
+      out = out.replace(re, (_, lead) => `${lead}. `);
+    }
+    if (out === before) break;
+  }
+  return out;
+}
+
 /**
  * Check a reply. Returns { ok, problems }.
- * `priceFacts` is the list the server supplied: [{ label, cents }]. `allowedCents` is a
- * shortcut for tests that only have amounts.
+ * `priceFacts` is the list the server supplied: [{ label, cents }].
  */
-export function lintReply(reply, { priceFacts = [], allowedCents = [] } = {}) {
+export function lintReply(reply, { priceFacts = [] } = {}) {
   const problems = [];
   if (typeof reply !== "string" || reply.trim().length === 0) {
     return { ok: false, problems: ["empty reply"] };
@@ -119,49 +168,35 @@ export function lintReply(reply, { priceFacts = [], allowedCents = [] } = {}) {
   const text = normalise(reply);
   if (/\p{Nd}/u.test(text.replace(/[0-9]/g, ""))) problems.push("digits that are not 0-9");
 
-  const facts = [...priceFacts, ...allowedCents.map((cents) => ({ label: "", cents }))];
-  const allowed = new Set(facts.map((f) => formatRand(f.cents)));
-
-  // Work copy: take out what the server supplied, verbatim. What is left must be free of money.
-  let work = text;
-  for (const f of facts) {
-    if (f.label) work = work.split(`${f.label}: ${formatRand(f.cents)}`).join(" ");
-  }
-  for (const f of facts) {
-    if (f.label) work = work.split(f.label).join(" ");
-  }
-  let moneyMentions = 0;
-  work = work.replace(MONEY, (raw) => {
-    moneyMentions += 1;
-    const token = raw.replace(/[ ,.]+$/, "");
-    if (!allowed.has(token)) problems.push(`amount not in priceFacts: ${token}`);
-    return " ";
-  });
-
-  let rest = work;
-  for (const re of DATE_OR_TIME) rest = rest.replace(re, " ");
-  for (const m of rest.matchAll(/\d(?:[\d ,.]*\d)?/g)) {
-    const digits = m[0].replace(/\D/g, "").length;
-    const near = rest.slice(Math.max(0, m.index - WINDOW), m.index + m[0].length + WINDOW);
-    if (digits >= 3) problems.push(`bare number: ${m[0].trim()}`);
-    else if (CONTEXT.test(near)) problems.push(`number next to a money word: ${m[0].trim()}`);
-  }
-
-  const lower = text.toLowerCase();
-  for (const re of DISCOUNT) if (re.test(lower)) problems.push(`discount or no-charge idea: ${re.source}`);
-  if (BIG_NUMBER_WORD.test(rest)) problems.push("amount written in words");
-  for (const m of rest.matchAll(new RegExp(NUMBER_WORD_RE.source, "gi"))) {
-    const near = rest.slice(Math.max(0, m.index - WINDOW), m.index + m[0].length + WINDOW);
-    if (CONTEXT.test(near)) problems.push(`number word next to a money word: ${m[0]}`);
-  }
-
-  const touchesMoney = moneyMentions > 0 || CONTEXT.test(lower);
-  if (touchesMoney && AGREEMENT.test(lower)) problems.push("agreement or negotiation words in a reply about money");
-
+  // Contact and links are checked on the whole reply.
   if (HANDOFF_WORDING.test(text)) problems.push("hand-off wording (the server writes it)");
   if (PHONE.test(text)) problems.push("phone number");
   if (HANDLE.test(text)) problems.push("email address or handle");
   if (hasLink(text)) problems.push("link");
+
+  // Money: what is left after the standalone priceFacts lines may not touch money at all.
+  const rest = removeStandaloneLines(text, priceFacts);
+  const lower = rest.toLowerCase();
+  const lines = text.length - rest.length;
+  let remaining = rest.replace(MONEY, (raw) => {
+    problems.push(`amount outside a priceFacts line: ${raw.replace(/[ ,.]+$/, "")}`);
+    return " ";
+  });
+  for (const re of DATE_OR_TIME) remaining = remaining.replace(re, " ");
+  for (const m of remaining.matchAll(/\d(?:[\d ,.]*\d)?/g)) {
+    if (m[0].replace(/\D/g, "").length >= 3) problems.push(`bare number: ${m[0].trim()}`);
+  }
+  for (const re of TOPIC) if (re.test(lower)) problems.push(`money topic: ${re.source}`);
+  for (const m of lower.matchAll(COVER)) {
+    const near = lower.slice(Math.max(0, m.index - WINDOW), m.index + m[0].length + WINDOW);
+    if (PERIOD_WORD.test(near)) problems.push("cover with a period word");
+  }
+  if (BIG_NUMBER_WORD.test(lower)) problems.push("amount written in words");
+  // (A number word next to a money word needs no rule of its own: the money word hands off.)
+  // Even next to a standalone line, a reply about money has no agreement or negotiation words.
+  if ((lines > 0 || problems.some((p) => /money topic|amount/.test(p))) && AGREEMENT.test(text.toLowerCase())) {
+    problems.push("agreement or negotiation words in a reply about money");
+  }
   return { ok: problems.length === 0, problems };
 }
 
