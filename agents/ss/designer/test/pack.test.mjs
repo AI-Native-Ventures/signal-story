@@ -255,9 +255,13 @@ const SKIP_PATHS = new Set([
 ]);
 const URL_PATH = /^\/listing\/facebook\/pageUrl$/;
 const CELL_ANYWHERE = /0[6-8][0-9]{8}|270?[6-8][0-9]{8}/;
-// In a URL the pattern is wider (0 then 1 to 8, or 27 then 1 to 8, then 8 digits), and it
-// is searched inside the joined digit string, so longer runs do not hide it.
-const CELL_IN_URL = /0[1-8][0-9]{8}|27[1-8][0-9]{8}/;
+// The page link: three exact shapes only (R58), everything else is refused.
+const PAGE_VANITY =
+  /^https:\/\/(?:www\.|m\.)?facebook\.com\/([A-Za-z0-9.]{5,50})\/?$/;
+const PAGE_PROFILE_ID =
+  /^https:\/\/(?:www\.)?facebook\.com\/profile\.php\?id=[0-9]{15,17}$/;
+const PAGE_NEW_STYLE =
+  /^https:\/\/(?:www\.)?facebook\.com\/p\/[A-Za-z0-9-]{1,80}-[0-9]{15,17}\/?$/;
 
 function digitValue(ch) {
   const here = ch.codePointAt(0);
@@ -284,9 +288,8 @@ function percentDecode(s) {
   }
   return cur;
 }
-// Digit runs, each run joined across separators. Text: every character that is not a
-// letter or a number keeps a run going (a colon too). URL: the separators are
-// . _ - ~ % / : + ( ) spaces, dashes and invisible characters.
+// Digit runs, each run joined across separators. Every character that is not a
+// letter or a number keeps a run going (a colon too).
 function joinedDigits(s, separator) {
   const runs = [];
   let cur = "";
@@ -301,23 +304,27 @@ function joinedDigits(s, separator) {
   return runs;
 }
 const TEXT_SEPARATOR = /[^\p{L}\p{N}]/u;
-const URL_SEPARATOR = /[\s._~%/:+()\p{Z}\p{Pd}\p{Cf}-]/u;
 function textHasCell(text) {
   return joinedDigits(text.normalize("NFKC"), TEXT_SEPARATOR).some((d) =>
     CELL_ANYWHERE.test(d),
   );
 }
-function urlHasCell(text) {
-  const s = percentDecode(text).normalize("NFKC");
-  if (/\p{Cc}/u.test(s)) return true; // a control character after decoding (%00)
-  return joinedDigits(s, URL_SEPARATOR).some((d) => CELL_IN_URL.test(d));
+// True when the page link must be refused (and so left off the site).
+function pageUrlRefused(text) {
+  const s = text.normalize("NFKC");
+  // a control character, also one that only appears after decoding (%00)
+  if (/\p{Cc}/u.test(percentDecode(s).normalize("NFKC"))) return true;
+  const vanity = PAGE_VANITY.exec(s);
+  if (vanity) return textHasCell(vanity[1]); // same function as the text fields
+  // Facebook's own fixed id formats, only a link target: no phone rule (R58)
+  return !(PAGE_PROFILE_ID.test(s) || PAGE_NEW_STYLE.test(s));
 }
 function cellPaths(input) {
   const hits = [];
   const visit = (v, path) => {
     if (typeof v === "string") {
       if (SKIP_PATHS.has(path)) return;
-      const found = URL_PATH.test(path) ? urlHasCell(v) : textHasCell(v);
+      const found = URL_PATH.test(path) ? pageUrlRefused(v) : textHasCell(v);
       if (found) hits.push(path);
     } else if (Array.isArray(v)) {
       for (const [i, x] of v.entries()) visit(x, `${path}/${i}`);
@@ -915,7 +922,7 @@ test("get_job result: owner text cannot break the fence", () => {
       if (where === "name") input.facts.name = hostile;
       if (where === "prices")
         input.listing.facebook = {
-          pageUrl: "https://example.test/zodwa",
+          pageUrl: "https://www.facebook.com/zodwa.hair.studio",
           prices: [{ label: hostile, price: hostile }],
         };
       if (where === "findingDetail")
@@ -1129,59 +1136,148 @@ test("owner cell check: ordinary numbers, times and prices are not refused", () 
   }
 });
 
-test("owner cell check: the page link (the only URL) refuses a number in any joined or glued form", () => {
+const PAGE_GOOD = [
+  "https://www.facebook.com/zodwa.hair.studio",
+  "https://facebook.com/zodwa.hair.studio/",
+  "https://m.facebook.com/ZodwaHair2024",
+  "https://www.facebook.com/profile.php?id=100064123456789",
+  "https://facebook.com/profile.php?id=615512345678901",
+  "https://www.facebook.com/p/Zodwa-Hair-Studio-100057654321098/",
+  "https://facebook.com/p/Zodwa-Hair-Studio-100057654321098",
+];
+
+function withPageUrl(url) {
+  const m = readJson("examples/good-bundle.job-input.json");
+  m.listing.facebook.pageUrl = url;
+  return m;
+}
+
+test("page link (R58): the three exact Facebook shapes pass", () => {
+  for (const url of PAGE_GOOD) {
+    const m = withPageUrl(url);
+    okInput(m);
+    assert.deepEqual(cellPaths(m), [], url);
+    assert.doesNotThrow(() => buildGetJobResult(m, { testId }), url);
+  }
+  // the two id formats skip the phone rule, they are fixed ids used as a link target
+  for (const url of [
+    "https://www.facebook.com/profile.php?id=082123456789012",
+    "https://www.facebook.com/p/Salon-0821234567890123/",
+  ]) {
+    assert.deepEqual(cellPaths(withPageUrl(url)), [], url);
+  }
+});
+
+test("page link (R58): everything outside the three shapes is refused, from the schema and from the code", () => {
   const refused = [
-    "https://example.test/0821234567.jpg",
-    "https://example.test/call/082%20123%204567.jpg",
-    "https://example.test/x/+27821234567",
-    "https://example.test/a-082-123-4567-b",
-    "https://example.test/a/0027%2082%20123%204567/b",
-    "https://example.test/a/123/0821234567/b",
-    // the review cases
+    // the review strings, on the right host and on another host
+    "https://www.facebook.com/082,123,4567",
+    "https://www.facebook.com/082;123;4567",
+    "https://www.facebook.com/082*123*4567",
+    "https://www.facebook.com/082@123@4567",
+    "https://www.facebook.com/082!123!4567",
+    "https://www.facebook.com/082'123'4567",
+    "https://www.facebook.com/082$1234567",
+    "https://www.facebook.com/082&123&4567",
+    "https://www.facebook.com/082=123=4567",
+    "https://www.facebook.com/082?1234567",
+    "https://www.facebook.com/082#1234567",
+    `https://www.facebook.com/082${cp(0x333)}123${cp(0x333)}4567`,
+    `https://www.facebook.com/082${cp(0xb7)}123${cp(0xb7)}4567`,
+    "https://example.test/082,123,4567",
+    "https://x.test/082;123;4567",
+    "https://x.test/082*123*4567",
+    "https://x.test/082@123@4567",
+    "https://x.test/082!123!4567",
+    "https://x.test/082$1234567",
+    "https://x.test/082&123&4567",
+    "https://x.test/082=123=4567",
+    "https://x.test/082?1234567",
+    `https://x.test/082${cp(0x333)}123${cp(0x333)}4567`,
+    // phone in a vanity name, same function as the text fields
+    "https://www.facebook.com/0821234567",
+    "https://www.facebook.com/082.123.4567",
+    "https://www.facebook.com/zodwa.0821234567",
+    "https://www.facebook.com/27821234567",
+    "https://www.facebook.com/0821234567890",
+    `https://www.facebook.com/${[..."0821234567"].map((d) => cp(0xff10 + Number(d))).join("")}`,
+    // the earlier URL cases
     "https://example.test/082_123_4567",
     "https://example.test/082.123.4567.jpg",
     "https://example.test/0821234567890.jpg",
     "https://example.test/082%001234567",
-    "https://example.test/082%2500123%20456",
-    "https://example.test/082%00",
+    "https://www.facebook.com/082%001234567",
+    "https://www.facebook.com/%30%38%32%31%32%33%34%35%36%37",
     "https://example.test/%00",
-    // more spellings
     "https://example.test/082~123~4567",
     "https://example.test/082/123/4567",
-    "https://example.test/082:123:4567",
     "https://example.test/(082)123-4567",
-    "https://example.test/082%20123%204567",
-    "https://example.test/%30%38%32%31%32%33%34%35%36%37",
-    `https://example.test/${[..."0821234567"].map((d) => cp(0xff10 + Number(d))).join("")}`,
-    "https://example.test/27821234567.png",
-    "https://example.test/9990821234567/x",
-    "https://example.test/0115550142.jpg",
+    // other hosts, http, extra parts
+    "http://www.facebook.com/zodwa.hair.studio",
+    "https://facebook.example.test/zodwa-hair-studio",
+    "https://www.facebook.com.evil.test/zodwa.hair.studio",
+    "https://evil.test/www.facebook.com/zodwa.hair.studio",
+    "https://www.facebook.com@evil.test/zodwa.hair.studio",
+    "https://l.facebook.com/zodwa.hair.studio",
+    "https://www.facebook.com/zodwa.hair.studio?ref=x",
+    "https://www.facebook.com/zodwa.hair.studio#top",
+    "https://www.facebook.com/zodwa.hair.studio//",
+    "https://www.facebook.com/zodwa.hair.studio/about",
+    "https://www.facebook.com/zodwa-hair-studio",
+    "https://www.facebook.com/zodwa_hair_studio",
+    "https://www.facebook.com/abcd",
+    `https://www.facebook.com/${"a".repeat(51)}`,
+    "https://www.facebook.com/",
+    "https://www.facebook.com",
+    "javascript:alert(1)",
+    "https://www.facebook.com/zodwa.hair.studio\n",
+    "https://www.facebook.com/zodwa.hair.studio ",
+    // profile id link: query strings, fragments, 14 and 18 digits, wrong parameter
+    "https://www.facebook.com/profile.php?id=10006412345678",
+    "https://www.facebook.com/profile.php?id=1000641234567890123",
+    "https://www.facebook.com/profile.php?id=100064123456789&ref=x",
+    "https://www.facebook.com/profile.php?id=100064123456789#x",
+    "https://www.facebook.com/profile.php?id=10006412345678a",
+    "https://www.facebook.com/profile.php?ID=100064123456789",
+    "https://www.facebook.com/profile.php?id=",
+    "https://m.facebook.com/profile.php?id=100064123456789",
+    "http://www.facebook.com/profile.php?id=100064123456789",
+    // new style page: 14 and 18 digits, query strings, fragments, no id
+    "https://www.facebook.com/p/Zodwa-Hair-Studio-10005765432109/",
+    "https://www.facebook.com/p/Zodwa-Hair-Studio-1000576543210987654/",
+    "https://www.facebook.com/p/Zodwa-Hair-Studio-100057654321098/?ref=x",
+    "https://www.facebook.com/p/Zodwa-Hair-Studio-100057654321098/#x",
+    "https://www.facebook.com/p/Zodwa-Hair-Studio/",
+    "https://www.facebook.com/p/-100057654321098/x",
+    "https://www.facebook.com/p/Zodwa_Hair-100057654321098/",
+    "https://m.facebook.com/p/Zodwa-Hair-Studio-100057654321098/",
   ];
   for (const url of refused) {
-    const b = readJson("examples/good-bundle.job-input.json");
-    b.listing.facebook.pageUrl = url;
-    assert.ok(cellPaths(b).length > 0, `pageUrl ${url}`);
-    assert.throws(() => buildGetJobResult(b, { testId }), /job input invalid/);
+    const m = withPageUrl(url);
+    assert.ok(
+      cellPaths(m).length > 0 || errorsOf(inputSchema, m).length > 0,
+      url,
+    );
+    assert.throws(
+      () => buildGetJobResult(m, { testId }),
+      /job input invalid/,
+      url,
+    );
   }
-});
-
-test("owner cell check: ordinary page links, including a date path, still pass", () => {
-  const accepted = [
-    "https://example.test/2024/05/img12.jpg",
-    "https://example.test/uploads/2024/05/12/photo-3.jpg",
-    "https://example.test/zodwa/photo-1.jpg",
-    "https://example.test/a/b%20c.jpg?x=1&y=2",
-    "https://example.test/gallery/2024-05-12/photo_07.jpg",
-    "https://example.test/img?id=27&w=390",
-    "https://facebook.example.test/zodwa-hair-studio",
-    "https://example.test/v2/photos/12345/large.webp",
-  ];
-  for (const url of accepted) {
-    const a = readJson("examples/good-bundle.job-input.json");
-    a.listing.facebook.pageUrl = url;
-    assert.deepEqual(cellPaths(a), [], url);
-    assert.doesNotThrow(() => buildGetJobResult(a, { testId }), url);
+  // the code alone refuses the phone cases that the schema shapes let through
+  for (const url of [
+    "https://www.facebook.com/0821234567",
+    "https://www.facebook.com/082.123.4567",
+    "https://www.facebook.com/zodwa.0821234567",
+    "https://www.facebook.com/27821234567",
+  ]) {
+    const m = withPageUrl(url);
+    assert.deepEqual(errorsOf(inputSchema, m), [], `${url} passes the schema`);
+    assert.deepEqual(cellPaths(m), ["/listing/facebook/pageUrl"], url);
   }
+  // and the schema alone refuses the shapes that the code would otherwise accept
+  const longName = withPageUrl(`https://www.facebook.com/${"a".repeat(51)}`);
+  assert.ok(errorsOf(inputSchema, longName).length > 0);
 });
 
 test("photoFiles (R57): only local names, never a link, and no phone rule on them", () => {
@@ -1231,6 +1327,53 @@ test("photoFiles (R57): only local names, never a link, and no phone rule on the
   const none = readJson("examples/good-bundle.job-input.json");
   delete none.photoFiles;
   badInput(none);
+});
+
+test("example bundle matches the example input: every photo name is copied from photos/ into assets/", () => {
+  const input = readJson("examples/good-bundle.job-input.json");
+  assert.equal(input.photoFiles.length, 4);
+  const m = goodManifest();
+  const listed = m.photos.map((p) => p.file);
+  const pages = ["index.html", "gallery.html"].map((f) =>
+    readFileSync(join(PACK, GOOD, f), "utf8"),
+  );
+  for (const name of input.photoFiles) {
+    const local = `assets/${name.slice("photos/".length)}`;
+    assert.ok(listed.includes(local), `${local} is in manifest.photos`);
+    assert.ok(existsSync(join(PACK, GOOD, local)), `${local} is in the bundle`);
+    assert.ok(
+      pages.some((p) => p.includes(`src="${local}"`)),
+      `a page uses ${local}`,
+    );
+  }
+  assert.deepEqual(
+    readJson("examples/injection/input.json").photoFiles,
+    input.photoFiles,
+  );
+  okInput(readJson("examples/injection/input.json"));
+});
+
+test("both job prompts say never to link to an image on another site", () => {
+  for (const f of ["job-build-preview.md", "job-change-preview.md"]) {
+    const text = readFileSync(join(PACK, f), "utf8");
+    assert.ok(
+      text.includes("Never link to an image on another site."),
+      `${f} has the rule`,
+    );
+    assert.ok(text.includes("photoFiles"), `${f} names photoFiles`);
+    assert.ok(!text.includes("photoUrls"), `${f} has no photoUrls`);
+  }
+  assert.ok(
+    readFileSync(join(PACK, "bundle-contract.md"), "utf8").includes(
+      "never loads an image from another site",
+    ),
+  );
+});
+
+test("job-build-preview step 2 does not say the Facebook listing has photos", () => {
+  const text = readFileSync(join(PACK, "job-build-preview.md"), "utf8");
+  assert.ok(!/listing\.facebook`: its prices and its photos/.test(text));
+  assert.ok(text.includes("photoCount"));
 });
 
 // ------------------------------------------------- sanitising comes first (R52)
@@ -1283,14 +1426,14 @@ test("sanitising first: a control character cannot hide a cell number from the c
       );
     }
   }
-  // URLs: the hidden characters are removed first, then the exact-run rule sees the number
+  // page links: the hidden characters are removed first, then the phone rule sees the name
   const urls = [
-    `https://example.test/082${cp(0x01)}123${cp(0x01)}4567`,
-    `https://example.test/0821234567${cp(0x200b)}`,
-    `https://example.test/${[..."0821234567"].join(cp(0xad))}`,
-    // marks that are not separators in a URL run: only sanitising first exposes the number
-    `https://example.test/${[..."0821234567"].join(cp(0x34f))}`,
-    `https://example.test/${[..."0821234567"].join(cp(0xfe0f))}`,
+    `https://www.facebook.com/082${cp(0x01)}123${cp(0x01)}4567`,
+    `https://www.facebook.com/0821234567${cp(0x200b)}`,
+    `https://www.facebook.com/${[..."0821234567"].join(cp(0xad))}`,
+    // marks that sanitising removes: only sanitising first exposes the number
+    `https://www.facebook.com/${[..."0821234567"].join(cp(0x34f))}`,
+    `https://www.facebook.com/${[..."0821234567"].join(cp(0xfe0f))}`,
   ];
   for (const url of urls) {
     const n = readJson("examples/good-bundle.job-input.json");
@@ -1318,7 +1461,7 @@ test("job-input schema: a URL with whitespace or a control character is refused"
     badInput(n);
   }
   const ok = readJson("examples/good-bundle.job-input.json");
-  ok.listing.facebook.pageUrl = "https://example.test/a/b%20c.jpg?x=1&y=2";
+  ok.listing.facebook.pageUrl = "https://www.facebook.com/zodwa.hair.studio";
   okInput(ok);
 });
 
@@ -1399,7 +1542,7 @@ test("job-input rejects a property named cell, ownerCell or phone_owner, at any 
     ]) {
       const m = base();
       m.listing.facebook = {
-        pageUrl: "https://example.test/zodwa",
+        pageUrl: "https://www.facebook.com/zodwa.hair.studio",
         prices: [{ label: "Trim", price: "R80" }],
       };
       m.untrusted = { changeRequest: "ok" };
@@ -1498,7 +1641,13 @@ test("job-input checks its ids, counters and url list", () => {
   badInput(g((m) => (m.generation = 0)));
   badInput(g((m) => (m.generation = "2")));
   badInput(g((m) => (m.triesLeft = -1)));
-  badInput(g((m) => (m.listing.facebook.pageUrl = "http://example.test/a")));
+  badInput(
+    g(
+      (m) =>
+        (m.listing.facebook.pageUrl =
+          "http://www.facebook.com/zodwa.hair.studio"),
+    ),
+  );
   badInput(g((m) => (m.listing.facebook.pageUrl = "javascript:alert(1)")));
   badInput(g((m) => (m.untrusted = { changeRequest: "x".repeat(2001) })));
   badInput(g((m) => (m.untrusted = { somethingElse: "x" })));

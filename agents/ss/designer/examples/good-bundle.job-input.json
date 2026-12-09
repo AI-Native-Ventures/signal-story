@@ -20,7 +20,7 @@
     "reviews": ["Great braids and friendly staff."],
     "photoCount": 3,
     "facebook": {
-      "pageUrl": "https://facebook.example.test/zodwa-hair-studio",
+      "pageUrl": "https://www.facebook.com/zodwa.hair.studio",
       "about": "Braids, cuts and colour.",
       "prices": [
         {
@@ -48,10 +48,10 @@
     }
   },
   "photoFiles": [
-    "photos/1.jpg",
-    "photos/2.jpg",
-    "photos/3.jpg",
-    "photos/4.jpg"
+    "photos/1.png",
+    "photos/2.png",
+    "photos/3.png",
+    "photos/4.png"
   ],
   "triesLeft": 3
 }

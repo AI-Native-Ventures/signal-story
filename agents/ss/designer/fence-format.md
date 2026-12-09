@@ -108,14 +108,17 @@ Fail closed, on the sanitised copy. For every string in the input except `jobId`
 
 A chain of times with no word between them (for example `08:00-12:00, 13:00-17:00`) is long enough to look like a number and is refused. Write opening hours with words between the ranges, or as separate list items.
 
-The one URL field, `listing.facebook.pageUrl`, uses its own steps (R57), in this order:
+The one URL field, `listing.facebook.pageUrl`, is not filtered with a list of separators (R58). It must be one of three exact shapes, and everything else is refused. A refused link is simply left off the site: the server drops it before it builds the input.
 
-1. Percent-decode (repeated up to three times, so `%2500` is seen as a NUL), then normalise with NFKC and convert digits of any script to `0` to `9`.
-2. Refuse the URL when any control character is left after decoding (this catches `%00`).
-3. Join the digit runs that are separated only by separator characters into one digit string. In a URL the separators are `.`, `_`, `-`, `~`, `%`, `/`, `:`, `+`, `(`, `)`, spaces, dashes of every kind and invisible format characters. Any other character (a letter, `?`, `&`, `=`, `#`) ends the string.
-4. Refuse the URL when any joined string contains `0` then `[1-8]` then 8 digits, or `27` then `[1-8]` then 8 digits, anywhere inside it, even in the middle of a longer run. The URL pattern is wider than the text one (`[1-8]`, not `[6-8]`).
+First, on the sanitised copy: normalise with NFKC, then refuse the link when it holds a control character, also one that only appears after percent-decoding (`%00`, `%2500`). Then the link must match exactly one shape:
 
-So `082_123_4567`, `082.123.4567.jpg`, `0821234567890.jpg` and `082%001234567` are all refused, and a date path such as `/2024/05/img12.jpg` passes. A page link that this rule refuses is simply left off the site: the server drops it before it builds the input.
+| Shape | Pattern | Phone rule |
+|---|---|---|
+| (a) Vanity page | `^https://(www\.|m\.)?facebook\.com/[A-Za-z0-9.]{5,50}/?$` | Yes, on the name only, with the same function as the text fields (steps 1 to 4 above) |
+| (b) Profile id link | `^https://(www\.)?facebook\.com/profile\.php\?id=[0-9]{15,17}$` | No |
+| (c) New style page | `^https://(www\.)?facebook\.com/p/[A-Za-z0-9-]{1,80}-[0-9]{15,17}/?$` | No |
+
+Shapes (b) and (c) skip the phone rule because the digits are Facebook's own fixed id formats and are used only as a link target. Every visible phone number and every tel link on a page is checked against the job facts by the bundle checker, so an id cannot carry a number onto the site. A query string, a fragment, another host, `http`, a name with a comma, semicolon, star, at sign, exclamation mark, dollar sign, ampersand, equals sign, question mark or a combining mark, and an id of 14 or 18 digits are all refused. The job-input schema carries the same three patterns (`oneOf`); the phone rule on a vanity name is code only.
 
 Photos are never URLs (R57). The pack never carries an external photo link, because social network photo links expire and pages that hotlink them break. The server downloads the photos into the job working folder, and `photoFiles` lists only their local names, each matching `^photos/[0-9]{1,3}\.(jpg|jpeg|png|webp)$`. The URL phone rule does not apply to them; the schema pattern is the check, and a name outside it makes the input invalid.
 

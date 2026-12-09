@@ -20,20 +20,26 @@
   ],
   "photos": [
     {
-      "file": "assets/photo-1.png",
+      "file": "assets/1.png",
       "source": "owner_page",
       "depicts_people": false,
       "matches_business": true
     },
     {
-      "file": "assets/photo-2.png",
+      "file": "assets/2.png",
       "source": "owner_upload",
       "depicts_people": false,
       "matches_business": true
     },
     {
-      "file": "assets/photo-3.png",
+      "file": "assets/3.png",
       "source": "owner_page",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/4.png",
+      "source": "owner_upload",
       "depicts_people": false,
       "matches_business": true
     },

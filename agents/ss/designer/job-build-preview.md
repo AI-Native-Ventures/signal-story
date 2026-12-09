@@ -30,7 +30,7 @@ Rules for the fenced block (the exact format is in `./pack/fence-format.md`):
 Do these in order. They are the same steps an admin sees on the job screen (admin board Job).
 
 1. Read the Google listing. Use `listing` and `facts` from the fenced block: name, address, hours, rating, reviews and photos. Do not search the web. Use only what the job gives you.
-2. Read the Facebook page. Use `listing.facebook`: its prices and its photos. Prices on the site must come from here or from the listing, word for word.
+2. Read the Facebook page. Use `listing.facebook`: its prices and `photoCount` (how many photos the page has). The photos you may use are only the files in `photoFiles`. Prices on the site must come from here or from the listing, word for word.
 3. Choose a look. Pick colours, type and layout for this business alone. Name it in a few words (for example: warm, salon, pink and charcoal). Do not reuse the look of any other client.
 4. Build the website. Four pages, phone first: `index.html`, `prices.html`, `gallery.html` and `contact.html`. Each page has a Call button and a WhatsApp button. Add the working features this kind of business needs. Copy the photos you want from the names in `photoFiles` into `assets/`, and use only those local files. Never link to an image on another site.
 5. Make 7 posts. One week of posts in the same style as the site, from the business's own prices and photos. Each post has a short caption and an image under `assets/`.
