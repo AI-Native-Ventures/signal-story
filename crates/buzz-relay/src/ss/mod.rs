@@ -13,6 +13,8 @@ pub mod settings;
 #[cfg(test)]
 mod activity_postgres_tests;
 #[cfg(test)]
+mod p4_schema_postgres_tests;
+#[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]
 mod test_support;
