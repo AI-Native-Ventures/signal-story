@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use buzz_core::ss::clock::TestClockAllowed;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tracing::warn;
@@ -26,6 +27,26 @@ pub enum ConfigError {
     /// A configuration value failed validation.
     #[error("invalid config: {0}")]
     InvalidValue(String),
+}
+
+/// The startup guard for the Signal Story test clock (`SS_TEST_CLOCK`).
+///
+/// The test clock moves every calendar rule forward so canary can prove billing
+/// cycles and payouts in hours, so it must never run on production. The rule lives in
+/// [`TestClockAllowed::check`]: any spelling of "on" counts as requested (only empty,
+/// `0`, `false`, `off` and `no` do not), and a request is refused unless `SS_ENV` is
+/// exactly `dev` or `canary`. `Ok(None)` means the test clock is off. `lookup` is
+/// injected like the other `*_from_lookup` helpers, so tests never touch process env.
+///
+/// The returned witness is the only way to build an offset clock; keep it.
+pub fn ss_test_clock_from_lookup(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<Option<TestClockAllowed>, ConfigError> {
+    TestClockAllowed::check(
+        lookup("SS_ENV").as_deref(),
+        lookup("SS_TEST_CLOCK").as_deref(),
+    )
+    .map_err(|refused| ConfigError::InvalidValue(refused.to_string()))
 }
 
 /// Authentication mode for the deployment-admin API.
@@ -1086,6 +1107,11 @@ pub struct Config {
     /// Whether the configured web bundle serves Git browser routes in addition
     /// to the public invite landing page. Defaults to false.
     pub serve_git_web_gui: bool,
+
+    /// Proof that the Signal Story test clock is allowed (`SS_ENV` is dev or canary and
+    /// `SS_TEST_CLOCK` asked for it). `None` means the test clock is off. Offset clocks
+    /// can only be built from this value, so offsets cannot be wired in without it.
+    pub ss_test_clock: Option<TestClockAllowed>,
 }
 
 fn parse_bind_addr(raw: &str) -> Result<SocketAddr, ConfigError> {
@@ -1421,6 +1447,10 @@ impl Config {
 
     /// Loads configuration from environment variables, falling back to development defaults.
     pub fn from_env() -> Result<Self, ConfigError> {
+        // Refuse to start with the test clock on anywhere but dev and canary, and
+        // keep the proof: it is the only way to build an offset clock.
+        let ss_test_clock = ss_test_clock_from_lookup(|name| std::env::var(name).ok())?;
+
         let bind_addr_raw =
             std::env::var("BUZZ_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
         let bind_addr = parse_bind_addr(&bind_addr_raw)?;
@@ -2198,6 +2228,7 @@ impl Config {
             admin,
             web_dir,
             serve_git_web_gui,
+            ss_test_clock,
         })
     }
 }
@@ -2599,6 +2630,96 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| (*value).to_string())
         }
+    }
+
+    #[test]
+    fn clock_guard() {
+        // Every spelling of "on" is refused outside dev and canary, so a consumer
+        // that parses the flag more loosely can never turn the clock on in prod.
+        for flag in ["1", "true", "TRUE", "on", "yes", "01"] {
+            for env in [
+                Some("prod"),
+                Some("production"),
+                Some("staging"),
+                Some(""),
+                None,
+            ] {
+                let mut set = vec![("SS_TEST_CLOCK", flag)];
+                if let Some(env) = env {
+                    set.push(("SS_ENV", env));
+                }
+                let err = ss_test_clock_from_lookup(env_of(&set)).unwrap_err();
+                assert!(
+                    err.to_string().contains("SS_TEST_CLOCK is not allowed"),
+                    "{flag} {env:?}: {err}"
+                );
+            }
+        }
+        for env in ["dev", "canary"] {
+            let set = [("SS_ENV", env), ("SS_TEST_CLOCK", "1")];
+            assert!(ss_test_clock_from_lookup(env_of(&set)).unwrap().is_some());
+        }
+        // Off (unset, 0, false, empty) is fine everywhere, including prod.
+        for flag in [None, Some("0"), Some("false"), Some("")] {
+            let mut set = vec![("SS_ENV", "prod")];
+            if let Some(f) = flag {
+                set.push(("SS_TEST_CLOCK", f));
+            }
+            assert!(ss_test_clock_from_lookup(env_of(&set)).unwrap().is_none());
+        }
+    }
+
+    /// Run `Config::from_env` with the Signal Story clock variables set, then restore.
+    fn config_with_ss_clock_env(
+        ss_env: Option<&str>,
+        flag: Option<&str>,
+    ) -> Result<Config, ConfigError> {
+        const KEYS: [&str; 2] = ["SS_ENV", "SS_TEST_CLOCK"];
+        let previous: Vec<_> = KEYS
+            .iter()
+            .map(|key| (*key, std::env::var_os(key)))
+            .collect();
+        for (key, value) in KEYS.iter().zip([ss_env, flag]) {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        let config = Config::from_env();
+        for (key, value) in previous {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        config
+    }
+
+    /// The production seam: `Config::from_env` itself refuses to start. Removing the
+    /// guard call from `from_env` fails this test.
+    #[test]
+    fn from_env_refuses_the_test_clock_on_prod() {
+        let _guard = ENV_MUTEX.lock().unwrap();
+        for flag in ["1", "true", "on"] {
+            let err = config_with_ss_clock_env(Some("prod"), Some(flag)).unwrap_err();
+            assert!(
+                err.to_string().contains("SS_TEST_CLOCK is not allowed"),
+                "{flag}: {err}"
+            );
+        }
+        // Fail closed with no SS_ENV at all.
+        assert!(config_with_ss_clock_env(None, Some("1")).is_err());
+    }
+
+    #[test]
+    fn from_env_keeps_the_proof_on_dev_and_canary_only() {
+        let _guard = ENV_MUTEX.lock().unwrap();
+        for env in ["dev", "canary"] {
+            let config = config_with_ss_clock_env(Some(env), Some("1")).expect("allowed");
+            assert!(config.ss_test_clock.is_some(), "{env}");
+        }
+        let config = config_with_ss_clock_env(Some("prod"), None).expect("off is fine");
+        assert!(config.ss_test_clock.is_none());
     }
 
     /// The case that matters: an operator who pinned the old flag to `false`
