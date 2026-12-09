@@ -6,17 +6,14 @@ import {
   Card,
   ChoicePill,
   NumberField,
+  SettingRow,
+  SettingsLayout,
   Switch,
   Table,
   TextField,
+  WithUnit,
 } from "@signal-story/ui";
 import { type CSSProperties, useId } from "react";
-import {
-  SettingRow,
-  SettingsLayout,
-  UnsavedBar,
-  WithUnit,
-} from "./SettingsLayout.tsx";
 import type {
   MessageTemplate,
   ReadChatsIn,
@@ -25,29 +22,37 @@ import type {
   TemplateKind,
   TemplateMeta,
 } from "./SettingsMessages.vm.ts";
+import { UnsavedBar } from "./UnsavedBar.tsx";
 import { useSettingsDraft } from "./useSettingsDraft.ts";
 
 // admin/SettingsMsgs: the WhatsApp templates, languages, notices and the words that stop all messages. Library
-// components throughout; the frame is SettingsLayout.
+// components throughout; the frame is the library's SettingsLayout.
 // Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type SettingsMessagesScreenProps = {
   vm: SettingsMessagesVm;
   /** Called with each valid edit as it is made. */
   onChange?: (patch: SettingsMessagesPatch) => void;
-  /** Called once with everything changed since the last save. Not called while a field shows an error. */
-  onSave?: (patch: SettingsMessagesPatch) => void;
+  /**
+   * Called once with everything changed since the last save, when Save is clicked and no field shows an error. The bar
+   * and the edits stay until the promise resolves. Reject with a `SettingsSaveError` to show the server's message under
+   * each field it names; any other rejection shows "Your changes were not saved. Try again." in the bar.
+   * A new stop word is part of this patch (`stopWords`, the whole list): adding one changes the draft only, and Undo
+   * takes it out again.
+   */
+  onSave?: (patch: SettingsMessagesPatch) => Promise<void> | void;
   onUndo?: () => void;
-  /** Called with a stop word that passed the checks, trimmed, when it is added to the list. */
-  onAddStopWord?: (word: string) => void;
 };
 
+/** The saved settings, as the person edits them, then the field for the next word (not saved). */
 type Draft = {
   english: boolean;
   french: boolean;
   readChatsIn: ReadChatsIn;
   maxNotices: string;
   quietStart: string;
+  /** The end of quiet hours: read only. */
+  quietEnd: string;
   chatStays: boolean;
   stopWords: string[];
   /** The "Add a word" field and its error: not part of what is saved. */
@@ -61,6 +66,7 @@ const toDraft = (vm: SettingsMessagesVm): Draft => ({
   readChatsIn: vm.readChatsIn,
   maxNotices: String(vm.maxNoticesPerDay),
   quietStart: vm.quietStart,
+  quietEnd: vm.quietEnd,
   chatStays: vm.chatStaysInApp,
   stopWords: vm.stopWords,
   newWord: "",
@@ -69,13 +75,22 @@ const toDraft = (vm: SettingsMessagesVm): Draft => ({
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const COUNT = /^\d{1,2}$/;
 
-/** A stop word is 4 to 40 letters and spaces, and not already on the list (any capitals). */
+/** What counts as a change: the saved settings, not the word being typed. */
+const saved = ({ newWord: _w, wordError: _e, ...settings }: Draft) => settings;
+
+/**
+ * A stop word is 4 to 40 characters after trimming and folding runs of spaces (letters, digits, apostrophes, hyphens and
+ * the rest all count), with no control characters, and not already on the list. Capitals and composed or decomposed
+ * accents do not make a word new.
+ */
 function checkStopWord(word: string, list: readonly string[]) {
-  if (word.length < 4) return t("settingsMessages.stopWords.errors.tooShort");
-  if (word.length > 40) return t("settingsMessages.stopWords.errors.tooLong");
-  if (!/^[\p{L} ]+$/u.test(word))
-    return t("settingsMessages.stopWords.errors.letters");
-  if (list.some((w) => w.toLowerCase() === word.toLowerCase()))
+  const length = [...word].length;
+  if (length < 4) return t("settingsMessages.stopWords.errors.tooShort");
+  if (length > 40) return t("settingsMessages.stopWords.errors.tooLong");
+  if (/\p{Cc}/u.test(word))
+    return t("settingsMessages.stopWords.errors.invalid");
+  const same = (w: string) => w.normalize("NFC").toLowerCase();
+  if (list.some((w) => same(w) === same(word)))
     return t("settingsMessages.stopWords.errors.duplicate");
   return undefined;
 }
@@ -143,37 +158,40 @@ export function SettingsMessagesScreen({
   onChange,
   onSave,
   onUndo,
-  onAddStopWord,
 }: SettingsMessagesScreenProps) {
   const ids = useId();
-  const { draft, base, shown, edit, undo, commit } = useSettingsDraft(
-    vm,
-    toDraft,
-  );
+  const { draft, base, visible, saving, failure, edit, undo, save } =
+    useSettingsDraft(vm, toDraft, saved);
+  const server = failure?.fields ?? {};
 
-  const change = (update: (d: Draft) => Draft) => {
+  /** Applies an edit to the draft and tells the parent what it changed, when the change is valid. */
+  const change = (
+    update: (d: Draft) => Draft,
+    clears: readonly string[] = [],
+  ) => {
     const next = update(draft);
-    edit(() => next);
+    edit(() => next, clears);
     const patch = patchOf(draft, next);
-    // The words are reported by onAddStopWord when added, and in full on Save.
-    delete patch.stopWords;
     if (Object.keys(patch).length > 0) onChange?.(patch);
   };
 
+  // Adding a word changes the draft and nothing else: Save sends the whole list, Undo takes the word out again.
   const addWord = () => {
-    const word = draft.newWord.trim().replace(/\s+/g, " ");
+    const word = draft.newWord.trim().replace(/\s+/g, " ").normalize("NFC");
     const problem = checkStopWord(word, draft.stopWords);
     if (problem) {
-      edit((d) => ({ ...d, wordError: problem }), true);
+      edit((d) => ({ ...d, wordError: problem }));
       return;
     }
-    edit((d) => ({
-      ...d,
-      stopWords: [...d.stopWords, word],
-      newWord: "",
-      wordError: undefined,
-    }));
-    onAddStopWord?.(word);
+    change(
+      (d) => ({
+        ...d,
+        stopWords: [...d.stopWords, word],
+        newWord: "",
+        wordError: undefined,
+      }),
+      ["stopWords"],
+    );
   };
 
   const noticesError =
@@ -184,6 +202,16 @@ export function SettingsMessagesScreen({
     ? undefined
     : t("settingsMessages.errors.timeShape");
   const blocked = Boolean(noticesError || quietError);
+
+  // A server message with no field on this screen to sit under still has to be said.
+  const shownKeys = new Set([
+    "maxNoticesPerDay",
+    "quietStart",
+    ...(vm.stopWordsEditable ? ["stopWords"] : []),
+  ]);
+  const unplaced =
+    failure !== undefined &&
+    (failure.general || Object.keys(server).some((k) => !shownKeys.has(k)));
 
   const templateRows = vm.templates.map((row: MessageTemplate) => ({
     id: row.id,
@@ -214,20 +242,23 @@ export function SettingsMessagesScreen({
   return (
     <SettingsLayout
       active="messages"
-      needsCount={vm.needsCount}
+      counts={vm.needsCount ? { needs: vm.needsCount } : undefined}
       heading={t("settingsMessages.title")}
-      bar={
-        shown ? (
+      after={
+        visible ? (
           <UnsavedBar
             saveBlocked={blocked}
+            saving={saving}
+            failed={unplaced}
             onUndo={() => {
               undo();
               onUndo?.();
             }}
             onSave={() => {
-              if (blocked) return;
-              onSave?.(patchOf(base, draft));
-              commit();
+              const patch = patchOf(base, draft);
+              void save(() =>
+                Object.keys(patch).length > 0 ? onSave?.(patch) : undefined,
+              );
             }}
           />
         ) : undefined
@@ -333,9 +364,12 @@ export function SettingsMessagesScreen({
               <NumberField
                 ariaLabel={t("settingsMessages.notices.maxPerDayLabel")}
                 value={draft.maxNotices}
-                error={noticesError}
+                error={noticesError ?? server.maxNoticesPerDay}
                 onChange={(value) =>
-                  change((d) => ({ ...d, maxNotices: value }))
+                  change(
+                    (d) => ({ ...d, maxNotices: value }),
+                    ["maxNoticesPerDay"],
+                  )
                 }
               />
             </WithUnit>
@@ -350,9 +384,9 @@ export function SettingsMessagesScreen({
                 inputMode="text"
                 ariaLabel={t("settingsMessages.notices.quietLabel")}
                 value={draft.quietStart}
-                error={quietError}
+                error={quietError ?? server.quietStart}
                 onChange={(value) =>
-                  change((d) => ({ ...d, quietStart: value }))
+                  change((d) => ({ ...d, quietStart: value }), ["quietStart"])
                 }
               />
             </WithUnit>
@@ -393,11 +427,11 @@ export function SettingsMessagesScreen({
               <TextField
                 label={t("settingsMessages.stopWords.addLabel")}
                 value={draft.newWord}
-                error={draft.wordError}
+                error={draft.wordError ?? server.stopWords}
                 onChange={(value) =>
                   edit(
                     (d) => ({ ...d, newWord: value, wordError: undefined }),
-                    true,
+                    ["stopWords"],
                   )
                 }
               />

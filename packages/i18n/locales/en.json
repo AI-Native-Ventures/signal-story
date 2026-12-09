@@ -41,32 +41,6 @@
       "replyOne": "{count} reply"
     }
   },
-  "settingsLayout": {
-    "nav": {
-      "items": {
-        "addons": "Add-ons",
-        "biz": "Business details",
-        "computer": "This computer",
-        "connections": "Connections",
-        "entrepreneurs": "Entrepreneurs",
-        "guide": "Training and guide",
-        "log": "Activity log",
-        "messages": "Messages",
-        "numbers": "Sending numbers",
-        "pay": "Commission and billing",
-        "payfast": "Payment provider",
-        "people": "People and access",
-        "plans": "Plans and prices",
-        "profile": "My profile",
-        "rules": "Rules and timers"
-      },
-      "label": "Settings"
-    },
-    "save": "Save changes",
-    "title": "Settings",
-    "undo": "Undo",
-    "unsaved": "You have changes that are not saved."
-  },
   "settingsMessages": {
     "errors": {
       "number": "Use a whole number from 0 to 99.",
@@ -100,7 +74,7 @@
       "addLabel": "Add a word",
       "errors": {
         "duplicate": "That word is already on the list.",
-        "letters": "Use letters and spaces only.",
+        "invalid": "Take out line breaks and other control characters.",
         "tooLong": "Use at most 40 characters.",
         "tooShort": "Use at least 4 characters."
       },
@@ -140,8 +114,10 @@
     "errors": {
       "chats": "Use a whole number from 0 to 999.",
       "gapOrder": "The first number must not be more than the second.",
+      "gapRange": "Use whole minutes from 1 to 60.",
       "gapShape": "Write two numbers, for example 3 to 6.",
       "timeShape": "Write the time as hours and minutes, for example 08:00.",
+      "windowFloor": "Start cannot be before {floor}.",
       "windowOrder": "Start must be before {end}."
     },
     "newChatsLabel": "New chats a day for {name}",
@@ -153,6 +129,7 @@
     },
     "sending": {
       "approve": "You approve each day's list",
+      "approveHint": "Always on for now.",
       "gap": "One message every",
       "gapLabel": "One message every, minutes",
       "gapUnit": "minutes",
@@ -194,6 +171,27 @@
     },
     "brand": {
       "name": "Signal Story"
+    },
+    "settingsLayout": {
+      "items": {
+        "addons": "Add-ons",
+        "biz": "Business details",
+        "computer": "This computer",
+        "connections": "Connections",
+        "entrepreneurs": "Entrepreneurs",
+        "guide": "Training and guide",
+        "log": "Activity log",
+        "messages": "Messages",
+        "numbers": "Sending numbers",
+        "pay": "Commission and billing",
+        "payfast": "Payment provider",
+        "people": "People and access",
+        "plans": "Plans and prices",
+        "profile": "My profile",
+        "rules": "Rules and timers"
+      },
+      "label": "Settings",
+      "title": "Settings"
     },
     "tabBar": {
       "label": "Main"
@@ -276,5 +274,11 @@
   },
   "test": {
     "hello": "Hello {name}"
+  },
+  "unsavedBar": {
+    "failed": "Your changes were not saved. Try again.",
+    "message": "You have changes that are not saved.",
+    "save": "Save changes",
+    "undo": "Undo"
   }
 }

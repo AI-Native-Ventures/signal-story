@@ -29,7 +29,11 @@ export type SettingsMessagesVm = {
   quietStart: string;
   quietEnd: string;
   chatStaysInApp: boolean;
-  /** The admin's own stop words, added to the reviewed list. */
+  /**
+   * The stop words the admin's list holds (the board shows the five defaults: Stop, Unsubscribe, Remove me, Yeka,
+   * Emisa). The server adds this list to Colony's reviewed rules and never replaces them, so a word cannot be removed
+   * here: the chips have no remove control. Save sends the whole list.
+   */
   stopWords: string[];
   /** Shows the "Add a word" field under the chips. The board draws the chips only, so its fixture leaves it off. */
   stopWordsEditable?: boolean;

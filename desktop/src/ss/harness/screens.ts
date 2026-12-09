@@ -12,7 +12,7 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 export const SCREENS: Record<string, ScreenLoader> = {
   "admin/SettingsMsgs": () => import("../screens/SettingsMessages.tsx").then((m) => m.SettingsMessagesScreen),
   "admin/SettingsNumbers": () => import("../screens/SettingsNumbers.tsx").then((m) => m.SettingsNumbersScreen),
-  "admin/SignIn":() => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
+  "admin/SignIn": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInExpired": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInSent": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
 };

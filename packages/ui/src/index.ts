@@ -137,3 +137,6 @@ export {
 export { CropTarget, type CropTargetProps } from "./surfaces/CropTarget.tsx";
 export { MediaCard, type MediaCardProps } from "./surfaces/MediaCard.tsx";
 export { Thumb, ThumbPlaceholder, type ThumbPlaceholderProps, type ThumbProps, type ThumbSize } from "./surfaces/Thumb.tsx";
+// Settings pages (P2-T11)
+export { SettingRow, WithUnit, type SettingRowProps, type WithUnitProps } from "./lists/SettingRow.tsx";
+export { SettingsLayout, type SettingsLayoutProps, type SettingsSectionId } from "./shells/SettingsLayout.tsx";

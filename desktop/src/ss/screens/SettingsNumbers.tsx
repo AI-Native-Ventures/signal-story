@@ -4,40 +4,46 @@ import {
   type BadgeTone,
   Card,
   NumberField,
-  Switch,
-  Table,
-} from "@signal-story/ui";
-import { useId } from "react";
-import {
   SettingRow,
   SettingsLayout,
-  UnsavedBar,
+  Switch,
+  Table,
   WithUnit,
-} from "./SettingsLayout.tsx";
+} from "@signal-story/ui";
+import { useId } from "react";
 import type {
   NumberQuality,
   SettingsNumbersPatch,
   SettingsNumbersVm,
 } from "./SettingsNumbers.vm.ts";
+import { UnsavedBar } from "./UnsavedBar.tsx";
 import { useSettingsDraft } from "./useSettingsDraft.ts";
 
 // admin/SettingsNumbers: the sending numbers, then when and how fast messages go. Library components throughout; the
-// frame is SettingsLayout. The "You approve each day's list" switch is on and stays on (owner ruling, until Phase 6).
+// frame is the library's SettingsLayout. The "You approve each day's list" switch is on and stays on (owner ruling,
+// until Phase 6).
 // Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type SettingsNumbersScreenProps = {
   vm: SettingsNumbersVm;
   /** Called with each valid edit as it is made. */
   onChange?: (patch: SettingsNumbersPatch) => void;
-  /** Called once with everything changed since the last save. Not called while a field shows an error. */
-  onSave?: (patch: SettingsNumbersPatch) => void;
+  /**
+   * Called once with everything changed since the last save, when Save is clicked and no field shows an error. The bar
+   * and the edits stay until the promise resolves. Reject with a `SettingsSaveError` to show the server's message under
+   * each field it names; any other rejection shows "Your changes were not saved. Try again." in the bar.
+   */
+  onSave?: (patch: SettingsNumbersPatch) => Promise<void> | void;
   onUndo?: () => void;
 };
 
+/** The saved settings, as the person edits them. Nothing live (sent today, nav counts) belongs here. */
 type Draft = {
   chats: Record<string, string>;
   on: Record<string, boolean>;
   windowStart: string;
+  /** The end of the window: read only, but the start is checked against it. */
+  windowEnd: string;
   /** "3 to 6", as typed. */
   gap: string;
   slowDown: boolean;
@@ -49,10 +55,16 @@ const toDraft = (vm: SettingsNumbersVm): Draft => ({
   ),
   on: Object.fromEntries(vm.numbers.map((n) => [n.id, n.on])),
   windowStart: vm.windowStart,
+  windowEnd: vm.windowEnd,
   gap: `${vm.gapMinutes.min} to ${vm.gapMinutes.max}`,
   slowDown: vm.slowDownOnQualityDrop,
 });
 
+// The settings table (plan, "Settings added"): the window may only narrow 08:00 to 18:00; a gap is 20 to 3600 seconds,
+// which in whole minutes is 1 to 60.
+const WINDOW_FLOOR = "08:00";
+const GAP_MIN_MINUTES = 1;
+const GAP_MAX_MINUTES = 60;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const parseGap = (text: string) => {
   const m = /^\s*(\d{1,3})\s+to\s+(\d{1,3})\s*$/i.exec(text);
@@ -61,27 +73,35 @@ const parseGap = (text: string) => {
 const parseChats = (text: string) =>
   /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : undefined;
 
+const chatsKey = (id: string) => `numbers.${id}.newChatsPerDay`;
+
 type Errors = {
   chats: Record<string, string | undefined>;
   windowStart?: string;
   gap?: string;
 };
 
-function errorsOf(draft: Draft, vm: SettingsNumbersVm): Errors {
+function errorsOf(draft: Draft, ids: readonly string[]): Errors {
   const errors: Errors = { chats: {} };
-  for (const n of vm.numbers) {
-    if (parseChats(draft.chats[n.id] ?? "") === undefined)
-      errors.chats[n.id] = t("settingsNumbers.errors.chats");
+  for (const id of ids) {
+    if (parseChats(draft.chats[id] ?? "") === undefined)
+      errors.chats[id] = t("settingsNumbers.errors.chats");
   }
   const start = draft.windowStart.trim();
   if (!TIME.test(start))
     errors.windowStart = t("settingsNumbers.errors.timeShape");
-  else if (start >= vm.windowEnd)
+  else if (start < WINDOW_FLOOR)
+    errors.windowStart = t("settingsNumbers.errors.windowFloor", {
+      floor: WINDOW_FLOOR,
+    });
+  else if (start >= draft.windowEnd)
     errors.windowStart = t("settingsNumbers.errors.windowOrder", {
-      end: vm.windowEnd,
+      end: draft.windowEnd,
     });
   const gap = parseGap(draft.gap);
   if (!gap) errors.gap = t("settingsNumbers.errors.gapShape");
+  else if (gap.min < GAP_MIN_MINUTES || gap.max > GAP_MAX_MINUTES)
+    errors.gap = t("settingsNumbers.errors.gapRange");
   else if (gap.min > gap.max) errors.gap = t("settingsNumbers.errors.gapOrder");
   return errors;
 }
@@ -89,29 +109,29 @@ function errorsOf(draft: Draft, vm: SettingsNumbersVm): Errors {
 const hasErrors = (e: Errors) =>
   Boolean(e.windowStart || e.gap || Object.values(e.chats).some(Boolean));
 
-/** What differs between the saved copy and the draft, with parsed values. Invalid fields are left out. */
-function patchOf(base: Draft, draft: Draft, vm: SettingsNumbersVm) {
+/** What differs between two drafts, with parsed values. Fields that do not pass the checks are left out. */
+function patchOf(
+  from: Draft,
+  to: Draft,
+  ids: readonly string[],
+): SettingsNumbersPatch {
   const patch: SettingsNumbersPatch = {};
   const rows: NonNullable<SettingsNumbersPatch["numbers"]> = [];
-  for (const n of vm.numbers) {
-    const row: { id: string; newChatsPerDay?: number; on?: boolean } = {
-      id: n.id,
-    };
-    const chats = parseChats(draft.chats[n.id] ?? "");
-    if (chats !== undefined && draft.chats[n.id] !== base.chats[n.id])
+  for (const id of ids) {
+    const row: { id: string; newChatsPerDay?: number; on?: boolean } = { id };
+    const chats = parseChats(to.chats[id] ?? "");
+    if (chats !== undefined && to.chats[id] !== from.chats[id])
       row.newChatsPerDay = chats;
-    if (draft.on[n.id] !== base.on[n.id]) row.on = draft.on[n.id];
+    if (to.on[id] !== from.on[id]) row.on = to.on[id];
     if (Object.keys(row).length > 1) rows.push(row);
   }
   if (rows.length > 0) patch.numbers = rows;
-  const start = draft.windowStart.trim();
-  if (draft.windowStart !== base.windowStart && TIME.test(start))
-    patch.windowStart = start;
-  const gap = parseGap(draft.gap);
-  if (draft.gap !== base.gap && gap && gap.min <= gap.max)
-    patch.gapMinutes = gap;
-  if (draft.slowDown !== base.slowDown)
-    patch.slowDownOnQualityDrop = draft.slowDown;
+  const errors = errorsOf(to, ids);
+  if (to.windowStart !== from.windowStart && !errors.windowStart)
+    patch.windowStart = to.windowStart.trim();
+  const gap = parseGap(to.gap);
+  if (to.gap !== from.gap && gap && !errors.gap) patch.gapMinutes = gap;
+  if (to.slowDown !== from.slowDown) patch.slowDownOnQualityDrop = to.slowDown;
   return patch;
 }
 
@@ -129,26 +149,33 @@ export function SettingsNumbersScreen({
   onUndo,
 }: SettingsNumbersScreenProps) {
   const ids = useId();
-  const { draft, base, shown, edit, undo, commit } = useSettingsDraft(
-    vm,
-    toDraft,
-  );
-  const errors = errorsOf(draft, vm);
+  const rowIds = vm.numbers.map((n) => n.id);
+  const { draft, base, visible, saving, failure, edit, undo, save } =
+    useSettingsDraft(vm, toDraft);
+  const errors = errorsOf(draft, rowIds);
+  const server = failure?.fields ?? {};
 
   /** Applies an edit to the draft and tells the parent what it changed, when the change is valid. */
   const change = (
     update: (d: Draft) => Draft,
-    only: (patch: SettingsNumbersPatch) => SettingsNumbersPatch,
+    only: keyof SettingsNumbersPatch,
+    clears: readonly string[] = [],
   ) => {
     const next = update(draft);
-    edit(() => next);
-    const patch = Object.fromEntries(
-      Object.entries(only(patchOf(draft, next, vm))).filter(
-        ([, value]) => value !== undefined,
-      ),
-    );
-    if (Object.keys(patch).length > 0) onChange?.(patch);
+    edit(() => next, clears);
+    const value = patchOf(draft, next, rowIds)[only];
+    if (value !== undefined) onChange?.({ [only]: value });
   };
+
+  // A server message with no field on this screen to sit under still has to be said.
+  const shownKeys = new Set([
+    "windowStart",
+    "gapMinutes",
+    ...rowIds.map(chatsKey),
+  ]);
+  const unplaced =
+    failure !== undefined &&
+    (failure.general || Object.keys(server).some((k) => !shownKeys.has(k)));
 
   const rows = vm.numbers.map((n) => ({
     id: n.id,
@@ -165,11 +192,12 @@ export function SettingsNumbersScreen({
           <NumberField
             ariaLabel={t("settingsNumbers.newChatsLabel", { name: n.name })}
             value={draft.chats[n.id] ?? ""}
-            error={errors.chats[n.id]}
+            error={errors.chats[n.id] ?? server[chatsKey(n.id)]}
             onChange={(value) =>
               change(
                 (d) => ({ ...d, chats: { ...d.chats, [n.id]: value } }),
-                (p) => ({ numbers: p.numbers }),
+                "numbers",
+                [chatsKey(n.id)],
               )
             }
           />
@@ -184,7 +212,7 @@ export function SettingsNumbersScreen({
           onChange={(checked) =>
             change(
               (d) => ({ ...d, on: { ...d.on, [n.id]: checked } }),
-              (p) => ({ numbers: p.numbers }),
+              "numbers",
             )
           }
         />
@@ -196,20 +224,23 @@ export function SettingsNumbersScreen({
   return (
     <SettingsLayout
       active="numbers"
-      needsCount={vm.needsCount}
+      counts={vm.needsCount ? { needs: vm.needsCount } : undefined}
       heading={t("settingsNumbers.title")}
-      bar={
-        shown ? (
+      after={
+        visible ? (
           <UnsavedBar
             saveBlocked={blocked}
+            saving={saving}
+            failed={unplaced}
             onUndo={() => {
               undo();
               onUndo?.();
             }}
             onSave={() => {
-              if (blocked) return;
-              onSave?.(patchOf(base, draft, vm));
-              commit();
+              const patch = patchOf(base, draft, rowIds);
+              void save(() =>
+                Object.keys(patch).length > 0 ? onSave?.(patch) : undefined,
+              );
             }}
           />
         ) : undefined
@@ -242,7 +273,7 @@ export function SettingsNumbersScreen({
           <SettingRow label={t("settingsNumbers.sending.window")}>
             <WithUnit
               unit={t("settingsNumbers.sending.windowEnd", {
-                end: vm.windowEnd,
+                end: draft.windowEnd,
               })}
             >
               <NumberField
@@ -250,12 +281,11 @@ export function SettingsNumbersScreen({
                 inputMode="text"
                 ariaLabel={t("settingsNumbers.sending.windowStartLabel")}
                 value={draft.windowStart}
-                error={errors.windowStart}
+                error={errors.windowStart ?? server.windowStart}
                 onChange={(value) =>
-                  change(
-                    (d) => ({ ...d, windowStart: value }),
-                    (p) => ({ windowStart: p.windowStart }),
-                  )
+                  change((d) => ({ ...d, windowStart: value }), "windowStart", [
+                    "windowStart",
+                  ])
                 }
               />
             </WithUnit>
@@ -266,12 +296,11 @@ export function SettingsNumbersScreen({
                 inputMode="text"
                 ariaLabel={t("settingsNumbers.sending.gapLabel")}
                 value={draft.gap}
-                error={errors.gap}
+                error={errors.gap ?? server.gapMinutes}
                 onChange={(value) =>
-                  change(
-                    (d) => ({ ...d, gap: value }),
-                    (p) => ({ gapMinutes: p.gapMinutes }),
-                  )
+                  change((d) => ({ ...d, gap: value }), "gapMinutes", [
+                    "gapMinutes",
+                  ])
                 }
               />
             </WithUnit>
@@ -280,10 +309,14 @@ export function SettingsNumbersScreen({
             labelId={`${ids}-approve`}
             label={t("settingsNumbers.sending.approve")}
           >
-            {/* Fixed on until Phase 6: a click changes nothing and no edit is reported. */}
+            {/* Fixed on until Phase 6: a click changes nothing and no edit is reported. The hint is hidden text, so
+                it is read out with the name but is not part of what the board shows. */}
+            <span id={`${ids}-approve-hint`} hidden>
+              {t("settingsNumbers.sending.approveHint")}
+            </span>
             <Switch
               surface="admin"
-              labelledBy={`${ids}-approve`}
+              labelledBy={`${ids}-approve ${ids}-approve-hint`}
               checked={true}
               onChange={() => {}}
             />
@@ -299,7 +332,7 @@ export function SettingsNumbersScreen({
               onChange={(checked) =>
                 change(
                   (d) => ({ ...d, slowDown: checked }),
-                  (p) => ({ slowDownOnQualityDrop: p.slowDownOnQualityDrop }),
+                  "slowDownOnQualityDrop",
                 )
               }
             />
