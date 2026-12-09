@@ -43,7 +43,7 @@ const KEYWORDS = new Set([
 ]);
 
 /** Blanks comments but keeps line breaks, so line numbers stay true. */
-function stripComments(source) {
+export function stripComments(source) {
   return source.replace(
     /\/\*[\s\S]*?\*\/|(^|[^:"'`\w])\/\/.*$/gm,
     (m, lead) =>
@@ -51,7 +51,7 @@ function stripComments(source) {
   );
 }
 
-const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+export const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 const unquote = (v) => v.trim().replace(/^["'`]|["'`]$/g, "");
 
 /**

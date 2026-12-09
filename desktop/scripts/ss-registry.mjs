@@ -7,7 +7,7 @@
 //   Phase 6 (p6/*.screens.ts):  "admin/X": () => import("../../../src/ss/<folder>/<Name>.tsx").then((m) => m.<Name>Screen),
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { scanScreenSource } from "./ss-screen-rules.mjs";
+import { lineOf, scanScreenSource, stripComments } from "./ss-screen-rules.mjs";
 
 export const SCREENS_SCREENS_DIR = "desktop/src/ss/screens";
 export const SCREENS_BASE_SOURCE_FILE = "desktop/src/ss/harness/screens.ts";
@@ -87,31 +87,98 @@ function resolveLocal(fromFile, specifier) {
   );
 }
 
+const TEST_FILE = /\.(?:test|spec)(?:\.[A-Za-z]+)?$/;
+
 /**
- * The screen file and the local files it pulls in (relative imports, followed), so a colour hidden in a helper next to the
- * screen is still seen. Data hooks (a `data` folder) are not screens and are not followed.
+ * What one file imports, read from its code with comments blanked. `specs` are the static specifiers (`from "x"`,
+ * `import "x"` for side effects, `import("x")` with a plain quoted literal). `unresolved` are the forms nobody can follow
+ * statically (a backtick or computed `import(...)`, `require(...)`, `import.meta.glob(...)`): they are scan errors, never
+ * skipped, so a file cannot be hidden from the scan behind them.
+ * @returns {{ specs: { spec: string, line: number }[], unresolved: { line: number, message: string }[] }}
  */
-export function screenFiles(entryFile) {
+export function readImports(source) {
+  const text = stripComments(source);
+  const specs = [];
+  const unresolved = [];
+  for (const m of text.matchAll(/\bfrom\s*(["'])([^"'\n]*)\1/g))
+    specs.push({ spec: m[2], line: lineOf(text, m.index) });
+  for (const m of text.matchAll(/\bimport\s*(["'])([^"'\n]*)\1/g))
+    specs.push({ spec: m[2], line: lineOf(text, m.index) });
+  const staticDynamic = new Set();
+  for (const m of text.matchAll(/\bimport\s*\(\s*(["'])([^"'\n]*)\1\s*\)/g)) {
+    staticDynamic.add(m.index);
+    specs.push({ spec: m[2], line: lineOf(text, m.index) });
+  }
+  for (const m of text.matchAll(/\bimport\s*\(/g)) {
+    if (!staticDynamic.has(m.index))
+      unresolved.push({
+        line: lineOf(text, m.index),
+        message:
+          "import(...) is not a plain quoted string, so the scan cannot follow it",
+      });
+  }
+  for (const m of text.matchAll(/\brequire\s*\(/g))
+    unresolved.push({
+      line: lineOf(text, m.index),
+      message: "require(...) cannot be followed by the scan, use import",
+    });
+  for (const m of text.matchAll(/\bimport\.meta\.glob\b/g))
+    unresolved.push({
+      line: lineOf(text, m.index),
+      message: "import.meta.glob cannot be followed by the scan",
+    });
+  return { specs, unresolved };
+}
+
+/**
+ * The screen file and every local file it pulls in (named, side-effect and static dynamic imports, and re-exports, all
+ * followed), so a colour hidden in a helper is still seen. Fails closed: an import form that cannot be followed, a
+ * relative import that does not resolve to a .ts or .tsx file, and an import of a test file are problems, not skips.
+ * Files under desktop/src/ss/data and desktop/src/ss/harness are not followed (they are refused by the import rule);
+ * that is decided on the path inside desktop/src/ss, never on where the repo happens to sit on disk.
+ * @returns {{ files: string[], problems: string[] }}
+ */
+export function walkScreen(entryFile, repoRoot) {
+  const ssRoot = path.join(repoRoot, SS_ROOT);
+  const relOf = (f) => path.relative(repoRoot, f).split(path.sep).join("/");
   const seen = new Set();
+  const problems = [];
   const queue = [entryFile];
   while (queue.length > 0) {
     const file = queue.pop();
     if (seen.has(file) || !existsSync(file)) continue;
     seen.add(file);
-    const source = readFileSync(file, "utf8");
-    for (const m of source.matchAll(
-      /(?:from\s+|import\(\s*)["'](\.[^"']+)["']/g,
-    )) {
-      const next = resolveLocal(file, m[1]);
+    const { specs, unresolved } = readImports(readFileSync(file, "utf8"));
+    for (const u of unresolved)
+      problems.push(`${relOf(file)}:${u.line} imports: ${u.message}`);
+    for (const { spec, line } of specs) {
+      if (!spec.startsWith(".")) continue; // a package: the strict import rule judges it
+      const where = `${relOf(file)}:${line} imports:`;
+      const next = resolveLocal(file, spec);
+      if (TEST_FILE.test(spec) || (next && TEST_FILE.test(next))) {
+        problems.push(
+          `${where} "${spec}" is a test file, a screen never imports one`,
+        );
+        continue;
+      }
+      if (!next) {
+        problems.push(
+          `${where} "${spec}" does not resolve to a .ts or .tsx file`,
+        );
+        continue;
+      }
+      const inside = path.relative(ssRoot, next);
+      if (inside.startsWith("..") || path.isAbsolute(inside)) continue;
       if (
-        next &&
-        !next.split(path.sep).includes("data") &&
-        !/\.test\.[a-z]+$/.test(next)
+        inside
+          .split(path.sep)
+          .some((part) => part === "data" || part === "harness")
       )
-        queue.push(next);
+        continue;
+      queue.push(next);
     }
   }
-  return [...seen].sort();
+  return { files: [...seen].sort(), problems };
 }
 
 const hasExport = (source, name) =>
@@ -148,7 +215,9 @@ export function checkRegisteredScreens(entries, repoRoot) {
           `${entry.key}: ${entry.dir}/${entry.file}.tsx does not export ${entry.component}`,
         );
     }
-    for (const file of screenFiles(entryFile)) {
+    const walked = walkScreen(entryFile, repoRoot);
+    problems.push(...walked.problems);
+    for (const file of walked.files) {
       const rel = path.relative(repoRoot, file).split(path.sep).join("/");
       const source = readFileSync(file, "utf8");
       if (source.includes(String.fromCodePoint(0x2014)))
@@ -160,9 +229,12 @@ export function checkRegisteredScreens(entries, repoRoot) {
         if (!target) return false;
         const inside = path.relative(path.join(repoRoot, SS_ROOT), target);
         if (inside.startsWith("..") || path.isAbsolute(inside)) return false;
-        return !inside
-          .split(path.sep)
-          .some((part) => part === "harness" || part === "data");
+        return (
+          !TEST_FILE.test(target) &&
+          !inside
+            .split(path.sep)
+            .some((part) => part === "harness" || part === "data")
+        );
       };
       for (const v of scanScreenSource(path.basename(file), source, {
         allowImport,
