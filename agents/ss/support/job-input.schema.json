@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Support job input: answer_owner",
+  "description": "What the server hands Support for one owner message. Owner-controlled text (owner.firstName, business.name, recent[].text, untrusted.text) is shown to the agent only inside the UNTRUSTED fence. There is no owner phone number field, ever. Ids are the server's own and are restricted to safe characters.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobId", "threadId", "messageId", "generation", "owner", "business", "recent", "priceFacts", "untrusted"],
+  "properties": {
+    "jobId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "threadId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "messageId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "generation": { "type": "integer", "minimum": 0 },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["firstName", "language"],
+      "properties": {
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "language": { "type": "string", "pattern": "^[a-z]{2}$" }
+      }
+    },
+    "business": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "recent": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "text"],
+        "properties": {
+          "from": { "enum": ["owner", "assistant", "person"] },
+          "text": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    },
+    "priceFacts": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "cents"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "cents": { "type": "integer", "minimum": 0, "maximum": 100000000 }
+        }
+      }
+    },
+    "untrusted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 }
+      }
+    }
+  }
+}

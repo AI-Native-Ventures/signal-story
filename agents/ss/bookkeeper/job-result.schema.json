@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bookkeeper job result: review_payment",
+  "description": "Notes, a verdict and, at most, a refund proposal for the payment under review. Nothing here changes money: the server ignores any money field, and the schema rejects one. A proposal only creates a Needs a person item; a person decides. proposeRefund.paymentId must equal the input's paymentId (the server checks it, a schema cannot compare two documents).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ok", "notes", "receiptSummary", "proposeRefund"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "notes": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "receiptSummary": { "type": "string", "minLength": 1, "maxLength": 240 },
+    "proposeRefund": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["paymentId", "cents", "why"],
+      "properties": {
+        "paymentId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "cents": { "type": "integer", "minimum": 1, "maximum": 100000000 },
+        "why": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    }
+  }
+}

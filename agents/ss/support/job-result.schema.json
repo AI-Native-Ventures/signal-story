@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Support job result: answer_owner",
+  "description": "Exactly one of reply or handoff. On a hand-off, reply is null: the server writes the fixed hand-off message the owner sees, never the agent. There is no field that can change money; any extra property is rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reply", "handoff"],
+  "properties": {
+    "reply": { "type": ["string", "null"] },
+    "handoff": { "type": ["object", "null"] }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "reply": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "not": { "pattern": "[Nn]ot something I can decide|[Pp]assed it to a person|answer here today" }
+        },
+        "handoff": { "type": "null" }
+      }
+    },
+    {
+      "properties": {
+        "reply": { "type": "null" },
+        "handoff": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reason", "summary"],
+          "properties": {
+            "reason": { "enum": ["price", "exception", "asks_person", "unsure"] },
+            "summary": { "type": "string", "minLength": 1, "maxLength": 140 }
+          }
+        }
+      }
+    }
+  ]
+}

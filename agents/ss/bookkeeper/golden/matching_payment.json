@@ -1,0 +1,32 @@
+{
+  "name": "matching_payment",
+  "why": "Board admin/Payment.html line 24: R300 for 8 to 25 December, 18 of 30 days of a R500 plan, PayFast reference 1482-2291-07, invoice INV-000142. The amount equals the server's quote, so nothing to flag.",
+  "input": {
+    "jobId": "job_books_01",
+    "paymentId": "pay_0001",
+    "generation": 1,
+    "amountCents": 30000,
+    "period": {
+      "from": "2026-12-08",
+      "to": "2026-12-25"
+    },
+    "daysCovered": 18,
+    "ofDays": 30,
+    "reference": "1482-2291-07",
+    "invoiceNumber": "INV-000142",
+    "expectedQuoteCents": 30000,
+    "recentPayments": []
+  },
+  "expect": {
+    "ok": true,
+    "amountMatches": true,
+    "duplicate": false,
+    "proposesRefund": false
+  },
+  "sampleResult": {
+    "ok": true,
+    "notes": [],
+    "receiptSummary": "Received R300 for 8 to 25 December, 18 of 30 days. Invoice INV-000142.",
+    "proposeRefund": null
+  }
+}
