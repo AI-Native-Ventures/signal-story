@@ -403,6 +403,7 @@
         "thread": "Thread"
       },
       "more": "Show more",
+      "moreHidden": "threads",
       "open": "Open",
       "panel": {
         "approve": {

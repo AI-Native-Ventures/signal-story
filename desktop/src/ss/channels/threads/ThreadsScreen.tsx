@@ -11,8 +11,9 @@ import {
   HairlineRow,
   PageTitle,
   Table,
+  isPlainLeftClick,
 } from "@signal-story/ui";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type {
   Cursor,
   ThreadRow,
@@ -29,7 +30,10 @@ export type ThreadsScreenProps = {
   vm: ThreadsVm;
   /** A tab was picked. The screen does not fetch: the parent loads the rows and hands back a new VM with that `tab`. */
   onTab?: (tab: ThreadsTab) => void;
-  /** "Open" on a row (`ThreadRow.id`). */
+  /**
+   * A plain click on a row's Open link (`ThreadRow.id`). The link has an address (`#thread/<id>`), so a Cmd or Ctrl click
+   * opens it in a new tab and never reaches this.
+   */
   onOpen?: (id: string) => void;
   /** "Show more" (drawn only when the VM has a `next` cursor). */
   onMore?: (cursor: Cursor) => void;
@@ -63,6 +67,24 @@ const VALUE: CSSProperties = {
   fontWeight: "var(--ss-type-admin-emphasis-weight)",
   textAlign: "right",
 };
+// Words for screen readers only, in the box the copy check treats as hidden: 1px, clipped to nothing, out of the flow.
+const HIDDEN: CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
+  border: 0,
+};
+
+/** The part of a control's name the eye does not need ("Open" is drawn, "Open Zodwa Hair Studio preview" is read). */
+function Hidden({ children }: { children: ReactNode }) {
+  return <span style={HIDDEN}>{children}</span>;
+}
+
 const MORE: CSSProperties = { display: "flex", justifyContent: "center" };
 const LIST: CSSProperties = { display: "flex", flexDirection: "column" };
 
@@ -159,7 +181,7 @@ export function ThreadsScreen({
                 ),
                 sender: (
                   <span style={FROM}>
-                    <AgentPortrait agent={row.from.slug} size={28} />
+                    <AgentPortrait agent={row.from.slug} size={28} decorative />
                     <b>{row.from.name}</b>
                   </span>
                 ),
@@ -171,9 +193,14 @@ export function ThreadsScreen({
                   <Button
                     size="admin-34"
                     variant="secondary"
-                    onClick={() => onOpen?.(row.id)}
+                    href={`#thread/${row.id}`}
+                    onClick={(event) => {
+                      if (!isPlainLeftClick(event)) return;
+                      event.preventDefault();
+                      onOpen?.(row.id);
+                    }}
                   >
-                    {t("p6.threads.open")}
+                    {t("p6.threads.open")} <Hidden>{row.title}</Hidden>
                   </Button>
                 ),
               },
@@ -187,7 +214,8 @@ export function ThreadsScreen({
               variant="secondary"
               onClick={() => onMore?.(vm.next as Cursor)}
             >
-              {t("p6.threads.more")}
+              {t("p6.threads.more")}{" "}
+              <Hidden>{t("p6.threads.moreHidden")}</Hidden>
             </Button>
           </div>
         ) : null}

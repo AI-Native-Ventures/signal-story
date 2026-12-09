@@ -44,7 +44,7 @@ async function show(props) {
   const view = rtl.render(createElement(NewChannelScreen, props));
   const rerender = (next) =>
     view.rerender(createElement(NewChannelScreen, next));
-  return { ...rtl, rerender };
+  return { ...rtl, rerender, unmount: view.unmount };
 }
 
 const make = (t) => t.screen.getByRole("button", { name: "Make the channel" });
@@ -197,6 +197,65 @@ test("an empty name is not handed over: the name field says so, and typing clear
   assert.equal(t.screen.queryByText("Add your name"), null);
   t.fireEvent.click(make(t));
   assert.equal(drafts.length, 1);
+});
+
+test("a refused submit moves focus to the Name field, and the field points at its error", async () => {
+  const t = await show({
+    vm: { ...fromFixture(), name: "" },
+    onSubmit: () => {},
+  });
+  make(t).focus();
+  assert.equal(document.activeElement, make(t));
+  t.fireEvent.click(make(t));
+  assert.equal(document.activeElement, name(t), "focus is on the Name field");
+  assert.equal(name(t).getAttribute("aria-invalid"), "true");
+  const described = document.getElementById(
+    name(t).getAttribute("aria-describedby"),
+  );
+  assert.equal(described?.textContent, "Add your name");
+  // A second refusal brings focus back to the field when it has wandered off.
+  make(t).focus();
+  t.fireEvent.click(make(t));
+  assert.equal(document.activeElement, name(t));
+});
+
+test("a name with no letters or digits has no address, so it is refused like an empty one", async () => {
+  for (const bad of ["!!!", "---", "\u{1F680}\u{1F680}", " / "]) {
+    const drafts = [];
+    const t = await show({
+      vm: { ...fromFixture(), name: "" },
+      onSubmit: (d) => void drafts.push(d),
+    });
+    t.fireEvent.change(name(t), { target: { value: bad } });
+    t.fireEvent.click(make(t));
+    assert.deepEqual(drafts, [], `${JSON.stringify(bad)} is not sent`);
+    assert.ok(
+      t.screen.getByText("Add your name"),
+      `${JSON.stringify(bad)} shows the empty-name error`,
+    );
+    assert.equal(document.activeElement, name(t));
+    t.fireEvent.change(name(t), { target: { value: `${bad}a` } });
+    t.fireEvent.click(make(t));
+    assert.equal(
+      drafts.length,
+      1,
+      `${JSON.stringify(bad)} plus a letter is sent`,
+    );
+    assert.equal(drafts[0].slug, "a");
+    t.unmount();
+  }
+});
+
+test("Enter in the Name field makes the channel (the box is a form), and Cancel does not", async () => {
+  const drafts = [];
+  const t = await show({
+    vm: fromFixture(),
+    onSubmit: (d) => void drafts.push(d.slug),
+  });
+  t.fireEvent.submit(name(t).closest("form"));
+  assert.deepEqual(drafts, ["royal-funeral"]);
+  t.fireEvent.click(t.screen.getByRole("link", { name: "Cancel" }));
+  assert.deepEqual(drafts, ["royal-funeral"]);
 });
 
 test("a name the server refused shows its error until the name changes", async () => {

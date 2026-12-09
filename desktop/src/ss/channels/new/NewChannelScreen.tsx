@@ -1,7 +1,7 @@
 import { t } from "@signal-story/i18n";
 import {
   AdminNav,
-  AgentPortrait,
+  AgentChip,
   Button,
   ChoicePill,
   ModalSurface,
@@ -9,7 +9,14 @@ import {
   Switch,
   TextField,
 } from "@signal-story/ui";
-import { type CSSProperties, useId, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useSyncedState } from "../../screens/useSyncedState.ts";
 import {
   type AgentSlug,
@@ -19,12 +26,13 @@ import {
   type PostWhen,
   type TellMe,
   agentOrder,
+  slugOf,
   toDraft,
 } from "./NewChannelScreen.vm.ts";
 
 // admin/ChannelNew: the nav beside a page that is the modal backdrop colour, with the "New channel" box on it. The box is
-// the library's admin ModalSurface; the backdrop page and the agent chips (a portrait and a name, ink ring when on) are
-// drawn here from tokens and the board's layout sizes, because the library has no agent chip.
+// the library's admin ModalSurface inside a form, so Enter in a field makes the channel; the backdrop page and the form
+// rows are drawn here from tokens and the board's layout sizes. The agents are the library's AgentChip.
 // Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow.
 
 const ROOT: CSSProperties = {
@@ -46,6 +54,7 @@ const BACKDROP: CSSProperties = {
   background: "var(--ss-color-scrim-admin)",
 };
 // This board's box is 680 wide at most; the library's modal stops at 620 (the New campaign board).
+const FORM: CSSProperties = { width: "100%", maxWidth: 680, margin: 0 };
 const BOX: CSSProperties = { maxWidth: 680 };
 const ROW: CSSProperties = {
   display: "flex",
@@ -68,31 +77,6 @@ const WRAP: CSSProperties = {
   gap: "var(--ss-space-8)",
 };
 const LIST: CSSProperties = { display: "flex", flexDirection: "column" };
-const CHIP: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "var(--ss-space-8)",
-  height: 40,
-  // The board's chip is a span: its 40 is the content, the ring is drawn outside it (a button defaults to border-box).
-  boxSizing: "content-box",
-  padding: "0 var(--ss-space-12) 0 var(--ss-space-6)",
-  borderRadius: "var(--ss-radius-20)",
-  background: "var(--ss-color-surface)",
-  fontFamily: "var(--ss-font-text)",
-  fontSize: "var(--ss-type-admin-label-size)",
-  fontWeight: "var(--ss-type-admin-label-weight)",
-  cursor: "pointer",
-};
-const CHIP_ON: CSSProperties = {
-  ...CHIP,
-  border: "2px solid var(--ss-color-ink)",
-  color: "var(--ss-color-ink)",
-};
-const CHIP_OFF: CSSProperties = {
-  ...CHIP,
-  border: "var(--ss-border-hairline)",
-  color: "var(--ss-color-muted)",
-};
 
 const POST_WHEN: readonly (keyof PostWhen)[] = [
   "start",
@@ -117,7 +101,8 @@ export type NewChannelScreenProps = {
   vm: NewChannelVm;
   /**
    * "Make the channel". Return a promise to keep the button busy until it settles (a rejected one frees it, so the form
-   * can be sent again); with no promise the button is free at once. An empty name is never handed over.
+   * can be sent again); with no promise the button is free at once, so update the VM before you resolve. A name with no
+   * letters or digits (so no address) is never handed over.
    */
   onSubmit?: (draft: NewChannelDraft) => Promise<void> | void;
 };
@@ -129,25 +114,35 @@ export function NewChannelScreen({ vm, onSubmit }: NewChannelScreenProps) {
   const [agents, setAgents] = useSyncedState(vm.agents, sameJson);
   const [postWhen, setPostWhen] = useSyncedState(vm.postWhen, sameJson);
   const [tellMe, setTellMe] = useSyncedState(vm.tellMe);
-  const [triedEmpty, setTriedEmpty] = useState(false);
+  const [triedBlank, setTriedBlank] = useState(false);
+  // Counts the refused submits: each one moves focus to the Name field once the error is drawn.
+  const [refusals, setRefusals] = useState(0);
   const [sending, setSending] = useState(false);
+  const nameBox = useRef<HTMLDivElement>(null);
   const agentsId = useId();
   const postId = useId();
   const tellId = useId();
-  const purposeId = useId();
 
-  // An empty name is caught here. The VM's own error (a name taken) is about the name it came with: once the name
-  // changes it no longer applies.
+  // A name is blank when it has no address: empty, spaces, "!!!", "---", an emoji. That is caught here. The VM's own
+  // error (a name taken) is about the name it came with: once the name changes it no longer applies.
+  const blank = slugOf(name) === "";
   const error: NewChannelError | undefined =
-    triedEmpty && name.trim() === ""
+    triedBlank && blank
       ? "name_empty"
       : name === vm.name
         ? vm.error
         : undefined;
 
-  function submit() {
-    if (name.trim() === "") {
-      setTriedEmpty(true);
+  // The error is in the page by the time this runs, so the field is announced with it (aria-invalid, aria-describedby). It runs once per refused submit, not on every keystroke.
+  useEffect(() => {
+    if (refusals > 0) nameBox.current?.querySelector("input")?.focus();
+  }, [refusals]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (blank) {
+      setTriedBlank(true);
+      setRefusals((count) => count + 1);
       return;
     }
     const result = onSubmit?.(
@@ -166,112 +161,107 @@ export function NewChannelScreen({ vm, onSubmit }: NewChannelScreenProps) {
     <div style={ROOT}>
       <AdminNav active="channels" counts={{ needs: vm.needsCount }} />
       <main style={BACKDROP}>
-        <ModalSurface
-          surface="admin"
-          style={BOX}
-          eyebrow={t("p6.channelNew.eyebrow")}
-          title={t("p6.channelNew.title")}
-          footer={
-            <>
-              <Button size="admin-34" variant="secondary" href="#channels">
-                {t("p6.channelNew.cancel")}
-              </Button>
-              <Button size="admin-40" loading={sending} onClick={submit}>
-                {t("p6.channelNew.submit")}
-              </Button>
-            </>
-          }
-        >
-          <div style={ROW}>
-            <div style={CELL}>
-              <TextField
-                label={t("p6.channelNew.name")}
-                value={name}
-                onChange={setName}
-                error={error ? t(ERROR_KEY[error]) : undefined}
-              />
+        <form style={FORM} onSubmit={submit} noValidate>
+          <ModalSurface
+            surface="admin"
+            style={BOX}
+            eyebrow={t("p6.channelNew.eyebrow")}
+            title={t("p6.channelNew.title")}
+            footer={
+              <>
+                <Button size="admin-34" variant="secondary" href="#channels">
+                  {t("p6.channelNew.cancel")}
+                </Button>
+                <Button size="admin-40" type="submit" loading={sending}>
+                  {t("p6.channelNew.submit")}
+                </Button>
+              </>
+            }
+          >
+            <div style={ROW}>
+              <div style={CELL} ref={nameBox}>
+                <TextField
+                  label={t("p6.channelNew.name")}
+                  value={name}
+                  onChange={setName}
+                  error={error ? t(ERROR_KEY[error]) : undefined}
+                />
+              </div>
+              <div style={CELL}>
+                <TextField
+                  label={t("p6.channelNew.purpose")}
+                  value={purpose}
+                  onChange={setPurpose}
+                />
+              </div>
             </div>
-            <div style={CELL}>
-              {/* The purpose is a field like the name: TextField draws the label and the box the same way. */}
-              <TextField
-                id={purposeId}
-                label={t("p6.channelNew.purpose")}
-                value={purpose}
-                onChange={setPurpose}
-              />
-            </div>
-          </div>
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings a border, legend placement and min-width the board does not draw */}
-          <div style={GROUP} role="group" aria-labelledby={agentsId}>
-            <span id={agentsId} style={LABEL}>
-              {t("p6.channelNew.agents")}
-            </span>
-            <div style={WRAP}>
-              {agentOrder({ agents }).map((slug: AgentSlug) => (
-                <button
-                  key={slug}
-                  type="button"
-                  aria-pressed={agents[slug]}
-                  style={agents[slug] ? CHIP_ON : CHIP_OFF}
-                  onClick={() =>
-                    setAgents((current) => ({
-                      ...current,
-                      [slug]: !current[slug],
-                    }))
-                  }
-                >
-                  <AgentPortrait agent={slug} size={28} decorative />
-                  {t(`status.agents.${slug}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-          {/* biome-ignore lint/a11y/useSemanticElements: a group of switch rows, not a form group */}
-          <div style={GROUP} role="group" aria-labelledby={postId}>
-            <span id={postId} style={LABEL}>
-              {t("p6.channelNew.postWhen.label")}
-            </span>
-            <div style={LIST}>
-              {POST_WHEN.map((key) => (
-                <SettingRow
-                  key={key}
-                  labelId={`${postId}-${key}`}
-                  label={t(`p6.channelNew.postWhen.${key}`)}
-                >
-                  <Switch
-                    surface="admin"
-                    checked={postWhen[key]}
+            {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings a border, legend placement and min-width the board does not draw */}
+            <div style={GROUP} role="group" aria-labelledby={agentsId}>
+              <span id={agentsId} style={LABEL}>
+                {t("p6.channelNew.agents")}
+              </span>
+              <div style={WRAP}>
+                {agentOrder({ agents }).map((slug: AgentSlug) => (
+                  <AgentChip
+                    key={slug}
+                    agent={slug}
+                    selected={agents[slug]}
                     onChange={(on) =>
-                      setPostWhen((current) => ({ ...current, [key]: on }))
+                      setAgents((current) => ({ ...current, [slug]: on }))
                     }
-                    labelledBy={`${postId}-${key}`}
-                  />
-                </SettingRow>
-              ))}
+                  >
+                    {t(`status.agents.${slug}`)}
+                  </AgentChip>
+                ))}
+              </div>
             </div>
-          </div>
-          {/* biome-ignore lint/a11y/useSemanticElements: a row of choice pills, not a form group */}
-          <div style={GROUP} role="group" aria-labelledby={tellId}>
-            <span id={tellId} style={LABEL}>
-              {t("p6.channelNew.tellMe.label")}
-            </span>
-            <div style={WRAP}>
-              {TELL_ME.map((option) => (
-                <ChoicePill
-                  key={option.value}
-                  surface="admin"
-                  selected={tellMe === option.value}
-                  onChange={(on) => {
-                    // One of the three is always picked: pressing the picked one keeps it.
-                    if (on) setTellMe(option.value);
-                  }}
-                >
-                  {t(option.key)}
-                </ChoicePill>
-              ))}
+            {/* biome-ignore lint/a11y/useSemanticElements: a group of switch rows, not a form group */}
+            <div style={GROUP} role="group" aria-labelledby={postId}>
+              <span id={postId} style={LABEL}>
+                {t("p6.channelNew.postWhen.label")}
+              </span>
+              <div style={LIST}>
+                {POST_WHEN.map((key) => (
+                  <SettingRow
+                    key={key}
+                    labelId={`${postId}-${key}`}
+                    label={t(`p6.channelNew.postWhen.${key}`)}
+                  >
+                    <Switch
+                      surface="admin"
+                      checked={postWhen[key]}
+                      onChange={(on) =>
+                        setPostWhen((current) => ({ ...current, [key]: on }))
+                      }
+                      labelledBy={`${postId}-${key}`}
+                    />
+                  </SettingRow>
+                ))}
+              </div>
             </div>
-          </div>
-        </ModalSurface>
+            {/* biome-ignore lint/a11y/useSemanticElements: a row of choice pills, not a form group */}
+            <div style={GROUP} role="group" aria-labelledby={tellId}>
+              <span id={tellId} style={LABEL}>
+                {t("p6.channelNew.tellMe.label")}
+              </span>
+              <div style={WRAP}>
+                {TELL_ME.map((option) => (
+                  <ChoicePill
+                    key={option.value}
+                    surface="admin"
+                    selected={tellMe === option.value}
+                    onChange={(on) => {
+                      // One of the three is always picked: pressing the picked one keeps it.
+                      if (on) setTellMe(option.value);
+                    }}
+                  >
+                    {t(option.key)}
+                  </ChoicePill>
+                ))}
+              </div>
+            </div>
+          </ModalSurface>
+        </form>
       </main>
     </div>
   );

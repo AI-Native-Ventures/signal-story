@@ -41,12 +41,3 @@ export type ThreadsVm = {
   rows: ThreadRow[];
   next?: Cursor;
 };
-
-/**
- * What a row offers, in the order a person meets it. A row that waits for approval offers "Approve" and "Open"; the board
- * draws the approval as a red chip beside the Open button, so Open is the one control on the row. "Needs a call" is a chip
- * too, and a row that only opens offers just "Open".
- */
-export function buttonsFor(row: Pick<ThreadRow, "action">): string[] {
-  return row.action === "approve" ? ["Approve", "Open"] : ["Open"];
-}

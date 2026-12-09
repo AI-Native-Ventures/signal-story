@@ -1,7 +1,6 @@
 import { t } from "@signal-story/i18n";
 import {
   AdminNav,
-  AdminShell,
   AgentPortrait,
   Avatar,
   MessageDay,
@@ -15,7 +14,7 @@ import { FeedCard } from "./FeedCard.tsx";
 import { ThreadPanel } from "./ThreadPanel.tsx";
 
 // admin/Channels: the nav, the channel sidebar, the feed of one channel and the thread beside it. The three columns fill
-// the page edge to edge, so they sit in a box that cancels the page's own padding (the AdminShell page is padded 28 32 40).
+// the page edge to edge, so this page is the nav beside its own <main> (the AdminShell page is padded, this board is not).
 // Library components for every row; the columns and their headers are drawn here from tokens and layout sizes.
 // Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow.
 
@@ -29,14 +28,21 @@ export type ChannelsScreenProps = {
   onReply?: (text: string) => void;
 };
 
-const BLEED: CSSProperties = {
-  flex: 1,
+const ROOT: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  minHeight: 940,
+  background: "var(--ss-color-surface)",
+  color: "var(--ss-color-ink)",
+  fontFamily: "var(--ss-font-text)",
+};
+const MAIN: CSSProperties = {
+  flex: "999 1 560px",
+  minWidth: 0,
+  minHeight: 940,
   display: "flex",
   flexWrap: "wrap",
   alignItems: "stretch",
-  margin:
-    "calc(-1 * var(--ss-space-28)) calc(-1 * var(--ss-space-32)) calc(-1 * var(--ss-space-40))",
-  background: "var(--ss-color-surface)",
 };
 const CENTER: CSSProperties = {
   flex: "3 1 420px",
@@ -108,10 +114,9 @@ export function ChannelsScreen({
   const channel = vm.channels.find((row) => row.slug === vm.activeSlug);
   const name = channel?.name ?? vm.activeSlug;
   return (
-    <AdminShell
-      nav={<AdminNav active="channels" counts={{ needs: vm.needsCount }} />}
-    >
-      <div style={BLEED}>
+    <div style={ROOT}>
+      <AdminNav active="channels" counts={{ needs: vm.needsCount }} />
+      <main style={MAIN}>
         <ChannelsSidebar vm={vm} />
         <section style={CENTER}>
           <div style={BAR}>
@@ -156,7 +161,7 @@ export function ChannelsScreen({
             onReply={onReply}
           />
         ) : null}
-      </div>
-    </AdminShell>
+      </main>
+    </div>
   );
 }

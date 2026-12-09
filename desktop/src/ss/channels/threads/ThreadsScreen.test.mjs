@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { after, afterEach, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
-import { buttonsFor } from "./ThreadsScreen.vm.ts";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "http://localhost",
@@ -54,14 +53,11 @@ test("tab counts as drawn", () => {
   });
 });
 
-test("row actions", () => {
-  const rows = fromFixture().rows;
+test("row actions as drawn: three approvals and one call", () => {
   assert.deepEqual(
-    rows.map((r) => r.action),
+    fromFixture().rows.map((r) => r.action),
     ["approve", "approve", "approve", "call"],
   );
-  assert.deepEqual(buttonsFor(rows[3]), ["Open"]); // 'Needs a call' is a chip, not a button
-  assert.deepEqual(buttonsFor(rows[0]), ["Approve", "Open"]);
 });
 
 test("the tabs draw the three counts, in order, and the VM's tab is the pressed one", async () => {
@@ -115,32 +111,82 @@ test("tab change asks the parent, does not fetch", async () => {
   assert.deepEqual(picked, ["following", "done"]);
 });
 
-test("each row has one Open button, chips say what is needed, and the chip is not a button", async () => {
+test("Approve is a chip, not a control: Open is the only control on a row", async () => {
+  const t = await show({ vm: fromFixture() });
+  const table = t.screen.getByRole("table", { name: "Threads" });
+  const rows = [...table.querySelectorAll("tbody tr")];
+  assert.equal(rows.length, 4);
+  // Nothing on the page is a button named Approve or Needs a call, and the chips sit outside every link and button.
+  assert.equal(t.screen.queryByRole("button", { name: /Approve/ }), null);
+  assert.equal(t.screen.queryByRole("link", { name: /Approve/ }), null);
+  assert.deepEqual(
+    rows.map((r) => r.cells[4].textContent),
+    ["Approve or look", "Approve", "Approve", "Needs a call"],
+  );
+  for (const row of rows) {
+    assert.equal(
+      row.cells[4].querySelectorAll("a, button, [tabindex]").length,
+      0,
+      "the chip is not focusable",
+    );
+    assert.deepEqual(
+      [...row.querySelectorAll("a, button")].map((el) => el.tagName),
+      ["A"],
+      "one control on the row, and it is a link",
+    );
+  }
+  assert.deepEqual(
+    rows.map((r) => r.cells[1].textContent.replace(/\s+/g, " ").trim()),
+    ["# previews", "# outreach", "# posts", "# going-live"],
+  );
+});
+
+test("each Open is a link to its thread with its own name; a plain click asks the parent, a Cmd click does not", async () => {
   const opened = [];
   const t = await show({
     vm: fromFixture(),
     onOpen: (id) => void opened.push(id),
   });
-  const table = t.screen.getByRole("table", { name: "Threads" });
-  const rows = [...table.querySelectorAll("tbody tr")];
-  assert.equal(rows.length, 4);
+  const names = fromFixture().rows.map((r) => `Open ${r.title}`);
+  const links = t.screen.getAllByRole("link", { name: /^Open / });
   assert.deepEqual(
-    rows.map((r) =>
-      [...r.querySelectorAll("button")].map((b) => b.textContent),
+    links.map(
+      (a) =>
+        a.getAttribute("aria-label") ??
+        a.textContent.replace(/\s+/g, " ").trim(),
     ),
-    [["Open"], ["Open"], ["Open"], ["Open"]],
+    names,
   );
+  assert.equal(new Set(names).size, 4, "the four names differ");
   assert.deepEqual(
-    rows.map((r) => r.cells[4].textContent),
-    ["Approve or look", "Approve", "Approve", "Needs a call"],
+    links.map((a) => a.getAttribute("href")),
+    [
+      "#thread/zodwa-preview",
+      "#thread/tomorrow-list",
+      "#thread/posts-next-week",
+      "#thread/khaya-address",
+    ],
   );
-  assert.deepEqual(
-    rows.map((r) => r.cells[1].textContent.replace(/\s+/g, " ").trim()),
-    ["# previews", "# outreach", "# posts", "# going-live"],
+  // The words the eye sees are only "Open"; the thread's name is for screen readers.
+  assert.equal(
+    links[0].querySelector("span span").textContent.trim(),
+    "Zodwa Hair Studio preview",
   );
-  t.fireEvent.click(rows[3].querySelector("button"));
-  t.fireEvent.click(rows[0].querySelector("button"));
-  assert.deepEqual(opened, ["khaya-address", "zodwa-preview"]);
+  const plain = t.fireEvent.click(
+    t.screen.getByRole("link", { name: "Open Khaya Locksmith address" }),
+  );
+  assert.equal(plain, false, "a plain click is handled, not followed");
+  assert.deepEqual(opened, ["khaya-address"]);
+  const modified = t.fireEvent.click(
+    t.screen.getByRole("link", { name: "Open Zodwa Hair Studio preview" }),
+    { metaKey: true },
+  );
+  assert.equal(
+    modified,
+    true,
+    "a Cmd click is left to the browser (a new tab)",
+  );
+  assert.deepEqual(opened, ["khaya-address"]);
 });
 
 test("rows follow the VM: a new tab's rows replace the old ones", async () => {
@@ -161,12 +207,15 @@ test("rows follow the VM: a new tab's rows replace the old ones", async () => {
 test("Show more appears only with a cursor and hands the cursor back", async () => {
   const more = [];
   const t = await show({ vm: fromFixture(), onMore: (c) => void more.push(c) });
-  assert.equal(t.screen.queryByRole("button", { name: "Show more" }), null);
+  assert.equal(t.screen.queryByRole("button", { name: /Show more/ }), null);
   t.rerender({
     vm: { ...fromFixture(), next: "cursor-2" },
     onMore: (c) => void more.push(c),
   });
-  t.fireEvent.click(t.screen.getByRole("button", { name: "Show more" }));
+  // The drawn words are "Show more"; the name a screen reader gets says what it shows more of.
+  t.fireEvent.click(
+    t.screen.getByRole("button", { name: "Show more threads" }),
+  );
   assert.deepEqual(more, ["cursor-2"]);
 });
 
