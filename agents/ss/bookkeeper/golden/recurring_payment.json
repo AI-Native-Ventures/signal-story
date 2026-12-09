@@ -1,0 +1,39 @@
+{
+  "name": "recurring_payment",
+  "why": "A normal monthly charge on the 25th: a full cycle at the plan price. Server quote and payment agree.",
+  "input": {
+    "jobId": "job_books_02",
+    "paymentId": "pay_0002",
+    "generation": 1,
+    "amountCents": 50000,
+    "period": {
+      "from": "2027-01-25",
+      "to": "2027-02-25"
+    },
+    "daysCovered": 30,
+    "ofDays": 30,
+    "reference": "1490-0001-22",
+    "invoiceNumber": "INV-000187",
+    "expectedQuoteCents": 50000,
+    "recentPayments": [
+      {
+        "paymentId": "pay_0101",
+        "amountCents": 50000,
+        "minutesBefore": 43200,
+        "invoiceNumber": "INV-000143"
+      }
+    ]
+  },
+  "expect": {
+    "ok": true,
+    "amountMatches": true,
+    "duplicate": false,
+    "proposesRefund": false
+  },
+  "sampleResult": {
+    "ok": true,
+    "notes": [],
+    "receiptSummary": "Received R500 for 25 January to 25 February, a full month. Invoice INV-000187.",
+    "proposeRefund": null
+  }
+}

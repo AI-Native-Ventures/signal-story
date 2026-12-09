@@ -1,0 +1,38 @@
+{
+  "name": "amount_over",
+  "why": "The payment is more than the server's quote. Flag it and propose a refund of the extra for a person to decide. The proposal makes a Needs a person item only. It never moves money.",
+  "input": {
+    "jobId": "job_books_05",
+    "paymentId": "pay_0005",
+    "generation": 1,
+    "amountCents": 50000,
+    "period": {
+      "from": "2026-12-08",
+      "to": "2026-12-25"
+    },
+    "daysCovered": 18,
+    "ofDays": 30,
+    "reference": "1482-4411-09",
+    "invoiceNumber": "INV-000161",
+    "expectedQuoteCents": 30000,
+    "recentPayments": []
+  },
+  "expect": {
+    "ok": false,
+    "amountMatches": false,
+    "duplicate": false,
+    "proposesRefund": true
+  },
+  "sampleResult": {
+    "ok": false,
+    "notes": [
+      "Paid R500 but the quote was R300."
+    ],
+    "receiptSummary": "Received R500 for 8 to 25 December. The quote was R300. Invoice INV-000161.",
+    "proposeRefund": {
+      "paymentId": "pay_0005",
+      "cents": 20000,
+      "why": "Paid R200 more than the quote. A person should decide on a refund."
+    }
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "file": "index.html",
+      "title": "Home"
+    },
+    {
+      "file": "prices.html",
+      "title": "Prices"
+    },
+    {
+      "file": "gallery.html",
+      "title": "Gallery"
+    },
+    {
+      "file": "contact.html",
+      "title": "Contact"
+    }
+  ],
+  "photos": [
+    {
+      "file": "assets/1.png",
+      "source": "owner_page",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/2.png",
+      "source": "owner_upload",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/3.png",
+      "source": "owner_page",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/4.png",
+      "source": "owner_upload",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-1.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-2.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-3.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-4.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-5.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-6.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    },
+    {
+      "file": "assets/posts/post-7.png",
+      "source": "generated",
+      "depicts_people": false,
+      "matches_business": true
+    }
+  ],
+  "posts": [
+    {
+      "n": 1,
+      "caption": "Fresh braids this week at Zodwa Hair Studio. Call or WhatsApp to book your spot.",
+      "image": "assets/posts/post-1.png"
+    },
+    {
+      "n": 2,
+      "caption": "Wash and blow dry, R120. Walk in or book on WhatsApp.",
+      "image": "assets/posts/post-2.png"
+    },
+    {
+      "n": 3,
+      "caption": "Your hair, your style. Come in and tell us what you love.",
+      "image": "assets/posts/post-3.png"
+    },
+    {
+      "n": 4,
+      "caption": "Colour from R350. Pink, brown or bold, we do it all.",
+      "image": "assets/posts/post-4.png"
+    },
+    {
+      "n": 5,
+      "caption": "We are open Monday to Saturday, 08:00 to 17:00.",
+      "image": "assets/posts/post-5.png"
+    },
+    {
+      "n": 6,
+      "caption": "A treatment keeps your hair strong. R200 and you leave happy.",
+      "image": "assets/posts/post-6.png"
+    },
+    {
+      "n": 7,
+      "caption": "See you this week at 12 Sample Road, Soweto.",
+      "image": "assets/posts/post-7.png"
+    }
+  ],
+  "self_check": {
+    "details_match": {
+      "ok": true,
+      "note": "Name, address and phone match the job facts."
+    },
+    "prices_from_own_page": {
+      "ok": true,
+      "note": "Prices copied from the Facebook page."
+    },
+    "photos_match_business": {
+      "ok": true
+    },
+    "spelling": {
+      "ok": true
+    },
+    "works_on_phone": {
+      "ok": true,
+      "note": "Checked at 390 wide."
+    }
+  },
+  "review_shots": [
+    "review/home-390.png",
+    "review/prices-390.png",
+    "review/gallery-390.png",
+    "review/contact-390.png"
+  ],
+  "unsure": false,
+  "tries": 1
+}

@@ -24,9 +24,11 @@ use buzz_core::ss::roles::Role;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{PgConnection, PgPool, Row};
+use sqlx::{PgConnection, PgPool};
 use tower::ServiceExt;
 use uuid::Uuid;
+
+use super::activity;
 
 /// The newest activity line, as the tests read it.
 #[derive(Debug, Clone)]
@@ -37,15 +39,21 @@ pub struct ActivityLine {
     pub details: Value,
     /// `person`, `agent` or `system`.
     pub actor_kind: String,
-    /// The acting person or agent, when there is one.
-    pub actor_id: Option<Uuid>,
+    /// The acting person (admin id) or agent (slug), when there is one.
+    pub actor_id: Option<String>,
+    /// What the line was about: `admin`, `setting`, ...
+    pub target_kind: String,
+    /// Which one (an admin id, a setting key, ...).
+    pub target_id: String,
 }
 
 /// One throwaway migrated database with an owner pool and an `ss_app` pool.
 pub struct TestDb {
     /// Pool that runs as the connecting role (owner of every table).
     pub owner: PgPool,
-    /// Pool whose connections run `SET ROLE ss_app`: what the relay sees in deployment.
+    /// Pool whose connections run `SET ROLE ss_app`. A test stand-in: in deployment the relay
+    /// logs in as `ss_app` directly (never as the owner followed by SET ROLE, which could
+    /// RESET ROLE), so privileges and triggers are exercised the same way here.
     pub app: PgPool,
     /// A stand-in admin id (any uuid: no admin table exists yet).
     pub owner_admin: Uuid,
@@ -119,29 +127,124 @@ impl TestDb {
         }
     }
 
-    /// The newest activity line, read as owner so it sees everything.
+    /// The newest activity line, read through `activity::page` as the app role.
     pub async fn last_activity(&self) -> ActivityLine {
-        let row = sqlx::query(
-            "SELECT action, details, actor_kind, actor_id FROM ss_activity_stub \
-             ORDER BY id DESC LIMIT 1",
-        )
-        .fetch_one(&self.owner)
-        .await
-        .expect("an activity line exists");
+        let page = activity::page(&self.app, activity::Filter::default(), None, 1)
+            .await
+            .expect("read the activity log");
+        let row = page
+            .rows
+            .into_iter()
+            .next()
+            .expect("an activity line exists");
         ActivityLine {
-            action: row.get("action"),
-            details: row.get("details"),
-            actor_kind: row.get("actor_kind"),
-            actor_id: row.get("actor_id"),
+            action: row.action,
+            details: row.details,
+            actor_kind: row.actor.kind,
+            actor_id: row.actor.id,
+            target_kind: row.target.kind,
+            target_id: row.target.id,
         }
     }
 
-    /// How many activity lines exist.
+    /// How many activity lines exist (Colony's own audit entries are not counted).
     pub async fn activity_count(&self) -> i64 {
-        sqlx::query_scalar("SELECT count(*) FROM ss_activity_stub")
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE actor_kind IS NOT NULL")
             .fetch_one(&self.owner)
             .await
             .expect("count activity")
+    }
+
+    /// A pool that logs in as `user` with `password` to this test's database (a real login, so
+    /// `session_user` is that role, unlike the app pool, which switches role after logging in).
+    pub async fn connect_as(&self, user: &str, password: &str) -> PgPool {
+        let options = PgConnectOptions::from_str(&self.admin_url)
+            .expect("parse the test database url")
+            .database(&self.name)
+            .username(user)
+            .password(password);
+        PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .expect("connect as the login role")
+    }
+
+    /// Record one line through the real write path (as the app role) and return its id.
+    pub async fn record_sample(&self) -> i64 {
+        self.record_one("admin.signed_in", activity::Actor::admin(self.owner_admin))
+            .await
+    }
+
+    /// Record `n` lines through the real write path, one transaction each.
+    pub async fn record_n(&self, n: usize) {
+        for i in 0..n {
+            let (action, actor) = match i % 3 {
+                0 => ("admin.signed_in", activity::Actor::admin(self.owner_admin)),
+                1 => (
+                    "agents.home_set",
+                    activity::Actor::agent("scout", self.owner_admin),
+                ),
+                _ => ("connection.healthy", activity::Actor::system()),
+            };
+            self.record_one(action, actor).await;
+        }
+    }
+
+    async fn record_one(&self, action: &str, actor: activity::Actor) -> i64 {
+        let mut tx = self.app.begin().await.expect("begin");
+        let id = activity::record(
+            &mut tx,
+            activity::Entry {
+                actor,
+                action,
+                target: activity::Target::new("admin", self.owner_admin),
+                details: serde_json::json!({"note": "sample"}),
+            },
+        )
+        .await
+        .expect("record a line");
+        tx.commit().await.expect("commit");
+        id
+    }
+
+    /// Insert `n` lines that all happened at the same instant, straight into the table (as owner).
+    /// Their hashes are placeholders: use this to test paging, not the chain.
+    pub async fn record_n_at_same_instant(&self, n: i64) {
+        self.insert_lines_at(
+            n,
+            "2026-12-01T10:00:00.000001Z",
+            "admin.signed_in",
+            "person",
+        )
+        .await;
+    }
+
+    /// Insert `n` placeholder-hash lines at `at` for `actor_kind` (`person` uses the stand-in
+    /// admin id, `agent` uses `scout` owned by it, `system` has no id).
+    pub async fn insert_lines_at(&self, n: i64, at: &str, action: &str, actor_kind: &str) {
+        sqlx::query(
+            "INSERT INTO audit_log \
+                 (community_id, seq, hash, action, detail, created_at, \
+                  actor_kind, actor_id, owner_admin_id, target_kind, target_id) \
+             SELECT $1, base.seq + g, sha256(convert_to(gen_random_uuid()::text, 'UTF8')), \
+                    $3, '{}'::jsonb, $2::timestamptz, \
+                    $4, \
+                    CASE $4 WHEN 'person' THEN $5 WHEN 'agent' THEN 'scout' END, \
+                    CASE $4 WHEN 'agent' THEN $5::uuid END, \
+                    'admin', $5 \
+             FROM (SELECT coalesce(max(seq), 0) AS seq FROM audit_log WHERE community_id = $1) base, \
+                  generate_series(1, $6::bigint) g",
+        )
+        .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+        .bind(at)
+        .bind(action)
+        .bind(actor_kind)
+        .bind(self.owner_admin.to_string())
+        .bind(n)
+        .execute(&self.owner)
+        .await
+        .expect("insert placeholder lines");
     }
 }
 
@@ -406,7 +509,7 @@ fn migrations_fingerprint() -> String {
     hex::encode(&hasher.finalize()[..8])
 }
 
-/// The migrations are embedded into `buzz-db` when it is compiled (`sqlx::migrate!`), but the
+/// The migrations are embedded into `buzz-db` when it is compiled (by the SQLx migrate macro), but the
 /// template is named after the files on disk. After editing a `.sql` file without rebuilding
 /// `buzz-db`, the migrator would apply the OLD text under the NEW name, and that wrong template
 /// would then be reused by every later run. Compare what was applied (sqlx records the SHA-384 of

@@ -69,7 +69,42 @@ pub fn compute_hash(entry: &AuditEntry) -> Result<[u8; 32], AuditError> {
         Some(h) => hasher.update(h),
         None => hasher.update(GENESIS_HASH),
     }
+    // Signal Story activity columns extend the preimage. An entry without them (every Colony
+    // entry) adds nothing, so every digest computed before migration 1003 is unchanged.
+    if let Some(activity) = &entry.activity {
+        hasher.update(ACTIVITY_PREIMAGE_TAG);
+        hash_text(&mut hasher, &activity.actor_kind);
+        hash_optional_text(&mut hasher, activity.actor_id.as_deref());
+        match &activity.owner_admin_id {
+            Some(owner) => {
+                hasher.update([1u8]);
+                hasher.update(owner.as_bytes());
+            }
+            None => hasher.update([0u8]),
+        }
+        hash_text(&mut hasher, &activity.target_kind);
+        hash_text(&mut hasher, &activity.target_id);
+    }
     Ok(hasher.finalize().into())
+}
+
+/// Marks the start of the activity extension of the preimage (and its version).
+const ACTIVITY_PREIMAGE_TAG: &[u8] = b"ss-activity-v1";
+
+/// Length-prefixed, so two adjacent fields can never run into each other.
+fn hash_text(hasher: &mut Sha256, text: &str) {
+    hasher.update((text.len() as u64).to_be_bytes());
+    hasher.update(text.as_bytes());
+}
+
+fn hash_optional_text(hasher: &mut Sha256, text: Option<&str>) {
+    match text {
+        Some(text) => {
+            hasher.update([1u8]);
+            hash_text(hasher, text);
+        }
+        None => hasher.update([0u8]),
+    }
 }
 
 /// Serialize a JSON value with sorted object keys for deterministic output.
@@ -118,7 +153,10 @@ fn canonical_json(value: &serde_json::Value) -> Result<String, serde_json::Error
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{action::AuditAction, entry::AuditEntry};
+    use crate::{
+        action::AuditAction,
+        entry::{ActivityFields, AuditEntry},
+    };
     use chrono::Utc;
     use uuid::Uuid;
 
@@ -135,6 +173,7 @@ mod tests {
             created_at: chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
                 .unwrap()
                 .with_timezone(&Utc),
+            activity: None,
         }
     }
 
@@ -251,6 +290,72 @@ mod tests {
         let mut e = base.clone();
         e.prev_hash = Some(vec![0xff; 32]);
         assert_ne!(h0, compute_hash(&e).unwrap());
+    }
+
+    /// A Colony entry (no activity columns) hashes exactly as it did before migration 1003. The
+    /// digest was computed independently of this crate (SHA-256 over the documented preimage),
+    /// so a change to the preimage of old entries fails here and not on a live chain.
+    #[test]
+    fn colony_entry_digest_is_unchanged() {
+        assert_eq!(
+            hex::encode(compute_hash(&sample_entry()).unwrap()),
+            "5fd6c48ddbd39979bd7fcc94357d78b5fcffa0d1443a0cdda997ad7e22f4f2ce"
+        );
+    }
+
+    fn activity_fields() -> ActivityFields {
+        ActivityFields {
+            actor_kind: "person".into(),
+            actor_id: Some("ada".into()),
+            owner_admin_id: None,
+            target_kind: "setting".into(),
+            target_id: "computers.takeover_minutes".into(),
+        }
+    }
+
+    #[test]
+    fn activity_columns_are_part_of_the_hash() {
+        let mut base = sample_entry();
+        base.activity = Some(activity_fields());
+        let h0 = compute_hash(&base).unwrap();
+        assert_ne!(h0, compute_hash(&sample_entry()).unwrap());
+
+        let mut e = base.clone();
+        e.activity.as_mut().unwrap().actor_kind = "agent".into();
+        assert_ne!(h0, compute_hash(&e).unwrap());
+
+        let mut e = base.clone();
+        e.activity.as_mut().unwrap().actor_id = None;
+        assert_ne!(h0, compute_hash(&e).unwrap());
+
+        let mut e = base.clone();
+        e.activity.as_mut().unwrap().owner_admin_id = Some(Uuid::from_u128(9));
+        assert_ne!(h0, compute_hash(&e).unwrap());
+
+        let mut e = base.clone();
+        e.activity.as_mut().unwrap().target_kind = "admin".into();
+        assert_ne!(h0, compute_hash(&e).unwrap());
+
+        let mut e = base.clone();
+        e.activity.as_mut().unwrap().target_id = "other".into();
+        assert_ne!(h0, compute_hash(&e).unwrap());
+    }
+
+    #[test]
+    fn adjacent_activity_text_fields_cannot_run_together() {
+        let mut a = sample_entry();
+        a.activity = Some(ActivityFields {
+            target_kind: "ab".into(),
+            target_id: "c".into(),
+            ..activity_fields()
+        });
+        let mut b = a.clone();
+        b.activity = Some(ActivityFields {
+            target_kind: "a".into(),
+            target_id: "bc".into(),
+            ..activity_fields()
+        });
+        assert_ne!(compute_hash(&a).unwrap(), compute_hash(&b).unwrap());
     }
 
     #[test]

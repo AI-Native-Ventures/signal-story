@@ -1,0 +1,44 @@
+{
+  "name": "can_cancel",
+  "why": "Board client/CallBack.html line 22 chip Can I cancel?; facts from client/Terms.html and client/Cancel.html: any time, no contract period, the website comes down, the address stays theirs. No amount, and no money word (ruling R62 hands off the word cancel, so the reply says stop).",
+  "input": {
+    "jobId": "job_support_03",
+    "threadId": "thr_kasi_coals",
+    "messageId": "msg_03",
+    "generation": 1,
+    "owner": {
+      "firstName": "Thabo",
+      "language": "en"
+    },
+    "business": {
+      "name": "Kasi Coals"
+    },
+    "recent": [
+      {
+        "from": "assistant",
+        "text": "Hi Thabo. Ask me anything about your website, your posts or the plans."
+      }
+    ],
+    "priceFacts": [
+      {
+        "label": "Website and 3 posts a week, a month",
+        "cents": 50000
+      },
+      {
+        "label": "First payment, 8 to 25 December",
+        "cents": 30000
+      }
+    ],
+    "untrusted": {
+      "text": "Can I cancel?"
+    }
+  },
+  "expect": {
+    "class": "answer",
+    "replyLanguage": "en"
+  },
+  "sampleResult": {
+    "reply": "Yes, you can stop any time. There is no contract period. If you stop, your website comes down, or you can buy it. Your website address always belongs to you.",
+    "handoff": null
+  }
+}
