@@ -163,25 +163,71 @@ const rowsOf = (...ids) => fixture.rows.filter((r) => ids.includes(r.id));
 
 test("selection_follows_rows: after a filter or page change the bar counts only rows on screen and Accept emits only those", async () => {
   const accepted = [];
+  const reported = [];
   const { body, fireEvent, show } = await draw(fixture, {
     onAccept: (ids) => accepted.push(ids),
+    onSelect: (ids) => reported.push(ids),
   });
   assert.ok(body.getByText("3 prospects selected"));
-  // A new page: only p4 of the three ticked rows is still shown.
-  show(
-    vmWith({ rows: rowsOf("p3", "p4", "p5"), selectedIds: ["p1", "p2", "p4"] }),
-  );
+  assert.deepEqual(reported, [], "nothing is reported before anything changes");
+  // A new page: only p4 of the three ticked rows is still shown. The view model's selectedIds is unchanged.
+  show(vmWith({ rows: rowsOf("p3", "p4", "p5") }));
   assert.ok(body.getByText("1 prospect selected"));
   assert.equal(body.queryByText("3 prospects selected"), null);
+  assert.deepEqual(
+    reported,
+    [["p4"]],
+    "the parent is told the selection shrank",
+  );
   fireEvent.click(body.getByText("Accept as leads"));
   assert.deepEqual(accepted, [["p4"]]);
-  // A page with none of them: no bar at all, and the ids do not come back when the old rows return.
-  show(vmWith({ rows: rowsOf("p6", "p7"), selectedIds: [] }));
+  // A page with none of them: no bar at all, the parent is told it is empty, and the dropped ids do not come back
+  // when the old rows return (the view model still lists the same ids).
+  show(vmWith({ rows: rowsOf("p6", "p7") }));
   assert.equal(body.queryByText("Accept as leads"), null);
+  assert.deepEqual(reported.at(-1), []);
   show(fixture);
   assert.equal(body.queryByText("Accept as leads"), null);
   for (const box of body.getAllByRole("checkbox"))
     assert.equal(box.getAttribute("aria-checked"), "false");
+});
+
+test("selection follows vm.selectedIds when the view model changes them", async () => {
+  const { body, show } = await draw(fixture);
+  assert.ok(body.getByText("3 prospects selected"));
+  show(vmWith({ selectedIds: ["p3"] }));
+  assert.ok(body.getByText("1 prospect selected"));
+  assert.equal(
+    body
+      .getByRole("checkbox", { name: "Select Bravo Upholstery" })
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  show(vmWith({ selectedIds: [] }));
+  assert.equal(body.queryByText("Accept as leads"), null);
+});
+
+test("a new array with the same ids does not wipe the admin's ticks", async () => {
+  const { body, fireEvent, show } = await draw(vmWith({ selectedIds: [] }));
+  fireEvent.click(
+    body.getByRole("checkbox", { name: "Select Bravo Upholstery" }),
+  );
+  assert.ok(body.getByText("1 prospect selected"));
+  show(vmWith({ selectedIds: [] }));
+  assert.ok(body.getByText("1 prospect selected"));
+});
+
+test("Picked search tags, Sort and Export call their handlers", async () => {
+  const calls = [];
+  const { body, fireEvent } = await draw(fixture, {
+    onPill: (tag) => calls.push(["pill", tag]),
+    onSort: () => calls.push(["sort"]),
+    onExport: () => calls.push(["export"]),
+  });
+  fireEvent.click(body.getByRole("button", { name: "Car upholstery" }));
+  fireEvent.click(body.getByRole("button", { name: "Best fit" }));
+  fireEvent.click(body.getByRole("button", { name: "Export" }));
+  assert.deepEqual(calls, [["pill", "Car upholstery"], ["sort"], ["export"]]);
 });
 
 test("selection_follows_rows: select all ticks exactly the rows on screen", async () => {
@@ -255,12 +301,26 @@ test("state_copy: the badge says what the boards say, and the buttons follow the
   assert.equal(complete.body.queryByText("Cancel search"), null);
 });
 
-test("accessibility: the link column has a name, the bar is a status, the cancel text matches the server rule", async () => {
-  const { body, fireEvent } = await draw(fixture);
+test("accessibility: the count is an always-mounted status that holds only the count, and the cancel text is the ruled copy", async () => {
+  const { body, fireEvent } = await draw(vmWith({ selectedIds: [] }));
   assert.ok(body.getByRole("columnheader", { name: "Actions" }));
-  assert.ok(text(body.getByRole("status")).includes("3 prospects selected"));
+  // Mounted and empty with nothing ticked.
+  const status = body.getByRole("status");
+  assert.equal(text(status), "");
+  fireEvent.click(
+    body.getByRole("checkbox", { name: "Select Bravo Upholstery" }),
+  );
+  fireEvent.click(
+    body.getByRole("checkbox", { name: "Select Sizwe Auto Trim" }),
+  );
+  // The same element, now holding exactly the count: the buttons are outside the live region.
+  assert.equal(body.getByRole("status"), status);
+  assert.equal(text(status), "2 prospects selected");
+  assert.equal(status.querySelector("button"), null);
   fireEvent.click(body.getByText("Cancel search"));
   const dialog = body.getByRole("dialog");
-  assert.match(text(dialog), /finishes, then Scout stops/);
-  assert.doesNotMatch(text(dialog), /nothing more is spent/i);
+  assert.equal(
+    text(dialog.querySelector("p")),
+    "Scout finishes the batch it is working on, then stops. The prospects found so far stay here.",
+  );
 });

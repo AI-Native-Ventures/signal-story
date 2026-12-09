@@ -13,7 +13,7 @@
       "line": "R{spent} of R{cap}"
     },
     "cancel": {
-      "body": "The page Scout is on now finishes, then Scout stops. The prospects found so far stay here.",
+      "body": "Scout finishes the batch it is working on, then stops. The prospects found so far stay here.",
       "confirm": "Yes, cancel search",
       "keep": "Keep searching",
       "title": "Cancel this search?"

@@ -21,7 +21,7 @@ import {
   TextLink,
   UnderlineTabs,
 } from "@signal-story/ui";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import type {
   CampaignFilter,
   CampaignProspect,
@@ -37,8 +37,17 @@ export type CampaignScreenProps = {
   vm: CampaignVm;
   /** A page tab was opened: Prospects, Search and budget, Conversation. */
   onTab?: (tab: CampaignTab) => void;
-  /** The ticked rows changed. The ids are in list order. */
+  /**
+   * The ticked rows changed: a tick, Clear selection, select all, or ids dropped because their rows left the page.
+   * The ids are in list order and always rows that are on screen.
+   */
   onSelect?: (ids: string[]) => void;
+  /** A "Picked search tags" pill was pressed. */
+  onPill?: (tag: string) => void;
+  /** The sort button ("Best fit") was pressed. */
+  onSort?: () => void;
+  /** The Export button was pressed. */
+  onExport?: () => void;
   /** Accept these prospects as leads. Called once per press with the ticked ids. */
   onAccept?: (ids: string[]) => void;
   onPause?: () => void;
@@ -219,6 +228,9 @@ export function CampaignScreen({
   vm,
   onTab,
   onSelect,
+  onPill,
+  onSort,
+  onExport,
   onAccept,
   onPause,
   onResume,
@@ -227,19 +239,30 @@ export function CampaignScreen({
   onNewWithThese,
   onFilter,
 }: CampaignScreenProps) {
-  const [ticked, setTicked] = useState<string[]>(vm.selectedIds);
   const [filter, setFilter] = useSynced(vm.filter);
   const [query, setQuery] = useSynced(vm.query);
   const [confirming, setConfirming] = useState(false);
+  // The ticked ids start as the view model's `selectedIds` and are replaced whenever that list changes (compared by
+  // content, so a new array with the same ids does not wipe the admin's ticks).
+  const seedKey = vm.selectedIds.join("\n");
+  const [seeded, setSeeded] = useState({ seedKey, ids: vm.selectedIds });
+  if (seeded.seedKey !== seedKey) setSeeded({ seedKey, ids: vm.selectedIds });
+  const ticked = seeded.seedKey === seedKey ? seeded.ids : vm.selectedIds;
   const ids = vm.rows.map((row) => row.id);
   // The selection is only ever what is on screen. When the rows change (a filter, a page, a search), ids that left
-  // are dropped here, so the bar never counts, and Accept never emits, a business the admin cannot see.
+  // are dropped, so the bar never counts, and Accept never emits, a business the admin cannot see.
   const selected = ids.filter((id) => ticked.includes(id));
-  if (selected.length !== ticked.length) setTicked(selected);
+  const dropped = selected.length !== ticked.length;
+  // The parent is told after the render that the selection shrank, and the dropped ids leave the state for good.
+  useEffect(() => {
+    if (!dropped) return;
+    setSeeded({ seedKey, ids: selected });
+    onSelect?.(selected);
+  }, [dropped, selected, seedKey, onSelect]);
 
   const choose = (next: string[]) => {
     const ordered = ids.filter((id) => next.includes(id));
-    setTicked(ordered);
+    setSeeded({ seedKey, ids: ordered });
     onSelect?.(ordered);
   };
   const toggle = (id: string, on: boolean) =>
@@ -404,7 +427,7 @@ export function CampaignScreen({
                   key={tag}
                   surface="admin"
                   selected={false}
-                  onChange={() => {}}
+                  onChange={() => onPill?.(tag)}
                 >
                   {tag}
                 </ChoicePill>
@@ -452,27 +475,32 @@ export function CampaignScreen({
               onChange={setQuery}
               inputWidth={150}
             />
-            <DropdownTrigger onClick={() => {}}>
+            <DropdownTrigger onClick={() => onSort?.()}>
               {t("campaign.sort")}
             </DropdownTrigger>
-            <DropdownTrigger onClick={() => {}}>
+            <DropdownTrigger onClick={() => onExport?.()}>
               {t("campaign.export")}
             </DropdownTrigger>
           </div>
         </div>
 
-        {selected.length > 0 ? (
-          <div role="status" style={BAR}>
-            <span
-              style={{
-                fontSize: "var(--ss-type-admin-label-size)",
-                fontWeight: "var(--ss-type-admin-label-weight)",
-              }}
-            >
-              {selected.length === 1
+        {/* The bar frame is always mounted so the count, an always-present status region, is announced when it
+            changes. With nothing ticked the frame is out of the flow (no box, no gap) and the status is empty. */}
+        <div style={selected.length > 0 ? BAR : { position: "absolute" }}>
+          <span
+            role="status"
+            style={{
+              fontSize: "var(--ss-type-admin-label-size)",
+              fontWeight: "var(--ss-type-admin-label-weight)",
+            }}
+          >
+            {selected.length === 0
+              ? ""
+              : selected.length === 1
                 ? t("campaign.selection.one")
                 : t("campaign.selection.count", { count: selected.length })}
-            </span>
+          </span>
+          {selected.length > 0 ? (
             <div style={{ ...WRAP, ...TOP }}>
               <Button
                 size="admin-34"
@@ -488,8 +516,8 @@ export function CampaignScreen({
                 {t("campaign.selection.accept")}
               </Button>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
         <Table
           label={t("campaign.tabs.prospects")}
