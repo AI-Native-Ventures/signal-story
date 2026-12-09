@@ -36,12 +36,17 @@ pub enum AuditAction {
     WhatsappOutreachSafetyChanged,
     /// An owner or admin checked or resolved an unknown WhatsApp send outcome.
     WhatsappUnknownSendRecovery,
+    /// A Signal Story activity line. The dotted name (for example `admin.signed_in`) is
+    /// validated by the writer (`buzz-relay`'s `ss::activity`); this crate only chains it.
+    /// Never produced by `FromStr`: an activity row is recognised by its activity columns.
+    Activity(String),
 }
 
 impl AuditAction {
     /// Stable string representation used in hash computation and DB storage.
-    pub fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
+            Self::Activity(name) => name,
             Self::EventCreated => "event_created",
             Self::EventDeleted => "event_deleted",
             Self::ChannelCreated => "channel_created",

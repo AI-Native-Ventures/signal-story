@@ -606,7 +606,7 @@ async fn register(
     name: &str,
     platform: &str,
     city: Option<&str>,
-) -> Result<Registered, sqlx::Error> {
+) -> Result<Registered, super::activity::ActivityError> {
     let mut tx = auth.pool.begin().await?;
     let Some(admin) = buzz_db::ss_admins::get(&mut tx, admin_id).await? else {
         return Ok(Registered::NoLongerAdmin);
@@ -620,6 +620,7 @@ async fn register(
     }
     log_admin_event(
         &mut tx,
+        admin.id,
         admin.id,
         "admin.signed_in",
         json!({"devicePubkey": pubkey, "deviceName": name, "platform": platform}),

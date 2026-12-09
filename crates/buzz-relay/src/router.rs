@@ -228,9 +228,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(payments_router)
         .merge(credits_gateway_router)
         .merge(cloud_agents_router)
-        // Signal Story admin routes. `sign_in_layer` turns a NIP-98 signed request from a live
-        // device key into a `CurrentAdmin`; a request without one is answered 401.
-        // The public sign-in routes (link, exchange) sit beside them, outside the layer.
+        // Signal Story admin routes (settings, admins, activity log, devices). `sign_in_layer`
+        // turns a NIP-98 signed request from a live device key into a `CurrentAdmin`; a request
+        // without one is answered 401. The public sign-in routes (link, exchange) sit beside
+        // them, outside the layer.
         .merge(crate::ss::session::routes(ss_auth))
         .merge(media_router)
         .merge(git_router)

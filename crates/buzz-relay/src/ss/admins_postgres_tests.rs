@@ -95,10 +95,10 @@ async fn role_change_is_logged() {
     assert_eq!(log.action, "admin.role_changed");
     assert_eq!(
         log.details,
-        json!({"adminId": thabo.id, "from": "run_the_day", "to": "see_money"})
+        json!({"from": "run_the_day", "to": "see_money"})
     );
     assert_eq!(log.actor_kind, "person");
-    assert_eq!(log.actor_id, Some(second.id));
+    assert_eq!(log.actor_id, Some(second.id.to_string()));
 }
 
 // ---- who is asking comes from the sign-in, never the request --------------------------------
@@ -279,8 +279,8 @@ async fn removing_an_admin_signs_them_out() {
     assert_eq!(res.status(), 200, "{}", res.json());
     let log = t.db.last_activity().await;
     assert_eq!(log.action, "admin.removed");
-    assert_eq!(log.details, json!({"adminId": thabo.id, "agents": []}));
-    assert_eq!(log.actor_id, Some(t.owner_admin.id));
+    assert_eq!(log.details, json!({"agents": []}));
+    assert_eq!(log.actor_id, Some(t.owner_admin.id.to_string()));
     assert_eq!(t.as_admin(&thabo).get("/api/ss/me").await.status(), 401);
     let listed = t
         .as_admin(&t.owner_admin)
@@ -437,9 +437,9 @@ async fn removing_an_admin_moves_their_agents_to_the_remover() {
     assert_eq!(log.action, "admin.removed");
     assert_eq!(
         log.details,
-        json!({"adminId": second.id, "agents": ["designer", "publisher", "scout"]})
+        json!({"agents": ["designer", "publisher", "scout"]})
     );
-    assert_eq!(log.actor_id, Some(t.owner_admin.id));
+    assert_eq!(log.actor_id, Some(t.owner_admin.id.to_string()));
 }
 
 /// An Everything admin removing themself hands their agents to another active Everything admin.
@@ -463,7 +463,7 @@ async fn removing_yourself_hands_your_agents_to_another_everything_admin() {
     );
     assert_eq!(
         t.db.last_activity().await.details,
-        json!({"adminId": second.id, "agents": ["messenger", "scout"]})
+        json!({"agents": ["messenger", "scout"]})
     );
 }
 
@@ -480,7 +480,7 @@ async fn a_failure_mid_removal_leaves_admin_devices_and_agents_unchanged() {
         "CREATE FUNCTION refuse_removed_line() RETURNS trigger LANGUAGE plpgsql AS $$ \
          BEGIN IF NEW.action = 'admin.removed' THEN RAISE EXCEPTION 'injected failure'; END IF; \
          RETURN NEW; END $$; \
-         CREATE TRIGGER refuse_removed_line BEFORE INSERT ON ss_activity_stub \
+         CREATE TRIGGER refuse_removed_line BEFORE INSERT ON audit_log \
          FOR EACH ROW EXECUTE FUNCTION refuse_removed_line();",
     )
     .execute(&t.db.owner)
@@ -666,7 +666,7 @@ async fn me_reads_and_changes_the_own_profile() {
     let log = t.db.last_activity().await;
     assert_eq!(log.action, "admin.profile_changed");
     assert_eq!(log.details, json!({"fields": ["name", "cell", "notify"]}));
-    assert_eq!(log.actor_id, Some(thabo.id));
+    assert_eq!(log.actor_id, Some(thabo.id.to_string()));
     // The log carries field names, never the values.
     assert!(!log.details.to_string().contains("Thabo"));
 
@@ -975,4 +975,295 @@ async fn the_per_request_role_lookup_uses_indexes_at_ten_times_the_size() {
         200
     );
     println!("GET /api/ss/me at 10x: {:?}", started.elapsed());
+}
+
+// ---- the activity log: one line per action, none for a failed one ---------------------------
+
+/// Guard: every admin action records through `activity::record` in the change's transaction:
+/// exactly one line, the right action, the acting admin as a person, target kind `admin` and the
+/// changed admin's id as the target.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn each_admin_action_writes_exactly_one_activity_line() {
+    let t = TestApp::new().await;
+    let second = t.admin(Role::Everything).await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    give_agents(&t, thabo.id, &["scout"]).await;
+    assert_eq!(t.db.activity_count().await, 0);
+
+    // Role change: the actor is the second admin, the target is thabo.
+    let res = t
+        .as_admin(&second)
+        .patch(&admin_url(thabo.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(t.db.activity_count().await, 1);
+    let line = t.db.last_activity().await;
+    assert_eq!(line.action, "admin.role_changed");
+    assert_eq!(line.actor_kind, "person");
+    assert_eq!(line.actor_id, Some(second.id.to_string()));
+    assert_eq!(line.target_kind, "admin");
+    assert_eq!(line.target_id, thabo.id.to_string());
+    assert_eq!(
+        line.details,
+        json!({"from": "run_the_day", "to": "see_money"})
+    );
+
+    // Changing to the role they already have is not a change: no line.
+    let res = t
+        .as_admin(&second)
+        .patch(&admin_url(thabo.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(t.db.activity_count().await, 1);
+
+    // Profile change: the actor and the target are both the signed-in admin.
+    let res = t
+        .as_admin(&thabo)
+        .patch("/api/ss/me", json!({"cell": "+27 82 000 0000"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(t.db.activity_count().await, 2);
+    let line = t.db.last_activity().await;
+    assert_eq!(line.action, "admin.profile_changed");
+    assert_eq!(line.actor_kind, "person");
+    assert_eq!(line.actor_id, Some(thabo.id.to_string()));
+    assert_eq!(line.target_kind, "admin");
+    assert_eq!(line.target_id, thabo.id.to_string());
+    assert_eq!(line.details, json!({"fields": ["cell"]}));
+
+    // Removal: the actor removes thabo, who owned scout; the line lists the agent moved.
+    let res = t
+        .as_admin(&second)
+        .patch(&admin_url(thabo.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(t.db.activity_count().await, 3);
+    let line = t.db.last_activity().await;
+    assert_eq!(line.action, "admin.removed");
+    assert_eq!(line.actor_kind, "person");
+    assert_eq!(line.actor_id, Some(second.id.to_string()));
+    assert_eq!(line.target_kind, "admin");
+    assert_eq!(line.target_id, thabo.id.to_string());
+    assert_eq!(line.details, json!({"agents": ["scout"]}));
+}
+
+/// Guard: a refused action (no sign-in, no permission, last Everything admin, unknown admin,
+/// bad input) writes no line. Nothing is logged for a change that did not happen.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_refused_admin_action_writes_no_activity_line() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    let owner = t.owner_admin.clone();
+    let stranger = TestAdmin {
+        device: "e".repeat(64),
+        ..owner.clone()
+    };
+    let nobody = Uuid::new_v4();
+
+    // 401: no signed-in device.
+    let res = t
+        .as_admin(&stranger)
+        .patch(&admin_url(thabo.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 401);
+    let res = t
+        .as_admin(&stranger)
+        .patch("/api/ss/me", json!({"cell": "1"}))
+        .await;
+    assert_eq!(res.status(), 401);
+    // 403: signed in, but not allowed to change roles or remove anyone.
+    let res = t
+        .as_admin(&thabo)
+        .patch(&admin_url(owner.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 403);
+    let res = t
+        .as_admin(&thabo)
+        .patch(&admin_url(owner.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 403);
+    // 409: the last Everything admin cannot demote or remove themself.
+    let res = t
+        .as_admin(&owner)
+        .patch(&admin_url(owner.id), json!({"role": "run_the_day"}))
+        .await;
+    assert_eq!(res.status(), 409);
+    let res = t
+        .as_admin(&owner)
+        .patch(&admin_url(owner.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 409);
+    // 404: no such admin.
+    let res = t
+        .as_admin(&owner)
+        .patch(&admin_url(nobody), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 404);
+    // 400: a body the route does not accept (a role on the profile route, an unknown role).
+    let res = t
+        .as_admin(&thabo)
+        .patch("/api/ss/me", json!({"role": "everything"}))
+        .await;
+    assert_eq!(res.status(), 400);
+    let res = t
+        .as_admin(&owner)
+        .patch(&admin_url(thabo.id), json!({"role": "owner"}))
+        .await;
+    assert_eq!(res.status(), 400);
+
+    assert_eq!(t.db.activity_count().await, 0);
+    assert_eq!(role_of(&t, thabo.id).await, "run_the_day");
+    assert_eq!(role_of(&t, owner.id).await, "everything");
+}
+
+/// Guard: same transaction. When the activity line cannot be written (a trigger refuses it,
+/// standing in for any failure after the change was made), a role change and a profile change
+/// roll back too, and no line is left. (Removal has its own test above.)
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failed_activity_line_rolls_back_role_and_profile_changes() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse_admin_lines() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN IF NEW.action LIKE 'admin.%' THEN RAISE EXCEPTION 'injected failure'; END IF; \
+         RETURN NEW; END $$; \
+         CREATE TRIGGER refuse_admin_lines BEFORE INSERT ON audit_log \
+         FOR EACH ROW EXECUTE FUNCTION refuse_admin_lines();",
+    )
+    .execute(&t.db.owner)
+    .await
+    .unwrap();
+
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(thabo.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    assert_eq!(role_of(&t, thabo.id).await, "run_the_day");
+
+    let res = t
+        .as_admin(&thabo)
+        .patch(
+            "/api/ss/me",
+            json!({"name": "Changed", "cell": "+27 82 000 0000"}),
+        )
+        .await;
+    assert_eq!(res.status(), 500);
+    let row = sqlx::query("SELECT name, cell FROM ss_admins WHERE id = $1")
+        .bind(thabo.id)
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_ne!(row.get::<String, _>("name"), "Changed");
+    assert_eq!(row.get::<Option<String>, _>("cell"), None);
+    assert_eq!(t.db.activity_count().await, 0);
+}
+
+// ---- round 4: the activity route through real roles, and a failure after the line -----------
+
+/// Guard: the activity route's permission check, reached through the real sign-in and role
+/// lookup. Everything reads the log; Run the day, See money and an anonymous caller do not.
+/// (Task 7's tests hand-build a session; this one proves the role to permission mapping.)
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_activity_route_is_for_everything_admins_only() {
+    let t = TestApp::new().await;
+    let run_the_day = t.admin(Role::RunTheDay).await;
+    let see_money = t.admin(Role::SeeMoney).await;
+    t.db.record_sample().await;
+    let uri = "/api/ss/activity";
+
+    let res = t.as_admin(&t.owner_admin).get(uri).await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(res.json()["rows"].as_array().unwrap().len(), 1);
+
+    for who in [&run_the_day, &see_money] {
+        let res = t.as_admin(who).get(uri).await;
+        assert_eq!(res.status(), 403, "{:?}: {}", who.role, res.json());
+        assert_eq!(res.json()["code"], "forbidden");
+    }
+    assert_eq!(t.anonymous().get(uri).await.status(), 401);
+}
+
+/// Make every UPDATE of an admin fail at COMMIT, after the activity line was inserted. A line
+/// written in the change's own transaction is rolled back with it; a line written anywhere else
+/// would stay behind.
+async fn fail_every_admin_update_at_commit(t: &TestApp) {
+    sqlx::raw_sql(
+        "CREATE FUNCTION fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN RAISE EXCEPTION 'injected failure at commit'; END $$; \
+         CREATE CONSTRAINT TRIGGER fail_at_commit AFTER UPDATE ON ss_admins \
+         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_at_commit();",
+    )
+    .execute(&t.db.owner)
+    .await
+    .unwrap();
+}
+
+/// Guard: a role change is one transaction with its activity line (a failure at commit leaves
+/// the old role and no line).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_after_the_line_rolls_back_a_role_change() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    fail_every_admin_update_at_commit(&t).await;
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(thabo.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    assert_eq!(role_of(&t, thabo.id).await, "run_the_day");
+    assert_eq!(t.db.activity_count().await, 0);
+}
+
+/// Guard: a removal is one transaction with its activity line and the agent move.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_after_the_line_rolls_back_a_removal() {
+    let t = TestApp::new().await;
+    let second = t.admin(Role::Everything).await;
+    give_agents(&t, second.id, &["scout"]).await;
+    fail_every_admin_update_at_commit(&t).await;
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(second.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    let status: String = sqlx::query_scalar("SELECT status FROM ss_admins WHERE id = $1")
+        .bind(second.id)
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(status, "active");
+    assert_eq!(
+        agent_owners(&t).await,
+        vec![("scout".to_owned(), second.id)]
+    );
+    assert_eq!(t.as_admin(&second).get("/api/ss/me").await.status(), 200);
+    assert_eq!(t.db.activity_count().await, 0);
+}
+
+/// Guard: a profile change is one transaction with its activity line.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_after_the_line_rolls_back_a_profile_change() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    fail_every_admin_update_at_commit(&t).await;
+    let res = t
+        .as_admin(&thabo)
+        .patch("/api/ss/me", json!({"name": "Changed"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    let name: String = sqlx::query_scalar("SELECT name FROM ss_admins WHERE id = $1")
+        .bind(thabo.id)
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_ne!(name, "Changed");
+    assert_eq!(t.db.activity_count().await, 0);
 }

@@ -14,11 +14,17 @@
 //! advisory lock, so the chain stays consistent across relay processes without one
 //! global lock serializing (and timing-coupling) every tenant.
 //!
+//! Since migration 1003 the table is append-only for everyone (triggers refuse UPDATE, DELETE and
+//! TRUNCATE, even for its owner) and carries Signal Story's activity columns, which are part of
+//! the hash; see [`activity`].
+//!
 //! The `audit_log` table is owned by the consolidated `0001` migration — this crate
 //! is pure chain logic and ships no DDL.
 
 /// Audit action types recorded in the log.
 pub mod action;
+/// Signal Story activity lines on the same chain: append in a transaction, verify a chain.
+pub mod activity;
 /// Audit log entry types (stored and input).
 pub mod entry;
 /// Error types for audit operations.
@@ -29,7 +35,8 @@ pub mod hash;
 pub mod service;
 
 pub use action::AuditAction;
-pub use entry::{AuditEntry, NewAuditEntry};
+pub use activity::{append_activity, verify_chain, NewActivityEntry};
+pub use entry::{ActivityFields, AuditEntry, NewAuditEntry};
 pub use error::AuditError;
 pub use hash::{compute_hash, GENESIS_HASH};
 pub use service::AuditService;

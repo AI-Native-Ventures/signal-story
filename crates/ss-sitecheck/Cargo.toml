@@ -1,0 +1,22 @@
+[package]
+name = "ss-sitecheck"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Signal Story website bundle checker: a deterministic lint of what Designer builds"
+
+[[bin]]
+name = "check"
+path = "src/bin/check.rs"
+
+[dependencies]
+markup5ever = "0.40"
+unicode-normalization = "0.1"
+url = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+peak_alloc = "0.3"

@@ -150,6 +150,7 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
             axum::Router::new()
                 .merge(super::settings::router(auth.pool.clone()))
                 .merge(super::admins::router(auth.pool.clone()))
+                .merge(super::activity::router(auth.pool.clone()))
                 .merge(super::devices::router(Arc::clone(&auth)))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),

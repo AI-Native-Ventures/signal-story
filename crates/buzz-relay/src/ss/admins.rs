@@ -33,7 +33,7 @@ use uuid::Uuid;
 use buzz_core::ss::roles::{Permission, Role};
 use buzz_db::ss_admins::{self, AdminRow, ProfileUpdate};
 
-use super::activity::{self, Actor};
+use super::activity::{self, ActivityError, Actor, Entry, Target};
 use super::permission::{require, ApiError, CurrentAdmin};
 
 /// The seven agents and their daily job caps, from the corrected AgentsControl board
@@ -48,15 +48,27 @@ pub const AGENT_SEED: [(&str, i32); 7] = [
     ("bookkeeper", 10),
 ];
 
-/// Write one admin activity line inside the caller's transaction. Every admin change goes
-/// through here, so moving to Task 7's `activity::record(tx, Entry { .. })` is one edit.
+/// Write one admin activity line inside the caller's transaction: `actor` did `action` to the
+/// admin `target` (target kind `admin`, target id the admin's id). Every admin change goes
+/// through here, so the change and its line commit or roll back together.
 pub(crate) async fn log_admin_event(
     conn: &mut PgConnection,
     actor: Uuid,
+    target: Uuid,
     action: &str,
     details: Value,
-) -> Result<(), sqlx::Error> {
-    activity::record(conn, Actor::admin(actor), action, details).await
+) -> Result<(), ActivityError> {
+    activity::record(
+        conn,
+        Entry {
+            actor: Actor::admin(actor),
+            action,
+            target: Target::new("admin", target),
+            details,
+        },
+    )
+    .await
+    .map(|_| ())
 }
 
 // ---- views ----------------------------------------------------------------------------------
@@ -176,8 +188,9 @@ async fn change_admin(
             log_admin_event(
                 &mut tx,
                 actor.id,
+                target,
                 "admin.role_changed",
-                json!({"adminId": target, "from": current.as_str(), "to": new_role.as_str()}),
+                json!({"from": current.as_str(), "to": new_role.as_str()}),
             )
             .await?;
         }
@@ -203,8 +216,9 @@ async fn change_admin(
             log_admin_event(
                 &mut tx,
                 actor.id,
+                target,
                 "admin.removed",
-                json!({"adminId": target, "agents": agents}),
+                json!({"agents": agents}),
             )
             .await?;
         }
@@ -381,6 +395,7 @@ async fn patch_me(
         .ok_or_else(ApiError::not_signed_in)?;
     log_admin_event(
         &mut tx,
+        me.id,
         me.id,
         "admin.profile_changed",
         json!({"fields": fields}),

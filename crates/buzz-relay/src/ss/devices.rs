@@ -111,6 +111,7 @@ async fn sign_out(
     log_admin_event(
         &mut tx,
         me.id,
+        me.id,
         "admin.signed_out",
         json!({"scope": "device", "devicePubkey": pubkey}),
     )
@@ -133,7 +134,8 @@ async fn sign_out_everywhere(
     log_admin_event(
         &mut tx,
         me.id,
-        "admin.signed_out",
+        me.id,
+        "admin.signed_out_everywhere",
         json!({"scope": "everywhere", "devices": pubkeys.len()}),
     )
     .await?;

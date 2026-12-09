@@ -99,6 +99,13 @@ impl From<sqlx::Error> for ApiError {
     }
 }
 
+impl From<super::activity::ActivityError> for ApiError {
+    fn from(e: super::activity::ActivityError) -> Self {
+        tracing::error!(error = %e, "signal story admin activity error");
+        Self::internal()
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (

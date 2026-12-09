@@ -993,7 +993,7 @@ async fn signed_out_device_is_refused_everywhere() {
     let line = t.db.last_activity().await;
     assert_eq!(line.action, "admin.signed_out");
     assert_eq!(line.details["scope"], "device");
-    assert_eq!(line.actor_id, Some(t.ada.id));
+    assert_eq!(line.actor_id, Some(t.ada.id.to_string()));
 }
 
 /// Guard: the relay's real membership gate (NIP-42 and every NIP-98 entry point) and the real
@@ -1430,7 +1430,7 @@ async fn token_never_logged() {
         );
     }
     let activity: Vec<Value> =
-        sqlx::query_scalar("SELECT details FROM ss_activity_stub ORDER BY id")
+        sqlx::query_scalar("SELECT detail FROM audit_log WHERE actor_kind IS NOT NULL ORDER BY id")
             .fetch_all(&t.db.owner)
             .await
             .expect("activity");
@@ -1464,7 +1464,7 @@ async fn exchange_registers_the_device_and_signs_the_admin_in() {
 
     let line = t.db.last_activity().await;
     assert_eq!(line.action, "admin.signed_in");
-    assert_eq!(line.actor_id, Some(t.ada.id));
+    assert_eq!(line.actor_id, Some(t.ada.id.to_string()));
     assert_eq!(line.details["devicePubkey"], json!(t.device_a.pubkey()));
     assert_eq!(line.details["platform"], "macos");
 
@@ -1645,7 +1645,7 @@ async fn sign_out_everywhere_ends_every_device() {
         "others untouched"
     );
     let line = t.db.last_activity().await;
-    assert_eq!(line.action, "admin.signed_out");
+    assert_eq!(line.action, "admin.signed_out_everywhere");
     assert_eq!(line.details["scope"], "everywhere");
     assert_eq!(line.details["devices"], 2);
 }
