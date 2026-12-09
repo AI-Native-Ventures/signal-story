@@ -208,29 +208,46 @@ fn active_on(item: &BillingItem, day: NaiveDate) -> bool {
     item.started_on <= day && item.ended_on.is_none_or(|end| end >= day)
 }
 
-/// The cents `item` adds to the base, or `None` when it adds nothing this month.
-///
-/// `pay_day` is the date of the month's first paid payment; `joined_price` is the price of the
-/// plan the client joined on.
+/// What the month's items are measured against.
+struct Ctx {
+    /// The Johannesburg dates of the month's paid payments.
+    pay_days: Vec<NaiveDate>,
+    /// Index of the one plan row the client joined on: the latest row started on or before
+    /// the join day (a same-day correction replaces the row before it, never adds to it).
+    joined_idx: Option<usize>,
+    /// Price of that plan row.
+    joined_price: i64,
+    /// Index of the one later plan row that counts as the upgrade: the latest started of the
+    /// later plans in force on any payment date (a later plan replaces an earlier one).
+    upgrade_idx: Option<usize>,
+}
+
+impl Ctx {
+    fn active_on_any_payment(&self, item: &BillingItem) -> bool {
+        self.pay_days.iter().any(|day| active_on(item, *day))
+    }
+}
+
+/// The cents the item at `idx` adds to the base, or `None` when it adds nothing this month.
 fn counted_cents(
     rules: &Rules,
     month: &BusinessMonth,
+    ctx: &Ctx,
+    idx: usize,
     item: &BillingItem,
-    pay_day: NaiveDate,
-    joined_price: i64,
 ) -> Option<i64> {
     let joined_package = item.started_on <= month.joined_on;
     // The plan the client joined on is the base. A later upgrade or cancel never drops it:
     // the client paid this month, so it counts at its joined price whatever happened since.
-    if item.is_plan && joined_package {
-        return Some(item.price_cents);
+    if item.is_plan && !item.is_support && joined_package {
+        return (ctx.joined_idx == Some(idx)).then_some(item.price_cents);
     }
-    if rules.base == BaseRule::PlanOnly || !active_on(item, pay_day) {
+    // Money received decides: anything in force on ANY payment date of the month counts.
+    if rules.base == BaseRule::PlanOnly || !ctx.active_on_any_payment(item) {
         return None;
     }
     if joined_package || item.is_support {
-        // Joined add-ons and the support add-on (it counts the day it starts) count while
-        // in force on the payment date.
+        // Joined add-ons and the support add-on (it counts the day it starts).
         return Some(item.price_cents);
     }
     // Any other later change is an upgrade: it counts only as set, and a later plan counts
@@ -246,7 +263,8 @@ fn counted_cents(
         return None;
     }
     if item.is_plan {
-        Some(item.price_cents.saturating_sub(joined_price).max(0))
+        (ctx.upgrade_idx == Some(idx))
+            .then(|| item.price_cents.saturating_sub(ctx.joined_price).max(0))
     } else {
         Some(item.price_cents)
     }
@@ -258,36 +276,59 @@ fn counted_cents(
 /// Order is stable: commission streams by entrepreneur id, then the support stream.
 /// A client with no paid payment in the month produces nothing. Zero amounts are not emitted.
 ///
-/// The base is read at the month's first paid payment date: an item counts only if it was in
-/// force that day (so a payment on the 25th and a cancel on the 28th still counts).
+/// Commission follows money received: an item is in the base if it was in force on ANY paid
+/// payment date of the month. A payment on the 25th and a cancel on the 28th still counts, and
+/// an add-on bought between the first payment and the 25th debit counts that month.
 pub fn stream_lines(rules: &Rules, month: &BusinessMonth) -> Vec<Stream> {
     let month_end = next_month_start(month.month_start)
         .pred_opt()
         .unwrap_or(month.month_start);
-    let Some(pay_day) = month
+    let mut pay_days: Vec<NaiveDate> = month
         .payments_in_month
         .iter()
         .copied()
         .filter(|day| *day >= month.month_start && *day <= month_end)
-        .min()
-    else {
+        .collect();
+    pay_days.sort();
+    pay_days.dedup();
+    if pay_days.is_empty() {
         return Vec::new();
-    };
+    }
 
-    let joined_price: i64 = month
+    let joined_idx = month
         .items
         .iter()
-        .filter(|item| item.is_plan && !item.is_support && item.started_on <= month.joined_on)
-        .fold(0_i64, |sum, item| sum.saturating_add(item.price_cents));
+        .enumerate()
+        .filter(|(_, item)| item.is_plan && !item.is_support && item.started_on <= month.joined_on)
+        .max_by_key(|(_, item)| item.started_on)
+        .map(|(idx, _)| idx);
+    let joined_price = joined_idx.map_or(0, |idx| month.items[idx].price_cents);
+    let mut ctx = Ctx {
+        pay_days,
+        joined_idx,
+        joined_price,
+        upgrade_idx: None,
+    };
+    ctx.upgrade_idx = month
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| {
+            item.is_plan
+                && !item.is_support
+                && item.started_on > month.joined_on
+                && ctx.active_on_any_payment(item)
+        })
+        .max_by_key(|(_, item)| item.started_on)
+        .map(|(idx, _)| idx);
     let counted: Vec<CountedItem> = month
         .items
         .iter()
-        .filter_map(|item| {
-            counted_cents(rules, month, item, pay_day, joined_price).map(|counted_cents| {
-                CountedItem {
-                    item: *item,
-                    counted_cents,
-                }
+        .enumerate()
+        .filter_map(|(idx, item)| {
+            counted_cents(rules, month, &ctx, idx, item).map(|counted_cents| CountedItem {
+                item: *item,
+                counted_cents,
             })
         })
         .collect();

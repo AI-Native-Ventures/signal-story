@@ -401,13 +401,89 @@ fn only_what_was_active_on_the_payment_date_counts() {
     month.items[1].started_on = day(2026, 12, 29);
     month.items[1].ended_on = None;
     assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 50_000);
-    // The first payment of the month sets the day when there are two (8th and 25th).
+    // Money received decides: with payments on the 8th and the 25th, an add-on bought on the
+    // 20th was in force on the 25th debit and counts this month.
     month.items[1].started_on = day(2026, 12, 20);
     month.payments_in_month = vec![day(2026, 12, 25), day(2026, 12, 8)];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 100_000);
+    // Bought after both payments: not this month.
+    month.items[1].started_on = day(2026, 12, 26);
     assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 50_000);
+    // Cancelled between the two payments: it was in force on the 8th, so it counts.
+    month.items[1].started_on = day(2026, 12, 1);
+    month.items[1].ended_on = Some(day(2026, 12, 10));
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 100_000);
     // The support add-on counts from the day it starts: bought on the 8th, paid on the 8th.
     month.items[1] = support_item(50_000, day(2026, 12, 8));
+    month.payments_in_month = vec![day(2026, 12, 8)];
     assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 100_000);
+}
+
+/// Task 49 gate: Nomsa Beauty pays R1,500 on her first December payment, then buys the support
+/// add-on (R500) on a later day; the second December debit lands on the 25th. The base is
+/// R2,000 and Nandi P. (all three steps, supporter) earns R600 and R200.
+#[test]
+fn gate_nomsa_beauty_base_is_r2000_with_support_bought_after_her_first_payment() {
+    let mut month = december(vec![
+        plan(150_000, day(2026, 12, 8)),
+        support_item(50_000, day(2026, 12, 9)),
+    ]);
+    month.joined_on = day(2026, 12, 8);
+    month.payments_in_month = vec![day(2026, 12, 8), day(2026, 12, 25)];
+    month.credits = vec![
+        credit(1, Step::BroughtIn),
+        credit(1, Step::GotYes),
+        credit(1, Step::GotPayment),
+    ];
+    month.supporter = Some(id(1));
+    let lines = stream_lines(&rules(), &month);
+    let commission = commission_of(&lines, 1).expect("commission");
+    assert_eq!(commission.basis.base_cents, 200_000);
+    assert_eq!(commission.monthly_cents, 60_000);
+    assert_eq!(support_of(&lines).expect("support").monthly_cents, 20_000);
+}
+
+#[test]
+fn two_plan_rows_on_the_join_day_count_once_the_latest_one() {
+    // A sign-up on plan1 (R500) corrected to plan2 (R900) on the same day: one plan, the later
+    // row, never both.
+    let mut month = december(vec![
+        plan(50_000, day(2026, 11, 1)),
+        plan(90_000, day(2026, 11, 1)),
+    ]);
+    month.credits = vec![credit(1, Step::GotPayment)];
+    let lines = stream_lines(&rules(), &month);
+    assert_eq!(lines[0].basis.base_cents, 90_000);
+    assert_eq!(lines[0].basis.counted_items.len(), 1);
+    assert_eq!(lines[0].basis.counted_items[0].item.price_cents, 90_000);
+    // The same holds when the correction comes first in the list.
+    let mut month = december(vec![
+        plan(90_000, day(2026, 11, 1)),
+        plan(50_000, day(2026, 10, 31)),
+    ]);
+    month.credits = vec![credit(1, Step::GotPayment)];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 90_000);
+}
+
+#[test]
+fn a_later_plan_replaces_an_earlier_later_plan_even_with_two_payments() {
+    // R500 joined; plan2 R900 on the 2nd, plan3 R1,200 on the 20th; payments on the 8th and
+    // 25th, support covering both. Both later plans were in force on a payment date, but only
+    // the latest counts, as a difference over the joined plan.
+    let mut plan2 = plan(90_000, day(2026, 12, 2));
+    plan2.ended_on = Some(day(2026, 12, 19));
+    let mut month = december(vec![
+        plan(50_000, day(2026, 11, 1)),
+        plan2,
+        plan(120_000, day(2026, 12, 20)),
+    ]);
+    month.payments_in_month = vec![day(2026, 12, 8), day(2026, 12, 25)];
+    month.credits = vec![credit(1, Step::GotPayment)];
+    month.support_periods = vec![SupportPeriod {
+        started_on: day(2026, 11, 1),
+        ended_on: None,
+    }];
+    assert_eq!(stream_lines(&rules(), &month)[0].basis.base_cents, 120_000);
 }
 
 #[test]

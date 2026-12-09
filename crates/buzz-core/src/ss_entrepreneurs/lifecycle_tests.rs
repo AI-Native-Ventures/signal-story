@@ -176,42 +176,55 @@ fn practice_needs_3_of_4_checks() {
 
 #[test]
 fn pause_at_14_days_of_no_activity() {
-    // Last activity Tuesday 1 Dec, 10:00 Johannesburg: the 2nd to the 15th are 14 idle days.
+    // Last activity Tuesday 1 Dec, 10:00 Johannesburg: 14 days on 15 Dec, 13 on 14 Dec.
     let last = Johannesburg
         .with_ymd_and_hms(2026, 12, 1, 10, 0, 0)
         .single()
         .expect("time")
         .with_timezone(&Utc);
-    assert_eq!(whole_idle_days(last, date(2026, 12, 15)), 13);
-    assert_eq!(whole_idle_days(last, date(2026, 12, 16)), 14);
-    assert!(should_pause(Status::Active, last, date(2026, 12, 16), 14));
-    assert!(!should_pause(Status::Active, last, date(2026, 12, 15), 14));
+    assert_eq!(idle_days(last, date(2026, 12, 14)), 13);
+    assert_eq!(idle_days(last, date(2026, 12, 15)), 14);
+    assert!(should_pause(Status::Active, last, date(2026, 12, 15), 14));
+    assert!(!should_pause(Status::Active, last, date(2026, 12, 14), 14));
     assert!(should_pause(Status::Active, last, date(2026, 12, 20), 14));
-    // Active today or in the future: no idle days, never negative.
-    assert_eq!(whole_idle_days(last, date(2026, 12, 1)), 0);
-    assert_eq!(whole_idle_days(last, date(2026, 11, 20)), 0);
+    // Active today or in the future: never negative.
+    assert_eq!(idle_days(last, date(2026, 12, 1)), 0);
+    assert_eq!(idle_days(last, date(2026, 11, 20)), 0);
+}
+
+/// Task 49 gate: Sipho N. is active with no activity since the clock started on Tuesday
+/// 1 December at 09:00; at 00:10 on 15 December he is paused at 14 days, not before.
+#[test]
+fn gate_sipho_is_paused_at_14_days_on_15_dec_at_00_10() {
+    let last = Johannesburg
+        .with_ymd_and_hms(2026, 12, 1, 9, 0, 0)
+        .single()
+        .expect("time")
+        .with_timezone(&Utc);
+    let sweep_date = |d: u32| {
+        Johannesburg
+            .with_ymd_and_hms(2026, 12, d, 0, 10, 0)
+            .single()
+            .expect("time")
+            .date_naive()
+    };
+    assert!(!should_pause(Status::Active, last, sweep_date(14), 14));
+    assert!(should_pause(Status::Active, last, sweep_date(15), 14));
 }
 
 #[test]
-fn nobody_is_paused_a_day_early_at_the_midnight_boundary() {
-    // Last activity 23:59 Johannesburg on 17 Dec.
-    let late = Johannesburg
-        .with_ymd_and_hms(2026, 12, 17, 23, 59, 0)
-        .single()
-        .expect("time")
-        .with_timezone(&Utc);
-    // The 00:10 sweep on 31 Dec has seen 13 days and 11 minutes: not yet.
-    assert!(!should_pause(Status::Active, late, date(2026, 12, 31), 14));
-    // The 18th to the 31st are 14 whole idle days: the 00:10 sweep on 1 Jan pauses.
-    assert!(should_pause(Status::Active, late, date(2027, 1, 1), 14));
-    // Early in the same day gives the same answer: the day counts, not the time of day.
-    let early = Johannesburg
-        .with_ymd_and_hms(2026, 12, 17, 0, 5, 0)
-        .single()
-        .expect("time")
-        .with_timezone(&Utc);
-    assert!(!should_pause(Status::Active, early, date(2026, 12, 31), 14));
-    assert!(should_pause(Status::Active, early, date(2027, 1, 1), 14));
+fn the_day_counts_not_the_time_of_day() {
+    // Last activity 23:59 and 00:05 on 1 Dec both pause at the 15 Dec sweep: the plan rule is
+    // the calendar day difference.
+    for (h, m) in [(23, 59), (0, 5)] {
+        let last = Johannesburg
+            .with_ymd_and_hms(2026, 12, 1, h, m, 0)
+            .single()
+            .expect("time")
+            .with_timezone(&Utc);
+        assert!(should_pause(Status::Active, last, date(2026, 12, 15), 14));
+        assert!(!should_pause(Status::Active, last, date(2026, 12, 14), 14));
+    }
 }
 
 #[test]
@@ -221,8 +234,8 @@ fn pause_counts_johannesburg_days_not_utc_days() {
         .with_ymd_and_hms(2026, 11, 30, 23, 30, 0)
         .single()
         .expect("time");
-    assert!(should_pause(Status::Active, last, date(2026, 12, 16), 14));
-    assert!(!should_pause(Status::Active, last, date(2026, 12, 15), 14));
+    assert!(should_pause(Status::Active, last, date(2026, 12, 15), 14));
+    assert!(!should_pause(Status::Active, last, date(2026, 12, 14), 14));
 }
 
 #[test]
