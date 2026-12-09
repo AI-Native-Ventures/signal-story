@@ -40,8 +40,11 @@ const TITLES = [
 ];
 const KEYS = ["quiet", "payment_fails", "posts", "sending", "free_previews"];
 
+const invalid = await import("./useSectionDraft.ts");
+
 /** A section the test controls: it records every call and says what it is told to. */
 function fake(index, over = {}) {
+  const { SectionInvalid } = invalid;
   const calls = { save: 0, settle: 0, undo: 0, refuse: [] };
   const state = { dirty: false, invalid: false };
   return {
@@ -54,7 +57,7 @@ function fake(index, over = {}) {
       dirty: () => state.dirty,
       save: () => {
         calls.save += 1;
-        if (state.invalid) throw new Error("a field has an error");
+        if (state.invalid) throw new SectionInvalid();
         return { [KEYS[index]]: { changed: true } };
       },
       settle: () => {
@@ -248,6 +251,73 @@ test("with no onSave a Save with edits is refused: nothing is settled", async ()
   assert.equal(quiet.calls.refuse.length, 1);
   t.rerender();
   assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+});
+
+test("a section whose save breaks (not a field error) is logged, sends nothing and shows the failed bar", async () => {
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args);
+  try {
+    const broken = fake(0, {
+      save: () => {
+        throw new TypeError("boom");
+      },
+    });
+    broken.state.dirty = true;
+    const good = fake(3);
+    good.state.dirty = true;
+    const writes = [];
+    const t = await showFrame([broken.section, good.section], {
+      onSave: (patch) => writes.push(patch),
+    });
+    await press(t, saveButton(t));
+    assert.deepEqual(writes, []);
+    assert.equal(logged.length, 1);
+    assert.match(String(logged[0][0]), /quiet/);
+    assert.ok(logged[0][1] instanceof TypeError);
+    t.rerender();
+    assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+  } finally {
+    console.error = original;
+  }
+});
+
+test("a field error is the person's to fix: it is not logged", async () => {
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args);
+  try {
+    const bad = fake(0);
+    bad.state.dirty = true;
+    bad.state.invalid = true;
+    const t = await showFrame([bad.section], { onSave: () => {} });
+    await press(t, saveButton(t));
+    assert.deepEqual(logged, []);
+    t.rerender();
+    assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+  } finally {
+    console.error = original;
+  }
+});
+
+test("two Save presses before the screen is drawn again make one write", async () => {
+  let writes = 0;
+  const part = fake(0);
+  part.state.dirty = true;
+  const t = await showFrame([part.section], {
+    onSave: () => {
+      writes += 1;
+      return new Promise(() => {});
+    },
+  });
+  const button = saveButton(t);
+  // Both clicks land in one batch: the button has not been redrawn as busy, so only the handler's own guard stops the second.
+  await t.act(() => {
+    t.fireEvent.click(button);
+    t.fireEvent.click(button);
+  });
+  assert.equal(writes, 1);
+  assert.equal(part.calls.save, 1);
 });
 
 test("Save with only the model's bar up and no edits writes nothing and hides the bar", async () => {
@@ -462,6 +532,75 @@ test("the fields follow the view model when it changes under an untouched screen
   assert.equal(field(t, "Calls to try").value, "4");
 });
 
+test("an edit made while a save is pending survives the model catching up, and stays unsaved", async () => {
+  let release;
+  const writes = [];
+  const t = await showScreen({
+    onSave: (patch) => {
+      writes.push(patch);
+      return new Promise((resolve) => (release = resolve));
+    },
+  });
+  type(t, "Calls to try", "5");
+  await press(t, saveButton(t)); // the save of calls 5 is pending
+  assert.equal(writes.length, 1);
+  type(t, "Hours before an entrepreneur gets the call", "48"); // typed while it is pending
+  // The model catches up to what was saved (calls 5), and still has 72 hours.
+  const vm = fromFixture("SettingsRules");
+  vm.quiet.callTries = 5;
+  t.rerender({ vm });
+  assert.equal(
+    field(t, "Hours before an entrepreneur gets the call").value,
+    "48",
+  );
+  assert.equal(field(t, "Calls to try").value, "5");
+  await t.act(async () => {
+    release();
+    await flush();
+  });
+  assert.equal(
+    field(t, "Hours before an entrepreneur gets the call").value,
+    "48",
+  );
+  assert.ok(bar(t), "the typed hours are still unsaved");
+  // Undo puts back what the model says: 72 hours, 5 calls.
+  t.fireEvent.click(undoButton(t));
+  assert.equal(
+    field(t, "Hours before an entrepreneur gets the call").value,
+    "72",
+  );
+  assert.equal(field(t, "Calls to try").value, "5");
+});
+
+test("the next Save after that sends only what is still unsaved", async () => {
+  const writes = [];
+  let release;
+  const slow = (patch) => {
+    writes.push(patch);
+    return new Promise((resolve) => (release = resolve));
+  };
+  const quick = async (patch) => {
+    writes.push(patch);
+  };
+  const caughtUp = fromFixture("SettingsRules");
+  caughtUp.quiet.callTries = 5;
+  const t = await showScreen({ onSave: slow });
+  type(t, "Calls to try", "5");
+  await press(t, saveButton(t));
+  type(t, "Hours before an entrepreneur gets the call", "48");
+  t.rerender({ vm: caughtUp, onSave: slow });
+  await t.act(async () => {
+    release();
+    await flush();
+  });
+  t.rerender({ vm: caughtUp, onSave: quick });
+  await press(t, saveButton(t));
+  assert.deepEqual(writes, [
+    { quiet: { callTries: 5 } },
+    { quiet: { quietHours: 48 } },
+  ]);
+});
+
 test("pills and the free previews switch are named, follow the model, and save their own values", async () => {
   const saved = [];
   const t = await showScreen({
@@ -515,6 +654,9 @@ test("the two Phase 4 sections are drawn as the board shows them and nothing in 
   t.fireEvent.click(approve);
   assert.equal(post.getAttribute("aria-checked"), "true");
   assert.equal(approve.getAttribute("aria-checked"), "true");
+  // Announced as read only, so assistive technology does not offer a working switch.
+  assert.equal(post.getAttribute("aria-readonly"), "true");
+  assert.equal(approve.getAttribute("aria-readonly"), "true");
   const retry = field(t, "Days until the card is tried again");
   assert.equal(retry.value, "3");
   assert.ok(retry.readOnly);

@@ -78,6 +78,7 @@ export function usePostsCrop({ vm }: RulesSectionContext): RulesSection {
             surface="admin"
             labelledBy={`${ids}-day`}
             checked={vm.posts.postOnTheDay}
+            readOnly
             onChange={nothing}
           />
         </HairlineRow>
@@ -87,6 +88,7 @@ export function usePostsCrop({ vm }: RulesSectionContext): RulesSection {
             surface="admin"
             labelledBy={`${ids}-approve`}
             checked={vm.posts.clientsCanApproveFirst}
+            readOnly
             onChange={nothing}
           />
         </HairlineRow>

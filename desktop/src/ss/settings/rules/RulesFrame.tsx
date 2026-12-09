@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { UnsavedBar } from "../../screens/UnsavedBar.tsx";
 import type { RulesPatch } from "./RulesTimersScreen.vm.ts";
 import { type RulesSection, orderSections } from "./sections.ts";
+import { SectionInvalid } from "./useSectionDraft.ts";
 
 // The page frame of Settings, Rules and timers: the Settings layout, one card per section in board order and one unsaved
 // bar for all of them. It knows nothing about a section's fields: it asks each for `dirty`, `save`, `undo` and `render`.
@@ -64,7 +65,13 @@ export function RulesFrame({
       for (const section of todo) {
         try {
           Object.assign(patch, section.save());
-        } catch {
+        } catch (error) {
+          // A field with an error is the person's to fix. Anything else is a bug in the section: say so, and send nothing.
+          if (!(error instanceof SectionInvalid))
+            console.error(
+              `Rules and timers: ${section.key} could not save`,
+              error,
+            );
           refused = true;
         }
       }
