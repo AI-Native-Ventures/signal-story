@@ -401,16 +401,85 @@ fn other_cycle_days_work() {
 }
 
 #[test]
-fn calendar_edges_do_not_panic() {
-    let c = cycle_containing(&rules(), NaiveDate::MAX);
-    assert!(c.start <= c.end);
-    let c = cycle_containing(&rules(), NaiveDate::MIN);
-    assert!(c.start <= c.end);
-    let _ = next_charge_on(&rules(), NaiveDate::MAX);
+fn quote_at_the_calendar_edge_is_an_error_not_a_panic() {
     assert_eq!(
         quote(&rules(), &plan(), NaiveDate::MAX),
         Err(BillingError::DateOutOfRange)
     );
+    assert_eq!(
+        quote(&rules(), &plan(), NaiveDate::MIN),
+        Err(BillingError::DateOutOfRange)
+    );
+}
+
+// The edge of chrono's calendar is unreachable with real dates. The cycle
+// functions panic there rather than return a fake cycle or a date that is not
+// after `after` (a Phase 4 loop on them would never advance).
+
+#[test]
+#[should_panic(expected = "edge of the calendar")]
+fn cycle_containing_panics_at_the_chrono_maximum() {
+    let _ = cycle_containing(&rules(), NaiveDate::MAX);
+}
+
+#[test]
+#[should_panic(expected = "edge of the calendar")]
+fn cycle_containing_panics_at_the_chrono_minimum() {
+    let _ = cycle_containing(&rules(), NaiveDate::MIN);
+}
+
+#[test]
+#[should_panic(expected = "edge of the calendar")]
+fn next_charge_on_panics_at_the_chrono_maximum() {
+    let _ = next_charge_on(&rules(), NaiveDate::MAX);
+}
+
+#[test]
+fn next_charge_is_always_after_and_a_loop_on_it_terminates() {
+    // The guarantee Phase 4 relies on, up to the last day the functions accept.
+    let mut day = d(2026, 12, 8);
+    let mut steps = 0;
+    while day < d(2030, 1, 1) {
+        let next = next_charge_on(&rules(), day);
+        assert!(next > day, "{day} -> {next}");
+        day = next;
+        steps += 1;
+        assert!(steps < 100, "loop did not advance");
+    }
+    // 25 Dec 2026 up to and including 25 Jan 2030 is 38 charges.
+    assert_eq!(steps, 38);
+    // Near the end of the calendar the guarantee still holds.
+    let near_end = NaiveDate::MAX - chrono::Duration::days(60);
+    assert!(next_charge_on(&rules(), near_end) > near_end);
+}
+
+#[test]
+fn whole_month_lines_use_the_same_rounding_rule() {
+    // A price that is not whole rand: R499.50 a month.
+    let items = vec![Item::new("odd", 49_950)];
+    // 26th join: a full month, 49950 rounded half up to the rand is 50000.
+    let q = quote(&rules(), &items, d(2026, 12, 26)).unwrap();
+    assert_eq!(q.lines[0].cents, 50_000);
+    assert_eq!(q.total_cents, 50_000);
+    // 25th join: 1 day (1665 -> 1700) plus a full month, the same 50000 as the 26th.
+    let q = quote(&rules(), &items, d(2026, 12, 25)).unwrap();
+    assert_eq!(q.lines[0].cents, 1_700);
+    assert_eq!(q.lines[1].cents, 50_000);
+    assert_eq!(q.total_cents, 51_700);
+    // The recurring price stays the real monthly price.
+    assert_eq!(q.recurring_cents, 49_950);
+    assert_eq!(q.total_cents % 100, 0);
+}
+
+#[test]
+fn worked_out_texts_share_one_template() {
+    let normal = quote(&rules(), &plan(), d(2026, 12, 8)).unwrap();
+    let merged = quote(&rules(), &plan(), d(2026, 12, 25)).unwrap();
+    assert_eq!(normal.worked_out, "18 of 30 days");
+    assert!(merged
+        .worked_out
+        .starts_with(&format!("{} of {} days", merged.days_left, merged.of_days)));
+    assert_eq!(merged.worked_out, "1 of 30 days, plus the next full month");
 }
 
 // ------------------------------------------------------------------- credits
@@ -556,13 +625,11 @@ proptest! {
 fn document_numbers() {
     assert_eq!(invoice_number(142), "INV-000142");
     assert_eq!(credit_note_number(4), "CN-000004");
-    assert_eq!(invoice_number(0), "INV-000000");
     assert_eq!(invoice_number(1), "INV-000001");
     assert_eq!(invoice_number(999_999), "INV-999999");
     // Past six digits the number grows, it is never cut or wrapped.
     assert_eq!(invoice_number(1_000_000), "INV-1000000");
     assert_eq!(invoice_number(12_345_678), "INV-12345678");
-    assert_eq!(credit_note_number(0), "CN-000000");
     assert_eq!(credit_note_number(1), "CN-000001");
     assert_eq!(credit_note_number(999_999), "CN-999999");
     assert_eq!(credit_note_number(1_000_000), "CN-1000000");
@@ -570,19 +637,40 @@ fn document_numbers() {
 }
 
 #[test]
-fn checked_document_numbers_refuse_negatives() {
+fn checked_document_numbers_refuse_zero_and_negatives() {
     assert_eq!(try_invoice_number(142).unwrap(), "INV-000142");
     assert_eq!(try_credit_note_number(4).unwrap(), "CN-000004");
-    assert_eq!(try_invoice_number(-1), Err(BillingError::NegativeNumber));
-    assert_eq!(
-        try_credit_note_number(-1),
-        Err(BillingError::NegativeNumber)
-    );
+    assert_eq!(try_invoice_number(1).unwrap(), "INV-000001");
+    assert_eq!(try_credit_note_number(1).unwrap(), "CN-000001");
+    assert_eq!(try_invoice_number(999_999).unwrap(), "INV-999999");
+    assert_eq!(try_invoice_number(1_000_000).unwrap(), "INV-1000000");
+    for bad in [0, -1, i64::MIN] {
+        assert_eq!(try_invoice_number(bad), Err(BillingError::NumberBelowOne));
+        assert_eq!(
+            try_credit_note_number(bad),
+            Err(BillingError::NumberBelowOne)
+        );
+    }
+}
+
+// The infallible forms assert n >= 1 in debug builds (tests run in debug).
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "invoice numbers start at 1")]
+fn invoice_number_zero_is_a_caller_bug() {
+    let _ = invoice_number(0);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "credit note numbers start at 1")]
+fn credit_note_number_negative_is_a_caller_bug() {
+    let _ = credit_note_number(-5);
 }
 
 proptest! {
     #[test]
-    fn numbers_are_ordered_by_value_up_to_six_digits(a in 0_i64..999_999, b in 0_i64..999_999) {
+    fn numbers_are_ordered_by_value_up_to_six_digits(a in 1_i64..999_999, b in 1_i64..999_999) {
         // Fixed width means text order equals number order below one million.
         prop_assert_eq!(invoice_number(a).cmp(&invoice_number(b)), a.cmp(&b));
     }

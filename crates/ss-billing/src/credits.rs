@@ -2,7 +2,8 @@ use serde::Serialize;
 
 use crate::BillingError;
 
-/// A credit balance the business holds. Callers pass credits oldest first.
+/// A credit balance the business holds. `apply_credits` cannot check age, so
+/// callers MUST pass credits oldest first (read them ordered by creation, then id).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Credit {
     pub id: String,
@@ -36,7 +37,8 @@ pub struct Applied {
     pub uses: Vec<CreditUse>,
 }
 
-/// Take `credits` (oldest first) off `due_cents`. The charge never goes below
+/// Take `credits` off `due_cents` in the order given: the caller must pass them
+/// oldest first, this function does not sort or check. The charge never goes below
 /// zero and a credit never gives up more than it holds. A negative credit
 /// anywhere in the list, or a negative amount due, is an error.
 pub fn apply_credits(due_cents: i64, credits: &[Credit]) -> Result<Applied, BillingError> {

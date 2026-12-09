@@ -34,25 +34,37 @@ pub(crate) fn try_cycle_containing(rules: &BillingRules, d: NaiveDate) -> Option
 }
 
 /// The cycle that contains `d`. A date on the cycle day is the last day of its
-/// cycle. At the very edge of the calendar, where the cycle cannot be built,
-/// the result saturates to a one day cycle on `d`.
+/// cycle.
+///
+/// # Panics
+/// Only at the very edge of chrono's calendar (year 262143 or -262143), where
+/// the cycle cannot be built. No real date gets there. It panics rather than
+/// return a made-up cycle, because Phase 4 loops on these functions and a fake
+/// value would never advance. Use [`quote`](crate::quote), which returns
+/// `DateOutOfRange`, when the date comes from outside.
 pub fn cycle_containing(rules: &BillingRules, d: NaiveDate) -> Cycle {
-    try_cycle_containing(rules, d).unwrap_or(Cycle { start: d, end: d })
+    match try_cycle_containing(rules, d) {
+        Some(cycle) => cycle,
+        None => panic!("ss-billing: no billing cycle for {d}, it is at the edge of the calendar"),
+    }
 }
 
 /// The first cycle day strictly after `after`: the date the next charge falls
-/// on. At the very edge of the calendar it returns `after`.
+/// on. Guarantee: `next_charge_on(x) > x`, always, so a loop that advances by
+/// it always terminates.
+///
+/// # Panics
+/// Only at the very edge of chrono's calendar, as for [`cycle_containing`].
 pub fn next_charge_on(rules: &BillingRules, after: NaiveDate) -> NaiveDate {
-    let Some(cycle) = try_cycle_containing(rules, after) else {
-        return after;
-    };
-    if after < cycle.end {
-        return cycle.end;
-    }
-    after
+    let next = after
         .succ_opt()
-        .and_then(|next| try_cycle_containing(rules, next))
-        .map_or(after, |c| c.end)
+        .and_then(|day| try_cycle_containing(rules, day));
+    match next {
+        Some(cycle) => cycle.end,
+        None => {
+            panic!("ss-billing: no next charge after {after}, it is at the edge of the calendar")
+        }
+    }
 }
 
 /// The business date (Africa/Johannesburg, UTC+2, no daylight saving) of an

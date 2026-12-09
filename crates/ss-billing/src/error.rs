@@ -14,8 +14,8 @@ pub enum BillingError {
     NegativeCredit { id: String },
     #[error("the amount due is negative")]
     NegativeDue,
-    #[error("a document number cannot be negative")]
-    NegativeNumber,
+    #[error("a document number starts at 1")]
+    NumberBelowOne,
     #[error("the amount does not fit in whole cents")]
     Overflow,
     #[error("the date is outside the supported calendar range")]

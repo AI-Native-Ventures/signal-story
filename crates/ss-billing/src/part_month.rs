@@ -68,6 +68,17 @@ fn prorate(rules: &BillingRules, monthly_cents: i64, days: u32) -> Result<i64, B
     i64::try_from(rounded).map_err(|_| BillingError::Overflow)
 }
 
+/// "18 of 30 days", with ", plus the next full month" when the first charge
+/// also covers the next cycle. One template, so the two texts cannot drift.
+fn worked_out_text(days_left: u32, of_days: u32, covers_next_cycle: bool) -> String {
+    let base = format!("{days_left} of {of_days} days");
+    if covers_next_cycle {
+        format!("{base}, plus the next full month")
+    } else {
+        base
+    }
+}
+
 fn add(a: i64, b: i64) -> Result<i64, BillingError> {
     a.checked_add(b).ok_or(BillingError::Overflow)
 }
@@ -80,7 +91,7 @@ fn add(a: i64, b: i64) -> Result<i64, BillingError> {
 ///
 /// When the days left are at most `merge_next_cycle_if_days_left_at_most` (one
 /// day, on the 25th), the first charge also covers the whole next cycle: every
-/// item gets a second, full month line at its exact monthly price. Lines are
+/// item gets a second, full month line (rounded by the same rule). Lines are
 /// listed by period: all part-month lines in item order, then all full-month
 /// lines.
 pub fn quote(
@@ -126,7 +137,6 @@ pub fn quote(
     }
 
     let mut to = cycle.end;
-    let worked_out;
     if covers_next_cycle {
         let next = cycle
             .end
@@ -135,20 +145,21 @@ pub fn quote(
             .ok_or(BillingError::DateOutOfRange)?;
         to = next.end;
         for item in items {
-            total_cents = add(total_cents, item.monthly_cents)?;
+            // The same rounding rule as every other line, so a whole month
+            // costs the same as the 26th's full-month line.
+            let cents = prorate(rules, item.monthly_cents, of_days)?;
+            total_cents = add(total_cents, cents)?;
             lines.push(QuoteLine {
                 code: item.code.clone(),
                 kind: LineKind::FullMonth,
                 monthly_cents: item.monthly_cents,
                 days: of_days,
                 of_days,
-                cents: item.monthly_cents,
+                cents,
             });
         }
-        worked_out = format!("{days_left} of {of_days} days, plus the next full month");
-    } else {
-        worked_out = format!("{days_left} of {of_days} days");
     }
+    let worked_out = worked_out_text(days_left, of_days, covers_next_cycle);
 
     Ok(Quote {
         lines,
