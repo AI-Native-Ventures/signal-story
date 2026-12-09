@@ -11,15 +11,23 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 export const SCREENS: Record<string, ScreenLoader> = {
   "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
+  "admin/Batch": () => import("../screens/DailyList.tsx").then((m) => m.DailyListScreen),
   "admin/Campaign": () => import("../screens/Campaign.tsx").then((m) => m.CampaignScreen),
+  "admin/Campaigns": () => import("../screens/Campaigns.tsx").then((m) => m.CampaignsScreen),
   "admin/Industry": () => import("../screens/DiscoveryIndustry.tsx").then((m) => m.DiscoveryIndustryScreen),
+  "admin/Lead": () => import("../screens/Lead.tsx").then((m) => m.LeadScreen),
   "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
   "admin/LeadsList": () => import("../screens/LeadsList.tsx").then((m) => m.LeadsListScreen),
+  "admin/Messages": () => import("../screens/Messages.tsx").then((m) => m.MessagesScreen),
+  "admin/NewCampaign": () => import("../screens/NewCampaign.tsx").then((m) => m.NewCampaignScreen),
   "admin/Outreach": () => import("../screens/Outreach.tsx").then((m) => m.OutreachScreen),
   "admin/Pipeline": () => import("../screens/Pipeline.tsx").then((m) => m.PipelineScreen),
+  "admin/SettingsMsgs": () => import("../screens/SettingsMessages.tsx").then((m) => m.SettingsMessagesScreen),
+  "admin/SettingsNumbers": () => import("../screens/SettingsNumbers.tsx").then((m) => m.SettingsNumbersScreen),
   "admin/SignIn": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInExpired": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInSent": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
+  "admin/StopList": () => import("../screens/StopList.tsx").then((m) => m.StopListScreen),
   "admin/TypeDetails": () => import("../screens/TypeDetails.tsx").then((m) => m.TypeDetailsScreen),
 };
 

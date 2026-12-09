@@ -609,6 +609,22 @@ const variants: Story[] = [
       </ChoicePill>
     ),
   }),
+  // An action pill ("Add a type"): drawn as an idle pill, but a plain button with no aria-pressed.
+  variantStory({
+    id: "choices-choice-pill-admin-action",
+    surface: "admin",
+    board: "admin",
+    page: "NewCampaign",
+    selector: 'button:text-is("Add a type")',
+    width: 600,
+    fit: true,
+    background: "#FFFFFF",
+    render: () => (
+      <ChoicePill surface="admin" onPress={noop}>
+        Add a type
+      </ChoicePill>
+    ),
+  }),
   variantStory({
     id: "choices-choice-pill-phone-picked",
     surface: "phone",

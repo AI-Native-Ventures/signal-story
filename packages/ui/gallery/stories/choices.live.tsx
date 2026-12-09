@@ -9,6 +9,7 @@ import { Radio } from "../../src/choices/Radio.tsx";
 import { Segmented } from "../../src/choices/Segmented.tsx";
 import { Switch } from "../../src/choices/Switch.tsx";
 import type { Story } from "../types.ts";
+import { record } from "./choices.kit.tsx";
 
 // Working controls with their own state, for choices.spec.ts. They have no ref: the pixel check never sees them.
 
@@ -51,6 +52,17 @@ function LiveChoicePill({ surface = "phone" }: { surface?: "admin" | "phone" }) 
     <Row>
       <ChoicePill surface={surface} selected={on} onChange={setOn}>
         Live pill
+      </ChoicePill>
+    </Row>
+  );
+}
+
+/** An action pill: a plain button that logs its story id when pressed, and never shows a pressed state. */
+function LiveChoicePillAction() {
+  return (
+    <Row>
+      <ChoicePill surface="admin" onPress={record("choices-live-choice-pill-action")}>
+        Live action
       </ChoicePill>
     </Row>
   );
@@ -159,6 +171,7 @@ export const liveStories: Story[] = [
   story("choices-live-choice-card", "phone", 350, () => <LiveChoiceCard />),
   story("choices-live-choice-pill", "phone", 300, () => <LiveChoicePill />),
   story("choices-live-choice-pill-admin", "admin", 300, () => <LiveChoicePill surface="admin" />),
+  story("choices-live-choice-pill-action", "admin", 300, () => <LiveChoicePillAction />),
   story("choices-live-labelled", "phone", 350, () => <LiveLabelled />),
   story("choices-live-day-tile", "phone", 300, () => <LiveDayTile />),
   story("choices-live-filter-chip", "admin", 300, () => <LiveFilterChip />),

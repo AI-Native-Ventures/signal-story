@@ -1,0 +1,26 @@
+/* Setting row (the Settings boards' label and control rows): the label flexes from 260 wide, 15/600, with an
+   optional 13 muted note under it (it takes the label's weight, as the boards draw it); a control with its unit beside it, 6 apart. */
+
+.ss-setting-row__label {
+  flex: 1 1 16.25rem;
+  font-size: var(--ss-type-admin-item-size);
+  font-weight: var(--ss-type-admin-item-weight);
+}
+
+.ss-setting-row__note {
+  display: block;
+  font-size: var(--ss-type-admin-caption-size);
+  color: var(--ss-color-muted);
+}
+
+.ss-with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ss-space-6);
+}
+
+.ss-with-unit__unit {
+  font-size: var(--ss-type-admin-meta-size);
+  font-weight: var(--ss-type-admin-meta-weight);
+  color: var(--ss-color-muted);
+}
