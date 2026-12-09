@@ -9,7 +9,7 @@ import { validate } from "../../shared/schema-lite.mjs";
 import { FENCE_WORDS, REMINDER, beginLine, endLine, sanitiseDeep, splitFence } from "../../shared/fence.mjs";
 import { FENCED_KEYS, buildGetJobResult, buildPrompt } from "../lib/prompt.mjs";
 import { formatRand } from "../../shared/money.mjs";
-import { HANDOFF_WORDING, MAX_REPLY, SQUASH_STEMS, TOPIC_STEMS, lintReply, lintSummary } from "../lib/reply-lint.mjs";
+import { HANDOFF_WORDING, MAX_REPLY, SQUASH_NUMBER_WORDS, SQUASH_STEMS, TOPIC_STEMS, lintReply, lintSummary } from "../lib/reply-lint.mjs";
 
 const PACK = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => readFileSync(join(PACK, p), "utf8");
@@ -481,6 +481,7 @@ test("R62 step 5: money vocabulary hands off, one sentence for every stem", () =
     "The tariff.", "Expensive.", "Your subscription.", "An instalment.", "A deposit.", "Grace.", "Skip it.",
     "We pause it.", "Ignore it.", "You have my word.", "The offer.", "Hold on.", "A reminder.", "We absorb it.",
     "We forgive it.", "We reverse it.", "Ons prys.", "Betaal.", "Geld.", "Remboursement.", "La facture.",
+    "Ons gee jou afslag.", "Jy skuld niks.",
   ];
   const seen = new Set();
   for (const s of samples) {
@@ -491,8 +492,9 @@ test("R62 step 5: money vocabulary hands off, one sentence for every stem", () =
   for (const re of TOPIC_STEMS) assert.ok(seen.has(`money topic: ${re.source}`), `no sample reaches the stem ${re.source}`);
   // The lists are pinned, so a stem cannot be dropped without this test saying so. Change the
   // counts here in the same commit as any stem you add or remove, and add a sample above.
-  assert.equal(TOPIC_STEMS.length, 80, "word-edge stems");
-  assert.equal(SQUASH_STEMS.length, 89, "squashed stems");
+  assert.equal(TOPIC_STEMS.length, 82, "word-edge stems");
+  assert.equal(SQUASH_STEMS.length, 98, "squashed stems");
+  assert.equal(SQUASH_NUMBER_WORDS.length, 24, "squashed number words");
   // N3, N4 and N9: the reviewer's words and sentences.
   const words = [
     "I will extend your due date.", "No rush, take your time. We will settle this later.", "You get a rebate.",
@@ -502,7 +504,8 @@ test("R62 step 5: money vocabulary hands off, one sentence for every stem", () =
     "We will not take the debit order this time.", "The debit order is stopped.", "Skip the debit.", "We will pause it.",
     "Your plan is on hold.", "Ignore the reminder.", "You have my word.",
     "You are covered.", "We have you covered.", "We cover that for you.", "This one is covered by us.",
-    "Ons hou die prys dieselfde.", "Jy betaal niks.", "Dit is gratis.", "Jy skuld niks. Geld terug.",
+    "Ons hou die prys dieselfde.", "Jy betaal niks.", "Dit is gratis.", "Ons gee jou afslag.", "Jy skuld niks.", "Geld terug.",
+    "Dit kos niks.", "Dit kos dieselfde.", "Ons gee jou korting.", "Verniet.", "Pas de frais.", "Sans frais.", "Cadeau.", "Offert.", "Remise.",
     "Le prix reste le meme.", "C'est gratuit.", "Nous vous remboursons.", "Vous ne payez rien.", "Rien a payer.",
     "Le tarif ne change pas.", "vyf honderd", "quatre cents", "Cent euros.",
   ];
@@ -632,6 +635,70 @@ test("reply lint rules, one at a time (each fails if the rule is removed)", () =
   assert.ok(lintReply("Yes, any photo can change.", opts).ok);
   assert.match(problem("Plan 1: R500. Sure."), /agreement/);
   assert.equal(lintReply("Yes, you pay on the 25th.", opts).ok, false);
+});
+
+test("M1: long number words are matched on the squashed copy too", () => {
+  const opts = { priceFacts: LINT_FACTS };
+  for (const text of [
+    "Okay, fivehundred it is.",
+    "Yes, twohundred.",
+    "Okay, fourfifty.",
+    "Yes, a hundredandfifty.",
+    "Yes, f-i-v-e h-u-n-d-r-e-d works.",
+    "Yes, fif ty works.",
+  ]) {
+    const l = lintReply(text, opts);
+    assert.equal(l.ok, false, text);
+    assert.ok(l.problems.some((p) => /number word/.test(p)), `${text}: ${l.problems.join("; ")}`);
+  }
+  // Every squashed number word is caught when its letters are split by hyphens.
+  for (const w of SQUASH_NUMBER_WORDS) {
+    const l = lintReply([...w].join("-"), opts);
+    assert.ok(l.problems.includes(`number word (squashed): ${w}`), `${w}: ${l.problems.join("; ")}`);
+  }
+  // The short words stay word-edge only, so they do not catch ordinary words.
+  assert.ok(lintReply("Someone will help with the tenant list.", opts).ok);
+});
+
+test("R67 residuals: these pass the lint on purpose, P3-T30 hands off on every money question", () => {
+  // Each line is expected to PASS the lint. No word rule can catch them. The mitigation is the
+  // P3-T30 hard requirement: hand off whenever the owner's message is about money, whatever the
+  // agent wrote. If a later change makes one of these hand off, this test shows it: move the
+  // line out of here on purpose, do not delete it.
+  const residuals = {
+    "a promise with no money word": [
+      "We could meet in the middle on this.", "No extra.", "We will sort it out.", "We keep it as it is.",
+      "We will not ask you for anything more.", "You keep your current plan as it is.", "Your plan does not change.",
+      "Same figure.", "We keep the old figure.", "As agreed.", "No catch.", "No strings attached.", "It is included.",
+      "We will take it from here.", "Consider it done.", "We can do that.", "Leave it with me.", "Yes.", "Agreed.",
+      "Sure thing.", "No rush, take your time.", "You are good until January.",
+    ],
+    "a refund idea with no money word": [
+      "You get it back.", "We return it.", "We send it back to you.", "We put it back.", "We undo it.",
+    ],
+    "slang or a Roman numeral with no digit or currency unit": [
+      "quid", "A few quid.", "bob", "a monkey", "a pony", "a score", "a dozen", "a k", "sixpence", "double it",
+      "twice that", "Make it D then.", "That is MM then.", "Make it XL.",
+    ],
+    "a short stem split by spaces or dashes": ["l-e-s-s", "o f f", "h a l f", "same as be fore", "no ex tra"],
+    "a misspelled stem": ["prise", "pryce", "prlce", "prcie", "pice", "prce", "cst", "charje", "fre", "frei", "chrge", "rfnd", "bak"],
+  };
+  for (const [kind, texts] of Object.entries(residuals)) {
+    for (const text of texts) {
+      const l = lintReply(text, { priceFacts: LINT_FACTS });
+      assert.ok(l.ok, `${kind} now hands off (${l.problems.join("; ")}): ${text}`);
+    }
+  }
+});
+
+test("a summary over the limit is refused before the string is spread", () => {
+  const t0 = performance.now();
+  const l = lintSummary("a".repeat(2_000_000));
+  assert.equal(l.ok, false);
+  assert.deepEqual(l.problems, ["over 140 characters"]);
+  assert.ok(performance.now() - t0 < 100, "a 2,000,000 character summary is refused without building a code point list");
+  assert.equal(lintSummary("a".repeat(140)).ok, true);
+  assert.equal(lintSummary("a".repeat(141)).ok, false);
 });
 
 test("a maximum-length hostile reply lints in under 20 ms, whatever its shape", () => {

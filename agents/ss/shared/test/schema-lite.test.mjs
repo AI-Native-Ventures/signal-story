@@ -185,3 +185,36 @@ test("N5: a self-referencing anyOf or oneOf cannot go exponential, the step budg
   assert.ok(validate(small, new Array(MAX_VALIDATE_STEPS - 5).fill(1)).valid);
   assert.equal(MAX_VALIDATE_STEPS, 10000);
 });
+
+test("a string over maxLength is refused before any pattern or not runs", () => {
+  // The pattern is catastrophic on this text. Without the early refusal this never finishes.
+  const slow = { type: "string", maxLength: 10, pattern: "^(a+)+$" };
+  const text = `${"a".repeat(40)}b`;
+  let best = Infinity;
+  let r;
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now();
+    r = validate(slow, text);
+    best = Math.min(best, performance.now() - t0);
+  }
+  assert.equal(r.valid, false);
+  assert.deepEqual(r.errors, ["$: longer than 10"]);
+  assert.ok(best < 50, `${best.toFixed(1)} ms`);
+  // The same through a sibling `not`, which has no maxLength of its own.
+  const sibling = { type: "string", maxLength: 10, not: { pattern: "^(a+)+$" } };
+  const r2 = validate(sibling, text);
+  assert.deepEqual(r2.errors, ["$: longer than 10"]);
+  // A text over twice maxLength in UTF-16 units is refused without counting code points.
+  const huge = "x".repeat(2_000_000);
+  let fast = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const t0 = performance.now();
+    assert.equal(validate({ type: "string", maxLength: 5 }, huge).valid, false);
+    fast = Math.min(fast, performance.now() - t0);
+  }
+  assert.ok(fast < 10, `${fast.toFixed(1)} ms for 2,000,000 characters`);
+  // Astral characters count as one: 5 of them are inside maxLength 5, 11 UTF-16 units.
+  assert.ok(validate({ type: "string", maxLength: 5 }, String.fromCodePoint(0x1f600).repeat(5)).valid);
+  assert.ok(!validate({ type: "string", maxLength: 5 }, String.fromCodePoint(0x1f600).repeat(6)).valid);
+});
+

@@ -108,6 +108,12 @@ function check(schema, value, path, errors, ctx) {
     errors.push(`${path}: must equal ${JSON.stringify(schema.const)}`);
   }
   if (typeof value === "string") {
+    // A string over maxLength is refused here, before any pattern, format or `not` sees it
+    // (a pattern can be slow on a long text). Over twice maxLength in UTF-16 units is certainly too long.
+    if (schema.maxLength !== undefined && (value.length > schema.maxLength * 2 || [...value].length > schema.maxLength)) {
+      errors.push(`${path}: longer than ${schema.maxLength}`);
+      return;
+    }
     const len = [...value].length;
     if (schema.minLength !== undefined && len < schema.minLength) errors.push(`${path}: shorter than ${schema.minLength}`);
     if (schema.maxLength !== undefined && len > schema.maxLength) errors.push(`${path}: longer than ${schema.maxLength}`);

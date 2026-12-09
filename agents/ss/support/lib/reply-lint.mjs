@@ -17,6 +17,7 @@
 //      line that stands alone as a whole sentence, verbatim (`Plan 1: R500`).
 //   4. Money stems: matched against the lower case reply with word edges, AND against a
 //      squashed copy with every non-letter removed (so p-r-i-c-e and "pri ce" are caught).
+//      The long number words are matched on the squashed copy too ("fivehundred").
 //   5. Links, domains, handles and phone numbers, and agreement words in a reply that
 //      touches money.
 // Known residual: a commitment with no money word at all ("We could meet in the middle")
@@ -128,6 +129,8 @@ export const TOPIC_STEMS = [
   /\bbetaal\b|\bbetaling\b|\bpayer\b|\bpaiement\b/,
   /\bgeld\b|\bargent\b|\bkoste?s?\b|\bcout(?:s|e)?\b|\bgratuit\b/,
   /\brembours\w*\b|\bfactur\w*\b/,
+  /\bafslag\b|\bkorting\b|\bremise\b/,
+  /\bskuld\b|\bniks\b|\bverniet\b|\bkos\b|\bfrais\b|\boffert\b|\bcadeau\b/,
 ];
 
 // The same stems as plain letters, matched against the squashed copy (every non-letter
@@ -144,7 +147,16 @@ export const SQUASH_STEMS = [
   "expensive", "subscri", "instalment", "installment", "deposit", "grace", "skip", "pause", "ignor",
   "myword", "offer", "reminder", "absorb", "forgiv", "forgave", "revers", "dollar", "euro", "pound",
   "zar", "usd", "prys", "prix", "betaal", "payer", "geld", "argent", "koste", "cout", "gratuit",
-  "rembours", "factur",
+  "rembours", "factur", "afslag", "korting", "skuld", "niks", "verniet", "frais", "remise", "offert", "cadeau",
+];
+
+// Long number words, matched on the squashed copy too, so "fivehundred", "fourfifty" and
+// "f-i-v-e h-u-n-d-r-e-d" hand off. The short words (one, ten, six) stay word-edge only.
+// Accepted false positive: "grand" inside "grandmother".
+export const SQUASH_NUMBER_WORDS = [
+  "hundred", "thousand", "million", "twenty", "thirty", "forty", "fourty", "fifty", "sixty", "seventy",
+  "eighty", "ninety", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+  "eighteen", "nineteen", "fiver", "tenner", "grand",
 ];
 
 // ---- numbers: any digit, and these words, hand off outside a verbatim fact line.
@@ -230,6 +242,7 @@ export function lintReply(reply, { priceFacts = [], extraFactLines = [] } = {}) 
   for (const re of TOPIC_STEMS) if (re.test(lower)) problems.push(`money topic: ${re.source}`);
   const squashed = lower.replace(/[^a-z]/g, "");
   for (const stem of SQUASH_STEMS) if (squashed.includes(stem)) problems.push(`money topic (squashed): ${stem}`);
+  for (const w of SQUASH_NUMBER_WORDS) if (squashed.includes(w)) problems.push(`number word (squashed): ${w}`);
 
   // 5. Agreement words next to money.
   if ((standalone || problems.some((p) => /^(?:money topic|number)/.test(p))) && AGREEMENT.test(lower)) {
@@ -246,7 +259,7 @@ export function lintReply(reply, { priceFacts = [], extraFactLines = [] } = {}) 
 export function lintSummary(summary) {
   const problems = [];
   if (typeof summary !== "string" || summary.trim().length === 0) problems.push("empty summary");
-  else if ([...summary].length > 140) problems.push("over 140 characters");
+  else if (summary.length > 280 || [...summary].length > 140) problems.push("over 140 characters");
   else {
     const text = normalise(summary);
     if (PHONE.test(text)) problems.push("phone number");
