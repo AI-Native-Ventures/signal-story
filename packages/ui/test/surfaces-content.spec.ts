@@ -30,13 +30,13 @@ const css = (page: Page, selector: string, props: string[]) =>
   }, props);
 
 test.describe("media card: link", () => {
-  test("is one link whose name is the title, subtitle and badge, with the picture left out", async ({ page }) => {
+  test("is one link whose name is the badge, title and subtitle, with the picture left out", async ({ page }) => {
     const blocked = await open(page, "surfaces-media-link");
     const links = page.getByRole("link");
     await expect(links).toHaveCount(1);
     await expect(links).toHaveAttribute("href", "#industry");
-    // Read after the title and subtitle, so the name leads with what the card is.
-    await expect(links).toHaveAccessibleName("Healthcare 56 business types Fits us now");
+    // The badge sits before the title in the markup, as the board draws it (the screens' copy check reads the board's order).
+    await expect(links).toHaveAccessibleName("Fits us now Healthcare 56 business types");
     await expect(page.getByRole("img")).toHaveCount(0);
     expect(blocked).toEqual([]);
   });
@@ -110,6 +110,17 @@ test.describe("media card: choice", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     // The other card did not change.
     await expect(page.getByRole("group", { name: /Furniture & Upholstery/ }).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("Details: a plain click calls onDetails (and the page stays put), a Ctrl click does not", async ({ page }) => {
+    await open(page, "surfaces-media-live");
+    const details = page.getByRole("group", { name: "Antique and vintage furniture dealers" }).getByRole("link", { name: "Details" });
+    await expect(page.locator("output")).toHaveText("Details opened: none");
+    await details.click({ modifiers: ["Control"] });
+    await expect(page.locator("output")).toHaveText("Details opened: none");
+    await details.click();
+    await expect(page.locator("output")).toHaveText("Details opened: antique");
+    expect(new URL(page.url()).hash).toBe("#surfaces-media-live");
   });
 
   test("selected: a 2px accent border, a dark button with a tick; not selected: a 1px hairline and an outlined button", async ({ page }) => {

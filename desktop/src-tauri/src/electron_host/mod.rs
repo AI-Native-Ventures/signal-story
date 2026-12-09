@@ -117,14 +117,6 @@ pub(crate) fn route_window_vibrancy<R: tauri::Runtime>(
     )
 }
 
-pub(crate) fn route_huddle_window<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    event: &str,
-    channel_id: &str,
-) -> bool {
-    shell_events::emit(app, event, shell_events::huddle_window_payload(channel_id))
-}
-
 #[cfg(test)]
 mod tests {
     use super::profile_identifier;

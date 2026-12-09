@@ -86,6 +86,8 @@ pub mod private_managed_agent;
 pub mod qualify;
 /// Canonical relay runtime identities.
 pub mod relay;
+/// Signal Story: pure rules (no I/O, no clock reads, no database).
+pub mod ss;
 /// Tenant identity — the server-resolved community key carried on scoped paths.
 pub mod tenant;
 /// Schnorr signature and event ID verification.

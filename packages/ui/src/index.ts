@@ -137,3 +137,4 @@ export {
 export { CropTarget, type CropTargetProps } from "./surfaces/CropTarget.tsx";
 export { MediaCard, type MediaCardProps } from "./surfaces/MediaCard.tsx";
 export { Thumb, ThumbPlaceholder, type ThumbPlaceholderProps, type ThumbProps, type ThumbSize } from "./surfaces/Thumb.tsx";
+export { SpritePhoto, type SpriteCell, type SpritePhotoProps, type SpriteSheet } from "./surfaces/SpritePhoto.tsx";

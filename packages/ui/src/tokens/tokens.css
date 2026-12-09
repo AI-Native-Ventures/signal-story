@@ -100,6 +100,12 @@
   --ss-type-coach-title-size: 1.125rem;
   --ss-type-coach-title-line-height: 1.5625rem;
   --ss-type-coach-title-weight: 700;
+  --ss-type-day-figure-size: 1.5rem;
+  --ss-type-day-figure-line-height: 1.875rem;
+  --ss-type-day-figure-weight: 700;
+  --ss-type-day-total-size: 2.125rem;
+  --ss-type-day-total-line-height: 2.375rem;
+  --ss-type-day-total-weight: 700;
   --ss-type-display-size: 2.75rem;
   --ss-type-display-line-height: 3.125rem;
   --ss-type-display-weight: 700;

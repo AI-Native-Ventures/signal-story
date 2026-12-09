@@ -8,8 +8,7 @@ use tracing::{debug, warn};
 use buzz_core::filter::filters_match;
 use buzz_core::kind::{
     is_unshared_gated_event, AUTHOR_ONLY_KINDS, KIND_AGENT_ENGRAM, KIND_AGENT_TURN_METRIC,
-    KIND_DM_VISIBILITY, KIND_HUDDLE_LIVENESS, P_GATED_KINDS, RESULT_GATED_KINDS,
-    SHARED_GATED_KINDS,
+    KIND_DM_VISIBILITY, P_GATED_KINDS, RESULT_GATED_KINDS, SHARED_GATED_KINDS,
 };
 use buzz_core::tenant::TenantContext;
 use buzz_db::EventQuery;
@@ -156,14 +155,6 @@ pub async fn handle_req(
         })
         .collect();
 
-    // Build the conformance `AbstractState` once at request entry. The
-    // `Option` only goes `None` on malformed pubkey bytes (already a
-    // separate failure path elsewhere); on the hot read path this is
-    // always `Some` and shared by every emit below.
-    let trace_state = buzz_core::PublicKey::from_slice(&pubkey_bytes)
-        .ok()
-        .map(|pk| crate::conformance::state_for_request(&conn.tenant, &pk));
-
     // Confirm channel access up front so the repaired `accessible_channels`
     // vector reaches every downstream consumer: the NIP-50 search branch
     // below, subscription registration, historical delivery, and COUNT. A
@@ -187,17 +178,7 @@ pub async fn handle_req(
                     .is_member(conn.tenant.community(), ch_id, &pubkey_bytes)
                     .await
                 {
-                    Ok(member) => {
-                        if let Some(state_snap) = trace_state.as_ref() {
-                            crate::conformance::record_req_authcheck(
-                                &state.tracer,
-                                state_snap,
-                                ch_id,
-                                member,
-                            );
-                        }
-                        Some(member)
-                    }
+                    Ok(member) => Some(member),
                     Err(e) => {
                         warn!(conn_id = %conn_id, "Channel membership confirmation failed: {e}");
                         conn.send(RelayMessage::closed(&sub_id, "error: database error"));
@@ -235,18 +216,6 @@ pub async fn handle_req(
             &sub_id,
             "restricted: not a channel member",
         ));
-        return;
-    }
-
-    if filters_are_huddle_liveness_only(&filters) {
-        handle_huddle_liveness_req(
-            &sub_id,
-            &filters,
-            authorized_requested_channels.as_deref().unwrap_or_default(),
-            &conn,
-            &state,
-        )
-        .await;
         return;
     }
 
@@ -305,7 +274,6 @@ pub async fn handle_req(
             &pubkey_bytes,
             &conn,
             &state,
-            trace_state.as_ref(),
         )
         .await;
         return;
@@ -404,7 +372,7 @@ pub async fn handle_req(
 
     // Phase 2 — DB reads, bounded-concurrent. `buffered` (not `buffer_unordered`)
     // yields results in input order, so phase 3 observes filters in their
-    // original order and NIP-01 dedupe / conformance-trace / error semantics are
+    // original order and NIP-01 dedupe / error semantics are
     // byte-identical to the previous serial loop.
     use futures_util::stream::{self, StreamExt};
     let db = state.db.clone();
@@ -420,7 +388,7 @@ pub async fn handle_req(
     .buffered(FILTER_QUERY_CONCURRENCY);
 
     // Phase 3 — post-processing, strictly in filter order.
-    while let Some((idx, per_filter_channel, filter_events)) = results.next().await {
+    while let Some((idx, _per_filter_channel, filter_events)) = results.next().await {
         let filter = &filters[idx];
         let events = match filter_events {
             Ok(evs) => evs,
@@ -430,47 +398,6 @@ pub async fn handle_req(
                 return;
             }
         };
-
-        // Conformance read-seam emit (non-search lane). Project each row's
-        // true community label via a per-channel lookup independent of the
-        // query's WHERE clause — see `record_read_message_rows` for the
-        // (B) projection strategy and the missing-lookup ImplBug
-        // guard-rail. Skipped silently if `trace_state` is `None` (only
-        // happens on malformed pubkey, a separate failure path).
-        // `tracer.enabled()` short-circuits the whole block on the production
-        // `NoopTracer`: the `communities_of_channels` lookup below is a
-        // `channels` read whose only consumer is `record_read_message_rows`,
-        // and this emit runs once PER FILTER. Gating on `trace_state` alone was
-        // not enough — that is `Some` for every well-formed request.
-        if let Some(state_snap) = trace_state.as_ref().filter(|_| state.tracer.enabled()) {
-            let row_channels: Vec<Option<uuid::Uuid>> =
-                events.iter().map(|e| e.channel_id).collect();
-            let distinct: Vec<uuid::Uuid> = {
-                let mut s: std::collections::BTreeSet<uuid::Uuid> =
-                    std::collections::BTreeSet::new();
-                for c in row_channels.iter().flatten() {
-                    s.insert(*c);
-                }
-                s.into_iter().collect()
-            };
-            let channel_communities = match state.db.communities_of_channels(&distinct).await {
-                Ok(m) => m,
-                Err(e) => {
-                    warn!(
-                        conn_id = %conn_id, sub_id = %sub_id,
-                        "conformance row-community lookup failed: {e}"
-                    );
-                    std::collections::HashMap::new()
-                }
-            };
-            crate::conformance::record_read_message_rows(
-                &state.tracer,
-                state_snap,
-                per_filter_channel,
-                &row_channels,
-                &channel_communities,
-            );
-        }
 
         for stored in &events {
             // Per-filter NIP-01 matching — use the current filter only, not the
@@ -640,7 +567,6 @@ async fn handle_search_req(
     reader_pubkey_bytes: &[u8],
     conn: &ConnectionState,
     state: &AppState,
-    trace_state: Option<&crate::conformance::AbstractState>,
 ) {
     // The community-wide channel scope (no #h tag on the filter). `None` means
     // "no accessible channels and no global access" → EOSE, exactly as the
@@ -765,46 +691,6 @@ async fn handle_search_req(
                         break;
                     }
                 };
-
-                // Conformance read-seam emit (search lane). Same (B)
-                // projection + missing-lookup guard-rail as the
-                // non-search path — see `record_read_by_id_rows`. The
-                // `filter_channel` is `None`: search at the abstract
-                // level isn't bound to a single channel filter, the
-                // per-row `channel_id` carries the channel identity
-                // honestly.
-                // Same `enabled()` gate as the non-search lane: skip the
-                // trace-only `channels` lookup when nothing observes the emit.
-                if let Some(state_snap) = trace_state.filter(|_| state.tracer.enabled()) {
-                    let row_channels: Vec<Option<uuid::Uuid>> =
-                        events.iter().map(|e| e.channel_id).collect();
-                    let distinct: Vec<uuid::Uuid> = {
-                        let mut s: std::collections::BTreeSet<uuid::Uuid> =
-                            std::collections::BTreeSet::new();
-                        for c in row_channels.iter().flatten() {
-                            s.insert(*c);
-                        }
-                        s.into_iter().collect()
-                    };
-                    let channel_communities =
-                        match state.db.communities_of_channels(&distinct).await {
-                            Ok(m) => m,
-                            Err(e) => {
-                                warn!(
-                                    sub_id = %sub_id,
-                                    "conformance row-community lookup failed: {e}"
-                                );
-                                std::collections::HashMap::new()
-                            }
-                        };
-                    crate::conformance::record_read_by_id_rows(
-                        &state.tracer,
-                        state_snap,
-                        None,
-                        &row_channels,
-                        &channel_communities,
-                    );
-                }
 
                 let event_map: std::collections::HashMap<[u8; 32], &buzz_core::StoredEvent> =
                     events
@@ -1308,128 +1194,6 @@ pub(crate) fn extract_channel_ids_from_filters(filters: &[Filter]) -> Option<Vec
     Some(channel_ids)
 }
 
-fn filters_are_huddle_liveness_only(filters: &[Filter]) -> bool {
-    !filters.is_empty()
-        && filters.iter().all(|filter| {
-            filter.kinds.as_ref().is_some_and(|kinds| {
-                kinds.len() == 1
-                    && kinds
-                        .iter()
-                        .all(|kind| kind.as_u16() as u32 == KIND_HUDDLE_LIVENESS)
-            })
-        })
-}
-
-fn huddle_liveness_session_ids(filters: &[Filter]) -> Vec<uuid::Uuid> {
-    let d_tag = nostr::SingleLetterTag::lowercase(nostr::Alphabet::D);
-    let mut session_ids = Vec::new();
-    for filter in filters {
-        if let Some(values) = filter.generic_tags.get(&d_tag) {
-            for value in values {
-                if let Ok(session_id) = value.parse::<uuid::Uuid>() {
-                    if !session_ids.contains(&session_id) {
-                        session_ids.push(session_id);
-                    }
-                }
-            }
-        }
-    }
-    session_ids.truncate(MAX_EXPLICIT_CHANNEL_VALUES);
-    session_ids
-}
-
-async fn handle_huddle_liveness_req(
-    sub_id: &str,
-    filters: &[Filter],
-    parent_channel_ids: &[uuid::Uuid],
-    conn: &ConnectionState,
-    state: &AppState,
-) {
-    if parent_channel_ids.is_empty() {
-        conn.send(RelayMessage::closed(
-            sub_id,
-            "restricted: huddle liveness requires an authorized #h channel",
-        ));
-        return;
-    }
-
-    let session_ids = huddle_liveness_session_ids(filters);
-    let linked_sessions = match state
-        .db
-        .huddle_started_links(conn.tenant.community(), parent_channel_ids, &session_ids)
-        .await
-    {
-        Ok(links) => links,
-        Err(error) => {
-            warn!("Huddle liveness linkage batch failed: {error}");
-            conn.send(RelayMessage::closed(sub_id, "error: database error"));
-            return;
-        }
-    };
-
-    for (session_id, parent_channel_id, _creator) in linked_sessions {
-        let generation = if let Some(mesh) = state.mesh() {
-            match mesh
-                .directory
-                .lookup(conn.tenant.community(), session_id)
-                .await
-            {
-                Ok(Some(lease)) if lease.profile == buzz_relay_mesh::Profile::HuddleControl => {
-                    lease.generation.to_string()
-                }
-                Ok(_) => continue,
-                Err(error) => {
-                    warn!(session_id = %session_id, "Huddle liveness lease lookup failed: {error}");
-                    conn.send(RelayMessage::closed(sub_id, "error: liveness unavailable"));
-                    return;
-                }
-            }
-        } else if state
-            .audio_rooms
-            .get(conn.tenant.community(), session_id)
-            .is_some_and(|room| !room.is_empty())
-        {
-            state.huddle_liveness_generation.to_string()
-        } else {
-            continue;
-        };
-
-        let session = session_id.to_string();
-        let parent = parent_channel_id.to_string();
-        let tags = match (
-            nostr::Tag::parse(["d", session.as_str()]),
-            nostr::Tag::parse(["h", parent.as_str()]),
-        ) {
-            (Ok(d), Ok(h)) => vec![d, h],
-            _ => continue,
-        };
-        let content = serde_json::json!({
-            "ephemeral_channel_id": session,
-            "generation": generation,
-        })
-        .to_string();
-        let event = match nostr::EventBuilder::new(
-            nostr::Kind::Custom(KIND_HUDDLE_LIVENESS as u16),
-            content,
-        )
-        .tags(tags)
-        .sign_with_keys(&state.relay_keypair)
-        {
-            Ok(event) => event,
-            Err(error) => {
-                warn!(session_id = %session_id, "Huddle liveness signing failed: {error}");
-                conn.send(RelayMessage::closed(sub_id, "error: signing failed"));
-                return;
-            }
-        };
-        if !conn.send(RelayMessage::event(sub_id, &event)) {
-            return;
-        }
-    }
-
-    conn.send(RelayMessage::eose(sub_id));
-}
-
 async fn release_subscription_topics(
     state: &AppState,
     tenant: &TenantContext,
@@ -1717,40 +1481,6 @@ mod tests {
     use nostr::{Alphabet, Filter, SingleLetterTag};
 
     #[test]
-    fn huddle_liveness_filters_require_only_the_snapshot_kind() {
-        let liveness = Filter::new().kind(nostr::Kind::Custom(KIND_HUDDLE_LIVENESS as u16));
-        let mixed = liveness.clone().kind(nostr::Kind::Custom(
-            buzz_core::kind::KIND_HUDDLE_STARTED as u16,
-        ));
-
-        assert!(filters_are_huddle_liveness_only(&[liveness]));
-        assert!(!filters_are_huddle_liveness_only(&[mixed]));
-        assert!(!filters_are_huddle_liveness_only(&[]));
-    }
-
-    #[test]
-    fn huddle_liveness_session_ids_are_deduplicated_and_bounded() {
-        let d_tag = SingleLetterTag::lowercase(Alphabet::D);
-        let input = (0..MAX_EXPLICIT_CHANNEL_VALUES + 16)
-            .map(|_| uuid::Uuid::new_v4())
-            .collect::<Vec<_>>();
-        let first = input.iter().fold(Filter::new(), |filter, session_id| {
-            filter.custom_tag(d_tag, session_id.to_string())
-        });
-        let second = Filter::new()
-            .custom_tag(d_tag, input[0].to_string())
-            .custom_tag(d_tag, input[1].to_string());
-
-        let extracted = huddle_liveness_session_ids(&[first, second]);
-        let extracted_set = extracted.iter().copied().collect::<HashSet<_>>();
-        let input_set = input.iter().copied().collect::<HashSet<_>>();
-
-        assert_eq!(extracted.len(), MAX_EXPLICIT_CHANNEL_VALUES);
-        assert_eq!(extracted_set.len(), extracted.len());
-        assert!(extracted_set.is_subset(&input_set));
-    }
-
-    #[test]
     fn global_queries_push_access_scope_before_limit() {
         let accessible = vec![uuid::Uuid::new_v4(), uuid::Uuid::new_v4()];
         let mut query = EventQuery::for_community(buzz_core::tenant::CommunityId::from_uuid(
@@ -1838,8 +1568,8 @@ mod tests {
     /// per-filter results in original filter order even when an earlier
     /// filter's DB query completes *after* a later one. `buffered` guarantees
     /// this; `buffer_unordered` would not. If this test fails, NIP-01 dedupe
-    /// order (`seen_ids` insertion order = filter order), conformance-trace
-    /// row order, and first-error-wins semantics are all broken.
+    /// order (`seen_ids` insertion order = filter order), row order,
+    /// and first-error-wins semantics are all broken.
     #[tokio::test]
     async fn filter_query_pipeline_preserves_filter_order() {
         use futures_util::stream::{self, StreamExt};
