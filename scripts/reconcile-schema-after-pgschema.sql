@@ -422,3 +422,18 @@ ON CONFLICT (key, version) DO NOTHING;
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_settings', 'Signal Story is a single community; versioned admin settings')
 ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story activity log (migration 1003): extended statistics are not part of the desired
+-- state, so converge them here. They keep the planner right for "who and what together".
+CREATE STATISTICS IF NOT EXISTS audit_log_activity_actor_action_stats (dependencies, mcv)
+    ON actor_kind, actor_id, action FROM audit_log;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_statistic_ext
+        WHERE stxname = 'audit_log_activity_actor_action_stats'
+          AND stxrelid = to_regclass(format('%I.%I', current_schema(), 'audit_log'))
+    ) THEN
+        RAISE EXCEPTION 'audit_log activity statistics must exist after pgschema apply';
+    END IF;
+END $$;

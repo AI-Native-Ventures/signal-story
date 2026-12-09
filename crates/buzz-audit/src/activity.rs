@@ -54,16 +54,25 @@ pub async fn append_activity(
         .execute(&mut *conn)
         .await?;
 
+    // One round trip: the chain head (if any) and the database clock. The line's time comes from
+    // the database, not the relay, so two relay machines with different clocks still stamp lines
+    // in commit order (the lock is held to commit), which keeps keyset pages stable.
     let head = sqlx::query(
-        "SELECT seq, hash FROM audit_log WHERE community_id = $1 ORDER BY seq DESC LIMIT 1",
+        "SELECT h.seq, h.hash, h.created_at AS prev_at, clock_timestamp() AS now \
+         FROM (SELECT 1) one \
+         LEFT JOIN LATERAL ( \
+             SELECT seq, hash, created_at FROM audit_log WHERE community_id = $1 ORDER BY seq DESC LIMIT 1 \
+         ) h ON true",
     )
     .bind(community_id)
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
-    let (prev_seq, prev_hash): (i64, Option<Vec<u8>>) = match head {
-        Some(row) => (row.get("seq"), Some(row.get("hash"))),
-        None => (0, None),
-    };
+    let prev_seq: i64 = head.get::<Option<i64>, _>("seq").unwrap_or(0);
+    let prev_hash: Option<Vec<u8>> = head.get("hash");
+    let now: chrono::DateTime<chrono::Utc> = head.get("now");
+    // Never earlier than the line before it, even if the database clock was stepped back.
+    let prev_at: Option<chrono::DateTime<chrono::Utc>> = head.get("prev_at");
+    let stamped = prev_at.map_or(now, |prev| prev.max(now));
 
     let mut audit_entry = AuditEntry {
         community_id,
@@ -74,8 +83,8 @@ pub async fn append_activity(
         actor_pubkey: None,
         object_id: None,
         detail: entry.detail,
-        // Taken after the lock, so created_at never runs backwards along the chain.
-        created_at: to_storage_precision(chrono::Utc::now()),
+        // The database clock, read after the lock: created_at never runs backwards along the chain.
+        created_at: to_storage_precision(stamped),
         activity: Some(entry.fields),
     };
     audit_entry.hash = compute_hash(&audit_entry)?.to_vec();

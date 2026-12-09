@@ -138,6 +138,21 @@ impl TestDb {
             .expect("count activity")
     }
 
+    /// A pool that logs in as `user` with `password` to this test's database (a real login, so
+    /// `session_user` is that role, unlike the app pool, which switches role after logging in).
+    pub async fn connect_as(&self, user: &str, password: &str) -> PgPool {
+        let options = PgConnectOptions::from_str(&self.admin_url)
+            .expect("parse the test database url")
+            .database(&self.name)
+            .username(user)
+            .password(password);
+        PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .expect("connect as the login role")
+    }
+
     /// Record one line through the real write path (as the app role) and return its id.
     pub async fn record_sample(&self) -> i64 {
         self.record_one("admin.signed_in", activity::Actor::admin(self.owner_admin))

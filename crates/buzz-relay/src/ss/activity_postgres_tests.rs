@@ -138,6 +138,260 @@ async fn executor_settings_do_not_unlock_an_active_community() {
     assert_eq!(t.activity_count().await, 1);
 }
 
+/// Forge everything an app session can: fence the real Signal Story community with the executor
+/// settings (the tombstone trigger accepts them from anyone), shadow `communities` with a temp
+/// table that also says "fenced", then try to delete line `id`. Returns the DELETE's error. The
+/// transaction is rolled back.
+async fn forge_the_deletion_proof(pool: &sqlx::PgPool, id: i64) -> sqlx::Error {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "SELECT set_config('buzz.deletion_executor_community', $1, true), \
+                set_config('buzz.deletion_fence_generation', '1', true)",
+    )
+    .bind(SS_COMMUNITY_ID.to_string())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE public.communities SET deletion_state = 'fenced', deletion_fence_generation = 1 \
+         WHERE id = $1",
+    )
+    .bind(SS_COMMUNITY_ID)
+    .execute(&mut *tx)
+    .await
+    .expect("an app session can fence the community with self-set settings");
+    sqlx::raw_sql(
+        "CREATE TEMP TABLE communities (LIKE public.communities INCLUDING DEFAULTS); \
+         INSERT INTO pg_temp.communities (id, host, deletion_state, deletion_fence_generation) \
+         SELECT id, host, 'fenced', 1 FROM public.communities",
+    )
+    .execute(&mut *tx)
+    .await
+    .expect("an app session can create a temp table named communities");
+    let err = sqlx::query("DELETE FROM audit_log WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    tx.rollback().await.unwrap();
+    err
+}
+
+/// Guard: the trigger's deletion exception cannot be forged by the app role. Even when DELETE is
+/// (wrongly) granted to `ss_app`, a session that sets both executor settings, fences the real
+/// community, and shadows `communities` with a temp table is still refused by the trigger, both
+/// through the app pool (SET ROLE ss_app) and through a real login that inherits `ss_app`.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn app_role_cannot_forge_the_deletion_exception() {
+    let t = TestDb::new().await;
+    let id = t.record_sample().await;
+    // The failure the trigger must survive: a later grant gives the app role DELETE.
+    sqlx::raw_sql("GRANT DELETE ON audit_log TO ss_app")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+
+    // The app pool: the role is ss_app, the login is the test's connecting role.
+    let err = forge_the_deletion_proof(&t.app, id).await;
+    assert!(
+        err.to_string().contains(APPEND_ONLY),
+        "app pool, must be the trigger and not a privilege error: {err}"
+    );
+
+    // A real login role that inherits ss_app (its session_user is not the table owner).
+    let login = format!("ss_t7_login_{}", uuid::Uuid::new_v4().simple());
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE ROLE {login} LOGIN PASSWORD 'probe' IN ROLE ss_app"
+    )))
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let probe = t.connect_as(&login, "probe").await;
+    let err = forge_the_deletion_proof(&probe, id).await;
+    probe.close().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP ROLE {login}")))
+        .execute(&t.owner)
+        .await
+        .ok();
+    assert!(
+        err.to_string().contains(APPEND_ONLY),
+        "login role, must be the trigger and not a privilege error: {err}"
+    );
+
+    // Nothing moved: the line is there and the community is active.
+    assert_eq!(t.activity_count().await, 1);
+    let state: String = sqlx::query_scalar("SELECT deletion_state FROM communities WHERE id = $1")
+        .bind(SS_COMMUNITY_ID)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(state, "active");
+}
+
+/// The exception for the table owner: allowed only for a fenced community with the exact
+/// generation. 'quiescing', a wrong generation, a temp table posing as `communities`, and an
+/// active community are all refused; the fenced case really deletes (rolled back here).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn owner_may_delete_only_from_a_fenced_community_with_the_exact_generation() {
+    let t = TestDb::new().await;
+    let id = t.record_sample().await;
+    let attempt = |state: &'static str, generation: &'static str, temp_table: bool| {
+        let pool = t.owner.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            // The settings that let the state change below through the tombstone trigger.
+            sqlx::query(
+                "SELECT set_config('buzz.deletion_executor_community', $1, true), \
+                        set_config('buzz.deletion_fence_generation', '1', true)",
+            )
+            .bind(SS_COMMUNITY_ID.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            if state != "active" {
+                sqlx::query(
+                    "UPDATE communities SET deletion_state = $2, deletion_fence_generation = 1 \
+                     WHERE id = $1",
+                )
+                .bind(SS_COMMUNITY_ID)
+                .bind(state)
+                .execute(&mut *tx)
+                .await
+                .unwrap_or_else(|e| panic!("set the state {state}: {e}"));
+            }
+            // The generation the DELETE presents (which may not be the community's).
+            sqlx::query("SELECT set_config('buzz.deletion_fence_generation', $1, true)")
+                .bind(generation)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            if temp_table {
+                sqlx::raw_sql(
+                    "CREATE TEMP TABLE communities (LIKE public.communities INCLUDING DEFAULTS); \
+                     INSERT INTO pg_temp.communities (id, host, deletion_state, \
+                         deletion_fence_generation) \
+                     SELECT id, host, 'fenced', 0 FROM public.communities",
+                )
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            }
+            let result = sqlx::query("DELETE FROM audit_log WHERE id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await;
+            tx.rollback().await.unwrap();
+            result
+        }
+    };
+
+    let deleted = attempt("fenced", "1", false)
+        .await
+        .expect("fenced and exact");
+    assert_eq!(deleted.rows_affected(), 1);
+    for (state, generation, temp_table, why) in [
+        ("quiescing", "1", false, "quiescing is not a purge state"),
+        ("active", "0", false, "an active community"),
+        ("active", "0", true, "a temp table posing as communities"),
+        ("fenced", "2", false, "the wrong generation"),
+        (
+            "fenced",
+            "99999999999999999999",
+            false,
+            "an out of range generation",
+        ),
+    ] {
+        let err = attempt(state, generation, temp_table).await.expect_err(why);
+        assert!(err.to_string().contains(APPEND_ONLY), "{why}: {err}");
+    }
+    assert_eq!(t.activity_count().await, 1);
+}
+
+/// Guard: the hash covers Colony entries (no activity columns) too. A Colony entry edited behind
+/// the triggers' back is caught by `verify_chain`.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn editing_a_colony_entry_breaks_the_chain() {
+    let t = TestDb::new().await;
+    let audit = AuditService::new(t.app.clone());
+    audit
+        .log(NewAuditEntry {
+            community_id: CommunityId::from_uuid(SS_COMMUNITY_ID),
+            action: AuditAction::MediaUploaded,
+            actor_pubkey: Some(vec![5; 32]),
+            object_id: Some("blob".into()),
+            detail: json!({"size": 1}),
+        })
+        .await
+        .unwrap();
+    t.record_n(2).await;
+    assert_eq!(
+        buzz_audit::verify_chain(&t.app, SS_COMMUNITY_ID)
+            .await
+            .unwrap(),
+        3
+    );
+    let mut tx = t.owner.begin().await.unwrap();
+    sqlx::raw_sql("ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only_rows")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE audit_log SET object_id = 'other' WHERE seq = 1")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let verified = buzz_audit::verify_chain(&t.app, SS_COMMUNITY_ID).await;
+    assert!(
+        matches!(verified, Err(AuditError::HashMismatch { seq: 1 })),
+        "{verified:?}"
+    );
+}
+
+/// Guard: `id` is unique within the community (the keyset tie-break). The app role cannot repeat
+/// one with OVERRIDING SYSTEM VALUE.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn line_ids_cannot_repeat() {
+    let t = TestDb::new().await;
+    let id = t.record_sample().await;
+    let err = sqlx::query(
+        "INSERT INTO audit_log (community_id, id, seq, hash, action, created_at, \
+             actor_kind, actor_id, target_kind, target_id) \
+         OVERRIDING SYSTEM VALUE \
+         VALUES ($1, $2, 2, sha256('x'::bytea), 'admin.signed_in', now(), 'person', 'a', 'admin', 'a')",
+    )
+    .bind(SS_COMMUNITY_ID)
+    .bind(id)
+    .execute(&t.app)
+    .await
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("idx_audit_log_community_id"),
+        "{err}"
+    );
+}
+
+/// Guard: a line's time comes from the database clock and never runs backwards along the chain
+/// (a relay clock far in the past or future makes no difference).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn line_times_never_run_backwards() {
+    let t = TestDb::new().await;
+    t.record_n(6).await;
+    let times: Vec<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT created_at FROM audit_log ORDER BY seq")
+            .fetch_all(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(times.len(), 6);
+    assert!(times.windows(2).all(|w| w[0] <= w[1]), "{times:?}");
+    let drift = chrono::Utc::now() - *times.last().unwrap();
+    assert!(drift.num_seconds().abs() < 60, "{drift}");
+}
+
 /// Guard: the app role holds exactly SELECT and INSERT on the log (catalog view of the same
 /// refusal, so a changed grant shows up even if no statement happens to be tried).
 #[tokio::test]

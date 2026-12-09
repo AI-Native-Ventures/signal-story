@@ -1428,29 +1428,52 @@ CREATE INDEX idx_audit_log_activity_actor
     ON audit_log (actor_id, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
 CREATE INDEX idx_audit_log_activity_action
     ON audit_log (action, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_actor_action
+    ON audit_log (actor_id, action, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_system_action
+    ON audit_log (action, created_at DESC, id DESC) WHERE actor_kind = 'system';
+CREATE UNIQUE INDEX idx_audit_log_community_id ON audit_log (community_id, id);
 
 -- The log is append-only for everyone, owner included (migration 1003).
 CREATE FUNCTION audit_log_refuse_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 DECLARE
-    executor_community TEXT := current_setting('buzz.deletion_executor_community', true);
-    executor_generation TEXT := current_setting('buzz.deletion_fence_generation', true);
+    executor_community TEXT := pg_catalog.current_setting('buzz.deletion_executor_community', true);
+    executor_generation TEXT := pg_catalog.current_setting('buzz.deletion_fence_generation', true);
+    table_owner NAME;
 BEGIN
-    -- The one path that removes rows: the community deletion executor, purging a community that
-    -- is no longer active, in a transaction that presents that community's exact fence
-    -- generation (the same proof `assert_community_write_allowed` accepts, plus a lifecycle
-    -- that has left 'active'). Signal Story's own community is never fenced, so for it nothing
-    -- passes. Never UPDATE, never TRUNCATE.
+    -- The one path that removes rows: the community deletion executor purging a community.
+    -- Every condition must hold:
+    --   * it is a row DELETE (never UPDATE, never TRUNCATE);
+    --   * the session is not the app role (session_user and current_user);
+    --   * the session AND the current role are the table owner, the role the executor runs as;
+    --   * the transaction presents the community's exact fence generation in the two settings
+    --     the executor sets (any connection can set those, so they are only half of the proof);
+    --   * the community is in a state the executor purges in: 'fenced' (the purge) or
+    --     'tombstone' (a resumed purge), the same two states `verify_lease_and_fence` requires.
+    -- `public.communities` is schema-qualified and the function pins its search_path, so a
+    -- temporary table named communities cannot stand in for the real one.
     IF TG_OP = 'DELETE'
+       AND session_user <> 'ss_app'
+       AND current_user <> 'ss_app'
        AND executor_community = OLD.community_id::TEXT
-       AND executor_generation ~ '^[0-9]+$'
-       AND EXISTS (
-           SELECT 1 FROM communities c
-            WHERE c.id = OLD.community_id
-              AND c.deletion_state <> 'active'
-              AND c.deletion_fence_generation = executor_generation::BIGINT
-       ) THEN
-        RETURN OLD;
+       AND executor_generation ~ '^[0-9]{1,18}$' THEN
+        SELECT pg_catalog.pg_get_userbyid(c.relowner)
+          INTO table_owner
+          FROM pg_catalog.pg_class c
+         WHERE c.oid = TG_RELID;
+        IF session_user = table_owner
+           AND current_user = table_owner
+           AND EXISTS (
+               SELECT 1 FROM public.communities c
+                WHERE c.id = OLD.community_id
+                  AND c.deletion_state IN ('fenced', 'tombstone')
+                  AND c.deletion_fence_generation = executor_generation::BIGINT
+           ) THEN
+            RETURN OLD;
+        END IF;
     END IF;
     RAISE EXCEPTION 'activity log is append-only';
 END;
