@@ -275,6 +275,49 @@ test("the VM's error is the VM's: a new VM with no error clears it", async () =>
   assert.equal(t.screen.queryByText("Add your name"), null);
 });
 
+test("a second submit (Enter in a field) while the send is pending does nothing", async () => {
+  const first = deferred();
+  const calls = [];
+  const t = await show({
+    vm: fromFixture(),
+    onSubmit: (d) => {
+      calls.push(d.slug);
+      return first.promise;
+    },
+  });
+  const form = name(t).closest("form");
+  t.fireEvent.submit(form);
+  t.fireEvent.submit(form);
+  assert.deepEqual(calls, ["royal-funeral"], "the second submit is dropped");
+  await t.act(async () => {
+    first.resolve();
+    await first.promise;
+  });
+  t.fireEvent.submit(form);
+  assert.equal(calls.length, 2, "free again once the send settled");
+});
+
+test("the empty-name error clears when the name changes and returns only on a new refused submit", async () => {
+  const t = await show({
+    vm: { ...fromFixture(), name: "" },
+    onSubmit: () => {},
+  });
+  t.fireEvent.click(make(t));
+  assert.ok(t.screen.getByText("Add your name"));
+  // Still blank after an edit ("!!!" has no address): the error is gone until the next refused submit.
+  t.fireEvent.change(name(t), { target: { value: "!!!" } });
+  assert.ok(!t.screen.queryByText("Add your name"), "the error is gone");
+  assert.equal(name(t).getAttribute("aria-invalid"), null);
+  t.fireEvent.click(make(t));
+  assert.ok(t.screen.getByText("Add your name"));
+  // Typing a good name and then deleting it again does not bring the old error back.
+  t.fireEvent.change(name(t), { target: { value: "money" } });
+  t.fireEvent.change(name(t), { target: { value: "" } });
+  assert.ok(!t.screen.queryByText("Add your name"), "the error is gone");
+  t.fireEvent.click(make(t));
+  assert.ok(t.screen.getByText("Add your name"));
+});
+
 test("make the channel is busy while a send is pending, sends once, and frees itself when it fails", async () => {
   const first = deferred();
   const calls = [];

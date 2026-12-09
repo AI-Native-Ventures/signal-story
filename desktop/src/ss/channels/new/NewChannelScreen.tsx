@@ -54,8 +54,9 @@ const BACKDROP: CSSProperties = {
   background: "var(--ss-color-scrim-admin)",
 };
 // This board's box is 680 wide at most; the library's modal stops at 620 (the New campaign board).
-const FORM: CSSProperties = { width: "100%", maxWidth: 680, margin: 0 };
-const BOX: CSSProperties = { maxWidth: 680 };
+const BOX_WIDTH = 680;
+const FORM: CSSProperties = { width: "100%", maxWidth: BOX_WIDTH, margin: 0 };
+const BOX: CSSProperties = { maxWidth: BOX_WIDTH };
 const ROW: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -118,6 +119,8 @@ export function NewChannelScreen({ vm, onSubmit }: NewChannelScreenProps) {
   // Counts the refused submits: each one moves focus to the Name field once the error is drawn.
   const [refusals, setRefusals] = useState(0);
   const [sending, setSending] = useState(false);
+  // True from the send until it settles. A ref, so a second submit in the same tick (before a render) is stopped too.
+  const inFlight = useRef(false);
   const nameBox = useRef<HTMLDivElement>(null);
   const agentsId = useId();
   const postId = useId();
@@ -140,6 +143,8 @@ export function NewChannelScreen({ vm, onSubmit }: NewChannelScreenProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Enter in a field submits the form without going through the busy button, so the lock is checked here.
+    if (inFlight.current) return;
     if (blank) {
       setTriedBlank(true);
       setRefusals((count) => count + 1);
@@ -149,11 +154,13 @@ export function NewChannelScreen({ vm, onSubmit }: NewChannelScreenProps) {
       toDraft({ name, purpose, agents, postWhen, tellMe }),
     );
     if (result && typeof result.then === "function") {
+      inFlight.current = true;
       setSending(true);
-      result.then(
-        () => setSending(false),
-        () => setSending(false),
-      );
+      const settle = () => {
+        inFlight.current = false;
+        setSending(false);
+      };
+      result.then(settle, settle);
     }
   }
 
@@ -183,7 +190,11 @@ export function NewChannelScreen({ vm, onSubmit }: NewChannelScreenProps) {
                 <TextField
                   label={t("p6.channelNew.name")}
                   value={name}
-                  onChange={setName}
+                  onChange={(next) => {
+                    // The empty-name error comes back only on a new refused submit.
+                    setTriedBlank(false);
+                    setName(next);
+                  }}
                   error={error ? t(ERROR_KEY[error]) : undefined}
                 />
               </div>
