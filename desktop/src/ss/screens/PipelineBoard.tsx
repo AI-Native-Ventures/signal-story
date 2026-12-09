@@ -221,6 +221,9 @@ export function PipelineBoard({
       string,
       {
         due: number;
+        /** Moves issued for this card so far, and the number of the newest one the server accepted. */
+        issued: number;
+        acceptedSeq: number;
         failed: boolean;
         focused: boolean;
         confirmed: { stage: PipelineStage; index?: number };
@@ -269,6 +272,8 @@ export function PipelineBoard({
     if (!record) {
       record = {
         due: 0,
+        issued: 0,
+        acceptedSeq: 0,
         failed: false,
         focused: false,
         confirmed: { stage: from.stage, index: from.index },
@@ -277,6 +282,8 @@ export function PipelineBoard({
     }
     const mine = record;
     mine.due += 1;
+    mine.issued += 1;
+    const seq = mine.issued;
     // The card is a new element in its new column: if the keyboard was on it (or on its stage button), give it back.
     const active = document.activeElement as HTMLElement | null;
     if (active?.closest("[data-card]")?.getAttribute("data-card") === id) {
@@ -294,8 +301,14 @@ export function PipelineBoard({
     // A new view model came in while this was pending: it is the truth, this answer is old.
     if (inFlight.current.get(id) !== mine) return;
     mine.due -= 1;
-    if (accepted) mine.confirmed = { stage: to };
-    else mine.failed = true;
+    // Only the newest accepted move sets the confirmed place: the server applied them in the order they were sent, so
+    // an older answer that arrives late must not undo a newer one. A refusal never lowers it.
+    if (accepted) {
+      if (seq > mine.acceptedSeq) {
+        mine.acceptedSeq = seq;
+        mine.confirmed = { stage: to };
+      }
+    } else mine.failed = true;
     if (mine.due > 0) return;
     inFlight.current.delete(id);
     const now = locate(cardsRef.current, id);

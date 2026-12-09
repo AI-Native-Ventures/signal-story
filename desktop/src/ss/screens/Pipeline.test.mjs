@@ -453,21 +453,45 @@ test("a lane with nothing hidden keeps the board's empty 'more' row (18px of the
   assert.equal(column("Offer sent").lastElementChild.textContent, "842 more");
 });
 
-test("a new view model replaces the cards moved here, and a late answer for the old one is ignored", async () => {
+test("a new view model replaces the cards moved here, and a late refusal for the old one changes nothing", async () => {
   const { pending, onMove } = slowMoves();
   const view = await draw({ vm: vm(), onMove });
   const { createElement } = await import("react");
   const { PipelineScreen } = await import("./Pipeline.tsx");
-  const { fireEvent, waitFor, within, column } = await tools();
+  const { act, fireEvent, within, column } = await tools();
   press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
   assert.ok(within(column("Said Build it")).getByText("TL Reupholstery"));
-  // Fresh data arrives with the card still in Offer sent.
-  view.rerender(createElement(PipelineScreen, { vm: vm(), onMove }));
-  assert.ok(within(column("Offer sent")).getByText("TL Reupholstery"));
-  pending[0].reject(new Error("late"));
-  await waitFor(() =>
-    assert.ok(within(column("Offer sent")).queryByText("TL Reupholstery")),
-  );
+  // Fresh data: the server has the card in Preview sent (neither where it was nor where this admin sent it).
+  const fresh = vm();
+  const [card] = fresh.columns[1].cards.splice(1, 1);
+  fresh.columns[3].cards.push(card);
+  assert.equal(card.id, "b2");
+  view.rerender(createElement(PipelineScreen, { vm: fresh, onMove }));
+  assert.ok(within(column("Preview sent")).getByText("TL Reupholstery"));
+  // The late refusal of the old move settles. A wrong restore would put the card back in Offer sent.
+  await act(async () => {
+    pending[0].reject(new Error("late"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.ok(within(column("Preview sent")).getByText("TL Reupholstery"));
+  assert.ok(!within(column("Offer sent")).queryByText("TL Reupholstery"));
+  assert.ok(!within(column("Said Build it")).queryByText("TL Reupholstery"));
+  assert.equal(alertText(), "");
+});
+
+test("rejected_move_restores: both moves accepted, answers in reverse order: the card stays in the later column", async () => {
+  const { pending, onMove } = slowMoves();
+  await draw({ vm: vm(), onMove });
+  const { act, fireEvent, within, column } = await tools();
+  press(fireEvent, within, column, "Offer sent", "TL Reupholstery", NEXT);
+  press(fireEvent, within, column, "Said Build it", "TL Reupholstery", NEXT);
+  assert.ok(within(column("Preview sent")).getByText("TL Reupholstery"));
+  await act(async () => {
+    pending[1].resolve();
+    pending[0].resolve();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.ok(within(column("Preview sent")).getByText("TL Reupholstery"));
   assert.ok(!within(column("Said Build it")).queryByText("TL Reupholstery"));
   assert.equal(alertText(), "");
 });
