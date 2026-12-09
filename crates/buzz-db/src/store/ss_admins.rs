@@ -11,8 +11,8 @@
 //! * [`lock_everything`]: reads the partial index `ss_admins_active_everything`, at most a few
 //!   rows, locked in id order so two writers never deadlock.
 //!
-//! Email is `citext`: sqlx does not decode that type as text, so every select casts it to text
-//! and every bind casts back.
+//! Email is stored lower case (the table refuses anything else). `insert` lower-cases what it is
+//! given; callers that look an address up must lower-case it first.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -63,7 +63,7 @@ pub struct DeviceAdmin {
     pub role: String,
 }
 
-const ADMIN_COLUMNS: &str = "id, email::text AS email, name, cell, photo_media_id, role, status, \
+const ADMIN_COLUMNS: &str = "id, email, name, cell, photo_media_id, role, status, \
                              notify, created_at";
 
 /// The active admin who owns a live (not signed out) device key, with their role right now.
@@ -96,7 +96,7 @@ pub async fn get(conn: &mut PgConnection, id: Uuid) -> Result<Option<AdminRow>, 
 /// One query: no per-admin lookups.
 pub async fn list_with_last_in(conn: &mut PgConnection) -> Result<Vec<AdminListRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT a.id, a.email::text AS email, a.name, a.cell, a.photo_media_id, a.role, a.status, \
+        "SELECT a.id, a.email, a.name, a.cell, a.photo_media_id, a.role, a.status, \
                 a.notify, a.created_at, d.last_seen_at, d.last_city \
          FROM ss_admins a \
          LEFT JOIN ( \
@@ -217,7 +217,7 @@ pub async fn insert(
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO ss_admins (email, name, role, created_by) \
-         VALUES ($1::citext, $2, $3, $4) RETURNING id",
+         VALUES (lower($1), $2, $3, $4) RETURNING id",
     )
     .bind(email)
     .bind(name)

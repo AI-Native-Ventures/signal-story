@@ -405,7 +405,8 @@ pub enum BootstrapError {
     Database(#[from] sqlx::Error),
 }
 
-/// Trim and sanity-check an email address. No mail is sent; this only keeps typos out.
+/// Trim, lower-case and sanity-check an email address. No mail is sent; this only keeps typos
+/// out. Admin emails are stored and looked up in lower case.
 pub fn normalize_email(raw: &str) -> Option<String> {
     let email = raw.trim();
     let (local, domain) = email.split_once('@')?;
@@ -416,7 +417,7 @@ pub fn normalize_email(raw: &str) -> Option<String> {
         && !domain.starts_with('.')
         && !domain.ends_with('.')
         && !email.chars().any(|c| c.is_whitespace() || c.is_control());
-    ok.then(|| email.to_owned())
+    ok.then(|| email.to_lowercase())
 }
 
 /// Create the first Everything admin and the seven agent rows they own, in one transaction,
@@ -481,6 +482,10 @@ mod tests {
     fn email_check_keeps_typos_out() {
         assert_eq!(
             normalize_email("  ada@example.test "),
+            Some("ada@example.test".to_owned())
+        );
+        assert_eq!(
+            normalize_email("Ada@Example.TEST"),
             Some("ada@example.test".to_owned())
         );
         for bad in [

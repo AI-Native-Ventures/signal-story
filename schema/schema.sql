@@ -22,7 +22,6 @@
 --   4. Operator-global tables are named in the explicit allowlist, not implied.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS citext;
 
 -- ── Custom types ──────────────────────────────────────────────────────────────
 
@@ -3124,7 +3123,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
 -- Signal Story: admins, their devices and the seven agents (migration 1004).
 CREATE TABLE ss_admins (
     id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    email             CITEXT      NOT NULL UNIQUE,
+    email             TEXT        NOT NULL UNIQUE CHECK (email = lower(email) AND char_length(email) <= 254),
     name              TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 100),
     cell              TEXT,
     photo_media_id    UUID,

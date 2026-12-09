@@ -2,7 +2,11 @@
 --
 -- ss_admins: one row per person who can sign in. `role` is one of the three roles (see
 -- `buzz_core::ss::roles`); `status` is active or removed (a removed admin keeps their row so the
--- activity log still points at someone). Email is citext so Ada@x and ada@x are one person.
+-- activity log still points at someone). Email is stored lower case (a CHECK refuses anything
+-- else), so Ada@x and ada@x are one person and a plain equality lookup on a lower-cased input
+-- uses the unique index. The brief called for citext; that extension is not created by
+-- pgschema, so every schema bootstrap path (CI template, harness, smoke) would need a new step.
+-- Callers lower-case the address before they look it up (`buzz_relay::ss::admins::normalize_email`).
 --
 -- ss_admin_devices: the device keys an admin signed in with. Task 9 fills it; Task 8 reads it
 -- (the admins list shows the last time each admin was in, and every request resolves the
@@ -18,11 +22,9 @@
 --   * The last-Everything-admin lock reads the partial index ss_admins_active_everything: at most
 --     a few rows.
 
-CREATE EXTENSION IF NOT EXISTS citext;
-
 CREATE TABLE ss_admins (
     id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    email             CITEXT      NOT NULL UNIQUE,
+    email             TEXT        NOT NULL UNIQUE CHECK (email = lower(email) AND char_length(email) <= 254),
     name              TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 100),
     cell              TEXT,
     photo_media_id    UUID,

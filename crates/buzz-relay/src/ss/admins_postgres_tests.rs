@@ -610,10 +610,13 @@ async fn the_restricted_login_cannot_break_the_shape() {
         .execute(&t.db.app)
         .await
         .unwrap_err();
-    assert!(
-        err.to_string().contains("ss_admins_email_key"),
-        "email is case-insensitive: {err}"
-    );
+    assert!(err.to_string().contains("ss_admins_email_check"), "{err}");
+    // `insert` lower-cases, so the same address in another case is a duplicate, not a second row.
+    let mut conn = t.db.app.acquire().await.unwrap();
+    let err = buzz_db::ss_admins::insert(&mut conn, "ADA@Example.test", "Twin", "see_money", None)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("ss_admins_email_key"), "{err}");
 }
 
 // ---- first admin ----------------------------------------------------------------------------
@@ -623,16 +626,15 @@ async fn the_restricted_login_cannot_break_the_shape() {
 #[ignore = "requires Postgres"]
 async fn bootstrap_creates_the_first_admin_and_seven_agents_once() {
     let t = TestDb::new().await;
-    let id = bootstrap_first_admin(&t.app, " ada@example.test ", "Ada")
+    let id = bootstrap_first_admin(&t.app, " Ada@Example.TEST ", "Ada")
         .await
         .unwrap();
 
-    let row =
-        sqlx::query("SELECT email::text AS email, name, role, status FROM ss_admins WHERE id = $1")
-            .bind(id)
-            .fetch_one(&t.owner)
-            .await
-            .unwrap();
+    let row = sqlx::query("SELECT email, name, role, status FROM ss_admins WHERE id = $1")
+        .bind(id)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
     assert_eq!(row.get::<String, _>("email"), "ada@example.test");
     assert_eq!(row.get::<String, _>("role"), "everything");
     assert_eq!(row.get::<String, _>("status"), "active");
