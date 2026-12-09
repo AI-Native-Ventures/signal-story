@@ -88,6 +88,8 @@ pub mod qualify;
 pub mod relay;
 /// Signal Story: pure rules (no I/O, no clock reads, no database).
 pub mod ss;
+/// Signal Story entrepreneur rules: pure money, call list and lifecycle functions.
+pub mod ss_entrepreneurs;
 /// Tenant identity — the server-resolved community key carried on scoped paths.
 pub mod tenant;
 /// Schnorr signature and event ID verification.
