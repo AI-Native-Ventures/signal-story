@@ -189,22 +189,31 @@ pub fn practice_passed(checks: &[bool], needed: usize) -> bool {
     checks.iter().filter(|ticked| **ticked).count() >= needed
 }
 
-/// Should this person be paused for no activity?
+/// Whole Johannesburg calendar days with no activity before `today`.
 ///
-/// Only an active person is ever paused: someone on a break, already paused, on trial or
-/// anywhere else is not. `last_activity` is the last recorded call or chat reply; the gap is
-/// counted in Johannesburg calendar days to `today` (a Johannesburg date).
+/// The day of the last activity and `today` itself are not counted: only the days in between,
+/// which are over and had no recorded call or chat reply. Activity at 23:59 on the 17th and a
+/// sweep on the 31st give 13 (the 18th to the 30th), never 14, so nobody is counted a day
+/// early. Never negative. `today` is a Johannesburg date.
+pub fn whole_idle_days(last_activity: DateTime<Utc>, today: NaiveDate) -> i64 {
+    let last_day = last_activity.with_timezone(&Johannesburg).date_naive();
+    (today - last_day).num_days().saturating_sub(1).max(0)
+}
+
+/// Should this person be paused for no activity (`entrepreneurs.pause_after_days`)?
+///
+/// Only an `Active` person is ever auto-paused. Someone on a break, already paused, on trial,
+/// or anywhere else in the lifecycle is not (the lifecycle table allows `Pause` only from
+/// `Active` or `OnBreak`, and a break is never cut short by the sweep). The person is paused
+/// once [`whole_idle_days`] reaches `days`: with 14, activity on 1 Dec pauses on 16 Dec (the
+/// 2nd to the 15th were idle) and not on 15 Dec.
 pub fn should_pause(
     status: Status,
     last_activity: DateTime<Utc>,
     today: NaiveDate,
     days: u32,
 ) -> bool {
-    if status != Status::Active {
-        return false;
-    }
-    let last_day = last_activity.with_timezone(&Johannesburg).date_naive();
-    (today - last_day).num_days() >= i64::from(days)
+    status == Status::Active && whole_idle_days(last_activity, today) >= i64::from(days)
 }
 
 /// The checks on a voice note (Task 41 fills them; the server verifies quotes first).

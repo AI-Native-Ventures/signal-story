@@ -176,26 +176,53 @@ fn practice_needs_3_of_4_checks() {
 
 #[test]
 fn pause_at_14_days_of_no_activity() {
-    // Last activity Tuesday 1 Dec, 10:00 Johannesburg.
+    // Last activity Tuesday 1 Dec, 10:00 Johannesburg: the 2nd to the 15th are 14 idle days.
     let last = Johannesburg
         .with_ymd_and_hms(2026, 12, 1, 10, 0, 0)
         .single()
         .expect("time")
         .with_timezone(&Utc);
-    assert!(should_pause(Status::Active, last, date(2026, 12, 15), 14));
-    assert!(!should_pause(Status::Active, last, date(2026, 12, 14), 14));
+    assert_eq!(whole_idle_days(last, date(2026, 12, 15)), 13);
+    assert_eq!(whole_idle_days(last, date(2026, 12, 16)), 14);
+    assert!(should_pause(Status::Active, last, date(2026, 12, 16), 14));
+    assert!(!should_pause(Status::Active, last, date(2026, 12, 15), 14));
     assert!(should_pause(Status::Active, last, date(2026, 12, 20), 14));
+    // Active today or in the future: no idle days, never negative.
+    assert_eq!(whole_idle_days(last, date(2026, 12, 1)), 0);
+    assert_eq!(whole_idle_days(last, date(2026, 11, 20)), 0);
+}
+
+#[test]
+fn nobody_is_paused_a_day_early_at_the_midnight_boundary() {
+    // Last activity 23:59 Johannesburg on 17 Dec.
+    let late = Johannesburg
+        .with_ymd_and_hms(2026, 12, 17, 23, 59, 0)
+        .single()
+        .expect("time")
+        .with_timezone(&Utc);
+    // The 00:10 sweep on 31 Dec has seen 13 days and 11 minutes: not yet.
+    assert!(!should_pause(Status::Active, late, date(2026, 12, 31), 14));
+    // The 18th to the 31st are 14 whole idle days: the 00:10 sweep on 1 Jan pauses.
+    assert!(should_pause(Status::Active, late, date(2027, 1, 1), 14));
+    // Early in the same day gives the same answer: the day counts, not the time of day.
+    let early = Johannesburg
+        .with_ymd_and_hms(2026, 12, 17, 0, 5, 0)
+        .single()
+        .expect("time")
+        .with_timezone(&Utc);
+    assert!(!should_pause(Status::Active, early, date(2026, 12, 31), 14));
+    assert!(should_pause(Status::Active, early, date(2027, 1, 1), 14));
 }
 
 #[test]
 fn pause_counts_johannesburg_days_not_utc_days() {
-    // 23:30 UTC on 30 Nov is 01:30 on 1 Dec in Johannesburg.
+    // 23:30 UTC on 30 Nov is 01:30 on 1 Dec in Johannesburg, so 1 Dec is the last active day.
     let last = Utc
         .with_ymd_and_hms(2026, 11, 30, 23, 30, 0)
         .single()
         .expect("time");
-    assert!(should_pause(Status::Active, last, date(2026, 12, 15), 14));
-    assert!(!should_pause(Status::Active, last, date(2026, 12, 14), 14));
+    assert!(should_pause(Status::Active, last, date(2026, 12, 16), 14));
+    assert!(!should_pause(Status::Active, last, date(2026, 12, 15), 14));
 }
 
 #[test]
