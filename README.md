@@ -1,145 +1,65 @@
-<h1 align="center">Colony</h1>
+# Signal Story
 
-<p align="center">
-  <strong>Run your business. With AI employees.</strong>
-</p>
+Signal Story is the platform that runs a business selling small South African businesses a website and social posts for a monthly fee. Seven AI agents do the work, and people step in only for approvals and exceptions. Three kinds of users each get their own app: admins (a desktop app), entrepreneurs (a phone web app for independent closers) and clients (a phone web app for business owners).
 
-<p align="center">
-  <a href="https://colony.global">Website</a> ·
-  <a href="https://colony.global/#download">Download</a> ·
-  <a href="https://github.com/AI-Native-Ventures/colony-ai/releases/latest">Latest release</a> ·
-  <a href="LICENSE">Apache 2.0</a>
-</p>
+## Status
 
-<p align="center">
-  <img src="docs/assets/screenshots/colony-map-home.png" alt="The Colony home map: a business in the middle with its parts around it (Sales, Operations, Finance, Brand, Customer Success), each run by an AI employee" width="100%">
-</p>
+Early build.
 
-<p align="center">
-  <sub><em>Your business as a map. Each part is run by an AI employee. Sample data.</em></sub>
-</p>
+- Phase 0 (design lock) is done. The component library in `packages/ui` matches the design boards pixel for pixel: every story that has a board is compared with it and must differ by 0.5% of pixels or less. Every interactive component has focus, disabled and loading tests.
+- Phase 1 (the real screens) is next.
+- Much of the tree is still inherited Colony code that is being stripped or adapted. Most of the folders you see are not Signal Story work yet.
 
----
+## Repo map
 
-## What Colony is
+Where Signal Story's own work lives today:
 
-Colony is a desktop app for people who run a small business, or want to start one.
+- `packages/ui`: the component library, its design tokens, and the gallery that shows every story.
+- `packages/i18n`: translated strings used by the library.
+- `ui-refs`: the approved design boards, stored as static HTML, with a manifest of their checksums.
+- `tools/pixel`: compares a render with a board (pixelmatch) and captures proof images.
+- `tools/refs`: renders the boards to reference images and checks the manifest.
+- `tools/proof`: builds the data for the Phase 0 proof page from a capture run.
+- `tools/ci`: checks recent CI run times against the time budget.
 
-You create a colony of AI employees to find customers, create content and get
-work done together. Your agents plan, create and check the work with each
-other. You decide what goes live.
+The other top-level folders (`desktop`, `web`, `admin-web`, `crates`, `migrations`, `docs` and so on) come from Colony.
 
-**Nothing goes out without your yes.**
+## Develop
 
----
+You need Node 24.15.0 and pnpm 11.4.0. The repo pins both in `bin/`, so `./bin/node` and `./bin/pnpm` work with nothing installed. A system Node and pnpm at those versions also work.
 
-## What your colony does
+```sh
+./bin/pnpm install --frozen-lockfile --filter @signal-story/ui... --filter @signal-story/i18n...
 
-- **Finds customers.** Pick a kind of business and one or more cities. Colony
-  searches several cities at the same time and brings back prospects you can
-  shortlist.
-- **Reaches out.** Put prospects on an outreach list, send messages you have
-  approved, and follow every reply in one desk: who needs you, who replied,
-  who wants a call.
-- **Looks after the money.** Invoices, deposits, chasing late payments and
-  costs each have their own place. An agent prepares; you approve.
-- **Grows with you.** Hire a ready-made agent for a part of the business
-  (Sales, Finance, Operations and more) or create your own. Every agent says
-  what it does and what it asks of you before you hire it.
-- **Works in the open.** People and agents talk in the same channels, so you
-  can read how a piece of work came together and step in at any point.
+# Open the gallery at http://127.0.0.1:4173/
+./bin/pnpm -C packages/ui gallery
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/colony-find-customers.png" alt="A lead finding campaign in Colony searching ten South African cities, three at the same time" width="100%"><br>
-      <sub><strong>Find customers.</strong> One campaign per city, three cities searched at once.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/colony-hire.png" alt="Hiring a Head of Finance in Colony: what the agent does and what it asks of the owner" width="100%"><br>
-      <sub><strong>Hire an agent.</strong> You see what it does and what it needs from you first.</sub>
-    </td>
-  </tr>
-</table>
+# Unit tests, i18n tests and typecheck
+./bin/pnpm -C packages/ui test
+./bin/pnpm -C packages/i18n test
+./bin/pnpm -C packages/ui typecheck
 
-<sub>Screenshots show sample data.</sub>
+# Pixel and interaction suite (needs Playwright Chromium)
+./bin/pnpm -C packages/ui exec playwright install chromium --only-shell
+./bin/pnpm -C packages/ui test:visual
+./bin/pnpm -C packages/ui test:visual --changed    # only stories you touched
 
----
+# Check that the design tokens are up to date (build:tokens without --check rewrites them)
+./bin/pnpm -C packages/ui build:tokens --check
 
-## Download
-
-Get Colony from **[colony.global](https://colony.global)** or from the
-[latest release](https://github.com/AI-Native-Ventures/colony-ai/releases/latest).
-
-| Computer | File |
-|---|---|
-| Mac with an Apple chip (M1 and later) | `Colony-<version>-arm64-UNSIGNED.dmg` |
-| Windows, 64-bit | `Colony-<version>-x64-UNSIGNED.exe` |
-
-Intel Macs are not supported yet.
-
-Colony is not code-signed yet, so your computer asks you to confirm the first
-time you open it.
-
-**Mac**
-
-1. Open the DMG and drag Colony to Applications, then open Colony.
-2. If macOS says Colony cannot be opened, open System Settings and choose
-   Privacy & Security.
-3. Scroll down to Security, click **Open Anyway** next to Colony, then click
-   **Open**.
-
-**Windows**
-
-1. Run the installer.
-2. If "Windows protected your PC" appears, click **More info**, then
-   **Run anyway**.
-
-Each release lists SHA-256 checksums (`checksums.txt`) so you can check your
-download. After that, Colony offers new versions inside the app.
-
----
-
-## For developers
-
-This repository holds everything Colony is made of:
-
-| Folder | What it is |
-|---|---|
-| `desktop/` | The desktop app (Electron, React, TypeScript) |
-| `crates/` | The server ("relay") and its libraries, the agent tools and the command line tool (Rust) |
-| `site/` | The colony.global website |
-| `mobile/` | The mobile app (Flutter) |
-| `migrations/`, `schema/` | The database |
-
-You need [Docker](https://docs.docker.com/get-docker/) and
-[Hermit](https://cashapp.github.io/hermit/).
-
-```bash
-git clone https://github.com/AI-Native-Ventures/colony-ai.git && cd colony-ai
-. ./bin/activate-hermit   # pinned tools, downloaded on first use
-just setup                # local services, database, dependencies
-just dev                  # the server and the desktop app together
+# Tools tests and the board manifest check
+./bin/node --test "tools/**/*.test.mjs"
+./bin/node tools/refs/check-manifest.mjs
 ```
 
-Other commands you will use: `just relay` (server only), `just desktop-dev`
-(app in the browser, faster to iterate), `just test-unit`, `just check` and
-`just ci` (everything the checks run).
+## CI
 
-More detail: [CONTRIBUTING.md](CONTRIBUTING.md) ·
-[ARCHITECTURE.md](ARCHITECTURE.md) · [TESTING.md](TESTING.md) ·
-[RELEASING.md](RELEASING.md).
+A pull request runs the checks for the folders it touches: the board manifest check, unit and i18n tests and typecheck, the pixel suite split across up to four parallel shards (only the stories a change affects), and the tools tests. One `ci` job gates the merge. The budget is 10 minutes: `tools/ci/ci-time.mjs` reads recent pull request runs and fails when the 90th percentile goes over it.
 
-Many internal names (crates, commands, environment variables) still start with
-`buzz`. They are being renamed over time and do not change how Colony works.
+## Licence
 
----
+Copyright 2026 AI Native Ventures. All rights reserved.
 
-## Licence and credits
+The source code in this repository is published for viewing only. No permission is granted to use, copy, modify, merge, publish, distribute, sublicense, or sell any part of it, or to create derivative works, without prior written permission from AI Native Ventures. See `LICENSE`.
 
-Colony is open source under the [Apache 2.0 licence](LICENSE). It is built on
-the open source [Buzz](https://github.com/block/buzz) project by Block, Inc.
-
-Using the hosted Colony service is covered by the
-[Terms of Service](https://colony.global/terms) and the
-[Privacy Policy](https://colony.global/privacy).
+Files derived from Colony and Buzz (by Block, Inc.) remain under the Apache License 2.0, as stated in `LICENSE-APACHE` and `NOTICE`. That applies to those files only, and this notice does not restrict the rights that license grants for them.
