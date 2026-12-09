@@ -1,5 +1,6 @@
 {
   "needsAPerson": 5,
+  "reply": { "state": "open" },
   "tab": "withEntrepreneurs",
   "tabs": {
     "needsYou": 2,

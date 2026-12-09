@@ -78,7 +78,19 @@ export type ThreadVm = ThreadCore & {
   ownerNumber: string;
 };
 
+/**
+ * Whether the admin can reply now. `open`: the box works. `closed`: the owner last wrote more than 24 hours ago, so
+ * WhatsApp allows no free-form reply: the box and Send are off and a notice says why. `refused`: the server turned the
+ * last reply down; `message` is the server's own words and is shown under the box, with the typed text kept.
+ */
+export type ReplyVm =
+  | { state: "open" }
+  | { state: "closed" }
+  | { state: "refused"; message: string };
+
 export type MessagesVm = {
+  /** The state of the reply box of the open chat. */
+  reply: ReplyVm;
   /** The red count on the "Needs a person" nav item. */
   needsAPerson: number;
   tab: MessagesTabKey;

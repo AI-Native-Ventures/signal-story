@@ -20,6 +20,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useId,
+  useRef,
   useState,
 } from "react";
 import type {
@@ -27,6 +28,7 @@ import type {
   MessagesTabKey,
   MessagesVm,
   NoticeRow,
+  ReplyVm,
   ThreadGroup,
   ThreadRow,
   ThreadVm,
@@ -43,8 +45,12 @@ export type MessagesScreenProps = {
   onTab?: (tab: MessagesTabKey) => void;
   /** A chat in the list was opened. */
   onOpenThread?: (id: string) => void;
-  /** Send was pressed with text in the box. Called once per send, with the text as typed. */
-  onSend?: (body: string) => void;
+  /**
+   * Send was pressed with text in the box. Called once per send, with the text as typed. Return a promise: the text
+   * stays in the box until it resolves (the reply was accepted). Reject when the server refuses: the text stays, and
+   * the parent shows why by setting `vm.reply` to `refused` with the server's message.
+   */
+  onSend?: (body: string) => Promise<void> | void;
   /** "Take over" was pressed (only drawn when `vm.canTakeOver`). */
   onTakeOver?: () => void;
   /** "Open lead" was pressed. */
@@ -292,40 +298,74 @@ function Group({ group }: { group: ThreadGroup }) {
   );
 }
 
-function Composer({ onSend }: { onSend?: (body: string) => void }) {
+/**
+ * The reply box. The text stays in the box until `onSend` resolves (the parent accepted the reply); if it rejects the
+ * text stays, so nothing typed is lost, and the parent says why through `reply` (refused). While a send is on its way a
+ * second press sends nothing. Outside the 24 hour window (`closed`) the box and Send are off and a notice says why.
+ */
+function Composer({
+  reply,
+  onSend,
+}: {
+  reply: ReplyVm;
+  onSend?: (body: string) => Promise<void> | void;
+}) {
   const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const latest = useRef(body);
+  latest.current = body;
+  const busy = useRef(false);
   const id = useId();
-  const canSend = body.trim() !== "";
-  const send = () => {
-    if (!canSend) return;
-    onSend?.(body);
-    setBody("");
+  const closed = reply.state === "closed";
+  const canSend = body.trim() !== "" && !closed && !sending;
+  const send = async () => {
+    if (body.trim() === "" || closed || busy.current) return;
+    const sent = body;
+    busy.current = true;
+    setSending(true);
+    try {
+      await onSend?.(sent);
+      // Clear only what was sent: text typed while the send was on its way stays.
+      if (latest.current === sent) setBody("");
+    } catch {
+      // Refused: the text stays, and the parent's `reply` says why.
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
   };
   return (
-    <form
-      style={COMPOSER}
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
-    >
-      <label htmlFor={id} style={OFFSCREEN}>
-        {t("messages.composer.label")}
-      </label>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <TextField
-          id={id}
-          value={body}
-          onChange={setBody}
-          placeholder={t("messages.composer.placeholder")}
-        />
-      </div>
-      {/* The board draws Send ready (orange) on an empty box, and a disabled Send is 0.155% of the board's pixels, over
-          the 0.1% limit. So it looks ready and does nothing while the box is empty (send() above); see the report. */}
-      <Button size="admin-40" type="submit">
-        {t("messages.composer.send")}
-      </Button>
-    </form>
+    <>
+      {closed ? (
+        <div style={NOTICE} data-row="notice" role="status">
+          {t("messages.reply.closed")}
+        </div>
+      ) : null}
+      <form
+        style={COMPOSER}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <label htmlFor={id} style={OFFSCREEN}>
+          {t("messages.composer.label")}
+        </label>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <TextField
+            id={id}
+            value={body}
+            onChange={setBody}
+            placeholder={t("messages.composer.placeholder")}
+            disabled={closed}
+            error={reply.state === "refused" ? reply.message : undefined}
+          />
+        </div>
+        <Button size="admin-40" type="submit" disabled={!canSend}>
+          {t("messages.composer.send")}
+        </Button>
+      </form>
+    </>
   );
 }
 
@@ -355,7 +395,7 @@ function Thread({
 }: {
   vm: MessagesVm;
   thread: ThreadVm;
-  onSend?: (body: string) => void;
+  onSend?: (body: string) => Promise<void> | void;
   onTakeOver?: () => void;
   onOpenLead?: () => void;
 }) {
@@ -389,11 +429,12 @@ function Thread({
           role="log"
           aria-label={t("messages.thread", { name: thread.name })}
         >
-          {thread.groups.map((group) => (
-            <Group key={`${group.day}:${group.channel}`} group={group} />
+          {thread.groups.map((group, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the same day and channel can appear twice in one thread
+            <Group key={index} group={group} />
           ))}
         </div>
-        <Composer key={thread.id} onSend={onSend} />
+        <Composer key={thread.id} reply={vm.reply} onSend={onSend} />
       </Card>
     </div>
   );

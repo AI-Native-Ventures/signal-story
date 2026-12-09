@@ -184,12 +184,20 @@ test("composer: Send with an empty or blank box sends nothing", async () => {
   const { screen, fireEvent } = await tools();
   const sent = [];
   await draw({ vm: vm(), onSend: (body) => sent.push(body) });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  const send = () => screen.getByRole("button", { name: "Send" });
+  assert.equal(send().getAttribute("aria-disabled"), "true", "empty");
+  fireEvent.click(send());
   fireEvent.change(screen.getByLabelText("Message"), {
     target: { value: "   " },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  assert.equal(send().getAttribute("aria-disabled"), "true", "blank");
+  fireEvent.click(send());
+  fireEvent.submit(screen.getByLabelText("Message").closest("form"));
   assert.deepEqual(sent, []);
+  fireEvent.change(screen.getByLabelText("Message"), {
+    target: { value: "Hello" },
+  });
+  assert.equal(send().getAttribute("aria-disabled"), null, "with text");
 });
 
 test("composer: Send emits onSend(body) once, empties the box, and a second press sends nothing", async () => {
@@ -204,7 +212,110 @@ test("composer: Send emits onSend(body) once, empties the box, and a second pres
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   assert.deepEqual(sent, ["Thanks, I will check the prices."]);
+  await screen.findByDisplayValue("");
   assert.equal(box.value, "");
+});
+
+test("reply: the text stays until the send is accepted, text typed meanwhile stays, and a press while sending sends nothing", async () => {
+  const { screen, fireEvent, waitFor } = await tools();
+  const sent = [];
+  let accept;
+  await draw({
+    vm: vm(),
+    onSend: (body) => {
+      sent.push(body);
+      return new Promise((resolve) => {
+        accept = resolve;
+      });
+    },
+  });
+  const box = screen.getByLabelText("Message");
+  fireEvent.change(box, { target: { value: "First" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => assert.equal(sent.length, 1));
+  assert.equal(box.value, "First", "kept while on its way");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.submit(box.closest("form"));
+  assert.deepEqual(sent, ["First"]);
+  accept();
+  await waitFor(() => assert.equal(box.value, ""));
+  // More typed while a send is on its way is not wiped when that send is accepted.
+  fireEvent.change(box, { target: { value: "Second" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => assert.equal(sent.length, 2));
+  fireEvent.change(box, { target: { value: "Second, and more" } });
+  accept();
+  await waitFor(() =>
+    assert.equal(
+      screen
+        .getByRole("button", { name: "Send" })
+        .getAttribute("aria-disabled"),
+      null,
+    ),
+  );
+  assert.equal(box.value, "Second, and more");
+});
+
+test("reply refused: the text stays, the server's message shows under the box, and Send works again", async () => {
+  const { screen, fireEvent, waitFor } = await tools();
+  const sent = [];
+  const refuse = (body) => {
+    sent.push(body);
+    return Promise.reject(new Error("409"));
+  };
+  const view = await draw({ vm: vm(), onSend: refuse });
+  const box = screen.getByLabelText("Message");
+  fireEvent.change(box, { target: { value: "A long reply" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => assert.equal(sent.length, 1));
+  await waitFor(() =>
+    assert.equal(
+      screen
+        .getByRole("button", { name: "Send" })
+        .getAttribute("aria-disabled"),
+      null,
+    ),
+  );
+  assert.equal(box.value, "A long reply");
+  view.redraw({
+    vm: vm({
+      reply: { state: "refused", message: "That number asked us to stop." },
+    }),
+    onSend: refuse,
+  });
+  assert.ok(screen.getByText("That number asked us to stop."));
+  assert.equal(screen.getByLabelText("Message").value, "A long reply");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => assert.equal(sent.length, 2));
+});
+
+test("reply closed: outside the 24 hour window the box and Send are off and a notice says why", async () => {
+  const { screen, fireEvent } = await tools();
+  const sent = [];
+  const view = await draw({ vm: vm(), onSend: (body) => sent.push(body) });
+  assert.equal(
+    screen.queryByText(/24 hour/) === null,
+    true,
+    "no notice when open",
+  );
+  view.redraw({
+    vm: vm({ reply: { state: "closed" } }),
+    onSend: (body) => sent.push(body),
+  });
+  const box = screen.getByLabelText("Message");
+  assert.equal(box.disabled, true);
+  assert.equal(
+    screen.getByRole("button", { name: "Send" }).getAttribute("aria-disabled"),
+    "true",
+  );
+  assert.match(
+    screen.getByRole("status").textContent,
+    /^Outside the 24 hour WhatsApp window\. You can reply when they write again\.$/,
+  );
+  fireEvent.change(box, { target: { value: "Hello" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.submit(box.closest("form"));
+  assert.deepEqual(sent, []);
 });
 
 test("composer: a draft stays with its chat, another chat starts with an empty box", async () => {
@@ -265,5 +376,8 @@ test("no chat open: the list and the notices card stay, the thread and its facts
 test("the owner's number and em-dashes never reach the page", async () => {
   const { container } = await draw({ vm: vm() });
   assert.equal(container.innerHTML.includes(fixture.thread.ownerNumber), false);
-  assert.equal(container.textContent.includes(String.fromCharCode(0x2014)), false);
+  assert.equal(
+    container.textContent.includes(String.fromCharCode(0x2014)),
+    false,
+  );
 });

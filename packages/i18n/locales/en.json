@@ -75,6 +75,9 @@
       "title": "WhatsApp notices"
     },
     "openLead": "Open lead",
+    "reply": {
+      "closed": "Outside the 24 hour WhatsApp window. You can reply when they write again."
+    },
     "tabs": {
       "agentsAnswering": "Agents answering",
       "needsYou": "Needs you",
