@@ -1726,17 +1726,34 @@ pub(crate) mod tests {
         .expect("count retried audit rows");
         assert_eq!(rows, 1, "the preserved entry must be appended exactly once");
 
-        sqlx::query("DELETE FROM audit_log WHERE community_id = $1 AND object_id = $2")
-            .bind(community_id)
-            .bind(&object_id)
-            .execute(&observer)
-            .await
-            .expect("remove test audit row");
-        sqlx::query("DELETE FROM communities WHERE id = $1")
-            .bind(community_id)
-            .execute(&observer)
-            .await
-            .expect("remove test community");
+        // Clean up the way the deletion executor does. `audit_log` is append-only (migration
+        // 1003): its triggers let only the table owner delete a community's rows, in the
+        // executor's settings, while the community is fenced. A community can only be removed
+        // while active, so it is fenced, emptied, reactivated and then deleted, in one
+        // transaction that leaves nothing behind if any step fails.
+        let mut cleanup = observer.begin().await.expect("begin cleanup");
+        sqlx::query(
+            "SELECT set_config('buzz.deletion_executor_community', $1, true), \
+                    set_config('buzz.deletion_fence_generation', '1', true)",
+        )
+        .bind(community_id.to_string())
+        .execute(&mut *cleanup)
+        .await
+        .expect("set executor settings");
+        for statement in [
+            "UPDATE communities SET deletion_state = 'fenced', deletion_fence_generation = 1 \
+             WHERE id = $1",
+            "DELETE FROM audit_log WHERE community_id = $1",
+            "UPDATE communities SET deletion_state = 'active' WHERE id = $1",
+            "DELETE FROM communities WHERE id = $1",
+        ] {
+            sqlx::query(statement)
+                .bind(community_id)
+                .execute(&mut *cleanup)
+                .await
+                .unwrap_or_else(|e| panic!("cleanup step {statement}: {e}"));
+        }
+        cleanup.commit().await.expect("commit cleanup");
     }
 
     mod postgres_tests {

@@ -4594,6 +4594,22 @@ mod postgres_tests {
         .execute(&db.pool)
         .await
         .expect("insert conversion claim for deletion test");
+        // The audit log is append-only for everyone (migration 1003), and the deletion executor
+        // is the one path that may remove a fenced community's rows: one Colony entry and one
+        // Signal Story activity line must go with the community.
+        sqlx::query(
+            "INSERT INTO audit_log \
+             (community_id, seq, hash, action, created_at, \
+              actor_kind, actor_id, target_kind, target_id) \
+             VALUES ($1, 1, $2, 'event_created', now(), NULL, NULL, NULL, NULL), \
+                    ($1, 2, $3, 'admin.signed_in', now(), 'person', 'a', 'admin', 'a')",
+        )
+        .bind(request.community_id.as_uuid())
+        .bind(vec![8_u8; 32])
+        .bind(vec![9_u8; 32])
+        .execute(&db.pool)
+        .await
+        .expect("insert audit rows for deletion test");
         let read_state_d_tag = format!("read-state:{}", "a".repeat(32));
         sqlx::query(
             "INSERT INTO events \
@@ -4679,6 +4695,17 @@ mod postgres_tests {
         let first = store.purge_postgres(&token).await.expect("purge postgres");
         assert_eq!(first.len(), EXPECTED_SCOPED_TABLES.len());
         assert_eq!(first["business_proposal_conversion_claims"], 1);
+        assert_eq!(
+            first["audit_log"], 2,
+            "the executor removes the append-only audit rows of the purged community"
+        );
+        let audit_rows_left: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE community_id = $1")
+                .bind(request.community_id.as_uuid())
+                .fetch_one(&db.pool)
+                .await
+                .expect("count audit rows after purge");
+        assert_eq!(audit_rows_left, 0);
         let business_channel_after_purge: Option<Uuid> =
             sqlx::query_scalar("SELECT business_channel_id FROM communities WHERE id = $1")
                 .bind(request.community_id.as_uuid())
