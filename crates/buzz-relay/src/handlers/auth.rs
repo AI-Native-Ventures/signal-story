@@ -51,7 +51,9 @@ fn classify_relay_membership(
             PolicyCheck::Allowed(None)
         }
         Ok(MembershipDecision::ViaOwner(owner)) => PolicyCheck::Allowed(Some(owner)),
-        Ok(MembershipDecision::Denied) => PolicyCheck::Denied,
+        // A signed-out Signal Story device is refused like any non-member; its HTTP requests
+        // get the named `device_signed_out` answer.
+        Ok(MembershipDecision::Denied | MembershipDecision::DeviceSignedOut) => PolicyCheck::Denied,
         Err(_) => PolicyCheck::DependencyError,
     }
 }
@@ -566,6 +568,10 @@ mod tests {
         );
         assert_eq!(
             classify_relay_membership(Ok(MembershipDecision::Denied)),
+            PolicyCheck::Denied
+        );
+        assert_eq!(
+            classify_relay_membership(Ok(MembershipDecision::DeviceSignedOut)),
             PolicyCheck::Denied
         );
         assert_eq!(

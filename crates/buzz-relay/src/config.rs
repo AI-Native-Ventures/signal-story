@@ -1147,10 +1147,22 @@ pub struct SsConfig {
     /// maintenance run as that role and `DATABASE_URL` is the restricted `ss_app` role.
     /// When unset, one role does both (local development).
     pub migration_database_url: Option<String>,
+    /// `SS_PUBLIC_ORIGIN`: where the apps and e-mailed links reach this relay, for example
+    /// `https://api.canary.signalstory.co.za`. Sign-in links are built from it and every signed
+    /// request must be signed for a URL under it. Unset means Signal Story sign-in is off: no
+    /// link is sent and no request is accepted as an admin.
+    pub public_origin: Option<String>,
+    /// `SS_BOOTSTRAP_RESEND_KEY`: the Resend key used to send sign-in mail only until the
+    /// email_sending connection is connected. Never shown.
+    pub bootstrap_resend_key: Option<String>,
+    /// `SS_MAIL_FROM`: the sender of sign-in mail, as `Name <address>` or a bare address. There is
+    /// no default in code. It is required whenever sign-in mail is switched on (`SS_PUBLIC_ORIGIN`
+    /// or `SS_BOOTSTRAP_RESEND_KEY` set), and startup fails if it is missing or malformed.
+    pub mail_from: Option<String>,
 }
 
 impl std::fmt::Debug for SsConfig {
-    /// The migration URL carries a password: show only whether it is set.
+    /// The migration URL and the mail key are secrets: show only whether they are set.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SsConfig")
             .field("env", &self.env)
@@ -1159,6 +1171,12 @@ impl std::fmt::Debug for SsConfig {
                 "migration_database_url",
                 &self.migration_database_url.as_ref().map(|_| "<set>"),
             )
+            .field("public_origin", &self.public_origin)
+            .field(
+                "bootstrap_resend_key",
+                &self.bootstrap_resend_key.as_ref().map(|_| "<set>"),
+            )
+            .field("mail_from", &self.mail_from)
             .finish()
     }
 }
@@ -1205,12 +1223,101 @@ impl SsConfig {
                     .to_string(),
             ));
         }
+        let public_origin = match lookup("SS_PUBLIC_ORIGIN")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            None => None,
+            Some(raw) => Some(parse_public_origin(&raw)?),
+        };
+        let bootstrap_resend_key = lookup("SS_BOOTSTRAP_RESEND_KEY")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        // Fail closed: no sender is ever invented. A malformed value is refused even when mail is
+        // off; a missing one is refused when mail is on.
+        let mail_from = match lookup("SS_MAIL_FROM")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            Some(raw) => Some(parse_mail_from(&raw)?),
+            None => None,
+        };
+        if mail_from.is_none() && (public_origin.is_some() || bootstrap_resend_key.is_some()) {
+            return Err(ConfigError::InvalidValue(
+                "SS_MAIL_FROM is required when SS_PUBLIC_ORIGIN or SS_BOOTSTRAP_RESEND_KEY is set: \
+                 use the form \"Signal Story <no-reply@example.invalid>\" with your own address"
+                    .to_string(),
+            ));
+        }
         Ok(Self {
             env,
             test_endpoints,
             migration_database_url,
+            public_origin,
+            bootstrap_resend_key,
+            mail_from,
         })
     }
+}
+
+/// `SS_MAIL_FROM`: `Name <address>` or a bare `address`, on one line. The address needs one `@`,
+/// a local part and a dotted domain with no spaces; the name may not hold `<`, `>` or quotes.
+fn parse_mail_from(raw: &str) -> Result<String, ConfigError> {
+    let bad = || {
+        ConfigError::InvalidValue(format!(
+            "SS_MAIL_FROM must look like Signal Story <no-reply@example.invalid> (one line, one \
+             address), not {raw:?}"
+        ))
+    };
+    let (name, address) = match raw.split_once('<') {
+        Some((name, rest)) => {
+            let address = rest.strip_suffix('>').ok_or_else(bad)?;
+            (name.trim(), address.trim())
+        }
+        None => ("", raw.trim()),
+    };
+    let (local, domain) = address.split_once('@').ok_or_else(bad)?;
+    let ok = !local.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !address
+            .chars()
+            .any(|c| c.is_whitespace() || "<>\"".contains(c))
+        && !name.chars().any(|c| "<>\"@".contains(c))
+        && !raw.chars().any(char::is_control);
+    if ok {
+        Ok(raw.trim().to_string())
+    } else {
+        Err(bad())
+    }
+}
+
+/// `SS_PUBLIC_ORIGIN`: an https origin with no path, query or trailing slash (plain http is
+/// accepted for localhost only). The sign-in link carries a secret, so it must not travel over
+/// plain http to a real host.
+fn parse_public_origin(raw: &str) -> Result<String, ConfigError> {
+    let bad = || {
+        ConfigError::InvalidValue(format!(
+            "SS_PUBLIC_ORIGIN must look like https://api.example.com (scheme and host only), not {raw:?}"
+        ))
+    };
+    let url = url::Url::parse(raw).map_err(|_| bad())?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && local);
+    if !scheme_ok
+        || url.host_str().is_none()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || raw.ends_with('/')
+    {
+        return Err(bad());
+    }
+    Ok(raw.to_string())
 }
 
 fn parse_bind_addr(raw: &str) -> Result<SocketAddr, ConfigError> {
@@ -2870,6 +2977,99 @@ mod tests {
             .unwrap();
         assert!(c.test_endpoints);
         assert_eq!(c.env, SsEnv::Dev);
+    }
+
+    #[test]
+    fn ss_public_origin_is_a_bare_https_origin() {
+        const FROM: (&str, &str) = ("SS_MAIL_FROM", "Signal Story <no-reply@example.invalid>");
+        let ok = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "https://api.canary.signalstory.co.za"),
+            FROM,
+        ]))
+        .unwrap();
+        assert_eq!(
+            ok.public_origin.as_deref(),
+            Some("https://api.canary.signalstory.co.za")
+        );
+        let local = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "http://localhost:3000"),
+            FROM,
+        ]))
+        .unwrap();
+        assert_eq!(
+            local.public_origin.as_deref(),
+            Some("http://localhost:3000")
+        );
+        for bad in [
+            "http://api.signalstory.co.za",
+            "https://api.signalstory.co.za/",
+            "https://api.signalstory.co.za/path",
+            "https://api.signalstory.co.za?x=1",
+            "https://user:pw@api.signalstory.co.za",
+            "api.signalstory.co.za",
+        ] {
+            assert!(
+                SsConfig::from_lookup(lookup(&[("SS_PUBLIC_ORIGIN", bad), FROM])).is_err(),
+                "{bad}"
+            );
+        }
+        let unset = SsConfig::from_lookup(lookup(&[])).unwrap();
+        assert!(unset.public_origin.is_none());
+        assert!(unset.mail_from.is_none());
+    }
+
+    #[test]
+    fn ss_mail_sender_comes_only_from_config_and_fails_closed() {
+        let sender = "Signal Story <no-reply@example.invalid>";
+        // Mail on, sender missing: startup fails and the error names the variable.
+        for on in [
+            ("SS_PUBLIC_ORIGIN", "https://api.example.invalid"),
+            ("SS_BOOTSTRAP_RESEND_KEY", "re_secret_value"),
+        ] {
+            let err = SsConfig::from_lookup(lookup(&[on]))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("SS_MAIL_FROM"), "{err}");
+            assert!(!err.contains("re_secret_value"), "{err}");
+        }
+        // Mail on, sender given: kept exactly.
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "https://api.example.invalid"),
+            ("SS_MAIL_FROM", sender),
+        ]))
+        .unwrap();
+        assert_eq!(c.mail_from.as_deref(), Some(sender));
+        let bare =
+            SsConfig::from_lookup(lookup(&[("SS_MAIL_FROM", "no-reply@example.invalid")])).unwrap();
+        assert_eq!(bare.mail_from.as_deref(), Some("no-reply@example.invalid"));
+        // Malformed is refused, even with mail off.
+        for bad in [
+            "Signal Story",
+            "Signal Story <no-reply>",
+            "Signal Story <no-reply@example.invalid",
+            "Signal Story <a@b.invalid>>",
+            "<@example.invalid>",
+            "a@@example.invalid",
+            "a b@example.invalid",
+            "Sig\"nal <a@example.invalid>",
+            "Signal\nStory <a@example.invalid>",
+        ] {
+            assert!(
+                SsConfig::from_lookup(lookup(&[("SS_MAIL_FROM", bad)])).is_err(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ss_mail_key_is_never_printed() {
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_BOOTSTRAP_RESEND_KEY", "re_secret_value"),
+            ("SS_MAIL_FROM", "Signal Story <no-reply@example.invalid>"),
+        ]))
+        .unwrap();
+        assert_eq!(c.bootstrap_resend_key.as_deref(), Some("re_secret_value"));
+        assert!(!format!("{c:?}").contains("re_secret_value"));
     }
 
     #[test]
