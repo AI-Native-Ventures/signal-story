@@ -199,5 +199,85 @@
   },
   "test": {
     "hello": "Hello {name}"
+  },
+  "addLead": {
+    "cancel": "Cancel",
+    "duplicate": {
+      "notice": "This business already exists in Leads.",
+      "open": "Open the existing record"
+    },
+    "eyebrow": "Add lead",
+    "fields": {
+      "businessName": "Business name",
+      "contactName": "Contact name",
+      "email": "Email",
+      "industry": "Industry",
+      "location": "Location",
+      "website": "Website",
+      "whatsapp": "WhatsApp number"
+    },
+    "optional": "Optional",
+    "submit": "Add lead",
+    "title": "Add a business to Leads."
+  },
+  "leadsList": {
+    "actions": {
+      "batch": "View batch",
+      "chat": "Open chat",
+      "client": "Open client",
+      "review": "Review lead"
+    },
+    "addLead": "Add lead",
+    "columns": {
+      "business": "Business",
+      "contact": "Contact",
+      "nextStep": "Next step",
+      "planMonth": "Plan a month",
+      "stage": "Stage",
+      "whatsapp": "WhatsApp"
+    },
+    "contact": "{name}, {phone}",
+    "filters": {
+      "anyCampaign": "Any campaign",
+      "anyLocation": "Any location",
+      "anyWhatsapp": "Any WhatsApp status"
+    },
+    "findProspects": "Find prospects",
+    "nextStepNone": "None",
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "planMonth": "R{amount}",
+    "planMonthNone": "Not set",
+    "search": "Search leads",
+    "stages": {
+      "all": "All stages",
+      "lost": "Lost",
+      "notContacted": "Not contacted",
+      "offerSent": "Offer sent",
+      "paying": "Paying",
+      "previewSent": "Preview sent",
+      "saidBuildIt": "Said Build it",
+      "withEntrepreneur": "With an entrepreneur"
+    },
+    "stagesLabel": "Stages",
+    "table": {
+      "label": "Leads"
+    },
+    "tabs": {
+      "campaigns": "Campaigns",
+      "discover": "Discover",
+      "label": "Lead discovery sections",
+      "leads": "Leads"
+    },
+    "title": "Lead discovery",
+    "whatsapp": {
+      "inBatch": "In batch",
+      "optedOut": "Opted out",
+      "replied": "Replied",
+      "sent": "Sent"
+    }
   }
 }
