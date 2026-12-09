@@ -1,6 +1,10 @@
 //! Postgres-backed proofs for Signal Story typed settings and the default community.
 //!
 //! Each test names the guard it depends on; removing that guard makes the test fail.
+//!
+//! All of these are `#[ignore = "requires Postgres"]`: the Postgres lane runs them with
+//! `--run-ignored ignored-only` (module name contains `postgres_tests`), and the Rust lane
+//! (`rust-ci`) skips them. Run locally with `BUZZ_TEST_DATABASE_URL` set and `--run-ignored all`.
 
 use axum::body::{to_bytes, Body};
 use axum::http::{Method, Request, StatusCode};
@@ -15,6 +19,7 @@ use super::settings::{self, SettingError};
 use super::test_support::TestDb;
 
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn setting_versions_and_logs() {
     let t = TestDb::new().await;
     assert_eq!(
@@ -49,6 +54,7 @@ async fn setting_versions_and_logs() {
 }
 
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn setting_type_is_enforced() {
     let t = TestDb::new().await;
     let actor = Actor::admin(t.basheer);
@@ -75,6 +81,7 @@ async fn setting_type_is_enforced() {
 }
 
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn unknown_key_is_refused_on_read_and_write() {
     let t = TestDb::new().await;
     let err = settings::get(&t.app, "nope.nothing").await.unwrap_err();
@@ -88,6 +95,7 @@ async fn unknown_key_is_refused_on_read_and_write() {
 /// Guard: migration 1001 seeds version 1 of every Phase 1 key with its default, so the first
 /// change is version 2 and the "from" in the activity line is never invented.
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn migration_seeds_every_phase_one_default_as_version_one() {
     let t = TestDb::new().await;
     for d in buzz_core::ss::settings::defs() {
@@ -108,6 +116,7 @@ async fn migration_seeds_every_phase_one_default_as_version_one() {
 /// Guard: `set_in_tx` joins the caller's transaction, so a rolled back caller leaves neither a
 /// new version nor an activity line.
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn change_and_activity_commit_or_roll_back_together() {
     let t = TestDb::new().await;
     let mut tx = t.app.begin().await.unwrap();
@@ -145,6 +154,7 @@ async fn change_and_activity_commit_or_roll_back_together() {
 /// Guard: the per-key lock. Eight admins changing one setting at once must get eight distinct
 /// versions and no primary key error.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires Postgres"]
 async fn concurrent_changes_get_distinct_versions() {
     let t = TestDb::new().await;
     let mut tasks = Vec::new();
@@ -173,7 +183,8 @@ async fn concurrent_changes_get_distinct_versions() {
 /// Guard: migration 1002. The app role can read and append settings, but cannot rewrite history
 /// and cannot change the schema.
 #[tokio::test]
-async fn app_role_is_append_only_on_settings_and_cannot_change_schema() {
+#[ignore = "requires Postgres"]
+async fn cluster_global_app_role_is_append_only_on_settings_and_cannot_change_schema() {
     let t = TestDb::new().await;
     sqlx::query("SELECT count(*) FROM ss_settings")
         .fetch_one(&t.app)
@@ -202,6 +213,7 @@ async fn app_role_is_append_only_on_settings_and_cannot_change_schema() {
 
 /// Guard: migration 1000. Signal Story has exactly one community, with the fixed id.
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn default_community_row_exists() {
     let t = TestDb::new().await;
     let id: Uuid = sqlx::query_scalar("SELECT id FROM communities")
@@ -245,6 +257,7 @@ async fn call(
 }
 
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn http_get_returns_value_and_version_and_needs_a_session() {
     let t = TestDb::new().await;
     let uri = "/api/ss/settings/computers.heartbeat_seconds";
@@ -274,6 +287,7 @@ async fn http_get_returns_value_and_version_and_needs_a_session() {
 }
 
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn http_put_needs_the_permission_for_the_area() {
     let t = TestDb::new().await;
     let computers = "/api/ss/settings/computers.takeover_minutes";
@@ -362,6 +376,7 @@ async fn http_put_needs_the_permission_for_the_area() {
 }
 
 #[tokio::test]
+#[ignore = "requires Postgres"]
 async fn http_put_reports_wrong_type_and_out_of_range_plainly() {
     let t = TestDb::new().await;
     let uri = "/api/ss/settings/computers.takeover_minutes";
