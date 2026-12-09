@@ -5,8 +5,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge } from "../helpers/bridge";
+import { gotoWhatsAppScreen } from "../helpers/whatsappOutreach";
 
-const MAP_CHANNEL_ID = "e2e-company-map-whatsapp";
+const OUTREACH_CHANNEL_ID = "e2e-outreach-whatsapp";
 
 const ONE_MINUTE_MS = 60_000;
 const RELAY_HTTP_BUDGET_PER_MINUTE = 240;
@@ -48,7 +49,7 @@ const scenarios: readonly RateLimitScenario[] = [
   {
     contactCount: 700,
     name: "Needs you",
-    route: `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=needs-you`,
+    route: `/#/channels/${OUTREACH_CHANNEL_ID}?whatsappDeskTab=needs-you`,
     screenTestId: "outreach-desk-needs-you",
     targetPerMinute: 120,
   },
@@ -69,14 +70,14 @@ const scenarios: readonly RateLimitScenario[] = [
   {
     contactCount: 700,
     name: "Pipeline",
-    route: `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=pipeline`,
+    route: `/#/channels/${OUTREACH_CHANNEL_ID}?whatsappDeskTab=pipeline`,
     screenTestId: "outreach-desk-pipeline",
     targetPerMinute: 120,
   },
   {
     contactCount: 700,
     name: "Chats",
-    route: `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=chats`,
+    route: `/#/channels/${OUTREACH_CHANNEL_ID}?whatsappDeskTab=chats`,
     screenTestId: "whatsapp-outreach",
     targetPerMinute: 120,
   },
@@ -103,7 +104,7 @@ async function installRateLimitDesk(
       referenceWorkspaceOutreachBoard: true,
       referenceWorkspaceOutreachReady: true,
       referenceWorkspaceOutreachSidebar: true,
-      visualChannels: [{ id: MAP_CHANNEL_ID, name: "Outreach" }],
+      visualChannels: [{ id: OUTREACH_CHANNEL_ID, name: "Outreach" }],
     },
     {
       forceRelayPacing: true,
@@ -276,10 +277,12 @@ async function captureIfRequested(page: Page, name: string) {
 }
 
 async function openOutreachDesk(page: Page) {
-  await page.goto(
-    `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=needs-you`,
+  await gotoWhatsAppScreen(
+    page,
+    `/channels/${OUTREACH_CHANNEL_ID}`,
+    "whatsappDeskTab=needs-you",
   );
-  await expect(page.getByTestId("whatsapp-outreach")).toBeVisible();
+  await expect(page.getByTestId("channel-view-tab-pipeline")).toBeVisible();
 }
 
 test.describe("rate-limit regression", () => {
@@ -298,7 +301,7 @@ test.describe("rate-limit regression", () => {
     await advanceClock(page, 12_000);
     await expect(page.getByTestId("outreach-desk-needs-you")).toBeVisible();
 
-    await page.getByTestId("map-outreach-tab-pipeline").click();
+    await page.getByTestId("channel-view-tab-pipeline").click();
     await advanceClock(page, 8_000);
     const pipeline = page.getByTestId("outreach-desk-pipeline");
     await expect(pipeline).toBeVisible();
