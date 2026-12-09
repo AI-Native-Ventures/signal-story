@@ -1,0 +1,264 @@
+//! Names, sizes, structure and the manifest. Nothing here reads html.
+
+use std::collections::{BTreeMap, HashSet};
+
+use super::{html, Sink};
+use crate::limits::IMAGE_EXTENSIONS;
+use crate::{Bundle, Code, Limits, Manifest, PhotoSource, POSTS_REQUIRED, REVIEW_SHOTS};
+
+const EM_DASH: char = '\u{2014}';
+
+/// Names that passed the safety rules, loaded or not. Link targets resolve
+/// against this set.
+pub(crate) struct Names<'a> {
+    pub(crate) exists: HashSet<&'a str>,
+}
+
+/// Counts and sizes. Returns false when the bundle is over a hard limit; the
+/// caller then stops, because nothing else may be trusted to be cheap.
+pub(crate) fn within_limits(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> bool {
+    let mut ok = true;
+    let entries = bundle.entry_count();
+    if entries > limits.max_files {
+        sink.push(
+            Code::TooManyFiles,
+            None,
+            &format!(
+                "{entries} entries, the most allowed is {}",
+                limits.max_files
+            ),
+        );
+        ok = false;
+    }
+    let total = bundle.total_bytes();
+    if total > limits.max_total_bytes {
+        sink.push(
+            Code::TooBig,
+            None,
+            &format!(
+                "{total} bytes in all, the most allowed is {}",
+                limits.max_total_bytes
+            ),
+        );
+        ok = false;
+    }
+    for (name, bytes) in bundle.files() {
+        let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if len > limits.max_file_bytes {
+            sink.push(
+                Code::FileTooBig,
+                Some(name),
+                &format!("{len} bytes, the most allowed is {}", limits.max_file_bytes),
+            );
+        }
+    }
+    for (name, declared) in bundle.skipped() {
+        if *declared > limits.max_file_bytes {
+            sink.push(
+                Code::FileTooBig,
+                Some(name),
+                &format!(
+                    "{declared} bytes declared, the most allowed is {}",
+                    limits.max_file_bytes
+                ),
+            );
+        }
+    }
+    ok
+}
+
+/// Name safety, extensions, case collisions, refused entries, large images.
+pub(crate) fn check_names<'a>(bundle: &'a Bundle, limits: &Limits, sink: &mut Sink) -> Names<'a> {
+    let mut exists: HashSet<&'a str> = HashSet::new();
+    let mut by_lower: BTreeMap<String, Vec<&'a str>> = BTreeMap::new();
+
+    for (name, why) in bundle.rejected() {
+        sink.push(
+            Code::PathTraversal,
+            Some(name),
+            &format!("entry refused: {why}"),
+        );
+    }
+
+    let all = bundle
+        .files()
+        .keys()
+        .map(String::as_str)
+        .chain(bundle.skipped().iter().map(|(n, _)| n.as_str()));
+    for name in all {
+        if let Some(why) = limits.path_problem(name) {
+            sink.push(
+                Code::PathTraversal,
+                Some(name),
+                &format!("unsafe name: {why}"),
+            );
+            continue;
+        }
+        exists.insert(name);
+        by_lower.entry(name.to_lowercase()).or_default().push(name);
+
+        let ext = Limits::extension_of(name);
+        if !limits.extension_allowed(&ext) {
+            sink.push(
+                Code::BadExtension,
+                Some(name),
+                &format!("extension .{ext} is not allowed"),
+            );
+        }
+        if IMAGE_EXTENSIONS.contains(&ext.as_str()) && !name.starts_with("review/") {
+            if let Some(bytes) = bundle.get(name) {
+                let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                if len > limits.large_image_bytes && len <= limits.max_file_bytes {
+                    sink.push(
+                        Code::LargeImage,
+                        Some(name),
+                        &format!("{len} bytes, over {}", limits.large_image_bytes),
+                    );
+                }
+            }
+        }
+    }
+
+    for group in by_lower.values().filter(|g| g.len() > 1) {
+        for name in group {
+            sink.push(
+                Code::PathTraversal,
+                Some(name),
+                &format!("case collision: {} names differ only by case", group.len()),
+            );
+        }
+    }
+
+    Names { exists }
+}
+
+/// `index.html`, review shots and `manifest.json`.
+pub(crate) fn check_structure(
+    bundle: &Bundle,
+    limits: &Limits,
+    names: &Names<'_>,
+    sink: &mut Sink,
+) {
+    if !names.exists.contains("index.html") {
+        sink.push(Code::MissingIndex, None, "index.html is not in the bundle");
+    }
+    for shot in REVIEW_SHOTS {
+        if !names.exists.contains(shot) {
+            sink.push(
+                Code::MissingReviewShots,
+                Some(shot),
+                "review screenshot is not in the bundle",
+            );
+        }
+    }
+    check_manifest(bundle, limits, names, sink);
+}
+
+fn check_manifest(bundle: &Bundle, limits: &Limits, names: &Names<'_>, sink: &mut Sink) {
+    const FILE: &str = "manifest.json";
+    let Some(bytes) = bundle.get(FILE) else {
+        sink.push(
+            Code::ManifestInvalid,
+            Some(FILE),
+            "manifest.json is missing or was not loaded",
+        );
+        return;
+    };
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limits.max_manifest_bytes {
+        sink.push(
+            Code::ManifestInvalid,
+            Some(FILE),
+            &format!("manifest.json is over {} bytes", limits.max_manifest_bytes),
+        );
+        return;
+    }
+    let manifest = match Manifest::parse(bytes) {
+        Ok(m) => m,
+        Err(e) => {
+            sink.push(Code::ManifestInvalid, Some(FILE), &e);
+            return;
+        }
+    };
+
+    for problem in manifest.shape_problems() {
+        sink.push(Code::ManifestInvalid, Some(FILE), &problem);
+    }
+    if manifest.posts.len() != POSTS_REQUIRED {
+        sink.push(
+            Code::PostsCount,
+            Some(FILE),
+            &format!(
+                "{} posts, exactly {POSTS_REQUIRED} are needed",
+                manifest.posts.len()
+            ),
+        );
+    }
+
+    for page in &manifest.pages {
+        if !page.file.ends_with(".html") {
+            sink.push(
+                Code::ManifestInvalid,
+                Some(FILE),
+                &format!("page file is not html: {}", page.file),
+            );
+        } else if !names.exists.contains(page.file.as_str()) {
+            sink.push(
+                Code::ManifestInvalid,
+                Some(FILE),
+                &format!("page file is not in the bundle: {}", page.file),
+            );
+        }
+    }
+    for photo in &manifest.photos {
+        if !names.exists.contains(photo.file.as_str()) {
+            sink.push(
+                Code::ManifestInvalid,
+                Some(FILE),
+                &format!("photo file is not in the bundle: {}", photo.file),
+            );
+        }
+        if photo.source == PhotoSource::StockPexels && photo.depicts_people {
+            sink.push(
+                Code::PersonPhotoStock,
+                Some(&photo.file),
+                "a stock photo shows people",
+            );
+        }
+    }
+    for post in &manifest.posts {
+        if !names.exists.contains(post.image.as_str()) {
+            sink.push(
+                Code::ManifestInvalid,
+                Some(FILE),
+                &format!("post {} image is not in the bundle: {}", post.n, post.image),
+            );
+        }
+        for found in html::placeholders(&post.caption) {
+            sink.push(
+                Code::PlaceholderText,
+                Some(FILE),
+                &format!("post {} caption has placeholder text: {found}", post.n),
+            );
+        }
+        if post.caption.contains(EM_DASH) {
+            sink.push(
+                Code::EmDash,
+                Some(FILE),
+                &format!("post {} caption has an em-dash", post.n),
+            );
+        }
+    }
+
+    if manifest.review_shots.len() == REVIEW_SHOTS.len() {
+        let listed: HashSet<&str> = manifest.review_shots.iter().map(String::as_str).collect();
+        for shot in REVIEW_SHOTS {
+            if !listed.contains(shot) {
+                sink.push(
+                    Code::MissingReviewShots,
+                    Some(FILE),
+                    &format!("manifest does not list {shot}"),
+                );
+            }
+        }
+    }
+}
