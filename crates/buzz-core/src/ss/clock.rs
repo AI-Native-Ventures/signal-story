@@ -3,14 +3,64 @@
 //! canary test clock can prove billing cycles and payouts in hours.
 //!
 //! Rules that belong to one business call [`Clock::now_for`] so a test offset set for
-//! one business never moves another owner's notices. The offset clocks are only ever
-//! built when `SS_ENV` is dev or canary; the relay refuses `SS_TEST_CLOCK=1` anywhere
-//! else.
+//! one business never moves another owner's notices.
+//!
+//! The test clock exists only on dev and canary, and the type system enforces it: an
+//! offset clock ([`OffsetClock`], [`TestClock`]) can only be built with a
+//! [`TestClockAllowed`], and the only way to get one is [`TestClockAllowed::check`],
+//! which refuses unless `SS_ENV` is `dev` or `canary`. The relay runs that check at
+//! startup and keeps the result in its config, so offsets can only be wired through it.
+//! [`SystemClock`] needs no witness and ignores every offset.
 
 use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
+
+/// Proof that the test clock is allowed here: `SS_ENV` is `dev` or `canary` and
+/// `SS_TEST_CLOCK` asked for it. It has a private field, so the only constructor is
+/// [`TestClockAllowed::check`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TestClockAllowed(());
+
+/// The test clock was asked for somewhere it must never run.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("SS_TEST_CLOCK is not allowed when SS_ENV is {env}; it exists only on dev and canary")]
+pub struct TestClockRefused {
+    env: String,
+}
+
+impl TestClockAllowed {
+    /// The one guard. `ss_env` is the value of `SS_ENV`, `flag` the value of
+    /// `SS_TEST_CLOCK`.
+    ///
+    /// The flag counts as requested for any value except empty, `0`, `false`, `off`
+    /// and `no` (any case, trimmed), so no spelling of "on" slips past while a consumer
+    /// that parses it more loosely turns the clock on. A request is refused unless
+    /// `SS_ENV` is exactly `dev` or `canary` (an unset or unknown `SS_ENV` is refused).
+    /// `Ok(None)` means the test clock was not requested.
+    pub fn check(
+        ss_env: Option<&str>,
+        flag: Option<&str>,
+    ) -> Result<Option<TestClockAllowed>, TestClockRefused> {
+        let requested = flag.is_some_and(|v| {
+            let v = v.trim().to_ascii_lowercase();
+            !matches!(v.as_str(), "" | "0" | "false" | "off" | "no")
+        });
+        if !requested {
+            return Ok(None);
+        }
+        match ss_env.map(str::trim) {
+            Some("dev" | "canary") => Ok(Some(TestClockAllowed(()))),
+            other => Err(TestClockRefused {
+                env: match other {
+                    None | Some("") => "unset".to_string(),
+                    Some(v) => v.to_string(),
+                },
+            }),
+        }
+    }
+}
 
 /// A source of the current time.
 pub trait Clock: Send + Sync {
@@ -42,9 +92,17 @@ fn shifted(now: DateTime<Utc>, seconds: i64) -> DateTime<Utc> {
         .unwrap_or(now)
 }
 
-/// The real time plus one global offset in seconds. Test clock only.
+/// The real time plus one global offset in seconds. Test clock only: building one
+/// needs a [`TestClockAllowed`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OffsetClock(pub i64);
+pub struct OffsetClock(i64);
+
+impl OffsetClock {
+    /// A clock that runs `offset_seconds` ahead of (or, if negative, behind) real time.
+    pub fn new(_allowed: TestClockAllowed, offset_seconds: i64) -> Self {
+        OffsetClock(offset_seconds)
+    }
+}
 
 impl Clock for OffsetClock {
     fn now(&self) -> DateTime<Utc> {
@@ -53,14 +111,36 @@ impl Clock for OffsetClock {
 }
 
 /// The test clock: the real time plus a global offset, and for one business also that
-/// business's own offset. A business with no offset uses only the global one. Test
-/// clock only.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// business's own offset. A business with no offset uses only the global one. Building
+/// one needs a [`TestClockAllowed`].
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestClock {
-    /// Offset in seconds applied to everyone.
-    pub global_seconds: i64,
-    /// Extra offset in seconds for single businesses.
-    pub business_seconds: HashMap<Uuid, i64>,
+    global_seconds: i64,
+    business_seconds: HashMap<Uuid, i64>,
+}
+
+impl TestClock {
+    /// A test clock with no offsets yet.
+    pub fn new(_allowed: TestClockAllowed) -> Self {
+        TestClock {
+            global_seconds: 0,
+            business_seconds: HashMap::new(),
+        }
+    }
+
+    /// Set the offset in seconds applied to everyone.
+    #[must_use]
+    pub fn with_global(mut self, seconds: i64) -> Self {
+        self.global_seconds = seconds;
+        self
+    }
+
+    /// Set the extra offset in seconds for one business, on top of the global one.
+    #[must_use]
+    pub fn with_business(mut self, business_id: Uuid, seconds: i64) -> Self {
+        self.business_seconds.insert(business_id, seconds);
+        self
+    }
 }
 
 impl Clock for TestClock {
@@ -81,16 +161,87 @@ impl Clock for TestClock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Duration, Utc};
+    use chrono::Duration;
 
     fn within_a_second(a: DateTime<Utc>, b: DateTime<Utc>) -> bool {
         (a - b).num_milliseconds().abs() < 1000
     }
 
+    /// The witness, obtained the only way production code can: through the guard.
+    fn allowed() -> TestClockAllowed {
+        TestClockAllowed::check(Some("dev"), Some("1"))
+            .expect("dev allows the test clock")
+            .expect("requested")
+    }
+
+    #[test]
+    fn guard_refuses_every_requested_value_outside_dev_and_canary() {
+        let requested = [
+            "1", "true", "TRUE", "True", "on", "ON", "yes", "Yes", "01", " 1 ", "enabled", "2",
+        ];
+        let envs = [
+            Some("prod"),
+            Some("Prod"),
+            Some("PROD"),
+            Some("production"),
+            Some("staging"),
+            Some("Dev"),
+            Some("CANARY"),
+            Some(""),
+            None,
+        ];
+        for flag in requested {
+            for env in envs {
+                let err = TestClockAllowed::check(env, Some(flag)).expect_err(&format!(
+                    "SS_TEST_CLOCK={flag:?} with SS_ENV={env:?} must be refused"
+                ));
+                assert!(
+                    err.to_string().contains("SS_TEST_CLOCK is not allowed"),
+                    "{err}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn guard_allows_dev_and_canary_when_requested() {
+        for env in ["dev", "canary", " dev "] {
+            for flag in ["1", "true", "TRUE", "on", "yes"] {
+                assert!(TestClockAllowed::check(Some(env), Some(flag))
+                    .unwrap()
+                    .is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn guard_off_values_are_not_requested_anywhere() {
+        for flag in [
+            None,
+            Some(""),
+            Some("  "),
+            Some("0"),
+            Some("false"),
+            Some("FALSE"),
+            Some("off"),
+            Some("Off"),
+            Some("no"),
+            Some("NO"),
+            Some(" 0 "),
+        ] {
+            for env in [Some("prod"), Some("dev"), Some("canary"), None] {
+                assert!(
+                    TestClockAllowed::check(env, flag).unwrap().is_none(),
+                    "{flag:?} {env:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn offset_clock_is_real_now_plus_three_days() {
         let before = Utc::now();
-        let got = OffsetClock(259_200).now();
+        let got = OffsetClock::new(allowed(), 259_200).now();
         assert!(within_a_second(got, before + Duration::days(3)));
     }
 
@@ -104,7 +255,7 @@ mod tests {
     fn negative_offset_goes_back() {
         let before = Utc::now();
         assert!(within_a_second(
-            OffsetClock(-3600).now(),
+            OffsetClock::new(allowed(), -3600).now(),
             before - Duration::hours(1)
         ));
     }
@@ -113,23 +264,16 @@ mod tests {
     fn clock_is_usable_as_a_trait_object() {
         let clocks: Vec<Box<dyn Clock>> = vec![
             Box::new(SystemClock),
-            Box::new(OffsetClock(0)),
-            Box::new(TestClock::default()),
+            Box::new(OffsetClock::new(allowed(), 0)),
+            Box::new(TestClock::new(allowed())),
         ];
         assert_eq!(clocks.len(), 3);
     }
 
-    fn two_businesses() -> (Uuid, Uuid) {
-        (Uuid::new_v4(), Uuid::new_v4())
-    }
-
     #[test]
     fn business_offset_applies_only_to_that_business() {
-        let (a, b) = two_businesses();
-        let clock = TestClock {
-            global_seconds: 0,
-            business_seconds: HashMap::from([(a, 259_200)]),
-        };
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let clock = TestClock::new(allowed()).with_business(a, 259_200);
         let before = Utc::now();
         assert!(within_a_second(
             clock.now_for(a),
@@ -141,11 +285,10 @@ mod tests {
 
     #[test]
     fn global_offset_applies_to_all() {
-        let (a, b) = two_businesses();
-        let clock = TestClock {
-            global_seconds: 3600,
-            business_seconds: HashMap::from([(a, 60)]),
-        };
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let clock = TestClock::new(allowed())
+            .with_global(3600)
+            .with_business(a, 60);
         let before = Utc::now();
         assert!(within_a_second(clock.now(), before + Duration::hours(1)));
         assert!(within_a_second(
@@ -161,18 +304,26 @@ mod tests {
 
     #[test]
     fn offset_clock_gives_the_same_time_for_every_business() {
-        let (a, _) = two_businesses();
         let before = Utc::now();
         assert!(within_a_second(
-            OffsetClock(3600).now_for(a),
+            OffsetClock::new(allowed(), 3600).now_for(Uuid::new_v4()),
             before + Duration::hours(1)
         ));
     }
 
     #[test]
     fn system_clock_ignores_offsets() {
-        let (a, _) = two_businesses();
         let before = Utc::now();
-        assert!(within_a_second(SystemClock.now_for(a), before));
+        assert!(within_a_second(SystemClock.now_for(Uuid::new_v4()), before));
+    }
+
+    #[test]
+    fn huge_offsets_do_not_panic() {
+        let clock = TestClock::new(allowed())
+            .with_global(i64::MAX)
+            .with_business(Uuid::nil(), i64::MAX);
+        let _ = clock.now();
+        let _ = clock.now_for(Uuid::nil());
+        let _ = OffsetClock::new(allowed(), i64::MIN).now();
     }
 }

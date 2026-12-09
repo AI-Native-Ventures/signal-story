@@ -145,7 +145,7 @@ struct MessageOnly {
 
 /// Typed, validated job inputs: ids only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(untagged, rename_all = "camelCase")]
+#[serde(untagged)]
 pub enum JobInputs {
     /// Inputs of `scout_find_prospects`.
     ScoutFindProspects {
@@ -295,7 +295,7 @@ pub enum Event {
 pub fn next_state(state: JobState, event: Event) -> JobState {
     use JobState::*;
     let retry = |attempts: u32| {
-        let failed_runs = attempts + 1;
+        let failed_runs = attempts.saturating_add(1);
         if failed_runs >= MAX_RUNS {
             Failed
         } else {
@@ -477,6 +477,12 @@ mod tests {
         assert_eq!(s, JobState::Queued { attempts: 2 });
         let s = next_state(next_state(s, Event::Claim), Event::Start);
         let s = next_state(s, Event::Fail);
+        assert_eq!(s, JobState::Failed);
+    }
+
+    #[test]
+    fn a_huge_attempt_count_fails_the_job_without_overflow() {
+        let s = next_state(JobState::Running { attempts: u32::MAX }, Event::Fail);
         assert_eq!(s, JobState::Failed);
     }
 

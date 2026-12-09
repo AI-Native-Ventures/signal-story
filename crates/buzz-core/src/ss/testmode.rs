@@ -39,7 +39,12 @@ pub enum Decision {
 
 /// Decide an effect. `global` is the global switch, `agent_on` is the switch of the
 /// agent doing the effect (not any other agent's). Any switch on means Simulate.
-pub fn decide(global: bool, agent_on: bool, _effect: Effect) -> Decision {
+///
+/// `effect` makes every call site name what it is about to do. No effect has its own
+/// rule today: all four follow the same two switches, so the answer does not depend on
+/// it.
+pub fn decide(global: bool, agent_on: bool, effect: Effect) -> Decision {
+    let _ = effect;
     if global || agent_on {
         Decision::Simulate
     } else {
