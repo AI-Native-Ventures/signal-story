@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scanScreenSource } from "../../../scripts/ss-screen-rules.mjs";
-import { SCREENS } from "./screens.ts";
+import { REF_SELECTORS, SCREENS } from "./screens.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../..");
@@ -38,9 +38,12 @@ test("every entry has a fixture file holding a JSON object", () => {
 
 test("every entry has a board in ui-refs/html", () => {
   for (const key of keys) {
+    // A crop screen has its own key and names the board it crops (REF_SELECTORS[key].board).
+    const [surface, name] = key.split("/");
+    const board = `${surface}/${REF_SELECTORS[key]?.board ?? name}`;
     assert.ok(
-      existsSync(path.join(repoRoot, "ui-refs", "html", `${key}.html`)),
-      `no board ui-refs/html/${key}.html`,
+      existsSync(path.join(repoRoot, "ui-refs", "html", `${board}.html`)),
+      `no board ui-refs/html/${board}.html`,
     );
   }
 });
@@ -71,6 +74,24 @@ test("every entry loads its screen from screens/<Name>.tsx and takes <Name>Scree
     assert.ok(
       existsSync(path.join(screensDir, `${m[1]}.vm.ts`)),
       `missing screens/${m[1]}.vm.ts`,
+    );
+  }
+});
+
+test("a crop entry is in the registry, names a real board and a screen element to compare", () => {
+  for (const [key, ref] of Object.entries(REF_SELECTORS)) {
+    assert.ok(
+      keys.includes(key),
+      `REF_SELECTORS "${key}" is not in the registry`,
+    );
+    if (ref.board === undefined) continue;
+    assert.ok(ref.shot, `${key}: a crop (board) needs a shot selector`);
+    const surface = key.split("/")[0];
+    assert.ok(
+      existsSync(
+        path.join(repoRoot, "ui-refs", "html", surface, `${ref.board}.html`),
+      ),
+      `${key}: no board ${ref.board}`,
     );
   }
 });

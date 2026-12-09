@@ -152,5 +152,28 @@
   },
   "test": {
     "hello": "Hello {name}"
+  },
+  "testMode": {
+    "agentSwitch": "Test mode for {name}",
+    "banner": {
+      "off": "Test mode is off",
+      "on": "Test mode is on"
+    },
+    "block": {
+      "detail": "No messages, no charges, no live websites",
+      "lead": "Agents do the work but send nothing",
+      "switch": "On or off",
+      "title": "Test mode"
+    },
+    "confirm": {
+      "body": "Agents will send, charge and publish for real.",
+      "keep": "Keep test mode on",
+      "title": "Turn test mode off?",
+      "turnOff": "Turn it off"
+    },
+    "confirmAgent": {
+      "body": "{name} will send, charge and publish for real.",
+      "title": "Turn test mode off for {name}?"
+    }
   }
 }

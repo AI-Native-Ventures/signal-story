@@ -99,7 +99,9 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
 
     for (const key of inSurface) {
       test(`matches board: ${key}`, async ({ page, browser }) => {
-        const board = key.split("/")[1] ?? key;
+        const board = REF_SELECTORS[key]?.board ?? key.split("/")[1] ?? key;
+        // A crop screen compares one element of the screen (`shot`) with one element of the board.
+        const shot = REF_SELECTORS[key]?.shot;
         // Nothing but the local harness may load: fonts and pictures are local files.
         const blocked: string[] = [];
         await page.route("**/*", (route) => {
@@ -164,7 +166,7 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
 
         const actual = await snappedScreenshot(
           page,
-          page.locator("[data-screen] > *").first(),
+          page.locator(shot ?? "[data-screen] > *").first(),
         );
         // The test's own Chromium crops the board, so the screen and the board use one rasteriser.
         const refPng = await cropRef({
@@ -177,7 +179,8 @@ for (const surface of ["admin", "client", "entrepreneur"] as const) {
 
         // Copy check: pixels at 0.5% let a small slip through on a big board, so the words must match exactly.
         const screenCopy = await page
-          .locator("[data-screen]")
+          .locator(shot ?? "[data-screen]")
+          .first()
           .evaluate(visibleCopy);
         const boardWords = await boardCopy(
           browser,
