@@ -1402,10 +1402,66 @@ CREATE TABLE audit_log (
     object_id       TEXT,
     detail          JSONB,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (community_id, seq)
+    -- Signal Story activity lines (migration 1003).
+    id              BIGINT GENERATED ALWAYS AS IDENTITY,
+    actor_kind      TEXT,
+    actor_id        TEXT,
+    owner_admin_id  UUID,
+    target_kind     TEXT,
+    target_id       TEXT,
+    PRIMARY KEY (community_id, seq),
+    CONSTRAINT audit_log_activity_columns CHECK (
+        (actor_kind IS NULL AND actor_id IS NULL AND owner_admin_id IS NULL
+            AND target_kind IS NULL AND target_id IS NULL)
+        OR (actor_kind IS NOT NULL AND target_kind IS NOT NULL AND target_id IS NOT NULL AND (
+               (actor_kind = 'person' AND actor_id IS NOT NULL AND owner_admin_id IS NULL)
+            OR (actor_kind = 'agent'  AND actor_id IS NOT NULL AND owner_admin_id IS NOT NULL)
+            OR (actor_kind = 'system' AND actor_id IS NULL     AND owner_admin_id IS NULL)
+        ))
+    )
 );
 
 CREATE UNIQUE INDEX idx_audit_log_hash ON audit_log (community_id, hash);
+CREATE INDEX idx_audit_log_activity_time
+    ON audit_log (created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_actor
+    ON audit_log (actor_id, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_action
+    ON audit_log (action, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+
+-- The log is append-only for everyone, owner included (migration 1003).
+CREATE FUNCTION audit_log_refuse_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    executor_community TEXT := current_setting('buzz.deletion_executor_community', true);
+    executor_generation TEXT := current_setting('buzz.deletion_fence_generation', true);
+BEGIN
+    -- The one path that removes rows: the community deletion executor, purging a community that
+    -- is no longer active, in a transaction that presents that community's exact fence
+    -- generation (the same proof `assert_community_write_allowed` accepts, plus a lifecycle
+    -- that has left 'active'). Signal Story's own community is never fenced, so for it nothing
+    -- passes. Never UPDATE, never TRUNCATE.
+    IF TG_OP = 'DELETE'
+       AND executor_community = OLD.community_id::TEXT
+       AND executor_generation ~ '^[0-9]+$'
+       AND EXISTS (
+           SELECT 1 FROM communities c
+            WHERE c.id = OLD.community_id
+              AND c.deletion_state <> 'active'
+              AND c.deletion_fence_generation = executor_generation::BIGINT
+       ) THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'activity log is append-only';
+END;
+$$;
+
+CREATE TRIGGER audit_log_append_only_rows
+    BEFORE UPDATE OR DELETE ON audit_log
+    FOR EACH ROW EXECUTE FUNCTION audit_log_refuse_change();
+CREATE TRIGGER audit_log_append_only_truncate
+    BEFORE TRUNCATE ON audit_log
+    FOR EACH STATEMENT EXECUTE FUNCTION audit_log_refuse_change();
 
 -- ── NIP-56 reports (kind:1984 ingest) ─────────────────────────────────────────
 -- One row per accepted report event. Reports are signals, never triggers:
@@ -3096,7 +3152,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('relay_operator_read_audit', 'deployment-global append-only record of operator admin reads'),
     ('relay_operator_email_login_audit', 'deployment-global append-only audit for emailed operator-session attempts');
 
--- Signal Story: typed settings and the activity stub (migrations 1001 and 1002).
+-- Signal Story: typed settings (migration 1001). The activity log is `audit_log` (migration 1003).
 CREATE TABLE ss_settings (
     key         TEXT        NOT NULL,
     version     INTEGER     NOT NULL CHECK (version >= 1),
@@ -3106,16 +3162,5 @@ CREATE TABLE ss_settings (
     PRIMARY KEY (key, version)
 );
 
-CREATE TABLE ss_activity_stub (
-    id            BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    community_id  UUID        NOT NULL REFERENCES communities(id),
-    action        TEXT        NOT NULL,
-    actor_kind    TEXT        NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
-    actor_id      UUID,
-    details       JSONB       NOT NULL DEFAULT '{}'::jsonb,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
-    ('ss_settings',      'Signal Story is a single community; versioned admin settings'),
-    ('ss_activity_stub', 'Signal Story activity lines until Task 7 moves them onto audit_log');
+    ('ss_settings', 'Signal Story is a single community; versioned admin settings');

@@ -1726,17 +1726,9 @@ pub(crate) mod tests {
         .expect("count retried audit rows");
         assert_eq!(rows, 1, "the preserved entry must be appended exactly once");
 
-        sqlx::query("DELETE FROM audit_log WHERE community_id = $1 AND object_id = $2")
-            .bind(community_id)
-            .bind(&object_id)
-            .execute(&observer)
-            .await
-            .expect("remove test audit row");
-        sqlx::query("DELETE FROM communities WHERE id = $1")
-            .bind(community_id)
-            .execute(&observer)
-            .await
-            .expect("remove test community");
+        // No cleanup: `audit_log` is append-only for everyone since migration 1003 (a DELETE is
+        // refused by trigger), and the community row cannot go while an audit row names it. The
+        // community has a unique random host, so a leftover pair never collides with a later run.
     }
 
     mod postgres_tests {

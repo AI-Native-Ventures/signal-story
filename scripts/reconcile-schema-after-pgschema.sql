@@ -420,6 +420,5 @@ INSERT INTO ss_settings (key, version, value) VALUES
     ('connections.failures_before_attention', 1, '2'::jsonb)
 ON CONFLICT (key, version) DO NOTHING;
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
-    ('ss_settings',      'Signal Story is a single community; versioned admin settings'),
-    ('ss_activity_stub', 'Signal Story activity lines until Task 7 moves them onto audit_log')
+    ('ss_settings', 'Signal Story is a single community; versioned admin settings')
 ON CONFLICT (table_name) DO NOTHING;
