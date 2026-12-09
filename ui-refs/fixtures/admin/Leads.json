@@ -1,0 +1,357 @@
+{
+  "needsCount": 5,
+  "typeTotal": 869,
+  "resume": [
+    {
+      "id": "c1",
+      "name": "Upholstery",
+      "place": "Soweto and Tembisa",
+      "state": "finding",
+      "line": "412 of 500 found",
+      "found": 412,
+      "target": 500
+    },
+    {
+      "id": "c2",
+      "name": "Shisa nyama and restaurants",
+      "place": "Tembisa",
+      "state": "finding",
+      "line": "260 of 400 found",
+      "found": 260,
+      "target": 400
+    },
+    {
+      "id": "c3",
+      "name": "Car services",
+      "place": "Gauteng",
+      "state": "paused",
+      "line": "400 of 600 found",
+      "found": 400,
+      "target": 600
+    }
+  ],
+  "filter": "all",
+  "counts": {
+    "all": 51,
+    "fitsNow": 24,
+    "later": 27
+  },
+  "industries": [
+    {
+      "id": "food-beverage",
+      "name": "Food & Beverage",
+      "typeCount": 36,
+      "fitsNow": true
+    },
+    {
+      "id": "beauty-wellness",
+      "name": "Beauty & Wellness",
+      "typeCount": 21,
+      "fitsNow": true
+    },
+    {
+      "id": "repair-personal-services",
+      "name": "Repair & Personal Services",
+      "typeCount": 54,
+      "fitsNow": true
+    },
+    {
+      "id": "furniture",
+      "name": "Furniture",
+      "typeCount": 15,
+      "fitsNow": true
+    },
+    {
+      "id": "construction-trades",
+      "name": "Construction & Trades",
+      "typeCount": 32,
+      "fitsNow": true
+    },
+    {
+      "id": "home-garden",
+      "name": "Home & Garden",
+      "typeCount": 33,
+      "fitsNow": true
+    },
+    {
+      "id": "automotive",
+      "name": "Automotive",
+      "typeCount": 18,
+      "fitsNow": true
+    },
+    {
+      "id": "hospitality-accommodation",
+      "name": "Hospitality & Accommodation",
+      "typeCount": 32,
+      "fitsNow": true
+    },
+    {
+      "id": "events-weddings",
+      "name": "Events & Weddings",
+      "typeCount": 31,
+      "fitsNow": true
+    },
+    {
+      "id": "retail",
+      "name": "Retail",
+      "typeCount": 75,
+      "fitsNow": true
+    },
+    {
+      "id": "healthcare",
+      "name": "Healthcare",
+      "typeCount": 56,
+      "fitsNow": true
+    },
+    {
+      "id": "real-estate",
+      "name": "Real Estate",
+      "typeCount": 20,
+      "fitsNow": true
+    },
+    {
+      "id": "security-investigation",
+      "name": "Security & Investigation",
+      "typeCount": 14,
+      "fitsNow": true
+    },
+    {
+      "id": "care-social-services",
+      "name": "Care & Social Services",
+      "typeCount": 23,
+      "fitsNow": true
+    },
+    {
+      "id": "education-training",
+      "name": "Education & Training",
+      "typeCount": 32,
+      "fitsNow": true
+    },
+    {
+      "id": "pets-animal-services",
+      "name": "Pets & Animal Services",
+      "typeCount": 16,
+      "fitsNow": true
+    },
+    {
+      "id": "fashion-accessories",
+      "name": "Fashion & Accessories",
+      "typeCount": 44,
+      "fitsNow": true
+    },
+    {
+      "id": "sports-recreation",
+      "name": "Sports & Recreation",
+      "typeCount": 42,
+      "fitsNow": true
+    },
+    {
+      "id": "travel-tourism",
+      "name": "Travel & Tourism",
+      "typeCount": 36,
+      "fitsNow": true
+    },
+    {
+      "id": "legal",
+      "name": "Legal Services",
+      "typeCount": 26,
+      "fitsNow": true
+    },
+    {
+      "id": "accounting-tax",
+      "name": "Accounting & Tax",
+      "typeCount": 11,
+      "fitsNow": true
+    },
+    {
+      "id": "facilities-property-services",
+      "name": "Facilities & Property Services",
+      "typeCount": 23,
+      "fitsNow": true
+    },
+    {
+      "id": "rental-leasing",
+      "name": "Rental & Leasing",
+      "typeCount": 25,
+      "fitsNow": true
+    },
+    {
+      "id": "arts-entertainment",
+      "name": "Arts & Entertainment",
+      "typeCount": 47,
+      "fitsNow": true
+    },
+    {
+      "id": "agriculture",
+      "name": "Agriculture",
+      "typeCount": 43,
+      "fitsNow": false
+    },
+    {
+      "id": "forestry",
+      "name": "Forestry & Wood Products",
+      "typeCount": 12,
+      "fitsNow": false
+    },
+    {
+      "id": "fishing-aquaculture",
+      "name": "Fishing & Aquaculture",
+      "typeCount": 9,
+      "fitsNow": false
+    },
+    {
+      "id": "manufacturing",
+      "name": "Manufacturing",
+      "typeCount": 160,
+      "fitsNow": false
+    },
+    {
+      "id": "chemicals-materials",
+      "name": "Chemicals & Materials",
+      "typeCount": 39,
+      "fitsNow": false
+    },
+    {
+      "id": "mining",
+      "name": "Mining & Resources",
+      "typeCount": 17,
+      "fitsNow": false
+    },
+    {
+      "id": "energy",
+      "name": "Energy",
+      "typeCount": 19,
+      "fitsNow": false
+    },
+    {
+      "id": "water-waste-environment",
+      "name": "Water, Waste & Environment",
+      "typeCount": 20,
+      "fitsNow": false
+    },
+    {
+      "id": "transportation-logistics",
+      "name": "Transportation & Logistics",
+      "typeCount": 46,
+      "fitsNow": false
+    },
+    {
+      "id": "aviation",
+      "name": "Aviation",
+      "typeCount": 11,
+      "fitsNow": false
+    },
+    {
+      "id": "maritime",
+      "name": "Maritime & Ports",
+      "typeCount": 14,
+      "fitsNow": false
+    },
+    {
+      "id": "aerospace-defense",
+      "name": "Aerospace & Defence",
+      "typeCount": 5,
+      "fitsNow": false
+    },
+    {
+      "id": "technology-software",
+      "name": "Technology & Software",
+      "typeCount": 67,
+      "fitsNow": false
+    },
+    {
+      "id": "ai-data",
+      "name": "AI & Data",
+      "typeCount": 18,
+      "fitsNow": false
+    },
+    {
+      "id": "hardware-electronics",
+      "name": "Hardware & Electronics",
+      "typeCount": 42,
+      "fitsNow": false
+    },
+    {
+      "id": "telecoms",
+      "name": "Telecommunications",
+      "typeCount": 24,
+      "fitsNow": false
+    },
+    {
+      "id": "media-publishing",
+      "name": "Media & Publishing",
+      "typeCount": 37,
+      "fitsNow": false
+    },
+    {
+      "id": "gaming-gambling",
+      "name": "Gaming & Gambling",
+      "typeCount": 15,
+      "fitsNow": false
+    },
+    {
+      "id": "marketing-advertising",
+      "name": "Marketing & Advertising",
+      "typeCount": 26,
+      "fitsNow": false
+    },
+    {
+      "id": "professional-services",
+      "name": "Professional Services",
+      "typeCount": 92,
+      "fitsNow": false
+    },
+    {
+      "id": "finance-investment",
+      "name": "Finance & Investment",
+      "typeCount": 40,
+      "fitsNow": false
+    },
+    {
+      "id": "insurance",
+      "name": "Insurance",
+      "typeCount": 16,
+      "fitsNow": false
+    },
+    {
+      "id": "hr-recruitment",
+      "name": "HR & Recruitment",
+      "typeCount": 14,
+      "fitsNow": false
+    },
+    {
+      "id": "business-support",
+      "name": "Business Support & Outsourcing",
+      "typeCount": 34,
+      "fitsNow": false
+    },
+    {
+      "id": "pharmaceuticals-biotech",
+      "name": "Pharmaceuticals & Biotechnology",
+      "typeCount": 24,
+      "fitsNow": false
+    },
+    {
+      "id": "wholesale-distribution",
+      "name": "Wholesale & Distribution",
+      "typeCount": 42,
+      "fitsNow": false
+    },
+    {
+      "id": "ecommerce",
+      "name": "eCommerce",
+      "typeCount": 11,
+      "fitsNow": false
+    }
+  ],
+  "selected": [
+    {
+      "id": "furniture-and-upholstery-repair-businesses",
+      "name": "Furniture & Upholstery Repair Businesses"
+    },
+    {
+      "id": "custom-furniture-makers",
+      "name": "Custom furniture makers"
+    }
+  ]
+}
