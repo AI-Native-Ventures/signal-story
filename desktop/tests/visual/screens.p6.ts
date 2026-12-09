@@ -22,11 +22,14 @@ type NodeUrl = {
 const KEY = /^(admin|client|entrepreneur)\/[A-Za-z0-9]+$/;
 
 /**
- * Join every file's entries into one record, sorted by key. A board in two files, or a key that is not
- * `<surface>/<Board>`, is an error that names the files, so two tasks never silently shadow each other.
+ * Join every file's entries into one record, sorted by key, and say which file wrote each key. A board in two files, or
+ * a key that is not `<surface>/<Board>`, is an error that names the files, so two tasks never silently shadow each other.
  */
-export function mergeP6Parts(parts: Record<string, P6Part>): P6Part {
-  const owner = new Map<string, string>();
+export function collectP6Parts(parts: Record<string, P6Part>): {
+  screens: P6Part;
+  owners: Record<string, string>;
+} {
+  const owners: Record<string, string> = {};
   const merged: P6Part = {};
   for (const file of Object.keys(parts).sort()) {
     for (const [key, load] of Object.entries(parts[file] ?? {})) {
@@ -35,17 +38,50 @@ export function mergeP6Parts(parts: Record<string, P6Part>): P6Part {
           `${file}: "${key}" is not <surface>/<Board> (admin, client or entrepreneur)`,
         );
       }
-      const first = owner.get(key);
+      const first = owners[key];
       if (first !== undefined) {
         throw new Error(`${key} is registered twice: ${first} and ${file}`);
       }
-      owner.set(key, file);
+      owners[key] = file;
       merged[key] = load;
     }
   }
+  return { screens: sortKeys(merged), owners };
+}
+
+/** The Phase 6 screens only (see `collectP6Parts`). */
+export function mergeP6Parts(parts: Record<string, P6Part>): P6Part {
+  return collectP6Parts(parts).screens;
+}
+
+function sortKeys(record: P6Part): P6Part {
   return Object.fromEntries(
-    Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
+}
+
+/** Where the Phase 1 to 5 entries are written, for the error below. */
+export const BASE_REGISTRY_FILE = "desktop/src/ss/harness/screens.ts";
+
+/**
+ * The registry the harness walks: the Phase 1 to 5 entries plus the Phase 6 ones, sorted for display. A board written in
+ * both is an error at load that names the key and both files (a Phase 6 file must never silently replace a screen).
+ * The source files stay the place the order is kept and tested: screens.test.mjs reads them as text.
+ */
+export function mergeRegistries(
+  base: P6Part,
+  p6: P6Part,
+  owners: Record<string, string>,
+  baseFile: string = BASE_REGISTRY_FILE,
+): P6Part {
+  for (const key of Object.keys(p6)) {
+    if (Object.hasOwn(base, key)) {
+      throw new Error(
+        `${key} is registered twice: ${baseFile} and ${owners[key] ?? "a p6 file"}`,
+      );
+    }
+  }
+  return sortKeys({ ...base, ...p6 });
 }
 
 /** Node side: import every `*.screens.ts` in a folder (other files, such as .gitkeep, are ignored). */
@@ -98,4 +134,13 @@ async function collect(): Promise<Record<string, P6Part>> {
   );
 }
 
-export const SCREENS_P6: P6Part = mergeP6Parts(await collect());
+const collected = collectP6Parts(await collect());
+
+export const SCREENS_P6: P6Part = collected.screens;
+/** For each Phase 6 key, the p6 file that wrote it. */
+export const SCREENS_P6_FILES: Record<string, string> = collected.owners;
+
+/** The Phase 1 to 5 entries plus SCREENS_P6; throws when a key is in both. */
+export function addPhase6(base: P6Part): P6Part {
+  return mergeRegistries(base, SCREENS_P6, SCREENS_P6_FILES);
+}

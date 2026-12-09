@@ -24,10 +24,11 @@ const diff =
 const base = { env: {}, registry };
 
 test("parseRegistry reads the key and the screen file from each one-line entry", () => {
+  const dir = "desktop/src/ss/screens";
   assert.deepEqual(registry, [
-    { key: "admin/Home", file: "Home" },
-    { key: "admin/SignIn", file: "SignIn" },
-    { key: "admin/SignInSent", file: "SignIn" },
+    { key: "admin/Home", file: "Home", dir, component: "HomeScreen" },
+    { key: "admin/SignIn", file: "SignIn", dir, component: "SignInScreen" },
+    { key: "admin/SignInSent", file: "SignIn", dir, component: "SignInScreen" },
   ]);
 });
 
@@ -106,15 +107,101 @@ test("--changed without a base ref runs everything", () => {
   assert.equal(plan.env.SS_SCREENS, undefined);
 });
 
-test("--changed runs every screen for a Phase 6 file the registry source cannot match to one entry", () => {
-  for (const file of [
-    "desktop/src/ss/agents/AgentFrame.tsx",
-    "desktop/src/ss/browser/BrowserTabs.tsx",
-    "desktop/tests/visual/p6/agents.screens.ts",
-    "desktop/tests/visual/screens.p6.ts",
-  ]) {
-    const plan = planRun({ ...base, args: ["--changed"], git: diff([file]) });
-    assert.equal(plan.run, true, file);
-    assert.equal(plan.env.SS_SCREENS, undefined, `${file} runs every screen`);
-  }
+// Phase 6 screens live outside screens/, one folder per area, and are registered in p6/*.screens.ts. The registry the plan
+// reads comes from those files (readRegistry), so the folders are never listed here.
+const P6 = parseRegistry(
+  [
+    '"admin/Agent": () => import("../../../src/ss/agents/overview/OverviewScreen.tsx").then((m) => m.OverviewScreen),',
+    '"admin/AgentTools": () => import("../../../src/ss/agents/tools/ToolsScreen.tsx").then((m) => m.ToolsScreen),',
+    '"admin/Browser": () => import("../../../src/ss/browser/now/NowScreen.tsx").then((m) => m.NowScreen),',
+  ].join("\n"),
+  "desktop/tests/visual/p6/agents.screens.ts",
+).concat(
+  parseRegistry(
+    '"admin/Channels": () => import("../../../src/ss/channels/Channels.tsx").then((m) => m.ChannelsScreen),',
+    "desktop/tests/visual/p6/channels.screens.ts",
+  ),
+  parseRegistry(
+    '"admin/Needs": () => import("../../../src/ss/needs/Needs.tsx").then((m) => m.NeedsScreen),',
+    "desktop/tests/visual/p6/needs.screens.ts",
+  ),
+  parseRegistry(
+    '"admin/SettingsRules": () => import("../../../src/ss/settings/rules/SettingsRules.tsx").then((m) => m.SettingsRulesScreen),',
+    "desktop/tests/visual/p6/settings.screens.ts",
+  ),
+  parseRegistry(
+    '"admin/Search": () => import("../../../src/ss/search/Search.tsx").then((m) => m.SearchScreen),',
+    "desktop/tests/visual/p6/search.screens.ts",
+  ),
+);
+const both = [...registry, ...P6];
+const changed = (...files) =>
+  planRun({ ...base, registry: both, args: ["--changed"], git: diff(files) });
+const picked = (plan) => plan.env.SS_SCREENS;
+
+test("--changed selects a Phase 6 screen from any file under its area, with no folder list", () => {
+  assert.equal(
+    picked(changed("desktop/src/ss/channels/Channels.tsx")),
+    "admin/Channels",
+  );
+  assert.equal(
+    picked(changed("desktop/src/ss/needs/NeedsRow.tsx")),
+    "admin/Needs",
+  );
+  assert.equal(
+    picked(changed("desktop/src/ss/settings/rules/SettingsRules.vm.ts")),
+    "admin/SettingsRules",
+  );
+  assert.equal(
+    picked(changed("desktop/src/ss/search/Search.tsx")),
+    "admin/Search",
+  );
+});
+
+test("--changed: a shared part in agents/ or browser/ selects every screen of that area and no other", () => {
+  assert.equal(
+    picked(changed("desktop/src/ss/agents/AgentFrame.tsx")),
+    "admin/Agent,admin/AgentTools",
+  );
+  assert.equal(
+    picked(changed("desktop/src/ss/browser/BrowserTabs.tsx")),
+    "admin/Browser",
+  );
+});
+
+test("--changed: a Phase 6 fixture or board selects that screen alone", () => {
+  assert.equal(
+    picked(changed("ui-refs/fixtures/admin/AgentTools.json")),
+    "admin/AgentTools",
+  );
+  assert.equal(picked(changed("ui-refs/html/admin/Needs.html")), "admin/Needs");
+});
+
+test("--changed: the p6 file that registers a screen selects the screens it writes", () => {
+  assert.equal(
+    picked(changed("desktop/tests/visual/p6/agents.screens.ts")),
+    "admin/Agent,admin/AgentTools,admin/Browser",
+  );
+});
+
+test("--changed: a change to the merge itself runs every screen", () => {
+  const plan = changed("desktop/tests/visual/screens.p6.ts");
+  assert.equal(plan.run, true);
+  assert.equal(picked(plan), undefined);
+});
+
+test("--changed: a change in screens/ still matches by stem and a Phase 6 stem does not leak into it", () => {
+  assert.equal(
+    picked(changed("desktop/src/ss/screens/SignIn.tsx")),
+    "admin/SignIn,admin/SignInSent",
+  );
+  // A file in screens/ that no screens/ entry loads is shared, even if a Phase 6 entry has the same stem.
+  const shared = changed("desktop/src/ss/screens/Search.tsx");
+  assert.equal(picked(shared), undefined);
+  assert.equal(shared.run, true);
+});
+
+test("--changed: an unrelated change runs nothing", () => {
+  const plan = changed("docs/readme.md", "desktop/src/features/foo.ts");
+  assert.equal(plan.run, false);
 });

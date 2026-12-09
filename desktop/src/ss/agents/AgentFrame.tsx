@@ -51,7 +51,9 @@ const TABS: readonly AgentFrameTab[] = [
 
 const STATUS: Record<AgentFrameStatus, { tone: BadgeTone; key: string }> = {
   "needs-person": { tone: "danger", key: "p6.agentFrame.status.needsPerson" },
-  running: { tone: "info", key: "p6.agentFrame.status.running" },
+  // Running is not drawn as a chip on any board (the Agents board writes it as plain muted text), so it takes the library's
+  // neutral grey, the look the boards give a quiet state ("Started"), not an invented colour.
+  running: { tone: "neutral", key: "p6.agentFrame.status.running" },
   done: { tone: "success", key: "p6.agentFrame.status.done" },
 };
 
@@ -106,6 +108,7 @@ const NAME_ROW: CSSProperties = {
   alignItems: "center",
   gap: "var(--ss-space-10)",
 };
+// The board's role line is 16. The admin ladder has 15 and 14 but no 16 (tokens.css), so this is the one 1rem body token.
 const ROLE: CSSProperties = {
   fontSize: "var(--ss-type-phone-body-size)",
   color: "var(--ss-color-muted)",

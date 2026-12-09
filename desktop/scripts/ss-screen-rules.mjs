@@ -57,9 +57,12 @@ const unquote = (v) => v.trim().replace(/^["'`]|["'`]$/g, "");
 /**
  * @param {string} file name, for messages
  * @param {string} source
+ * @param {{ allowImport?: (specifier: string) => boolean }} [options] allowImport: also accept a relative import the caller
+ *   has checked (a Phase 6 screen imports the shared parts one folder up, such as ../AgentFrame.tsx). Without it only
+ *   `./File` is accepted, as for the screens in desktop/src/ss/screens.
  * @returns {{ rule: string, line: number, message: string }[]}
  */
-export function scanScreenSource(file, source) {
+export function scanScreenSource(file, source, options = {}) {
   const text = stripComments(source);
   const found = [];
   const add = (rule, index, message) =>
@@ -87,7 +90,8 @@ export function scanScreenSource(file, source) {
       spec === "react" ||
       spec === "@signal-story/ui" ||
       spec === "@signal-story/i18n" ||
-      /^\.\/[A-Za-z0-9.]+\.(?:vm\.ts|tsx|ts)$/.test(spec);
+      /^\.\/[A-Za-z0-9.]+\.(?:vm\.ts|tsx|ts)$/.test(spec) ||
+      options.allowImport?.(spec) === true;
     if (!ok)
       add(
         "imports",
