@@ -330,6 +330,37 @@
       "now": "Now",
       "rules": "Rules",
       "sites": "Sites and sign-ins"
+    },
+    "channels": {
+      "agents": "Agents",
+      "composer": {
+        "label": "Message",
+        "placeholder": "Message #{channel}, or @ an agent",
+        "send": "Send",
+        "threadPlaceholder": "Reply in this thread"
+      },
+      "members": "In this channel",
+      "new": "New",
+      "people": "People",
+      "state": {
+        "building": "Building",
+        "done": "Done",
+        "needsYou": "Needs you",
+        "sent": "Sent"
+      },
+      "status": {
+        "idle": "Idle",
+        "needsPerson": "Needs a person",
+        "running": "Running"
+      },
+      "thread": {
+        "approve": "Approve",
+        "label": "Thread",
+        "lookFirst": "Look first"
+      },
+      "title": "Channels",
+      "today": "Today",
+      "waiting": "Threads waiting for you"
     }
   },
   "shells": {
