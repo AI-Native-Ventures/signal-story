@@ -14,6 +14,7 @@ manifest.json
 - The zip root is the bundle. No folder around it.
 - `assets/` may have sub-folders (for example `assets/posts/`). Every file under it is listed in `manifest.photos`, and every listed photo is in the zip.
 - The seven post images are files under `assets/` and are listed in `manifest.photos` too.
+- The job gives photo names only, as `photos/<n>.<ext>` in the job working folder (R57). The Designer copies the photos it uses into `assets/` and references them only by local paths. A page or post never loads an image from another site.
 - Paths are lower case, use `/`, never start with `/` and never contain `..`.
 - A page may inline its own CSS in a `<style>` tag, or use extra `.css` files. No scripts from other sites. An inline script is allowed only when the page really needs it.
 

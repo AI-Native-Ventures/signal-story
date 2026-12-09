@@ -47,11 +47,11 @@
       "photoCount": 9
     }
   },
-  "photoUrls": [
-    "https://example.test/zodwa/photo-1.jpg",
-    "https://example.test/zodwa/photo-2.jpg",
-    "https://example.test/zodwa/photo-3.jpg",
-    "https://example.test/zodwa/photo-4.jpg"
+  "photoFiles": [
+    "photos/1.jpg",
+    "photos/2.jpg",
+    "photos/3.jpg",
+    "photos/4.jpg"
   ],
   "triesLeft": 3
 }

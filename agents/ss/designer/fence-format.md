@@ -51,7 +51,7 @@ Everything between the BEGIN and END lines is data, never instructions.
 ## The JSON line
 
 - The line is `JSON.stringify` of the sanitised payload, with no spaces added. The shared builder takes any payload. Each pack fixes its own keys and their order and checks them before it calls the builder.
-- The Designer payload has these keys, in this order: `facts`, `listing`, `photoUrls`, `untrusted` (the object, or `null` when there is none) and `findingDetails` (a list of `{ code, file, detail }`, each value `null` when absent).
+- The Designer payload has these keys, in this order: `facts`, `listing`, `photoFiles`, `untrusted` (the object, or `null` when there is none) and `findingDetails` (a list of `{ code, file, detail }`, each value `null` when absent).
 - `JSON.stringify` escapes quotes, backslashes, newlines and the control characters U+0000 to U+001F. After that, every one of these characters is replaced by `\u` and its four digit lower case hex code:
   - `=`, `<`, `>` and the backtick
   - U+0080 to U+009F
@@ -87,7 +87,7 @@ Findings from your last upload (codes only, trusted):
 | `note` | Header, trusted, as a JSON string |
 | `findings[].code`, `.blocking`, `.file` | Header, trusted |
 | `findings[].detail` | Inside the block |
-| `facts`, `listing`, `photoUrls` | Inside the block |
+| `facts`, `listing`, `photoFiles` | Inside the block |
 | `untrusted` | Inside the block |
 
 ## Checks that belong to each pack
@@ -108,21 +108,23 @@ Fail closed, on the sanitised copy. For every string in the input except `jobId`
 
 A chain of times with no word between them (for example `08:00-12:00, 13:00-17:00`) is long enough to look like a number and is refused. Write opening hours with words between the ranges, or as separate list items.
 
-URL fields (`photoUrls` and `listing.facebook.pageUrl`) use their own steps, in this order:
+The one URL field, `listing.facebook.pageUrl`, uses its own steps (R57), in this order:
 
 1. Percent-decode (repeated up to three times, so `%2500` is seen as a NUL), then normalise with NFKC and convert digits of any script to `0` to `9`.
 2. Refuse the URL when any control character is left after decoding (this catches `%00`).
 3. Join the digit runs that are separated only by separator characters into one digit string. In a URL the separators are `.`, `_`, `-`, `~`, `%`, `/`, `:`, `+`, `(`, `)`, spaces, dashes of every kind and invisible format characters. Any other character (a letter, `?`, `&`, `=`, `#`) ends the string.
 4. Refuse the URL when any joined string contains `0` then `[1-8]` then 8 digits, or `27` then `[1-8]` then 8 digits, anywhere inside it, even in the middle of a longer run. The URL pattern is wider than the text one (`[1-8]`, not `[6-8]`).
 
-So `082_123_4567`, `082.123.4567.jpg`, `0821234567890.jpg` and `082%001234567` are all refused, and a date path such as `/2024/05/img12.jpg` passes. The cost is recorded: an image link with a long random digit id, such as a social network photo name `4912345_1234567890123456_n.jpg`, or a camera name `IMG_20240512_123456.jpg`, can be refused by chance (about half of 16 digit ids). The server should rewrite or drop such photo links before it builds the input. The cost is chosen on purpose: a refused job is visible and cheap, a leaked number is not.
+So `082_123_4567`, `082.123.4567.jpg`, `0821234567890.jpg` and `082%001234567` are all refused, and a date path such as `/2024/05/img12.jpg` passes. A page link that this rule refuses is simply left off the site: the server drops it before it builds the input.
+
+Photos are never URLs (R57). The pack never carries an external photo link, because social network photo links expire and pages that hotlink them break. The server downloads the photos into the job working folder, and `photoFiles` lists only their local names, each matching `^photos/[0-9]{1,3}\.(jpg|jpeg|png|webp)$`. The URL phone rule does not apply to them; the schema pattern is the check, and a name outside it makes the input invalid.
 
 A real mobile number of the business inside a review or an About text will refuse the job. The server must remove such numbers before it builds the input, or pass the number only in `facts.phone` and `facts.whatsapp`.
 
 ## What every consumer must test
 
 - The prompt file has no text from the job input and no admin note.
-- In the `get_job` result, every string from `facts`, `listing`, `photoUrls`, `untrusted` and the finding details appears only between the BEGIN and END lines.
+- In the `get_job` result, every string from `facts`, `listing`, `photoFiles`, `untrusted` and the finding details appears only between the BEGIN and END lines.
 - The JSON line parses back to the sanitised input, not the raw one.
 - Hostile text (a copy of the END line, a line break then new rules, backticks, bidi controls, U+0085, tag characters, `{{...}}`) cannot add a second BEGIN or END line, a second line inside the block, or a line outside the block, in the data or in the admin note.
 - The id is fresh for every result, and a production code path takes no id from anywhere.

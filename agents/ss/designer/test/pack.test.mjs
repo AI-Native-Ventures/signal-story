@@ -253,7 +253,7 @@ const SKIP_PATHS = new Set([
   "/facts/phone",
   "/facts/whatsapp",
 ]);
-const URL_PATH = /^\/photoUrls\/\d+$|^\/listing\/facebook\/pageUrl$/;
+const URL_PATH = /^\/listing\/facebook\/pageUrl$/;
 const CELL_ANYWHERE = /0[6-8][0-9]{8}|270?[6-8][0-9]{8}/;
 // In a URL the pattern is wider (0 then 1 to 8, or 27 then 1 to 8, then 8 digits), and it
 // is searched inside the joined digit string, so longer runs do not hide it.
@@ -344,7 +344,7 @@ function buildGetJobResult(rawInput, { testId } = {}) {
     JSON.stringify({
       facts: input.facts,
       listing: input.listing,
-      photoUrls: input.photoUrls,
+      photoFiles: input.photoFiles,
       untrusted: input.untrusted ?? null,
       findingDetails: (input.findings ?? []).map(({ code, file, detail }) => ({
         code,
@@ -855,7 +855,7 @@ test("get_job result: owner text appears only inside the fence", () => {
   for (const leaf of leaves({
     facts: input.facts,
     listing: input.listing,
-    photoUrls: input.photoUrls,
+    photoFiles: input.photoFiles,
     untrusted: input.untrusted,
   })) {
     assert.ok(
@@ -1129,7 +1129,7 @@ test("owner cell check: ordinary numbers, times and prices are not refused", () 
   }
 });
 
-test("owner cell check: URLs refuse a number in any joined or glued form", () => {
+test("owner cell check: the page link (the only URL) refuses a number in any joined or glued form", () => {
   const refused = [
     "https://example.test/0821234567.jpg",
     "https://example.test/call/082%20123%204567.jpg",
@@ -1158,17 +1158,14 @@ test("owner cell check: URLs refuse a number in any joined or glued form", () =>
     "https://example.test/0115550142.jpg",
   ];
   for (const url of refused) {
-    const a = readJson("examples/good-bundle.job-input.json");
-    a.photoUrls = [url];
-    assert.ok(cellPaths(a).length > 0, `photoUrls ${url}`);
-    assert.throws(() => buildGetJobResult(a, { testId }), /job input invalid/);
     const b = readJson("examples/good-bundle.job-input.json");
     b.listing.facebook.pageUrl = url;
     assert.ok(cellPaths(b).length > 0, `pageUrl ${url}`);
+    assert.throws(() => buildGetJobResult(b, { testId }), /job input invalid/);
   }
 });
 
-test("owner cell check: ordinary image URLs, including a date path, still pass", () => {
+test("owner cell check: ordinary page links, including a date path, still pass", () => {
   const accepted = [
     "https://example.test/2024/05/img12.jpg",
     "https://example.test/uploads/2024/05/12/photo-3.jpg",
@@ -1181,24 +1178,59 @@ test("owner cell check: ordinary image URLs, including a date path, still pass",
   ];
   for (const url of accepted) {
     const a = readJson("examples/good-bundle.job-input.json");
-    a.photoUrls = [url];
     a.listing.facebook.pageUrl = url;
     assert.deepEqual(cellPaths(a), [], url);
     assert.doesNotThrow(() => buildGetJobResult(a, { testId }), url);
   }
 });
 
-test("owner cell check: known cost, URLs with long digit ids are refused (see the report)", () => {
-  // Phone-shaped digits joined across . _ - / : are refused even when they are a photo id.
-  for (const url of [
-    "https://scontent.example.test/v/t39.30808-6/4912345_1234567890123456_n.jpg",
-    "https://example.test/uploads/IMG_20240512_123456.jpg",
-    "https://example.test/img/270821234567890.jpg",
-  ]) {
-    const a = readJson("examples/good-bundle.job-input.json");
-    a.photoUrls = [url];
-    assert.ok(cellPaths(a).length > 0, url);
+test("photoFiles (R57): only local names, never a link, and no phone rule on them", () => {
+  const good = [
+    "photos/1.jpg",
+    "photos/12.jpeg",
+    "photos/999.png",
+    "photos/7.webp",
+  ];
+  const m = readJson("examples/good-bundle.job-input.json");
+  m.photoFiles = good;
+  okInput(m);
+  assert.deepEqual(cellPaths(m), []);
+  assert.doesNotThrow(() => buildGetJobResult(m, { testId }));
+  const bad = [
+    "https://example.test/zodwa/photo-1.jpg",
+    "http://example.test/1.jpg",
+    "photos/1.gif",
+    "photos/1.JPG",
+    "photos/1234.jpg",
+    "photos/a.jpg",
+    "photos/1.jpg.exe",
+    "photos/../1.jpg",
+    "photos/sub/1.jpg",
+    "/photos/1.jpg",
+    "photo/1.jpg",
+    "photos/1.jpg\n",
+    "photos/ 1.jpg",
+    "",
+  ];
+  for (const name of bad) {
+    const x = readJson("examples/good-bundle.job-input.json");
+    x.photoFiles = [name];
+    badInput(x);
+    assert.throws(
+      () => buildGetJobResult(x, { testId }),
+      /job input invalid/,
+      name,
+    );
   }
+  const dup = readJson("examples/good-bundle.job-input.json");
+  dup.photoFiles = ["photos/1.jpg", "photos/1.jpg"];
+  badInput(dup);
+  const old = readJson("examples/good-bundle.job-input.json");
+  old.photoUrls = ["https://example.test/a.jpg"];
+  badInput(old);
+  const none = readJson("examples/good-bundle.job-input.json");
+  delete none.photoFiles;
+  badInput(none);
 });
 
 // ------------------------------------------------- sanitising comes first (R52)
@@ -1261,13 +1293,6 @@ test("sanitising first: a control character cannot hide a cell number from the c
     `https://example.test/${[..."0821234567"].join(cp(0xfe0f))}`,
   ];
   for (const url of urls) {
-    const m = readJson("examples/good-bundle.job-input.json");
-    m.photoUrls = [url];
-    assert.throws(
-      () => buildGetJobResult(m, { testId }),
-      /job input invalid/,
-      url,
-    );
     const n = readJson("examples/good-bundle.job-input.json");
     n.listing.facebook.pageUrl = url;
     assert.throws(
@@ -1288,15 +1313,12 @@ test("job-input schema: a URL with whitespace or a control character is refused"
     `https://example.test/a${cp(0xa0)}b.jpg`,
   ];
   for (const url of bad) {
-    const m = readJson("examples/good-bundle.job-input.json");
-    m.photoUrls = [url];
-    badInput(m);
     const n = readJson("examples/good-bundle.job-input.json");
     n.listing.facebook.pageUrl = url;
     badInput(n);
   }
   const ok = readJson("examples/good-bundle.job-input.json");
-  ok.photoUrls = ["https://example.test/a/b%20c.jpg?x=1&y=2"];
+  ok.listing.facebook.pageUrl = "https://example.test/a/b%20c.jpg?x=1&y=2";
   okInput(ok);
 });
 
@@ -1350,7 +1372,7 @@ test("job-input needs its required fields", () => {
     "generation",
     "facts",
     "listing",
-    "photoUrls",
+    "photoFiles",
     "triesLeft",
   ]) {
     const m = base();
@@ -1476,8 +1498,8 @@ test("job-input checks its ids, counters and url list", () => {
   badInput(g((m) => (m.generation = 0)));
   badInput(g((m) => (m.generation = "2")));
   badInput(g((m) => (m.triesLeft = -1)));
-  badInput(g((m) => (m.photoUrls = ["http://example.test/a.jpg"])));
-  badInput(g((m) => (m.photoUrls = ["javascript:alert(1)"])));
+  badInput(g((m) => (m.listing.facebook.pageUrl = "http://example.test/a")));
+  badInput(g((m) => (m.listing.facebook.pageUrl = "javascript:alert(1)")));
   badInput(g((m) => (m.untrusted = { changeRequest: "x".repeat(2001) })));
   badInput(g((m) => (m.untrusted = { somethingElse: "x" })));
   badInput(
