@@ -3,8 +3,17 @@
 --
 -- with_party says who has the request now. It is the same short list the add-on setup uses
 -- (1302): admin (shown as "You"), designer, publisher, success, client, or person (a named
--- person, whose id is with_person_id). Ids that point at other phases' tables (business, thread,
--- job, media, entrepreneur, person) are plain uuids with no foreign key.
+-- person, whose id is with_person_id). A request is "with a person" exactly when it names one.
+--
+-- Ids that point at other phases' tables are plain uuids with no foreign key.
+-- MIGRATION 1307 IS RESERVED for the cross-phase foreign keys (a later task owns it).
+-- It must add, for this file:
+--   ss_requests.business_id -> ss_businesses (id)                                      (Phase 2, 1101)
+--   ss_requests.thread_id -> ss_threads (id)                                           (Phase 2, 1105)
+--   ss_requests.job_id -> ss_agent_jobs (id)                                           (Phase 2, 1103)
+--   ss_requests.via_entrepreneur_id, ss_requests.with_person_id -> ss_entrepreneurs (id)
+--     (Phase 5: confirm the table name when that task wires it)
+-- ss_request_files.media_id points at the media store, not at a table, so it gets no key.
 --
 -- COST SHAPE: one row per request, at launch about 500 clients x a few a month, 5,000 clients at
 -- 10x. The admin Requests screen is a keyset list on (created_at, id) filtered by status, and the
@@ -30,7 +39,8 @@ CREATE TABLE ss_requests (
     thread_id            UUID,
     job_id               UUID,
     done_at              TIMESTAMPTZ,
-    created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_requests_person_is_named CHECK ((with_party = 'person') = (with_person_id IS NOT NULL))
 );
 
 -- Admin tabs: one status, newest first, keyset on (created_at, id).
@@ -48,6 +58,9 @@ CREATE TABLE ss_request_files (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (request_id, media_id)
 );
+
+-- The app role reads, inserts and changes these rows, and cannot delete or truncate them.
+REVOKE DELETE, TRUNCATE ON TABLE ss_requests, ss_request_files FROM ss_app;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_requests',      'Signal Story single community: client requests'),

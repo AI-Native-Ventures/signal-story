@@ -36,13 +36,9 @@ const P4_TABLES: [&str; 16] = [
     "ss_mrr_snapshots",
 ];
 
-/// The app role may not delete from these.
-const NO_DELETE: [&str; 4] = [
-    "ss_charges",
-    "ss_subscription_events",
-    "ss_cancellations",
-    "ss_mrr_snapshots",
-];
+/// The one table the app role may delete from: P4-T34 removes a helper by deleting their row and
+/// `ss_client_roles` has no removed_at column. Every other Phase 4 table refuses DELETE.
+const DELETE_ALLOWED: [&str; 1] = ["ss_client_roles"];
 
 /// The app role may also not update these (append-only: insert and read only).
 const APPEND_ONLY: [&str; 2] = ["ss_subscription_events", "ss_mrr_snapshots"];
@@ -97,6 +93,22 @@ fn p4_schema_files_are_the_named_ones_and_make_no_clock_table() {
         );
         assert!(!sql.contains('\u{2014}'), "{name} has an em-dash");
     }
+    // Migration 1307 is reserved for the cross-phase foreign keys: no file takes the number, and
+    // every file that leaves another phase's id as a plain uuid says so in its header.
+    assert!(!names.iter().any(|name| name.starts_with("1307_")));
+    for (name, sql) in &files {
+        let header: String = sql
+            .lines()
+            .take_while(|line| line.starts_with("--") || line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let leaves_plain_uuids = !(name.starts_with("1306") || name.starts_with("1309"));
+        assert_eq!(
+            header.contains("MIGRATION 1307 IS RESERVED"),
+            leaves_plain_uuids,
+            "{name}: header must name migration 1307 exactly when it has plain cross-phase uuids"
+        );
+    }
 }
 
 /// Guard: `P4_TABLES` is the migrations' own list of tables, not a copy that can drift, and each
@@ -132,22 +144,59 @@ const CHECK_VIOLATION: &str = "23514";
 const FOREIGN_KEY_VIOLATION: &str = "23503";
 const PERMISSION_DENIED: &str = "42501";
 
+/// A pending cycle charge for the 25 December cycle.
 async fn insert_charge(
     t: &TestDb,
     business: Uuid,
     key: &str,
     reference: &str,
 ) -> Result<Uuid, sqlx::Error> {
+    insert_charge_full(
+        t,
+        business,
+        "cycle",
+        "2026-12-25",
+        0,
+        "pending",
+        key,
+        reference,
+    )
+    .await
+}
+
+/// Any charge: kind, the cycle it belongs to, retry number, status, key and reference.
+#[allow(clippy::too_many_arguments)]
+async fn insert_charge_full(
+    t: &TestDb,
+    business: Uuid,
+    kind: &str,
+    cycle_end: &str,
+    attempt: i16,
+    status: &str,
+    key: &str,
+    reference: &str,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO ss_charges (business_id, kind, cycle_end, amount_cents, reference, \
-                                 idempotency_key, due_on) \
-         VALUES ($1, 'cycle', DATE '2026-12-25', 30000, $2, $3, DATE '2026-12-25') RETURNING id",
+        "INSERT INTO ss_charges (business_id, kind, cycle_end, attempt, amount_cents, reference, \
+                                 idempotency_key, due_on, status) \
+         VALUES ($1, $2, $3::date, $4, 30000, $5, $6, $3::date, $7) RETURNING id",
     )
     .bind(business)
+    .bind(kind)
+    .bind(cycle_end)
+    .bind(attempt)
     .bind(reference)
     .bind(key)
+    .bind(status)
     .fetch_one(&t.app)
     .await
+}
+
+/// The name of the constraint or index a database error is about.
+fn constraint(err: &sqlx::Error) -> String {
+    err.as_database_error()
+        .and_then(|e| e.constraint().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 async fn insert_dunning(t: &TestDb, business: Uuid) -> Result<Uuid, sqlx::Error> {
@@ -285,23 +334,33 @@ async fn p4_schema_duplicate_charge_key_is_a_unique_violation() {
         .await
         .expect("the first attempt is recorded");
 
-    // Same key, a fresh reference: still refused.
-    let err = insert_charge(&t, business, key, "SS-1002")
+    // Same key, a fresh reference (another business, so only the key can refuse it).
+    let err = insert_charge(&t, Uuid::new_v4(), key, "SS-1002")
         .await
         .expect_err("a second row for the same attempt");
     assert_eq!(code(&err), UNIQUE_VIOLATION, "{err}");
-    assert!(err.to_string().contains("idempotency_key"), "{err}");
+    assert_eq!(constraint(&err), "ss_charges_idempotency_key_unique");
 
-    // Same reference, a fresh key: refused too (a reference names one payment).
-    let err = insert_charge(&t, business, "cycle:b1:2027-01-25", "SS-1001")
+    // Same reference, a fresh key (another business): refused too (a reference names one payment).
+    let err = insert_charge(&t, Uuid::new_v4(), "cycle:b9:2026-12-25", "SS-1001")
         .await
         .expect_err("a reference is used once");
     assert_eq!(code(&err), UNIQUE_VIOLATION, "{err}");
+    assert_eq!(constraint(&err), "ss_charges_reference_unique");
 
-    // A different attempt is a different row.
-    insert_charge(&t, business, "cycle:b1:2027-01-25", "SS-1003")
-        .await
-        .expect("the next month is its own attempt");
+    // A different cycle is a different attempt and a different row.
+    insert_charge_full(
+        &t,
+        business,
+        "cycle",
+        "2027-01-25",
+        0,
+        "pending",
+        "cycle:b1:2027-01-25",
+        "SS-1003",
+    )
+    .await
+    .expect("the next month is its own attempt");
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_charges")
         .fetch_one(&t.owner)
         .await
@@ -309,14 +368,339 @@ async fn p4_schema_duplicate_charge_key_is_a_unique_violation() {
     assert_eq!(rows, 2);
 
     // Two inserts racing on the same key: exactly one row.
-    let a = insert_charge(&t, business, "cycle:b2:2026-12-25", "SS-2001");
-    let b = insert_charge(&t, business, "cycle:b2:2026-12-25", "SS-2002");
+    let other = Uuid::new_v4();
+    let a = insert_charge(&t, other, "cycle:b2:2026-12-25", "SS-2001");
+    let b = insert_charge(&t, other, "cycle:b2:2026-12-25", "SS-2002");
     let (a, b) = tokio::join!(a, b);
     assert_eq!(
         [a.is_ok(), b.is_ok()].iter().filter(|ok| **ok).count(),
         1,
         "{a:?} / {b:?}"
     );
+}
+
+/// Guard: `ss_charges_one_live_per_cycle_idx` and `ss_charges_one_retry_per_attempt_idx`. The
+/// database itself refuses a second live charge for one business and one cycle, whatever key the
+/// caller builds: a cycle charge plus a Pay now, a cycle charge plus a retry, a retry plus Pay now,
+/// and two retries for one attempt. A declined charge is a finished failure and does not block.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn p4_schema_one_live_charge_per_business_cycle() {
+    let t = TestDb::new().await;
+    let live_idx = "ss_charges_one_live_per_cycle_idx";
+    let retry_idx = "ss_charges_one_retry_per_attempt_idx";
+    let business = Uuid::new_v4();
+    let dec = "2026-12-25";
+
+    // A pending cycle charge, then a Pay now with a DIFFERENT key and reference: refused.
+    let cycle = insert_charge_full(
+        &t,
+        business,
+        "cycle",
+        dec,
+        0,
+        "pending",
+        "cycle:b1:2026-12-25",
+        "SS-1",
+    )
+    .await
+    .expect("the 25th run charges");
+    let err = insert_charge_full(
+        &t,
+        business,
+        "fix_now",
+        dec,
+        0,
+        "pending",
+        "fixnow:b1:2026-12-26:1",
+        "SS-2",
+    )
+    .await
+    .expect_err("Pay now while the cycle charge is pending");
+    assert_eq!(
+        (code(&err).as_str(), constraint(&err).as_str()),
+        (UNIQUE_VIOLATION, live_idx),
+        "{err}"
+    );
+    // A retry while the cycle charge is pending: refused.
+    let err = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        dec,
+        1,
+        "pending",
+        "dunning:b1:retry:1",
+        "SS-3",
+    )
+    .await
+    .expect_err("a retry while the cycle charge is pending");
+    assert_eq!(
+        (code(&err).as_str(), constraint(&err).as_str()),
+        (UNIQUE_VIOLATION, live_idx),
+        "{err}"
+    );
+
+    // Still refused once the cycle charge is paid, and when it is simulated or errored.
+    for status in ["paid", "simulated", "errored"] {
+        sqlx::query("UPDATE ss_charges SET status = $2 WHERE id = $1")
+            .bind(cycle)
+            .bind(status)
+            .execute(&t.app)
+            .await
+            .unwrap();
+        let err = insert_charge_full(
+            &t,
+            business,
+            "fix_now",
+            dec,
+            0,
+            "pending",
+            "fixnow:b1:x",
+            "SS-4",
+        )
+        .await
+        .expect_err(status);
+        assert_eq!(constraint(&err), live_idx, "{status}: {err}");
+    }
+
+    // The cycle charge is declined: now a retry is allowed (day 1, attempt 1).
+    sqlx::query(
+        "UPDATE ss_charges SET status = 'declined', decline_code = 'insufficient' WHERE id = $1",
+    )
+    .bind(cycle)
+    .execute(&t.app)
+    .await
+    .unwrap();
+    let retry1 = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        dec,
+        1,
+        "pending",
+        "dunning:b1:retry:1",
+        "SS-5",
+    )
+    .await
+    .expect("a failed charge followed by a retry is allowed");
+    // While that retry is pending, Pay now and a second retry (any attempt) are refused.
+    let err = insert_charge_full(
+        &t,
+        business,
+        "fix_now",
+        dec,
+        0,
+        "pending",
+        "fixnow:b1:y",
+        "SS-6",
+    )
+    .await
+    .expect_err("Pay now during a pending retry");
+    assert_eq!(constraint(&err), live_idx, "{err}");
+    let err = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        dec,
+        2,
+        "pending",
+        "dunning:b1:retry:2",
+        "SS-7",
+    )
+    .await
+    .expect_err("two retries alive at once");
+    assert_eq!(constraint(&err), live_idx, "{err}");
+
+    // Two retries for one attempt are refused even when the first one failed: retry 1 exists once.
+    sqlx::query("UPDATE ss_charges SET status = 'declined' WHERE id = $1")
+        .bind(retry1)
+        .execute(&t.app)
+        .await
+        .unwrap();
+    let err = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        dec,
+        1,
+        "pending",
+        "dunning:b1:retry:1:again",
+        "SS-8",
+    )
+    .await
+    .expect_err("a second retry numbered 1");
+    assert_eq!(
+        (code(&err).as_str(), constraint(&err).as_str()),
+        (UNIQUE_VIOLATION, retry_idx),
+        "{err}"
+    );
+    // Retry 2 after the declined retry 1 is the next step of the ladder.
+    let retry2 = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        dec,
+        2,
+        "pending",
+        "dunning:b1:retry:2",
+        "SS-9",
+    )
+    .await
+    .expect("retry 2 after a declined retry 1");
+    // It goes through: nothing more may be charged for this cycle.
+    sqlx::query("UPDATE ss_charges SET status = 'paid' WHERE id = $1")
+        .bind(retry2)
+        .execute(&t.app)
+        .await
+        .unwrap();
+    let err = insert_charge_full(
+        &t,
+        business,
+        "retry",
+        dec,
+        3,
+        "pending",
+        "dunning:b1:retry:3",
+        "SS-10",
+    )
+    .await
+    .expect_err("a retry after the debt is paid");
+    assert_eq!(constraint(&err), live_idx, "{err}");
+
+    // The guards are per business and per cycle, and leave other kinds alone.
+    insert_charge_full(
+        &t,
+        Uuid::new_v4(),
+        "cycle",
+        dec,
+        0,
+        "pending",
+        "cycle:other:2026-12-25",
+        "SS-11",
+    )
+    .await
+    .expect("another business");
+    insert_charge_full(
+        &t,
+        business,
+        "cycle",
+        "2027-01-25",
+        0,
+        "pending",
+        "cycle:b1:2027-01-25",
+        "SS-12",
+    )
+    .await
+    .expect("the next cycle");
+    insert_charge_full(
+        &t,
+        business,
+        "addon_part_month",
+        dec,
+        0,
+        "pending",
+        "addon:b1:google_care",
+        "SS-13",
+    )
+    .await
+    .expect("an add-on part month charge is a separate purchase");
+    insert_charge_full(
+        &t,
+        business,
+        "upgrade_part_month",
+        dec,
+        0,
+        "pending",
+        "upgrade:b1:plan2",
+        "SS-14",
+    )
+    .await
+    .expect("so is an upgrade part month charge");
+    insert_charge_full(
+        &t,
+        business,
+        "buyout",
+        dec,
+        0,
+        "pending",
+        "buyout:b1",
+        "SS-15",
+    )
+    .await
+    .expect("and a buyout");
+
+    // Two Pay now taps racing, with different keys: one row.
+    let tapper = Uuid::new_v4();
+    let a = insert_charge_full(
+        &t,
+        tapper,
+        "fix_now",
+        dec,
+        0,
+        "pending",
+        "fixnow:t:2026-12-26:a",
+        "SS-20",
+    );
+    let b = insert_charge_full(
+        &t,
+        tapper,
+        "fix_now",
+        dec,
+        0,
+        "pending",
+        "fixnow:t:2026-12-26:b",
+        "SS-21",
+    );
+    let (a, b) = tokio::join!(a, b);
+    assert_eq!(
+        [a.is_ok(), b.is_ok()].iter().filter(|ok| **ok).count(),
+        1,
+        "{a:?} / {b:?}"
+    );
+}
+
+/// Guard: `ss_charges_freeze_money`. After a charge exists its amounts, reference, key, kind, cycle
+/// and lines cannot be rewritten (not even by the owner), while the outcome columns change.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn p4_schema_charge_money_fields_are_frozen() {
+    let t = TestDb::new().await;
+    let business = Uuid::new_v4();
+    let charge = insert_charge(&t, business, "cycle:b1:2026-12-25", "SS-1001")
+        .await
+        .unwrap();
+    for set in [
+        "amount_cents = 1",
+        "credit_used_cents = 15000",
+        "reference = 'SS-9999'",
+        "idempotency_key = 'cycle:other'",
+        "business_id = gen_random_uuid()",
+        "cycle_end = DATE '2027-01-25'",
+        "due_on = DATE '2027-01-25'",
+        "kind = 'retry'",
+        "attempt = 4",
+        "lines = '[{\"x\": 1}]'::jsonb",
+    ] {
+        for pool in [&t.app, &t.owner] {
+            let err = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE ss_charges SET {set} WHERE id = $1"
+            )))
+            .bind(charge)
+            .execute(pool)
+            .await
+            .expect_err(set);
+            assert_eq!(code(&err), "23001", "{set}: {err}");
+        }
+    }
+    sqlx::query(
+        "UPDATE ss_charges SET status = 'paid', payment_id = gen_random_uuid(), \
+                attempted_at = now(), decline_code = NULL WHERE id = $1",
+    )
+    .bind(charge)
+    .execute(&t.app)
+    .await
+    .expect("the outcome columns change");
 }
 
 /// Guard: every payment reference starts SS. PayFast's own number is not one.
@@ -629,18 +1013,74 @@ async fn p4_schema_links_between_phase_four_tables() {
         .await
         .expect_err("a cancellation that does not exist");
     assert_eq!(code(&err), FOREIGN_KEY_VIOLATION, "{err}");
+    // A negative price, on a fresh cancellation so only the CHECK can refuse it.
+    let fresh_business = Uuid::new_v4();
+    let fresh = insert_cancellation(&t, fresh_business).await.unwrap();
     let err = sqlx::query(
         "INSERT INTO ss_buyouts (business_id, cancellation_id, price_cents) VALUES ($1, $2, -1)",
     )
-    .bind(business)
-    .bind(cancellation)
+    .bind(fresh_business)
+    .bind(fresh)
     .execute(&t.app)
     .await
     .expect_err("a negative price");
-    assert!(
-        [CHECK_VIOLATION, UNIQUE_VIOLATION].contains(&code(&err).as_str()),
-        "{err}"
-    );
+    assert_eq!(code(&err), CHECK_VIOLATION, "{err}");
+    // A buyout names the business of its cancellation: another business's id is refused.
+    let err = sqlx::query(
+        "INSERT INTO ss_buyouts (business_id, cancellation_id, price_cents) VALUES ($1, $2, 500000)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(fresh)
+    .execute(&t.app)
+    .await
+    .expect_err("a buyout for a cancellation of another business");
+    assert_eq!(code(&err), FOREIGN_KEY_VIOLATION, "{err}");
+    // One charge pays for at most one buyout, and for at most one add-on.
+    let buyout_charge = insert_charge_full(
+        &t,
+        fresh_business,
+        "buyout",
+        "2026-12-25",
+        0,
+        "pending",
+        "buyout:fresh",
+        "SS-3100",
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO ss_buyouts (business_id, cancellation_id, price_cents, charge_id) \
+         VALUES ($1, $2, 500000, $3)",
+    )
+    .bind(fresh_business)
+    .bind(fresh)
+    .bind(buyout_charge)
+    .execute(&t.app)
+    .await
+    .expect("a buyout with its charge");
+    let third_business = Uuid::new_v4();
+    let third = insert_cancellation(&t, third_business).await.unwrap();
+    let err = sqlx::query(
+        "INSERT INTO ss_buyouts (business_id, cancellation_id, price_cents, charge_id) \
+         VALUES ($1, $2, 500000, $3)",
+    )
+    .bind(third_business)
+    .bind(third)
+    .bind(buyout_charge)
+    .execute(&t.app)
+    .await
+    .expect_err("one charge for two buyouts");
+    assert_eq!(code(&err), UNIQUE_VIOLATION, "{err}");
+    let err = sqlx::query(
+        "INSERT INTO ss_addons (business_id, kind, price_cents, with_party, part_month_charge_id) \
+         VALUES ($1, 'menu_orders', 30000, 'success', $2)",
+    )
+    .bind(business)
+    .bind(charge)
+    .execute(&t.app)
+    .await
+    .expect_err("one charge for two add-ons");
+    assert_eq!(code(&err), UNIQUE_VIOLATION, "{err}");
 
     let err = sqlx::query("INSERT INTO ss_request_files (request_id, media_id) VALUES ($1, $2)")
         .bind(Uuid::new_v4())
@@ -712,6 +1152,16 @@ async fn p4_schema_small_table_checks_and_defaults() {
              VALUES ($1, 'wish', 'x', 'portal', 'admin')",
         ),
         (
+            "request with a person but no name",
+            "INSERT INTO ss_requests (business_id, kind, body, came_in_through, with_party) \
+             VALUES ($1, 'change', 'x', 'portal', 'person')",
+        ),
+        (
+            "request names a person but is not with one",
+            "INSERT INTO ss_requests (business_id, kind, body, came_in_through, with_party, with_person_id) \
+             VALUES ($1, 'change', 'x', 'portal', 'designer', gen_random_uuid())",
+        ),
+        (
             "dunning state",
             "INSERT INTO ss_dunning (business_id, state, failed_on, amount_cents) \
              VALUES ($1, 'ignored', DATE '2026-11-25', 100)",
@@ -733,6 +1183,15 @@ async fn p4_schema_small_table_checks_and_defaults() {
             .expect_err(label);
         assert_eq!(code(&err), CHECK_VIOLATION, "{label}: {err}");
     }
+    // A request with a named person is fine.
+    sqlx::query(
+        "INSERT INTO ss_requests (business_id, kind, body, came_in_through, with_party, with_person_id) \
+         VALUES ($1, 'passed_on', 'x', 'Thabo M., in chat', 'person', gen_random_uuid())",
+    )
+    .bind(business)
+    .execute(&t.app)
+    .await
+    .expect("a request that is with a named person");
     // The access columns start as missing.
     sqlx::query("INSERT INTO ss_client_access (business_id) VALUES ($1)")
         .bind(business)
@@ -775,7 +1234,12 @@ async fn p4_schema_app_delete_is_refused_on_the_history_tables() {
     .await
     .unwrap();
 
-    for table in NO_DELETE {
+    for table in [
+        "ss_charges",
+        "ss_subscription_events",
+        "ss_cancellations",
+        "ss_mrr_snapshots",
+    ] {
         let err = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
             .execute(&t.app)
             .await
@@ -788,6 +1252,38 @@ async fn p4_schema_app_delete_is_refused_on_the_history_tables() {
                 .unwrap();
         assert_eq!(rows, 1, "{table} lost its row");
     }
+    // Every Phase 4 table except ss_client_roles refuses DELETE, rows or no rows (Postgres checks
+    // the right before it looks at the table), so removing any one REVOKE fails here.
+    for table in P4_TABLES {
+        let result = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE false"
+        )))
+        .execute(&t.app)
+        .await;
+        if DELETE_ALLOWED.contains(&table) {
+            result.unwrap_or_else(|e| panic!("{table} must allow DELETE: {e}"));
+        } else {
+            let err = result.expect_err(&format!("DELETE FROM {table}"));
+            assert_eq!(code(&err), PERMISSION_DENIED, "{table}: {err}");
+        }
+    }
+    // ss_client_roles: removing a helper (P4-T34) really deletes the row.
+    let account = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO ss_client_roles (account_id, business_id, role) VALUES ($1, $2, 'helper')",
+    )
+    .bind(account)
+    .bind(business)
+    .execute(&t.app)
+    .await
+    .unwrap();
+    let removed = sqlx::query("DELETE FROM ss_client_roles WHERE account_id = $1")
+        .bind(account)
+        .execute(&t.app)
+        .await
+        .expect("a helper can be removed")
+        .rows_affected();
+    assert_eq!(removed, 1);
     for table in P4_TABLES {
         let err = sqlx::query(sqlx::AssertSqlSafe(format!("TRUNCATE {table}")))
             .execute(&t.app)
@@ -874,7 +1370,7 @@ async fn p4_schema_app_privileges_are_exactly_the_planned_set() {
             ("SELECT", true),
             ("INSERT", true),
             ("UPDATE", !APPEND_ONLY.contains(&table)),
-            ("DELETE", !NO_DELETE.contains(&table)),
+            ("DELETE", DELETE_ALLOWED.contains(&table)),
             ("TRUNCATE", false),
             ("REFERENCES", false),
             ("TRIGGER", false),
@@ -906,9 +1402,10 @@ async fn p4_schema_app_privileges_are_exactly_the_planned_set() {
 }
 
 /// Guard: the hot-path indexes the cost shapes in later tasks rely on exist, and the planner uses
-/// them for the three bulk reads on a seeded table (the 25th run's key probe, today's posting
-/// queue, the ladder tick). Only the plan shape is asserted here, not a time: the measured times
-/// at 10x size are in the task report.
+/// them on a seeded table for: the 25th run's set-based "who already has this cycle's charge"
+/// (cycle_end = $1 AND kind = 'cycle', served by ss_charges_cycle_idx), the single-attempt key
+/// lookup used by a retry or Pay now, today's posting queue, and the ladder tick. Only the plan
+/// shape is asserted here, not a time: the measured times at 10x size are in the task report.
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn p4_schema_hot_path_indexes_exist_and_are_used() {
@@ -922,6 +1419,8 @@ async fn p4_schema_hot_path_indexes_exist_and_are_used() {
         "ss_addons_one_active_idx",
         "ss_golive_step_idx",
         "ss_charges_idempotency_key_unique",
+        "ss_charges_one_live_per_cycle_idx",
+        "ss_charges_one_retry_per_attempt_idx",
         "ss_charges_cycle_idx",
         "ss_charges_unsettled_idx",
         "ss_dunning_one_open_idx",
@@ -943,8 +1442,10 @@ async fn p4_schema_hot_path_indexes_exist_and_are_used() {
     sqlx::raw_sql(
         "INSERT INTO ss_charges (business_id, kind, cycle_end, amount_cents, reference, \
                                  idempotency_key, due_on, status) \
-         SELECT gen_random_uuid(), 'cycle', DATE '2026-11-25', 30000, 'SS-' || g, 'cycle:' || g, \
-                DATE '2026-11-25', 'paid' FROM generate_series(1, 20000) g;
+         SELECT gen_random_uuid(), 'cycle', cycle_end, 30000, 'SS-' || g, 'cycle:' || g, \
+                cycle_end, 'paid' \
+         FROM (SELECT g, (DATE '2025-01-25' + ((g % 24) || ' months')::interval)::date AS cycle_end \
+               FROM generate_series(1, 20000) g) seeded;
          INSERT INTO ss_posts (business_id, week_start, slot, goes_out_at, visible_from, body, \
                                targets, mode, status) \
          SELECT gen_random_uuid(), DATE '2026-12-14', 1, now() + (g || ' minutes')::interval, now(), \
@@ -963,7 +1464,13 @@ async fn p4_schema_hot_path_indexes_exist_and_are_used() {
 
     for (label, sql, wanted) in [
         (
-            "25th run probe",
+            "25th run: who already has this cycle's charge (set-based)",
+            "SELECT business_id FROM ss_charges \
+             WHERE cycle_end = DATE '2026-11-25' AND kind = 'cycle'",
+            "ss_charges_cycle_idx",
+        ),
+        (
+            "a retry or Pay now looks up its one attempt by key",
             "SELECT id FROM ss_charges WHERE idempotency_key = 'cycle:777'",
             "ss_charges_idempotency_key_unique",
         ),

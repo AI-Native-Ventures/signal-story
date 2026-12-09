@@ -760,17 +760,25 @@ mod postgres_tests {
         let mut migrations: Vec<_> = MIGRATOR.iter().collect();
         migrations.sort_by_key(|migration| migration.version);
 
-        assert_eq!(migrations.len(), 89);
+        // A lower bound, not an exact count: every phase adds its own migrations in its own
+        // number range, and an exact count would make each of them edit this line.
+        assert!(migrations.len() >= 89, "{} migrations", migrations.len());
         // Signal Story's own migrations sit far above Colony's so the two series never collide.
         assert_eq!(migrations[78].version, 1000);
         assert_eq!(migrations[79].version, 1001);
         assert_eq!(migrations[80].version, 1002);
-        // Phase 4 schema: 1300 to 1306 and the grants file 1309.
-        for (offset, version) in [1300, 1301, 1302, 1303, 1304, 1305, 1306, 1309]
-            .into_iter()
-            .enumerate()
-        {
-            assert_eq!(migrations[81 + offset].version, version);
+        // Phase 4 schema: 1300 to 1306 and the grants file 1309 (1307 is reserved for the
+        // cross-phase foreign keys). Present wherever the other phases' numbers fall.
+        let phase_four: Vec<i64> = migrations
+            .iter()
+            .map(|migration| migration.version)
+            .filter(|version| (1300..1400).contains(version))
+            .collect();
+        for version in [1300, 1301, 1302, 1303, 1304, 1305, 1306, 1309] {
+            assert!(
+                phase_four.contains(&version),
+                "migration {version} is missing"
+            );
         }
         assert_eq!(migrations[53].version, 54);
         assert_eq!(migrations[54].version, 55);

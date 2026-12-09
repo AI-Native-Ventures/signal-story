@@ -1,6 +1,11 @@
 -- Signal Story Phase 4, revenue: one row per day with the monthly recurring revenue and how it
 -- moved. Written once a day, never changed: the app role can insert and read, not update or delete
--- (a second write for the same day hits the primary key and is ignored by the writer).
+-- (a second write for the same day hits the primary key and is ignored by the writer). So the first
+-- write of a day is final: P4-T31 must write the day's snapshot at the end of the day (after the
+-- day's charges and events), and every screen that shows MRR must read that stored row. A
+-- snapshot taken early cannot be corrected later.
+--
+-- No foreign keys here: a snapshot belongs to no one business.
 --
 -- All money is whole cents in bigint, zero or more. The moves are magnitudes: new_cents,
 -- addon_cents and upgraded_cents are added, cancelled_cents is taken away.

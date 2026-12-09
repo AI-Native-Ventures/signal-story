@@ -6,8 +6,14 @@
 --                    sessions carry no role), so only helpers need a row.
 --
 -- business_id and account_id point at other phases' tables, so they are plain uuids with no
--- foreign key. Nothing here deletes a website or an address: a state only moves forward or is
--- changed by a person.
+-- foreign key. MIGRATION 1307 IS RESERVED for the cross-phase foreign keys (a later task owns it).
+-- It must add, for this file:
+--   ss_golive.business_id, ss_client_roles.business_id -> ss_businesses (id)            (Phase 2, 1101)
+--   ss_client_roles.account_id -> ss_client_accounts (id)                              (Phase 3, 1201)
+--
+-- Nothing deletes a website or an address: the app role cannot delete ss_golive rows. The one
+-- exception in all of Phase 4 is ss_client_roles, whose rows P4-T34 removes when an owner removes
+-- a helper (the table has no removed_at column), so the app role keeps DELETE there only.
 --
 -- COST SHAPE: one golive row per client (500 at launch, 5,000 at 10x), one role row per helper (a
 -- few hundred at most). Lists filter on (step, step_since), so each is one index range scan.
@@ -44,6 +50,9 @@ CREATE TABLE ss_client_roles (
 
 -- A client's own people.
 CREATE INDEX ss_client_roles_business_idx ON ss_client_roles (business_id);
+
+REVOKE DELETE, TRUNCATE ON TABLE ss_golive FROM ss_app;
+REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_golive',       'Signal Story single community: going live, one row per client website'),

@@ -1,13 +1,16 @@
 -- Signal Story Phase 4 grants for the restricted relay role ss_app, stated once for every table
--- 1300 to 1306 create. The default privileges set by 1002 already hand a new table to ss_app, so
--- this file adds nothing by accident: it makes the whole Phase 4 set readable in one place and
--- stays right if a table was created by a role the defaults do not cover.
+-- 1300 to 1306 create. The default privileges set by 1002 hand a new table SELECT, INSERT, UPDATE
+-- and DELETE, and each creating migration already revokes what its tables must not have. This file
+-- states the whole set in one place and makes it right even if a table was created by a role the
+-- defaults do not cover.
 --
---   Read, insert and change rows (SELECT, INSERT, UPDATE, DELETE):
+--   Read, insert and change rows (SELECT, INSERT, UPDATE), no delete, no truncate:
 --     ss_posts, ss_post_weeks, ss_client_prefs, ss_requests, ss_request_files, ss_addons,
---     ss_client_access, ss_golive, ss_client_roles, ss_dunning, ss_site_serving, ss_buyouts
---   Read, insert and change, but never delete (SELECT, INSERT, UPDATE):
---     ss_charges, ss_cancellations
+--     ss_client_access, ss_golive, ss_charges, ss_dunning, ss_site_serving, ss_cancellations,
+--     ss_buyouts
+--   Read, insert, change AND delete (SELECT, INSERT, UPDATE, DELETE), no truncate:
+--     ss_client_roles   the one exception: P4-T34 removes a helper by deleting their row, and the
+--                       table has no removed_at column.
 --   Append-only: read and insert only (SELECT, INSERT):
 --     ss_subscription_events, ss_mrr_snapshots
 --
@@ -16,7 +19,7 @@
 --
 -- Cost shape: catalog statements only, no table scans. Run once.
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+GRANT SELECT, INSERT, UPDATE ON TABLE
     ss_posts,
     ss_post_weeks,
     ss_client_prefs,
@@ -25,14 +28,30 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
     ss_addons,
     ss_client_access,
     ss_golive,
-    ss_client_roles,
+    ss_charges,
     ss_dunning,
     ss_site_serving,
+    ss_cancellations,
     ss_buyouts
 TO ss_app;
+REVOKE DELETE, TRUNCATE ON TABLE
+    ss_posts,
+    ss_post_weeks,
+    ss_client_prefs,
+    ss_requests,
+    ss_request_files,
+    ss_addons,
+    ss_client_access,
+    ss_golive,
+    ss_charges,
+    ss_dunning,
+    ss_site_serving,
+    ss_cancellations,
+    ss_buyouts
+FROM ss_app;
 
-GRANT SELECT, INSERT, UPDATE ON TABLE ss_charges, ss_cancellations TO ss_app;
-REVOKE DELETE, TRUNCATE ON TABLE ss_charges, ss_cancellations FROM ss_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ss_client_roles TO ss_app;
+REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
 
 GRANT SELECT, INSERT ON TABLE ss_subscription_events, ss_mrr_snapshots TO ss_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_subscription_events, ss_mrr_snapshots FROM ss_app;

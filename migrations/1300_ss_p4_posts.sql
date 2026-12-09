@@ -1,9 +1,13 @@
 -- Signal Story Phase 4, posts: the weekly posts a client sees, the week each set belongs to, and
 -- the client's own choices about them (wait for my OK, which messages they get, language).
 --
--- business_id and every other id that points at a Phase 2 or Phase 3 table (jobs, media, threads)
--- is a plain uuid with no foreign key: those tables are created by other phases and may not exist
--- when this file runs. The relay code checks the business before it writes.
+-- business_id and the other ids that point at another phase's table are plain uuids here, with no
+-- foreign key, because those tables are not on every branch this file is built on.
+-- MIGRATION 1307 IS RESERVED for the cross-phase foreign keys (a later task owns it).
+-- It must add, for this file:
+--   ss_posts.business_id, ss_post_weeks.business_id, ss_client_prefs.business_id -> ss_businesses (id)   (Phase 2, 1101)
+--   ss_posts.made_by_job, ss_post_weeks.job_id -> ss_agent_jobs (id)                                      (Phase 2, 1103)
+-- image_media_id and proof_media_id point at the media store, not at a table, so they get no key.
 --
 -- Every enum is text with a check. Money does not appear here. Times are timestamptz and the
 -- calendar days are date (a week is named by its first day).
@@ -83,6 +87,11 @@ CREATE TABLE ss_client_prefs (
     language         TEXT        NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'fr')),
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- The app role reads, inserts and changes these rows. It cannot delete them (a post, a week or a
+-- client's choice is only ever changed or skipped, never removed by the relay), and it cannot
+-- truncate. 1309 states the whole grant set again.
+REVOKE DELETE, TRUNCATE ON TABLE ss_posts, ss_post_weeks, ss_client_prefs FROM ss_app;
 
 -- Signal Story is one community, so its own records carry no community_id and are registered
 -- here with the other deployment-wide tables (the migration lint reads this registry).
