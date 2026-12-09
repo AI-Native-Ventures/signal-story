@@ -1862,6 +1862,53 @@ export const tokens = {
         "label": "visually hidden, kept for screen readers; ring replaces it"
       }
     },
+    "phone.button.secondary-56": {
+      "default": {
+        "display": "flex",
+        "align-items": "center",
+        "justify-content": "center",
+        "gap": "8px",
+        "box-sizing": "border-box",
+        "height": "56px",
+        "border-radius": "14px",
+        "font": "700 17px 'DM Sans', sans-serif",
+        "text-decoration": "none",
+        "color": "#0B0B0E",
+        "flex": "none",
+        "width": "auto",
+        "padding": "0 18px",
+        "background": "#FFFFFF",
+        "border": "1.5px solid #0B0B0E",
+        "white-space": "nowrap"
+      },
+      "hover": {
+        "background": "#F4F4F6"
+      },
+      "focus": {
+        "outline": "3px solid #C2500A",
+        "outline-offset": "3px"
+      },
+      "pressed": {
+        "background": "#F4F4F6",
+        "transform": "translateY(1px)"
+      },
+      "selected": null,
+      "disabled": {
+        "color": "#6A6A75",
+        "background": "#F4F4F6",
+        "border": "1.5px solid #E2E2E7",
+        "cursor": "not-allowed"
+      },
+      "error": null,
+      "loading": {
+        "width": "97.390625px",
+        "padding": "0",
+        "position": "relative",
+        "spinner": "16px ring, 2px, #0B0B0E",
+        "label": "visually hidden, kept for screen readers; ring replaces it",
+        "note": "width equals the idle (default) cell width, 97.390625px (a loading button keeps its idle box)"
+      }
+    },
     "phone.button.quiet-48": {
       "default": {
         "display": "flex",

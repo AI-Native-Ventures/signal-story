@@ -116,7 +116,7 @@ test("corrections are applied: replaced colours are gone, introduced colours exi
 
 test("components: one entry per approved component, 8 states each", () => {
   const { _notes, ...approved } = states;
-  assert.equal(Object.keys(tokens.components).length, 55);
+  assert.equal(Object.keys(tokens.components).length, 56);
   assert.deepEqual(tokens.components, approved);
   assert.deepEqual(tokens.componentNotes, _notes);
   for (const [name, entry] of Object.entries(tokens.components)) {

@@ -4,7 +4,7 @@
 //      pnpm -C packages/ui build:tokens --check (exit 1 when the committed files are out of date)
 //
 // The output is deterministic: sections come in a fixed order, names inside a section are sorted
-// (numbers in names sort by value), and numbers print with at most 4 decimals. Running it twice
+// (numbers in names sort by value), and numbers print with at most 6 decimals. Running it twice
 // gives byte-identical files.
 //
 // Units. Lengths are written in rem at a 16px root (px / 16): screens are pixel exact at the default
@@ -94,9 +94,9 @@ const KEYWORDS = new Set([
   "system-ui",
 ]);
 
-/** Format a number with at most 4 decimals and no trailing zeros. */
+/** Format a number with at most 6 decimals and no trailing zeros (6, so 97.390625px is exact to a 64th of a pixel). */
 export function fmt(n) {
-  return String(Number(n.toFixed(4)));
+  return String(Number(n.toFixed(6)));
 }
 
 /** px number to a rem string at a 16px root. */

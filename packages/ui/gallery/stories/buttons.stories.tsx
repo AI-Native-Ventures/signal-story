@@ -207,6 +207,9 @@ const SPECS: readonly StateSpec[] = [
   // ---- phone buttons ----
   { cid: "phone.button.primary", board: "client", states: ALL, width: CELL, draw: buttonDraw({ size: "phone-56", variant: "primary" }, "Looks good") },
   { cid: "phone.button.secondary", board: "client", states: ALL, width: 120, draw: buttonDraw({ size: "phone-44", variant: "secondary" }, "Fix this") },
+  // The pair secondary (phone-56 + secondary): beside a 56 high primary. Both Component states boards draw it; like the 44
+  // secondary above it is compared with the client board.
+  { cid: "phone.button.secondary-56", board: "client", states: ALL, width: 120, draw: buttonDraw({ size: "phone-56", variant: "secondary" }, "Fix this") },
   { cid: "phone.button.quiet-48", board: "client", states: ALL, width: CELL, draw: buttonDraw({ size: "phone-48", variant: "quiet" }, "Jan") },
   { cid: "phone.button.text", board: "client", states: ALL, width: CELL, draw: buttonDraw({ size: "phone-text", variant: "ghost" }, "Not now") },
   { cid: "phone.button.text-danger", board: "entrepreneur", states: ALL, width: CELL, draw: buttonDraw({ size: "phone-text", variant: "dangerText" }, "Leave") },
@@ -496,6 +499,24 @@ const VARIANTS: Story[] = [
   }),
 ];
 
+// The pair secondary (owner, 9 Dec 2026): outlined, 56 high like the primary beside it. entrepreneur/MyLink "Copy" has the copy
+// icon and fills its half of the row (318 wide card row, gap 8: the board lays Copy out 156 wide, Share 154). The pair rows on client/Approve, entrepreneur/Tip and
+// ClientCare are drawn by the coach mark and Notice stories.
+const pairStories: Story[] = [
+  {
+    id: "buttons-pair-copy",
+    surface: "phone",
+    width: 156,
+    background: WHITE,
+    ref: { surface: "entrepreneur", board: "MyLink", selector: 'button:text-is("Copy")' },
+    render: () => (
+      <Button size="phone-56" variant="secondary" icon="copy" fullWidth onClick={noop}>
+        Copy
+      </Button>
+    ),
+  },
+];
+
 // ---- stories for the tests (no board ref) ----
 
 /** Space around a control so its 3px ring plus 3px offset is inside the screenshot. */
@@ -512,6 +533,7 @@ const FOCUS: FocusSpec[] = [
   { id: "button-admin-on-dark", surface: "admin", width: 150, background: DARK, draw: () => <Button size="admin-40" variant="onDark">Undo</Button> },
   { id: "button-phone-primary", surface: "phone", width: 366, draw: () => <div style={{ width: 350 }}><Button size="phone-56" variant="primary">Looks good</Button></div> },
   { id: "button-phone-secondary", surface: "phone", width: 150, draw: () => <Button size="phone-44" variant="secondary">Fix this</Button> },
+  { id: "button-phone-secondary-56", surface: "phone", width: 150, draw: () => <Button size="phone-56" variant="secondary">Fix this</Button> },
   { id: "button-phone-quiet", surface: "phone", width: 366, draw: () => <div style={{ width: 350 }}><Button size="phone-48" variant="quiet">Jan</Button></div> },
   { id: "button-phone-text", surface: "phone", width: 366, draw: () => <div style={{ width: 350 }}><Button size="phone-text" variant="ghost">Not now</Button></div> },
   { id: "icon-admin-small", surface: "admin", width: 60, draw: () => <IconButton icon="chevron-left" label="Move back a stage" size="small" /> },
@@ -656,6 +678,7 @@ const testStories: Story[] = [
   loadingStory("admin-34-secondary", "admin", "admin-34", "secondary"),
   loadingStory("phone-44-secondary", "phone", "phone-44", "secondary"),
   loadingStory("phone-56-primary", "phone", "phone-56", "primary"),
+  loadingStory("phone-56-secondary", "phone", "phone-56", "secondary"),
   // Every other size and variant, so the exact box is checked for all of them.
   loadingStory("admin-40-on-dark", "admin", "admin-40", "onDark", DARK),
   loadingStory("phone-48-quiet", "phone", "phone-48", "quiet"),
@@ -710,4 +733,4 @@ const tileStories: Story[] = [
   },
 ];
 
-export const stories: Story[] = [...stateStories(), ...VARIANTS, ...tileStories, ...focusStories, ...testStories];
+export const stories: Story[] = [...stateStories(), ...VARIANTS, ...tileStories, ...pairStories, ...focusStories, ...testStories];

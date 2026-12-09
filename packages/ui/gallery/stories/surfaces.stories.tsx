@@ -586,7 +586,7 @@ const noticePhoneInfo = story(
       <span style={{ fontSize: 17, lineHeight: "24px", fontWeight: 600 }}>Can I get a page for my second branch?</span>
       <div style={{ display: "flex", gap: 8 }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex" }}>
-          <Button size="phone-44" variant="secondary" fullWidth onClick={noop}>
+          <Button size="phone-56" variant="secondary" fullWidth onClick={noop}>
             Call her
           </Button>
         </div>

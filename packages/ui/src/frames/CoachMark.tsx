@@ -50,7 +50,7 @@ export function CoachMarkCard({ step, total, title, titleId, onSkip, onNext, ref
       </div>
       <div className="ss-coach__actions">
         <span className="ss-coach__action">
-          <Button size="phone-44" variant="secondary" fullWidth onClick={onSkip}>
+          <Button size="phone-56" variant="secondary" fullWidth onClick={onSkip}>
             {t("frames.coach.skip")}
           </Button>
         </span>

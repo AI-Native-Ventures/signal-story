@@ -789,7 +789,7 @@
       "board": "Approve",
       "width": 390,
       "height": 844,
-      "htmlSha256": "2e304542505ad2e40cd78783c4c61f2ed93a18710ad63d3eaaf53d5450aa70f0",
+      "htmlSha256": "0a34923cb1537e5a4c66d80f05b98d7a8a30df164e01df2815e8713d20ec8cf7",
       "referenceOnly": false
     },
     {
@@ -892,8 +892,8 @@
       "surface": "client",
       "board": "ComponentStates",
       "width": 1440,
-      "height": 2837,
-      "htmlSha256": "6fc9b40f4192a996b353953df07eb10f04fdf3a7db26d553d69e22d0d3c3a7ce",
+      "height": 2949,
+      "htmlSha256": "a585e429b63b697008d03516cfa6944d4359041c817b5abaa95260bba1c63a82",
       "referenceOnly": false
     },
     {
@@ -1301,7 +1301,7 @@
       "board": "ClientCare",
       "width": 390,
       "height": 844,
-      "htmlSha256": "4f26598864580a0661513999803a9cee44cc99d6e003edb0666cffed325b3c31",
+      "htmlSha256": "7cdb5523d661b555726c5009fb79072e207edc9793d5245c2353471efe6a36ec",
       "referenceOnly": false
     },
     {
@@ -1340,8 +1340,8 @@
       "surface": "entrepreneur",
       "board": "ComponentStates",
       "width": 1440,
-      "height": 3034,
-      "htmlSha256": "74615440cab5b2c3c255d0b0d788c66857e70a02d10f4d33a8086badcd91ba9a",
+      "height": 3146,
+      "htmlSha256": "2c08abf97742dad2e7f78cd7780b7ae63beaa74ae6253ebbedc4552eb56f4b1d",
       "referenceOnly": false
     },
     {
@@ -1469,7 +1469,7 @@
       "board": "MyLink",
       "width": 390,
       "height": 844,
-      "htmlSha256": "c27c953f2f4be55309eba897c72515f62d6ff828ec541a09410e779044b45947",
+      "htmlSha256": "aa92e58b05c4767b3e15d1261a80a9435045cf2aab9630e111b1738ddb9f6e4b",
       "referenceOnly": false
     },
     {
@@ -1597,7 +1597,7 @@
       "board": "Tip",
       "width": 390,
       "height": 844,
-      "htmlSha256": "afe17e9d7cbec0cc3fd1badf38a9efc12dd1a5e6ac40c1af29602978c4a8997d",
+      "htmlSha256": "4c83c8b689502e11009cc8b0e90c202bf3515fa9f9be2fc2902f7cada1d45d58",
       "referenceOnly": false
     },
     {
