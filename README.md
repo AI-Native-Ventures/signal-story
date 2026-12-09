@@ -21,8 +21,9 @@ Where Signal Story's own work lives today:
 - `tools/refs`: renders the boards to reference images and checks the manifest.
 - `tools/proof`: builds the data for the Phase 0 proof page from a capture run.
 - `tools/ci`: checks recent CI run times against the time budget.
+- `site/public/discovery/covers/v1`: the 1,840 cover pictures kept from Colony's site, for the discovery work in Phase 2.
 
-The other top-level folders (`desktop`, `web`, `admin-web`, `crates`, `migrations`, `docs` and so on) come from Colony.
+The other top-level folders (`desktop`, `crates`, `migrations`, `docs` and so on) come from Colony. The first cut removed the Colony phone app (`mobile`), the browser clients (`web`, `admin-web`), the benchmarks (`benchmarks`, `perf`), the marketing site (`site`, except the cover pictures above), the per-agent tool folders (`.agents`, `.codex`, `.goose`) and the Helm charts under `deploy`. `deploy` now holds only the Docker Compose and Fly files.
 
 ## Develop
 

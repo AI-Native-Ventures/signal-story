@@ -12,8 +12,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { policy as desktopPolicy } from "../desktop/scripts/check-file-sizes.mjs";
-import { policy as mobilePolicy } from "../mobile/scripts/check-file-sizes.mjs";
-import { policy as webPolicy } from "../web/scripts/check-file-sizes.mjs";
 import {
   allowedLineCount,
   countLines,
@@ -131,18 +129,6 @@ const entrypointCases = [
       { relativeFile: "src/shared/styles/oversized.css", maxLines: 1200 },
     ],
   },
-  {
-    surface: "mobile",
-    files: [{ relativeFile: "lib/oversized.dart", maxLines: 1200 }],
-  },
-  {
-    surface: "web",
-    files: [
-      { relativeFile: "src/app/oversized.ts", maxLines: 1000 },
-      { relativeFile: "src/features/oversized.tsx", maxLines: 1000 },
-      { relativeFile: "src/shared/api/oversized.ts", maxLines: 1000 },
-    ],
-  },
 ];
 
 test("surface entrypoints execute every production rule", () => {
@@ -214,15 +200,6 @@ test("surface entrypoints expose the exact ordered production policies", () => {
         ["src/shared/lib", [".ts", ".tsx"], 1200],
         ["src/shared/ui", [".ts", ".tsx"], 1200],
         ["src/shared/styles", [".css"], 1200],
-      ],
-    ],
-    [mobilePolicy, [["lib", [".dart"], 1200]]],
-    [
-      webPolicy,
-      [
-        ["src/app", [".ts", ".tsx"], 1000],
-        ["src/features", [".ts", ".tsx"], 1000],
-        ["src/shared/api", [".ts", ".tsx"], 1000],
       ],
     ],
   ];
