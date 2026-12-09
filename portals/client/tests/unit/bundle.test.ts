@@ -21,8 +21,9 @@ type Built = {
   modules: string[];
   /** Every output as text, with JS escapes (\uXXXX, \xXX, \", \\, \n) undone: all chunks and all assets. */
   all: string;
-  /** The rendered code of the modules that are not locale files: the library and the screens. */
-  codeOutsideLocales: string;
+  /** The rendered code of the shared library (packages/ui/src) and of third-party code (node_modules: react, the router).
+   * Never a client screen, never portal code, never a locale file. */
+  libraryCode: string;
 };
 
 /** Undo the escapes a bundler or a JSON stringifier writes, so "café" and "caf\xe9" are read as "café". */
@@ -39,8 +40,9 @@ async function buildPortal(): Promise<Built> {
   const result = await build({
     configFile: path.resolve(import.meta.dirname, "../../vite.config.ts"),
     logLevel: "silent",
-    // Nothing else is overridden: minify is the config's own default (on), as in the shipped build.
-    build: { write: false },
+    // minify is the config's own default (on), as in the shipped build. assetsInlineLimit 0 makes every asset a real
+    // output file (no data: URI), so the test reads it as text instead of a base64 or %-encoded blob.
+    build: { write: false, assetsInlineLimit: 0 },
   });
   const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) => ("output" in r ? r.output : []));
   const text = (source: string | Uint8Array) =>
@@ -50,10 +52,10 @@ async function buildPortal(): Promise<Built> {
   return {
     modules: chunks.flatMap((c) => Object.keys(c.modules)),
     all,
-    codeOutsideLocales: unescapeJs(
+    libraryCode: unescapeJs(
       chunks
         .flatMap((c) => Object.entries(c.modules))
-        .filter(([id]) => !id.includes("/locales/"))
+        .filter(([id]) => id.includes("/packages/ui/src/") || id.includes("/node_modules/"))
         .map(([, m]) => m.code ?? "")
         .join("\n"),
     ),
@@ -98,15 +100,17 @@ test("the client bundle loads files.client.ts and no admin or all-folders string
 });
 
 test("no admin string is in the client bundle: every ss-admin value, in any output", { timeout: 180_000 }, async () => {
-  const { all, codeOutsideLocales } = await buildPortal();
+  const { all, libraryCode } = await buildPortal();
   const admin = jsonIn("ss-admin").flatMap(leaves);
   assert.ok(admin.length > 500, `the admin string files are read (${admin.length} values)`);
   // A value the client may legitimately hold (also in en.json, which only holds keys a client-facing component reads, or
-  // in an ss-client file) is not evidence of a leak. Nothing else is skipped except a SHORT value that the library or a
-  // screen also writes in its own non-locale code ("Cancel"): a long value found anywhere is a leak, even in a screen.
+  // in an ss-client file) is not evidence of a leak. Nothing else is skipped except a SHORT value that the shared library
+  // (packages/ui/src) or third-party code (node_modules: "None", "Pause", "Home" in react and the router) writes as a
+  // whole literal. A client screen never earns that skip: a short admin value written into a screen is a leak, and a
+  // long value found anywhere is a leak.
   const allowed = new Set([...leaves(path.join(locales, "en.json")), ...jsonIn("ss-client").flatMap(leaves)]);
   const leaked = [...new Set(admin)].filter(
-    (v) => !allowed.has(v) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(codeOutsideLocales, v)),
+    (v) => !allowed.has(v) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(libraryCode, v)),
   );
   assert.deepEqual(leaked, [], `admin copy found in the client bundle: ${leaked.slice(0, 5).join(" | ")}`);
 

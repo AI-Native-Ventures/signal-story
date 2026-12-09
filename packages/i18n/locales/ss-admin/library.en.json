@@ -83,6 +83,12 @@
       "play": "Play",
       "position": "Position in the voice note",
       "positionText": "{time} of {total}"
-    }
+    },
+    "checking": "Checking",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "offline": "Offline",
+    "online": "Online",
+    "standingBy": "Standing by"
   }
 }

@@ -143,6 +143,12 @@ test("the real split: en.json holds the library keys only, the desktop screen ke
   // The admin-only library keys are in ss-admin/library.en.json, not in en.json.
   assert.equal((en as { shells: Record<string, unknown> }).shells.adminNav, undefined);
   assert.equal((en as { shells: Record<string, unknown> }).shells.settingsLayout, undefined);
+  // The connection and computer badges are admin-only copy: they are in ss-admin/library.en.json, not en.json.
+  const badges = ["connected", "notConnected", "checking", "online", "offline", "standingBy"];
+  const enStatus = (en as unknown as { status: Record<string, unknown> }).status;
+  for (const k of badges) assert.equal(enStatus[k], undefined, `status.${k} is not in en.json`);
+  assert.deepEqual(Object.keys(enStatus).sort(), ["done", "needsAttention"]);
+  assert.equal(t("status.connected"), "Connected");
   for (const key of Object.keys(legacy.json as object)) assert.ok(!(key in en), `${key} is in both files`);
   assert.equal(t("signIn.title"), "Sign in");
   assert.equal(t("addLead.optional").length > 0, true);

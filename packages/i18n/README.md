@@ -6,8 +6,8 @@ Every UI string goes through `t("key")`. English only until Phase 6.
 
 | File | Keys |
 | --- | --- |
-| `locales/en.json` | the keys a client-facing library component reads (`fields.otp`, `frames.chart`, `frames.coach`, `lists.chat`, `shells.brand`, `shells.tabBar`, `shells.topBar`, `status.*` badges, `surfaces.*`). Loaded by every surface. Nothing admin-only goes here |
-| `locales/ss-admin/library.en.json` | the keys of library components only the admin portal draws (`shells.adminNav`, `shells.settingsLayout`, `lists.breadcrumb`, `lists.channels`, `lists.message`, `frames.browser`, `status.agents`, `status.audio`), same key names, merged key by key into the shared groups. Loaded only by the desktop (and the gallery) |
+| `locales/en.json` | the keys a client-facing library component reads (`fields.otp`, `frames.chart`, `frames.coach`, `lists.chat`, `shells.brand`, `shells.tabBar`, `shells.topBar`, `status.done`, `status.needsAttention`, `surfaces.*`). Loaded by every surface. Nothing admin-only goes here |
+| `locales/ss-admin/library.en.json` | the keys of library components only the admin portal draws (`shells.adminNav`, `shells.settingsLayout`, `lists.breadcrumb`, `lists.channels`, `lists.message`, `frames.browser`, `status.agents`, `status.audio`, and the connection and computer badges `status.connected`, `notConnected`, `checking`, `online`, `offline`, `standingBy`), same key names, merged key by key into the shared groups. Loaded only by the desktop (and the gallery) |
 | `locales/ss-admin/legacy.en.json` | the keys of the first desktop screens (`discovery.*`, `addLead.*`, `signIn.*`, ...), names unchanged, at the top level. Loaded only by the desktop. A screen that moves to its own file takes its keys out of this one |
 | `locales/ss-client/<file>.en.json` | `client.<file>.*` (the client portal) |
 | `locales/ss-admin/<file>.en.json` | `admin.<file>.*` (the admin app) |
@@ -54,8 +54,18 @@ files, picked by condition:
 
 So no admin string (every value of every `ss-admin` file, checked one by one) is in the client portal bundle and no client string is in
 the desktop bundle (tests: `portals/client/tests/unit/bundle.test.ts`, `desktop/src/ss/harness/bundle.test.mjs`). The client test builds with the production config (minified)
-and reads every output, chunks and assets; a value of 20 or more characters is matched as a substring, a shorter one as a whole quoted literal. A new app that ships strings sets its
+and reads every output, chunks and assets (`assetsInlineLimit: 0`, so a small JSON or SVG is an output file, not a `data:` URI); a value of 20 or more characters is matched as a substring, a shorter one as a whole quoted literal.
+A short admin value is skipped only when `packages/ui/src` or third-party code (`node_modules`: react, the router) also writes it as a whole literal; a client screen never earns that skip. A new app that ships strings sets its
 own condition the same way. Adding a file needs no list to edit.
+
+### Documented residuals (R68)
+
+The tests guard against accidental bundling of admin copy. Deliberate obfuscation inside client source is outside that threat model and is not
+caught, with no code change planned:
+
+- Splitting a value so no part is long enough to match, such as `["a", "b"].join("")`.
+- A quote inside a regex literal (`/"/`) hides the rest of that line from the string scan of `tools/pixel/ss-screen-rules.mjs` (it reads a quote as the start of a string that ends at the line end), so a
+  direct-call-only `t` reference on the same line can slip past. The bundle test is the backstop.
 
 ## Commands
 
