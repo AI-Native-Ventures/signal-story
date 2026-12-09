@@ -41,17 +41,23 @@ export function formatRand(cents: number | null): string {
   return rest === 0 ? `R${rand}` : `R${rand}.${String(rest).padStart(2, "0")}`;
 }
 
-/** What a person typed in the budget field as whole cents: "R400", "400", "R1 250.50". Null when it is not an amount. */
+/**
+ * What a person typed in the budget field as whole cents: "R400", "400", "R1 250.50". Null when it is not an amount, or
+ * is past what a number holds exactly (a maximum budget must not be rounded).
+ */
 export function parseRandToCents(text: string): number | null {
   const match = /^\s*R?\s*(\d[\d\s,]*)(?:\.(\d{1,2}))?\s*$/i.exec(text);
   if (!match) return null;
   const rand = Number((match[1] ?? "").replace(/[\s,]/g, ""));
   const cents = Number((match[2] ?? "").padEnd(2, "0"));
-  return rand * 100 + cents;
+  const total = rand * 100 + cents;
+  return Number.isSafeInteger(total) ? total : null;
 }
 
-/** What a person typed in the target field as a whole number. Null when it is empty or not a number. */
+/** What a person typed in the target field as a whole number. Null when it is empty, not a number, or not exact. */
 export function parseTarget(text: string): number | null {
   const digits = text.replace(/[\s,]/g, "");
-  return /^\d+$/.test(digits) ? Number(digits) : null;
+  if (!/^\d+$/.test(digits)) return null;
+  const target = Number(digits);
+  return Number.isSafeInteger(target) ? target : null;
 }

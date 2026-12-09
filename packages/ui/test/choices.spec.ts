@@ -95,6 +95,27 @@ test.describe("choices toggles", () => {
   });
 });
 
+test.describe("choices action pill", () => {
+  test.use({ viewport: viewports.admin, deviceScaleFactor: 1 });
+
+  test("a plain button: click, Space and Enter press it, and it never shows a pressed state", async ({ page }) => {
+    const blocked = await open(page, "choices-live-choice-pill-action");
+    const pill = page.getByRole("button", { name: "Live action" });
+    await expect(pill).not.toHaveAttribute("aria-pressed", /.*/);
+    await pill.click();
+    await pill.focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Enter");
+    expect(await calls(page)).toEqual([
+      "choices-live-choice-pill-action",
+      "choices-live-choice-pill-action",
+      "choices-live-choice-pill-action",
+    ]);
+    await expect(pill).not.toHaveAttribute("aria-pressed", /.*/);
+    expect(blocked).toEqual([]);
+  });
+});
+
 test.describe("choices segmented", () => {
   for (const surface of ["admin", "phone"] as const) {
     test.describe(surface, () => {

@@ -11,7 +11,7 @@ import {
   ProgressBar,
   UnderlineTabs,
 } from "@signal-story/ui";
-import { type CSSProperties, useState } from "react";
+import type { CSSProperties } from "react";
 import {
   type CampaignCardVm,
   type CampaignFilter,
@@ -21,11 +21,12 @@ import {
   filterCampaigns,
   statusCounts,
 } from "./Campaigns.vm.ts";
+import { useSyncedState } from "./useSyncedState.ts";
 
-// admin/Campaigns: Lead discovery, the Campaigns tab. Library components for the nav, tabs, chips, card link, badge and
-// progress bar. The page frame is drawn here, not with AdminShell: that frame is 100vh tall (900 in the harness) and
-// the board is its own 880 (the nav's height). The card's inner layout (name and badge, bar, three figures, date) is drawn here from tokens: it is
-// used on this board only. Text has no library component yet, so it takes the type tokens.
+// admin/Campaigns: Lead discovery, the Campaigns tab. Library components draw the nav, tabs, chips, card link, badge
+// and progress bar.
+// The page frame is local, not AdminShell: that is 100vh (900 in the harness) and the board is 880. R37 swaps it back.
+// The card interior (name, badge, bar, three figures, date) is used on this board only, so it is built from tokens.
 const ROOT: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -224,7 +225,7 @@ export function CampaignsScreen({
   onOpen?: (id: string) => void;
   onFilter?: (status: CampaignFilter) => void;
 }) {
-  const [filter, setFilter] = useState<CampaignFilter>(vm.filter);
+  const [filter, setFilter] = useSyncedState<CampaignFilter>(vm.filter);
   const counts = statusCounts(vm.campaigns);
   const shown = filterCampaigns(vm.campaigns, filter);
   return (

@@ -10,7 +10,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CampaignsScreen } from "./Campaigns.tsx";
 import { filterCampaigns, statusCounts } from "./Campaigns.vm.ts";
 import { NewCampaignScreen } from "./NewCampaign.tsx";
-import { canApprove, formatRand, parseRandToCents } from "./NewCampaign.vm.ts";
+import {
+  canApprove,
+  formatRand,
+  parseRandToCents,
+  parseTarget,
+} from "./NewCampaign.vm.ts";
 
 const fixtures = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -74,6 +79,11 @@ test("approve_gate: the budget is read and shown in rand", () => {
   assert.equal(parseRandToCents("R1 250.50"), 125050);
   assert.equal(parseRandToCents(""), null);
   assert.equal(parseRandToCents("abc"), null);
+  assert.equal(parseRandToCents("R90071992547409910"), null, "past 2^53 cents");
+  assert.equal(parseRandToCents("R90071992547409"), 9007199254740900);
+  assert.equal(parseTarget("1 200"), 1200);
+  assert.equal(parseTarget("99999999999999999999"), null, "past 2^53");
+  assert.equal(parseTarget(""), null);
 });
 
 test("campaign_tabs: All campaigns 6, Finding prospects 3, Paused 1, Complete 2", () => {

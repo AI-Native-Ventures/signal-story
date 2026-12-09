@@ -8,7 +8,7 @@ import {
   TextArea,
   TextField,
 } from "@signal-story/ui";
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, useId } from "react";
 import {
   type NewCampaignDraft,
   type NewCampaignVm,
@@ -17,6 +17,10 @@ import {
   parseRandToCents,
   parseTarget,
 } from "./NewCampaign.vm.ts";
+import { useSyncedState } from "./useSyncedState.ts";
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
 
 // admin/NewCampaign: the nav beside a page that is the modal backdrop colour, with the "New discovery campaign" box on
 // it. The box is the library's admin ModalSurface; the page (a backdrop is not an AdminShell page) and the form rows are
@@ -93,15 +97,20 @@ export function NewCampaignScreen({
   /** The "Add a type" pill: the screen that owns the list of types opens its picker. */
   onAddType?: () => void;
 }) {
-  const [name, setName] = useState(vm.name);
-  const [typeIds, setTypeIds] = useState(vm.typeIds);
-  const [location, setLocation] = useState(vm.location);
-  const [target, setTarget] = useState(
+  // Every field starts from the view model and follows it when it changes (useSyncedState). The picked types are
+  // narrowed to the pills on screen, so a type that left `typeOptions` is never submitted.
+  const [name, setName] = useSyncedState(vm.name);
+  const [pickedIds, setPickedIds] = useSyncedState(vm.typeIds, sameList);
+  const [location, setLocation] = useSyncedState(vm.location);
+  const [target, setTarget] = useSyncedState(
     vm.target === null ? "" : String(vm.target),
   );
-  const [fitNote, setFitNote] = useState(vm.fitNote);
-  const [budget, setBudget] = useState(formatRand(vm.budgetCents));
-  const [budgetApproved, setBudgetApproved] = useState(vm.budgetApproved);
+  const [fitNote, setFitNote] = useSyncedState(vm.fitNote);
+  const [budget, setBudget] = useSyncedState(formatRand(vm.budgetCents));
+  const [budgetApproved, setBudgetApproved] = useSyncedState(vm.budgetApproved);
+  const typeIds = pickedIds.filter((id) =>
+    vm.typeOptions.some((option) => option.id === id),
+  );
   const typesId = useId();
   const fitId = useId();
 
@@ -162,7 +171,7 @@ export function NewCampaignScreen({
                   surface="admin"
                   selected={typeIds.includes(option.id)}
                   onChange={(on) =>
-                    setTypeIds(
+                    setPickedIds(
                       on
                         ? [...typeIds, option.id]
                         : typeIds.filter((id) => id !== option.id),
@@ -172,11 +181,7 @@ export function NewCampaignScreen({
                   {option.label}
                 </ChoicePill>
               ))}
-              <ChoicePill
-                surface="admin"
-                selected={false}
-                onChange={() => onAddType?.()}
-              >
+              <ChoicePill surface="admin" onPress={() => onAddType?.()}>
                 {t("newCampaign.addType")}
               </ChoicePill>
             </div>
