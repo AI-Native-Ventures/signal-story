@@ -1304,13 +1304,13 @@ async fn sender_backfill_links_a_phone_named_only_in_an_active_prospect_note() {
     // GUARD: a WhatsApp number Scout found in a note, rather than in `prospect.phone`, must
     // link through the same production sender backfill seam as an exact phone-field match.
     let fx = fixture().await;
-    let wa_id = "27732086891";
+    let wa_id = "27215550108";
     let lead_id = seed_prospect_head_with_note(
         &fx,
         "+27110001111",
         "Scout mobile only",
         "active",
-        Some("Added to hl_posts WhatsApp batch. Used mobile +27 73 208 6891 from their website."),
+        Some("Added to hl_posts WhatsApp batch. Used mobile +27 21 555 0108 from their website."),
     )
     .await;
     fx.state
@@ -4445,8 +4445,8 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
         "template": "intro",
         "language": "en",
         "rows": [
-            {"to": "+27683735905", "params": ["Thabo"]},
-            {"to": "+27683735906", "name": "Lerato Dlamini", "params": ["Lerato"]},
+            {"to": "+27215550106", "params": ["Thabo"]},
+            {"to": "+27215550107", "name": "Lerato Dlamini", "params": ["Lerato"]},
         ],
     });
     fx.command(&agent, KIND_WHATSAPP_BATCH, content)
@@ -4454,7 +4454,7 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
         .expect("agent prepares the batch");
 
     // Batch just created, nothing approved: the conversation already holds the message.
-    let view = thread("27683735905").await;
+    let view = thread("27215550106").await;
     let messages = view["messages"].as_array().expect("messages");
     assert_eq!(
         messages.len(),
@@ -4473,7 +4473,7 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
     let hidden = crate::api::whatsapp::thread_view(
         &fx.state,
         fx.community(),
-        "27683735905",
+        "27215550106",
         50,
         false,
         Utc::now(),
@@ -4486,24 +4486,24 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
         "held rows stay hidden without includeHeld: {hidden}"
     );
     // No name anywhere: the contact shows its number, never an empty string.
-    assert_eq!(view["contact"]["displayName"], "+27683735905");
+    assert_eq!(view["contact"]["displayName"], "+27215550106");
     // A row name seeds the blank name.
-    let named = thread("27683735906").await;
+    let named = thread("27215550107").await;
     assert_eq!(named["contact"]["displayName"], "Lerato Dlamini");
 
     // A WhatsApp profile name is never overwritten by a later row name.
     fx.state
         .db
-        .whatsapp_ensure_contact(fx.community(), "27683735906", Some("Lerato D"))
+        .whatsapp_ensure_contact(fx.community(), "27215550107", Some("Lerato D"))
         .await
         .expect("profile name");
     fx.state
         .db
-        .whatsapp_set_name_if_blank(fx.community(), "27683735906", "Someone Else")
+        .whatsapp_set_name_if_blank(fx.community(), "27215550107", "Someone Else")
         .await
         .expect("set if blank");
     assert_eq!(
-        thread("27683735906").await["contact"]["displayName"],
+        thread("27215550107").await["contact"]["displayName"],
         "Lerato D"
     );
 
@@ -4516,14 +4516,14 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
     .await
     .expect("owner approves");
     fx.run_sender(base() - Duration::hours(7)).await;
-    let view = thread("27683735905").await;
+    let view = thread("27215550106").await;
     assert_eq!(view["messages"][0]["state"], "queued");
     assert_eq!(view["messages"][0]["awaitingApproval"], false);
 
     // Sent: the same row now reads sent.
     fx.run_sender(base()).await;
     assert!(fx.graph.send_count() >= 1, "the fake Graph took the sends");
-    let view = thread("27683735905").await;
+    let view = thread("27215550106").await;
     assert_eq!(view["messages"].as_array().expect("messages").len(), 1);
     assert_eq!(view["messages"][0]["state"], "sent");
 }
@@ -4636,12 +4636,12 @@ async fn a_contact_whose_only_row_waits_for_approval_is_never_reported_as_sent()
     fx.command(
         &agent,
         KIND_WHATSAPP_BATCH,
-        batch(batch_id, &["+27683735905"]),
+        batch(batch_id, &["+27215550106"]),
     )
     .await
     .expect("agent prepares the batch");
     assert_eq!(
-        status_of("27683735905").await,
+        status_of("27215550106").await,
         ("waiting_for_approval".to_owned(), true, false),
         "a held-only contact is waiting for approval, not sent"
     );
@@ -4655,24 +4655,24 @@ async fn a_contact_whose_only_row_waits_for_approval_is_never_reported_as_sent()
     .expect("owner approves");
     fx.run_sender(base() - Duration::hours(7)).await;
     assert_eq!(
-        status_of("27683735905").await,
+        status_of("27215550106").await,
         ("queued".to_owned(), false, false),
         "approved but outside the window: queued, still not sent"
     );
 
     fx.run_sender(base()).await;
     assert_eq!(
-        status_of("27683735905").await,
+        status_of("27215550106").await,
         ("sent".to_owned(), false, true)
     );
 
     // A reply wins over everything.
     assert_eq!(
-        fx.deliver(APP_SECRET, &inbound("27683735905", "wamid.IN-S", "Hello"))
+        fx.deliver(APP_SECRET, &inbound("27215550106", "wamid.IN-S", "Hello"))
             .await,
         StatusCode::OK
     );
-    assert_eq!(status_of("27683735905").await.0, "replied");
+    assert_eq!(status_of("27215550106").await.0, "replied");
 }
 
 #[tokio::test]
@@ -4687,7 +4687,7 @@ async fn approving_a_batch_whose_template_is_gone_from_meta_fails_with_template_
     fx.command(
         &agent,
         KIND_WHATSAPP_BATCH,
-        batch(batch_id, &["+27683735905"]),
+        batch(batch_id, &["+27215550106"]),
     )
     .await
     .expect("agent prepares the batch");
@@ -5427,7 +5427,7 @@ async fn rows_unposted_for_a_day_post_by_themselves_under_the_replica_fence() {
     // `channel::fence_safe_time` stamps them inside the floor; `repair_unposted` then posts them.
     let fx = fence_fixture().await;
     let channel = fx.outreach_channel().await;
-    let wa_id = "27683735905";
+    let wa_id = "27215550106";
     seed_old_unposted_chat(&fx, wa_id, ".").await;
     assert!(channel_events(&fx, channel, wa_id).await.is_empty());
 
@@ -5452,7 +5452,7 @@ async fn rows_unposted_for_a_day_post_by_themselves_under_the_replica_fence() {
         .collect();
     assert_eq!(roots.len(), 1, "exactly one thread root");
     // GUARD: a profile name of "." shows the number.
-    assert_eq!(roots[0].0, "WhatsApp: +27683735905 (+27683735905)");
+    assert_eq!(roots[0].0, "WhatsApp: +27215550106 (+27215550106)");
     let root_at = roots[0].1;
     let floor = Duration::seconds(buzz_db::replica_fence::CREATED_AT_FLOOR_SECS);
     for (content, at, _) in &events {
@@ -5485,7 +5485,7 @@ async fn a_stale_contact_copy_joins_the_thread_root_that_already_won() {
     // with ONE recorded root and every reply under it.
     let fx = fence_fixture().await;
     let channel = fx.outreach_channel().await;
-    let wa_id = "27683735906";
+    let wa_id = "27215550107";
     seed_old_unposted_chat(&fx, wa_id, "Lerato").await;
     let stale = fx
         .state

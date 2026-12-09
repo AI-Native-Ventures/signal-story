@@ -937,7 +937,7 @@ mod tests {
     #[test]
     fn phone_numbers_page_is_read_field_by_field() {
         let body = json!({"data": [
-            {"id": "998947009973995", "display_phone_number": "+27 21 555 0101",
+            {"id": "100000000000002", "display_phone_number": "+27 21 555 0101",
              "verified_name": "Horizon Systems", "quality_rating": "RED",
              "status": "CONNECTED", "platform_type": "CLOUD_API"},
             {"id": "123", "display_phone_number": "+27 21 555 0102", "status": "PENDING"},
@@ -945,7 +945,7 @@ mod tests {
         ]});
         let numbers = parse_phone_numbers(&body);
         assert_eq!(numbers.len(), 2);
-        assert_eq!(numbers[0].id, "998947009973995");
+        assert_eq!(numbers[0].id, "100000000000002");
         assert_eq!(numbers[0].quality_rating.as_deref(), Some("RED"));
         assert_eq!(numbers[0].platform_type.as_deref(), Some("CLOUD_API"));
         assert_eq!(numbers[1].verified_name, None);

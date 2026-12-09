@@ -209,11 +209,11 @@ test("reply window is open before, but not at, the 24 hour boundary", () => {
 });
 
 test("unnamed South African contacts use one readable phone display", () => {
-  assert.equal(formatWhatsAppPhoneNumber("+27683735905"), "+27 68 373 5905");
-  assert.equal(formatWhatsAppPhoneNumber("27 68 373 5905"), "+27 68 373 5905");
+  assert.equal(formatWhatsAppPhoneNumber("+27215550106"), "+27 21 555 0106");
+  assert.equal(formatWhatsAppPhoneNumber("27 21 555 0106"), "+27 21 555 0106");
   assert.equal(formatWhatsAppPhoneNumber("+1 202 555 0100"), "+1 202 555 0100");
-  assert.equal(isWhatsAppPhoneLikeName("+27683735905"), true);
-  assert.equal(isWhatsAppPhoneLikeName("+27 68 373 5905"), true);
+  assert.equal(isWhatsAppPhoneLikeName("+27215550106"), true);
+  assert.equal(isWhatsAppPhoneLikeName("+27 21 555 0106"), true);
   assert.equal(isWhatsAppPhoneLikeName("Corner Cottage"), false);
 });
 

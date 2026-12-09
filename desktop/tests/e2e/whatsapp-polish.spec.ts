@@ -10,8 +10,8 @@ import {
 } from "../helpers/whatsappOutreach";
 import { REFERENCE_CHANNEL_IDS } from "../../src/testing/e2eReferenceWorkspace";
 
-const UNNAMED_WA_ID = "27683735905";
-const UNNAMED_NUMBER = "+27 68 373 5905";
+const UNNAMED_WA_ID = "27215550106";
+const UNNAMED_NUMBER = "+27 21 555 0106";
 
 type MockBatch = {
   batchId: string;
@@ -119,7 +119,7 @@ async function installPolishFixture(
         { contact: MutableContact; messages: Array<Record<string, unknown>> }
       >;
     };
-    const e164 = "+27683735905";
+    const e164 = "+27215550106";
     const contact: MutableContact = {
       waId,
       e164,
@@ -400,7 +400,7 @@ test.describe("WhatsApp owner view polish", () => {
       " ",
     );
     expect(threadHeaderText.split(UNNAMED_NUMBER)).toHaveLength(2);
-    expect(threadHeaderText).not.toContain("+27683735905");
+    expect(threadHeaderText).not.toContain("+27215550106");
     await expect(
       page
         .getByTestId(`whatsapp-contact-${UNNAMED_WA_ID}`)
@@ -419,8 +419,8 @@ test.describe("WhatsApp owner view polish", () => {
     const secondLine = contactRow.locator(".c3wa-contact-subtitle");
     await expect(secondLine).toContainText("Replied");
     await expect(secondLine).toContainText("Yes, call me");
-    await expect(secondLine).not.toContainText("27683735905");
-    await expect(secondLine).not.toContainText("68 373 5905");
+    await expect(secondLine).not.toContainText("27215550106");
+    await expect(secondLine).not.toContainText("21 555 0106");
 
     const cards = page.getByTestId("whatsapp-channel-batch-rejected");
     const firstCardText = await cards.nth(0).innerText();

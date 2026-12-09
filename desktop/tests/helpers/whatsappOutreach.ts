@@ -1301,9 +1301,9 @@ const deskPipelineAdditionalContacts = [
     awaitingApproval: false,
   },
   {
-    waId: "27683735905",
-    e164: "+27 68 373 5905",
-    displayName: "+27 68 373 5905",
+    waId: "27215550106",
+    e164: "+27 21 555 0106",
+    displayName: "+27 21 555 0106",
     profileName: null,
     businessName: null,
     website: null,

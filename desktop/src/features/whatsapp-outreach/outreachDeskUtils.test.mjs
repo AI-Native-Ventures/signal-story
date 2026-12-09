@@ -6,7 +6,7 @@ import { resolveOutreachContactIdentity } from "./outreachDeskUtils.ts";
 test("unlinked contacts never use business fields without an active lead", () => {
   const identity = resolveOutreachContactIdentity(
     {
-      e164: "+27 68 373 5905",
+      e164: "+27 21 555 0106",
       displayName: "Owner label from a stale view",
       profileName: "Thandeka",
       businessName: "Stale business name",
@@ -19,7 +19,7 @@ test("unlinked contacts never use business fields without an active lead", () =>
     },
   );
 
-  assert.equal(identity.displayName, "+27 68 373 5905");
+  assert.equal(identity.displayName, "+27 21 555 0106");
   assert.equal(identity.businessName, null);
   assert.equal(identity.website, null);
   assert.equal(identity.personName, "Thandeka");

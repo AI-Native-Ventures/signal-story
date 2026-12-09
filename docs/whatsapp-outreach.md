@@ -90,7 +90,7 @@ above. An empty body is the same as `{}`.
 
 ```json
 { "accounts": [{ "wabaId": "123", "numbers": [{
-  "phoneNumberId": "998947009973995", "displayPhoneNumber": "+27 21 555 0101",
+  "phoneNumberId": "100000000000002", "displayPhoneNumber": "+27 21 555 0101",
   "verifiedName": "Horizon Systems", "quality": "RED", "status": "CONNECTED",
   "ready": true, "connectionId": "uuid or null" }] }] }
 ```
@@ -106,7 +106,7 @@ treats a `404` as a relay that does not know numbers yet.
 ### `POST /api/whatsapp/numbers/add` (owner/admin)
 
 ```json
-{ "wabaId": "123", "phoneNumberIds": ["998947009973995", "..."], "accessToken": "optional", "appSecret": "optional" }
+{ "wabaId": "123", "phoneNumberIds": ["100000000000002", "..."], "accessToken": "optional", "appSecret": "optional" }
 ```
 
 Adds up to 20 numbers of one account. Without `accessToken` or `appSecret` the key and the app
@@ -118,7 +118,7 @@ failure rolls back only that number's row and the others stay.
 
 ```json
 { "results": [
-  { "phoneNumberId": "998947009973995", "ok": true, "connectionId": "uuid" },
+  { "phoneNumberId": "100000000000002", "ok": true, "connectionId": "uuid" },
   { "phoneNumberId": "123", "ok": false, "code": "whatsapp_number_already_connected", "message": "That number is already in Colony." } ] }
 ```
 
