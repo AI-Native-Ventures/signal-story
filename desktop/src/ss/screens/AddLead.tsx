@@ -10,9 +10,10 @@ import { type CSSProperties, useId, useState } from "react";
 import type { AddLeadDraft, AddLeadVm } from "./AddLead.vm.ts";
 
 // admin/AddLead: the Add a lead dialog drawn over the Leads page, which the board shows as the nav beside a solid scrim.
-// The nav and the dialog are library components. The page frame (the board's 760 high box and its scrim column) and the
-// duplicate notice are built here from tokens: the library Notice names its tone for screen readers in words that sit in
-// the text, so its copy would not equal the board's.
+// The nav and the dialog are library components. The page frame (the board's box, set 760 high in its CSS but 880 as
+// drawn, and its scrim column) and the duplicate notice are built here from tokens: the library Notice names its tone
+// in words that sit in the text, which the harness copy check reads as extra words. Coordinator ruling R37: the copy
+// check is being fixed (S1), then one sweep swaps every screen's local notice back to the library Notice.
 
 export type AddLeadScreenProps = {
   vm: AddLeadVm;
@@ -125,7 +126,14 @@ export function AddLeadScreen({
   onOpenExisting,
   onCancel,
 }: AddLeadScreenProps) {
+  // What is typed shows at once; when the VM's draft changes (a refetch, a reset) it replaces what was typed.
   const [draft, setDraft] = useState(vm.draft);
+  const incoming = JSON.stringify(vm.draft);
+  const [seenDraft, setSeenDraft] = useState(incoming);
+  if (incoming !== seenDraft) {
+    setSeenDraft(incoming);
+    setDraft(vm.draft);
+  }
   const duplicate = vm.duplicate;
   return (
     <div style={ROOT}>

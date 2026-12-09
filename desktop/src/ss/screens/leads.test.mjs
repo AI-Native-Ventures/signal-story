@@ -191,6 +191,83 @@ describe("Leads list", () => {
     rtl.fireEvent.click(rtl.within(container).getByText("Previous"));
     assert.deepEqual(pages, ["previous"]);
   });
+
+  test("search: typing shows at once and is reported; a new vm search text replaces what was typed", () => {
+    const typed = [];
+    const vm = fixture("LeadsList");
+    const { container, rerender } = rtl.render(
+      h(LeadsListScreen, { vm, onSearch: (value) => typed.push(value) }),
+    );
+    const box = container.querySelector('input[type="search"]');
+    rtl.fireEvent.change(box, { target: { value: "bravo" } });
+    assert.deepEqual(typed, ["bravo"]);
+    assert.equal(box.value, "bravo");
+    // The same vm again keeps what was typed.
+    rerender(h(LeadsListScreen, { vm: { ...vm }, onSearch: () => undefined }));
+    assert.equal(box.value, "bravo");
+    // A changed vm search text wins.
+    rerender(
+      h(LeadsListScreen, {
+        vm: { ...vm, search: "tyres" },
+        onSearch: () => undefined,
+      }),
+    );
+    assert.equal(box.value, "tyres");
+  });
+
+  test("filters: each dropdown reports which one was pressed", () => {
+    const opened = [];
+    const { container } = rtl.render(
+      h(LeadsListScreen, {
+        vm: fixture("LeadsList"),
+        onOpenFilter: (filter) => opened.push(filter),
+      }),
+    );
+    const view = rtl.within(container);
+    rtl.fireEvent.click(view.getByText("Any WhatsApp status"));
+    rtl.fireEvent.click(view.getByText("Any campaign"));
+    rtl.fireEvent.click(view.getByText("Any location"));
+    assert.deepEqual(opened, ["whatsapp", "campaign", "location"]);
+  });
+
+  test("filters: a chosen value replaces the Any text", () => {
+    const vm = {
+      ...fixture("LeadsList"),
+      filters: {
+        whatsapp: "Replied",
+        campaign: "Upholsterers",
+        location: "Soweto",
+      },
+    };
+    const { container } = rtl.render(h(LeadsListScreen, { vm }));
+    const buttons = [
+      ...container.querySelectorAll("button[aria-haspopup]"),
+    ].map(text);
+    assert.deepEqual(buttons, ["Replied", "Upholsterers", "Soweto"]);
+  });
+
+  test("row: the business link reviews the lead on a plain click and is left to the browser on Cmd-click", () => {
+    const calls = [];
+    const { container } = rtl.render(
+      h(LeadsListScreen, {
+        vm: fixture("LeadsList"),
+        onRow: (id, action) => calls.push([id, action]),
+      }),
+    );
+    const link = [...container.querySelectorAll("tbody a")].find((a) =>
+      text(a).includes("Ace Tyres"),
+    );
+    rtl.fireEvent.click(link);
+    rtl.fireEvent.click(link, { metaKey: true });
+    assert.deepEqual(calls, [["ace-tyres", "review"]]);
+  });
+
+  test("plan: money is grouped like the counts", () => {
+    const base = fixture("LeadsList");
+    const vm = { ...base, rows: [{ ...base.rows[0], planMonth: 1500 }] };
+    const { container } = rtl.render(h(LeadsListScreen, { vm }));
+    assert.match(text(container.querySelector("tbody tr")), /R1,500/);
+  });
 });
 
 describe("Add lead", () => {
@@ -260,5 +337,37 @@ describe("Add lead", () => {
       "Industry",
       "Location",
     ]);
+  });
+
+  test("cancel: reports on a plain click and is left to the browser on Cmd-click", () => {
+    let cancelled = 0;
+    const { container } = rtl.render(
+      h(AddLeadScreen, {
+        vm: fixture("AddLead"),
+        onCancel: () => {
+          cancelled += 1;
+        },
+      }),
+    );
+    const cancel = rtl.within(container).getByText("Cancel");
+    rtl.fireEvent.click(cancel);
+    rtl.fireEvent.click(cancel, { metaKey: true });
+    assert.equal(cancelled, 1);
+  });
+
+  test("draft: typing shows at once; a new vm draft replaces it, the same draft keeps it", () => {
+    const vm = fixture("AddLead");
+    const { container, rerender } = rtl.render(h(AddLeadScreen, { vm }));
+    const name = rtl.within(container).getByLabelText("Business name");
+    rtl.fireEvent.change(name, { target: { value: "Bravo Upholstery Co" } });
+    assert.equal(name.value, "Bravo Upholstery Co");
+    rerender(h(AddLeadScreen, { vm: { ...vm, draft: { ...vm.draft } } }));
+    assert.equal(name.value, "Bravo Upholstery Co");
+    rerender(
+      h(AddLeadScreen, {
+        vm: { ...vm, draft: { ...vm.draft, businessName: "Kasi Coals" } },
+      }),
+    );
+    assert.equal(name.value, "Kasi Coals");
   });
 });

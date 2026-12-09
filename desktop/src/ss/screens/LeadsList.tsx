@@ -29,12 +29,18 @@ import type {
 
 export type LeadsListTab = "discover" | "campaigns" | "leads";
 
+export type LeadsFilter = "whatsapp" | "campaign" | "location";
+
 export type LeadsListScreenProps = {
   vm: LeadsListVm;
   /** A page tab of Lead discovery was chosen. */
   onTab?: (tab: LeadsListTab) => void;
   /** A stage chip was chosen. */
   onFilter?: (stage: LeadStageId) => void;
+  /** The search box text changed. The screen shows what is typed and takes the VM's text again when that changes. */
+  onSearch?: (search: string) => void;
+  /** A filter dropdown was pressed. Its menu belongs to the screen that wires this one. */
+  onOpenFilter?: (filter: LeadsFilter) => void;
   onPage?: (direction: "next" | "previous") => void;
   /** A row's button, or its business link (which reviews the lead), was pressed. */
   onRow?: (id: string, action: LeadRowAction) => void;
@@ -189,7 +195,7 @@ function rowOf(
       planMonth:
         row.planMonth === null
           ? t("leadsList.planMonthNone")
-          : t("leadsList.planMonth", { amount: row.planMonth }),
+          : t("leadsList.planMonth", { amount: number.format(row.planMonth) }),
       whatsapp: (
         <span style={BADGE}>
           <Badge tone={WHATSAPP_TONE[row.whatsapp]}>
@@ -216,10 +222,18 @@ export function LeadsListScreen({
   vm,
   onTab,
   onFilter,
+  onSearch,
+  onOpenFilter,
   onPage,
   onRow,
 }: LeadsListScreenProps) {
+  // What is typed shows at once; when the VM's search text changes (a refetch, a reset) it replaces what was typed.
   const [search, setSearch] = useState(vm.search);
+  const [seenSearch, setSeenSearch] = useState(vm.search);
+  if (vm.search !== seenSearch) {
+    setSeenSearch(vm.search);
+    setSearch(vm.search);
+  }
   const { page } = vm;
   return (
     <div style={ROOT}>
@@ -279,16 +293,19 @@ export function LeadsListScreen({
                 ariaLabel={t("leadsList.search")}
                 placeholder={t("leadsList.search")}
                 value={search}
-                onChange={setSearch}
+                onChange={(value) => {
+                  setSearch(value);
+                  onSearch?.(value);
+                }}
               />
             </div>
-            <DropdownTrigger onClick={() => undefined}>
+            <DropdownTrigger onClick={() => onOpenFilter?.("whatsapp")}>
               {vm.filters.whatsapp ?? t("leadsList.filters.anyWhatsapp")}
             </DropdownTrigger>
-            <DropdownTrigger onClick={() => undefined}>
+            <DropdownTrigger onClick={() => onOpenFilter?.("campaign")}>
               {vm.filters.campaign ?? t("leadsList.filters.anyCampaign")}
             </DropdownTrigger>
-            <DropdownTrigger onClick={() => undefined}>
+            <DropdownTrigger onClick={() => onOpenFilter?.("location")}>
               {vm.filters.location ?? t("leadsList.filters.anyLocation")}
             </DropdownTrigger>
           </div>

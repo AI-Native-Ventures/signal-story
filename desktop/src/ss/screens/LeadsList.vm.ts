@@ -29,7 +29,10 @@ export type LeadRowVm = {
   whatsapp: LeadWhatsappStatus;
   /** What happens next, or null when nothing does. */
   nextStep: string | null;
-  /** The server decides it from the lead's state (Replied, In batch, Paying); the screen only draws it. */
+  /**
+   * The row's one button. The screen only draws what is given: the rule that picks it is the server's (the board does not
+   * follow one rule from the WhatsApp status alone, so it is not derived here).
+   */
   action: LeadRowAction;
 };
 
