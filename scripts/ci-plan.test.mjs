@@ -248,3 +248,25 @@ test("the real desktop tree resolves its import graph", () => {
   const related = relatedUnitTests(["desktop/src/app/communityViewTransition.ts"], repoRoot);
   assert.ok(related.includes("src/app/communityViewTransition.test.mjs"), related.join(", "));
 });
+
+test("PostgreSQL discovery failing runs the database tests of every affected crate, never none", () => {
+  const failed = createPlan(["crates/buzz-db/src/lib.rs"], { ...context, postgresPackages: null });
+  assert.equal(failed.pg_all, true);
+  const outputs = toOutputs(failed);
+  assert.equal(outputs.postgres, "true");
+  assert.equal(outputs.postgres_package_args, "--workspace");
+  // With discovery working the same change plans only the packages that have database tests.
+  const working = createPlan(["crates/buzz-db/src/lib.rs"], context);
+  assert.equal(working.pg_all, false);
+  assert.equal(toOutputs(working).postgres_package_args, "-p buzz-db -p buzz-relay");
+  // A change that touches no Rust crate does not plan the database lane because discovery failed.
+  const unrelated = createPlan(["README.md"], { ...context, postgresPackages: null });
+  assert.equal(toOutputs(unrelated).postgres, "false");
+});
+
+test("no crate graph still plans the PostgreSQL packages, not an empty database lane", () => {
+  const result = createPlan(["crates/buzz-db/src/lib.rs"], { ...context, graph: null });
+  assert.equal(result.rust_all, true);
+  assert.deepEqual(result.pg_packages, postgresPackages);
+  assert.equal(toOutputs(result).postgres, "true");
+});

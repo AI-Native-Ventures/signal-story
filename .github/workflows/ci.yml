@@ -32,8 +32,11 @@ env:
   NODE_VERSION: "24.15.0"
 
 jobs:
+  # `changes` and `ci` only read the diff and add up results, so they run on Windows: they never wait in the macOS queue
+  # (5 macOS jobs is the org limit, and a macOS runner that is never acquired used to cancel `changes` and leave every
+  # lane skipped). Every `run` step in `changes` says `shell: bash` (Git Bash on the Windows runner).
   changes:
-    runs-on: macos-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -78,6 +81,9 @@ jobs:
               - 'tools/**'
               # The canary deploy guard tests (run in the tools job below).
               - 'scripts/canary-deploy-guard*'
+              # The `ci` gate rules and the plan they read (tests run in the tools job below).
+              - 'scripts/ci-gate*'
+              - 'scripts/ci-plan*'
               - 'scripts/fly-entrypoint.sh'
               - 'deploy/fly/**'
               - '.github/workflows/deploy-canary.yml'
@@ -147,8 +153,8 @@ jobs:
           cat "$plan"
           name='[A-Za-z0-9._-]+\.stories\.tsx'
           if [ "$(awk 'END{print NR}' "$plan")" != 2 ] \
-            || ! sed -n 1p "$plan" | grep -Eq '^shards=\[([0-9]+(,[0-9]+)*)?\]$' \
-            || ! sed -n 2p "$plan" | grep -Eq "^story_files=($name(,$name)*)?\$"; then
+            || ! grep -Eq '^shards=\[([0-9]+(,[0-9]+)*)?\]$' <<<"$(sed -n 1p "$plan")" \
+            || ! grep -Eq "^story_files=($name(,$name)*)?\$" <<<"$(sed -n 2p "$plan")"; then
             echo "::error::the visual plan is not exactly a shards= line and a story_files= line"
             exit 1
           fi
@@ -336,7 +342,7 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         run: pnpm -C tools exec playwright install chromium
       - name: Tools tests
-        run: node --test "tools/**/*.test.mjs" scripts/canary-deploy-guard.test.mjs
+        run: node --test "tools/**/*.test.mjs" scripts/canary-deploy-guard.test.mjs scripts/ci-gate.test.mjs scripts/ci-plan.test.mjs
 
   # The Signal Story screens (desktop/src/ss) against their boards: pixels at 0.1% plus exact copy, in Chromium, on
   # fixture data (no server). `pnpm -C desktop test:screens` is not part of `pnpm -C desktop test` on purpose.
@@ -527,33 +533,23 @@ jobs:
       - name: Unit tests
         run: pnpm -C desktop test:ci
 
+  # The required check. It fails unless `changes` succeeded and every lane the plan asked for succeeded: a lane may
+  # be skipped only because `changes` said its paths did not change. The rules are scripts/ci-gate.mjs, tested by
+  # scripts/ci-gate.test.mjs (run in the `tools` job). A `changes` job that was cancelled or never acquired a runner
+  # leaves every lane skipped, and that fails here instead of passing with no tests run.
   ci:
     name: ci
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
     needs: [changes, ui, ui-visual, tools, screens, rust-lint, rust-test, postgres-test, desktop]
-    runs-on: macos-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - name: Fail when a needed job failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: |
-          echo "A needed job failed or was cancelled"
-          exit 1
-      # `ui-visual` is skipped when the plan is `[]` (no story affected), and a skipped job counts as ok above. An
-      # EMPTY plan is not that: the plan step writes `shards=[]` or `shards=[1,...]` or it fails, so when ui files
-      # changed and the output is missing, the planner did not run, and every visual test would be skipped silently.
-      - name: Fail when the visual plan is missing
-        if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards == ''
-        run: |
-          echo "ui files changed but the changes job produced no visual plan: visual tests did not run"
-          exit 1
-      # Same for Rust: when Rust paths changed the plan must have said rust=true or rust=false. No answer means the
-      # plan did not run, and every Rust job would be skipped silently.
-      - name: Fail when the Rust plan is missing
-        if: needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.rust == ''
-        run: |
-          echo "Rust files changed but the changes job produced no Rust plan: Rust checks did not run"
-          exit 1
-      - name: All needed jobs passed or were skipped
-        run: echo "ok"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Check that every planned job succeeded
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/ci-gate.mjs

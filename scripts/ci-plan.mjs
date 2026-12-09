@@ -490,7 +490,10 @@ export function createPlan(files, context = {}) {
   const map = context.map ?? readAffectedMap();
   const runnable = context.runnable ?? smokeRunnable();
   const unitRelated = context.unitRelated ?? ((list) => relatedUnitTests(list));
-  const postgresPackages = context.postgresPackages ?? readPostgresPackages();
+  // null means discovery could not run (it needs bash and python3): the plan then runs the PostgreSQL tests of every
+  // affected crate instead of none.
+  const postgresPackages =
+    context.postgresPackages === undefined ? readPostgresPackages() : context.postgresPackages;
 
   const code = everything ? ["Cargo.lock"] : files.filter((file) => !isDocsOnly(file));
   const docsOnly = !everything && code.length === 0;
@@ -501,6 +504,7 @@ export function createPlan(files, context = {}) {
     rust_all: false,
     tauri: false,
     pg_packages: [],
+    pg_all: false,
     desktop_js: false,
     unit_mode: "none",
     unit_files: [],
@@ -522,13 +526,15 @@ export function createPlan(files, context = {}) {
   );
   if (graph === null && (rustGlobal || rustTouched)) {
     plan.rust_all = true;
+    // No crate graph: every discovered PostgreSQL crate runs, and when discovery failed too, the whole workspace.
+    plan.pg_packages = postgresPackages ?? [];
   } else if (graph) {
     const everyCrate = Object.keys(graph).sort();
     const affected = rustGlobal ? new Set(everyCrate) : affectedCrates(graph, code);
     plan.rust_all = affected.size === everyCrate.length;
     plan.rust_packages = [...affected].sort();
     const pgAll = code.some((file) => matchesAny(file, PG_ALL)) || rustGlobal;
-    plan.pg_packages = postgresPackages.filter((name) => pgAll || affected.has(name));
+    plan.pg_packages = (postgresPackages ?? [...affected]).filter((name) => pgAll || affected.has(name));
     if (tauriGraph) {
       const tauriNames = Object.keys(tauriGraph);
       const tauriRootDeps = tauriNames.flatMap((name) =>
@@ -540,6 +546,7 @@ export function createPlan(files, context = {}) {
       plan.tauri = [...affected].some((crate) => reachable.has(crate));
     }
   }
+  plan.pg_all = postgresPackages === null && (plan.rust_all || plan.rust_packages.length > 0);
   if (code.some((file) => startsWithAny(file, ["desktop/src-tauri/", "desktop/identity-kernel/", "desktop/identity-store/"])) || rustGlobal || graph === null) {
     plan.tauri = true;
   }
@@ -574,14 +581,16 @@ export function createPlan(files, context = {}) {
 
 function readPostgresPackages() {
   try {
-    return execFileSync(path.join(repoRoot, "scripts/postgres-test-packages.sh"), {
+    // Through bash on purpose: a .sh file is not executable by itself on a Windows runner (Git Bash provides bash).
+    return execFileSync("bash", [path.join(repoRoot, "scripts/postgres-test-packages.sh")], {
       cwd: repoRoot,
       encoding: "utf8",
     })
       .split("\n")
+      .map((line) => line.trim())
       .filter(Boolean);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -617,8 +626,8 @@ export function toOutputs(plan) {
     rust_package_args: plan.rust_all ? "--workspace" : packages.map((n) => `-p ${n}`).join(" "),
     unit_test_crates: plan.rust_all ? "all" : packages.join(" "),
     tauri: String(plan.tauri),
-    postgres: String(pg.length > 0),
-    postgres_package_args: pg.map((n) => `-p ${n}`).join(" "),
+    postgres: String(plan.pg_all || pg.length > 0),
+    postgres_package_args: plan.pg_all ? "--workspace" : pg.map((n) => `-p ${n}`).join(" "),
     desktop_js: String(plan.desktop_js),
     unit_mode: plan.unit_mode,
     unit_files: plan.unit_files.filter((f) => /^[\w./@-]+$/.test(f)).join(" "),
