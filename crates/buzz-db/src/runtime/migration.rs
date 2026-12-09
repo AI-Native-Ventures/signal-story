@@ -534,6 +534,7 @@ mod postgres_tests {
             "ss_admins",
             "ss_admin_devices",
             "ss_agents",
+            "ss_admin_invites",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
@@ -747,12 +748,13 @@ mod postgres_tests {
         let mut migrations: Vec<_> = MIGRATOR.iter().collect();
         migrations.sort_by_key(|migration| migration.version);
 
-        assert_eq!(migrations.len(), 82);
+        assert_eq!(migrations.len(), 83);
         // Signal Story's own migrations sit far above Colony's so the two series never collide.
         assert_eq!(migrations[78].version, 1000);
         assert_eq!(migrations[79].version, 1001);
         assert_eq!(migrations[80].version, 1002);
         assert_eq!(migrations[81].version, 1004);
+        assert_eq!(migrations[82].version, 1005);
         assert_eq!(migrations[53].version, 54);
         assert_eq!(migrations[54].version, 55);
         assert_eq!(migrations[55].version, 56);
