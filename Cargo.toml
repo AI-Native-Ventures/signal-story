@@ -3,6 +3,7 @@ members = [
     "crates/buzz-relay",
     "crates/buzz-core",
     "crates/ifc-core",
+    "crates/ss-p6-rules",
     "crates/buzz-conformance",
     "crates/buzz-push-gateway",
     "crates/buzz-db",

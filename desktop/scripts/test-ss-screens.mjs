@@ -41,6 +41,12 @@ const EVERYTHING = [
   "desktop/vite.ss-harness.config.ts",
   "desktop/playwright.screens.config.ts",
   "desktop/tests/visual/ss-screens.browser.spec.ts",
+  // Phase 6 boards are registered in tests/visual/p6/*.screens.ts and their screens live outside src/ss/screens/, so a
+  // change there cannot be matched to one entry from the registry source: run them all (see screens.p6.ts).
+  "desktop/tests/visual/screens.p6.ts",
+  "desktop/tests/visual/p6/",
+  "desktop/src/ss/agents/",
+  "desktop/src/ss/browser/",
   "desktop/scripts/test-ss-screens.mjs",
 ];
 const SCREENS_DIR = "desktop/src/ss/screens/";

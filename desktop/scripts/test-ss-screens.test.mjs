@@ -105,3 +105,16 @@ test("--changed without a base ref runs everything", () => {
   assert.equal(plan.run, true);
   assert.equal(plan.env.SS_SCREENS, undefined);
 });
+
+test("--changed runs every screen for a Phase 6 file the registry source cannot match to one entry", () => {
+  for (const file of [
+    "desktop/src/ss/agents/AgentFrame.tsx",
+    "desktop/src/ss/browser/BrowserTabs.tsx",
+    "desktop/tests/visual/p6/agents.screens.ts",
+    "desktop/tests/visual/screens.p6.ts",
+  ]) {
+    const plan = planRun({ ...base, args: ["--changed"], git: diff([file]) });
+    assert.equal(plan.run, true, file);
+    assert.equal(plan.env.SS_SCREENS, undefined, `${file} runs every screen`);
+  }
+});
