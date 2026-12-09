@@ -32,7 +32,7 @@ async fn setting_versions_and_logs() {
         &t.app,
         "computers.offline_alert_minutes",
         json!(20),
-        Actor::admin(t.basheer),
+        Actor::admin(t.owner_admin),
     )
     .await
     .unwrap();
@@ -50,14 +50,14 @@ async fn setting_versions_and_logs() {
         json!({"key": "computers.offline_alert_minutes", "from": 15, "to": 20})
     );
     assert_eq!(log.actor_kind, "person");
-    assert_eq!(log.actor_id, Some(t.basheer));
+    assert_eq!(log.actor_id, Some(t.owner_admin));
 }
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn setting_type_is_enforced() {
     let t = TestDb::new().await;
-    let actor = Actor::admin(t.basheer);
+    let actor = Actor::admin(t.owner_admin);
     let err = settings::set_in_tx(&t.app, "computers.takeover_minutes", json!("ten"), actor)
         .await
         .unwrap_err();
@@ -86,7 +86,7 @@ async fn unknown_key_is_refused_on_read_and_write() {
     let t = TestDb::new().await;
     let err = settings::get(&t.app, "nope.nothing").await.unwrap_err();
     assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
-    let err = settings::set_in_tx(&t.app, "nope.nothing", json!(1), Actor::admin(t.basheer))
+    let err = settings::set_in_tx(&t.app, "nope.nothing", json!(1), Actor::admin(t.owner_admin))
         .await
         .unwrap_err();
     assert!(matches!(err, SettingError::UnknownKey(_)), "{err:?}");
@@ -124,7 +124,7 @@ async fn change_and_activity_commit_or_roll_back_together() {
         &mut *tx,
         "computers.heartbeat_seconds",
         json!(60),
-        Actor::admin(t.basheer),
+        Actor::admin(t.owner_admin),
     )
     .await
     .unwrap();
@@ -143,7 +143,7 @@ async fn change_and_activity_commit_or_roll_back_together() {
         &mut *tx,
         "computers.heartbeat_seconds",
         json!(60),
-        Actor::admin(t.basheer),
+        Actor::admin(t.owner_admin),
     )
     .await
     .unwrap();
@@ -160,7 +160,7 @@ async fn concurrent_changes_get_distinct_versions() {
     let mut tasks = Vec::new();
     for i in 0..8 {
         let pool = t.app.clone();
-        let actor = Actor::admin(t.basheer);
+        let actor = Actor::admin(t.owner_admin);
         tasks.push(tokio::spawn(async move {
             settings::set_in_tx(
                 &pool,
@@ -486,7 +486,7 @@ async fn default_community_row_exists() {
 // ---- HTTP ---------------------------------------------------------------------------------
 
 fn session(t: &TestDb, permissions: &[Permission]) -> AdminSession {
-    AdminSession::new(Actor::admin(t.basheer), permissions.to_vec())
+    AdminSession::new(Actor::admin(t.owner_admin), permissions.to_vec())
 }
 
 async fn call(

@@ -1,20 +1,14 @@
-//! The signed-in admin and the permissions a route can ask for.
+//! The signed-in admin as the settings routes see them.
 //!
-//! THIN STUB. Task 8 owns admin sign-in, roles and the real permission list. It replaces
-//! [`Permission`] with the full set and adds middleware that puts an [`AdminSession`] into the
-//! request extensions. Until that middleware exists nothing inserts a session, so every
-//! Signal Story admin route answers 401: the routes fail closed.
+//! The permission list is `buzz_core::ss::roles::Permission` (nine permissions, three roles);
+//! [`super::permission::CurrentAdmin`] is what a route asks for. [`AdminSession`] stays as the
+//! small value the settings routes check; a `CurrentAdmin` converts into one. Until the sign-in
+//! layer (Task 9) puts a session or a `CurrentAdmin` into the request, every Signal Story admin
+//! route answers 401: the routes fail closed.
 
 use super::activity::Actor;
 
-/// What a signed-in admin may be allowed to do. Task 8 extends this list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Permission {
-    /// Change how the agents behave and what the computers do (the `computers.*` settings).
-    ChangeAgentInstructions,
-    /// Connect accounts and invite admins (the `connections.*` settings).
-    ConnectAccountsInviteAdmins,
-}
+pub use buzz_core::ss::roles::Permission;
 
 /// A signed-in admin as the routes see them. Task 8's middleware builds it from the sign-in.
 #[derive(Debug, Clone)]

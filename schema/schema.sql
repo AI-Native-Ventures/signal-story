@@ -22,6 +22,7 @@
 --   4. Operator-global tables are named in the explicit allowlist, not implied.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS citext;
 
 -- ── Custom types ──────────────────────────────────────────────────────────────
 
@@ -3119,3 +3120,55 @@ CREATE TABLE ss_activity_stub (
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_settings',      'Signal Story is a single community; versioned admin settings'),
     ('ss_activity_stub', 'Signal Story activity lines until Task 7 moves them onto audit_log');
+
+-- Signal Story: admins, their devices and the seven agents (migration 1004).
+CREATE TABLE ss_admins (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    email             CITEXT      NOT NULL UNIQUE,
+    name              TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 100),
+    cell              TEXT,
+    photo_media_id    UUID,
+    role              TEXT        NOT NULL CHECK (role IN ('everything', 'run_the_day', 'see_money')),
+    status            TEXT        NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'removed')),
+    notify            JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    created_by        UUID        REFERENCES ss_admins(id),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_admins_active_everything
+    ON ss_admins (id)
+    WHERE role = 'everything' AND status = 'active';
+
+CREATE TABLE ss_admin_devices (
+    pubkey        TEXT        PRIMARY KEY CHECK (pubkey ~ '^[0-9a-f]{64}$'),
+    admin_id      UUID        NOT NULL REFERENCES ss_admins(id),
+    name          TEXT        NOT NULL,
+    platform      TEXT        NOT NULL CHECK (platform IN ('macos', 'windows')),
+    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_city     TEXT,
+    revoked_at    TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_admin_devices_admin_live
+    ON ss_admin_devices (admin_id)
+    WHERE revoked_at IS NULL;
+
+CREATE TABLE ss_agents (
+    slug              TEXT        PRIMARY KEY CHECK (slug IN
+                          ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    owner_admin_id    UUID        NOT NULL REFERENCES ss_admins(id),
+    runs_on           TEXT        NOT NULL DEFAULT 'mac' CHECK (runs_on IN ('mac', 'cloud')),
+    home_computer_id  UUID,
+    runner            TEXT        NOT NULL DEFAULT 'claude_code' CHECK (runner IN ('claude_code', 'codex')),
+    model             TEXT,
+    daily_job_cap     INTEGER     NOT NULL CHECK (daily_job_cap >= 0),
+    status            TEXT        NOT NULL DEFAULT 'not_started'
+                          CHECK (status IN ('not_started', 'idle', 'working', 'off')),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_admins',        'Signal Story is a single community; the people who run it'),
+    ('ss_admin_devices', 'Signal Story is a single community; admin device keys'),
+    ('ss_agents',        'Signal Story is a single community; the seven agents');

@@ -24,6 +24,7 @@ use buzz_core::ss::settings::{self as registry, SettingDef, ValueError};
 
 use super::activity::{self, Actor};
 use super::auth::{AdminSession, Permission};
+use super::permission::CurrentAdmin;
 
 /// Why a setting could not be read or changed.
 #[derive(Debug, thiserror::Error)]
@@ -186,14 +187,21 @@ fn permission_for(def: &SettingDef) -> Option<Permission> {
     }
 }
 
-/// The signed-in admin, if the sign-in middleware (Task 8) put one in the request.
+/// The signed-in admin, if the sign-in layer (Task 9) put one in the request: a `CurrentAdmin`
+/// (turned into a session from its role) or an `AdminSession` directly.
 struct MaybeSession(Option<AdminSession>);
 
 impl<S: Send + Sync> FromRequestParts<S> for MaybeSession {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self(parts.extensions.get::<AdminSession>().cloned()))
+        let session = parts.extensions.get::<AdminSession>().cloned().or_else(|| {
+            parts
+                .extensions
+                .get::<CurrentAdmin>()
+                .map(AdminSession::from)
+        });
+        Ok(Self(session))
     }
 }
 
@@ -333,7 +341,7 @@ async fn put_setting(
 }
 
 /// `GET` and `PUT /api/ss/settings/{key}`. Every request needs an [`AdminSession`] in its
-/// extensions (Task 8's middleware); until that exists every request is answered 401.
+/// extensions (the Task 9 sign-in layer); until that exists every request is answered 401.
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route(
