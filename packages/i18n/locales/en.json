@@ -20,6 +20,23 @@
       "step": "{n} of {total}"
     }
   },
+  "industry": {
+    "breadcrumb": "Lead discovery",
+    "counts": "{sectors} sectors, {types} business types",
+    "empty": "No business types match.",
+    "fitsNow": "Fits us now",
+    "search": "Search business types",
+    "sectors": {
+      "all": "All types",
+      "label": "Sectors"
+    },
+    "selection": {
+      "find": "Find prospects",
+      "many": "{count} business types selected.",
+      "one": "1 business type selected.",
+      "view": "View selection"
+    }
+  },
   "lists": {
     "breadcrumb": {
       "label": "Breadcrumb",
@@ -152,5 +169,15 @@
   },
   "test": {
     "hello": "Hello {name}"
+  },
+  "typeDetails": {
+    "aliases": "You might call it",
+    "alsoTry": "Also try",
+    "back": "Back to browsing",
+    "eyebrow": "Business type",
+    "find": "Find prospects",
+    "findIn": "Find this type in",
+    "showAll": "Show all {count}",
+    "tags": "Narrow the search. Pick up to 3 tags."
   }
 }
