@@ -5,6 +5,7 @@ import { type ComponentType, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../../packages/ui/src/fonts.css";
 import "../../../../packages/ui/src/tokens/tokens.css";
+import { FIXTURE_SCREENS } from "./fixture-screens.tsx";
 import { SCREENS } from "./screens.ts";
 // Component styles. Components do not import their own CSS: whoever draws them loads the sheets.
 import.meta.glob("../../../../packages/ui/src/**/*.css", { eager: true });
@@ -65,6 +66,12 @@ function Index() {
 async function load(
   key: string,
 ): Promise<{ Screen: ComponentType<{ vm: never }>; vm: never } | string> {
+  // `fixture/<Name>`: a screen only the harness's own tests draw (fixture-screens.tsx), with no view model.
+  if (Object.hasOwn(FIXTURE_SCREENS, key))
+    return {
+      Screen: FIXTURE_SCREENS[key] as ComponentType<{ vm: never }>,
+      vm: {} as never,
+    };
   const loader = Object.hasOwn(SCREENS, key) ? SCREENS[key] : undefined;
   if (!loader)
     return `No screen "${key}" in desktop/src/ss/harness/screens.ts. Registered: ${Object.keys(SCREENS).join(", ")}`;

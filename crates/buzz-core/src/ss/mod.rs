@@ -2,10 +2,14 @@
 
 /// The Clock every calendar rule reads, with the test clock offset.
 pub mod clock;
+/// Failed-payment ladder (retry, call, pause, take down) as a pure function of dates and counts.
+pub mod dunning;
 /// Fit score rules (port of Colony's outreachFitScore.ts).
 pub mod fit;
 /// Mac job queue types: job types, typed inputs, retry states and the daily cap.
 pub mod jobs;
+/// Cancel and hand-over rules: end of cycle, take-down moment, address move due date, hand-over done.
+pub mod leaving;
 pub mod pacing;
 pub mod replies;
 /// Pipeline stage machine: which stage moves are allowed, move-on percent and stuck cards.
