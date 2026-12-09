@@ -19,13 +19,19 @@ pub(crate) struct Names {
 }
 
 impl Names {
+    /// Lookup of a name that may be in any unicode form.
     pub(crate) fn has(&self, name: &str) -> bool {
         self.exists.contains(nfc(name).as_ref())
+    }
+
+    /// Lookup of a name already in NFC form: no work beyond the hash.
+    pub(crate) fn has_key(&self, key: &str) -> bool {
+        self.exists.contains(key)
     }
 }
 
 /// Canonical composed form of a name.
-fn nfc(name: &str) -> Cow<'_, str> {
+pub(crate) fn nfc(name: &str) -> Cow<'_, str> {
     if name.is_ascii() || is_nfc_quick(name.chars()) == IsNormalized::Yes {
         Cow::Borrowed(name)
     } else {
@@ -33,10 +39,16 @@ fn nfc(name: &str) -> Cow<'_, str> {
     }
 }
 
-/// The key two names collide on: composed, then case folded, then composed
-/// again (lower casing can decompose).
-fn collision_key(name: &str) -> String {
-    nfc(name).to_lowercase().nfc().collect()
+/// The key two names collide on: composed, then case folded the way file
+/// systems do (full upper case, then lower case, so a final sigma and a sigma,
+/// or a sharp s and "ss", meet), then composed again.
+fn collision_key(composed: &str) -> String {
+    composed
+        .chars()
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .nfc()
+        .collect()
 }
 
 /// Counts and sizes. Returns false when the bundle is over a hard limit; the
@@ -119,8 +131,12 @@ pub(crate) fn check_names(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> 
             );
             continue;
         }
-        exists.insert(nfc(name).into_owned());
-        by_key.entry(collision_key(name)).or_default().push(name);
+        let composed = nfc(name);
+        by_key
+            .entry(collision_key(&composed))
+            .or_default()
+            .push(name);
+        exists.insert(composed.into_owned());
 
         let ext = Limits::extension_of(name);
         if !limits.extension_allowed(&ext) {

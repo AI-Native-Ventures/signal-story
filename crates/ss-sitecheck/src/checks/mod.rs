@@ -32,6 +32,26 @@ impl Sink {
         }
     }
 
+    /// True when this code already holds its cap, so more findings of it are
+    /// dropped and need not be worked out.
+    pub(crate) fn full(&self, code: Code) -> bool {
+        self.per_code.get(&code).is_some_and(|n| *n >= PER_CODE_CAP)
+    }
+
+    /// Like `push`, but the detail is only built when the code still has room.
+    pub(crate) fn push_lazy(
+        &mut self,
+        code: Code,
+        file: Option<&str>,
+        detail: impl FnOnce() -> String,
+    ) {
+        if self.full(code) {
+            self.truncated = true;
+            return;
+        }
+        self.push(code, file, &detail());
+    }
+
     /// Add a finding. `file` and `detail` may carry agent-supplied text, so
     /// both are cleaned and clipped here.
     pub(crate) fn push(&mut self, code: Code, file: Option<&str>, detail: &str) {

@@ -620,7 +620,6 @@ fn remote_script() {
 fn remote_stylesheet_frame_and_css_import_are_remote_scripts() {
     for snippet in [
         "<link rel=\"stylesheet\" href=\"https://fonts.example.test/a.css\">",
-        "<iframe src=\"https://maps.example.test/embed\"></iframe>",
         "<style>@import url(\"https://fonts.example.test/a.css\");</style>",
         "<style>@import 'https://fonts.example.test/a.css';</style>",
     ] {
@@ -630,6 +629,21 @@ fn remote_stylesheet_frame_and_css_import_are_remote_scripts() {
         });
         assert_only(&b, Code::RemoteScript);
     }
+}
+
+#[test]
+fn a_remote_frame_is_a_remote_script_and_not_allowed() {
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</main>",
+            "<iframe src=\"https://maps.example.test/embed\"></iframe></main>",
+        )
+    });
+    assert_eq!(
+        blocking(&run(&b)),
+        BTreeSet::from([Code::RemoteScript, Code::HtmlNotAllowed])
+    );
 }
 
 #[test]
@@ -662,7 +676,7 @@ fn external_form() {
     edit(&mut b, "contact.html", |s| {
         s.replace(
             "</main>",
-            "<form action=\"https://forms.example.test/send\" method=\"post\"></form></main>",
+            "<button formaction=\"https://forms.example.test/send\">Send</button></main>",
         )
     });
     assert_only(&b, Code::ExternalForm);
@@ -674,7 +688,7 @@ fn own_form_and_mailto_form_pass() {
     edit(&mut b, "contact.html", |s| {
         s.replace(
             "</main>",
-            "<form action=\"contact.html\"></form><form action=\"mailto:hi@example.test\"></form></main>",
+            "<button formaction=\"contact.html\">a</button><button formaction=\"mailto:hi@example.test\">b</button></main>",
         )
     });
     assert!(run(&b).findings.is_empty());
@@ -967,7 +981,6 @@ fn bypass_shapes_from_the_review_are_cut_off_by_a_named_cap() {
         ("div then stray end tag", big_page("", "<div></span>")),
         ("empty comment then divs", big_page("<!-->", "<div>")),
         ("quote in an attribute name", big_page("<a x'>", "<div>")),
-        ("svg title then divs", big_page("<svg><title>", "<div>")),
         ("199 unclosed b then p x", big_page(&deep_b, "<p>x")),
         ("300000 plain divs", big_page("", "<div>")),
         ("tiny tags", big_page("", "<b></b>")),
@@ -980,6 +993,18 @@ fn bypass_shapes_from_the_review_are_cut_off_by_a_named_cap() {
         assert!(r.has_blocking());
         assert!(took < bound, "{name}: {took}s");
     }
+}
+
+#[test]
+fn svg_title_then_divs_is_not_allowed_and_fast() {
+    let page = big_page("<svg><title>", "<div>");
+    let (took, r) = check_one_page(&page);
+    println!(
+        "SHAPE svg title then divs: {} bytes, {took:.3}s",
+        page.len()
+    );
+    assert!(r.has(Code::HtmlNotAllowed), "{:#?}", r.findings);
+    assert!(took < if cfg!(debug_assertions) { 30.0 } else { 1.0 });
 }
 
 #[test]
@@ -1029,7 +1054,7 @@ fn each_cap_has_its_own_plain_detail() {
         .findings
         .iter()
         .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("value")));
-    let (_, r) = check_one_page(&"<b>".repeat(400_000));
+    let (_, r) = check_one_page(&"<b></b>".repeat(200_000));
     assert!(r
         .findings
         .iter()
@@ -1054,15 +1079,26 @@ fn the_token_budget_is_shared_by_the_whole_bundle() {
 }
 
 #[test]
-fn ordinary_deep_pages_pass() {
-    let mut b = good();
-    edit(&mut b, "contact.html", |s| {
-        s.replace(
-            "</main>",
-            &format!("{}x{}</main>", "<div>".repeat(500), "</div>".repeat(500)),
-        )
-    });
-    assert!(run(&b).findings.is_empty());
+fn ordinary_deep_pages_pass_and_absurd_ones_are_named() {
+    let deep = |n: usize| {
+        let mut b = good();
+        edit(&mut b, "contact.html", |s| {
+            s.replace(
+                "</main>",
+                &format!("{}x{}</main>", "<div>".repeat(n), "</div>".repeat(n)),
+            )
+        });
+        run(&b)
+    };
+    assert!(deep(200).findings.is_empty());
+    let r = deep(300);
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("nested")),
+        "{:#?}",
+        r.findings
+    );
 }
 
 #[test]
@@ -1100,27 +1136,25 @@ fn character_references_cannot_hide_placeholder_text_or_the_name() {
 }
 
 #[test]
-fn svg_style_and_script_are_still_scanned() {
-    let mut b = good();
-    edit(&mut b, "index.html", |s| {
-        s.replace(
-            "</main>",
-            "<svg><style>@import url(//cdn.example.test/a.css);</style></svg></main>",
-        )
-    });
-    assert_only(&b, Code::RemoteScript);
-    let mut b = good();
-    edit(&mut b, "index.html", |s| {
-        s.replace(
-            "</main>",
-            "<svg><script src=\"//cdn.example.test/a.js\"></script></svg></main>",
-        )
-    });
-    assert_only(&b, Code::RemoteScript);
+fn svg_style_and_script_are_not_allowed_and_still_scanned() {
+    for snippet in [
+        "<svg><style>@import url(//cdn.example.test/a.css);</style></svg>",
+        "<svg><script src=\"//cdn.example.test/a.js\"></script></svg>",
+    ] {
+        let mut b = good();
+        edit(&mut b, "index.html", |s| {
+            s.replace("</main>", &format!("{snippet}</main>"))
+        });
+        assert_eq!(
+            blocking(&run(&b)),
+            BTreeSet::from([Code::RemoteScript, Code::HtmlNotAllowed]),
+            "{snippet}"
+        );
+    }
 }
 
 #[test]
-fn a_script_string_that_looks_like_markup_is_not_flagged() {
+fn an_inline_script_is_not_allowed_whatever_it_holds() {
     let mut b = good();
     edit(&mut b, "index.html", |s| {
         s.replace(
@@ -1128,7 +1162,8 @@ fn a_script_string_that_looks_like_markup_is_not_flagged() {
             "<script>document.write('<a href=\"/x\"><img src=\"//e.test/a.png\">')</script></main>",
         )
     });
-    assert!(run(&b).findings.is_empty());
+    // Its body is never read as markup: only the one finding, no link findings.
+    assert_only(&b, Code::HtmlNotAllowed);
 }
 
 #[test]
@@ -1218,7 +1253,8 @@ fn maximum_bundle() -> Bundle {
     let mut b = good();
     let page = {
         let mut s = String::from(
-            "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width\">\
+            "<!doctype html><html><head><meta charset=\"utf-8\">\
+             <meta name=\"viewport\" content=\"width=device-width\">\
              <title>Sunrise Tyres</title></head><body><main>",
         );
         while s.len() < 100_000 {
@@ -1274,12 +1310,17 @@ fn maximum_bundle_of_pure_html_is_checked_quickly() {
     // bundle budget of 2 million.
     let mut b = Bundle::new();
     let chunk = "<div class=\"a\"><p>Sunrise Tyres <a href=\"x.html\">link</a> <b>bold</b></p>\
-                 <img src=\"x.png\" alt=\"i\"><ul><li>one<li>two</ul></div>\n";
-    let mut page = String::from("<meta name=\"viewport\" content=\"width=device-width\">");
+                 <img src=\"x.png\" alt=\"i\"><ul><li>one</li><li>two</li></ul></div>\n";
+    let mut page = String::from(
+        "<!doctype html><html><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width\"><title>Sunrise Tyres</title>\
+         </head><body>",
+    );
     while page.len() < 100_000 - chunk.len() {
         page.push_str(chunk);
     }
-    for i in 0..120 {
+    page.push_str("</body></html>");
+    for i in 0..110 {
         b.insert(format!("p{i}.html"), page.clone().into_bytes());
     }
     let started = Instant::now();

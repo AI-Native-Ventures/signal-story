@@ -33,6 +33,8 @@ pub struct Limits {
     pub max_html_tokens: usize,
     /// Most html tokens across the whole bundle.
     pub max_html_tokens_total: usize,
+    /// Deepest nesting of open elements in one html file.
+    pub max_html_depth: usize,
     /// Most attributes one tag may carry (repeats included).
     pub max_tag_attributes: usize,
     /// Longest attribute value, in bytes.
@@ -53,6 +55,7 @@ impl Default for Limits {
             max_path_depth: 16,
             max_html_tokens: 300_000,
             max_html_tokens_total: 2_000_000,
+            max_html_depth: 256,
             max_tag_attributes: 100,
             max_attr_value_bytes: 1024 * 1024,
             allowed_extensions: ALLOWED_EXTENSIONS,

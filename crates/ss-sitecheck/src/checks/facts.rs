@@ -41,6 +41,14 @@ pub(crate) fn judge(summary: &Summary, facts: &BusinessFacts, sink: &mut Sink) {
     let phone = phone_key(&facts.phone_e164);
     let whatsapp = facts.whatsapp_e164.as_deref().map(phone_key);
 
+    if summary.tel_overflow || summary.whatsapp_overflow {
+        sink.push(
+            Code::PhoneMismatch,
+            None,
+            "more than 100 different tel or WhatsApp links in the bundle",
+        );
+    }
+
     if phone.is_empty() {
         sink.push(
             Code::PhoneMismatch,

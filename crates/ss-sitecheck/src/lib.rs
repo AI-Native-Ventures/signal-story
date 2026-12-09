@@ -244,8 +244,10 @@ pub enum Code {
     PersonPhotoStock,
     /// A page without a mobile viewport tag.
     MissingViewport,
-    /// A page over a token, attribute or value cap. Reading stopped there.
+    /// A page over a token, attribute, value or nesting cap. Reading stopped there.
     HtmlTooComplex,
+    /// html or css outside the strict subset Designer may use.
+    HtmlNotAllowed,
     /// An image without an `alt` attribute (warning).
     MissingAlt,
     /// An em-dash in the words (warning).
@@ -285,6 +287,7 @@ impl Code {
             Code::PersonPhotoStock => "person_photo_stock",
             Code::MissingViewport => "missing_viewport",
             Code::HtmlTooComplex => "html_too_complex",
+            Code::HtmlNotAllowed => "html_not_allowed",
             Code::MissingAlt => "missing_alt",
             Code::EmDash => "em_dash",
             Code::LargeImage => "large_image",
