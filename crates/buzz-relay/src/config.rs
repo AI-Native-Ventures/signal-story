@@ -28,6 +28,30 @@ pub enum ConfigError {
     InvalidValue(String),
 }
 
+/// Whether the Signal Story test clock is switched on (`SS_TEST_CLOCK=1`).
+///
+/// The test clock moves every calendar rule forward so canary can prove billing
+/// cycles and payouts in hours, so it must never run on production. It is allowed
+/// only when `SS_ENV` is exactly `dev` or `canary`; an unset or any other `SS_ENV`
+/// (including `prod`) refuses to start. `lookup` is injected like the other
+/// `*_from_lookup` helpers, so tests never touch process env.
+pub fn ss_test_clock_from_lookup(
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<bool, ConfigError> {
+    let on = lookup("SS_TEST_CLOCK").is_some_and(|v| v.trim() == "1");
+    if !on {
+        return Ok(false);
+    }
+    let env = lookup("SS_ENV").unwrap_or_default();
+    match env.trim() {
+        "dev" | "canary" => Ok(true),
+        other => Err(ConfigError::InvalidValue(format!(
+            "SS_TEST_CLOCK is not allowed when SS_ENV is {}; it exists only on dev and canary",
+            if other.is_empty() { "unset" } else { other }
+        ))),
+    }
+}
+
 /// Authentication mode for the deployment-admin API.
 ///
 /// Configured by `BUZZ_ADMIN_AUTH`: unset/empty/`nip98` → `Nip98` (fail-secure
@@ -1421,6 +1445,9 @@ impl Config {
 
     /// Loads configuration from environment variables, falling back to development defaults.
     pub fn from_env() -> Result<Self, ConfigError> {
+        // Refuse to start with the test clock on anywhere but dev and canary.
+        ss_test_clock_from_lookup(|name| std::env::var(name).ok())?;
+
         let bind_addr_raw =
             std::env::var("BUZZ_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
         let bind_addr = parse_bind_addr(&bind_addr_raw)?;
@@ -2598,6 +2625,34 @@ mod tests {
             set.iter()
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| (*value).to_string())
+        }
+    }
+
+    #[test]
+    fn clock_guard() {
+        let err = ss_test_clock_from_lookup(env_of(&[("SS_ENV", "prod"), ("SS_TEST_CLOCK", "1")]))
+            .unwrap_err();
+        assert!(err.to_string().contains("SS_TEST_CLOCK is not allowed"));
+        // Fail closed: an unset or unknown SS_ENV is not dev or canary.
+        for env in [&[][..], &[("SS_ENV", "staging")][..], &[("SS_ENV", "")][..]] {
+            let mut set = env.to_vec();
+            set.push(("SS_TEST_CLOCK", "1"));
+            let err = ss_test_clock_from_lookup(env_of(&set)).unwrap_err();
+            assert!(err.to_string().contains("SS_TEST_CLOCK is not allowed"));
+        }
+        for env in ["dev", "canary"] {
+            assert!(
+                ss_test_clock_from_lookup(env_of(&[("SS_ENV", env), ("SS_TEST_CLOCK", "1")]))
+                    .unwrap()
+            );
+        }
+        // Off (unset, 0, empty) is fine everywhere, including prod.
+        for flag in [None, Some("0"), Some("")] {
+            let mut set = vec![("SS_ENV", "prod")];
+            if let Some(f) = flag {
+                set.push(("SS_TEST_CLOCK", f));
+            }
+            assert!(!ss_test_clock_from_lookup(env_of(&set)).unwrap());
         }
     }
 
