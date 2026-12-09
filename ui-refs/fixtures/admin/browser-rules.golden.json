@@ -41,9 +41,12 @@
       "action_keys": [
         "send_post_schedule",
         "schedule_post",
-        "post_now",
-        "answer_review",
-        "send_message"
+        "answer_review"
+      ],
+      "scheduling_actions": [
+        "send_post_schedule",
+        "schedule_post",
+        "Schedule a week of posts"
       ]
     },
     {
