@@ -574,3 +574,26 @@ fn comment_stripping_keeps_code_after_a_slash_slash_in_a_string() {
     );
     assert_eq!(strip_line_comment("// all comment"), "");
 }
+
+#[test]
+fn an_uncovered_latest_plan_does_not_hide_an_earlier_covered_plan() {
+    // R500 joined; plan2 R900 on 2 Dec while a supporter covers it; support ends 10 Dec;
+    // plan3 R1,200 on 20 Dec, uncovered. Payments on the 8th (plan2 in force) and the 25th
+    // (plan3 in force). plan3 earns nothing, plan2 still adds its R400: base R900.
+    let mut plan2 = plan(90_000, day(2026, 12, 2));
+    plan2.ended_on = Some(day(2026, 12, 19));
+    let mut month = december(vec![
+        plan(50_000, day(2026, 11, 1)),
+        plan2,
+        plan(120_000, day(2026, 12, 20)),
+    ]);
+    month.payments_in_month = vec![day(2026, 12, 8), day(2026, 12, 25)];
+    month.credits = vec![credit(1, Step::GotPayment)];
+    month.support_periods = vec![SupportPeriod {
+        started_on: day(2026, 11, 1),
+        ended_on: Some(day(2026, 12, 10)),
+    }];
+    let lines = stream_lines(&rules(), &month);
+    assert_eq!(lines[0].basis.base_cents, 90_000);
+    assert_eq!(lines[0].monthly_cents, 9_000);
+}

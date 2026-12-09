@@ -208,6 +208,18 @@ fn active_on(item: &BillingItem, day: NaiveDate) -> bool {
     item.started_on <= day && item.ended_on.is_none_or(|end| end >= day)
 }
 
+/// Does the upgrades setting let this later change count? `Never` says no; `WithSupport` needs
+/// a support period covering the day the item started.
+fn upgrade_allowed(rules: &Rules, month: &BusinessMonth, item: &BillingItem) -> bool {
+    match rules.upgrades {
+        UpgradeRule::Never => false,
+        UpgradeRule::WithSupport => month
+            .support_periods
+            .iter()
+            .any(|period| covers(period, item.started_on)),
+    }
+}
+
 /// What the month's items are measured against.
 struct Ctx {
     /// The Johannesburg dates of the month's paid payments.
@@ -218,7 +230,9 @@ struct Ctx {
     /// Price of that plan row.
     joined_price: i64,
     /// Index of the one later plan row that counts as the upgrade: the latest started of the
-    /// later plans in force on any payment date (a later plan replaces an earlier one).
+    /// later plans that the upgrades setting allows and that were in force on any payment
+    /// date (a later plan replaces an earlier one; one that does not pass the setting never
+    /// hides an earlier one that does).
     upgrade_idx: Option<usize>,
 }
 
@@ -252,14 +266,7 @@ fn counted_cents(
     }
     // Any other later change is an upgrade: it counts only as set, and a later plan counts
     // only what it adds over the plan joined on.
-    let allowed = match rules.upgrades {
-        UpgradeRule::Never => false,
-        UpgradeRule::WithSupport => month
-            .support_periods
-            .iter()
-            .any(|period| covers(period, item.started_on)),
-    };
-    if !allowed {
+    if !upgrade_allowed(rules, month, item) {
         return None;
     }
     if item.is_plan {
@@ -318,6 +325,7 @@ pub fn stream_lines(rules: &Rules, month: &BusinessMonth) -> Vec<Stream> {
                 && !item.is_support
                 && item.started_on > month.joined_on
                 && ctx.active_on_any_payment(item)
+                && upgrade_allowed(rules, month, item)
         })
         .max_by_key(|(_, item)| item.started_on)
         .map(|(idx, _)| idx);
