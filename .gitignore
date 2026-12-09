@@ -1,7 +1,6 @@
 # Build artifacts
 /target/
 /dist/
-/admin-web/dist/
 
 # Python cache
 __pycache__/
@@ -69,9 +68,6 @@ identity.key
 
 # mesh-llm build cache
 .cache/
-
-# Helm dependency tarballs — regenerable from Chart.lock via `helm dependency build`
-deploy/charts/*/charts/*.tgz
 
 # Satoshi is not used (license bars public-repo redistribution). Never commit it.
 *atoshi*.woff2
