@@ -1,5 +1,6 @@
 import { t } from "@signal-story/i18n";
 import { NumberField, WithUnit } from "@signal-story/ui";
+import type { CSSProperties, ReactNode } from "react";
 
 // Shared by the sections of Rules and timers: the number-and-unit field and the checks every section uses.
 // Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
@@ -30,6 +31,10 @@ type QuantityProps = {
   label: string;
   error?: string;
   width?: 64 | 120;
+  /** The value is a time ("08:00"), not a count: the keyboard is the text one. */
+  time?: boolean;
+  /** Shows the value and takes no typing. */
+  readOnly?: boolean;
   onChange: (value: string) => void;
 };
 
@@ -40,6 +45,8 @@ export function Quantity({
   label,
   error,
   width,
+  time = false,
+  readOnly = false,
   onChange,
 }: QuantityProps) {
   return (
@@ -49,9 +56,41 @@ export function Quantity({
         value={value}
         error={error}
         width={width}
-        inputMode={width === 120 ? "text" : "numeric"}
+        inputMode={time ? "text" : "numeric"}
+        readOnly={readOnly}
         onChange={onChange}
       />
     </WithUnit>
+  );
+}
+
+const LINE: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "var(--ss-space-12)",
+};
+const LINE_LABEL: CSSProperties = {
+  fontSize: "var(--ss-type-admin-item-size)",
+  fontWeight: "var(--ss-type-admin-item-weight)",
+};
+
+/**
+ * A label on the left and its control on the right, with no rule under it (the Sending card draws its rows this way;
+ * `SettingRow` always draws the rule). Used by the Sending section for both of its rows.
+ */
+export function SettingLine({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div style={LINE}>
+      <span style={LINE_LABEL}>{label}</span>
+      {children}
+    </div>
   );
 }

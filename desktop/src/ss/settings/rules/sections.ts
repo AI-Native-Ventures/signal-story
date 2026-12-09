@@ -1,7 +1,8 @@
 // The sections of Rules and timers. The frame (RulesFrame.tsx) knows nothing about any one section: it takes a list of
 // `RulesSection`s and draws them in board order under one unsaved bar. Each section is made by a hook (it holds its own
-// draft). Phase 4 adds "When a payment fails" and "Posts we put up for clients" by replacing the two board crops below
-// with its own hooks, one line each.
+// draft). One Save press asks every dirty section for its patch, joins them and writes once (all or nothing). Phase 4
+// adds "When a payment fails" and "Posts we put up for clients" by replacing the two board crops below with its own hooks,
+// one line each.
 import type { ReactNode } from "react";
 import { useFreePreviewsSection } from "./FreePreviewsSection.tsx";
 import { usePaymentFailsCrop, usePostsCrop } from "./BoardCrops.tsx";
@@ -16,18 +17,21 @@ export type RulesSection = {
   /** Board order: 1 first. */
   order: number;
   dirty(): boolean;
-  /** Sends this section's patch. Rejects when the save did not happen; the section keeps its edit. */
-  save(): Promise<void>;
+  /**
+   * Checks the fields and returns this section's part of the patch (for example `{ quiet: { quietHours: 48 } }`). Sends
+   * nothing. Throws when a field shows an error: the frame then sends nothing at all.
+   */
+  save(): RulesPatch;
+  /** The one write for this press succeeded: what `save` returned is now the saved copy. */
+  settle(): void;
+  /** The one write for this press was refused: keep every edit, and show the server's message under the fields it names. */
+  refuse(error: unknown): void;
   undo(): void;
   /** The section's body (the frame draws the card and its title). */
   render(): ReactNode;
 };
 
-export type RulesSectionContext = {
-  vm: RulesTimersVm;
-  /** Called once per saved section with that section's patch only. */
-  onSave?: (patch: RulesPatch) => Promise<void> | void;
-};
+export type RulesSectionContext = { vm: RulesTimersVm };
 
 export type RulesSectionHook = (context: RulesSectionContext) => RulesSection;
 

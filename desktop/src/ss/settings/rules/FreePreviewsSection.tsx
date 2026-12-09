@@ -4,10 +4,11 @@ import { type CSSProperties, useId } from "react";
 import type {
   ConfirmMode,
   FreePreviewsValues,
+  RulesPatch,
 } from "./RulesTimersScreen.vm.ts";
 import { Quantity, countError, hasErrors } from "./rulesFields.tsx";
 import type { RulesSection, RulesSectionContext } from "./sections.ts";
-import { saveDraft, useSectionDraft } from "./useSectionDraft.ts";
+import { SectionInvalid, useSectionDraft } from "./useSectionDraft.ts";
 
 // "Free previews from the website": what a visitor must confirm, and the limits on free previews and their codes. The
 // keys are the preview.* settings Phase 3 registers (P3-T09).
@@ -43,7 +44,6 @@ const COUNTS = [
 
 export function useFreePreviewsSection({
   vm,
-  onSave,
 }: RulesSectionContext): RulesSection {
   const ids = useId();
   const d = useSectionDraft(toDraft(vm.freePreviews));
@@ -61,8 +61,8 @@ export function useFreePreviewsSection({
     order: 5,
     dirty: () => d.dirty,
     undo: d.undo,
-    save: () => {
-      const sent = draft;
+    save: (): RulesPatch => {
+      if (hasErrors(errors)) throw new SectionInvalid();
       const changes: Partial<FreePreviewsValues> = {};
       if (draft.confirm !== d.base.confirm) changes.confirm = draft.confirm;
       for (const key of [
@@ -76,16 +76,10 @@ export function useFreePreviewsSection({
       }
       if (draft.realEmailsOnly !== d.base.realEmailsOnly)
         changes.realEmailsOnly = draft.realEmailsOnly;
-      return saveDraft({
-        invalid: hasErrors(errors),
-        send: () =>
-          Object.keys(changes).length > 0
-            ? onSave?.({ freePreviews: changes })
-            : undefined,
-        done: () => d.saved(sent),
-        refused: d.refused,
-      });
+      return Object.keys(changes).length > 0 ? { freePreviews: changes } : {};
     },
+    settle: () => d.saved(draft),
+    refuse: d.refused,
     render: () => (
       <div style={LIST}>
         <SettingRow

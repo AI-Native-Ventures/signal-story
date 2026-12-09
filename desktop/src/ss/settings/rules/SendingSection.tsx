@@ -1,16 +1,17 @@
 import { t } from "@signal-story/i18n";
 import type { CSSProperties } from "react";
-import type { SendingValues } from "./RulesTimersScreen.vm.ts";
+import type { RulesPatch, SendingValues } from "./RulesTimersScreen.vm.ts";
 import {
   Quantity,
   SENDING_CEILING,
   SENDING_FLOOR,
+  SettingLine,
   TIME,
   countError,
   hasErrors,
 } from "./rulesFields.tsx";
 import type { RulesSection, RulesSectionContext } from "./sections.ts";
-import { saveDraft, useSectionDraft } from "./useSectionDraft.ts";
+import { SectionInvalid, useSectionDraft } from "./useSectionDraft.ts";
 
 // "Sending": new chats a day per number and the hours messages may go out. The hours may only narrow 08:00 to 18:00.
 // Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
@@ -23,17 +24,6 @@ const toDraft = (s: SendingValues): Draft => ({
   to: s.to,
 });
 
-const ROW: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "var(--ss-space-12)",
-};
-const LABEL: CSSProperties = {
-  fontSize: "var(--ss-type-admin-item-size)",
-  fontWeight: "var(--ss-type-admin-item-weight)",
-};
 const PAIR: CSSProperties = {
   display: "flex",
   alignItems: "center",
@@ -58,10 +48,7 @@ function hoursErrors(draft: Draft) {
   return out;
 }
 
-export function useSendingSection({
-  vm,
-  onSave,
-}: RulesSectionContext): RulesSection {
+export function useSendingSection({ vm }: RulesSectionContext): RulesSection {
   const d = useSectionDraft(toDraft(vm.sending));
   const { draft } = d;
   const hours = hoursErrors(draft);
@@ -77,27 +64,20 @@ export function useSendingSection({
     order: 4,
     dirty: () => d.dirty,
     undo: d.undo,
-    save: () => {
-      const sent = draft;
+    save: (): RulesPatch => {
+      if (hasErrors(errors)) throw new SectionInvalid();
       const changes: Partial<SendingValues> = {};
       if (draft.newChatsPerDay !== d.base.newChatsPerDay)
         changes.newChatsPerDay = Number(draft.newChatsPerDay.trim());
       if (draft.from !== d.base.from) changes.from = draft.from.trim();
       if (draft.to !== d.base.to) changes.to = draft.to.trim();
-      return saveDraft({
-        invalid: hasErrors(errors),
-        send: () =>
-          Object.keys(changes).length > 0
-            ? onSave?.({ sending: changes })
-            : undefined,
-        done: () => d.saved(sent),
-        refused: d.refused,
-      });
+      return Object.keys(changes).length > 0 ? { sending: changes } : {};
     },
+    settle: () => d.saved(draft),
+    refuse: d.refused,
     render: () => (
       <>
-        <div style={ROW}>
-          <span style={LABEL}>{t("p6.rules.sending.newChats")}</span>
+        <SettingLine label={t("p6.rules.sending.newChats")}>
           <Quantity
             value={draft.newChatsPerDay}
             label={t("p6.rules.sending.newChats")}
@@ -109,12 +89,12 @@ export function useSendingSection({
               )
             }
           />
-        </div>
-        <div style={ROW}>
-          <span style={LABEL}>{t("p6.rules.sending.hours")}</span>
+        </SettingLine>
+        <SettingLine label={t("p6.rules.sending.hours")}>
           <span style={PAIR}>
             <Quantity
               width={120}
+              time
               value={draft.from}
               label={t("p6.rules.sending.fromLabel")}
               error={errors.from ?? d.server.start}
@@ -124,6 +104,7 @@ export function useSendingSection({
             />
             <span>{t("p6.rules.sending.to")}</span>
             <Quantity
+              time
               value={draft.to}
               label={t("p6.rules.sending.toLabel")}
               error={errors.to ?? d.server.end}
@@ -132,7 +113,7 @@ export function useSendingSection({
               }
             />
           </span>
-        </div>
+        </SettingLine>
       </>
     ),
   };

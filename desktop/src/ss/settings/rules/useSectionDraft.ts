@@ -45,36 +45,10 @@ export function useSectionDraft<D>(saved: D) {
   };
 }
 
-/** Thrown by a section's save when a field still shows an error: nothing was sent. */
+/** Thrown by a section's `save` when a field still shows an error: nothing is sent. */
 export class SectionInvalid extends Error {
   constructor() {
     super("A field has an error");
     this.name = "SectionInvalid";
   }
-}
-
-/**
- * One section's Save: refuses while a field shows an error (nothing is sent), sends the patch (an empty patch sends
- * nothing), then makes the sent draft the saved copy. A refusal keeps the draft and the server's messages by field, and
- * rejects so the frame knows this section did not save.
- */
-export async function saveDraft({
-  invalid,
-  send,
-  done,
-  refused,
-}: {
-  invalid: boolean;
-  send: () => Promise<void> | void;
-  done: () => void;
-  refused: (error: unknown) => void;
-}): Promise<void> {
-  if (invalid) throw new SectionInvalid();
-  try {
-    await send();
-  } catch (error) {
-    refused(error);
-    throw error;
-  }
-  done();
 }

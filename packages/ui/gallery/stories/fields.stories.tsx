@@ -152,6 +152,20 @@ const variants: Story[] = [
     },
   },
   {
+    id: "fields-admin-search-page-live-empty",
+    surface: "admin",
+    width: 1144,
+    background: WHITE,
+    render: () => <SearchField ariaLabel="Search" size={56} value="" trailingText="" trailingLive onChange={noop} />,
+  },
+  {
+    id: "fields-admin-number-readonly",
+    surface: "admin",
+    width: 374,
+    background: WHITE,
+    render: () => <NumberField ariaLabel="Value" value="72" readOnly onChange={noop} />,
+  },
+  {
     id: "fields-admin-search-page",
     surface: "admin",
     width: 1144,

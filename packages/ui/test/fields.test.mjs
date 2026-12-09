@@ -87,12 +87,3 @@ test("the search field leaves the browser's 2px input padding out at every size"
   assert.doesNotMatch(css, /padding:\s*0 var\(--ss-space-2\)/);
   assert.doesNotMatch(css, /:not\(\[data-size="36"\]\) \.ss-search-field__input/);
 });
-
-test("SearchField trailingLive makes the trailing text a polite status that stays in the page while empty", () => {
-  const search = read(path.join(fieldsDir, "SearchField.tsx"));
-  assert.match(search, /trailingLive\?: boolean/);
-  assert.match(search, /role=\{trailingLive \? "status" : undefined\}/);
-  assert.match(search, /trailingText \|\| trailingLive/);
-  const css = read(path.join(fieldsDir, "search-field.css"));
-  assert.match(css, /\.ss-search-field__trailing:empty\s*\{\s*position: absolute;/);
-});

@@ -45,11 +45,13 @@ export type RulesTimersVm = {
   freePreviews: FreePreviewsValues;
 };
 
-/** What one section changed: only the fields the person edited, with parsed values. One section per patch. */
+/**
+ * What one Save press changed, in one object: for each section with an edit, only the fields the person edited, with
+ * parsed values. "When a payment fails" and "Posts we put up for clients" are not here: Phase 4 owns them (P4-T17) and
+ * the screen draws them as the board shows them, with nothing to edit.
+ */
 export type RulesPatch = {
   quiet?: Partial<QuietValues>;
-  paymentFails?: Partial<PaymentFailsValues>;
-  posts?: Partial<PostsValues>;
   sending?: Partial<SendingValues>;
   freePreviews?: Partial<FreePreviewsValues>;
 };

@@ -1,6 +1,12 @@
 import { t } from "@signal-story/i18n";
 import { AdminNav, AdminShell, SearchField } from "@signal-story/ui";
-import { type CSSProperties, useCallback, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { ResultGroup } from "./ResultGroup.tsx";
 import type { SearchTarget, SearchVm } from "./SearchScreen.vm.ts";
 
@@ -11,7 +17,11 @@ export type SearchScreenProps = {
   vm: SearchVm;
   /** Called once with a row's typed target for a plain left click on it. */
   onOpen?: (target: SearchTarget) => void;
-  /** Called with the text in the field after each change. The caller decides when to search (it may wait for a pause). */
+  /**
+   * Called with the text in the field after each change. The caller decides when to search (it may wait for a pause).
+   * The field is reset to `vm.query` whenever `vm.query` changes, so `vm.query` must be the text the person has typed, not
+   * the query of the results on screen: drop an answer that is older than the field, or it will replace what was typed.
+   */
   onQueryChange?: (query: string) => void;
   /** The `href` of a row's link. Defaults to `#<kind>-<id>`. Keep one identity from render to render. */
   hrefFor?: (target: SearchTarget) => string;
@@ -25,8 +35,8 @@ const AREA: CSSProperties = {
   gap: "var(--ss-space-20)",
 };
 
-// The board draws the field's label off screen. The field is named for assistive technology by its own aria-label, so
-// this copy is hidden from it (no second "Search" to hear); it is here so the screen's words equal the board's.
+// The board draws the field's label off screen. Here the same words name the search landmark (aria-labelledby), so the
+// copy matches the board and the landmark has one owner for its name.
 const OFFSCREEN: CSSProperties = {
   position: "absolute",
   left: "-9999px",
@@ -60,6 +70,7 @@ export function SearchScreen({
     [],
   );
 
+  const labelId = useId();
   const asked = vm.query.trim() !== "";
   const none = asked && vm.total === 0;
 
@@ -73,8 +84,8 @@ export function SearchScreen({
       }
     >
       {/* biome-ignore lint/a11y/useSemanticElements: role="search" is read by every test and reader tool; the <search> element is not yet in their role tables */}
-      <div role="search" aria-label={t("p6.search.label")} style={AREA}>
-        <span aria-hidden="true" style={OFFSCREEN}>
+      <div role="search" aria-labelledby={labelId} style={AREA}>
+        <span id={labelId} style={OFFSCREEN}>
           {t("p6.search.label")}
         </span>
         <SearchField

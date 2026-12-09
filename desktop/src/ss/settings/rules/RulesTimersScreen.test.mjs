@@ -42,8 +42,8 @@ const KEYS = ["quiet", "payment_fails", "posts", "sending", "free_previews"];
 
 /** A section the test controls: it records every call and says what it is told to. */
 function fake(index, over = {}) {
-  const calls = { save: 0, undo: 0 };
-  const state = { dirty: false, fail: undefined };
+  const calls = { save: 0, settle: 0, undo: 0, refuse: [] };
+  const state = { dirty: false, invalid: false };
   return {
     calls,
     state,
@@ -52,11 +52,16 @@ function fake(index, over = {}) {
       title: TITLES[index],
       order: index + 1,
       dirty: () => state.dirty,
-      save: async () => {
+      save: () => {
         calls.save += 1;
-        if (state.fail) throw state.fail;
+        if (state.invalid) throw new Error("a field has an error");
+        return { [KEYS[index]]: { changed: true } };
+      },
+      settle: () => {
+        calls.settle += 1;
         state.dirty = false;
       },
+      refuse: (error) => calls.refuse.push(error),
       undo: () => {
         calls.undo += 1;
         state.dirty = false;
@@ -163,79 +168,139 @@ test("the bar shows only when a section is dirty, or when the model says so", as
   assert.ok(bar(forced), "the board draws the bar before any edit");
 });
 
-test("Save runs each dirty section once, in board order, and skips the clean ones", async () => {
+test("Save asks each dirty section once, in board order, skips clean ones, and writes once with the joined patch", async () => {
   const order = [];
   const parts = [3, 0, 2].map((i) =>
     fake(i, {
-      save: async () => {
+      save: () => {
         order.push(KEYS[i]);
+        return { [KEYS[i]]: { n: i } };
       },
     }),
   );
   parts[0].state.dirty = true; // sending
   parts[1].state.dirty = true; // quiet
   // posts stays clean
-  const t = await showFrame(parts.map((p) => p.section));
+  const writes = [];
+  const t = await showFrame(
+    parts.map((p) => p.section),
+    { onSave: (patch) => writes.push(patch) },
+  );
   await press(t, saveButton(t));
   assert.deepEqual(order, ["quiet", "sending"]);
+  assert.deepEqual(writes, [{ quiet: { n: 0 }, sending: { n: 3 } }]);
+  assert.equal(parts[0].calls.settle + parts[1].calls.settle, 2);
+  assert.equal(parts[2].calls.settle, 0);
 });
 
-test("one failing section keeps the others' edits and says the save failed", async () => {
+test("a section with an error means nothing is sent and every edit is kept", async () => {
   const quiet = fake(0);
   const sending = fake(3);
   quiet.state.dirty = true;
-  quiet.state.fail = new Error("no");
+  quiet.state.invalid = true;
   sending.state.dirty = true;
-  const t = await showFrame([quiet.section, sending.section]);
+  const writes = [];
+  const t = await showFrame([quiet.section, sending.section], {
+    onSave: (patch) => writes.push(patch),
+  });
   await press(t, saveButton(t));
-  assert.equal(quiet.calls.save, 1);
-  assert.equal(sending.calls.save, 1, "the later section is still saved");
-  assert.equal(
-    quiet.calls.undo + sending.calls.undo,
-    0,
-    "nothing is thrown away",
-  );
-  assert.equal(quiet.state.dirty, true, "the failed section keeps its edit");
-  assert.equal(sending.state.dirty, false);
+  assert.deepEqual(writes, [], "not even the good section is written");
+  assert.equal(quiet.calls.settle + sending.calls.settle, 0);
+  assert.equal(quiet.calls.undo + sending.calls.undo, 0);
+  assert.equal(quiet.state.dirty && sending.state.dirty, true);
   t.rerender();
-  assert.ok(bar(t), "the failed section keeps the bar up");
+  assert.ok(bar(t));
   assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
 });
 
-test("Undo asks every section to undo, clean ones too, and then the bar goes", async () => {
+test("a refused write tells every dirty section, settles none, and keeps every edit", async () => {
+  const quiet = fake(0);
+  const sending = fake(3);
+  const clean = fake(4);
+  quiet.state.dirty = true;
+  sending.state.dirty = true;
+  const refusal = new Error("server said no");
+  const t = await showFrame([quiet.section, sending.section, clean.section], {
+    onSave: async () => {
+      throw refusal;
+    },
+  });
+  await press(t, saveButton(t));
+  assert.deepEqual(quiet.calls.refuse, [refusal]);
+  assert.deepEqual(sending.calls.refuse, [refusal]);
+  assert.deepEqual(
+    clean.calls.refuse,
+    [],
+    "a clean section has nothing to refuse",
+  );
+  assert.equal(quiet.calls.settle + sending.calls.settle, 0);
+  assert.equal(quiet.state.dirty && sending.state.dirty, true);
+  t.rerender();
+  assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+});
+
+test("with no onSave a Save with edits is refused: nothing is settled", async () => {
+  const quiet = fake(0);
+  quiet.state.dirty = true;
+  const t = await showFrame([quiet.section]);
+  await press(t, saveButton(t));
+  assert.equal(quiet.calls.settle, 0);
+  assert.equal(quiet.calls.refuse.length, 1);
+  t.rerender();
+  assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+});
+
+test("Save with only the model's bar up and no edits writes nothing and hides the bar", async () => {
+  const writes = [];
+  const t = await showFrame([fake(0).section], {
+    unsaved: true,
+    onSave: (patch) => writes.push(patch),
+  });
+  await press(t, saveButton(t));
+  assert.deepEqual(writes, []);
+  assert.ok(!bar(t));
+});
+
+test("Undo asks every section to undo, clean ones too, calls onUndo once after them, and then the bar goes", async () => {
   const a = fake(0);
   const b = fake(3);
   a.state.dirty = true;
-  const t = await showFrame([a.section, b.section]);
+  const seen = [];
+  const t = await showFrame([a.section, b.section], {
+    onUndo: () => seen.push([a.calls.undo, b.calls.undo]),
+  });
   assert.ok(bar(t));
   t.fireEvent.click(undoButton(t));
   assert.equal(a.calls.undo, 1);
   assert.equal(b.calls.undo, 1);
+  assert.deepEqual(seen, [[1, 1]], "onUndo runs once, after every section");
   t.rerender();
   assert.ok(!bar(t));
 });
 
-test("a second click on Save while one runs does not save twice", async () => {
-  let saves = 0;
+test("a second click on Save while one runs does not write twice", async () => {
+  let writes = 0;
   let release;
-  const slow = fake(0, {
-    save: () => {
-      saves += 1;
+  const slow = fake(0);
+  slow.state.dirty = true;
+  const t = await showFrame([slow.section], {
+    onSave: () => {
+      writes += 1;
       return new Promise((resolve) => (release = resolve));
     },
   });
-  slow.state.dirty = true;
-  const t = await showFrame([slow.section]);
   await press(t, saveButton(t));
   await press(t, saveButton(t));
-  assert.equal(saves, 1);
+  assert.equal(writes, 1);
+  assert.equal(slow.calls.save, 1);
   await t.act(async () => {
     release();
     await flush();
   });
+  assert.equal(slow.calls.settle, 1);
 });
 
-test("an edit in a real section shows the bar, Save sends that section's patch once, and the bar goes", async () => {
+test("edits in two sections: Save sends one patch holding both, once, and the bar goes", async () => {
   const saved = [];
   const t = await showScreen({
     onSave: async (patch) => {
@@ -249,8 +314,7 @@ test("an edit in a real section shows the bar, Save sends that section's patch o
   await press(t, saveButton(t));
   await t.waitFor(() => assert.ok(!bar(t)));
   assert.deepEqual(saved, [
-    { quiet: { quietHours: 48 } },
-    { sending: { newChatsPerDay: 25 } },
+    { quiet: { quietHours: 48 }, sending: { newChatsPerDay: 25 } },
   ]);
 });
 
@@ -301,7 +365,7 @@ test("a number field refuses letters and out of range counts", async () => {
   assert.equal(field(t, "Calls to try").getAttribute("aria-invalid"), null);
 });
 
-test("Save with a bad field does not send it, still saves the good section, and moves focus to the bad field", async () => {
+test("a bad field in one section: nothing is saved, every edit is kept, and focus moves to the bad field", async () => {
   const saved = [];
   const t = await showScreen({
     onSave: async (patch) => {
@@ -311,36 +375,75 @@ test("Save with a bad field does not send it, still saves the good section, and 
   type(t, "Calls to try", "99"); // quiet: invalid
   type(t, "New chats a day, per number", "20"); // sending: valid
   await press(t, saveButton(t));
-  await t.waitFor(() =>
-    assert.equal(
-      t.screen.getByText("Your changes were not saved. Try again.") !== null,
-      true,
-    ),
-  );
-  assert.deepEqual(saved, [{ sending: { newChatsPerDay: 20 } }]);
+  assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+  assert.deepEqual(saved, [], "not even the good section is written");
   await t.waitFor(() =>
     assert.equal(document.activeElement, field(t, "Calls to try")),
   );
+  assert.equal(field(t, "Calls to try").value, "99");
   assert.equal(field(t, "New chats a day, per number").value, "20");
+  assert.ok(bar(t));
+  // Fix the bad field: the next Save writes both sections together.
+  type(t, "Calls to try", "5");
+  await press(t, saveButton(t));
+  await t.waitFor(() => assert.ok(!bar(t)));
+  assert.deepEqual(saved, [
+    { quiet: { callTries: 5 }, sending: { newChatsPerDay: 20 } },
+  ]);
 });
 
-test("a server refusal puts its message under the field it names and keeps the edit", async () => {
+test("a server refusal saves nothing, keeps every edit, and puts its message under the field it names", async () => {
   const { SettingsSaveError } = await import("../../screens/settingsSave.ts");
+  const saved = [];
+  let refuse = true;
   const t = await showScreen({
-    onSave: async () => {
-      throw new SettingsSaveError({
-        newChatsPerDay: "Too many for one number.",
-      });
+    onSave: async (patch) => {
+      if (refuse)
+        throw new SettingsSaveError({
+          newChatsPerDay: "Too many for one number.",
+        });
+      saved.push(patch);
     },
   });
+  type(t, "Hours before an entrepreneur gets the call", "48");
   type(t, "New chats a day, per number", "40");
   await press(t, saveButton(t));
   await t.waitFor(() => t.screen.getByText("Too many for one number."));
   const input = field(t, "New chats a day, per number");
   assert.equal(input.value, "40");
   assert.equal(input.getAttribute("aria-invalid"), "true");
+  assert.equal(
+    field(t, "Hours before an entrepreneur gets the call").value,
+    "48",
+  );
+  assert.ok(bar(t), "the bar stays: both edits are still unsaved");
+  assert.deepEqual(saved, []);
   type(t, "New chats a day, per number", "41");
   assert.ok(!t.screen.queryByText("Too many for one number."));
+  refuse = false;
+  await press(t, saveButton(t));
+  await t.waitFor(() => assert.ok(!bar(t)));
+  assert.deepEqual(saved, [
+    { quiet: { quietHours: 48 }, sending: { newChatsPerDay: 41 } },
+  ]);
+});
+
+test("with no onSave the screen never shows an edit as saved", async () => {
+  const t = await showScreen({});
+  type(t, "Calls to try", "5");
+  await press(t, saveButton(t));
+  assert.ok(bar(t));
+  assert.ok(t.screen.getByText("Your changes were not saved. Try again."));
+  assert.equal(field(t, "Calls to try").value, "5");
+});
+
+test("Undo on the screen calls onUndo once", async () => {
+  let undone = 0;
+  const t = await showScreen({ onUndo: () => (undone += 1) });
+  type(t, "Calls to try", "5");
+  t.fireEvent.click(undoButton(t));
+  assert.equal(undone, 1);
+  assert.equal(field(t, "Calls to try").value, "3");
 });
 
 test("the fields follow the view model when it changes under an untouched screen, and an edit in progress stays", async () => {
@@ -359,7 +462,7 @@ test("the fields follow the view model when it changes under an untouched screen
   assert.equal(field(t, "Calls to try").value, "4");
 });
 
-test("switches and pills are named groups, follow the model, and save their own values", async () => {
+test("pills and the free previews switch are named, follow the model, and save their own values", async () => {
   const saved = [];
   const t = await showScreen({
     onSave: async (patch) => {
@@ -383,12 +486,6 @@ test("switches and pills are named groups, follow the model, and save their own 
   t.fireEvent.click(only);
   assert.equal(only.getAttribute("aria-pressed"), "true");
   assert.equal(both.getAttribute("aria-pressed"), "false");
-  const post = t.screen.getByRole("switch", {
-    name: "Post on the day unless the client says stop",
-  });
-  assert.equal(post.getAttribute("aria-checked"), "true");
-  t.fireEvent.click(post);
-  assert.equal(post.getAttribute("aria-checked"), "false");
   const real = t.screen.getByRole("switch", {
     name: /Email addresses that must be real/,
   });
@@ -396,9 +493,42 @@ test("switches and pills are named groups, follow the model, and save their own 
   await press(t, saveButton(t));
   await t.waitFor(() => assert.ok(!bar(t)));
   assert.deepEqual(saved, [
-    { posts: { postOnTheDay: false } },
     { freePreviews: { confirm: "whatsapp", realEmailsOnly: false } },
   ]);
+});
+
+test("the two Phase 4 sections are drawn as the board shows them and nothing in them edits, marks a change or is sent", async () => {
+  const saved = [];
+  const t = await showScreen({
+    onSave: async (patch) => {
+      saved.push(patch);
+    },
+  });
+  // The model's bar is up (as the board draws it); an edit elsewhere takes over, then everything is undone.
+  const post = t.screen.getByRole("switch", {
+    name: "Post on the day unless the client says stop",
+  });
+  const approve = t.screen.getByRole("switch", {
+    name: "Clients can switch to approve every post first",
+  });
+  t.fireEvent.click(post);
+  t.fireEvent.click(approve);
+  assert.equal(post.getAttribute("aria-checked"), "true");
+  assert.equal(approve.getAttribute("aria-checked"), "true");
+  const retry = field(t, "Days until the card is tried again");
+  assert.equal(retry.value, "3");
+  assert.ok(retry.readOnly);
+  t.fireEvent.change(retry, { target: { value: "9" } });
+  assert.equal(retry.value, "3");
+  // Save on the model's bar with nothing edited writes nothing and never mentions these sections.
+  await press(t, saveButton(t));
+  assert.deepEqual(saved, []);
+  assert.ok(!bar(t));
+  // An edit in a real section: the patch has no key for the crops.
+  type(t, "Calls to try", "4");
+  await press(t, saveButton(t));
+  await t.waitFor(() => assert.ok(!bar(t)));
+  assert.deepEqual(saved, [{ quiet: { callTries: 4 } }]);
 });
 
 test("every field and switch has its own name", async () => {

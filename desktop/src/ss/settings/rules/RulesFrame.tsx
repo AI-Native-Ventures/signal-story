@@ -2,6 +2,7 @@ import { t } from "@signal-story/i18n";
 import { Card, SettingsLayout } from "@signal-story/ui";
 import { useEffect, useRef, useState } from "react";
 import { UnsavedBar } from "../../screens/UnsavedBar.tsx";
+import type { RulesPatch } from "./RulesTimersScreen.vm.ts";
 import { type RulesSection, orderSections } from "./sections.ts";
 
 // The page frame of Settings, Rules and timers: the Settings layout, one card per section in board order and one unsaved
@@ -14,6 +15,12 @@ export type RulesFrameProps = {
   unsaved?: boolean;
   /** The red count on "Needs a person" in the nav. */
   needsCount?: number;
+  /**
+   * Called once per Save press with the patch of every dirty section joined, or not at all when a field shows an error.
+   * Resolve when it is all written; reject and nothing is saved: every edit stays. With no `onSave` nothing can be saved,
+   * so a Save with edits is refused.
+   */
+  onSave?: (patch: RulesPatch) => Promise<void> | void;
   /** Called after Undo has asked every section to undo. */
   onUndo?: () => void;
 };
@@ -22,6 +29,7 @@ export function RulesFrame({
   sections,
   unsaved = false,
   needsCount,
+  onSave,
   onUndo,
 }: RulesFrameProps) {
   const ordered = orderSections(sections);
@@ -49,24 +57,35 @@ export function RulesFrame({
     setFailed(false);
     let refused = false;
     try {
-      // The dirty sections as they were when Save was clicked: each is saved once, in board order. A section that fails
-      // does not stop the next, and keeps its own edit.
-      for (const section of ordered.filter((s) => s.dirty())) {
+      // The dirty sections as they were when Save was clicked. Each is asked once, in board order, for its patch. A field
+      // with an error in any of them means nothing is sent: one press is one write or none.
+      const todo = ordered.filter((s) => s.dirty());
+      const patch: RulesPatch = {};
+      for (const section of todo) {
         try {
-          await section.save();
+          Object.assign(patch, section.save());
         } catch {
           refused = true;
+        }
+      }
+      if (!refused && todo.length > 0) {
+        try {
+          if (!onSave) throw new Error("onSave is not connected");
+          if (Object.keys(patch).length > 0) await onSave(patch);
+          for (const section of todo) section.settle();
+        } catch (error) {
+          refused = true;
+          for (const section of todo) section.refuse(error);
         }
       }
     } finally {
       running.current = false;
       setSaving(false);
     }
-    setForced(false);
     if (refused) {
       setFailed(true);
       setFocusAsk((n) => n + 1);
-    }
+    } else setForced(false);
   };
 
   const undo = () => {

@@ -143,7 +143,7 @@ test("every row is a link with its own name, and the groups are lists", async ()
 
 test("the field and the results are one search landmark, and the count is a polite status", async () => {
   const t = await show();
-  const search = t.screen.getByRole("search");
+  const search = t.screen.getByRole("search", { name: "Search" });
   assert.ok(t.within(search).getByRole("searchbox", { name: "Search" }));
   assert.equal(t.within(search).getAllByRole("link").length, 4);
   const status = t.within(search).getByRole("status");

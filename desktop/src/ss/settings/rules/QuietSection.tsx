@@ -2,7 +2,8 @@ import { t } from "@signal-story/i18n";
 import { StepFlow, StepFlowItem } from "@signal-story/ui";
 import type { RulesSection, RulesSectionContext } from "./sections.ts";
 import { Quantity, countError, hasErrors } from "./rulesFields.tsx";
-import { saveDraft, useSectionDraft } from "./useSectionDraft.ts";
+import type { RulesPatch } from "./RulesTimersScreen.vm.ts";
+import { SectionInvalid, useSectionDraft } from "./useSectionDraft.ts";
 import type { QuietValues } from "./RulesTimersScreen.vm.ts";
 
 // "When an owner goes quiet": an offer or preview was sent, nobody answered. Settings outreach.ignored_hours and
@@ -16,10 +17,7 @@ const toDraft = (q: QuietValues): Draft => ({
   callTries: String(q.callTries),
 });
 
-export function useQuietSection({
-  vm,
-  onSave,
-}: RulesSectionContext): RulesSection {
+export function useQuietSection({ vm }: RulesSectionContext): RulesSection {
   const d = useSectionDraft(toDraft(vm.quiet));
   const { draft } = d;
   const errors = {
@@ -43,19 +41,13 @@ export function useQuietSection({
     order: 1,
     dirty: () => d.dirty,
     undo: d.undo,
-    save: () => {
-      const sent = draft;
+    save: (): RulesPatch => {
+      if (hasErrors(errors)) throw new SectionInvalid();
       const changes = patch();
-      return saveDraft({
-        invalid: hasErrors(errors),
-        send: () =>
-          Object.keys(changes).length > 0
-            ? onSave?.({ quiet: changes })
-            : undefined,
-        done: () => d.saved(sent),
-        refused: d.refused,
-      });
+      return Object.keys(changes).length > 0 ? { quiet: changes } : {};
     },
+    settle: () => d.saved(draft),
+    refuse: d.refused,
     render: () => (
       <StepFlow label={title}>
         <StepFlowItem title={t("p6.rules.quiet.offerSent")}>
