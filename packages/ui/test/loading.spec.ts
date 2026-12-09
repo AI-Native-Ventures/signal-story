@@ -52,7 +52,7 @@ const box = (page: Page) =>
 
 /**
  * A story that starts in the loading state has no measured idle box to pin to, so the CSS pins the box the board draws:
- * whole numbers, where the idle width follows the label text (a little wider on a Mac than on Linux) and the admin button
+ * whole numbers, where the idle width follows the label text (it varies a little with the platform's font rendering) and the admin button
  * loading cells are drawn 2 px lower than the idle button (40 against 42, the border is not counted). A control that is
  * switched to loading in the page keeps its exact box: buttons.spec.ts checks that for every size and variant
  * (`buttons-loading-*`, to 0.01 px).
@@ -66,8 +66,6 @@ const TOKEN_PINNED: Record<string, { width: number; height: number }> = Object.f
     "buttons-admin-table-row-action-loading",
   ].map((id) => [id, { width: 3, height: 2.01 }]),
   ["buttons-phone-button-secondary-loading", { width: 3, height: 0.01 }],
-  // Board-pinned width: text width differs by under 1px between macOS and Linux font rendering; the toggle story checks the real box exactly.
-  ["buttons-phone-button-secondary-56-loading", { width: 1, height: 0.01 }],
 ]);
 
 test("there are loading stories to check", async () => {
