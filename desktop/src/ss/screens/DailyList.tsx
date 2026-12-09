@@ -181,7 +181,15 @@ export function DailyListScreen({
   onSort,
   onPage,
 }: DailyListScreenProps) {
-  const status = TEMPLATE_STATUS[vm.template.status];
+  // A status this screen does not know (the server may add one) shows as a neutral badge with its own words and never
+  // lets the list go (canApprove wants "Approved").
+  const known = Object.hasOwn(TEMPLATE_STATUS, vm.template.status)
+    ? TEMPLATE_STATUS[vm.template.status]
+    : undefined;
+  const status = {
+    tone: known?.tone ?? ("neutral" as const),
+    text: known ? t(known.label) : String(vm.template.status),
+  };
   const columns = [
     { key: "include", header: "" },
     { key: "business", header: t("outreach.batch.who.business") },
@@ -322,7 +330,7 @@ export function DailyListScreen({
                   {t("outreach.batch.message.metaStatus")}
                 </span>
                 <span style={STATUS_VALUE}>
-                  <Badge tone={status.tone}>{t(status.label)}</Badge>
+                  <Badge tone={status.tone}>{status.text}</Badge>
                 </span>
               </HairlineRow>
               <HairlineRow surface="admin" ruled={false}>

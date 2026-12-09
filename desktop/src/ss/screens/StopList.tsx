@@ -30,6 +30,11 @@ const ACTIONS: CSSProperties = {
   gap: "var(--ss-space-10)",
 };
 
+/** At most the last 4 digits, whatever the view model holds: a longer value (or one with spaces or a plus) never reaches the page. */
+function lastFour(value: string): string {
+  return value.replace(/\D/g, "").slice(-4);
+}
+
 export type StopListScreenProps = {
   vm: StopListVm;
   /**
@@ -134,7 +139,9 @@ export function StopListScreen({
             id: row.id,
             cells: {
               business: <b>{row.business}</b>,
-              number: t("outreach.stop.ending", { digits: row.endingDigits }),
+              number: t("outreach.stop.ending", {
+                digits: lastFour(row.endingDigits),
+              }),
               said: row.said,
               when: row.when,
               campaign: row.campaign,

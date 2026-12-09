@@ -18,6 +18,5 @@
     { "id": "biz-mama-joy-catering", "name": "Mama Joy Catering", "kind": "Catering", "area": "Soweto", "score": 81, "fit": "possible", "why": "Few photos" },
     { "id": "biz-sizwe-panelbeaters", "name": "Sizwe Panelbeaters", "kind": "Car services", "area": "Katlehong", "score": 78, "fit": "possible", "why": "No website" }
   ],
-  "page": { "from": 1, "to": 6, "total": 30 },
-  "sort": "best_fit"
+  "page": { "from": 1, "to": 6, "total": 30 }
 }

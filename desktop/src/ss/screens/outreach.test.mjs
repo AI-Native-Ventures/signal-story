@@ -167,10 +167,49 @@ test("hold, sort and the pager call back", async () => {
   getByRole("button", { name: "Hold the list" }).click();
   getByRole("button", { name: "Sort: best fit" }).click();
   getByRole("button", { name: "Next" }).click();
-  getByRole("button", { name: "Previous" }).click();
   assert.deepEqual(onHold.log, [[]]);
   assert.deepEqual(onSort.log, [[]]);
-  assert.deepEqual(onPage.log, [["next"], ["previous"]]);
+  assert.deepEqual(onPage.log, [["next"]]);
+});
+
+test("pager: Previous on the first page and Next on the last page do nothing, the middle pages do both", async () => {
+  for (const [name, page, expected] of [
+    ["first page", { from: 1, to: 6, total: 30 }, [["next"]]],
+    ["middle page", { from: 7, to: 12, total: 30 }, [["previous"], ["next"]]],
+    ["last page", { from: 25, to: 30, total: 30 }, [["previous"]]],
+    ["only page", { from: 1, to: 4, total: 4 }, []],
+  ]) {
+    for (const [screen, exportName, file] of [
+      ["Batch", "DailyListScreen", "DailyList.tsx"],
+      ["StopList", "StopListScreen", "StopList.tsx"],
+    ]) {
+      const onPage = calls();
+      const view = await mount(file, exportName, {
+        vm: { ...fixture(screen), page },
+        onPage,
+      });
+      view.getByRole("button", { name: "Previous" }).click();
+      view.getByRole("button", { name: "Next" }).click();
+      assert.deepEqual(onPage.log, expected, `${screen}, ${name}`);
+      view.unmount();
+    }
+  }
+});
+
+test("template status: an unknown status shows as a neutral badge with its own words, does not throw and does not let the list go", async () => {
+  const vm = fixture("Batch");
+  vm.template.status = "Paused";
+  const onApprove = calls();
+  const { getByRole, container } = await mount(
+    "DailyList.tsx",
+    "DailyListScreen",
+    { vm, onApprove },
+  );
+  assert.match(text(container), /Meta status\s*Paused/);
+  const button = getByRole("button", { name: "Approve 30 and send" });
+  assert.equal(button.getAttribute("aria-disabled"), "true");
+  button.click();
+  assert.deepEqual(onApprove.log, []);
 });
 
 test("remove: the Remove button hands back that row's business id, and it is the only way to drop a business", async () => {
@@ -228,6 +267,26 @@ test("stop_numbers_masked: every number reads Ending plus 4 digits and no full n
   ]);
   // No run of 5 or more digits anywhere on the page.
   assert.doesNotMatch(text(container), /\d{5,}/);
+});
+
+test("stop_numbers_masked: a full-length number in endingDigits still shows at most 4 digits", async () => {
+  const vm = fixture("StopList");
+  vm.rows[0].endingDigits = "+27 71 000 0144";
+  vm.rows[1].endingDigits = "0710002290";
+  vm.rows[2].endingDigits = "77";
+  const { container, getAllByRole } = await mount(
+    "StopList.tsx",
+    "StopListScreen",
+    { vm },
+  );
+  const rows = getAllByRole("row").slice(1);
+  assert.match(text(rows[0]), /Ending 0144(?!\d)/);
+  assert.match(text(rows[1]), /Ending 2290(?!\d)/);
+  assert.match(text(rows[2]), /Ending 77(?!\d)/);
+  const page = container.innerHTML;
+  assert.ok(!page.includes("0710002290"), "no full number in the DOM");
+  assert.ok(!page.includes("000 0144"), "no longer tail in the DOM");
+  assert.ok(!/\d{5,}/.test(text(container)), "no run of 5 digits on the page");
 });
 
 test("stop_numbers_masked: the fixture rows carry no field beyond the allowed ones", () => {

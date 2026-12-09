@@ -63,7 +63,10 @@ export function StatSlot({ children }: { children: ReactNode }) {
 
 export type PageVm = { from: number; to: number; total: number };
 
-/** "1 to 6 of 30" with Previous and Next, under a table. */
+/**
+ * "1 to 6 of 30" with Previous and Next, under a table. The boards draw both buttons in the enabled look on page 1,
+ * so the look is kept; Previous on the first page and Next on the last page do nothing.
+ */
 export function Pager({
   page,
   onPage,
@@ -92,14 +95,18 @@ export function Pager({
         <Button
           size="admin-34"
           variant="secondary"
-          onClick={() => onPage?.("previous")}
+          onClick={() => {
+            if (page.from > 1) onPage?.("previous");
+          }}
         >
           {t("outreach.pager.previous")}
         </Button>
         <Button
           size="admin-34"
           variant="secondary"
-          onClick={() => onPage?.("next")}
+          onClick={() => {
+            if (page.to < page.total) onPage?.("next");
+          }}
         >
           {t("outreach.pager.next")}
         </Button>

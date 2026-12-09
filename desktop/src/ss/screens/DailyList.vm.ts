@@ -3,8 +3,6 @@
  * they get. Plain data, ready to show. The admin approves the list by its count, so a list that changed after they
  * looked is refused by the server (`onApprove` hands back the count the admin saw).
  */
-export type DailyListSort = "best_fit";
-
 /** The Meta approval state of the message template. Only "Approved" lets the list go. */
 export type TemplateStatus = "Approved" | "Pending" | "Rejected";
 
@@ -45,5 +43,4 @@ export type DailyListVm = {
   rows: DailyListRowVm[];
   /** The rows shown: "1 to 6 of 30". */
   page: { from: number; to: number; total: number };
-  sort: DailyListSort;
 };
