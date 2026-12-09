@@ -547,28 +547,6 @@ mesh-dev-fresh:
     export BUZZ_RESET_WEBVIEW_STATE=1
     exec just mesh=1 dev
 
-# Real serve->client->inference on this machine (not CI).
-mesh-e2e-hardware:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo run -p buzz-relay --example mesh_serve_client_smoke
-
-# Three isolated node processes: trusted member joins and infers; stranger is rejected.
-# Uses temp homes and explicit mesh owner keystores. Never reads the Buzz Keychain.
-mesh-e2e-admission:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo run -p buzz-relay --example mesh_admission_smoke
-
-# Full hardware confidence suite: routing, owner admission, and real agent inference.
-mesh-e2e-confidence:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo build --release -p buzz-agent -p buzz-dev-mcp
-    cargo run -p buzz-relay --example mesh_serve_client_smoke
-    cargo run -p buzz-relay --example mesh_admission_smoke
-    cargo run -p buzz-relay --example mesh_agent_e2e
-
 # Take desktop screenshots using the mock bridge
 desktop-screenshot *ARGS:
     #!/usr/bin/env bash

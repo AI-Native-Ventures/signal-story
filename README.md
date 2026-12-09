@@ -24,7 +24,7 @@ Where Signal Story's own work lives today:
 
 The other top-level folders (`desktop`, `web`, `admin-web`, `crates`, `migrations`, `docs` and so on) come from Colony.
 
-The first Rust cut removed Colony crates Signal Story does not use: the relay mesh, the push gateway, voice, the Kubernetes backend, the git credential and signing helpers, `ifc-core`, `buzz-conformance` and the `examples` folder. The desktop voice huddle code is gone too. `buzz-deletion` and `buzz-admin` stay for now and are trimmed later.
+The first Rust cut removed Colony crates Signal Story does not use: the relay mesh, the push gateway, voice, the Kubernetes backend, the git credential and signing helpers, `ifc-core`, `buzz-conformance` and the `examples` folder. The huddle code is gone too, in the desktop Rust app and in the relay (event validation, database link lookups). `buzz-deletion` and `buzz-admin` stay for now and are trimmed later.
 
 ## Develop
 

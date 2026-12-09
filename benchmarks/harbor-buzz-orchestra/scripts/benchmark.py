@@ -673,7 +673,6 @@ def launch_gui(state: dict[str, str]) -> subprocess.Popen:
         "buzz-acp",
         "buzz-agent",
         "buzz-dev-mcp",
-        "git-credential-nostr",
         "buzz",
     ):
         stub = sidecar_dir / f"{name}-{triple}"

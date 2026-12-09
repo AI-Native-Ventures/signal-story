@@ -20,24 +20,22 @@ use buzz_core::kind::{
     KIND_FORUM_POST, KIND_FORUM_VOTE, KIND_GIFT_WRAP, KIND_GIT_ISSUE, KIND_GIT_PATCH,
     KIND_GIT_PR_UPDATE, KIND_GIT_PULL_REQUEST, KIND_GIT_REPO_ANNOUNCEMENT, KIND_GIT_REPO_STATE,
     KIND_GIT_STATUS_CLOSED, KIND_GIT_STATUS_DRAFT, KIND_GIT_STATUS_MERGED, KIND_GIT_STATUS_OPEN,
-    KIND_GOAL_ACTION, KIND_GOAL_HEAD, KIND_HUDDLE_ENDED, KIND_HUDDLE_GUIDELINES,
-    KIND_HUDDLE_PARTICIPANT_JOINED, KIND_HUDDLE_PARTICIPANT_LEFT, KIND_HUDDLE_STARTED,
-    KIND_IA_ARCHIVE_REQUEST, KIND_IA_UNARCHIVE_REQUEST, KIND_LESSON_ACTION, KIND_LESSON_HEAD,
-    KIND_LONG_FORM, KIND_MANAGED_AGENT, KIND_MEMBER_ADDED_NOTIFICATION,
-    KIND_MEMBER_POSITION_ACTION, KIND_MEMBER_POSITION_HEAD, KIND_MEMBER_REMOVED_NOTIFICATION,
-    KIND_MODERATION_BAN, KIND_MODERATION_RESOLVE_REPORT, KIND_MODERATION_TIMEOUT,
-    KIND_MODERATION_UNBAN, KIND_MODERATION_UNTIMEOUT, KIND_MUTE_LIST, KIND_NIP29_CREATE_GROUP,
-    KIND_NIP29_DELETE_EVENT, KIND_NIP29_DELETE_GROUP, KIND_NIP29_EDIT_METADATA,
-    KIND_NIP29_JOIN_REQUEST, KIND_NIP29_LEAVE_REQUEST, KIND_NIP29_PUT_USER, KIND_NIP29_REMOVE_USER,
-    KIND_NIP43_LEAVE_REQUEST, KIND_NIP65_RELAY_LIST_METADATA, KIND_PERSONA, KIND_PIN_LIST,
-    KIND_PRESENCE_UPDATE, KIND_PRIVATE_MANAGED_AGENT, KIND_PRODUCT_FEEDBACK, KIND_PROFILE,
-    KIND_PROJECT, KIND_REACTION, KIND_READ_STATE, KIND_REPORT, KIND_STREAM_MESSAGE,
-    KIND_STREAM_MESSAGE_BOOKMARKED, KIND_STREAM_MESSAGE_DIFF, KIND_STREAM_MESSAGE_EDIT,
-    KIND_STREAM_MESSAGE_PINNED, KIND_STREAM_MESSAGE_SCHEDULED, KIND_STREAM_MESSAGE_V2,
-    KIND_STREAM_REMINDER, KIND_TEAM, KIND_TEAM_CATALOG, KIND_TEXT_NOTE, KIND_USER_STATUS,
-    KIND_WORKFLOW_DEF, KIND_WORKFLOW_DRAFT, KIND_WORKFLOW_STATUS, KIND_WORKFLOW_TRIGGER,
-    RELAY_ADMIN_ADD_MEMBER, RELAY_ADMIN_CHANGE_ROLE, RELAY_ADMIN_REMOVE_MEMBER,
-    RELAY_ADMIN_SET_WORKSPACE_PROFILE,
+    KIND_GOAL_ACTION, KIND_GOAL_HEAD, KIND_IA_ARCHIVE_REQUEST, KIND_IA_UNARCHIVE_REQUEST,
+    KIND_LESSON_ACTION, KIND_LESSON_HEAD, KIND_LONG_FORM, KIND_MANAGED_AGENT,
+    KIND_MEMBER_ADDED_NOTIFICATION, KIND_MEMBER_POSITION_ACTION, KIND_MEMBER_POSITION_HEAD,
+    KIND_MEMBER_REMOVED_NOTIFICATION, KIND_MODERATION_BAN, KIND_MODERATION_RESOLVE_REPORT,
+    KIND_MODERATION_TIMEOUT, KIND_MODERATION_UNBAN, KIND_MODERATION_UNTIMEOUT, KIND_MUTE_LIST,
+    KIND_NIP29_CREATE_GROUP, KIND_NIP29_DELETE_EVENT, KIND_NIP29_DELETE_GROUP,
+    KIND_NIP29_EDIT_METADATA, KIND_NIP29_JOIN_REQUEST, KIND_NIP29_LEAVE_REQUEST,
+    KIND_NIP29_PUT_USER, KIND_NIP29_REMOVE_USER, KIND_NIP43_LEAVE_REQUEST,
+    KIND_NIP65_RELAY_LIST_METADATA, KIND_PERSONA, KIND_PIN_LIST, KIND_PRESENCE_UPDATE,
+    KIND_PRIVATE_MANAGED_AGENT, KIND_PRODUCT_FEEDBACK, KIND_PROFILE, KIND_PROJECT, KIND_REACTION,
+    KIND_READ_STATE, KIND_REPORT, KIND_STREAM_MESSAGE, KIND_STREAM_MESSAGE_BOOKMARKED,
+    KIND_STREAM_MESSAGE_DIFF, KIND_STREAM_MESSAGE_EDIT, KIND_STREAM_MESSAGE_PINNED,
+    KIND_STREAM_MESSAGE_SCHEDULED, KIND_STREAM_MESSAGE_V2, KIND_STREAM_REMINDER, KIND_TEAM,
+    KIND_TEAM_CATALOG, KIND_TEXT_NOTE, KIND_USER_STATUS, KIND_WORKFLOW_DEF, KIND_WORKFLOW_DRAFT,
+    KIND_WORKFLOW_STATUS, KIND_WORKFLOW_TRIGGER, RELAY_ADMIN_ADD_MEMBER, RELAY_ADMIN_CHANGE_ROLE,
+    RELAY_ADMIN_REMOVE_MEMBER, RELAY_ADMIN_SET_WORKSPACE_PROFILE,
 };
 use buzz_core::tenant::TenantContext;
 use buzz_core::verification::verify_event;
@@ -47,98 +45,6 @@ use nostr::Event;
 use crate::state::AppState;
 
 use super::event::dispatch_persistent_event;
-
-fn huddle_backing_channel_id(event: &Event) -> Result<Uuid, IngestError> {
-    let content: serde_json::Value = serde_json::from_str(&event.content).map_err(|_| {
-        IngestError::Rejected("invalid: Huddle event content must be a JSON object".into())
-    })?;
-    let channel_id = content
-        .get("ephemeral_channel_id")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| {
-            IngestError::Rejected("invalid: Huddle event must name an ephemeral_channel_id".into())
-        })?;
-    channel_id.parse::<Uuid>().map_err(|_| {
-        IngestError::Rejected("invalid: Huddle ephemeral_channel_id must be a UUID".into())
-    })
-}
-
-fn map_huddle_backing_channel_error(error: buzz_db::DbError) -> IngestError {
-    match error {
-        buzz_db::DbError::ChannelNotFound(_) => {
-            IngestError::Rejected("invalid: Huddle backing channel not found".into())
-        }
-        error => IngestError::Internal(format!("error: loading Huddle backing channel: {error}")),
-    }
-}
-
-fn expected_huddle_backing_ttl(ephemeral_ttl_override: Option<i32>) -> i32 {
-    ephemeral_ttl_override.unwrap_or(3600)
-}
-
-async fn validate_huddle_lifecycle_event(
-    tenant: &TenantContext,
-    state: &AppState,
-    event: &Event,
-    kind: u32,
-) -> Result<(), IngestError> {
-    if kind != KIND_HUDDLE_STARTED && kind != KIND_HUDDLE_ENDED {
-        return Ok(());
-    }
-
-    let backing_channel_id = huddle_backing_channel_id(event)?;
-    let backing = state
-        .db
-        .get_channel_for_event_write(tenant.community(), backing_channel_id)
-        .await
-        .map_err(map_huddle_backing_channel_error)?;
-    let signer = event.pubkey.to_bytes();
-    let relay = state.relay_keypair.public_key().to_bytes();
-    let signer_created_backing = backing.created_by.as_slice() == signer.as_slice();
-
-    if kind == KIND_HUDDLE_STARTED {
-        let expected_ttl = expected_huddle_backing_ttl(state.config.ephemeral_ttl_override);
-        if !signer_created_backing
-            || backing.channel_type != "stream"
-            || backing.visibility != "private"
-            || backing.ttl_seconds != Some(expected_ttl)
-            || backing.archived_at.is_some()
-        {
-            return Err(IngestError::Rejected(
-                "invalid: Huddle start must reference the signer's active private ephemeral stream"
-                    .into(),
-            ));
-        }
-    } else {
-        if !signer_created_backing && signer.as_slice() != relay.as_slice() {
-            return Err(IngestError::Rejected(
-                "invalid: only the Huddle creator or relay may end it".into(),
-            ));
-        }
-        let parent_channel_id = extract_channel_id(event).ok_or_else(|| {
-            IngestError::Rejected("invalid: Huddle end must name its parent channel".into())
-        })?;
-        let linked = state
-            .db
-            .huddle_started_link_exists_for_event_write(
-                tenant.community(),
-                parent_channel_id,
-                backing_channel_id,
-                &backing.created_by,
-            )
-            .await
-            .map_err(|error| {
-                IngestError::Internal(format!("error: checking Huddle start linkage: {error}"))
-            })?;
-        if !linked {
-            return Err(IngestError::Rejected(
-                "invalid: Huddle end does not match a creator-signed start in this channel".into(),
-            ));
-        }
-    }
-
-    Ok(())
-}
 
 fn validate_custom_emoji_tags(event: &Event) -> Result<(), IngestError> {
     for tag in event.tags.iter() {
@@ -580,12 +486,6 @@ fn required_scope_for_kind(kind: u32, event: &Event) -> Result<Scope, &'static s
         KIND_NIP29_JOIN_REQUEST | KIND_NIP29_LEAVE_REQUEST | KIND_NIP43_LEAVE_REQUEST => {
             Ok(Scope::ChannelsRead)
         }
-        // Huddle lifecycle events + guidelines
-        KIND_HUDDLE_STARTED
-        | KIND_HUDDLE_PARTICIPANT_JOINED
-        | KIND_HUDDLE_PARTICIPANT_LEFT
-        | KIND_HUDDLE_ENDED
-        | KIND_HUDDLE_GUIDELINES => Ok(Scope::ChannelsWrite),
         // NIP-34: Git repository events
         KIND_GIT_REPO_ANNOUNCEMENT | KIND_GIT_REPO_STATE => Ok(Scope::ReposWrite),
         // NIP-MP: a project is repository metadata — grouping repositories needs
@@ -851,12 +751,6 @@ pub(crate) fn requires_h_channel_scope(kind: u32) -> bool {
             | KIND_NIP29_DELETE_EVENT
             | KIND_NIP29_DELETE_GROUP
             | KIND_NIP29_LEAVE_REQUEST
-            // Huddle lifecycle events + guidelines
-            | KIND_HUDDLE_STARTED
-            | KIND_HUDDLE_PARTICIPANT_JOINED
-            | KIND_HUDDLE_PARTICIPANT_LEFT
-            | KIND_HUDDLE_ENDED
-            | KIND_HUDDLE_GUIDELINES
         )
 }
 
@@ -2783,8 +2677,6 @@ async fn ingest_event_inner(
         });
     }
 
-    validate_huddle_lifecycle_event(tenant, state, &event, kind_u32).await?;
-
     if crate::handlers::side_effects::is_admin_kind(kind_u32) {
         crate::handlers::side_effects::validate_admin_event(tenant, kind_u32, &event, state)
             .await
@@ -3354,61 +3246,6 @@ mod postgres_tests {
         KIND_STREAM_MESSAGE_DIFF, KIND_TEAM, KIND_USER_STATUS,
     };
     use nostr::{EventBuilder, Kind};
-
-    #[test]
-    fn missing_huddle_backing_channel_is_a_client_rejection() {
-        let channel_id = Uuid::new_v4();
-        assert!(matches!(
-            map_huddle_backing_channel_error(buzz_db::DbError::ChannelNotFound(channel_id)),
-            IngestError::Rejected(message) if message.contains("backing channel not found")
-        ));
-    }
-
-    #[test]
-    fn huddle_backing_channel_lookup_outage_is_internal() {
-        let error = sqlx::Error::Io(std::io::Error::other("database unavailable"));
-        assert!(matches!(
-            map_huddle_backing_channel_error(buzz_db::DbError::Sqlx(error)),
-            IngestError::Internal(message) if message.contains("loading Huddle backing channel")
-        ));
-    }
-
-    #[test]
-    fn huddle_backing_ttl_honors_the_ephemeral_override() {
-        assert_eq!(expected_huddle_backing_ttl(None), 3600);
-        assert_eq!(expected_huddle_backing_ttl(Some(60)), 60);
-    }
-
-    #[test]
-    fn huddle_lifecycle_requires_a_uuid_backing_channel() {
-        let event = EventBuilder::new(
-            Kind::Custom(KIND_HUDDLE_STARTED as u16),
-            r#"{"ephemeral_channel_id":"not-a-uuid"}"#,
-        )
-        .sign_with_keys(&nostr::Keys::generate())
-        .expect("sign Huddle event");
-
-        assert!(matches!(
-            huddle_backing_channel_id(&event),
-            Err(IngestError::Rejected(message)) if message.contains("must be a UUID")
-        ));
-    }
-
-    #[test]
-    fn huddle_lifecycle_extracts_the_backing_channel() {
-        let channel_id = Uuid::new_v4();
-        let event = EventBuilder::new(
-            Kind::Custom(KIND_HUDDLE_ENDED as u16),
-            serde_json::json!({"ephemeral_channel_id": channel_id}).to_string(),
-        )
-        .sign_with_keys(&nostr::Keys::generate())
-        .expect("sign Huddle event");
-
-        assert_eq!(
-            huddle_backing_channel_id(&event).expect("channel id"),
-            channel_id
-        );
-    }
 
     #[test]
     fn reaction_validation_accepts_wrapped_max_shortcode() {

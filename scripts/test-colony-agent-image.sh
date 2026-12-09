@@ -47,7 +47,7 @@ assert_run '
   buzz-acp --help >/dev/null
   colony --help >/dev/null
   command -v buzz-agent buzz-dev-mcp rg git jq curl su-exec >/dev/null
-  for name in buzz-acp buzz-agent buzz-dev-mcp rg tree buzz colony git-credential-nostr git-sign-nostr; do
+  for name in buzz-acp buzz-agent buzz-dev-mcp rg tree buzz colony; do
     test "$(readlink "/usr/local/bin/$name")" = sprig
   done
   # The run directory (step log) exists and the agent user owns it.
@@ -73,12 +73,16 @@ assert_run '
   done
 '
 
-# 5. Layout: state lives on the volume mounted at /data, git signs with Nostr
-#    keys, the entrypoint hands over to the harness with exec, and the harness
-#    runs as the unprivileged agent user.
+# 5. Layout: state lives on the volume mounted at /data, git has no Nostr
+#    signer or credential helper, the entrypoint hands over to the harness with
+#    exec, and the harness runs as the unprivileged agent user.
 assert_run '
   test "$HOME" = /data/home
-  test "$(git config --system gpg.x509.program)" = /usr/local/bin/git-sign-nostr
+  if git config --system --get-all gpg.x509.program >/dev/null 2>&1; then
+    echo "no system git signing program may be set" >&2
+    exit 1
+  fi
+  test "$(git config --system --get commit.gpgSign || echo false)" != true
   if git config --system --get-all credential.helper >/dev/null 2>&1; then
     echo "global credential.helper must not be set" >&2
     exit 1

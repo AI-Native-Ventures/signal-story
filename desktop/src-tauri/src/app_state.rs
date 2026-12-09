@@ -50,7 +50,7 @@ pub struct AppState {
     pub channel_templates_store_lock: Mutex<()>,
     pub managed_agent_processes: Mutex<HashMap<ManagedAgentRuntimeKey, ManagedAgentPairRuntime>>,
     pub provider_deploy_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    /// Tauri app handle — stored after setup so commands can emit events
+    /// Tauri app handle, stored after setup so commands can emit events
     /// without needing the handle threaded through every call site.
     ///
     /// Set once during `setup()` in `lib.rs`; never cleared.

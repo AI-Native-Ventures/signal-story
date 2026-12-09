@@ -650,7 +650,7 @@ pub struct AppState {
     pub sub_registry: Arc<SubscriptionRegistry>,
     /// Registry of active WebSocket connections.
     pub conn_manager: Arc<ConnectionManager>,
-    /// Lifecycle cancellation for every long-lived socket, including huddle audio.
+    /// Lifecycle cancellation for every long-lived socket, such as WebSocket connections.
     pub community_connections: Arc<CommunityConnectionRegistry>,
     /// Stops only the periodic lifecycle revalidator during graceful shutdown.
     pub community_revalidator_cancel: CancellationToken,
