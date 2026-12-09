@@ -331,6 +331,31 @@
       "rules": "Rules",
       "sites": "Sites and sign-ins"
     },
+    "channelNew": {
+      "agents": "Agents in it",
+      "cancel": "Cancel",
+      "errors": {
+        "nameEmpty": "Add your name",
+        "nameTaken": "That name is already a channel"
+      },
+      "eyebrow": "Channels",
+      "name": "Name",
+      "postWhen": {
+        "finished": "Work is finished",
+        "label": "Agents post here when",
+        "needsPerson": "Something needs a person",
+        "start": "Work on it starts"
+      },
+      "purpose": "What it is for",
+      "submit": "Make the channel",
+      "tellMe": {
+        "everyThread": "Every new thread",
+        "label": "Tell me",
+        "named": "Only when I am named",
+        "never": "Never"
+      },
+      "title": "New channel"
+    },
     "channels": {
       "agents": "Agents",
       "composer": {
