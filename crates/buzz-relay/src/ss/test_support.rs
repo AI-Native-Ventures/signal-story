@@ -55,7 +55,8 @@ pub struct TestDb {
     /// logs in as `ss_app` directly (never as the owner followed by SET ROLE, which could
     /// RESET ROLE), so privileges and triggers are exercised the same way here.
     pub app: PgPool,
-    /// A stand-in admin id (any uuid: no admin table exists yet).
+    /// A stand-in admin id for the activity helpers (any uuid; the activity log does not check
+    /// it against `ss_admins`). `TestApp` makes real admins with real ids.
     pub owner_admin: Uuid,
     admin_url: String,
     name: String,
@@ -424,6 +425,7 @@ impl TestApp {
         let router = Router::new()
             .merge(super::admins::router(db.app.clone()))
             .merge(super::settings::router(db.app.clone()))
+            .merge(super::activity::router(db.app.clone()))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {

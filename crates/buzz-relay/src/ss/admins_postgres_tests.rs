@@ -1161,3 +1161,109 @@ async fn a_failed_activity_line_rolls_back_role_and_profile_changes() {
     assert_eq!(row.get::<Option<String>, _>("cell"), None);
     assert_eq!(t.db.activity_count().await, 0);
 }
+
+// ---- round 4: the activity route through real roles, and a failure after the line -----------
+
+/// Guard: the activity route's permission check, reached through the real sign-in and role
+/// lookup. Everything reads the log; Run the day, See money and an anonymous caller do not.
+/// (Task 7's tests hand-build a session; this one proves the role to permission mapping.)
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_activity_route_is_for_everything_admins_only() {
+    let t = TestApp::new().await;
+    let run_the_day = t.admin(Role::RunTheDay).await;
+    let see_money = t.admin(Role::SeeMoney).await;
+    t.db.record_sample().await;
+    let uri = "/api/ss/activity";
+
+    let res = t.as_admin(&t.owner_admin).get(uri).await;
+    assert_eq!(res.status(), 200, "{}", res.json());
+    assert_eq!(res.json()["rows"].as_array().unwrap().len(), 1);
+
+    for who in [&run_the_day, &see_money] {
+        let res = t.as_admin(who).get(uri).await;
+        assert_eq!(res.status(), 403, "{:?}: {}", who.role, res.json());
+        assert_eq!(res.json()["code"], "forbidden");
+    }
+    assert_eq!(t.anonymous().get(uri).await.status(), 401);
+}
+
+/// Make every UPDATE of an admin fail at COMMIT, after the activity line was inserted. A line
+/// written in the change's own transaction is rolled back with it; a line written anywhere else
+/// would stay behind.
+async fn fail_every_admin_update_at_commit(t: &TestApp) {
+    sqlx::raw_sql(
+        "CREATE FUNCTION fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN RAISE EXCEPTION 'injected failure at commit'; END $$; \
+         CREATE CONSTRAINT TRIGGER fail_at_commit AFTER UPDATE ON ss_admins \
+         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_at_commit();",
+    )
+    .execute(&t.db.owner)
+    .await
+    .unwrap();
+}
+
+/// Guard: a role change is one transaction with its activity line (a failure at commit leaves
+/// the old role and no line).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_after_the_line_rolls_back_a_role_change() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    fail_every_admin_update_at_commit(&t).await;
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(thabo.id), json!({"role": "see_money"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    assert_eq!(role_of(&t, thabo.id).await, "run_the_day");
+    assert_eq!(t.db.activity_count().await, 0);
+}
+
+/// Guard: a removal is one transaction with its activity line and the agent move.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_after_the_line_rolls_back_a_removal() {
+    let t = TestApp::new().await;
+    let second = t.admin(Role::Everything).await;
+    give_agents(&t, second.id, &["scout"]).await;
+    fail_every_admin_update_at_commit(&t).await;
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch(&admin_url(second.id), json!({"status": "removed"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    let status: String = sqlx::query_scalar("SELECT status FROM ss_admins WHERE id = $1")
+        .bind(second.id)
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(status, "active");
+    assert_eq!(
+        agent_owners(&t).await,
+        vec![("scout".to_owned(), second.id)]
+    );
+    assert_eq!(t.as_admin(&second).get("/api/ss/me").await.status(), 200);
+    assert_eq!(t.db.activity_count().await, 0);
+}
+
+/// Guard: a profile change is one transaction with its activity line.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failure_after_the_line_rolls_back_a_profile_change() {
+    let t = TestApp::new().await;
+    let thabo = t.admin(Role::RunTheDay).await;
+    fail_every_admin_update_at_commit(&t).await;
+    let res = t
+        .as_admin(&thabo)
+        .patch("/api/ss/me", json!({"name": "Changed"}))
+        .await;
+    assert_eq!(res.status(), 500);
+    let name: String = sqlx::query_scalar("SELECT name FROM ss_admins WHERE id = $1")
+        .bind(thabo.id)
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_ne!(name, "Changed");
+    assert_eq!(t.db.activity_count().await, 0);
+}

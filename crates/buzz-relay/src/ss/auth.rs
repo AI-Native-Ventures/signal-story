@@ -14,7 +14,8 @@ use super::permission::CurrentAdmin;
 
 pub use buzz_core::ss::roles::Permission;
 
-/// A signed-in admin as the routes see them. Task 8's middleware builds it from the sign-in.
+/// A signed-in admin as the routes see them. Task 9's sign-in layer puts a [`CurrentAdmin`] in
+/// the request and [`MaybeSession`] turns it into this.
 #[derive(Debug, Clone)]
 pub struct AdminSession {
     actor: Actor,
