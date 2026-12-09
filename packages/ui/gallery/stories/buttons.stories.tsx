@@ -599,8 +599,52 @@ function RerenderProbe() {
   );
 }
 
+/**
+ * A Button in a host the test hides with CSS alone (no React commit), then starts loading. A hidden control reports a
+ * 0 x 0 box to the observer; the loading look must still pin the last real box (loading.spec.ts, "measuring").
+ */
+function HiddenLoadProbe() {
+  const [loading, setLoading] = useState(false);
+  return (
+    <div>
+      <div id="probe-host">
+        <Button size="admin-40" variant="primary" loading={loading}>
+          Save changes
+        </Button>
+      </div>
+      <button type="button" id="probe-start" onClick={() => setLoading(true)}>
+        start loading
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A Button whose href toggles while idle, so the element swaps between <a> and <button>, and whose label (so its width)
+ * differs between the two. Loading must pin the box of the element that is in the page now, not the one that was removed.
+ */
+function HrefToggleProbe() {
+  const [link, setLink] = useState(false);
+  const [loading, setLoading] = useState(false);
+  return (
+    <div>
+      <Button size="admin-40" variant="primary" href={link ? "#next" : undefined} loading={loading} onClick={(e) => e.preventDefault()}>
+        {link ? "Open the record in the next window" : "Save"}
+      </Button>
+      <button type="button" id="probe-toggle" onClick={() => setLink(!link)}>
+        toggle href
+      </button>
+      <button type="button" id="probe-start" onClick={() => setLoading(true)}>
+        start loading
+      </button>
+    </div>
+  );
+}
+
 const testStories: Story[] = [
   { id: "buttons-live-rerender", surface: "admin", width: 200, background: WHITE, render: () => <RerenderProbe /> },
+  { id: "buttons-live-hidden-then-load", surface: "admin", width: 366, background: WHITE, render: () => <HiddenLoadProbe /> },
+  { id: "buttons-live-href-toggle", surface: "admin", width: 366, background: WHITE, render: () => <HrefToggleProbe /> },
   activateStory("button", "admin", (onClick) => <Button size="admin-40" variant="primary" onClick={onClick}>Add lead</Button>),
   activateStory("icon-button", "phone", (onClick) => <IconButton icon="send" label="Send" size="accent" onClick={onClick} />),
   activateStory("text-link", "admin", (onClick) => <TextLink href="#record" onClick={(e) => { e.preventDefault(); onClick(); }}>Open the record</TextLink>),

@@ -118,7 +118,52 @@ for (const story of loading) {
   });
 }
 
+/** Two animation frames: the ResizeObserver has reported by then. */
+const settle = (page: Page) =>
+  page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 test.describe("measuring", () => {
+  test("a control hidden by CSS alone keeps its last real box when loading starts (a hidden box reports 0 x 0)", async ({ page }) => {
+    await openStory(page, "buttons-live-hidden-then-load");
+    const button = page.locator("#probe-host .ss-button");
+    const host = page.locator("#probe-host");
+    await settle(page);
+    const idle = await button.boundingBox();
+    if (!idle) throw new Error("no idle box");
+    await host.evaluate((el) => {
+      el.style.display = "none";
+    });
+    await settle(page);
+    await page.locator("#probe-start").click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    await host.evaluate((el) => {
+      el.style.display = "";
+    });
+    const busy = await button.boundingBox();
+    if (!busy) throw new Error("no busy box");
+    expect(busy.width, "the loading width is the idle width, not 0").toBeCloseTo(idle.width, 1);
+    expect(busy.height, "the loading height is the idle height, not 0").toBeCloseTo(idle.height, 1);
+  });
+
+  test("an href that toggles while idle swaps the element and the new one is observed", async ({ page }) => {
+    await openStory(page, "buttons-live-href-toggle");
+    const button = page.locator("[data-story] .ss-button");
+    await settle(page);
+    const before = await button.boundingBox();
+    await page.locator("#probe-toggle").click();
+    await expect(button).toHaveJSProperty("tagName", "A");
+    await settle(page);
+    const idle = await button.boundingBox();
+    if (!before || !idle) throw new Error("no box");
+    expect(idle.width, "the label change makes the link wider, so a stale box would show").toBeGreaterThan(before.width + 20);
+    await page.locator("#probe-start").click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    const busy = await button.boundingBox();
+    if (!busy) throw new Error("no busy box");
+    expect(busy.width, "the loading width is the new element's idle width").toBeCloseTo(idle.width, 1);
+    expect(busy.height).toBeCloseTo(idle.height, 1);
+  });
+
   test("an ordinary rerender does not measure the button (no forced layout per render)", async ({ page }) => {
     await openStory(page, "buttons-live-rerender");
     const root = page.locator("[data-story] > *").first();
