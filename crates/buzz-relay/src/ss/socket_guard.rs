@@ -74,15 +74,12 @@ impl DeviceLookup for StateLookup {
         match ss_device(&self.0, pubkey_hex).await? {
             // Not an admin device: still welcome when it is a registered agent key (R88).
             SsDevice::Unknown => {
-                let member = self
-                    .0
-                    .db
-                    .is_relay_member(
-                        buzz_core::tenant::CommunityId::from_uuid(SS_COMMUNITY_ID),
-                        pubkey_hex,
-                    )
-                    .await
-                    .map_err(|e| format!("relay membership check failed: {e}"))?;
+                let member = crate::api::relay_members::roster_admits(
+                    &self.0,
+                    buzz_core::tenant::CommunityId::from_uuid(SS_COMMUNITY_ID),
+                    pubkey_hex,
+                )
+                .await?;
                 Ok(if member {
                     SsDevice::Active
                 } else {

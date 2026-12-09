@@ -235,12 +235,12 @@ async fn fixture_with(
         .unwrap();
     // Signal Story is a closed relay (ruling R88): the host resolves to its community and every
     // HTTP route there needs a registered relay member. The two keys that post in these tests are
-    // registered there, so each test exercises its own behaviour and not the gate.
-    for (member, role) in [(&owner, "owner"), (&agent, "member")] {
-        sqlx::query("INSERT INTO relay_members (community_id,pubkey,role) VALUES ($1,$2,$3)")
+    // registered there, so each test exercises its own behaviour and not the gate. Both get the
+    // role `member`: in Signal Story an owner or admin roster row admits nobody (ruling R91).
+    for member in [&owner, &agent] {
+        sqlx::query("INSERT INTO relay_members (community_id,pubkey,role) VALUES ($1,$2,'member')")
             .bind(buzz_core::tenant::SS_COMMUNITY_ID)
             .bind(member.public_key().to_hex())
-            .bind(role)
             .execute(&pool)
             .await
             .unwrap();

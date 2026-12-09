@@ -4240,6 +4240,71 @@ mod postgres_tests {
         );
     }
 
+    /// Ruling R91: in Signal Story only a roster row with the role `member` admits a key that is
+    /// not an admin device. An `owner` or `admin` row (a `RELAY_OWNER_PUBKEY` bootstrap, an
+    /// operator transfer, a manual insert) grants nothing: the key is refused 403
+    /// `relay_membership_required` like any stranger, so roster staff is never a way in.
+    #[test]
+    #[ignore = "requires Postgres"]
+    fn a_roster_owner_or_admin_row_grants_nothing_in_signal_story() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("current_thread runtime");
+        let state = rt
+            .block_on(bridge_handler_test_state())
+            .expect("local Postgres not reachable");
+        let ss = buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID);
+
+        for role in ["owner", "admin"] {
+            let keys = Keys::generate();
+            let hex = keys.public_key().to_hex();
+            rt.block_on(state.db.add_relay_member(ss, &hex, role, None))
+                .expect("seed roster row");
+            let decision = rt
+                .block_on(crate::api::relay_members::check_relay_membership(
+                    &state,
+                    ss,
+                    keys.public_key().as_bytes(),
+                    None,
+                    None,
+                ))
+                .expect("membership check");
+            assert_eq!(
+                decision,
+                crate::api::relay_members::MembershipDecision::Denied,
+                "a {role} row admits nobody"
+            );
+            let (status, body) = rt.block_on(post_events_with_body(
+                state.clone(),
+                "roster-staff.local",
+                &hex,
+                &relay_only_event_json(&keys),
+            ));
+            assert_eq!(status, axum::http::StatusCode::FORBIDDEN, "{role}");
+            assert_eq!(body["error"], "relay_membership_required", "{role}: {body}");
+        }
+
+        // The same key as a `member` row is admitted: the role is the only difference.
+        let member = Keys::generate();
+        let hex = member.public_key().to_hex();
+        rt.block_on(state.db.add_relay_member(ss, &hex, "member", None))
+            .expect("seed member row");
+        let decision = rt
+            .block_on(crate::api::relay_members::check_relay_membership(
+                &state,
+                ss,
+                member.public_key().as_bytes(),
+                None,
+                None,
+            ))
+            .expect("membership check");
+        assert_eq!(
+            decision,
+            crate::api::relay_members::MembershipDecision::Member
+        );
+    }
+
     /// Collect buzz_events_rejected_total with (transport, reason) labels from
     /// a DebuggingRecorder snapshot.
     fn http_reject_counts(

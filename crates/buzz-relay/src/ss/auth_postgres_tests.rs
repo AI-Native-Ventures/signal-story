@@ -1247,6 +1247,110 @@ async fn a_registered_agent_key_keeps_its_socket_through_the_recheck() {
     assert_eq!(check_once(&stranger, &lookup).await, Recheck::Closed);
 }
 
+/// A signed-out device that also holds a roster row, whatever its role, stays out: the device
+/// verdict comes first and the roster is never read for it. Checked at the gate, at the write
+/// gate and at the recheck, for `member`, `admin` and `owner` rows.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_signed_out_device_with_a_roster_row_stays_out() {
+    use super::socket_guard::{check_once, write_verdict, Recheck, StateLookup, WriteVerdict};
+    use crate::api::relay_members::{check_relay_membership, MembershipDecision};
+
+    let db = TestDb::new().await;
+    let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let owner_pool = db.owner.clone();
+    let t = AuthApp::build_on(db, None).await;
+    let lookup = StateLookup(Arc::clone(&state));
+    let community = CommunityId::from_uuid(SS_COMMUNITY_ID);
+
+    let dev = t.signed_in_device(&t.ada).await;
+    let res = t
+        .signed_post(
+            &dev,
+            &format!("/api/ss/devices/{}/sign-out", dev.pubkey()),
+            json!({}),
+        )
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.text());
+
+    sqlx::query("INSERT INTO relay_members (community_id, pubkey, role) VALUES ($1, $2, 'member')")
+        .bind(SS_COMMUNITY_ID)
+        .bind(dev.pubkey())
+        .execute(&owner_pool)
+        .await
+        .expect("insert the roster row");
+
+    for role in ["member", "admin", "owner"] {
+        sqlx::query("UPDATE relay_members SET role = $3 WHERE community_id = $1 AND pubkey = $2")
+            .bind(SS_COMMUNITY_ID)
+            .bind(dev.pubkey())
+            .bind(role)
+            .execute(&owner_pool)
+            .await
+            .expect("set the role");
+        let decision = check_relay_membership(
+            &state,
+            community,
+            dev.keys.public_key().as_bytes(),
+            None,
+            None,
+        )
+        .await
+        .expect("membership check");
+        assert_eq!(decision, MembershipDecision::DeviceSignedOut, "{role} row");
+
+        let (socket, _frames) = remote_socket(dev.keys.public_key());
+        assert_eq!(
+            write_verdict(&socket, &lookup).await,
+            WriteVerdict::SignedOut,
+            "{role} row"
+        );
+        let (idle, _idle_frames) = remote_socket(dev.keys.public_key());
+        assert_eq!(
+            check_once(&idle, &lookup).await,
+            Recheck::Closed,
+            "{role} row"
+        );
+        assert!(idle.cancel.is_cancelled());
+    }
+}
+
+/// R91 at the recheck: a registered agent key whose roster row has a role other than `member`
+/// (a roster admin or owner) is not admitted, so its socket is closed.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_roster_admin_or_owner_row_does_not_keep_a_socket_open() {
+    use super::socket_guard::{check_once, Recheck, StateLookup};
+
+    let db = TestDb::new().await;
+    let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let owner_pool = db.owner.clone();
+    let _t = AuthApp::build_on(db, None).await;
+    let lookup = StateLookup(Arc::clone(&state));
+
+    for (role, kept_open) in [("member", true), ("admin", false), ("owner", false)] {
+        let keys = Keys::generate();
+        sqlx::query("INSERT INTO relay_members (community_id, pubkey, role) VALUES ($1, $2, $3)")
+            .bind(SS_COMMUNITY_ID)
+            .bind(keys.public_key().to_hex())
+            .bind(role)
+            .execute(&owner_pool)
+            .await
+            .expect("insert the roster row");
+        let (socket, _frames) = remote_socket(keys.public_key());
+        let found = check_once(&socket, &lookup).await;
+        assert_eq!(
+            found,
+            if kept_open {
+                Recheck::Active
+            } else {
+                Recheck::Closed
+            },
+            "{role} row"
+        );
+    }
+}
+
 /// Guard: the token is never written to a log line, on the good path or any refusal.
 #[tokio::test]
 #[ignore = "requires Postgres"]

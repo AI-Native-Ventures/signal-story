@@ -1768,6 +1768,158 @@ pub(crate) mod tests {
         );
     }
 
+    /// The real-connection tests that shorten the recheck use a process-wide override, so they
+    /// take turns.
+    static RECHECK_OVERRIDE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Ruling R91 and the removal probe, through the real connection: a registered agent key
+    /// signs in over a real WebSocket (NIP-42, the real gate), and when its `member` row is
+    /// deleted, with nothing else done and nothing published, `handle_active_connection`'s own
+    /// recheck closes the socket within the recheck interval (shortened by the test hook; the
+    /// 30 second cadence itself is proven with a paused clock in `ss::socket_guard`).
+    #[tokio::test]
+    #[ignore = "requires Postgres and Redis"]
+    async fn deleting_an_agents_roster_row_closes_its_socket_through_the_real_connection() {
+        use crate::ss::test_support::TestDb;
+        use buzz_core::tenant::{CommunityId, SS_COMMUNITY_ID};
+
+        let db = TestDb::new().await;
+        let mut state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+        let redis_url = std::env::var("BUZZ_TEST_REDIS_URL")
+            .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_owned());
+        let redis = deadpool_redis::Config::from_url(redis_url)
+            .create_pool(Some(deadpool_redis::Runtime::Tokio1))
+            .expect("redis pool");
+        Arc::get_mut(&mut state)
+            .expect("the test state is not shared yet")
+            .admission_rate_limiter =
+            Arc::new(buzz_pubsub::rate_limiter::RedisRateLimiter::new(redis));
+
+        let agent = Keys::generate();
+        let agent_hex = agent.public_key().to_hex();
+        sqlx::query(
+            "INSERT INTO relay_members (community_id, pubkey, role) VALUES ($1, $2, 'member')",
+        )
+        .bind(SS_COMMUNITY_ID)
+        .bind(&agent_hex)
+        .execute(&db.owner)
+        .await
+        .expect("register the agent key");
+
+        let tenant = TenantContext::resolved(
+            CommunityId::from_uuid(SS_COMMUNITY_ID),
+            "api.canary.signalstory.co.za".to_owned(),
+        );
+        let expected_relay_url: RelayUrl =
+            crate::api::bridge::nip42_expected_relay_url(&state.config.relay_url, &tenant)
+                .parse()
+                .expect("expected NIP-42 relay URL");
+        let route_state = Arc::clone(&state);
+        let route_tenant = tenant.clone();
+        let app = Router::new().route(
+            "/",
+            get(move |ws: WebSocketUpgrade| {
+                let state = Arc::clone(&route_state);
+                let tenant = route_tenant.clone();
+                async move {
+                    ws.on_upgrade(move |socket| async move {
+                        let control = CommunityConnectionControl::new(CancellationToken::new());
+                        handle_active_connection(
+                            socket,
+                            state,
+                            "127.0.0.1:1234".parse().expect("client address"),
+                            tenant,
+                            Uuid::new_v4(),
+                            control,
+                        )
+                        .await;
+                    })
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let address = listener.local_addr().expect("listener address");
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve");
+        });
+        let _recheck_turn = RECHECK_OVERRIDE_LOCK.lock().await;
+        crate::ss::socket_guard::set_recheck_every_for_test(Some(Duration::from_millis(150)));
+
+        let (mut client, _) = connect_async(format!("ws://{address}/"))
+            .await
+            .expect("connect");
+        let Some(Ok(Message::Text(challenge_text))) = client.next().await else {
+            panic!("expected the AUTH challenge")
+        };
+        let challenge_json: serde_json::Value =
+            serde_json::from_str(&challenge_text).expect("challenge json");
+        let challenge = challenge_json[1].as_str().expect("challenge string");
+        let auth_event = EventBuilder::auth(challenge, expected_relay_url)
+            .sign_with_keys(&agent)
+            .expect("sign AUTH");
+        client
+            .send(Message::Text(
+                serde_json::json!(["AUTH", auth_event]).to_string().into(),
+            ))
+            .await
+            .expect("send AUTH");
+        let ok = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match client.next().await {
+                    Some(Ok(Message::Text(text))) => {
+                        let frame: serde_json::Value = serde_json::from_str(&text).expect("json");
+                        if frame[0] == "OK" {
+                            return frame;
+                        }
+                    }
+                    Some(Ok(_)) => {}
+                    other => panic!("the socket ended before AUTH was answered: {other:?}"),
+                }
+            }
+        })
+        .await
+        .expect("AUTH answered");
+        assert_eq!(ok[2], true, "the registered agent key signs in: {ok}");
+
+        // Through three rechecks the socket stays open.
+        let still_open = tokio::time::timeout(Duration::from_millis(600), async {
+            loop {
+                match client.next().await {
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return false,
+                    Some(Ok(_)) => {}
+                }
+            }
+        })
+        .await
+        .is_err();
+        assert!(still_open, "a registered agent key keeps its socket");
+
+        // The row goes: nothing else is told.
+        let deleted =
+            sqlx::query("DELETE FROM relay_members WHERE community_id = $1 AND pubkey = $2")
+                .bind(SS_COMMUNITY_ID)
+                .bind(&agent_hex)
+                .execute(&db.owner)
+                .await
+                .expect("delete the roster row")
+                .rows_affected();
+        assert_eq!(deleted, 1);
+
+        let ended = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                match client.next().await {
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return,
+                    Some(Ok(_)) => {}
+                }
+            }
+        })
+        .await;
+        crate::ss::socket_guard::set_recheck_every_for_test(None);
+        server.abort();
+        let _ = server.await;
+        ended.expect("the socket of a deleted agent row was closed by the recheck");
+    }
+
     /// R88 on the WebSocket: a registered agent key (a `relay_members` row, not an admin device)
     /// signs in over a real socket through the real `handle_active_connection`, and a key that is
     /// not registered is refused at AUTH.
@@ -1970,6 +2122,7 @@ pub(crate) mod tests {
         let server = tokio::spawn(async move {
             axum::serve(listener, app).await.expect("serve");
         });
+        let _recheck_turn = RECHECK_OVERRIDE_LOCK.lock().await;
         crate::ss::socket_guard::set_recheck_every_for_test(Some(Duration::from_millis(150)));
 
         let (mut client, _) = connect_async(format!("ws://{address}/"))

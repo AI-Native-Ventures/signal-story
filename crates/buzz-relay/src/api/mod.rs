@@ -118,6 +118,32 @@ pub mod relay_members {
         })
     }
 
+    /// Whether the relay roster admits `pubkey_hex` to `community`.
+    ///
+    /// Colony communities: any `relay_members` row. Signal Story (ruling R91): only a row whose
+    /// role is `member`, which is what a registered agent key gets. An `owner` or `admin` row
+    /// (from a `RELAY_OWNER_PUBKEY` bootstrap, an operator transfer, a manual insert) grants
+    /// nothing there, so no roster staff can exist as a way in.
+    pub(crate) async fn roster_admits(
+        state: &AppState,
+        community: CommunityId,
+        pubkey_hex: &str,
+    ) -> Result<bool, String> {
+        if *community.as_uuid() == SS_COMMUNITY_ID {
+            let row = state
+                .db
+                .get_relay_member(community, pubkey_hex)
+                .await
+                .map_err(|e| format!("relay membership check failed: {e}"))?;
+            return Ok(row.is_some_and(|member| member.role == "member"));
+        }
+        state
+            .db
+            .is_relay_member(community, pubkey_hex)
+            .await
+            .map_err(|e| format!("relay membership check failed: {e}"))
+    }
+
     /// Return the sole NIP-OA credential header, if one was supplied.
     ///
     /// Repeated security-sensitive headers are ambiguous across HTTP stacks,
@@ -158,14 +184,10 @@ pub mod relay_members {
                 SsDevice::Unknown => {}
             }
         }
-        // Colony's roster. In Signal Story this is where registered agent keys are admitted: a
-        // key that is not an admin device is a member only when it was registered as one (R88).
-        let is_member = state
-            .db
-            .is_relay_member(community, &pubkey_hex)
-            .await
-            .map_err(|e| format!("relay membership check failed: {e}"))?;
-        if is_member {
+        // The relay roster. In Signal Story this is where registered agent keys are admitted: a
+        // key that is not an admin device is a member only when it was registered as one with the
+        // role `member` (R88, R91).
+        if roster_admits(state, community, &pubkey_hex).await? {
             return Ok(MembershipDecision::Member);
         }
 
