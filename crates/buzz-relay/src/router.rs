@@ -231,6 +231,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(crate::ss::settings::router(
             state.db.ss_writer_pool().clone(),
         ))
+        // Signal Story activity log, same rule: 401 until the sign-in middleware exists.
+        .merge(crate::ss::activity::router(
+            state.db.ss_writer_pool().clone(),
+        ))
         .merge(media_router)
         .merge(git_router)
         .merge(git_policy_router);

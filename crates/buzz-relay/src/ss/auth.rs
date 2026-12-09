@@ -5,6 +5,9 @@
 //! request extensions. Until that middleware exists nothing inserts a session, so every
 //! Signal Story admin route answers 401: the routes fail closed.
 
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+
 use super::activity::Actor;
 
 /// What a signed-in admin may be allowed to do. Task 8 extends this list.
@@ -14,6 +17,8 @@ pub enum Permission {
     ChangeAgentInstructions,
     /// Connect accounts and invite admins (the `connections.*` settings).
     ConnectAccountsInviteAdmins,
+    /// Read the activity log. Task 8 decides which roles hold it.
+    ViewActivity,
 }
 
 /// A signed-in admin as the routes see them. Task 8's middleware builds it from the sign-in.
@@ -31,11 +36,23 @@ impl AdminSession {
 
     /// Who is acting.
     pub fn actor(&self) -> Actor {
-        self.actor
+        self.actor.clone()
     }
 
     /// Whether this admin holds `permission`.
     pub fn allows(&self, permission: Permission) -> bool {
         self.permissions.contains(&permission)
+    }
+}
+
+/// The signed-in admin, if the sign-in middleware (Task 8) put one in the request. A route turns
+/// `None` into 401, so a request nobody signed in for gets nothing.
+pub(super) struct MaybeSession(pub(super) Option<AdminSession>);
+
+impl<S: Send + Sync> FromRequestParts<S> for MaybeSession {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(parts.extensions.get::<AdminSession>().cloned()))
     }
 }
