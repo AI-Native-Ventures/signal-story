@@ -468,3 +468,33 @@ fn the_divisor_is_the_setting_not_the_calendar_length() {
     let paused = windows(&[on(2026, 11, 20, Kind::PauseStart)], LeaveRule::Stops);
     assert_eq!(absent_days_in_month(&paused, december()), 31);
 }
+
+#[test]
+fn an_open_ended_break_runs_until_a_resume() {
+    // "Until I say": until is NaiveDate::MAX. From 8 December that is 8 to 31 = 24 days.
+    let open = on(
+        2026,
+        12,
+        8,
+        Kind::BreakStart {
+            until: NaiveDate::MAX,
+        },
+    );
+    assert_eq!(absent(&[open], LeaveRule::Stops), 24);
+    // Every later month is whole.
+    assert_eq!(
+        absent_days(&[open], date(2027, 1, 1), MONTH_DAYS, LeaveRule::Stops),
+        30
+    );
+    // The month before is untouched.
+    assert_eq!(
+        absent_days(&[open], date(2026, 11, 1), MONTH_DAYS, LeaveRule::Stops),
+        0
+    );
+    // A resume on 20 December ends it: 8 to 19 is 12 days.
+    let back = on(2026, 12, 20, Kind::Resume);
+    assert_eq!(absent(&[open, back], LeaveRule::Stops), 12);
+    // Leaving closes it too, and carries_on then counts only up to the leave day (8 to 14).
+    let left = on(2026, 12, 15, Kind::Left);
+    assert_eq!(absent(&[open, left], LeaveRule::CarriesOn), 7);
+}

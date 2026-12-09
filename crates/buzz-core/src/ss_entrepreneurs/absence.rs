@@ -175,7 +175,8 @@ pub fn absent_days(
 }
 
 /// A stream after absence: `stream * (month_days - min(absent, month_days)) / month_days`,
-/// rounded half up once. `absent == 0` returns the stream unchanged and `absent >= month_days`
+/// rounded half up once. `stream` is never negative: a reversal negates the stored cents, it
+/// never calls this (see `div_half_up`). `absent == 0` returns the stream unchanged and `absent >= month_days`
 /// returns 0. A zero `month_days` returns 0. `month_days` is the `billing.month_days` setting
 /// (30), not the calendar length of the month.
 pub fn reduce(stream: i64, absent: u32, month_days: u32) -> i64 {
@@ -213,18 +214,20 @@ pub fn break_preview(monthly: i64, days: u32, month_days: u32) -> BreakPreview {
 
 /// Whole rand with a comma between thousands: 12500 becomes "12,500".
 fn group_thousands(rand: i64) -> String {
-    let digits = rand.unsigned_abs().to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3 + 1);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
+    // Groups of three digits from the right, joined with commas. No `%` and no
+    // `is_multiple_of`, so it builds on the declared rust-version (1.88) and passes clippy.
+    let digits = rand.unsigned_abs().to_string().into_bytes();
+    let mut groups: Vec<&str> = digits
+        .rchunks(3)
+        .map(|chunk| std::str::from_utf8(chunk).unwrap_or_default())
+        .collect();
+    groups.reverse();
+    let grouped = groups.join(",");
     if rand < 0 {
-        grouped.insert(0, '-');
+        format!("-{grouped}")
+    } else {
+        grouped
     }
-    grouped
 }
 
 #[cfg(test)]

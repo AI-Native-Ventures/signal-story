@@ -107,7 +107,9 @@ pub fn days_in_month(
 }
 
 /// What one cover day pays: `absent_monthly / month_days` half up for another person, 0 when
-/// Success covers. `absent_monthly` is the absent person's full monthly amount on that client.
+/// Success covers. `absent_monthly` is the absent person's full monthly amount on that client
+/// and is never negative: a reversal negates the stored cents, it never calls this. To pay a
+/// whole business in a month use [`business_pay`], which also applies the per business cap.
 pub fn pay(absent_monthly: i64, covered_by: CoveredBy, month_days: u32) -> i64 {
     match covered_by {
         CoveredBy::Another => div_half_up(absent_monthly, i64::from(month_days)),
@@ -115,21 +117,85 @@ pub fn pay(absent_monthly: i64, covered_by: CoveredBy, month_days: u32) -> i64 {
     }
 }
 
-/// What `cover_days` cover days on one client pay in all: `cover_days` times [`pay`], but never
-/// more than the absent person's full monthly amount (each day rounds up on its own, so 30 days
-/// of R800 would otherwise be 80010 cents). Success pays 0.
-pub fn total_pay(
+/// Why a business total could not be worked out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PayError {
+    /// The absent person's monthly amount is negative. Amounts here are never negative: a
+    /// reversal negates the stored cents and is never recomputed (see `div_half_up`).
+    #[error("the monthly amount is negative")]
+    NegativeAmount,
+    /// The cover days belong to more than one business. The cap is per business, so call
+    /// once per business.
+    #[error("cover days from more than one business")]
+    MixedBusinesses,
+}
+
+/// What each person is paid for covering one business in one month, with the cap that the sum
+/// is never above the absent person's full monthly amount (`absent_monthly`, never negative).
+///
+/// `cover_days` are the capped days of that one business and month (from [`days_in_month`]).
+/// Each person earns [`pay`] per day, rounded half up per day (so 2 days of R800 are 5334).
+/// Per day rounding can push the sum a few cents over the monthly amount (30 days of R800 would
+/// be 80010); the excess is taken off the person whose last cover day is latest, then, if
+/// needed, the next latest, and so on. Ties on the last day go to the lowest person id, so the
+/// answer never depends on input order.
+///
+/// Returns one `(person, cents)` per person with cover days, sorted by person id. Success
+/// covering pays everyone 0. Call once per business: the cap is per business, never per person.
+pub fn business_pay(
     absent_monthly: i64,
     covered_by: CoveredBy,
     month_days: u32,
-    cover_days: u32,
-) -> i64 {
-    let total = pay(absent_monthly, covered_by, month_days).saturating_mul(i64::from(cover_days));
-    if absent_monthly >= 0 {
-        min(total, absent_monthly)
-    } else {
-        total
+    cover_days: &[CoverDay],
+) -> Result<Vec<(Uuid, i64)>, PayError> {
+    if absent_monthly < 0 {
+        return Err(PayError::NegativeAmount);
     }
+    if let Some(first) = cover_days.first() {
+        if cover_days
+            .iter()
+            .any(|cover| cover.business != first.business)
+        {
+            return Err(PayError::MixedBusinesses);
+        }
+    }
+    let per_day = pay(absent_monthly, covered_by, month_days);
+
+    // Per person: how many days and the latest one.
+    let mut people: BTreeMap<Uuid, (u32, NaiveDate)> = BTreeMap::new();
+    for cover in cover_days {
+        let entry = people.entry(cover.who).or_insert((0, cover.day));
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = entry.1.max(cover.day);
+    }
+    let mut paid: BTreeMap<Uuid, i64> = people
+        .iter()
+        .map(|(who, (days, _))| (*who, per_day.saturating_mul(i64::from(*days))))
+        .collect();
+
+    let total: i64 = paid
+        .values()
+        .fold(0_i64, |sum, cents| sum.saturating_add(*cents));
+    let mut excess = total.saturating_sub(absent_monthly).max(0);
+    if excess > 0 {
+        // Latest last cover day first, then the lowest person id.
+        let mut order: Vec<(Uuid, NaiveDate)> = people
+            .iter()
+            .map(|(who, (_, last))| (*who, *last))
+            .collect();
+        order.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        for (who, _) in order {
+            if excess == 0 {
+                break;
+            }
+            if let Some(cents) = paid.get_mut(&who) {
+                let take = min(excess, *cents);
+                *cents -= take;
+                excess -= take;
+            }
+        }
+    }
+    Ok(paid.into_iter().collect())
 }
 
 #[cfg(test)]

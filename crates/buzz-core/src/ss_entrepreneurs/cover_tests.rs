@@ -212,10 +212,29 @@ fn december() -> NaiveDate {
 fn gate_figure_for_corner_bakery_is_333_a_day() {
     // Corner Bakery R100 a month: 10000 / 30 = 333.33, so 333 a day, 666 for two days.
     assert_eq!(pay(10_000, CoveredBy::Another, MONTH_DAYS), 333);
-    assert_eq!(total_pay(10_000, CoveredBy::Another, MONTH_DAYS, 2), 666);
+    let bakery = business_pay(
+        10_000,
+        CoveredBy::Another,
+        MONTH_DAYS,
+        &[
+            cover_day(thabo(), corner_bakery(), 9),
+            cover_day(thabo(), corner_bakery(), 10),
+        ],
+    );
+    assert_eq!(bakery, Ok(vec![(thabo(), 666)]));
     // Nomsa Beauty R800 a month: 2667 a day, 5334 for two days.
-    assert_eq!(total_pay(80_000, CoveredBy::Another, MONTH_DAYS, 2), 5_334);
-    assert_eq!(total_pay(80_000, CoveredBy::Success, MONTH_DAYS, 2), 0);
+    let rows = [
+        cover_day(thabo(), nomsa_beauty(), 9),
+        cover_day(thabo(), nomsa_beauty(), 10),
+    ];
+    assert_eq!(
+        business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &rows),
+        Ok(vec![(thabo(), 5_334)])
+    );
+    assert_eq!(
+        business_pay(80_000, CoveredBy::Success, MONTH_DAYS, &rows),
+        Ok(vec![(thabo(), 0)])
+    );
 }
 
 #[test]
@@ -243,11 +262,10 @@ fn a_31_day_month_pays_30_cover_days_and_never_more_than_the_monthly() {
         Some(date(2026, 12, 30))
     );
     // Thirty days at 2667 would be 80010: the total stops at the monthly amount.
-    let paid = total_pay(80_000, CoveredBy::Another, MONTH_DAYS, 30);
-    assert_eq!(paid, 80_000);
+    let paid = business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &covered);
+    assert_eq!(paid, Ok(vec![(thabo(), 80_000)]));
     let unrounded = pay(80_000, CoveredBy::Another, MONTH_DAYS) * 30;
     assert_eq!(unrounded, 80_010);
-    assert!(paid <= 80_000);
     // And 31 days, had they all counted, would pass it.
     assert!(pay(80_000, CoveredBy::Another, MONTH_DAYS) * 31 > 80_000);
 }
@@ -332,5 +350,139 @@ fn month_cap_does_not_depend_on_input_order() {
     assert_eq!(
         days_in_month(&rows, &break_windows(), december(), MONTH_DAYS),
         first
+    );
+}
+
+fn cover_day(who: Uuid, business: Uuid, day: u32) -> CoverDay {
+    CoverDay {
+        who,
+        business,
+        day: date(2026, 12, day),
+    }
+}
+
+fn sum(paid: &[(Uuid, i64)]) -> i64 {
+    paid.iter().map(|(_, cents)| cents).sum()
+}
+
+fn cents_for(paid: &[(Uuid, i64)], who: Uuid) -> Option<i64> {
+    paid.iter().find(|(id, _)| *id == who).map(|(_, c)| *c)
+}
+
+#[test]
+fn two_coverers_with_15_days_each_sum_to_80000() {
+    // Thabo 1 to 15 December, Lerato 16 to 30: 2 x 15 x 2667 = 80010, 10 cents over.
+    let rows: Vec<CoverDay> = (1..=15)
+        .map(|day| cover_day(thabo(), nomsa_beauty(), day))
+        .chain((16..=30).map(|day| cover_day(lerato(), nomsa_beauty(), day)))
+        .collect();
+    let paid = business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &rows).expect("paid");
+    assert_eq!(sum(&paid), 80_000);
+    // The excess comes off Lerato, whose last cover day (30 December) is the latest.
+    assert_eq!(cents_for(&paid, thabo()), Some(40_005));
+    assert_eq!(cents_for(&paid, lerato()), Some(39_995));
+    // Sorted by person id (Lerato 0x1e4a before Thabo 0x7ab0).
+    assert_eq!(paid[0].0, lerato());
+    assert_eq!(paid[1].0, thabo());
+}
+
+#[test]
+fn one_coverer_with_30_days_gets_the_monthly_amount() {
+    let rows: Vec<CoverDay> = (1..=30)
+        .map(|day| cover_day(thabo(), nomsa_beauty(), day))
+        .collect();
+    assert_eq!(
+        business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &rows),
+        Ok(vec![(thabo(), 80_000)])
+    );
+}
+
+#[test]
+fn three_coverers_sum_to_80000_and_the_latest_pays_the_excess() {
+    // 10 days each: 3 x 26670 = 80010.
+    let third = Uuid::from_u128(0x5150);
+    let rows: Vec<CoverDay> = (1..=10)
+        .map(|day| cover_day(thabo(), nomsa_beauty(), day))
+        .chain((11..=20).map(|day| cover_day(lerato(), nomsa_beauty(), day)))
+        .chain((21..=30).map(|day| cover_day(third, nomsa_beauty(), day)))
+        .collect();
+    let paid = business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &rows).expect("paid");
+    assert_eq!(paid.len(), 3);
+    assert_eq!(sum(&paid), 80_000);
+    assert_eq!(cents_for(&paid, third), Some(26_660));
+    assert_eq!(cents_for(&paid, thabo()), Some(26_670));
+    assert_eq!(cents_for(&paid, lerato()), Some(26_670));
+    // Input order changes nothing.
+    let mut shuffled = rows.clone();
+    shuffled.reverse();
+    assert_eq!(
+        business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &shuffled),
+        Ok(paid)
+    );
+}
+
+#[test]
+fn a_tie_on_the_last_day_takes_the_excess_off_the_lowest_person_id() {
+    // Both cover 1 to 15 December: same last day. Lerato (0x1e4a) has the lower id than
+    // Thabo (0x7ab0), so she gives up the 10 cents.
+    let rows: Vec<CoverDay> = (1..=15)
+        .flat_map(|day| {
+            [
+                cover_day(thabo(), nomsa_beauty(), day),
+                cover_day(lerato(), nomsa_beauty(), day),
+            ]
+        })
+        .collect();
+    let paid = business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &rows).expect("paid");
+    assert_eq!(sum(&paid), 80_000);
+    assert_eq!(paid, vec![(lerato(), 39_995), (thabo(), 40_005)]);
+}
+
+#[test]
+fn an_excess_bigger_than_one_person_spills_to_the_next_latest() {
+    // R0.03 a month over 4 days: 1 cent a day. Five people cover one day each: 5 cents against
+    // 3, so 2 cents come off, one from each of the two latest (days 5 and 4).
+    let ids: Vec<Uuid> = (1..=5).map(Uuid::from_u128).collect();
+    let rows: Vec<CoverDay> = ids
+        .iter()
+        .zip(1..=5)
+        .map(|(who, day)| cover_day(*who, corner_bakery(), day))
+        .collect();
+    let paid = business_pay(3, CoveredBy::Another, 4, &rows).expect("paid");
+    assert_eq!(sum(&paid), 3);
+    assert_eq!(
+        paid,
+        vec![
+            (ids[0], 1),
+            (ids[1], 1),
+            (ids[2], 1),
+            (ids[3], 0),
+            (ids[4], 0)
+        ]
+    );
+}
+
+#[test]
+fn no_cover_days_pay_nobody() {
+    assert_eq!(
+        business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &[]),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn negative_amounts_are_an_error_and_mixed_businesses_too() {
+    let rows = [cover_day(thabo(), nomsa_beauty(), 9)];
+    assert_eq!(
+        business_pay(-80_000, CoveredBy::Another, MONTH_DAYS, &rows),
+        Err(PayError::NegativeAmount)
+    );
+    let mixed = [
+        cover_day(thabo(), nomsa_beauty(), 9),
+        cover_day(thabo(), corner_bakery(), 9),
+    ];
+    assert_eq!(
+        business_pay(80_000, CoveredBy::Another, MONTH_DAYS, &mixed),
+        Err(PayError::MixedBusinesses)
     );
 }
