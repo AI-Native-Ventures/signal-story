@@ -96,7 +96,9 @@ function buildHtml({ title, styles, markup, width, height, outDir, blobMap, name
   ]
     .join("\n")
     .replace(/\/_blob\/([0-9a-f]{32})/g, (_, id) => {
-      const stored = blobMap[id];
+      // An entry is a path, or an object { path, source } when the image's origin is recorded.
+      const entry = blobMap[id];
+      const stored = typeof entry === "string" ? entry : entry?.path;
       if (!stored) throw new Error(`${name}: unknown blob ${id} (not in tools/refs/blob-map.json)`);
       return relativeUrl(outDir, path.join(repoRoot, stored));
     });

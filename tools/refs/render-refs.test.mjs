@@ -75,6 +75,18 @@ test("blob urls are rewritten through blob-map.json", async () => {
   assert.equal(r.externalRequests.length, 0);
 });
 
+test("blob-map.json: every entry is a path or { path, source }, and the kasi-coals photo records its source", () => {
+  const map = JSON.parse(readFileSync(new URL("./blob-map.json", import.meta.url), "utf8"));
+  for (const [id, entry] of Object.entries(map)) {
+    assert.match(id, /^[0-9a-f]{32}$/);
+    const stored = typeof entry === "string" ? entry : entry.path;
+    assert.match(stored, /^(ui-refs|packages\/ui)\//, id);
+  }
+  const photo = Object.values(map).find((e) => typeof e === "object" && e.path.endsWith("sample-site-kasi-coals.webp"));
+  assert.ok(photo, "the kasi-coals entry is an object");
+  assert.match(photo.source, /owner/);
+});
+
 test("unwrap rejects a blob id that is not in blob-map.json", async () => {
   const canvases = tmp("badblob");
   mkdirSync(join(canvases, "admin"));
