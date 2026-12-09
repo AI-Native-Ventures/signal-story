@@ -92,7 +92,8 @@ pub mod relay_members {
     }
 
     /// What Signal Story's device table says about a key.
-    enum SsDevice {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum SsDevice {
         Active,
         SignedOut,
         Unknown,
@@ -100,7 +101,7 @@ pub mod relay_members {
 
     /// Signal Story admits exactly the device keys that are registered, not signed out and
     /// belong to an active admin. Two primary key reads on `ss_admin_devices` and `ss_admins`.
-    async fn ss_device(state: &AppState, pubkey_hex: &str) -> Result<SsDevice, String> {
+    pub(crate) async fn ss_device(state: &AppState, pubkey_hex: &str) -> Result<SsDevice, String> {
         let mut conn = state
             .db
             .ss_writer_pool()

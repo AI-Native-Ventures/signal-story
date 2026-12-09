@@ -21,12 +21,16 @@ pub mod permission;
 pub mod session;
 /// Typed, versioned settings: read, change (with an activity line) and the HTTP routes.
 pub mod settings;
+/// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
+pub mod socket_guard;
 
 #[cfg(test)]
 mod admins_postgres_tests;
 #[cfg(test)]
 mod auth_postgres_tests;
 #[cfg(test)]
+mod explain_postgres_tests;
+#[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
