@@ -80,7 +80,6 @@ export type AdminNavProps = {
   disabled?: readonly AdminNavId[];
   /** Where a destination goes. Default `#<id>`. */
   href?: (id: AdminNavId) => string;
-  /** Called when a destination is picked (click, Enter). Call `event.preventDefault()` to route client side. */
   /** Called for a plain left click on a link; a Cmd, Ctrl or Shift click is left to the browser (a new tab). Call `preventDefault()` here to navigate without a page load. */
   onNavigate?: (id: AdminNavId, event: MouseEvent<HTMLElement>) => void;
 };
