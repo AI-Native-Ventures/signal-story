@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::cents::pct_bps;
 use super::commission::{Rules, Step};
+use super::lifecycle::Status;
 
 /// A trial person may hold at most this many waiting trial calls at once.
 pub const TRIAL_MAX_WAITING: u32 = 2;
@@ -192,6 +193,8 @@ pub enum RecordError {
     CallBackNotInFuture,
     /// The call is already done or off the list.
     AlreadyClosed,
+    /// Nobody is assigned yet, so nobody can have called.
+    NotAssigned,
 }
 
 /// Apply a result to a call. Only a no answer uses a try; the third no answer
@@ -202,8 +205,10 @@ pub fn record(
     now: DateTime<Utc>,
     max_tries: u32,
 ) -> Result<Transition, RecordError> {
-    if matches!(call.state, CallState::Done | CallState::LeftList) {
-        return Err(RecordError::AlreadyClosed);
+    match call.state {
+        CallState::Done | CallState::LeftList => return Err(RecordError::AlreadyClosed),
+        CallState::WaitingUnassigned => return Err(RecordError::NotAssigned),
+        CallState::ToCall | CallState::CallBack => {}
     }
     let keep = call.tries_used;
     let done = |effects: Vec<Effect>| Transition {
@@ -254,19 +259,9 @@ pub fn record(
 pub struct WaitingCall<'a> {
     /// The business's area.
     pub area: &'a str,
-}
-
-/// Where a candidate is in their life with us, as far as taking calls goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Standing {
-    /// Fully active.
-    Active,
-    /// On trial: gets at most [`TRIAL_MAX_WAITING`] waiting trial calls.
-    Trial,
-    /// On a break.
-    OnBreak,
-    /// Paused for no activity.
-    Paused,
+    /// A trial call (`ss_calls.is_trial`): it goes only to people on trial. Every other call
+    /// goes only to active people. The sweep decides which calls are trial calls.
+    pub is_trial: bool,
 }
 
 /// A time they take calls, in Johannesburg local time.
@@ -285,8 +280,8 @@ pub struct Hours {
 pub struct Candidate {
     /// Their id.
     pub id: Uuid,
-    /// Their standing.
-    pub standing: Standing,
+    /// Their lifecycle status. Only `Active` and `Trial` can ever be picked.
+    pub status: Status,
     /// Their area.
     pub area: String,
     /// When they take calls. Nobody with no hours is ever picked.
@@ -311,10 +306,14 @@ fn same_area(a: &str, b: &str) -> bool {
 
 /// Pick who gets a call, or `None` when nobody is free (the call then waits unassigned).
 ///
-/// Skipped: anyone on a break or paused, anyone outside their hours (Johannesburg), anyone
-/// with `max_waiting` calls already, and a trial person with [`TRIAL_MAX_WAITING`] trial calls
-/// waiting. Among the rest: active before trial, then same area, then fewest waiting, then the
-/// lowest id so the choice is repeatable.
+/// - A trial call goes only to people on trial, and each may hold at most
+///   [`TRIAL_MAX_WAITING`] waiting trial calls.
+/// - Any other call goes only to active people, never to someone on trial.
+/// - Nobody on a break, paused or anywhere else is picked; nobody outside their hours
+///   (Johannesburg weekday and time), and nobody with `max_waiting` calls already.
+///
+/// Among the rest: same area first, then fewest waiting, then the lowest id so the choice is
+/// repeatable.
 pub fn pick(
     now: DateTime<Utc>,
     call: &WaitingCall<'_>,
@@ -323,16 +322,15 @@ pub fn pick(
 ) -> Option<Uuid> {
     candidates
         .iter()
-        .filter(|person| match person.standing {
-            Standing::Active => true,
-            Standing::Trial => person.waiting_trial < TRIAL_MAX_WAITING,
-            Standing::OnBreak | Standing::Paused => false,
+        .filter(|person| match (call.is_trial, person.status) {
+            (true, Status::Trial) => person.waiting_trial < TRIAL_MAX_WAITING,
+            (false, Status::Active) => true,
+            _ => false,
         })
         .filter(|person| person.waiting < max_waiting)
         .filter(|person| inside_hours(now, &person.hours))
         .min_by_key(|person| {
             (
-                person.standing != Standing::Active,
                 !same_area(&person.area, call.area),
                 person.waiting,
                 person.id,

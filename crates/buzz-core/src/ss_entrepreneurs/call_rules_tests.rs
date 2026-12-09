@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::ss_entrepreneurs::commission::{BaseRule, PaidRule, Rules, UpgradeRule};
+use crate::ss_entrepreneurs::lifecycle::Status;
 
 fn utc(y: i32, m: u32, d: u32, h: u32, min: u32, s: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(y, m, d, h, min, s)
@@ -207,10 +208,24 @@ fn hours_all_week(from: u32, to: u32) -> Vec<Hours> {
     .collect()
 }
 
-fn person(n: u128, standing: Standing, area: &str, waiting: u32) -> Candidate {
+fn normal(area: &str) -> WaitingCall<'_> {
+    WaitingCall {
+        area,
+        is_trial: false,
+    }
+}
+
+fn trial_call(area: &str) -> WaitingCall<'_> {
+    WaitingCall {
+        area,
+        is_trial: true,
+    }
+}
+
+fn person(n: u128, status: Status, area: &str, waiting: u32) -> Candidate {
     Candidate {
         id: Uuid::from_u128(n),
-        standing,
+        status,
         area: area.to_string(),
         hours: hours_all_week(8, 18),
         waiting,
@@ -222,15 +237,15 @@ fn person(n: u128, standing: Standing, area: &str, waiting: u32) -> Candidate {
 fn pick_prefers_active_same_area_inside_hours_with_fewest_waiting() {
     // 10:00 on a Saturday, Johannesburg.
     let now = local(2026, 12, 12, 10, 0, 0);
-    let call = WaitingCall { area: "Soweto" };
-    let mut on_break = person(1, Standing::OnBreak, "Soweto", 0);
+    let call = normal("Soweto");
+    let mut on_break = person(1, Status::OnBreak, "Soweto", 0);
     on_break.hours = hours_all_week(8, 18);
-    let mut late = person(2, Standing::Active, "Soweto", 0);
+    let mut late = person(2, Status::Active, "Soweto", 0);
     late.hours = hours_all_week(12, 18);
-    let busy = person(3, Standing::Active, "Soweto", 4);
-    let free = person(4, Standing::Active, "Soweto", 1);
-    let elsewhere = person(5, Standing::Active, "Durban", 0);
-    let trial = person(6, Standing::Trial, "Soweto", 0);
+    let busy = person(3, Status::Active, "Soweto", 4);
+    let free = person(4, Status::Active, "Soweto", 1);
+    let elsewhere = person(5, Status::Active, "Durban", 0);
+    let trial = person(6, Status::Trial, "Soweto", 0);
     let all = [on_break, late, busy, free, elsewhere, trial];
     assert_eq!(pick(now, &call, &all, 10), Some(Uuid::from_u128(4)));
     // Only the break and the late person are left: nobody free.
@@ -238,7 +253,7 @@ fn pick_prefers_active_same_area_inside_hours_with_fewest_waiting() {
     // Same area beats a quieter person in another area.
     assert_eq!(pick(now, &call, &all[2..5], 10), Some(Uuid::from_u128(4)));
     // Nobody in the area: the active person in Durban takes it, ahead of the trial person.
-    let other_area = WaitingCall { area: "Cape Town" };
+    let other_area = normal("Cape Town");
     assert_eq!(
         pick(now, &other_area, &all[4..], 10),
         Some(Uuid::from_u128(5))
@@ -249,8 +264,8 @@ fn pick_prefers_active_same_area_inside_hours_with_fewest_waiting() {
 
 #[test]
 fn pick_follows_johannesburg_hours_and_the_waiting_cap() {
-    let call = WaitingCall { area: "Soweto" };
-    let mut only_morning = person(1, Standing::Active, "Soweto", 0);
+    let call = normal("Soweto");
+    let mut only_morning = person(1, Status::Active, "Soweto", 0);
     only_morning.hours = vec![Hours {
         day: Weekday::Sat,
         from: NaiveTime::from_hms_opt(8, 0, 0).expect("time"),
@@ -262,7 +277,7 @@ fn pick_follows_johannesburg_hours_and_the_waiting_cap() {
     assert!(pick(local(2026, 12, 12, 12, 0, 0), &call, &people, 10).is_none());
     assert!(pick(local(2026, 12, 12, 7, 59, 59), &call, &people, 10).is_none());
     // 22:30 UTC on Friday 11 Dec is 00:30 local on Saturday: the weekday is the local one.
-    let mut after_midnight = person(3, Standing::Active, "Soweto", 0);
+    let mut after_midnight = person(3, Status::Active, "Soweto", 0);
     after_midnight.hours = vec![Hours {
         day: Weekday::Sat,
         from: NaiveTime::from_hms_opt(0, 0, 0).expect("time"),
@@ -279,18 +294,18 @@ fn pick_follows_johannesburg_hours_and_the_waiting_cap() {
     // 06:30 UTC on Saturday is 08:30 local.
     assert!(pick(utc(2026, 12, 12, 6, 30, 0), &call, &people, 10).is_some());
     // Someone at the waiting cap is not free.
-    let full = [person(2, Standing::Active, "Soweto", 10)];
+    let full = [person(2, Status::Active, "Soweto", 10)];
     assert_eq!(pick(local(2026, 12, 12, 10, 0, 0), &call, &full, 10), None);
-    let nine = [person(2, Standing::Active, "Soweto", 9)];
+    let nine = [person(2, Status::Active, "Soweto", 9)];
     assert!(pick(local(2026, 12, 12, 10, 0, 0), &call, &nine, 10).is_some());
 }
 
 #[test]
 fn a_trial_person_gets_at_most_two_waiting_trial_calls() {
     let now = local(2026, 12, 12, 10, 0, 0);
-    let call = WaitingCall { area: "Soweto" };
-    let mut trial = person(1, Standing::Trial, "Soweto", 2);
+    let mut trial = person(1, Status::Trial, "Soweto", 2);
     trial.waiting_trial = 1;
+    let call = trial_call("Soweto");
     assert_eq!(
         pick(now, &call, std::slice::from_ref(&trial), 10),
         Some(trial.id)
@@ -302,10 +317,10 @@ fn a_trial_person_gets_at_most_two_waiting_trial_calls() {
 #[test]
 fn pick_ties_break_on_the_lowest_id() {
     let now = local(2026, 12, 12, 10, 0, 0);
-    let call = WaitingCall { area: "soweto " };
+    let call = normal("soweto ");
     let people = [
-        person(9, Standing::Active, "Soweto", 1),
-        person(7, Standing::Active, "SOWETO", 1),
+        person(9, Status::Active, "Soweto", 1),
+        person(7, Status::Active, "SOWETO", 1),
     ];
     assert_eq!(pick(now, &call, &people, 10), Some(Uuid::from_u128(7)));
 }
@@ -362,4 +377,93 @@ fn reasons_and_states_use_the_stored_words() {
     assert_eq!(CallState::CallBack.as_str(), "call_back");
     assert_eq!(CallState::Done.as_str(), "done");
     assert_eq!(CallState::LeftList.as_str(), "left_list");
+}
+
+#[test]
+fn trial_calls_go_only_to_trial_people_and_normal_calls_only_to_active_people() {
+    let now = local(2026, 12, 12, 10, 0, 0);
+    let active = person(1, Status::Active, "Soweto", 0);
+    let trial = person(2, Status::Trial, "Soweto", 0);
+    let both = [active.clone(), trial.clone()];
+    assert_eq!(pick(now, &trial_call("Soweto"), &both, 10), Some(trial.id));
+    assert_eq!(pick(now, &normal("Soweto"), &both, 10), Some(active.id));
+    // No trial person free: a trial call waits, it never falls to an active person.
+    assert_eq!(pick(now, &trial_call("Soweto"), &both[..1], 10), None);
+    // No active person free: a normal call waits, it never falls to a trial person.
+    assert_eq!(pick(now, &normal("Soweto"), &both[1..], 10), None);
+}
+
+#[test]
+fn trial_call_prefers_same_area_inside_hours_with_fewest_waiting() {
+    let now = local(2026, 12, 12, 10, 0, 0);
+    let mut late = person(1, Status::Trial, "Soweto", 0);
+    late.hours = hours_all_week(12, 18);
+    let elsewhere = person(2, Status::Trial, "Durban", 0);
+    let busier = person(3, Status::Trial, "Soweto", 1);
+    let quiet = person(4, Status::Trial, "Soweto", 0);
+    let all = [late, elsewhere, busier, quiet];
+    assert_eq!(
+        pick(now, &trial_call("Soweto"), &all, 10),
+        Some(Uuid::from_u128(4))
+    );
+    assert_eq!(
+        pick(now, &trial_call("Soweto"), &all[..3], 10),
+        Some(Uuid::from_u128(3))
+    );
+    assert_eq!(
+        pick(now, &trial_call("Soweto"), &all[..2], 10),
+        Some(Uuid::from_u128(2))
+    );
+}
+
+/// The Task 49 gate: Thabo M. (active) and Sipho N. (active, no activity) are on the books,
+/// Nandi P. is on trial, and five test businesses have offers ignored for 72 hours. The
+/// sweep gives Nandi P. the trial calls, two waiting at a time, never Thabo or Sipho.
+#[test]
+fn gate_sweep_gives_nandi_the_trial_calls_not_thabo_or_sipho() {
+    let now = local(2026, 12, 4, 9, 0, 0);
+    let (thabo, sipho, nandi) = (10, 11, 12);
+    let mut nandi_row = person(nandi, Status::Trial, "Soweto", 0);
+    let people = |nandi_row: &Candidate| {
+        vec![
+            person(thabo, Status::Active, "Soweto", 0),
+            person(sipho, Status::Active, "Soweto", 0),
+            nandi_row.clone(),
+        ]
+    };
+    let mut given = Vec::new();
+    for _ in 0..5 {
+        let winner = pick(now, &trial_call("Soweto"), &people(&nandi_row), 10);
+        if let Some(id) = winner {
+            // The sweep records the assignment: one more trial call waiting on her.
+            nandi_row.waiting += 1;
+            nandi_row.waiting_trial += 1;
+            given.push(id);
+        }
+    }
+    // Two waiting at a time: the other three wait unassigned.
+    assert_eq!(given, vec![Uuid::from_u128(nandi); 2]);
+    // She records one: a place opens and the next trial call is hers.
+    nandi_row.waiting -= 1;
+    nandi_row.waiting_trial -= 1;
+    assert_eq!(
+        pick(now, &trial_call("Soweto"), &people(&nandi_row), 10),
+        Some(Uuid::from_u128(nandi))
+    );
+    // Ordinary calls in the same sweep go to Thabo and Sipho, never to Nandi.
+    let normal_winner = pick(now, &normal("Soweto"), &people(&nandi_row), 10);
+    assert_eq!(normal_winner, Some(Uuid::from_u128(thabo)));
+}
+
+#[test]
+fn a_call_nobody_has_yet_cannot_take_a_result() {
+    let now = utc(2026, 12, 12, 10, 0, 0);
+    let waiting = Call {
+        state: CallState::WaitingUnassigned,
+        tries_used: 0,
+    };
+    assert_eq!(
+        record(&waiting, &CallResult::NoAnswer, now, 3),
+        Err(RecordError::NotAssigned)
+    );
 }
