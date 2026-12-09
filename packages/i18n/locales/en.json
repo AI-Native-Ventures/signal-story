@@ -763,5 +763,52 @@
     "target": "Prospect target",
     "title": "Find the right fit.",
     "types": "Business types"
+  },
+  "messages": {
+    "allCampaigns": "All campaigns",
+    "breadcrumb": "Outreach",
+    "chat": {
+      "campaign": "Campaign",
+      "lastOpened": "Last opened the app",
+      "notices": "Notices today",
+      "noticesOf": "{sent} of {cap}",
+      "saidYes": "Said yes to WhatsApp notices",
+      "title": "This chat",
+      "with": "With"
+    },
+    "composer": {
+      "label": "Message",
+      "placeholder": "Write as Signal Story",
+      "send": "Send"
+    },
+    "day": {
+      "app": "{day}, in the app",
+      "whatsapp": "{day}, on WhatsApp"
+    },
+    "notice": {
+      "notOpenedDay": "WhatsApp notice sent. Not opened for {days} day.",
+      "notOpenedDays": "WhatsApp notice sent. Not opened for {days} days.",
+      "openedMinute": "WhatsApp notice sent. Opened after {minutes} minute.",
+      "openedMinutes": "WhatsApp notice sent. Opened after {minutes} minutes."
+    },
+    "notices": {
+      "askedToStop": "Asked us to stop",
+      "openedWithinHour": "Opened within an hour",
+      "sentToday": "Sent today",
+      "title": "WhatsApp notices"
+    },
+    "openLead": "Open lead",
+    "reply": {
+      "closed": "Outside the 24 hour WhatsApp window. You can reply when they write again."
+    },
+    "tabs": {
+      "agentsAnswering": "Agents answering",
+      "needsYou": "Needs you",
+      "quiet": "Quiet",
+      "withEntrepreneurs": "With entrepreneurs"
+    },
+    "takeOver": "Take over",
+    "thread": "Conversation with {name}",
+    "title": "Messages"
   }
 }
