@@ -43,7 +43,7 @@ pub struct Quote {
 
 /// `num / den` rounded to the nearest multiple of `step`, halves going up.
 /// `den` and `step` must be positive. Exact integer math, no floats.
-fn round_ratio_half_up(num: i128, den: i128, step: i128) -> i128 {
+pub(crate) fn round_ratio_half_up(num: i128, den: i128, step: i128) -> i128 {
     let unit = den * step;
     (2 * num + unit).div_euclid(2 * unit) * step
 }
@@ -180,4 +180,56 @@ pub fn quote(
         billing_date: to,
         worked_out,
     })
+}
+
+/// A part month in whole cents: `price_cents x days_left / divisor`, rounded
+/// half up to the cent. Exact integer math, no floats. `days_left` at or above
+/// `divisor` is a whole month and gives the exact `price_cents` (R45).
+///
+/// `divisor` must be at least 1 and `price_cents` must not be negative. Unlike
+/// [`quote`], whose lines round to `round_to_cents`, this is the exact cent
+/// value (for example 50,000 for 29 of 30 days is 48,333).
+pub fn part_month_cents(
+    price_cents: i64,
+    days_left: u32,
+    divisor: u32,
+) -> Result<i64, BillingError> {
+    if divisor == 0 {
+        return Err(BillingError::InvalidRules("divisor must be at least 1"));
+    }
+    if price_cents < 0 {
+        return Err(BillingError::NegativePrice);
+    }
+    if days_left >= divisor {
+        return Ok(price_cents);
+    }
+    let rounded = round_ratio_half_up(
+        i128::from(price_cents) * i128::from(days_left),
+        i128::from(divisor),
+        1,
+    );
+    i64::try_from(rounded).map_err(|_| BillingError::Overflow)
+}
+
+/// What a plan upgrade costs today: the part month (as of `on`) of the monthly
+/// difference `to_cents - from_cents`, rounded once. Same price or a downgrade
+/// charges nothing now.
+pub fn upgrade_part_month_cents(
+    rules: &BillingRules,
+    from_cents: i64,
+    to_cents: i64,
+    on: NaiveDate,
+) -> Result<i64, BillingError> {
+    if from_cents < 0 || to_cents < 0 {
+        return Err(BillingError::NegativePrice);
+    }
+    let difference = to_cents - from_cents;
+    if difference <= 0 {
+        return Ok(0);
+    }
+    part_month_cents(
+        difference,
+        crate::cycle::days_left(rules, on),
+        rules.month_days(),
+    )
 }
