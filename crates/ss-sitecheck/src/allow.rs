@@ -26,6 +26,100 @@ pub const BANNED_ELEMENTS: &[&str] = &[
     "script",
 ];
 
+/// The only html elements a page may use (`<svg>` and what is inside it is
+/// judged by [`SVG_ELEMENTS`]). Any other element blocks. Elements that are
+/// listed because they are inert here: `button` and `label` (no form, no
+/// script, so they only look like controls), `map` and `area` (local links
+/// only), `details` and `summary`.
+pub const HTML_ELEMENTS: &[&str] = &[
+    // The document.
+    "html",
+    "head",
+    "body",
+    "meta",
+    "title",
+    "link",
+    "style",
+    // Sections and text blocks.
+    "header",
+    "nav",
+    "main",
+    "section",
+    "article",
+    "aside",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "p",
+    "div",
+    "address",
+    "blockquote",
+    "pre",
+    "figure",
+    "figcaption",
+    "hr",
+    // Lists.
+    "ul",
+    "ol",
+    "li",
+    "dl",
+    "dt",
+    "dd",
+    // Inline text.
+    "a",
+    "span",
+    "strong",
+    "em",
+    "b",
+    "i",
+    "u",
+    "s",
+    "small",
+    "mark",
+    "sub",
+    "sup",
+    "br",
+    "wbr",
+    "abbr",
+    "cite",
+    "code",
+    "kbd",
+    "samp",
+    "var",
+    "dfn",
+    "q",
+    "bdi",
+    "bdo",
+    "time",
+    "data",
+    // Images.
+    "img",
+    "picture",
+    "source",
+    "map",
+    "area",
+    // Tables.
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "th",
+    "td",
+    "caption",
+    "colgroup",
+    "col",
+    // Inert widgets.
+    "details",
+    "summary",
+    "button",
+    "label",
+];
+
 /// The only elements allowed inside `<svg>` (`use` is left out on purpose: a
 /// chain of `use` elements is an exponential fan-out for the browser).
 pub const SVG_ELEMENTS: &[&str] = &[
@@ -277,8 +371,20 @@ mod tests {
     }
 
     #[test]
+    fn every_element_with_attributes_is_an_allowed_element() {
+        for (e, _) in HTML_ATTRIBUTES {
+            assert!(HTML_ELEMENTS.contains(e), "{e}");
+        }
+        for e in BANNED_ELEMENTS {
+            assert!(!HTML_ELEMENTS.contains(e), "{e}");
+        }
+        assert!(!HTML_ELEMENTS.contains(&"svg"));
+    }
+
+    #[test]
     fn every_listed_name_is_lower_case() {
         let mut all: Vec<&str> = Vec::new();
+        all.extend(HTML_ELEMENTS);
         all.extend(BANNED_ELEMENTS);
         all.extend(SVG_ELEMENTS);
         all.extend(GLOBAL_ATTRIBUTES);

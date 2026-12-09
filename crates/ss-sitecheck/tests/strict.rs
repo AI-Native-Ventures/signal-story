@@ -1319,3 +1319,94 @@ fn n4_the_exported_table_matches_the_checker() {
         }
     }
 }
+
+// ===========================================================================
+// Round 5 (R79): html elements are an allow-list
+// ===========================================================================
+
+#[test]
+fn r79_elements_outside_the_table_block() {
+    for tag in [
+        "video", "audio", "canvas", "marquee", "blink", "center", "font", "big", "tt", "strike",
+        "bgsound", "layer", "ilayer", "isindex", "dialog", "slot", "select", "option", "optgroup",
+        "datalist", "output", "progress", "meter", "fieldset", "legend", "track", "menu", "dir",
+        "acronym", "basefont", "keygen", "image", "x-foo", "foo", "ruby", "rt", "rp", "del", "ins",
+        "hgroup", "search", "var2",
+    ] {
+        let page = format!("<{tag}>x</{tag}>");
+        let r = assert_blocked(&with_body(&page), &page);
+        assert!(r.has(Code::HtmlNotAllowed), "{page}: {:#?}", r.findings);
+    }
+    // Upper case and attribute-less spellings are the same element.
+    assert_blocked(&with_body("<VIDEO></VIDEO>"), "VIDEO");
+    assert_blocked(&with_body("<marquee/>"), "marquee self-closing");
+    // The old deny-list still names its own.
+    for tag in [
+        "iframe", "object", "embed", "form", "input", "textarea", "template",
+    ] {
+        let page = format!("<{tag}></{tag}>");
+        assert_blocked(&with_body(&page), &page);
+    }
+}
+
+#[test]
+fn r79_the_ordinary_document_and_text_elements_pass() {
+    let page = "<section><article><aside><h2>a</h2><h3>b</h3><h4>c</h4><h5>d</h5><h6>e</h6></aside></article></section>\
+<p><strong>a</strong> <em>b</em> <b>c</b> <i>d</i> <u>e</u> <s>f</s> <small>g</small> <mark>h</mark> <sub>i</sub><sup>j</sup><br><wbr>\
+<abbr title=\"x\">k</abbr> <cite>l</cite> <code>m</code> <kbd>n</kbd> <samp>o</samp> <var>p</var> <dfn>q</dfn> <q>r</q> <bdi>s</bdi> <bdo dir=\"rtl\">t</bdo> <time>u</time> <data value=\"1\">v</data> <span>w</span></p>\
+<hr><address>x</address><blockquote>y</blockquote><pre>z</pre>\
+<ul><li>a</li></ul><ol><li>b</li></ol><dl><dt>c</dt><dd>d</dd></dl>\
+<figure><img src=\"assets/logo.png\" alt=\"x\"><figcaption>c</figcaption></figure>\
+<picture><source srcset=\"assets/logo.png\"><img src=\"assets/logo.png\" alt=\"x\"></picture>\
+<table><caption>c</caption><colgroup><col span=\"2\"></colgroup><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody><tfoot><tr><td>c</td></tr></tfoot></table>\
+<details><summary>s</summary>d</details><div><button type=\"button\">b</button> <label for=\"x\">l</label></div>\
+<map name=\"m\"><area href=\"index.html\" alt=\"x\"></map>";
+    assert_clean(&with_body(page), "the allowed elements");
+}
+
+#[test]
+fn r79_the_element_table_and_the_checker_agree() {
+    use ss_sitecheck::allow;
+    for e in [
+        "html", "head", "body", "meta", "title", "link", "style", "header", "nav", "main",
+        "footer", "div", "td", "button",
+    ] {
+        assert!(allow::HTML_ELEMENTS.contains(&e), "{e}");
+    }
+    for e in ["video", "marquee", "script", "svg", "form"] {
+        assert!(!allow::HTML_ELEMENTS.contains(&e), "{e}");
+    }
+}
+
+// ---------- R79: the first of two equal attribute names wins, fast ----------
+
+#[test]
+fn r79_the_first_repeat_of_an_attribute_wins_with_few_and_many_attributes() {
+    let filler = |n: usize| {
+        (0..n)
+            .map(|i| format!("data-f{i}=\"x\""))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    for n in [0usize, 3, 7, 8, 9, 30, 90] {
+        // Browsers keep the first href: the local one is judged, the second ignored.
+        let ok = format!(
+            "<a href=\"index.html\" {} href=\"https://evil.example/\">x</a>",
+            filler(n)
+        );
+        assert_clean(&with_body(&ok), &format!("first wins, {n} between"));
+        // And the other way round the remote one is the one that counts.
+        let bad = format!(
+            "<a href=\"https://evil.example/\" {} href=\"index.html\">x</a>",
+            filler(n)
+        );
+        assert_blocked(&with_body(&bad), &format!("evil first, {n} between"));
+        // A repeated filler name between others.
+        let dup = format!(
+            "<a href=\"index.html\" {} data-f0=\"y\" {}>x</a>",
+            filler(n.clamp(1, 45)),
+            filler(n.min(45))
+        );
+        assert_clean(&with_body(&dup), &format!("repeated names, {n}"));
+    }
+}

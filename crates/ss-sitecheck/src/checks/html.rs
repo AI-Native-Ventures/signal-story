@@ -328,6 +328,67 @@ fn raw_end(b: &[u8], from: usize, name: &[u8]) -> usize {
 /// Parse a tag whose name starts at `name_start`. Fills `attrs`. Returns the
 /// end of the name, the self-closing flag and the index after the tag, or
 /// `None` when the input ends inside the tag.
+/// Slots in the attribute-name table (a power of two).
+const NAME_SLOTS: usize = 256;
+/// A tag gets the table from this many attributes on.
+const NAME_TABLE_FROM: usize = 8;
+/// The table holds entries as `u8`, so it is used only when no tag may have
+/// more attributes than this (and the table is never more than 80 percent full).
+const NAME_TABLE_MAX: usize = 200;
+
+/// What the table says about a name.
+enum Probe {
+    /// The name is already in the tag.
+    Taken,
+    /// Not there; this is the slot it belongs in.
+    Free(usize),
+}
+
+/// An open-addressing table from attribute-name hash to `index + 1` in the
+/// attribute list.
+struct NameTable;
+
+/// The value stored for the attribute that will have index `index`.
+fn slot_value(index: usize) -> u8 {
+    u8::try_from(index + 1).unwrap_or(u8::MAX)
+}
+
+impl NameTable {
+    fn hash(name: &str) -> usize {
+        let mut h: u32 = 0x811c_9dc5;
+        for &b in name.as_bytes() {
+            h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+        }
+        (h as usize) & (NAME_SLOTS - 1)
+    }
+
+    fn probe(table: &[u8; NAME_SLOTS], attrs: &[Attr<'_>], name: &str) -> Probe {
+        let mut at = Self::hash(name);
+        loop {
+            let entry = usize::from(table[at]);
+            if entry == 0 {
+                return Probe::Free(at);
+            }
+            if attrs.get(entry - 1).is_some_and(|a| a.name == name) {
+                return Probe::Taken;
+            }
+            at = (at + 1) & (NAME_SLOTS - 1);
+        }
+    }
+
+    fn build(attrs: &[Attr<'_>]) -> [u8; NAME_SLOTS] {
+        let mut table = [0u8; NAME_SLOTS];
+        for (i, a) in attrs.iter().enumerate() {
+            let mut at = Self::hash(&a.name);
+            while table[at] != 0 {
+                at = (at + 1) & (NAME_SLOTS - 1);
+            }
+            table[at] = slot_value(i);
+        }
+        table
+    }
+}
+
 fn parse_tag<'a>(
     src: &'a str,
     name_start: usize,
@@ -337,6 +398,7 @@ fn parse_tag<'a>(
     let b = src.as_bytes();
     let n = b.len();
     attrs.clear();
+    let mut names: Option<[u8; NAME_SLOTS]> = None;
     let mut pos = name_start;
     while pos < n && !is_ws(b[pos]) && b[pos] != b'/' && b[pos] != b'>' {
         pos += 1;
@@ -413,11 +475,28 @@ fn parse_tag<'a>(
             return Err(Abort::Value);
         }
         let lname = lower(name);
-        if !attrs.iter().any(|a| a.name == lname) {
+        // The first repeat of a name wins. A tag with few attributes is
+        // checked by a scan; one with many gets a small table, so the check is
+        // linear in the attributes of a tag.
+        let fresh = match names.as_mut() {
+            Some(table) => match NameTable::probe(table, attrs, &lname) {
+                Probe::Taken => false,
+                Probe::Free(slot) => {
+                    table[slot] = slot_value(attrs.len());
+                    true
+                }
+            },
+            None => !attrs.iter().any(|a| a.name == lname),
+        };
+        if fresh {
             attrs.push(Attr {
                 name: lname,
                 value: decode_refs(value, true),
             });
+            if names.is_none() && attrs.len() >= NAME_TABLE_FROM && caps.max_attrs <= NAME_TABLE_MAX
+            {
+                names = Some(NameTable::build(attrs));
+            }
         }
     }
 }
@@ -1183,6 +1262,8 @@ impl Page<'_, '_> {
             self.violation(|| "<script> is not allowed, pages run no JavaScript".to_string());
         } else if allow::BANNED_ELEMENTS.contains(&tag) {
             self.violation(|| format!("<{tag}> is not allowed"));
+        } else if self.svg_depth == 0 && tag != "svg" && !allow::HTML_ELEMENTS.contains(&tag) {
+            self.violation(|| format!("<{tag}> is not an element Designer may use"));
         }
         if tag == "svg" && self.svg_depth == 0 {
             self.svg_elements = 0;
