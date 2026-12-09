@@ -66,6 +66,8 @@ const TOKEN_PINNED: Record<string, { width: number; height: number }> = Object.f
     "buttons-admin-table-row-action-loading",
   ].map((id) => [id, { width: 3, height: 2.01 }]),
   ["buttons-phone-button-secondary-loading", { width: 3, height: 0.01 }],
+  // Board-pinned width: text width differs by under 1px between macOS and Linux font rendering; the toggle story checks the real box exactly.
+  ["buttons-phone-button-secondary-56-loading", { width: 1, height: 0.01 }],
 ]);
 
 test("there are loading stories to check", async () => {
