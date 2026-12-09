@@ -50,17 +50,21 @@ async function draw(vm, handlers = {}) {
   const { render, within, fireEvent } = await import("@testing-library/react");
   const { CampaignScreen } = await import("./Campaign.tsx");
   const view = render(React.createElement(CampaignScreen, { vm, ...handlers }));
-  return { ...view, within, fireEvent, body: within(document.body) };
+  // `show` hands the same screen a new view model, as the app does after a filter or a page change.
+  const show = (next) =>
+    view.rerender(
+      React.createElement(CampaignScreen, { vm: next, ...handlers }),
+    );
+  return { ...view, show, within, fireEvent, body: within(document.body) };
 }
 
 const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
 
 test("prospect_tabs: the four slices show their counts", async () => {
   const { body } = await draw(fixture);
-  const chips = body
-    .getAllByRole("button", { pressed: undefined })
-    .filter((b) => b.hasAttribute("aria-pressed"))
-    .map(text);
+  const group = body.getByRole("group", { name: "Prospect filter" });
+  const chips = [...group.querySelectorAll("button[aria-pressed]")].map(text);
+  assert.equal(chips.length, 4);
   for (const label of [
     "All prospects412",
     "Strong fit, 85 and up231",
@@ -135,7 +139,7 @@ test("budget_line: R310 of R400, and Cancel search asks before it calls onCancel
   const dialog = body.getByRole("dialog");
   assert.equal(cancelled, 0, "nothing is cancelled before the confirm");
   const confirm = [...dialog.querySelectorAll("button")].find(
-    (b) => text(b) === "Cancel search",
+    (b) => text(b) === "Yes, cancel search",
   );
   assert.ok(confirm, "the confirm button is in the dialog");
   fireEvent.click(confirm);
@@ -153,4 +157,110 @@ test("budget_line: Keep searching closes the dialog without cancelling", async (
   fireEvent.click(body.getByText("Keep searching"));
   assert.equal(body.queryByRole("dialog"), null);
   assert.equal(cancelled, 0);
+});
+
+const rowsOf = (...ids) => fixture.rows.filter((r) => ids.includes(r.id));
+
+test("selection_follows_rows: after a filter or page change the bar counts only rows on screen and Accept emits only those", async () => {
+  const accepted = [];
+  const { body, fireEvent, show } = await draw(fixture, {
+    onAccept: (ids) => accepted.push(ids),
+  });
+  assert.ok(body.getByText("3 prospects selected"));
+  // A new page: only p4 of the three ticked rows is still shown.
+  show(
+    vmWith({ rows: rowsOf("p3", "p4", "p5"), selectedIds: ["p1", "p2", "p4"] }),
+  );
+  assert.ok(body.getByText("1 prospect selected"));
+  assert.equal(body.queryByText("3 prospects selected"), null);
+  fireEvent.click(body.getByText("Accept as leads"));
+  assert.deepEqual(accepted, [["p4"]]);
+  // A page with none of them: no bar at all, and the ids do not come back when the old rows return.
+  show(vmWith({ rows: rowsOf("p6", "p7"), selectedIds: [] }));
+  assert.equal(body.queryByText("Accept as leads"), null);
+  show(fixture);
+  assert.equal(body.queryByText("Accept as leads"), null);
+  for (const box of body.getAllByRole("checkbox"))
+    assert.equal(box.getAttribute("aria-checked"), "false");
+});
+
+test("selection_follows_rows: select all ticks exactly the rows on screen", async () => {
+  const selected = [];
+  const { body, fireEvent } = await draw(vmWith({ selectedIds: [] }), {
+    onSelect: (ids) => selected.push(ids),
+  });
+  fireEvent.click(body.getByRole("checkbox", { name: "Select all prospects" }));
+  assert.deepEqual(
+    selected.at(-1),
+    fixture.rows.map((r) => r.id),
+  );
+  assert.ok(body.getByText("7 prospects selected"));
+});
+
+test("filter chips follow the view model and report a pick", async () => {
+  const picked = [];
+  const { body, fireEvent, show } = await draw(fixture, {
+    onFilter: (f) => picked.push(f),
+  });
+  const group = body.getByRole("group", { name: "Prospect filter" });
+  const chip = (label) =>
+    [...group.querySelectorAll("button")].find((b) =>
+      text(b).startsWith(label),
+    );
+  assert.equal(chip("All prospects").getAttribute("aria-pressed"), "true");
+  fireEvent.click(chip("Strong fit"));
+  assert.deepEqual(picked, ["strong"]);
+  assert.equal(chip("Strong fit").getAttribute("aria-pressed"), "true");
+  // The server answers with another slice: the chips follow it, not the last click.
+  show(vmWith({ filter: "accepted" }));
+  assert.equal(chip("Accepted leads").getAttribute("aria-pressed"), "true");
+  assert.equal(chip("Strong fit").getAttribute("aria-pressed"), "false");
+});
+
+test("page tabs, pause and the widen strip call their handlers with their payloads", async () => {
+  const calls = [];
+  const { body, fireEvent } = await draw(fixture, {
+    onTab: (tab) => calls.push(["tab", tab]),
+    onPause: () => calls.push(["pause"]),
+    onWiden: (tag) => calls.push(["widen", tag]),
+    onNewWithThese: (tags) => calls.push(["new", tags]),
+  });
+  fireEvent.click(body.getByText("Search and budget"));
+  fireEvent.click(body.getByText("Pause"));
+  fireEvent.click(body.getByText("Furniture repair"));
+  fireEvent.click(body.getByText("New campaign with these"));
+  assert.deepEqual(calls, [
+    ["tab", "search"],
+    ["pause"],
+    ["widen", "Furniture repair"],
+    ["new", ["Auto trimmers", "Furniture repair", "Curtains and blinds"]],
+  ]);
+});
+
+test("state_copy: the badge says what the boards say, and the buttons follow the state", async () => {
+  let resumed = 0;
+  const paused = await draw(vmWith({ state: "paused" }), {
+    onResume: () => {
+      resumed += 1;
+    },
+  });
+  assert.ok(paused.body.getByText("Search paused"));
+  assert.equal(paused.body.queryByText("Pause"), null);
+  paused.fireEvent.click(paused.body.getByText("Resume"));
+  assert.equal(resumed, 1);
+  paused.unmount();
+  const complete = await draw(vmWith({ state: "complete" }));
+  assert.ok(complete.body.getByText("Search complete"));
+  assert.equal(complete.body.queryByText("Pause"), null);
+  assert.equal(complete.body.queryByText("Cancel search"), null);
+});
+
+test("accessibility: the link column has a name, the bar is a status, the cancel text matches the server rule", async () => {
+  const { body, fireEvent } = await draw(fixture);
+  assert.ok(body.getByRole("columnheader", { name: "Actions" }));
+  assert.ok(text(body.getByRole("status")).includes("3 prospects selected"));
+  fireEvent.click(body.getByText("Cancel search"));
+  const dialog = body.getByRole("dialog");
+  assert.match(text(dialog), /finishes, then Scout stops/);
+  assert.doesNotMatch(text(dialog), /nothing more is spent/i);
 });

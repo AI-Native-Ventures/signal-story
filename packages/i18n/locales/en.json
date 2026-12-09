@@ -13,13 +13,14 @@
       "line": "R{spent} of R{cap}"
     },
     "cancel": {
-      "body": "Scout stops looking and nothing more is spent. The prospects found so far stay here.",
-      "confirm": "Cancel search",
+      "body": "The page Scout is on now finishes, then Scout stops. The prospects found so far stay here.",
+      "confirm": "Yes, cancel search",
       "keep": "Keep searching",
       "title": "Cancel this search?"
     },
     "cancelSearch": "Cancel search",
     "col": {
+      "actions": "Actions",
       "business": "Business",
       "fit": "Fit",
       "location": "Location",
@@ -45,6 +46,7 @@
       "range": "{from} to {to} of {total}"
     },
     "pause": "Pause",
+    "resume": "Resume",
     "search": {
       "label": "Search prospects",
       "placeholder": "Search prospects"
@@ -62,9 +64,9 @@
     "sort": "Best fit",
     "state": {
       "cancelled": "Search cancelled",
-      "done": "Search finished",
+      "complete": "Search complete",
       "finding": "Finding prospects",
-      "paused": "Paused"
+      "paused": "Search paused"
     },
     "status": {
       "accepted": "Accepted lead",
@@ -75,6 +77,9 @@
       "label": "Campaign pages",
       "prospects": "Prospects",
       "search": "Search and budget"
+    },
+    "tags": {
+      "label": "Tags for {name}"
     },
     "website": {
       "facebook": "Facebook only",

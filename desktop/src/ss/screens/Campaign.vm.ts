@@ -26,7 +26,7 @@ export type CampaignProspect = {
   status: CampaignProspectStatus;
 };
 
-export type CampaignState = "finding" | "paused" | "done" | "cancelled";
+export type CampaignState = "finding" | "paused" | "complete" | "cancelled";
 
 /** The campaign page of Lead discovery: one search, its budget and the prospects it found. */
 export type CampaignVm = {

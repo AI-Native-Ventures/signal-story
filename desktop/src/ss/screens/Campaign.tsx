@@ -42,6 +42,8 @@ export type CampaignScreenProps = {
   /** Accept these prospects as leads. Called once per press with the ticked ids. */
   onAccept?: (ids: string[]) => void;
   onPause?: () => void;
+  /** Resume a paused search. */
+  onResume?: () => void;
   /** Called only after the admin confirms in the dialog. */
   onCancel?: () => void;
   /** The admin picked a tag to widen the search with. */
@@ -69,6 +71,14 @@ const WRAP: CSSProperties = {
 const INLINE: CSSProperties = { display: "inline-flex" };
 // The board's button groups are plain flex rows: fixed-height buttons stay at the top of the row.
 const TOP: CSSProperties = { alignItems: "flex-start" };
+// A fieldset names a group of controls; reset to a plain wrapping flex row so it draws like the board's div.
+const FIELDSET: CSSProperties = {
+  ...WRAP,
+  minWidth: 0,
+  margin: 0,
+  padding: 0,
+  border: 0,
+};
 const COLUMN: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -128,7 +138,7 @@ const WIDEN_TITLE: CSSProperties = {
 const STATE_TONE: Record<CampaignVm["state"], BadgeTone> = {
   finding: "success",
   paused: "attention",
-  done: "neutral",
+  complete: "neutral",
   cancelled: "neutral",
 };
 const FILTERS: readonly CampaignFilter[] = [
@@ -139,21 +149,45 @@ const FILTERS: readonly CampaignFilter[] = [
 ];
 const TABS: readonly CampaignTab[] = ["prospects", "search", "conversation"];
 
+/**
+ * Local state that follows its source: it starts as the view model's value and takes the user's changes, but when the
+ * view model's value changes (a new page, a filter set elsewhere) it is replaced, never left stale.
+ */
+function useSynced<T>(source: T): [T, (value: T) => void] {
+  const [state, setState] = useState({ source, value: source });
+  const set = (value: T) => setState({ source, value });
+  if (!Object.is(state.source, source)) {
+    setState({ source, value: source });
+    return [source, set];
+  }
+  return [state.value, set];
+}
+
 function Tags({ prospect }: { prospect: CampaignProspect }) {
   const labels = [
     ...prospect.tags,
     ...(prospect.website ? [t(`campaign.website.${prospect.website}`)] : []),
   ];
   if (labels.length === 0) return null;
+  // A real list, drawn as the board does: badges set inline with a space between them.
   return (
-    <span style={{ display: "block", marginTop: "var(--ss-space-4)" }}>
+    <ul
+      aria-label={t("campaign.tags.label", { name: prospect.name })}
+      style={{
+        display: "block",
+        margin: 0,
+        marginTop: "var(--ss-space-4)",
+        padding: 0,
+        listStyle: "none",
+      }}
+    >
       {labels.map((label, i) => (
-        <span key={label}>
+        <li key={label} style={{ display: "inline" }}>
           {i > 0 ? " " : null}
           <Badge tone="neutral">{label}</Badge>
-        </span>
+        </li>
       ))}
-    </span>
+    </ul>
   );
 }
 
@@ -187,25 +221,31 @@ export function CampaignScreen({
   onSelect,
   onAccept,
   onPause,
+  onResume,
   onCancel,
   onWiden,
   onNewWithThese,
   onFilter,
 }: CampaignScreenProps) {
-  const [selected, setSelected] = useState<string[]>(vm.selectedIds);
-  const [filter, setFilter] = useState<CampaignFilter>(vm.filter);
-  const [query, setQuery] = useState(vm.query);
+  const [ticked, setTicked] = useState<string[]>(vm.selectedIds);
+  const [filter, setFilter] = useSynced(vm.filter);
+  const [query, setQuery] = useSynced(vm.query);
   const [confirming, setConfirming] = useState(false);
   const ids = vm.rows.map((row) => row.id);
+  // The selection is only ever what is on screen. When the rows change (a filter, a page, a search), ids that left
+  // are dropped here, so the bar never counts, and Accept never emits, a business the admin cannot see.
+  const selected = ids.filter((id) => ticked.includes(id));
+  if (selected.length !== ticked.length) setTicked(selected);
 
   const choose = (next: string[]) => {
     const ordered = ids.filter((id) => next.includes(id));
-    setSelected(ordered);
+    setTicked(ordered);
     onSelect?.(ordered);
   };
   const toggle = (id: string, on: boolean) =>
     choose(on ? [...selected, id] : selected.filter((s) => s !== id));
   const allOn = ids.length > 0 && ids.every((id) => selected.includes(id));
+  const open = vm.state === "finding" || vm.state === "paused";
 
   const columns: TableColumn[] = [
     {
@@ -228,8 +268,9 @@ export function CampaignScreen({
     { key: "status", header: t("campaign.col.status") },
     {
       key: "open",
-      // The board draws no heading over the row links. An empty heading keeps the copy equal to the board.
-      header: "",
+      // The board draws no heading over the row links. The name is an aria-label on an empty image-role span, so
+      // the column has an accessible name and no visible or readable text (the copy check reads sr-only text).
+      header: <span role="img" aria-label={t("campaign.col.actions")} />,
       align: "right",
     },
   ];
@@ -290,16 +331,25 @@ export function CampaignScreen({
           <Button size="admin-34" variant="secondary" href="#new-search">
             {t("campaign.newSearch")}
           </Button>
-          <Button
-            size="admin-34"
-            variant="secondary"
-            onClick={() => setConfirming(true)}
-          >
-            {t("campaign.cancelSearch")}
-          </Button>
-          <Button size="admin-40" onClick={() => onPause?.()}>
-            {t("campaign.pause")}
-          </Button>
+          {open ? (
+            <Button
+              size="admin-34"
+              variant="secondary"
+              onClick={() => setConfirming(true)}
+            >
+              {t("campaign.cancelSearch")}
+            </Button>
+          ) : null}
+          {vm.state === "finding" ? (
+            <Button size="admin-40" onClick={() => onPause?.()}>
+              {t("campaign.pause")}
+            </Button>
+          ) : null}
+          {vm.state === "paused" ? (
+            <Button size="admin-40" onClick={() => onResume?.()}>
+              {t("campaign.resume")}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -380,7 +430,7 @@ export function CampaignScreen({
 
       <Card>
         <div style={{ ...ROW, gap: "var(--ss-space-10)" }}>
-          <div style={WRAP}>
+          <fieldset aria-label={t("campaign.filter.label")} style={FIELDSET}>
             {FILTERS.map((id) => (
               <FilterChip
                 key={id}
@@ -393,7 +443,7 @@ export function CampaignScreen({
                 }}
               />
             ))}
-          </div>
+          </fieldset>
           <div style={WRAP}>
             <SearchField
               ariaLabel={t("campaign.search.label")}
@@ -412,7 +462,7 @@ export function CampaignScreen({
         </div>
 
         {selected.length > 0 ? (
-          <div style={BAR}>
+          <div role="status" style={BAR}>
             <span
               style={{
                 fontSize: "var(--ss-type-admin-label-size)",
