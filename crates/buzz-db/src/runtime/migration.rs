@@ -14,6 +14,23 @@ use crate::Result;
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
+/// Connect a small pool as the table owner role, for migrations and partition upkeep.
+///
+/// Signal Story's relay serves traffic as the restricted `ss_app` role, which cannot change the
+/// schema. The owner's URL (`SS_MIGRATION_DATABASE_URL`) is used only at startup, through this
+/// pool, and the caller closes the pool afterwards. Pass the pool to [`run_migrations`] and
+/// `partition::ensure_future_partitions`.
+///
+/// The pool is deliberately not built by `Db::connect_writer_pool`: it must not carry the
+/// request-time session timeouts, because migrations may run long.
+pub async fn connect_owner_pool(owner_database_url: &str) -> Result<PgPool> {
+    Ok(sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .acquire_timeout(std::time::Duration::from_secs(30))
+        .connect(owner_database_url)
+        .await?)
+}
+
 /// Run all pending Buzz database migrations.
 ///
 /// The entire run holds the exclusive [`SCHEMA_DESTRUCTION_LOCK_KEY`] session
@@ -512,6 +529,8 @@ mod postgres_tests {
             "relay_operator_read_audit",
             "relay_operator_email_login_audit",
             "cloud_starter_grants",
+            "ss_settings",
+            "ss_activity_stub",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
@@ -725,7 +744,11 @@ mod postgres_tests {
         let mut migrations: Vec<_> = MIGRATOR.iter().collect();
         migrations.sort_by_key(|migration| migration.version);
 
-        assert_eq!(migrations.len(), 78);
+        assert_eq!(migrations.len(), 81);
+        // Signal Story's own migrations sit far above Colony's so the two series never collide.
+        assert_eq!(migrations[78].version, 1000);
+        assert_eq!(migrations[79].version, 1001);
+        assert_eq!(migrations[80].version, 1002);
         assert_eq!(migrations[53].version, 54);
         assert_eq!(migrations[54].version, 55);
         assert_eq!(migrations[55].version, 56);

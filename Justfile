@@ -543,6 +543,7 @@ relay: bootstrap _ensure-migrations
     set -o allexport
     source .env
     set +o allexport
+    export SS_ENV=dev # explicit: an unset SS_ENV is never treated as dev
     cargo run -p buzz-relay
 
 # Seed deterministic reports and product feedback for local admin dashboard review
