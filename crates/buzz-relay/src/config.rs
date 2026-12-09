@@ -1260,6 +1260,22 @@ impl SsConfig {
     }
 }
 
+/// Signal Story sign-in (`SS_PUBLIC_ORIGIN`) needs `COLONY_ACCOUNT_KEK`: every email, IP and token
+/// is stored only as a keyed hash. Fail closed at startup rather than run with sign-in silently off.
+fn ss_sign_in_needs_account_key(
+    ss: &SsConfig,
+    accounts: &AccountConfig,
+) -> Result<(), ConfigError> {
+    if ss.public_origin.is_some() && accounts.account_kek().is_none() {
+        return Err(ConfigError::InvalidValue(
+            "SS_PUBLIC_ORIGIN is set but COLONY_ACCOUNT_KEK is not: Signal Story sign-in needs it \
+             to hash emails, addresses and tokens"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// `SS_MAIL_FROM`: `Name <address>` or a bare `address`, on one line. The address needs one `@`,
 /// a local part and a dotted domain with no spaces; the name may not hold `<`, `>` or quotes.
 fn parse_mail_from(raw: &str) -> Result<String, ConfigError> {
@@ -1927,6 +1943,9 @@ impl Config {
             rate_limits: rate_limit_config_from_env()?,
         };
         let accounts = account_config_from_lookup(|name| std::env::var(name).ok())?;
+        // Sign-in hashes emails, addresses and tokens with a key derived from the account key.
+        // Without it sign-in would be silently off, so refuse to start instead.
+        ss_sign_in_needs_account_key(&ss, &accounts)?;
         let payments = payments_config_from_lookup(|name| std::env::var(name).ok())?;
         let cloud_agents = crate::cloud_agents::config::CloudAgentsConfig::from_env(|name| {
             std::env::var(name).ok()
@@ -3059,6 +3078,26 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn ss_sign_in_without_the_account_key_refuses_to_start() {
+        let sender = ("SS_MAIL_FROM", "Signal Story <no-reply@example.invalid>");
+        let on = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "https://api.example.invalid"),
+            sender,
+        ]))
+        .unwrap();
+        let off = SsConfig::from_lookup(lookup(&[])).unwrap();
+        let without_key = AccountConfig::test_config(None, None, vec![], None);
+        let with_key = AccountConfig::test_config(Some([7; 32]), None, vec![], None);
+
+        let err = ss_sign_in_needs_account_key(&on, &without_key)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("COLONY_ACCOUNT_KEK") && err.contains("SS_PUBLIC_ORIGIN"));
+        assert!(ss_sign_in_needs_account_key(&on, &with_key).is_ok());
+        assert!(ss_sign_in_needs_account_key(&off, &without_key).is_ok());
     }
 
     #[test]
