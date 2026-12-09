@@ -41,6 +41,113 @@
       "replyOne": "{count} reply"
     }
   },
+  "pipeline": {
+    "campaigns": {
+      "all": "All campaigns",
+      "columns": {
+        "buildIt": "Say Build it",
+        "campaign": "Campaign",
+        "costPerClient": "Cost per client",
+        "found": "Found",
+        "offerToPaying": "Offer to paying",
+        "offersSent": "Offers sent",
+        "paying": "Paying",
+        "previews": "Previews"
+      },
+      "label": "Campaigns",
+      "none": "None",
+      "title": "By campaign"
+    },
+    "column": {
+      "back": "Move back a stage",
+      "card": "Business card",
+      "joined": "{count} joined this month",
+      "more": "{count} more",
+      "moveOn": "{percent}% move on",
+      "next": "Move to the next stage",
+      "stuck": "{count} stuck"
+    },
+    "gettingClients": "Getting clients",
+    "header": "{count} in the pipeline, worth {worth} a month",
+    "keeping": {
+      "atRisk": {
+        "cancelling": "Asked to cancel",
+        "caption": "{failed} failed, {quiet} gone quiet, {cancelling} cancelling",
+        "failed": "Payment failed",
+        "label": "At risk now",
+        "quiet": "Has not opened the portal in 30 days",
+        "seeAll": "See all {count}",
+        "title": "At risk now"
+      },
+      "cohorts": {
+        "clients": "Clients",
+        "joinedIn": "Joined in",
+        "label": "Clients still paying, by the month they joined",
+        "month": "Month {n}",
+        "title": "Still paying, by the month they joined"
+      },
+      "collected": "Collected per client so far",
+      "left": {
+        "higher": "Higher than {month}",
+        "label": "Left this month",
+        "lower": "Lower than {month}",
+        "same": "Same as {month}"
+      },
+      "stayed": {
+        "caption": "{left} of {total} left",
+        "label": "Stayed this month"
+      },
+      "stillHere": {
+        "caption": "{kept} of {total}",
+        "label": "Still here after 3 months"
+      },
+      "title": "Keeping clients",
+      "whyTheyLeft": {
+        "reasons": {
+          "closedBusiness": "Closed the business",
+          "didNotUse": "Did not use it",
+          "tooExpensive": "Too expensive"
+        },
+        "title": "Why they left"
+      }
+    },
+    "move": {
+      "cancelled": "{name} was not moved.",
+      "dropped": "{name} moved to {stage}.",
+      "failed": "Could not move {name}. It is back in {stage}.",
+      "over": "{stage}, column {position} of {total}.",
+      "picked": "{name} picked up. Use the left and right arrow keys to choose a column, Space to drop, Escape to cancel.",
+      "role": "Draggable card"
+    },
+    "stages": {
+      "lost": "Lost",
+      "not_contacted": "Not contacted",
+      "offer_sent": "Offer sent",
+      "opened_not_paying": "Opened, not paying",
+      "paying": "Paying",
+      "preview_sent": "Preview sent",
+      "said_build_it": "Said Build it"
+    },
+    "stuck": {
+      "items": {
+        "offerIgnored": "Offer ignored 72 hours",
+        "openedQuiet": "Opened, quiet for 7 days",
+        "previewUnopened": "Preview unopened 72 hours"
+      },
+      "queue": "Open the call queue",
+      "title": "Stuck right now"
+    },
+    "title": "Pipeline",
+    "whereTheyStop": {
+      "reasons": {
+        "offerNotAnswered": "Offer sent, never answered",
+        "openedNotPaid": "Opened the preview, did not pay",
+        "previewNotOpened": "Preview sent, never opened"
+      },
+      "title": "Where they stop",
+      "value": "{percent}% stop here"
+    }
+  },
   "shells": {
     "adminNav": {
       "groups": {
