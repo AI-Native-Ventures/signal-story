@@ -97,7 +97,7 @@ test.describe("channel list", () => {
 
   test("the person row is named by the person, not by the initials drawn beside it", async ({ page }) => {
     await open(page, "lists-channel-person");
-    await expect(page.getByRole("link")).toHaveAccessibleName("Edmund M.");
+    await expect(page.getByRole("link")).toHaveAccessibleName("Naledi M.");
   });
 
   test("the # and the portraits are decoration: no image and no hash in any name", async ({ page }) => {
@@ -113,7 +113,7 @@ test.describe("channel list", () => {
 
   test("every link is a tab stop in reading order and Enter follows it", async ({ page }) => {
     await open(page, "lists-channel-sidebar");
-    const order = ["#threads", "#today", "#outreach", "#previews", "#scout", "#messenger", "#edmund"];
+    const order = ["#threads", "#today", "#outreach", "#previews", "#scout", "#messenger", "#naledi"];
     for (const href of order) {
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveAttribute("href", href);
@@ -138,7 +138,7 @@ test.describe("channel list", () => {
   test("row sizes: 34 channels, 36 agents and people, the summary 38 inside a 1px box", async ({ page }) => {
     await open(page, "lists-channel-sidebar");
     const heights = await page.locator("nav a").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-    // summary (38 + 2 border), today, outreach, previews, Scout, Messenger, Edmund
+    // summary (38 + 2 border), today, outreach, previews, Scout, Messenger, Naledi
     expect(heights).toEqual([40, 34, 34, 34, 36, 36, 36]);
     // The count pill (22 high, 12px) is compared with admin/Channels by the pixel refs of lists-channel-row-count
     // and lists-channel-row-selected.

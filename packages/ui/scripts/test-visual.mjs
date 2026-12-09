@@ -1,4 +1,4 @@
-// `pnpm -C packages/ui test:visual [--changed | --story-files a.stories.tsx,b.stories.tsx] [playwright args]`
+// `pnpm -C packages/ui test:visual [--changed | --story-files a.stories.tsx,b.stories.tsx [--require-tests]] [playwright args]`
 //
 // Runs the visual and focus specs against the gallery. With `--changed`, only stories whose story file
 // or imported component files differ from the base ref run (see changed-stories.mjs). If the base ref is
@@ -11,7 +11,11 @@
 //
 // "No tests found" is a failure, except for a `--changed` run that was narrowed to a selection of story
 // files (those may legitimately hold no testable story). A full run with zero tests means story discovery
-// is broken and must not go green.
+// is broken and must not go green. `--require-tests` takes that exception away from a narrowed run: the CI smoke
+// step names one file that must always hold tests, so a renamed or emptied file fails there instead of passing empty.
+// Playwright alone cannot say that: the story-independent specs (loading.spec.ts "measuring", the modal specs) always
+// run, so a narrowed run never has zero tests. With the flag the script lists the run first and fails when no
+// per-story visual comparison (visual.spec.ts) came from the named files.
 import { execFileSync, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -27,6 +31,18 @@ const defaultGit = (cwd, ...a) =>
 
 /** How many shards a full run is split into. Chosen from the measurement in the CI workflow. */
 export const MAX_SHARDS = 4;
+
+/**
+ * How many per-story visual comparisons a `playwright test --list --reporter=json` output holds. Those exist once per
+ * story with a board ref in the selected story files, so zero means the named files hold nothing to compare.
+ * @param {string} listJson
+ */
+export function countStoryTests(listJson) {
+  const walk = (suite) =>
+    (suite.specs ?? []).filter((spec) => spec.file.endsWith("visual.spec.ts")).length +
+    (suite.suites ?? []).reduce((sum, child) => sum + walk(child), 0);
+  return walk(JSON.parse(listJson));
+}
 
 /** `--name value` or `--name=value`: the value and the args without it. */
 function takeOption(args, name) {
@@ -57,8 +73,11 @@ function changedFiles(git, root, baseRef) {
  */
 export function planRun({ args, env, git = defaultGit, select = selectStories }) {
   const changedMode = args.includes("--changed");
+  const requireTests = args.includes("--require-tests");
   const { value: explicitFiles, rest } = takeOption(args, "--story-files");
-  const passthrough = rest.filter((a) => a !== "--changed");
+  const passthrough = rest.filter((a) => a !== "--changed" && a !== "--require-tests");
+  // A narrowed run may hold no test, unless the caller asked for at least one.
+  const narrowedArgs = requireTests ? ["test", ...passthrough] : ["test", "--pass-with-no-tests", ...passthrough];
   const baseRef = env.VISUAL_BASE_REF || "origin/develop";
   const childEnv = { ...env };
   delete childEnv.SS_STORY_FILES;
@@ -76,9 +95,10 @@ export function planRun({ args, env, git = defaultGit, select = selectStories })
     // Named files, like a narrowed --changed run: one of them may hold no story with a ref.
     return {
       run: true,
+      requireTests,
       message: `visual: ${files.join(", ")} (story files named on the command line)`,
       env: { ...childEnv, SS_STORY_FILES: files.join(",") },
-      args: ["test", "--pass-with-no-tests", ...passthrough],
+      args: narrowedArgs,
     };
   }
   if (!changedMode) return full(undefined);
@@ -103,9 +123,10 @@ export function planRun({ args, env, git = defaultGit, select = selectStories })
   // Narrowed run: a selected story file may hold no story with a ref, so zero tests is allowed here.
   return {
     run: true,
+    requireTests,
     message: `visual: ${pick.files.join(", ")} (${pick.reason})`,
     env: { ...childEnv, SS_STORY_FILES: pick.files.join(",") },
-    args: ["test", "--pass-with-no-tests", ...passthrough],
+    args: narrowedArgs,
   };
 }
 
@@ -153,6 +174,17 @@ function main() {
   if (!plan.run) process.exit(plan.code);
   const env = prepareProofEnv(plan.env);
   const cli = createRequire(import.meta.url).resolve("@playwright/test/cli");
+  if (plan.requireTests) {
+    const list = spawnSync(process.execPath, [cli, "test", "--list", "--reporter=json"], { cwd: uiDir, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (list.status !== 0) {
+      console.error(list.stderr || list.stdout);
+      process.exit(list.status ?? 1);
+    }
+    if (countStoryTests(list.stdout) === 0) {
+      console.error(`visual: --require-tests, but no story comparison comes from ${plan.env.SS_STORY_FILES}. Was the story file renamed or emptied?`);
+      process.exit(1);
+    }
+  }
   const run = spawnSync(process.execPath, [cli, ...plan.args], { cwd: uiDir, env, stdio: "inherit" });
   process.exit(run.status ?? 1);
 }

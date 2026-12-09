@@ -682,7 +682,7 @@ const titles: Story[] = [
     surface: "admin",
     width: 440 - 2 * 32 - 2,
     background: "#FFFFFF",
-    render: () => <PageTitle surface="admin">Basheer invited you to run Signal Story</PageTitle>,
+    render: () => <PageTitle surface="admin">Ada invited you to run Signal Story</PageTitle>,
     ref: ref("admin", "Accept", "h1"),
   },
   // client/Account: a block in the 350 wide body column.
