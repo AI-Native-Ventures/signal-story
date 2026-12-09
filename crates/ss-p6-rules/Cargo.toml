@@ -7,6 +7,11 @@ license.workspace = true
 repository.workspace = true
 description = "Signal Story Phase 6 rules: trust, budgets, stand-in and browser decisions (pure, no database, no runtime)"
 
+[dependencies]
+chrono = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+
 [dev-dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
