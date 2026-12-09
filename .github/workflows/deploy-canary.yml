@@ -1,0 +1,99 @@
+name: deploy-canary
+
+# Deploys the Signal Story relay to the CANARY Fly app, and nothing else. There is no live-environment deploy anywhere in
+# this repository while that is locked. Runs on a macOS runner (Mac and Windows only): flyctl builds
+# the image on Fly's remote builder, so the runner needs no Docker. The Dockerfile has a cargo-chef stage, so
+# dependency layers are cached by the remote builder between deploys.
+#
+# Secret needed (set on the GitHub environment "canary", which is limited to the develop branch): FLY_API_TOKEN, a Fly
+# deploy token scoped to the one app signal-story-relay-canary. The app's own secrets live on Fly, not here.
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "crates/**"
+      - "migrations/**"
+      - "schema/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "Dockerfile"
+      - "deploy/fly/signal-story-relay-canary.toml"
+      - ".github/workflows/deploy-canary.yml"
+  workflow_dispatch:
+
+# One deploy at a time, and a newer merge waits for the running one instead of cancelling it half way.
+concurrency:
+  group: deploy-canary
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24.15.0"
+  FLY_APP: signal-story-relay-canary
+  FLY_CONFIG: deploy/fly/signal-story-relay-canary.toml
+  CANARY_BASE_URL: https://api.canary.signalstory.co.za
+  # Healthy means this answers 200. Merge to healthy must fit in 15 minutes in total.
+  READY_PATH: /readyz
+  TOTAL_BUDGET_SECONDS: "900"
+
+jobs:
+  deploy:
+    # A manual run from any other branch is skipped here, and refused again by the guard step below.
+    if: github.ref == 'refs/heads/develop'
+    runs-on: macos-latest
+    # The poll step ends the run at 15 minutes with a clear message; this is only the backstop.
+    timeout-minutes: 17
+    environment: canary
+    steps:
+      - name: Start the 15 minute clock
+        run: echo "DEPLOY_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Refuse anything that is not the canary app on develop
+        run: node scripts/canary-deploy-guard.mjs
+
+      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+
+      - name: Deploy to the canary app (remote builder)
+        timeout-minutes: 12
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl deploy . \
+            --app "$FLY_APP" \
+            --config "$FLY_CONFIG" \
+            --dockerfile Dockerfile \
+            --build-target runtime \
+            --build-arg BUZZ_SOURCE_SHA="$GITHUB_SHA" \
+            --build-arg BUZZ_BUILD_ID="$GITHUB_RUN_ID" \
+            --build-arg BUZZ_BUILD_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --remote-only \
+            --yes
+
+      - name: Wait for a healthy canary (fail at 15 minutes total)
+        run: |
+          deadline=$((DEPLOY_STARTED_AT + TOTAL_BUDGET_SECONDS))
+          url="${CANARY_BASE_URL}${READY_PATH}"
+          while true; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url" || true)"
+            now="$(date +%s)"
+            echo "$((now - DEPLOY_STARTED_AT))s: $url answered ${code:-none}"
+            if [ "$code" = "200" ]; then
+              echo "Canary is healthy $((now - DEPLOY_STARTED_AT)) seconds after the run started."
+              exit 0
+            fi
+            if [ "$now" -ge "$deadline" ]; then
+              echo "Canary was not healthy within ${TOTAL_BUDGET_SECONDS} seconds of the run starting." >&2
+              exit 1
+            fi
+            sleep 10
+          done
