@@ -88,7 +88,7 @@ impl ResendKeySource for BootstrapKey {
 
 /// The real sender: one HTTPS request to Resend per mail.
 pub struct ResendSender {
-    client: reqwest::Client,
+    client: Option<reqwest::Client>,
     base: String,
     from: String,
     keys: Arc<dyn ResendKeySource>,
@@ -102,10 +102,16 @@ impl ResendSender {
 
     /// The same against another base URL (tests point it at a local server).
     pub fn with_base(base: String, from: String, keys: Arc<dyn ResendKeySource>) -> Self {
+        // No default client on failure: a default has no timeout, and a send that can hang
+        // forever is worse than one that is refused. Without a client every send fails as
+        // `Transport` (and is counted as a failed mail).
         let client = reqwest::Client::builder()
             .timeout(SEND_TIMEOUT)
             .build()
-            .unwrap_or_default();
+            .map_err(|error| {
+                tracing::error!(error = %error, "signal story mail client could not be built");
+            })
+            .ok();
         Self {
             client,
             base,
@@ -127,8 +133,10 @@ impl EmailSender for ResendSender {
         let Some(key) = self.keys.key().await else {
             return Err(MailError::Unconfigured);
         };
-        let response = self
-            .client
+        let Some(client) = &self.client else {
+            return Err(MailError::Transport);
+        };
+        let response = client
             .post(format!("{}/emails", self.base))
             .bearer_auth(key.as_str())
             .json(&json!({
