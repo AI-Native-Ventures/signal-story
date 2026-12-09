@@ -46,7 +46,7 @@ The exact shape is `manifest.schema.json`.
 
 ## What the bundle check blocks
 
-If any of these is found, the upload is refused and you get the finding codes back (the job's `findings`). Fix them and upload again.
+If any of these is found, the upload is rejected. The answer of `submit_bundle` only says so; call `get_job` to see the finding codes and their details. Fix them and upload again.
 
 - `missing_index`, `too_many_files`, `too_big`, `file_too_big`, `bad_extension`
 - `path_traversal`

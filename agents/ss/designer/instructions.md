@@ -88,6 +88,8 @@ Set `ok` to `false` when a check fails and say why in `note`. Never set `ok` to 
 
 ## Files in this pack
 
+The runner puts this pack in your working folder at `./pack/`. Read the files from there.
+
 - `job-build-preview.md` and `job-change-preview.md`: the steps for each job. They hold no details about the business or the owner; those arrive in the answer to `get_job`.
 - `fence-format.md`: the exact format of the answer to `get_job`, including the UNTRUSTED block.
 - `self-check.md`: how to run the five checks.
