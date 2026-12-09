@@ -610,12 +610,9 @@ impl Ctx<'_> {
     /// `transition-property`: only `transform`, `opacity` or `none`.
     fn transition_property(&mut self, value: &str) {
         for item in split_top(value, |c| c == b',') {
-            if !matches!(
-                item.to_ascii_lowercase().as_str(),
-                "transform" | "opacity" | "none"
-            ) {
+            if !allow::CSS_TRANSITION_PROPERTIES.contains(&item.to_ascii_lowercase().as_str()) {
                 self.not_allowed(|| {
-                    format!("transition-property may only be transform or opacity, not {item}")
+                    format!("transition-property may only name transform, opacity or a colour, not {item}")
                 });
                 return;
             }
@@ -632,15 +629,12 @@ impl Ctx<'_> {
                     || TRANSITION_WORDS.contains(&t.to_ascii_lowercase().as_str()))
             });
             let ok = property.is_some_and(|p| {
-                matches!(
-                    p.to_ascii_lowercase().as_str(),
-                    "transform" | "opacity" | "none"
-                )
+                allow::CSS_TRANSITION_PROPERTIES.contains(&p.to_ascii_lowercase().as_str())
             });
             if !ok {
                 self.not_allowed(|| {
                     format!(
-                        "a transition may only name transform or opacity (no property means all): {item}"
+                        "a transition may only name transform, opacity or a colour (no property means all): {item}"
                     )
                 });
                 return;

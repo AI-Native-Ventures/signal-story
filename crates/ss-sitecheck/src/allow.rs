@@ -617,6 +617,26 @@ pub const PAGE_ELEMENTS: usize = 5_000;
 /// are decoded (white space is not counted).
 pub const PAGE_TEXT_BYTES: usize = 100_000;
 
+/// The properties a `transition` or `transition-property` may name (or
+/// `none`): movement, opacity and paint-only colour changes. `all` and every
+/// other property (anything that moves layout) is refused.
+pub const CSS_TRANSITION_PROPERTIES: &[&str] = &[
+    "transform",
+    "opacity",
+    "color",
+    "background-color",
+    "border-color",
+    "border-top-color",
+    "border-right-color",
+    "border-bottom-color",
+    "border-left-color",
+    "outline-color",
+    "text-decoration-color",
+    "fill",
+    "stroke",
+    "none",
+];
+
 /// Most layers a `box-shadow` or `text-shadow` may have.
 pub const CSS_SHADOW_LAYERS: usize = 4;
 
