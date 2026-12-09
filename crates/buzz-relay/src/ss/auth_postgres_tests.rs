@@ -512,6 +512,186 @@ async fn unknown_email_gets_202_and_no_mail() {
     assert_eq!(t.mailer.count(), 1);
 }
 
+/// The admin lookups `buzz_ss_link_lookups_total` counted since the last call, by `kind` label.
+/// A snapshot of the debugging recorder takes the counters it reads, so each call is a delta and
+/// must be read once.
+fn link_lookups_since_last_read(
+    snapshotter: &metrics_util::debugging::Snapshotter,
+) -> HashMap<String, u64> {
+    use metrics_util::debugging::DebugValue;
+    let mut counted = HashMap::new();
+    for (key, _, _, value) in snapshotter.snapshot().into_vec() {
+        if key.key().name() != "buzz_ss_link_lookups_total" {
+            continue;
+        }
+        let kind = key
+            .key()
+            .labels()
+            .find(|l| l.key() == "kind")
+            .map(|l| l.value().to_owned())
+            .unwrap_or_default();
+        // A counter that was read before stays registered at zero; it counted nothing now.
+        if let DebugValue::Counter(n) = value {
+            if n > 0 {
+                *counted.entry(kind).or_insert(0) += n;
+            }
+        }
+    }
+    counted
+}
+
+/// Guard (I1): the public routes cap the body at 16 KiB while it is read. A 17 KiB body gets 413
+/// in the `{error, message}` shape and costs nothing behind it: no rate-limit slot (25 of them
+/// from one IP leave that IP's 20 a minute untouched), no database lookup, no mail.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_body_over_16_kib_is_refused_before_any_limit_or_lookup() {
+    let recorder = metrics_util::debugging::DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let _guard = metrics::set_default_local_recorder(&recorder);
+    let t = AuthApp::new().await;
+    let ip = ("fly-client-ip", "203.0.113.9");
+    let big = format!(r#"{{"email":"{}@example.test"}}"#, "x".repeat(17 * 1024));
+    assert!(big.len() > 16 * 1024);
+
+    for uri in ["/api/ss/auth/link", "/api/ss/auth/exchange"] {
+        for _ in 0..25 {
+            let res = t
+                .send(Method::POST, uri, Some(big.clone()), None, &[ip])
+                .await;
+            assert_eq!(res.status(), 413, "{uri}");
+            assert_eq!(res.error().as_deref(), Some("body_too_large"), "{uri}");
+            assert!(res.json()["message"].is_string(), "{uri}");
+        }
+    }
+    assert!(
+        link_lookups_since_last_read(&snapshotter).is_empty(),
+        "no database lookup"
+    );
+    assert_eq!(t.mailer.count(), 0);
+
+    // The same address is still free to ask: nothing above took one of its 20 slots a minute.
+    let res = t
+        .post_from("/api/ss/auth/link", json!({"email": t.ada.email}), ip.1)
+        .await;
+    assert_eq!(res.status(), 202, "{}", res.text());
+    assert_eq!(t.mailer.count(), 1);
+    assert_eq!(
+        link_lookups_since_last_read(&snapshotter),
+        HashMap::from([("address".to_owned(), 1)])
+    );
+
+    // A body just under the cap is read and parsed like any other.
+    let pad = "y".repeat(16 * 1024 - 64);
+    let under = format!(r#"{{"email":"a@example.test","pad":"{pad}"}}"#);
+    assert!(under.len() < 16 * 1024);
+    let res = t
+        .send(
+            Method::POST,
+            "/api/ss/auth/link",
+            Some(under),
+            None,
+            &[("fly-client-ip", "203.0.113.10")],
+        )
+        .await;
+    assert_eq!(res.status(), 202);
+}
+
+/// Guard (minor 1): a mail that never left must not make the person wait 30 seconds to ask
+/// again. The hourly count stays spent.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_mail_that_never_left_does_not_hold_the_resend_gap() {
+    let t = AuthApp::new().await;
+    t.mailer.set_failing(true);
+    let res = t
+        .post("/api/ss/auth/link", json!({"email": t.ada.email}))
+        .await;
+    assert_eq!(res.status(), 202);
+    assert_eq!(t.mailer.count(), 0);
+
+    // No clear_gap here: the failed send released it.
+    t.mailer.set_failing(false);
+    let res = t
+        .post("/api/ss/auth/link", json!({"email": t.ada.email}))
+        .await;
+    assert_eq!(res.status(), 202, "{}", res.text());
+    assert_eq!(t.mailer.count(), 1);
+
+    // A mail that did leave still holds the gap.
+    let res = t
+        .post("/api/ss/auth/link", json!({"email": t.ada.email}))
+        .await;
+    assert_eq!(res.status(), 429);
+    assert_eq!(res.error().as_deref(), Some("too_soon"));
+}
+
+/// Minor 2: the production constructor `SsAuth::from_state` builds from the relay's own state and
+/// serves the real routes; with no origin or account key configured, sign-in is off and says
+/// nothing different.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_relay_wiring_builds_and_stays_off_until_configured() {
+    let db = TestDb::new().await;
+    let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let auth = SsAuth::from_state(&state);
+    assert!(auth.ready().is_none(), "the test config has no origin");
+    let router = routes(auth);
+
+    let res = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/ss/auth/link")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"email":"ada@example.test"}"#))
+                .expect("request"),
+        )
+        .await
+        .expect("answer");
+    assert_eq!(res.status().as_u16(), 202);
+
+    let res = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/ss/me")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("answer");
+    assert_eq!(res.status().as_u16(), 401);
+}
+
+/// Guard (minor 6): every address, known, unknown or malformed, costs exactly one admin lookup.
+/// A malformed one is looked up as a fixed probe address, so removing the probe fails this.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn every_address_costs_one_lookup_known_unknown_or_malformed() {
+    let recorder = metrics_util::debugging::DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let _guard = metrics::set_default_local_recorder(&recorder);
+    let t = AuthApp::new().await;
+    for (email, kind) in [
+        (t.ada.email.as_str(), "address"),
+        ("stranger@example.test", "address"),
+        ("not an email", "probe"),
+        ("ada@exämple.test", "probe"),
+        ("", "probe"),
+    ] {
+        let _ = link_lookups_since_last_read(&snapshotter);
+        let res = t.post("/api/ss/auth/link", json!({ "email": email })).await;
+        assert_eq!(res.status(), 202, "{email:?}");
+        assert_eq!(
+            link_lookups_since_last_read(&snapshotter),
+            HashMap::from([(kind.to_owned(), 1)]),
+            "{email:?} costs exactly one lookup, of kind {kind}"
+        );
+    }
+    assert_eq!(t.mailer.count(), 1, "only the admin got a mail");
+}
+
 /// Guard: `GET /auth/link` never touches the token. A scanner can open it any number of times.
 #[tokio::test]
 #[ignore = "requires Postgres"]
@@ -784,6 +964,120 @@ async fn signed_out_device_socket_is_closed_and_membership_refused() {
     );
 }
 
+/// An open socket the connection manager does not know: the stand-in for a socket on another
+/// relay machine, which only the database (and never the local close) can reach.
+fn remote_socket(
+    pubkey: nostr::PublicKey,
+) -> (
+    Arc<crate::connection::ConnectionState>,
+    mpsc::Receiver<axum::extract::ws::Message>,
+) {
+    use crate::connection::{AuthState, ConnectionState};
+    let (send_tx, rx) = mpsc::channel(8);
+    let (ctrl_tx, _ctrl_rx) = mpsc::channel(8);
+    let conn = ConnectionState {
+        conn_id: Uuid::new_v4(),
+        tenant: buzz_core::TenantContext::resolved(
+            CommunityId::from_uuid(SS_COMMUNITY_ID),
+            "api.canary.signalstory.co.za".to_owned(),
+        ),
+        remote_addr: "127.0.0.1:1234".parse().expect("socket addr"),
+        auth_state: std::sync::Mutex::new(AuthState::Authenticated(buzz_auth::AuthContext {
+            pubkey,
+            scopes: Vec::new(),
+            channel_ids: None,
+            auth_method: buzz_auth::AuthMethod::Nip42,
+            agent_owner_pubkey: None,
+        })),
+        subscriptions: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        send_tx,
+        ctrl_tx,
+        cancel: CancellationToken::new(),
+        backpressure_count: Arc::new(AtomicU8::new(0)),
+        grace_limit: 3,
+    };
+    (Arc::new(conn), rx)
+}
+
+/// Ruling R82: the cross-machine close is a speed-up, not the guarantee. Sign a device out while
+/// the publish to other machines fails and the socket is one this machine cannot reach; the
+/// socket is still closed by its next recheck, which reads the database, and a write from it is
+/// refused before any recheck is due. The 30 second cadence itself is proven with a paused clock
+/// in `ss::socket_guard::tests`; here the lookup is the real one.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_unreachable_socket_is_closed_by_its_next_recheck_when_the_publish_fails() {
+    use super::socket_guard::{check_once, write_allowed, Recheck, StateLookup};
+
+    let db = TestDb::new().await;
+    let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let closer = Arc::new(super::devices::RelaySocketCloser::new(
+        Arc::clone(&state),
+        "api.canary.signalstory.co.za",
+    ));
+    let t = AuthApp::build_on(db, Some(closer as Arc<dyn SocketCloser>)).await;
+    let lookup = StateLookup(Arc::clone(&state));
+
+    let dev = t.signed_in_device(&t.ada).await;
+    let (socket, mut frames) = remote_socket(dev.keys.public_key());
+    let (other, _other_frames) = remote_socket(Keys::generate().public_key());
+
+    // Before sign-out the socket is fine, may write, and the unrelated key is not a device.
+    assert_eq!(check_once(&socket, &lookup).await, Recheck::Active);
+    assert!(write_allowed(&socket, &lookup).await);
+    assert_eq!(check_once(&other, &lookup).await, Recheck::Closed);
+
+    let res = t
+        .signed_post(
+            &dev,
+            &format!("/api/ss/devices/{}/sign-out", dev.pubkey()),
+            json!({}),
+        )
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.text());
+    assert_eq!(res.json()["otherMachinesTold"], false, "the publish failed");
+    assert!(
+        !socket.cancel.is_cancelled(),
+        "nothing on this machine reaches that socket"
+    );
+
+    // A write goes first: refused at once, no recheck needed, and the socket is closed with it.
+    assert!(!write_allowed(&socket, &lookup).await);
+    assert!(socket.cancel.is_cancelled());
+    let notice = frames.try_recv().expect("the socket was told why");
+    assert!(format!("{notice:?}").contains("signed out"), "{notice:?}");
+
+    // The recheck alone does the same for a socket that never writes.
+    let (idle, _idle_frames) = remote_socket(dev.keys.public_key());
+    assert_eq!(check_once(&idle, &lookup).await, Recheck::Closed);
+    assert!(idle.cancel.is_cancelled());
+}
+
+/// Removing the admin ends their sockets by the same recheck.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_unreachable_socket_of_a_removed_admin_is_closed_by_the_recheck() {
+    use super::socket_guard::{check_once, Recheck, StateLookup};
+
+    let db = TestDb::new().await;
+    let state = crate::state::tests::test_state_with_database_pool(db.app.clone()).await;
+    let owner_pool = db.owner.clone();
+    let t = AuthApp::build_on(db, None).await;
+    let lookup = StateLookup(Arc::clone(&state));
+
+    let dev = t.signed_in_device(&t.ada).await;
+    let (socket, _frames) = remote_socket(dev.keys.public_key());
+    assert_eq!(check_once(&socket, &lookup).await, Recheck::Active);
+
+    sqlx::query("UPDATE ss_admins SET status = 'removed' WHERE id = $1")
+        .bind(t.ada.id)
+        .execute(&owner_pool)
+        .await
+        .expect("remove the admin");
+    assert_eq!(check_once(&socket, &lookup).await, Recheck::Closed);
+    assert!(socket.cancel.is_cancelled());
+}
+
 /// Guard: the token is never written to a log line, on the good path or any refusal.
 #[tokio::test]
 #[ignore = "requires Postgres"]
@@ -992,10 +1286,10 @@ async fn two_exchanges_at_once_one_wins() {
 #[ignore = "requires Postgres"]
 async fn a_removed_admin_cannot_use_an_outstanding_link() {
     let t = AuthApp::new().await;
-    let grace = t.other_admin(Role::RunTheDay).await;
-    let token = t.request_link_token(&grace.email).await;
+    let other = t.other_admin(Role::RunTheDay).await;
+    let token = t.request_link_token(&other.email).await;
     sqlx::query("UPDATE ss_admins SET status = 'removed' WHERE id = $1")
-        .bind(grace.id)
+        .bind(other.id)
         .execute(&t.db.owner)
         .await
         .expect("remove");
@@ -1004,11 +1298,11 @@ async fn a_removed_admin_cannot_use_an_outstanding_link() {
         (res.status(), res.error().as_deref()),
         (401, Some("link_used_or_expired"))
     );
-    assert_eq!(t.live_device_count(&grace).await, 0);
+    assert_eq!(t.live_device_count(&other).await, 0);
     // And a removed admin is not mailed a new one.
     let before = t.mailer.count();
-    t.clear_gap(&grace.email).await;
-    t.post("/api/ss/auth/link", json!({"email": grace.email}))
+    t.clear_gap(&other.email).await;
+    t.post("/api/ss/auth/link", json!({"email": other.email}))
         .await;
     assert_eq!(t.mailer.count(), before);
 }
@@ -1018,15 +1312,15 @@ async fn a_removed_admin_cannot_use_an_outstanding_link() {
 #[ignore = "requires Postgres"]
 async fn a_device_key_cannot_be_taken_by_another_admin() {
     let t = AuthApp::new().await;
-    let grace = t.other_admin(Role::SeeMoney).await;
+    let other = t.other_admin(Role::SeeMoney).await;
     let adas = t.signed_in_device(&t.ada).await;
-    let token = t.request_link_token(&grace.email).await;
+    let token = t.request_link_token(&other.email).await;
     let res = t.exchange(&token, &adas).await;
     assert_eq!(
         (res.status(), res.error().as_deref()),
         (409, Some("device_in_use"))
     );
-    assert_eq!(t.live_device_count(&grace).await, 0);
+    assert_eq!(t.live_device_count(&other).await, 0);
     assert_eq!(t.signed_get(&adas, "/api/ss/me").await.status(), 200);
 }
 
@@ -1055,8 +1349,8 @@ async fn sign_out_everywhere_ends_every_device() {
     let t = AuthApp::new().await;
     let one = t.signed_in_device(&t.ada).await;
     let two = t.signed_in_device(&t.ada).await;
-    let grace = t.other_admin(Role::RunTheDay).await;
-    let graces = t.signed_in_device(&grace).await;
+    let other = t.other_admin(Role::RunTheDay).await;
+    let others_device = t.signed_in_device(&other).await;
 
     let res = t
         .signed_post(&one, "/api/ss/devices/sign-out-everywhere", json!({}))
@@ -1073,7 +1367,7 @@ async fn sign_out_everywhere_ends_every_device() {
         assert_eq!(res.error().as_deref(), Some("device_signed_out"));
     }
     assert_eq!(
-        t.signed_get(&graces, "/api/ss/me").await.status(),
+        t.signed_get(&others_device, "/api/ss/me").await.status(),
         200,
         "others untouched"
     );
@@ -1088,11 +1382,11 @@ async fn sign_out_everywhere_ends_every_device() {
 #[ignore = "requires Postgres"]
 async fn an_admin_cannot_sign_out_someone_elses_device() {
     let t = AuthApp::new().await;
-    let grace = t.other_admin(Role::RunTheDay).await;
-    let graces = t.signed_in_device(&grace).await;
+    let other = t.other_admin(Role::RunTheDay).await;
+    let others_device = t.signed_in_device(&other).await;
     let adas = t.signed_in_device(&t.ada).await;
     for target in [
-        graces.pubkey(),
+        others_device.pubkey(),
         Keys::generate().public_key().to_hex(),
         "zz".to_owned(),
     ] {
@@ -1109,7 +1403,10 @@ async fn an_admin_cannot_sign_out_someone_elses_device() {
             "{target}"
         );
     }
-    assert_eq!(t.signed_get(&graces, "/api/ss/me").await.status(), 200);
+    assert_eq!(
+        t.signed_get(&others_device, "/api/ss/me").await.status(),
+        200
+    );
     assert!(t.closer.closed().is_empty());
 }
 
@@ -1154,7 +1451,7 @@ async fn signed_requests_are_checked_closely() {
         .send(
             Method::PATCH,
             "/api/ss/me",
-            Some(r#"{"name":"Mallory"}"#.to_owned()),
+            Some(r#"{"name":"Someone Else"}"#.to_owned()),
             Some(auth),
             &[],
         )
@@ -1235,11 +1532,11 @@ async fn the_role_comes_from_the_database_on_every_request() {
 #[ignore = "requires Postgres"]
 async fn a_removed_admins_device_is_signed_out() {
     let t = AuthApp::new().await;
-    let grace = t.other_admin(Role::RunTheDay).await;
-    let dev = t.signed_in_device(&grace).await;
+    let other = t.other_admin(Role::RunTheDay).await;
+    let dev = t.signed_in_device(&other).await;
     // A removal that does not revoke the device row still cannot get a request through.
     sqlx::query("UPDATE ss_admins SET status = 'removed' WHERE id = $1")
-        .bind(grace.id)
+        .bind(other.id)
         .execute(&t.db.owner)
         .await
         .expect("remove");
@@ -1309,17 +1606,17 @@ async fn the_invites_table_keeps_its_rules() {
         .bind(t.ada.id)
         .execute(&t.db.app)
     };
-    insert("edmund@example.test", "run_the_day", vec![1; 32])
+    insert("invitee@example.test", "run_the_day", vec![1; 32])
         .await
         .expect("a good invite is stored");
     for (why, result) in [
         (
             "upper case address",
-            insert("Edmund2@example.test", "run_the_day", vec![2; 32]).await,
+            insert("Invitee2@example.test", "run_the_day", vec![2; 32]).await,
         ),
         (
             "same address twice",
-            insert("edmund@example.test", "run_the_day", vec![3; 32]).await,
+            insert("invitee@example.test", "run_the_day", vec![3; 32]).await,
         ),
         (
             "short token hash",

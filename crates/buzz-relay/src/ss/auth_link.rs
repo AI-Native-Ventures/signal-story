@@ -27,7 +27,8 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, FromRequestParts, Query, State};
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Query, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -96,7 +97,28 @@ pub fn router(auth: Arc<SsAuth>) -> Router {
         .route("/api/ss/auth/link", post(request_link))
         .route("/auth/link", get(link_page))
         .route("/api/ss/auth/exchange", post(exchange))
+        // Anyone on the internet can post here, so the cap is checked while the body is read:
+        // nothing past 16 KiB is buffered, parsed or lower-cased, and the rate limits (which run
+        // after parsing) are never the only thing standing between a big body and the CPU.
+        .layer(DefaultBodyLimit::max(MAX_PUBLIC_BODY_BYTES))
         .with_state(auth)
+}
+
+/// The largest body the public routes read. Every real body here is a few hundred bytes.
+pub const MAX_PUBLIC_BODY_BYTES: usize = 16 * 1024;
+
+/// A body the extractor refused: over the cap is 413, anything else unreadable is 400. Both use
+/// the `{"error","message"}` shape and neither touches Redis or the database.
+fn body_refused(rejection: &BytesRejection) -> Response {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        error_response(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "body_too_large",
+            "That request is too large.",
+        )
+    } else {
+        bad_request("bad_request", "That request was not understood.")
+    }
 }
 
 // ---- the token ------------------------------------------------------------------------------
@@ -112,6 +134,16 @@ fn token_shape_ok(raw: &str) -> bool {
         && raw
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// What the per-IP limits count: an IPv4 address as it is, an IPv6 address by its /64 (one
+/// customer gets a whole /64, so a client rotating inside it must not get a fresh allowance).
+/// An IPv4-mapped IPv6 address counts as the IPv4 address.
+fn ip_bucket(ip: IpAddr) -> Vec<u8> {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.octets().to_vec(),
+        IpAddr::V6(v6) => v6.octets()[..8].to_vec(),
+    }
 }
 
 fn token_key(hash_key: &[u8; 32], token: &str) -> String {
@@ -165,8 +197,12 @@ fn accepted() -> Response {
 async fn request_link(
     State(auth): State<Arc<SsAuth>>,
     ClientIp(ip): ClientIp,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Response {
+    let body = match body {
+        Ok(body) => body,
+        Err(rejection) => return body_refused(&rejection),
+    };
     // Sign-in is off until the origin and the hash key are set: say nothing different, send nothing.
     let Some((origin, hash_key)) = auth.ready() else {
         tracing::error!("signal story sign-in link asked for, but sign-in is not configured");
@@ -182,7 +218,7 @@ async fn request_link(
         .clone()
         .unwrap_or_else(|| raw.trim().to_lowercase().chars().take(512).collect());
 
-    let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip.to_string().as_bytes()]);
+    let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip_bucket(ip).as_slice()]);
     let email_hash = keyed_hash(hash_key, LABEL_EMAIL, &[email.as_bytes()]);
 
     match auth
@@ -271,6 +307,11 @@ async fn request_link(
         // A badly formed address is looked up as a fixed unknown one and the result is dropped,
         // so it costs the same database time as any other.
         let probe = normalized.as_deref().unwrap_or("nobody@invalid.test");
+        metrics::counter!(
+            "buzz_ss_link_lookups_total",
+            "kind" => if normalized.is_some() { "address" } else { "probe" }
+        )
+        .increment(1);
         match buzz_db::ss_admins::active_by_email(&mut conn, probe).await {
             Ok(admin) => admin,
             Err(error) => {
@@ -305,15 +346,31 @@ async fn request_link(
     let link = format!("{origin}/auth/link?t={token}");
     let (subject, html, text) = sign_in_mail(&link);
     let mailer = Arc::clone(&auth.mailer);
+    let redis = auth.redis.clone();
+    let gap = gap_key(&email_hash);
     let delivery = async move {
         match mailer.send(&email, &subject, &html, &text).await {
             Ok(_) => {
                 metrics::counter!("buzz_ss_link_mail_total", "outcome" => "sent").increment(1);
             }
             Err(error) => {
-                // The error carries no address, key or link. The person can ask again.
+                // The error carries no address, key or link. The person can ask again, and
+                // right away: a mail that never left must not hold the 30 second gap (the
+                // hourly count stays spent, so this cannot be used to send more than 5 an hour).
                 metrics::counter!("buzz_ss_link_mail_total", "outcome" => "failed").increment(1);
                 tracing::warn!(error = %error, "signal story sign-in mail was not sent");
+                let released: Result<(), ()> = async {
+                    let mut conn = redis.get().await.map_err(|_| ())?;
+                    redis::cmd("DEL")
+                        .arg(&gap)
+                        .query_async::<()>(&mut *conn)
+                        .await
+                        .map_err(|_| ())
+                }
+                .await;
+                if released.is_err() {
+                    tracing::warn!("signal story sign-in: could not release the resend gap");
+                }
             }
         }
     };
@@ -422,8 +479,12 @@ async fn exchange(
     State(auth): State<Arc<SsAuth>>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Response {
+    let body = match body {
+        Ok(body) => body,
+        Err(rejection) => return body_refused(&rejection),
+    };
     let Some((_, hash_key)) = auth.ready() else {
         return link_used_or_expired();
     };
@@ -441,7 +502,7 @@ async fn exchange(
         return bad_request("bad_request", "That request was not understood.");
     }
 
-    let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip.to_string().as_bytes()]);
+    let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip_bucket(ip).as_slice()]);
     match auth
         .limiter
         .check_opaque(
@@ -572,6 +633,23 @@ async fn register(
 mod tests {
     use super::*;
     use nostr::Keys;
+
+    /// An IPv6 client gets one allowance per /64, an IPv4 client one per address, and a mapped
+    /// IPv4 address is the IPv4 address.
+    #[test]
+    fn the_ip_limit_counts_an_ipv6_client_by_its_slash_64() {
+        let a: IpAddr = "2001:db8:1:2:aaaa:bbbb:cccc:dddd".parse().unwrap();
+        let same_64: IpAddr = "2001:db8:1:2:1:2:3:4".parse().unwrap();
+        let other_64: IpAddr = "2001:db8:1:3:aaaa:bbbb:cccc:dddd".parse().unwrap();
+        assert_eq!(ip_bucket(a), ip_bucket(same_64));
+        assert_ne!(ip_bucket(a), ip_bucket(other_64));
+
+        let v4: IpAddr = "203.0.113.9".parse().unwrap();
+        let mapped: IpAddr = "::ffff:203.0.113.9".parse().unwrap();
+        let next_v4: IpAddr = "203.0.113.10".parse().unwrap();
+        assert_eq!(ip_bucket(v4), ip_bucket(mapped));
+        assert_ne!(ip_bucket(v4), ip_bucket(next_v4));
+    }
 
     #[test]
     fn a_token_is_43_url_safe_characters_and_never_repeats() {

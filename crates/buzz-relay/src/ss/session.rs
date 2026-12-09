@@ -129,7 +129,7 @@ impl SsAuth {
                 &host,
             )),
             origin: ss.public_origin.clone(),
-            hash_key: state.config.accounts.account_kek().copied(),
+            hash_key: state.config.accounts.account_kek().map(derive_hash_key),
             link_ttl: LINK_TTL,
             delivery: Delivery::Background,
         })
@@ -174,6 +174,13 @@ pub(crate) fn keyed_hash(key: &[u8; 32], label: &[u8], fields: &[&[u8]]) -> [u8;
         mac.update(field);
     }
     mac.finalize().into_bytes().into()
+}
+
+/// The key sign-in hashes emails, IPs and tokens with: derived from the account key under its
+/// own label, so a leak of Redis hashes or a bug in one use cannot be turned against the account
+/// key's other jobs.
+pub(crate) fn derive_hash_key(account_kek: &[u8; 32]) -> [u8; 32] {
+    keyed_hash(account_kek, b"signalstory-auth-hash-key-v1\0", &[])
 }
 
 /// The error body every Signal Story route answers with.
@@ -278,8 +285,9 @@ pub async fn sign_in_layer(
         }
         Err(error) => {
             tracing::warn!(error = %error, "signal story replay guard failed; refusing fail-closed");
+            // The caller did nothing wrong: our Redis is down, so say so (503), not 401.
             return error_response(
-                StatusCode::UNAUTHORIZED,
+                StatusCode::SERVICE_UNAVAILABLE,
                 "replay_check_unavailable",
                 "Try again in a moment.",
             );
@@ -331,6 +339,20 @@ pub async fn sign_in_layer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The hashing key is derived from the account key, never the account key itself.
+    #[test]
+    fn the_hash_key_is_derived_not_the_account_key() {
+        let kek = [9u8; 32];
+        let derived = derive_hash_key(&kek);
+        assert_ne!(derived, kek);
+        assert_eq!(derived, derive_hash_key(&kek), "deterministic");
+        assert_ne!(
+            derived,
+            derive_hash_key(&[10u8; 32]),
+            "follows the account key"
+        );
+    }
 
     #[test]
     fn keyed_hash_separates_fields_and_labels() {
