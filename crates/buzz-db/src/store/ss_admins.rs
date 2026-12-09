@@ -262,7 +262,7 @@ pub async fn insert_agent(
 
 // ---- sign-in: admin by email, device keys ------------------------------------------------------
 
-/// The active admin with this (already lower-cased) email. One lookup on the unique index.
+/// The active admin with this email, in any letter case. One lookup on the unique index.
 /// Callers must run it for every well-formed address, known or not, so the cost does not tell
 /// the two apart.
 pub async fn active_by_email(
@@ -270,7 +270,7 @@ pub async fn active_by_email(
     email: &str,
 ) -> Result<Option<AdminRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {ADMIN_COLUMNS} FROM ss_admins WHERE email = $1 AND status = 'active'"
+        "SELECT {ADMIN_COLUMNS} FROM ss_admins WHERE email = lower($1) AND status = 'active'"
     )))
     .bind(email)
     .fetch_optional(&mut *conn)

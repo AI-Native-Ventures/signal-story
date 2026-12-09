@@ -172,12 +172,15 @@ async fn request_link(
         tracing::error!("signal story sign-in link asked for, but sign-in is not configured");
         return accepted();
     };
-    let Some(email) = serde_json::from_slice::<LinkRequest>(&body)
-        .ok()
-        .and_then(|r| normalize_email(&r.email))
-    else {
-        return accepted();
-    };
+    // A malformed, removed, unknown or non-ASCII address takes the same road as a good one: the
+    // same limits, the same lookup, the same 202. Only a real active admin gets a token and mail.
+    let raw = serde_json::from_slice::<LinkRequest>(&body)
+        .map(|r| r.email)
+        .unwrap_or_default();
+    let normalized = normalize_email(&raw);
+    let email = normalized
+        .clone()
+        .unwrap_or_else(|| raw.trim().to_lowercase().chars().take(512).collect());
 
     let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip.to_string().as_bytes()]);
     let email_hash = keyed_hash(hash_key, LABEL_EMAIL, &[email.as_bytes()]);
@@ -265,7 +268,10 @@ async fn request_link(
                 return unavailable();
             }
         };
-        match buzz_db::ss_admins::active_by_email(&mut conn, &email).await {
+        // A badly formed address is looked up as a fixed unknown one and the result is dropped,
+        // so it costs the same database time as any other.
+        let probe = normalized.as_deref().unwrap_or("nobody@invalid.test");
+        match buzz_db::ss_admins::active_by_email(&mut conn, probe).await {
             Ok(admin) => admin,
             Err(error) => {
                 tracing::error!(error = %error, "signal story link: admin lookup failed");
@@ -273,6 +279,7 @@ async fn request_link(
             }
         }
     };
+    let admin = admin.filter(|_| normalized.is_some());
     let Some(admin) = admin else {
         tracing::info!("signal story link: address is not an admin, nothing sent");
         return accepted();

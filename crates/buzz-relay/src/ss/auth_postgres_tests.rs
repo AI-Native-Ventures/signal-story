@@ -1268,6 +1268,103 @@ async fn sign_in_is_off_without_a_public_origin() {
     assert_eq!(res.error().as_deref(), Some("not_signed_in"));
 }
 
+/// Guard: the address is found whatever its letter case (`lower($1)` in the lookup), and an
+/// address with non-ASCII letters is refused before any lookup.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_address_is_found_in_any_letter_case() {
+    let t = AuthApp::new().await;
+    for spelling in ["ADA@EXAMPLE.TEST", "Ada@Example.Test", "  ada@example.test"] {
+        t.clear_gap(&t.ada.email).await;
+        let before = t.mailer.count();
+        let res = t
+            .post("/api/ss/auth/link", json!({ "email": spelling }))
+            .await;
+        assert_eq!(res.status(), 202, "{spelling}");
+        assert_eq!(t.mailer.count(), before + 1, "{spelling}");
+        assert_eq!(t.mailer.last().expect("mail").to, "ada@example.test");
+    }
+    let before = t.mailer.count();
+    let res = t
+        .post("/api/ss/auth/link", json!({"email": "ada@exämple.test"}))
+        .await;
+    assert_eq!(res.status(), 202);
+    assert_eq!(t.mailer.count(), before);
+}
+
+/// Guard: migration 1005's constraints. One invite per lower-case address, a 32 byte token hash
+/// that is unique, a known role, and no DELETE for the app login.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_invites_table_keeps_its_rules() {
+    let t = AuthApp::new().await;
+    let insert = |email: &str, role: &str, hash: Vec<u8>| {
+        sqlx::query(
+            "INSERT INTO ss_admin_invites (email, role, token_hash, invited_by, expires_at) \
+             VALUES ($1, $2, $3, $4, now() + interval '7 days')",
+        )
+        .bind(email.to_owned())
+        .bind(role.to_owned())
+        .bind(hash)
+        .bind(t.ada.id)
+        .execute(&t.db.app)
+    };
+    insert("edmund@example.test", "run_the_day", vec![1; 32])
+        .await
+        .expect("a good invite is stored");
+    for (why, result) in [
+        (
+            "upper case address",
+            insert("Edmund2@example.test", "run_the_day", vec![2; 32]).await,
+        ),
+        (
+            "same address twice",
+            insert("edmund@example.test", "run_the_day", vec![3; 32]).await,
+        ),
+        (
+            "short token hash",
+            insert("a@example.test", "run_the_day", vec![4; 31]).await,
+        ),
+        (
+            "same token hash twice",
+            insert("b@example.test", "run_the_day", vec![1; 32]).await,
+        ),
+        (
+            "unknown role",
+            insert("c@example.test", "boss", vec![5; 32]).await,
+        ),
+    ] {
+        assert!(result.is_err(), "{why} was accepted");
+    }
+    let deleted = sqlx::query("DELETE FROM ss_admin_invites")
+        .execute(&t.db.app)
+        .await;
+    assert!(
+        deleted.is_err(),
+        "ss_app must not be able to DELETE invites"
+    );
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_admin_invites")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(left, 1);
+}
+
+/// Guard: a signed request with a body over 16 KiB is refused before it is read in full.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_signed_body_over_16_kib_is_refused() {
+    let t = AuthApp::new().await;
+    let dev = t.signed_in_device(&t.ada).await;
+    let big = json!({"name": "x".repeat(17 * 1024)}).to_string();
+    let auth = t.nip98(&dev, "PATCH", "/api/ss/me", Some(&big));
+    let res = t
+        .send(Method::PATCH, "/api/ss/me", Some(big), Some(auth), &[])
+        .await;
+    assert_eq!(res.status(), 413);
+    assert_eq!(res.error().as_deref(), Some("body_too_large"));
+}
+
 /// Guard: the link page never lets anything but a token into the page.
 #[tokio::test]
 #[ignore = "requires Postgres"]

@@ -37,8 +37,9 @@ use super::permission::CurrentAdmin;
 /// The replay scope for Signal Story's signed requests.
 const REPLAY_SCOPE: &str = "signalstory";
 
-/// The largest request body the layer reads to check its hash.
-const MAX_SIGNED_BODY: usize = 1024 * 1024;
+/// The largest request body the layer reads to check its hash (the admin routes refuse more than
+/// 16 KiB anyway).
+const MAX_SIGNED_BODY: usize = 16 * 1024;
 
 /// How long a sign-in link works (and what the mail says: 15 minutes).
 pub const LINK_TTL: Duration = Duration::from_secs(super::email::LINK_MINUTES * 60);
