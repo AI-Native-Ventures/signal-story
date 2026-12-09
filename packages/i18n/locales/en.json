@@ -295,6 +295,43 @@
       "when": "When"
     }
   },
+  "p6": {
+    "agentFrame": {
+      "agents": "Agents",
+      "on": "On",
+      "pause": "Pause",
+      "status": {
+        "done": "Done",
+        "needsPerson": "Needs a person",
+        "running": "Running"
+      },
+      "tabs": {
+        "history": "History",
+        "label": "Agent pages",
+        "profile": "Profile",
+        "rules": "Instructions and limits",
+        "talk": "Talk",
+        "work": "Work"
+      },
+      "talkTo": "Talk to {name}"
+    },
+    "agentsSubNav": {
+      "autonomy": "How much they ask",
+      "browser": "Browser",
+      "control": "Budgets and schedules",
+      "label": "Agents pages",
+      "overview": "Overview",
+      "tools": "Tools"
+    },
+    "browserTabs": {
+      "approvals": "Approvals",
+      "history": "History",
+      "label": "Browser pages",
+      "now": "Now",
+      "rules": "Rules",
+      "sites": "Sites and sign-ins"
+    }
+  },
   "shells": {
     "adminNav": {
       "groups": {
