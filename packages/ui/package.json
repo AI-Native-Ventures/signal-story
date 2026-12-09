@@ -4,6 +4,7 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
+  "main": "src/index.ts",
   "scripts": {
     "build:tokens": "node scripts/build-tokens.mjs",
     "gallery": "vite --config vite.config.ts",

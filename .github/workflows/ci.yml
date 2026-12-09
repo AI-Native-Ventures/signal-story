@@ -29,6 +29,7 @@ jobs:
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
       tools: ${{ steps.filter.outputs.tools }}
+      screens: ${{ steps.filter.outputs.screens }}
       # JSON list of visual shard numbers ("[1,2,3,4]", or "[1]" for a small change, "[]" for none), and the story
       # files they run ("" means every story). Decided once here so that every shard runs the same selection.
       visual_shards: ${{ steps.plan.outputs.shards }}
@@ -55,6 +56,20 @@ jobs:
               - '.github/workflows/ci.yml'
             tools:
               - 'tools/**'
+            # Signal Story screens (desktop/src/ss): pixel and copy check against the boards, in a browser.
+            screens:
+              - 'desktop/src/ss/**'
+              - 'desktop/tests/visual/**'
+              - 'desktop/package.json'
+              - 'ui-refs/**'
+              - 'packages/ui/**'
+              - 'packages/i18n/**'
+              # The harness, its config and the pixel tools it reuses.
+              - 'desktop/ss-harness.html'
+              - 'desktop/vite.ss-harness.config.ts'
+              - 'desktop/playwright.screens.config.ts'
+              - 'desktop/scripts/*ss-*'
+              - 'tools/pixel/**'
       # The plan reads only node built-ins and git, so it needs no install. It is the `--changed` decision of
       # packages/ui/scripts/test-visual.mjs: which story files are affected and so how many shards to start.
       # actions/checkout is shallow and has no origin/develop. --changed compares trees against it (two-dot
@@ -246,11 +261,57 @@ jobs:
       - name: Tools tests
         run: node --test "tools/**/*.test.mjs"
 
+  # The Signal Story screens (desktop/src/ss) against their boards: pixels at 0.1% plus exact copy, in Chromium, on
+  # fixture data (no server). `pnpm -C desktop test:screens` is not part of `pnpm -C desktop test` on purpose.
+  # The screens need the desktop dependencies (Vite, React, the Playwright that desktop resolves) and, through
+  # relative imports, tools/pixel and packages/ui/test/helpers.ts, so those workspaces are installed too.
+  screens:
+    needs: changes
+    if: needs.changes.outputs.screens == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      # The desktop install must not download the Electron app: the screens never start it.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
+      # Desktop resolves its own @playwright/test (not the version packages/ui pins), and the check crops the board in
+      # that same Chromium, so install the browser for desktop's version.
+      - name: Read Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('./desktop/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-screens-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm -C desktop exec playwright install chromium --only-shell
+      - name: Screens
+        run: pnpm -C desktop test:screens
+      - name: Upload screen diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-test-results
+          path: desktop/test-results/ss-screens/
+          retention-days: 7
+          if-no-files-found: ignore
+
   ci:
     name: ci
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
-    needs: [changes, ui, ui-visual, tools]
+    needs: [changes, ui, ui-visual, tools, screens]
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

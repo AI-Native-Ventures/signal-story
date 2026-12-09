@@ -84,6 +84,26 @@
     }
   },
   "signIn": {
+    "adminsOnly": "For Signal Story admins only.",
+    "email": {
+      "label": "Email",
+      "placeholder": "you@signalstory.co.za"
+    },
+    "expired": {
+      "action": "Send a new link",
+      "body": "Sign-in links work once, for 15 minutes.",
+      "title": "This link has expired"
+    },
+    "send": "Email me a link to sign in",
+    "sent": {
+      "again": "Send again",
+      "againIn": "Send again in {seconds}s",
+      "bodyEnd": "It works for 15 minutes.",
+      "bodyStart": "We sent a sign-in link to",
+      "differentEmail": "Use a different email",
+      "title": "Check your email",
+      "waiting": "While waiting"
+    },
     "title": "Sign in"
   },
   "status": {
