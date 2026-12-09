@@ -414,7 +414,7 @@ async function openReference(
               return {
                 connected: true,
                 connectionId: "e2e-outreach-lists",
-                displayPhoneNumber: "+27 61 534 0627",
+                displayPhoneNumber: "+27 21 555 0101",
                 verifiedName: "Horizon Labs",
                 quality: "GREEN",
                 phoneStatus: "CONNECTED",
@@ -501,11 +501,11 @@ async function openReference(
     referenceWorkspaceOutreachMentionBoard: options.outreachMentionBoard,
     referenceWorkspaceRestaurantsBoard: options.restaurantsBoard,
     referenceWorkspaceDisplayName: options.whatsappGuesthouses
-      ? "Basheer Phiri"
+      ? "Ada Mokoena"
       : options.outreachBoard ||
           options.outreachMentionBoard ||
           options.restaurantsBoard
-        ? "Basheer Phiri"
+        ? "Ada Mokoena"
         : undefined,
     colony3Sidebar:
       !options.outreachBoard &&

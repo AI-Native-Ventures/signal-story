@@ -17,7 +17,7 @@ import {
 import { waitForAnimations } from "../helpers/animations";
 
 const PLANE_TREE_WA_ID = "27821237135";
-const UNLINKED_WA_ID = "27683735905";
+const UNLINKED_WA_ID = "27215550106";
 const NO_WEBSITE_WA_ID = "27795552241";
 
 type WhatsAppMockState = {
@@ -285,9 +285,9 @@ test.describe("Outreach desk", () => {
     await page.getByTestId("channel-view-tab-chats").click();
 
     const unlinkedRow = page.getByTestId(`whatsapp-contact-${UNLINKED_WA_ID}`);
-    await expect(unlinkedRow).toContainText("+27 68 373 5905");
+    await expect(unlinkedRow).toContainText("+27 21 555 0106");
     await expect(
-      unlinkedRow.getByText("+27 68 373 5905", { exact: true }),
+      unlinkedRow.getByText("+27 21 555 0106", { exact: true }),
     ).toHaveCount(1);
     await expect(unlinkedRow.locator("svg.lucide-user-round")).toBeVisible();
 
@@ -907,7 +907,7 @@ test.describe("Outreach desk", () => {
     );
     await dialog
       .getByLabel("Assign to")
-      .selectOption({ label: "Basheer Phiri (you)" });
+      .selectOption({ label: "Ada Mokoena (you)" });
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
     expect((await contactUpdates()).at(-1)).toEqual({

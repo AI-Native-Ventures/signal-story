@@ -82,7 +82,7 @@ test("businesses can be searched, sorted, and opened", async ({ page }) => {
   await page.goto("/businesses");
   await expect(page.getByRole("heading", { name: "Businesses" })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Horizon Labs Basheer Phiri" }),
+    page.getByRole("link", { name: "Horizon Labs Ada Mokoena" }),
   ).toBeVisible();
   await page
     .getByRole("searchbox", { name: "Search businesses or owners" })
@@ -205,7 +205,7 @@ test("metric pages render explicit API error and empty states", async ({
 
 const screenshots = [
   ["overview", "/overview", "Overview", "214", 1560],
-  ["businesses", "/businesses", "Businesses", "Basheer Phiri", 900],
+  ["businesses", "/businesses", "Businesses", "Ada Mokoena", 900],
   ["business", "/businesses/horizon-labs", "Horizon Labs", "Scout", 1100],
   ["ai-usage", "/ai-usage", "AI usage", "66 100", 1200],
   ["health", "/system", "Health", "no Scout to wake yet", 1100],

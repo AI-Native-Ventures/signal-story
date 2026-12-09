@@ -987,8 +987,8 @@ mod tests {
 
     #[test]
     fn scout_activity_phone_tokens_normalize_the_supported_standalone_formats() {
-        let expected = "27732086891";
-        for number in ["+27 73 208 6891", "0732086891", "27732086891"] {
+        let expected = "27215550108";
+        for number in ["+27 21 555 0108", "0215550108", "27215550108"] {
             let note = format!("Used mobile {number} from their website.");
             assert!(
                 activity_note_phone_tokens(&note).any(|candidate| candidate == expected),
@@ -999,10 +999,10 @@ mod tests {
 
     #[test]
     fn scout_activity_phone_tokens_never_match_a_substring_of_a_longer_digit_run() {
-        let expected = "27732086891";
+        let expected = "27215550108";
         for note in [
-            "Used mobile 127732086891 from their website.",
-            "Used mobile 277320868911 from their website.",
+            "Used mobile 127215550108 from their website.",
+            "Used mobile 272155501081 from their website.",
         ] {
             assert!(
                 !activity_note_phone_tokens(note).any(|candidate| candidate == expected),

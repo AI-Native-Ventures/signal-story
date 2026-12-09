@@ -256,20 +256,20 @@ test("send/reopen/edit preserves distinct same-name refs independently of tag or
   );
   const a = "a".repeat(64),
     b = "b".repeat(64);
-  const basheer = "c".repeat(64),
+  const ada = "c".repeat(64),
     zaina = "d".repeat(64);
   const profiles = {
     [a]: {
       displayName: "Scout",
       isAgent: true,
-      ownerPubkey: basheer,
+      ownerPubkey: ada,
     },
     [b]: {
       displayName: "Scout",
       isAgent: true,
       ownerPubkey: zaina,
     },
-    [basheer]: { displayName: "Basheer Khan" },
+    [ada]: { displayName: "Ada Khan" },
     [zaina]: { displayName: "Zaina Ali" },
   };
   const bindings = new Map([

@@ -424,7 +424,7 @@ mod tests {
     fn mac() -> MacHands {
         MacHands {
             device_id: "7f3c9a52-0b1d-4e8a-9c64-2d5e1f0a8b37".to_string(),
-            device_name: "Basheer's MacBook".to_string(),
+            device_name: "Ada's MacBook".to_string(),
         }
     }
 
@@ -703,7 +703,7 @@ mod tests {
     #[test]
     fn set_mac_hands_parses_contract_json() {
         let json = format!(
-            r#"{{"schema":1,"agent":"{AGENT}","op":"setMacHands","expectedGeneration":3,"macHands":{{"deviceId":"abc-123","deviceName":"Basheer's MacBook"}}}}"#
+            r#"{{"schema":1,"agent":"{AGENT}","op":"setMacHands","expectedGeneration":3,"macHands":{{"deviceId":"abc-123","deviceName":"Ada's MacBook"}}}}"#
         );
         let parsed: PlacementAction = serde_json::from_str(&json).expect("contract json");
         assert_eq!(parsed.op, PlacementOp::SetMacHands);
@@ -711,7 +711,7 @@ mod tests {
             parsed.mac_hands,
             Some(MacHands {
                 device_id: "abc-123".to_string(),
-                device_name: "Basheer's MacBook".to_string(),
+                device_name: "Ada's MacBook".to_string(),
             })
         );
         let off = format!(
@@ -730,7 +730,7 @@ mod tests {
     #[test]
     fn a_head_stored_with_a_mac_still_parses_and_a_new_one_omits_it() {
         let json = format!(
-            r#"{{"schema":1,"agent":"{AGENT}","owner":"{OWNER}","home":"cloud","generation":4,"cloudReady":true,"configVersion":7,"cloudModel":null,"status":"asleep","updatedAt":1,"macHands":{{"deviceId":"abc-123","deviceName":"Basheer's MacBook"}},"macOnline":true}}"#
+            r#"{{"schema":1,"agent":"{AGENT}","owner":"{OWNER}","home":"cloud","generation":4,"cloudReady":true,"configVersion":7,"cloudModel":null,"status":"asleep","updatedAt":1,"macHands":{{"deviceId":"abc-123","deviceName":"Ada's MacBook"}},"macOnline":true}}"#
         );
         let head: PlacementHead = serde_json::from_str(&json).expect("old head with a Mac");
         let out = serde_json::to_value(&head).expect("serialize");

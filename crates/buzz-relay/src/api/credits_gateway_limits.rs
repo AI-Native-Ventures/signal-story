@@ -97,23 +97,23 @@ mod tests {
         assert!(policy.free_ai_accounts.is_empty());
         assert_eq!(policy.free_ai_max_in_flight, DEFAULT_FREE_AI_MAX_IN_FLIGHT);
         assert_eq!(policy.global_daily_cap_nanousd, None);
-        assert!(!policy.is_free("basheerphiri@gmail.com"));
+        assert!(!policy.is_free("ada@example.com"));
     }
 
     #[test]
     fn free_accounts_are_trimmed_lowercased_deduped_and_exact() {
         let policy = policy(&[(
             "COLONY_FREE_AI_ACCOUNTS",
-            " BasheerPhiri@Gmail.com, ,not-an-email,basheerphiri@gmail.com,other@example.com ",
+            " Ada@Example.com, ,not-an-email,ada@example.com,other@example.com ",
         )]);
         assert_eq!(
             policy.free_ai_accounts,
-            vec!["basheerphiri@gmail.com", "other@example.com"]
+            vec!["ada@example.com", "other@example.com"]
         );
-        assert!(policy.is_free("basheerphiri@gmail.com"));
-        assert!(policy.is_free("BASHEERPHIRI@gmail.com"));
-        assert!(!policy.is_free("basheerphiri@gmail.com.evil.test"));
-        assert!(!policy.is_free("xbasheerphiri@gmail.com"));
+        assert!(policy.is_free("ada@example.com"));
+        assert!(policy.is_free("ADA@example.com"));
+        assert!(!policy.is_free("ada@example.com.evil.test"));
+        assert!(!policy.is_free("xada@example.com"));
     }
 
     #[test]

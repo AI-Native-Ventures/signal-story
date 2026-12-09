@@ -346,7 +346,7 @@ export async function seedCompanyMapWhatsApp(
           return {
             connected,
             connectionId: "e2e-company-map-whatsapp",
-            displayPhoneNumber: "+27 61 534 0627",
+            displayPhoneNumber: "+27 21 555 0101",
             verifiedName: "Horizon Labs",
             quality: "GREEN",
             phoneStatus: "CONNECTED",

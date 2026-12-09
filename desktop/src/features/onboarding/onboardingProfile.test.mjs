@@ -139,15 +139,15 @@ function carrying({ sources, copy, existing = false } = {}) {
   };
   return s;
 }
-const basheer = {
+const ada = {
   pubkey: "identity",
   hasProfileEvent: true,
-  displayName: "Basheer Phiri",
+  displayName: "Ada Mokoena",
   avatarUrl: "https://colony.example.com/media/photo.png",
 };
 
 test("a new workspace starts with the name and picture from the first one, copied into its own media", async () => {
-  const s = carrying({ sources: { [FIRST]: basheer } });
+  const s = carrying({ sources: { [FIRST]: ada } });
   await ensureOnboardingProfile(() => true, s.deps, NEW);
   assert.deepEqual(s.relaysAsked, [NEW]);
   assert.deepEqual(s.reads, [{ relayUrl: FIRST, expectedPubkey: "identity" }]);
@@ -160,7 +160,7 @@ test("a new workspace starts with the name and picture from the first one, copie
   // The email-derived name never reaches the new workspace.
   assert.deepEqual(s.writes, [
     {
-      displayName: "Basheer Phiri",
+      displayName: "Ada Mokoena",
       avatarUrl: "https://socket.example.com/media/copied.png",
     },
   ]);
@@ -170,7 +170,7 @@ test("joining by invite carries the same profile through the same seam", async (
   // Create and join both finish through ensureOnboardingProfile with the
   // workspace's own relay; the joined relay is excluded from the sources.
   const s = carrying({
-    sources: { [FIRST]: basheer },
+    sources: { [FIRST]: ada },
     copy: () => "https://socket.example.com/media/joined.png",
   });
   await ensureOnboardingProfile(() => true, s.deps, `${NEW}/`);
@@ -185,7 +185,7 @@ test("joining by invite carries the same profile through the same seam", async (
 });
 
 test("a profile already set in the workspace is never overwritten", async () => {
-  const s = carrying({ sources: { [FIRST]: basheer }, existing: true });
+  const s = carrying({ sources: { [FIRST]: ada }, existing: true });
   await ensureOnboardingProfile(() => true, s.deps, NEW);
   assert.equal(s.writes.length, 0);
   assert.equal(s.reads.length, 0);
@@ -193,20 +193,20 @@ test("a profile already set in the workspace is never overwritten", async () => 
 
 test("a picture that cannot be copied is dropped but the name still carries", async () => {
   const s = carrying({
-    sources: { [FIRST]: basheer },
+    sources: { [FIRST]: ada },
     copy: () => {
       throw new Error("avatar download failed");
     },
   });
   await ensureOnboardingProfile(() => true, s.deps, NEW);
-  assert.deepEqual(s.writes, [{ displayName: "Basheer Phiri" }]);
+  assert.deepEqual(s.writes, [{ displayName: "Ada Mokoena" }]);
 });
 
 test("about and job title travel with the profile", async () => {
   const s = carrying({
     sources: {
       [FIRST]: {
-        ...basheer,
+        ...ada,
         avatarUrl: null,
         about: "Builds Colony",
         jobTitle: "Founder",
@@ -216,7 +216,7 @@ test("about and job title travel with the profile", async () => {
   await ensureOnboardingProfile(() => true, s.deps, NEW);
   assert.deepEqual(s.writes, [
     {
-      displayName: "Basheer Phiri",
+      displayName: "Ada Mokoena",
       about: "Builds Colony",
       jobTitle: "Founder",
     },
@@ -232,7 +232,7 @@ test("unreadable or unnamed workspaces are skipped, then the account name is use
   await ensureOnboardingProfile(() => true, s.deps, NEW);
   assert.deepEqual(s.writes, [{ displayName: "Amina" }]);
   const unnamed = carrying({
-    sources: { [FIRST]: { ...basheer, displayName: "  " } },
+    sources: { [FIRST]: { ...ada, displayName: "  " } },
   });
   unnamed.values.set(key, "Amina");
   await ensureOnboardingProfile(() => true, unnamed.deps, NEW);
@@ -240,7 +240,7 @@ test("unreadable or unnamed workspaces are skipped, then the account name is use
 });
 
 test("a cancelled setup never publishes a carried profile", async () => {
-  const s = carrying({ sources: { [FIRST]: basheer } });
+  const s = carrying({ sources: { [FIRST]: ada } });
   let current = true;
   s.deps.carryDependencies.copyAvatar = async () => {
     current = false;

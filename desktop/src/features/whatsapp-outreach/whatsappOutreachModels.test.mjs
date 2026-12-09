@@ -175,7 +175,7 @@ function baseStatus(overrides = {}) {
   return {
     connected: true,
     connectionId: "connection-id",
-    displayPhoneNumber: "+27 61 534 0627",
+    displayPhoneNumber: "+27 21 555 0101",
     verifiedName: "Horizon Labs",
     quality: "GREEN",
     phoneStatus: "CONNECTED",
@@ -209,11 +209,11 @@ test("reply window is open before, but not at, the 24 hour boundary", () => {
 });
 
 test("unnamed South African contacts use one readable phone display", () => {
-  assert.equal(formatWhatsAppPhoneNumber("+27683735905"), "+27 68 373 5905");
-  assert.equal(formatWhatsAppPhoneNumber("27 68 373 5905"), "+27 68 373 5905");
+  assert.equal(formatWhatsAppPhoneNumber("+27215550106"), "+27 21 555 0106");
+  assert.equal(formatWhatsAppPhoneNumber("27 21 555 0106"), "+27 21 555 0106");
   assert.equal(formatWhatsAppPhoneNumber("+1 202 555 0100"), "+1 202 555 0100");
-  assert.equal(isWhatsAppPhoneLikeName("+27683735905"), true);
-  assert.equal(isWhatsAppPhoneLikeName("+27 68 373 5905"), true);
+  assert.equal(isWhatsAppPhoneLikeName("+27215550106"), true);
+  assert.equal(isWhatsAppPhoneLikeName("+27 21 555 0106"), true);
   assert.equal(isWhatsAppPhoneLikeName("Corner Cottage"), false);
 });
 
@@ -471,7 +471,7 @@ test("status precedence keeps an opted-out contact locked", () => {
 });
 
 test("South African phone masking preserves only the prefix and final four", () => {
-  assert.equal(maskWhatsAppNumber("+27615340627"), "+27 61 *** 0627");
+  assert.equal(maskWhatsAppNumber("+27215550101"), "+27 21 *** 0101");
   assert.equal(formatWhatsAppNumber("27821237135"), "+27 82 123 7135");
 });
 

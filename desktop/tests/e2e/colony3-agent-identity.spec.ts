@@ -4,26 +4,26 @@ import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge, TEST_IDENTITIES } from "../helpers/bridge";
 
 const GENERAL = "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50";
-const BASHEER = TEST_IDENTITIES.tyler;
+const ADA = TEST_IDENTITIES.tyler;
 const TEAMMATE = TEST_IDENTITIES.alice;
 const ZAINA = TEST_IDENTITIES.bob;
-const BASHEER_SCOUT = "a1".repeat(32);
-const BASHEER_SECOND_SCOUT = "a2".repeat(32);
+const ADA_SCOUT = "a1".repeat(32);
+const ADA_SECOND_SCOUT = "a2".repeat(32);
 const ZAINA_SCOUT = "b1".repeat(32);
 const COLD_AGENT = "c1".repeat(32);
 
 const agentSeeds = [
   {
-    pubkey: BASHEER_SCOUT,
+    pubkey: ADA_SCOUT,
     name: "Scout",
-    ownerPubkey: BASHEER.pubkey,
+    ownerPubkey: ADA.pubkey,
     channelNames: ["general"],
     respondTo: "anyone" as const,
   },
   {
-    pubkey: BASHEER_SECOND_SCOUT,
+    pubkey: ADA_SECOND_SCOUT,
     name: "Scout",
-    ownerPubkey: BASHEER.pubkey,
+    ownerPubkey: ADA.pubkey,
     channelNames: ["general"],
     respondTo: "anyone" as const,
   },
@@ -39,7 +39,7 @@ const agentSeeds = [
     // The relay directory confirms this is an agent, but its shared profile
     // and display name are absent. The UI must use the neutral agent fallback.
     name: "",
-    ownerPubkey: BASHEER.pubkey,
+    ownerPubkey: ADA.pubkey,
     channelNames: ["general"],
     respondTo: "anyone" as const,
   },
@@ -129,15 +129,15 @@ async function installViewer(
       relayAgents: agentSeeds,
       searchProfiles: [
         {
-          pubkey: BASHEER_SCOUT,
+          pubkey: ADA_SCOUT,
           displayName: "Scout",
-          ownerPubkey: BASHEER.pubkey,
+          ownerPubkey: ADA.pubkey,
           isAgent: true,
         },
         {
-          pubkey: BASHEER_SECOND_SCOUT,
+          pubkey: ADA_SECOND_SCOUT,
           displayName: "Scout",
-          ownerPubkey: BASHEER.pubkey,
+          ownerPubkey: ADA.pubkey,
           isAgent: true,
         },
         {
@@ -146,7 +146,7 @@ async function installViewer(
           ownerPubkey: ZAINA.pubkey,
           isAgent: true,
         },
-        { pubkey: BASHEER.pubkey, displayName: "Basheer Phiri" },
+        { pubkey: ADA.pubkey, displayName: "Ada Mokoena" },
         { pubkey: ZAINA.pubkey, displayName: "Zaina Patel" },
       ],
     },
@@ -187,7 +187,7 @@ test("two viewer profile lookup resolves a shared agent identity and never rende
     });
     const page = await context.newPage();
     await installViewer(page, identity);
-    await emitAgentMessage(page, BASHEER_SCOUT, message);
+    await emitAgentMessage(page, ADA_SCOUT, message);
     if (includeColdAgent) {
       await emitAgentMessage(page, COLD_AGENT, "Cold-profile identity proof.");
     }
@@ -210,10 +210,10 @@ test("two viewer profile lookup resolves a shared agent identity and never rende
     );
     expect(
       profileLookupPubkeys.map((pubkey) => pubkey.toLowerCase()),
-    ).toContain(BASHEER_SCOUT);
+    ).toContain(ADA_SCOUT);
     expect(
       profileLookupPubkeys.map((pubkey) => pubkey.toLowerCase()),
-    ).toContain(BASHEER.pubkey);
+    ).toContain(ADA.pubkey);
     if (includeColdAgent) {
       await expect(
         page
@@ -228,7 +228,7 @@ test("two viewer profile lookup resolves a shared agent identity and never rende
 
   await test.step("owner sees their Scout without a suffix", () =>
     inspectViewer({
-      identity: BASHEER,
+      identity: ADA,
       message: "Owner-view identity proof.",
       expectedLabel: "Scout",
     }));
@@ -236,7 +236,7 @@ test("two viewer profile lookup resolves a shared agent identity and never rende
     inspectViewer({
       identity: TEAMMATE,
       message: "Teammate-view identity proof.",
-      expectedLabel: "Scout (Basheer)",
+      expectedLabel: "Scout (Ada)",
       includeColdAgent: true,
     }));
 });
@@ -245,15 +245,15 @@ test("mention picker uses shared owner-qualified labels and keeps pubkey routing
   page,
 }) => {
   await installViewer(page, TEAMMATE);
-  await emitAgentMessage(page, BASHEER_SCOUT, "Mention label source.");
+  await emitAgentMessage(page, ADA_SCOUT, "Mention label source.");
   await page.getByTestId("message-input").fill("@Scout");
   const picker = page.getByTestId("mention-autocomplete");
   await expect(
-    picker.getByTestId(`mention-suggestion-${BASHEER_SCOUT}`),
-  ).toContainText("Scout (Basheer) 1");
+    picker.getByTestId(`mention-suggestion-${ADA_SCOUT}`),
+  ).toContainText("Scout (Ada) 1");
   await expect(
-    picker.getByTestId(`mention-suggestion-${BASHEER_SECOND_SCOUT}`),
-  ).toContainText("Scout (Basheer) 2");
+    picker.getByTestId(`mention-suggestion-${ADA_SECOND_SCOUT}`),
+  ).toContainText("Scout (Ada) 2");
   await expect(
     picker.getByTestId(`mention-suggestion-${ZAINA_SCOUT}`),
   ).toContainText("Scout (Zaina)");
@@ -294,16 +294,16 @@ for (const viewport of [
     const teammateContext = await browser.newContext({ colorScheme, viewport });
     const owner = await ownerContext.newPage();
     const teammate = await teammateContext.newPage();
-    await installViewer(owner, BASHEER, {
+    await installViewer(owner, ADA, {
       theme: proofTheme === "dark" ? "dark" : "light",
     });
     await installViewer(teammate, TEAMMATE, {
       theme: proofTheme === "dark" ? "dark" : "light",
     });
-    await emitAgentMessage(owner, BASHEER_SCOUT, "Owner-view identity proof.");
+    await emitAgentMessage(owner, ADA_SCOUT, "Owner-view identity proof.");
     await emitAgentMessage(
       teammate,
-      BASHEER_SCOUT,
+      ADA_SCOUT,
       "Teammate-view identity proof.",
     );
     await waitForAnimations(owner);

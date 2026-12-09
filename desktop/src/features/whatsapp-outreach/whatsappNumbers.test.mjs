@@ -30,7 +30,7 @@ import { contactWithThreadDetails } from "./whatsappOutreachContactState.ts";
 const singletons = {
   connected: true,
   connectionId: "conn-1",
-  displayPhoneNumber: "+27 61 534 0627",
+  displayPhoneNumber: "+27 21 555 0101",
   verifiedName: "Horizon Labs",
   quality: "green",
   phoneStatus: "CONNECTED",
@@ -43,7 +43,7 @@ const singletons = {
 function number(overrides = {}) {
   return {
     connectionId: "conn-1",
-    displayPhoneNumber: "+27 65 074 5377",
+    displayPhoneNumber: "+27 21 555 0102",
     verifiedName: "Signal Story",
     wabaId: "waba-2",
     quality: "GREEN",
@@ -60,7 +60,7 @@ function statusWith(extra = {}) {
   return {
     connected: true,
     connectionId: "conn-1",
-    displayPhoneNumber: "+27 61 534 0627",
+    displayPhoneNumber: "+27 21 555 0101",
     verifiedName: "Horizon Labs",
     quality: "GREEN",
     phoneStatus: "CONNECTED",
@@ -107,7 +107,7 @@ test("a relay without numbers reads as one number from the status singletons", (
   assert.equal(parsed.reported, false);
   assert.equal(parsed.numbers.length, 1);
   assert.equal(parsed.numbers[0].connectionId, "conn-1");
-  assert.equal(parsed.numbers[0].displayPhoneNumber, "+27 61 534 0627");
+  assert.equal(parsed.numbers[0].displayPhoneNumber, "+27 21 555 0101");
   assert.equal(parsed.numbers[0].sending, true);
   assert.equal(parsed.numbers[0].newChatsSentToday, 12);
 });
@@ -193,7 +193,7 @@ test("the status parser keeps the numbers and flags an older relay's synthesised
   const old = parseWhatsAppStatus(statusWith());
   assert.equal(old.numbersReported, false);
   assert.equal(old.numbers.length, 1);
-  assert.equal(old.numbers[0].displayPhoneNumber, "+27 61 534 0627");
+  assert.equal(old.numbers[0].displayPhoneNumber, "+27 21 555 0101");
 });
 
 test("the status parser stays strict about the rest of a number", () => {
@@ -262,11 +262,11 @@ test("the pill speaks only when some numbers are paused and some still send", ()
 
 test("the composer names the number only when there are several", () => {
   assert.equal(
-    whatsappFromNumberPlaceholder("Lwazi", "+27 65 074 5377", 5),
-    "Message Lwazi from +27 65 074 5377",
+    whatsappFromNumberPlaceholder("Lwazi", "+27 21 555 0102", 5),
+    "Message Lwazi from +27 21 555 0102",
   );
   assert.equal(
-    whatsappFromNumberPlaceholder("Lwazi", "+27 65 074 5377", 1),
+    whatsappFromNumberPlaceholder("Lwazi", "+27 21 555 0102", 1),
     null,
   );
   assert.equal(whatsappFromNumberPlaceholder("Lwazi", null, 5), null);
@@ -275,16 +275,16 @@ test("the composer names the number only when there are several", () => {
 test("batches say Sends from N numbers with several, the one number otherwise", () => {
   const list = [number({ connectionId: "a" }), number({ connectionId: "b" })];
   assert.equal(
-    whatsappSendsFromLabel(list, "+27 61 534 0627"),
+    whatsappSendsFromLabel(list, "+27 21 555 0101"),
     "Sends from 2 numbers",
   );
   assert.equal(
-    whatsappSendsFromLabel([list[0]], "+27 61 534 0627"),
-    "Sends from +27 65 074 5377",
+    whatsappSendsFromLabel([list[0]], "+27 21 555 0101"),
+    "Sends from +27 21 555 0102",
   );
   assert.equal(
-    whatsappSendsFromLabel([], "+27 61 534 0627"),
-    "Sends from +27 61 534 0627",
+    whatsappSendsFromLabel([], "+27 21 555 0101"),
+    "Sends from +27 21 555 0101",
   );
   assert.equal(whatsappSendsFromLabel([], null), null);
 });
@@ -303,21 +303,21 @@ test("contacts keep numberId and fromNumber, null on an older relay, and the thr
   const modern = parseWhatsAppContact({
     ...base,
     numberId: "conn-2",
-    fromNumber: "+27 65 074 5377",
+    fromNumber: "+27 21 555 0102",
   });
   assert.deepEqual(
     [modern.numberId, modern.fromNumber],
-    ["conn-2", "+27 65 074 5377"],
+    ["conn-2", "+27 21 555 0102"],
   );
   const moved = contactWithThreadDetails(
     modern,
-    { ...modern, numberId: "conn-3", fromNumber: "+27 64 545 8994" },
+    { ...modern, numberId: "conn-3", fromNumber: "+27 21 555 0103" },
     null,
   );
-  assert.equal(moved.fromNumber, "+27 64 545 8994");
+  assert.equal(moved.fromNumber, "+27 21 555 0103");
   assert.equal(
     contactWithThreadDetails(modern, undefined, null).fromNumber,
-    "+27 65 074 5377",
+    "+27 21 555 0102",
   );
 });
 
@@ -329,7 +329,7 @@ test("available accounts parse with ready, in-Colony and unready numbers", () =>
         numbers: [
           {
             phoneNumberId: "p1",
-            displayPhoneNumber: "+27 65 074 5377",
+            displayPhoneNumber: "+27 21 555 0102",
             verifiedName: "Signal Story",
             quality: "GREEN",
             status: "CONNECTED",
@@ -338,7 +338,7 @@ test("available accounts parse with ready, in-Colony and unready numbers", () =>
           },
           {
             phoneNumberId: "p2",
-            displayPhoneNumber: "+27 61 534 0627",
+            displayPhoneNumber: "+27 21 555 0101",
             verifiedName: null,
             quality: "UNKNOWN",
             status: "PENDING",

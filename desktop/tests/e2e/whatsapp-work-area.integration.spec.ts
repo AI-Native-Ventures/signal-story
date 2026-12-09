@@ -229,7 +229,7 @@ test.describe("WhatsApp work area conversations and approvals", () => {
     );
     await expect(heldMessage).toContainText("Waiting for your approval");
     await expect(heldMessage).not.toContainText(/\bSent\b/u);
-    await expect(heldMessage).not.toContainText("Approved by Basheer Phiri");
+    await expect(heldMessage).not.toContainText("Approved by Ada Mokoena");
     await expect(
       page.locator(".c3wa-contact-row").filter({
         has: page.getByTestId(`whatsapp-contact-${JACARANDA_WA_ID}`),

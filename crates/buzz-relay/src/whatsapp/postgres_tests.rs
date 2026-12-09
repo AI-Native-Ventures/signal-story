@@ -1304,13 +1304,13 @@ async fn sender_backfill_links_a_phone_named_only_in_an_active_prospect_note() {
     // GUARD: a WhatsApp number Scout found in a note, rather than in `prospect.phone`, must
     // link through the same production sender backfill seam as an exact phone-field match.
     let fx = fixture().await;
-    let wa_id = "27732086891";
+    let wa_id = "27215550108";
     let lead_id = seed_prospect_head_with_note(
         &fx,
         "+27110001111",
         "Scout mobile only",
         "active",
-        Some("Added to hl_posts WhatsApp batch. Used mobile +27 73 208 6891 from their website."),
+        Some("Added to hl_posts WhatsApp batch. Used mobile +27 21 555 0108 from their website."),
     )
     .await;
     fx.state
@@ -4445,8 +4445,8 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
         "template": "intro",
         "language": "en",
         "rows": [
-            {"to": "+27683735905", "params": ["Thabo"]},
-            {"to": "+27683735906", "name": "Lerato Dlamini", "params": ["Lerato"]},
+            {"to": "+27215550106", "params": ["Thabo"]},
+            {"to": "+27215550107", "name": "Lerato Dlamini", "params": ["Lerato"]},
         ],
     });
     fx.command(&agent, KIND_WHATSAPP_BATCH, content)
@@ -4454,7 +4454,7 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
         .expect("agent prepares the batch");
 
     // Batch just created, nothing approved: the conversation already holds the message.
-    let view = thread("27683735905").await;
+    let view = thread("27215550106").await;
     let messages = view["messages"].as_array().expect("messages");
     assert_eq!(
         messages.len(),
@@ -4473,7 +4473,7 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
     let hidden = crate::api::whatsapp::thread_view(
         &fx.state,
         fx.community(),
-        "27683735905",
+        "27215550106",
         50,
         false,
         Utc::now(),
@@ -4486,24 +4486,24 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
         "held rows stay hidden without includeHeld: {hidden}"
     );
     // No name anywhere: the contact shows its number, never an empty string.
-    assert_eq!(view["contact"]["displayName"], "+27683735905");
+    assert_eq!(view["contact"]["displayName"], "+27215550106");
     // A row name seeds the blank name.
-    let named = thread("27683735906").await;
+    let named = thread("27215550107").await;
     assert_eq!(named["contact"]["displayName"], "Lerato Dlamini");
 
     // A WhatsApp profile name is never overwritten by a later row name.
     fx.state
         .db
-        .whatsapp_ensure_contact(fx.community(), "27683735906", Some("Lerato D"))
+        .whatsapp_ensure_contact(fx.community(), "27215550107", Some("Lerato D"))
         .await
         .expect("profile name");
     fx.state
         .db
-        .whatsapp_set_name_if_blank(fx.community(), "27683735906", "Someone Else")
+        .whatsapp_set_name_if_blank(fx.community(), "27215550107", "Someone Else")
         .await
         .expect("set if blank");
     assert_eq!(
-        thread("27683735906").await["contact"]["displayName"],
+        thread("27215550107").await["contact"]["displayName"],
         "Lerato D"
     );
 
@@ -4516,14 +4516,14 @@ async fn a_batch_row_shows_in_the_thread_from_creation_through_the_send_and_the_
     .await
     .expect("owner approves");
     fx.run_sender(base() - Duration::hours(7)).await;
-    let view = thread("27683735905").await;
+    let view = thread("27215550106").await;
     assert_eq!(view["messages"][0]["state"], "queued");
     assert_eq!(view["messages"][0]["awaitingApproval"], false);
 
     // Sent: the same row now reads sent.
     fx.run_sender(base()).await;
     assert!(fx.graph.send_count() >= 1, "the fake Graph took the sends");
-    let view = thread("27683735905").await;
+    let view = thread("27215550106").await;
     assert_eq!(view["messages"].as_array().expect("messages").len(), 1);
     assert_eq!(view["messages"][0]["state"], "sent");
 }
@@ -4636,12 +4636,12 @@ async fn a_contact_whose_only_row_waits_for_approval_is_never_reported_as_sent()
     fx.command(
         &agent,
         KIND_WHATSAPP_BATCH,
-        batch(batch_id, &["+27683735905"]),
+        batch(batch_id, &["+27215550106"]),
     )
     .await
     .expect("agent prepares the batch");
     assert_eq!(
-        status_of("27683735905").await,
+        status_of("27215550106").await,
         ("waiting_for_approval".to_owned(), true, false),
         "a held-only contact is waiting for approval, not sent"
     );
@@ -4655,24 +4655,24 @@ async fn a_contact_whose_only_row_waits_for_approval_is_never_reported_as_sent()
     .expect("owner approves");
     fx.run_sender(base() - Duration::hours(7)).await;
     assert_eq!(
-        status_of("27683735905").await,
+        status_of("27215550106").await,
         ("queued".to_owned(), false, false),
         "approved but outside the window: queued, still not sent"
     );
 
     fx.run_sender(base()).await;
     assert_eq!(
-        status_of("27683735905").await,
+        status_of("27215550106").await,
         ("sent".to_owned(), false, true)
     );
 
     // A reply wins over everything.
     assert_eq!(
-        fx.deliver(APP_SECRET, &inbound("27683735905", "wamid.IN-S", "Hello"))
+        fx.deliver(APP_SECRET, &inbound("27215550106", "wamid.IN-S", "Hello"))
             .await,
         StatusCode::OK
     );
-    assert_eq!(status_of("27683735905").await.0, "replied");
+    assert_eq!(status_of("27215550106").await.0, "replied");
 }
 
 #[tokio::test]
@@ -4687,7 +4687,7 @@ async fn approving_a_batch_whose_template_is_gone_from_meta_fails_with_template_
     fx.command(
         &agent,
         KIND_WHATSAPP_BATCH,
-        batch(batch_id, &["+27683735905"]),
+        batch(batch_id, &["+27215550106"]),
     )
     .await
     .expect("agent prepares the batch");
@@ -5427,7 +5427,7 @@ async fn rows_unposted_for_a_day_post_by_themselves_under_the_replica_fence() {
     // `channel::fence_safe_time` stamps them inside the floor; `repair_unposted` then posts them.
     let fx = fence_fixture().await;
     let channel = fx.outreach_channel().await;
-    let wa_id = "27683735905";
+    let wa_id = "27215550106";
     seed_old_unposted_chat(&fx, wa_id, ".").await;
     assert!(channel_events(&fx, channel, wa_id).await.is_empty());
 
@@ -5452,7 +5452,7 @@ async fn rows_unposted_for_a_day_post_by_themselves_under_the_replica_fence() {
         .collect();
     assert_eq!(roots.len(), 1, "exactly one thread root");
     // GUARD: a profile name of "." shows the number.
-    assert_eq!(roots[0].0, "WhatsApp: +27683735905 (+27683735905)");
+    assert_eq!(roots[0].0, "WhatsApp: +27215550106 (+27215550106)");
     let root_at = roots[0].1;
     let floor = Duration::seconds(buzz_db::replica_fence::CREATED_AT_FLOOR_SECS);
     for (content, at, _) in &events {
@@ -5485,7 +5485,7 @@ async fn a_stale_contact_copy_joins_the_thread_root_that_already_won() {
     // with ONE recorded root and every reply under it.
     let fx = fence_fixture().await;
     let channel = fx.outreach_channel().await;
-    let wa_id = "27683735906";
+    let wa_id = "27215550107";
     seed_old_unposted_chat(&fx, wa_id, "Lerato").await;
     let stale = fx
         .state
@@ -6629,7 +6629,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     let channel = fx.outreach_channel().await;
     let owner_hex = fx.owner.public_key().to_hex();
     let owner_bytes = fx.owner.public_key().to_bytes();
-    name_user(&fx, &fx.owner, "Basheer").await;
+    name_user(&fx, &fx.owner, "Ada").await;
 
     let closer = Keys::generate();
     let closer_hex = closer.public_key().to_hex();
@@ -6781,7 +6781,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     let (text, tags) = &notices[0];
     assert_eq!(
         text,
-        "Ready to call: Acme Furniture (+27821230401). Basheer gave you this call.\n\
+        "Ready to call: Acme Furniture (+27821230401). Ada gave you this call.\n\
          Link: https://preview.signalstory.example/acme\n\
          Brief: Site preview is ready.\nThey want the booking page first."
     );
@@ -6902,7 +6902,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     assert_eq!(
         told(
             &notices,
-            "Lead given to you: +27821230402. Basheer gave you this call."
+            "Lead given to you: +27821230402. Ada gave you this call."
         ),
         1,
         "{notices:?}"
@@ -6919,7 +6919,7 @@ async fn a_lead_ready_to_call_carries_its_brief_and_goes_only_to_a_person() {
     assert_eq!(
         told(
             &notices,
-            "Ready to call: +27821230402. Basheer gave you this call."
+            "Ready to call: +27821230402. Ada gave you this call."
         ),
         1,
         "{notices:?}"
@@ -7448,8 +7448,8 @@ async fn a_second_and_third_number_join_a_company_that_has_one() {
     // `numbers::add_numbers` wires each number to its own URL.
     let fx = fixture().await;
     let first = fx.connection_for(PHONE_ID).await;
-    fx.graph.set_phone(PHONE_ID_2, "+27 65 074 5377", "GREEN");
-    fx.graph.set_phone(PHONE_ID_3, "+27 64 545 8994", "GREEN");
+    fx.graph.set_phone(PHONE_ID_2, "+27 21 555 0102", "GREEN");
+    fx.graph.set_phone(PHONE_ID_3, "+27 21 555 0103", "GREEN");
     let subscribed_before = fx.graph.subscribed.lock().expect("subscribed").len();
 
     let added = add_numbers(&fx, WABA_ID, &[PHONE_ID_2, PHONE_ID_3]).await;
@@ -7832,7 +7832,7 @@ async fn a_pause_on_one_number_leaves_the_other_numbers_sending() {
     );
 
     // 6. An expired key stops number 3 only. Number 1 keeps reading RED at Meta.
-    fx.graph.set_phone(PHONE_ID, "+27 61 534 0627", "RED");
+    fx.graph.set_phone(PHONE_ID, "+27 21 555 0101", "RED");
     fx.graph
         .rejected_phones
         .lock()
@@ -8162,9 +8162,9 @@ async fn the_status_lists_every_number_and_old_desktops_still_parse_it() {
     // GUARD: `connect::status_view` keeps its singletons meaning what they meant, never shows
     // UNKNOWN quality, and adds `numbers`.
     let fx = fixture().await;
-    fx.graph.set_phone(PHONE_ID, "+27 61 534 0627", "GREEN");
-    fx.graph.set_phone(PHONE_ID_2, "+27 65 074 5377", "YELLOW");
-    fx.graph.set_phone(PHONE_ID_3, "+27 64 545 8994", "UNKNOWN");
+    fx.graph.set_phone(PHONE_ID, "+27 21 555 0101", "GREEN");
+    fx.graph.set_phone(PHONE_ID_2, "+27 21 555 0102", "YELLOW");
+    fx.graph.set_phone(PHONE_ID_3, "+27 21 555 0103", "UNKNOWN");
     connect::refresh_phone_info(&fx.state, &fx.tenant)
         .await
         .expect("refresh the first number");
@@ -8181,7 +8181,7 @@ async fn the_status_lists_every_number_and_old_desktops_still_parse_it() {
             .iter()
             .map(|number| number["displayPhoneNumber"].as_str().expect("number"))
             .collect::<Vec<_>>(),
-        vec!["+27 61 534 0627", "+27 65 074 5377", "+27 64 545 8994"],
+        vec!["+27 21 555 0101", "+27 21 555 0102", "+27 21 555 0103"],
         "oldest first"
     );
     for number in numbers {
@@ -8353,9 +8353,9 @@ async fn a_webhook_account_update_refreshes_every_number_of_that_account_only() 
     let fx = fixture().await;
     add_numbers(&fx, WABA_ID, &[PHONE_ID_2]).await;
     add_numbers(&fx, WABA_ID_2, &[PHONE_ID_3]).await;
-    fx.graph.set_phone(PHONE_ID, "+27 61 534 0627", "RED");
-    fx.graph.set_phone(PHONE_ID_2, "+27 65 074 5377", "YELLOW");
-    fx.graph.set_phone(PHONE_ID_3, "+27 64 545 8994", "RED");
+    fx.graph.set_phone(PHONE_ID, "+27 21 555 0101", "RED");
+    fx.graph.set_phone(PHONE_ID_2, "+27 21 555 0102", "YELLOW");
+    fx.graph.set_phone(PHONE_ID_3, "+27 21 555 0103", "RED");
     let first = fx.connection_for(PHONE_ID).await;
 
     let payload = json!({"object": "whatsapp_business_account", "entry": [{"id": WABA_ID,
@@ -9021,7 +9021,7 @@ async fn design_world() -> DesignWorld {
     let channel = fx.outreach_channel().await;
     let owner_hex = fx.owner.public_key().to_hex();
     let owner_bytes = fx.owner.public_key().to_bytes();
-    name_user(&fx, &fx.owner, "Basheer").await;
+    name_user(&fx, &fx.owner, "Ada").await;
     let admin = Keys::generate();
     fx.state
         .db

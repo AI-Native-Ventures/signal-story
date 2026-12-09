@@ -117,7 +117,7 @@ async function openApprovedCardFromHome(
   const card = page.getByTestId("whatsapp-channel-batch-approved");
   await expect(card).toBeVisible();
   await expect(card).toContainText("WhatsApp batch approved");
-  await expect(card).toContainText("Approved by Basheer Phiri.");
+  await expect(card).toContainText("Approved by Ada Mokoena.");
   await expect(card).toContainText("Sends tomorrow at 08:00");
   await expect(
     card.getByRole("button", { name: "Send now (test)" }),

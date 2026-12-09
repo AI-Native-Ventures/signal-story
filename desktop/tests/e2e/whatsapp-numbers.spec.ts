@@ -6,7 +6,7 @@ import {
   NUMBERS_HIDDEN_WABA,
   NUMBERS_HORIZON_WABA,
   NUMBERS_OTHER_WABA,
-  NUMBERS_WABA_BASHEER,
+  NUMBERS_WABA_ADA,
   NUMBERS_WABA_HORIZON_LAB,
   NUMBERS_WABA_SIGNAL_AND_STORY,
   NUMBERS_WABA_SIGNAL_STORY,
@@ -432,7 +432,7 @@ test.describe("several WhatsApp numbers", () => {
       NUMBERS_WABA_SIGNAL_STORY,
       NUMBERS_WABA_SIGNAL_AND_STORY,
       NUMBERS_WABA_HORIZON_LAB,
-      NUMBERS_WABA_BASHEER,
+      NUMBERS_WABA_ADA,
     ];
     // Spaces, commas and new lines all separate ids, and a repeat is ignored.
     await dialog
@@ -451,7 +451,7 @@ test.describe("several WhatsApp numbers", () => {
       "Signal Story",
       "Signal and Story",
       "Horizon Lab",
-      "Basheer",
+      "Ada",
     ]) {
       await expect(
         dialog.getByRole("checkbox", { name: new RegExp(`${name}$`, "u") }),
@@ -486,7 +486,7 @@ test.describe("several WhatsApp numbers", () => {
     await dialog
       .getByLabel("WhatsApp account IDs")
       .fill(
-        `${NUMBERS_WABA_SIGNAL_STORY} ${NUMBERS_HIDDEN_WABA} ${NUMBERS_WABA_BASHEER}`,
+        `${NUMBERS_WABA_SIGNAL_STORY} ${NUMBERS_HIDDEN_WABA} ${NUMBERS_WABA_ADA}`,
       );
     await dialog.getByRole("button", { name: "Look up" }).click();
 

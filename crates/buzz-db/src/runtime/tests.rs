@@ -3379,7 +3379,7 @@ async fn seed_old_whatsapp_company(
          (community_id, id, phone_number_id, waba_id, display_phone_number, verified_name, \
           quality_rating, phone_status, kek_id, sealed_token, token_nonce, sealed_app_secret, \
           app_secret_nonce, verify_token_hash, created_by) \
-         VALUES ($1, $2, $3, $4, '+27 61 534 0627', 'Horizon Systems', 'RED', 'CONNECTED', 'kek', \
+         VALUES ($1, $2, $3, $4, '+27 21 555 0101', 'Horizon Systems', 'RED', 'CONNECTED', 'kek', \
                  decode('00', 'hex'), decode(repeat('00', 12), 'hex'), decode('00', 'hex'), \
                  decode(repeat('00', 12), 'hex'), decode(repeat('00', 32), 'hex'), \
                  decode(repeat('00', 32), 'hex'))",
@@ -3672,7 +3672,7 @@ async fn dropping_mac_hands_removes_its_table_and_columns_and_keeps_the_agent() 
         "INSERT INTO cloud_agents (community_id, agent_pubkey, owner_pubkey, wrapped_dek, \
              sealed_nsec, nonce, kek_id, config, mac_hands_device_id, mac_hands_device_name, \
              mac_online) \
-         VALUES ($1, $2, $3, $4, $5, $6, 'k', '{}'::jsonb, 'dev-1', 'Basheer''s MacBook', true)",
+         VALUES ($1, $2, $3, $4, $5, $6, 'k', '{}'::jsonb, 'dev-1', 'Ada''s MacBook', true)",
     )
     .bind(community)
     .bind(vec![1u8; 32])

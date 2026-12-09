@@ -224,7 +224,7 @@ async function openSpacingThread(
           ? [
               {
                 pubkey: BROWSER_HUMAN_PUBKEY,
-                displayName: "basheerphiri",
+                displayName: "adamokoena",
                 isAgent: false,
                 presence: "online" as const,
               },

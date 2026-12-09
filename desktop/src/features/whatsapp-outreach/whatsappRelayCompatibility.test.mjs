@@ -198,7 +198,7 @@ const relayOutput = {
   status: {
     connected: true,
     connectionId: "connection-id",
-    displayPhoneNumber: "+27 61 534 0627",
+    displayPhoneNumber: "+27 21 555 0101",
     verifiedName: "Horizon Labs",
     quality: "GREEN",
     phoneStatus: "CONNECTED",
@@ -236,8 +236,8 @@ const relayOutput = {
   // This is the output from a request without the queued-stage capability. `outreachStatus`
   // remains an old, permissive string while strict `stage` stays inside the v3.0.37 enum.
   contact: {
-    waId: "27726480186",
-    e164: "+27 72 648 0186",
+    waId: "27215550109",
+    e164: "+27 21 555 0109",
     displayName: "Lethabong Boutique Guest House",
     profileName: "Lethabong Boutique Guest House",
     businessName: "Lethabong Boutique Guest House",

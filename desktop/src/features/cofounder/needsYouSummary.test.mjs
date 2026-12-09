@@ -485,7 +485,7 @@ test("a lead that is ready to call counts for the person it was given to", () =>
   // GUARD: `contactAwaitsCallFrom` in `buildNeedsYouSummary`. Without it a handed-over
   // lead drops out of every count, and the person who should phone is never told here.
   const zaina = "ab".repeat(32);
-  const basheer = "cd".repeat(32);
+  const ada = "cd".repeat(32);
   const contacts = [
     {
       waId: "27820000011",
@@ -504,7 +504,7 @@ test("a lead that is ready to call counts for the person it was given to", () =>
     }).total;
 
   assert.equal(total(zaina), 3, "hers, the unassigned one and the request");
-  assert.equal(total(basheer), 2, "the unassigned one and the request");
+  assert.equal(total(ada), 2, "the unassigned one and the request");
   assert.equal(total(undefined), 2);
 });
 

@@ -7,7 +7,7 @@ import { installMockBridge } from "../helpers/bridge";
 import {
   type WhatsAppNumbersMockOptions,
   NUMBERS_HORIZON_WABA,
-  NUMBERS_WABA_BASHEER,
+  NUMBERS_WABA_ADA,
   NUMBERS_WABA_HORIZON_LAB,
   NUMBERS_WABA_SIGNAL_AND_STORY,
   NUMBERS_WABA_SIGNAL_STORY,
@@ -169,7 +169,7 @@ test.describe("several WhatsApp numbers in the Map view", () => {
       NUMBERS_WABA_HORIZON_LAB,
       NUMBERS_WABA_SIGNAL_AND_STORY,
       NUMBERS_WABA_SIGNAL_STORY,
-      NUMBERS_WABA_BASHEER,
+      NUMBERS_WABA_ADA,
     ];
     await dialog.getByLabel("WhatsApp account IDs").fill(ids.join("\n"));
     await capture(page, "05-another-account-four-ids.png");
