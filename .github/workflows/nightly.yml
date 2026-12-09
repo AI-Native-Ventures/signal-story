@@ -25,6 +25,7 @@ env:
   # No job here starts Electron, so do not download its binary.
   ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
   CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -115,7 +116,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter "./desktop..."
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
       - name: Install Playwright Chromium
         run: pnpm -C desktop exec playwright install chromium
       - name: Desktop end-to-end specs
@@ -154,7 +155,7 @@ jobs:
           corepack prepare "pnpm@${PNPM_VERSION}" --activate
           pnpm --version
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter @signal-story/ui... --filter "./desktop..."
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
       - name: Install Playwright Chromium
         run: pnpm -C packages/ui exec playwright install chromium --only-shell
       - name: Library pixel check (every story)

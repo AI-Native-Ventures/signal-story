@@ -384,11 +384,16 @@ jobs:
   # --workspace when the plan is every crate. The pinned compiler comes from rust-toolchain.toml and the build
   # cache from Swatinem/rust-cache (keyed on Cargo.lock and the compiler), see .github/actions/rust.
 
+  # Timeouts of the three Rust jobs are above the usual 15 minutes on purpose: a COLD run (no Cargo cache yet, the first
+  # pull request after a Cargo.lock or toolchain change, and the first run after this file lands) compiles every
+  # dependency on a 3-core runner. Run 48263748005 showed that: rust-lint took 9 minutes, and rust-test and
+  # postgres-test were still compiling when the 15 minute limit cancelled them. The cache is saved by develop pushes,
+  # so a warm run restores it and only compiles the workspace crates. The 10 minute budget is judged on warm runs.
   rust-lint:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -420,7 +425,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -428,6 +433,9 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
+      # No debug info in test builds: on macOS it adds a dsymutil pass and a larger target dir to link and cache, and
+      # a failing test still prints its panic message and backtrace.
+      CARGO_PROFILE_DEV_DEBUG: "0"
       PACKAGE_ARGS: ${{ needs.changes.outputs.rust_package_args }}
     steps:
       - uses: actions/checkout@v4
@@ -449,7 +457,7 @@ jobs:
     needs: [changes, rust-lint]
     if: always() && needs.changes.outputs.postgres == 'true' && needs.rust-lint.result == 'success'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -497,8 +505,10 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+      # Desktop imports @signal-story/ui and @signal-story/i18n from source, so typecheck needs their dependencies too:
+      # `./desktop...` alone installs desktop's but leaves packages/ui without react and its types.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter "./desktop..."
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
       - name: Check
         run: pnpm -C desktop check
       - name: Typecheck
