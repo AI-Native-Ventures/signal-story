@@ -1,0 +1,141 @@
+{
+  "needsAPerson": 5,
+  "tab": "withEntrepreneurs",
+  "tabs": {
+    "needsYou": 2,
+    "agentsAnswering": 14,
+    "withEntrepreneurs": 5,
+    "quiet": 31
+  },
+  "canTakeOver": true,
+  "conversations": [
+    {
+      "id": "corner-bakery",
+      "name": "Corner Bakery",
+      "time": "09:38",
+      "unread": true,
+      "preview": "Ok. And if I like it?",
+      "owner": "Thabo M."
+    },
+    {
+      "id": "nomsa-beauty",
+      "name": "Nomsa Beauty",
+      "time": "11:10",
+      "unread": true,
+      "preview": "Yes. Same prices, different hours.",
+      "owner": "Thabo M."
+    },
+    {
+      "id": "jozi-tiles",
+      "name": "Jozi Tiles",
+      "time": "08:40",
+      "unread": false,
+      "preview": "Is this really free to look at?",
+      "owner": "Lerato K."
+    },
+    {
+      "id": "bheki-auto-electric",
+      "name": "Bheki Auto Electric",
+      "time": "Yesterday",
+      "unread": false,
+      "preview": "Call me after lunch.",
+      "owner": "Thabo M."
+    },
+    {
+      "id": "sis-lindi-salon",
+      "name": "Sis Lindi Salon",
+      "time": "Monday",
+      "unread": false,
+      "preview": "I must ask my sister first.",
+      "owner": "Sipho N."
+    }
+  ],
+  "thread": {
+    "id": "corner-bakery",
+    "name": "Corner Bakery",
+    "stageLabel": "Preview sent",
+    "ownerNumber": "+27 82 555 0147",
+    "groups": [
+      {
+        "day": "4 December",
+        "channel": "whatsapp",
+        "rows": [
+          {
+            "kind": "bubble",
+            "from": "me",
+            "sender": "Messenger",
+            "text": "Hi Ma Dlamini. We made a free preview of a website for Corner Bakery. Reply Build it to see it."
+          },
+          {
+            "kind": "bubble",
+            "from": "them",
+            "sender": "Ma Dlamini",
+            "text": "Build it"
+          }
+        ]
+      },
+      {
+        "day": "5 December",
+        "channel": "app",
+        "rows": [
+          {
+            "kind": "bubble",
+            "from": "me",
+            "sender": "Messenger",
+            "text": "Your preview is ready. Open it to see your website and first posts."
+          },
+          {
+            "kind": "notice",
+            "outcome": { "state": "notOpened", "forDays": 3 }
+          }
+        ]
+      },
+      {
+        "day": "Today",
+        "channel": "app",
+        "rows": [
+          {
+            "kind": "bubble",
+            "from": "me",
+            "sender": "Thabo M.",
+            "text": "Hi Ma Dlamini, it is Thabo from Signal Story. Your website preview is ready. Have a look and tell me what you think."
+          },
+          {
+            "kind": "notice",
+            "outcome": { "state": "opened", "afterMinutes": 4 }
+          },
+          {
+            "kind": "bubble",
+            "from": "them",
+            "sender": "Ma Dlamini",
+            "text": "I saw it. The cake prices are old."
+          },
+          {
+            "kind": "bubble",
+            "from": "me",
+            "sender": "Thabo M.",
+            "text": "No problem. Send me the new prices here and we change them today."
+          },
+          {
+            "kind": "bubble",
+            "from": "them",
+            "sender": "Ma Dlamini",
+            "text": "Ok. And if I like it?"
+          }
+        ]
+      }
+    ],
+    "facts": {
+      "with": "Thabo M.",
+      "campaign": "Bakeries, Tembisa",
+      "saidYesOn": "4 December",
+      "noticesToday": { "sent": 1, "cap": 2 },
+      "lastOpenedApp": "09:38"
+    }
+  },
+  "notices": {
+    "sentToday": 61,
+    "openedWithinHourPercent": 74,
+    "askedToStop": 0
+  }
+}
