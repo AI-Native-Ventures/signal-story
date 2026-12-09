@@ -7,6 +7,7 @@
 //! manifest are all checked against hard limits before any per-file work, and
 //! nothing here can panic or allocate more than the limits allow.
 
+pub mod allow;
 mod checks;
 mod limits;
 mod manifest;

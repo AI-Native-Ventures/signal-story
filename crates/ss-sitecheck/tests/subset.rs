@@ -198,7 +198,7 @@ fn svg_allow_list() {
         let r = run(&with_body(&page));
         assert!(!r.has_blocking(), "{tag}: {:#?}", r.findings);
     }
-    let ok = "<svg viewBox=\"0 0 10 10\"><defs><symbol id=\"s\"><path d=\"M0 0\"/></symbol></defs><use href=\"#s\"/><circle cx=\"1\" cy=\"1\" r=\"1\"/></svg>";
+    let ok = "<svg viewBox=\"0 0 10 10\"><defs><symbol id=\"s\"><path d=\"M0 0\"/></symbol></defs><circle cx=\"1\" cy=\"1\" r=\"1\"/></svg>";
     let r = run(&with_body(ok));
     assert!(!r.has_blocking(), "{:#?}", r.findings);
     for tag in [
@@ -216,6 +216,7 @@ fn svg_allow_list() {
         "desc",
         "switch",
         "iframe",
+        "use",
     ] {
         let page = format!("<svg><{tag}></{tag}></svg>");
         assert_not_allowed(&with_body(&page), &page);

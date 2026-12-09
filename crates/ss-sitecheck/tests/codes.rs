@@ -115,6 +115,23 @@ fn assert_only(b: &Bundle, code: Code) {
     );
 }
 
+/// The blocking codes include `code`, and nothing besides `code` and
+/// `html_not_allowed` (the strict subset names what it also refuses).
+fn assert_named(b: &Bundle, code: Code) {
+    let r = run(b);
+    let got = blocking(&r);
+    assert!(
+        got.contains(&code),
+        "expected {code:?}, got {:#?}",
+        r.findings
+    );
+    assert!(
+        got.iter().all(|c| *c == code || *c == Code::HtmlNotAllowed),
+        "unexpected codes: {:#?}",
+        r.findings
+    );
+}
+
 // ---------- good ----------
 
 #[test]
@@ -713,7 +730,7 @@ fn hotlinked_image() {
     ] {
         let mut b = good();
         edit(&mut b, "index.html", |s| s.replace("</main>", &format!("{snippet}</main>")));
-        assert_only(&b, Code::HotlinkedImage);
+        assert_named(&b, Code::HotlinkedImage);
     }
 }
 
@@ -723,7 +740,7 @@ fn hotlinked_image_in_a_css_file() {
     edit(&mut b, "assets/style.css", |s| {
         format!("{s}\n.x {{ background: URL( \"https://images.example.test/a.jpg\" ) }}")
     });
-    assert_only(&b, Code::HotlinkedImage);
+    assert_named(&b, Code::HotlinkedImage);
 }
 
 #[test]
@@ -735,7 +752,7 @@ fn external_form() {
             "<button formaction=\"https://forms.example.test/send\">Send</button></main>",
         )
     });
-    assert_only(&b, Code::ExternalForm);
+    assert_named(&b, Code::ExternalForm);
 }
 
 #[test]
@@ -747,7 +764,8 @@ fn own_form_target_passes_and_mailto_form_target_does_not() {
             "<button formaction=\"contact.html\">a</button></main>",
         )
     });
-    assert!(run(&b).findings.is_empty());
+    // formaction is refused on every element, even with a local target.
+    assert_only(&b, Code::HtmlNotAllowed);
     let mut b = good();
     edit(&mut b, "contact.html", |s| {
         s.replace(

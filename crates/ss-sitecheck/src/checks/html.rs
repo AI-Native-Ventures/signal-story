@@ -40,8 +40,9 @@ use std::collections::HashSet;
 use markup5ever::data::{C1_REPLACEMENTS, NAMED_ENTITIES};
 
 use super::files::{nfc, Names};
-use super::urls::{strip_css_comments, Ctx, Kind, Links};
+use super::urls::{Ctx, Kind, Links};
 use super::Sink;
+use crate::allow;
 use crate::{Bundle, BusinessFacts, Code, Limits};
 
 const EM_DASH: char = '\u{2014}';
@@ -51,50 +52,10 @@ const SRCSET_CAP: usize = 200;
 const CHARSET_WINDOW: usize = 1024;
 /// Longest `<h1>` text kept for the business name check.
 const H1_CAP: usize = 4096;
-/// The only viewport content, with all whitespace taken out.
-const VIEWPORT: &str = "width=device-width,initial-scale=1";
-
-/// Elements the subset refuses.
-const BANNED: &[&str] = &[
-    "plaintext",
-    "xmp",
-    "noembed",
-    "noframes",
-    "noscript",
-    "iframe",
-    "frame",
-    "frameset",
-    "object",
-    "embed",
-    "applet",
-    "base",
-    "math",
-    "template",
-    "textarea",
-    "form",
-    "input",
-];
-
-/// The only elements allowed inside `<svg>`.
-const SVG_ALLOWED: &[&str] = &[
-    "svg",
-    "g",
-    "path",
-    "circle",
-    "rect",
-    "line",
-    "polyline",
-    "polygon",
-    "ellipse",
-    "defs",
-    "lineargradient",
-    "radialgradient",
-    "stop",
-    "clippath",
-    "mask",
-    "symbol",
-    "use",
-];
+/// Most elements one svg document may hold.
+const SVG_ELEMENT_CAP: usize = 10_000;
+/// Deepest nesting inside one svg document, counted from its `<svg>`.
+const SVG_DEPTH_CAP: usize = 64;
 
 /// The only elements allowed directly inside `<head>`.
 const HEAD_ALLOWED: &[&str] = &["meta", "title", "link", "style"];
@@ -254,6 +215,8 @@ enum Abort {
     Value,
     Depth,
     Srcset,
+    SvgElements,
+    SvgDepth,
 }
 
 struct Attr<'a> {
@@ -737,6 +700,12 @@ struct Page<'p, 'c> {
     missing_alt: usize,
     stack: Vec<Open>,
     svg_depth: usize,
+    /// Stack length where the outermost open `<svg>` started.
+    svg_base: usize,
+    /// Elements seen in the current svg document.
+    svg_elements: usize,
+    /// Open clipPath and mask elements.
+    mask_depth: usize,
     head_depth: usize,
     /// Open elements that are hidden.
     hidden_depth: usize,
@@ -773,8 +742,13 @@ fn is_hidden(attrs: &[Attr<'_>]) -> bool {
         "hidden" => true,
         "aria-hidden" => a.value.trim().eq_ignore_ascii_case("true"),
         "style" => {
-            let css = strip_css_comments(&a.value);
-            let squeezed: String = css
+            // A comment or a backslash can hide a property from a reader of the
+            // text, so such a style counts as hiding: the name is then not seen.
+            if a.value.contains("/*") || a.value.contains('\\') {
+                return true;
+            }
+            let squeezed: String = a
+                .value
                 .chars()
                 .filter(|c| !c.is_whitespace())
                 .collect::<String>()
@@ -796,13 +770,20 @@ fn is_text_attribute(name: &str) -> bool {
 
 /// Does the value start like a script or data url, whatever is hidden in it?
 fn starts_with_bad_scheme(value: &str) -> bool {
-    let head: String = value
-        .chars()
-        .filter(|c| !c.is_control() && *c != ' ')
-        .take(11)
-        .collect::<String>()
-        .to_ascii_lowercase();
-    head.starts_with("javascript:") || head.starts_with("data:") || head.starts_with("vbscript:")
+    // The first 11 characters that are neither control characters nor spaces,
+    // lower-cased, in a fixed buffer (no allocation: this runs per attribute).
+    let mut head = [0u8; 11];
+    let mut n = 0usize;
+    for c in value.chars().filter(|c| !c.is_control() && *c != ' ') {
+        if n == head.len() {
+            break;
+        }
+        // A non-ascii character cannot be part of any of the three schemes.
+        head[n] = u8::try_from(c).map_or(0, |b| b.to_ascii_lowercase());
+        n += 1;
+    }
+    let head = &head[..n];
+    head.starts_with(b"javascript:") || head.starts_with(b"data:") || head.starts_with(b"vbscript:")
 }
 
 impl Page<'_, '_> {
@@ -1034,8 +1015,7 @@ impl Page<'_, '_> {
         match name.as_deref() {
             Some("viewport") => {
                 self.viewport_metas += 1;
-                let squeezed: String = content.split_whitespace().collect();
-                if squeezed == VIEWPORT {
+                if viewport_is_exact(content) {
                     self.viewport_ok = true;
                 }
             }
@@ -1087,7 +1067,7 @@ impl Page<'_, '_> {
     }
 
     /// Judge one attribute.
-    fn attribute(&mut self, tag: &str, a: &Attr<'_>) -> Result<(), Abort> {
+    fn attribute(&mut self, tag: &str, extra: &[&str], a: &Attr<'_>) -> Result<(), Abort> {
         let (name, value) = (a.name.as_ref(), a.value.as_ref());
         if name.starts_with("on") {
             self.violation(|| {
@@ -1109,6 +1089,25 @@ impl Page<'_, '_> {
         if in_svg && name == "xmlns" && value != "http://www.w3.org/2000/svg" {
             self.violation(|| "xmlns must be the svg namespace".to_string());
         }
+        if !allow::attribute_allowed_in(extra, tag, name, in_svg) {
+            self.violation(|| {
+                if allow::attribute_refused(name) {
+                    format!("the {name} attribute is not allowed")
+                } else {
+                    format!("<{tag}> may not carry the {name} attribute")
+                }
+            });
+        }
+        if self.mask_depth > 0
+            && !matches!(name, "fill" | "stroke")
+            && super::urls::find_ci(value, 0, "url(").is_some()
+        {
+            self.violation(|| {
+                format!(
+                    "the {name} attribute inside a clipPath or mask may not point at another url"
+                )
+            });
+        }
         match name {
             "style" => self.ctx.css(value),
             "alt" | "title" | "placeholder" | "aria-label" => {
@@ -1127,7 +1126,7 @@ impl Page<'_, '_> {
                 "link" => {}
                 "script" => self.ctx.resource(value, Kind::Code, "href", false),
                 "image" | "feimage" => self.ctx.resource(value, Kind::Image, "href", false),
-                "use" | "lineargradient" | "radialgradient" => {
+                "lineargradient" | "radialgradient" => {
                     if !is_local_id(value) {
                         self.violation(|| {
                             format!("<{tag}> must point at a local #id, not {value}")
@@ -1180,14 +1179,23 @@ impl Page<'_, '_> {
         if self.mode == Mode::Html {
             self.charset_rules(tag, attrs, at, end, head_starts);
         }
-        if BANNED.contains(&tag) {
-            self.violation(|| format!("<{tag}> is not allowed"));
-        }
         if tag == "script" {
             self.violation(|| "<script> is not allowed, pages run no JavaScript".to_string());
+        } else if allow::BANNED_ELEMENTS.contains(&tag) {
+            self.violation(|| format!("<{tag}> is not allowed"));
         }
-        if self.svg_depth > 0 && !SVG_ALLOWED.contains(&tag) {
-            self.violation(|| format!("<{tag}> is not allowed inside svg"));
+        if tag == "svg" && self.svg_depth == 0 {
+            self.svg_elements = 0;
+            self.svg_base = self.stack.len();
+        }
+        if self.svg_depth > 0 || tag == "svg" {
+            self.svg_elements += 1;
+            if self.svg_elements > SVG_ELEMENT_CAP {
+                return Err(Abort::SvgElements);
+            }
+            if !allow::SVG_ELEMENTS.contains(&tag) {
+                self.violation(|| format!("<{tag}> is not allowed inside svg"));
+            }
         }
         if tag == "title" && self.head_depth == 0 {
             self.violation(|| "<title> is only allowed inside <head>".to_string());
@@ -1198,8 +1206,9 @@ impl Page<'_, '_> {
             "link" => self.link_tag(attrs),
             _ => {}
         }
+        let extra = allow::element_attributes(tag);
         for a in attrs {
-            self.attribute(tag, a)?;
+            self.attribute(tag, extra, a)?;
             if self.ctx.over {
                 break;
             }
@@ -1218,8 +1227,12 @@ impl Page<'_, '_> {
         if self.stack.len() >= self.max_depth {
             return Err(Abort::Depth);
         }
+        if self.svg_depth > 0 && self.stack.len().saturating_sub(self.svg_base) >= SVG_DEPTH_CAP {
+            return Err(Abort::SvgDepth);
+        }
         match tag {
             "svg" => self.svg_depth += 1,
+            "clippath" | "mask" if self.svg_depth > 0 => self.mask_depth += 1,
             "head" => self.head_depth += 1,
             _ => {}
         }
@@ -1265,6 +1278,9 @@ impl Page<'_, '_> {
         }
         match name {
             "svg" => self.svg_depth = self.svg_depth.saturating_sub(1),
+            "clippath" | "mask" if self.svg_depth > 0 => {
+                self.mask_depth = self.mask_depth.saturating_sub(1);
+            }
             "head" => self.head_depth = self.head_depth.saturating_sub(1),
             "html" => self.html_closed = true,
             "h1" if self.h1_open == Some(depth) => {
@@ -1277,6 +1293,25 @@ impl Page<'_, '_> {
             _ => {}
         }
     }
+}
+
+/// Is `content` exactly the two pairs `width=device-width` and
+/// `initial-scale=1`, in that order? Pieces are split on commas and on `=` and
+/// trimmed at their ends only; spaces inside a word are never removed.
+fn viewport_is_exact(content: &str) -> bool {
+    fn trim(s: &str) -> &str {
+        s.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c'))
+    }
+    fn pair(piece: &str) -> Option<(&str, &str)> {
+        piece
+            .split_once('=')
+            .map(|(key, value)| (trim(key), trim(value)))
+    }
+    let mut pieces = content.split(',');
+    let (Some(first), Some(second), None) = (pieces.next(), pieces.next(), pieces.next()) else {
+        return false;
+    };
+    pair(first) == Some(("width", "device-width")) && pair(second) == Some(("initial-scale", "1"))
 }
 
 fn is_utf8_label(v: &str) -> bool {
@@ -1337,6 +1372,9 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
         head_depth: 0,
         hidden_depth: 0,
         broken: false,
+        svg_base: 0,
+        svg_elements: 0,
+        mask_depth: 0,
         started: false,
         doctype_seen: false,
         html_seen: false,
@@ -1375,6 +1413,10 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
             Abort::Value => format!("an attribute value is longer than {} bytes", caps.max_value),
             Abort::Depth => format!("tags are nested more than {} deep", page.max_depth),
             Abort::Srcset => format!("a srcset has more than {SRCSET_CAP} entries"),
+            Abort::SvgElements => {
+                format!("an svg has more than {SVG_ELEMENT_CAP} elements")
+            }
+            Abort::SvgDepth => format!("an svg is nested more than {SVG_DEPTH_CAP} deep"),
         };
         let file = page.ctx.file;
         page.ctx
@@ -2052,6 +2094,51 @@ mod hostile {
         assert_bounded(
             "many urls in style attrs",
             shape("", "<i style=url(x)></i>"),
+        );
+    }
+
+    #[test]
+    fn round_four_shapes() {
+        let unknown = format!(
+            "<p {}></p>",
+            (0..100)
+                .map(|i| format!("x{i}=\"\""))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_bounded("100 unknown attributes per tag", shape("", &unknown));
+        let urls = format!(
+            "<p {}></p>",
+            (0..100)
+                .map(|i| format!("data-{i}=\"url(x)\""))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_bounded("100 url attributes per tag", shape("", &urls));
+        assert_bounded("svg of use elements", shape("<svg>", "<use href=\"#a\"/>"));
+        assert_bounded("svg of groups", shape("<svg>", "<g></g>"));
+        assert_bounded("svg of deep groups", shape("<svg>", "<g>"));
+        assert_bounded(
+            "masks that name masks",
+            shape("<svg><mask>", "<rect mask=\"url(#m)\"/>"),
+        );
+        assert_bounded(
+            "slashes in css",
+            format!("<style>{}</style>", "//".repeat(MAX_FILE / 2 - 20)),
+        );
+        assert_bounded(
+            "comment markers in css strings",
+            format!(
+                "<style>{}</style>",
+                "a{content:'/*'}".repeat(MAX_FILE / 15 - 2)
+            ),
+        );
+        assert_bounded(
+            "viewport metas",
+            shape(
+                "",
+                "<meta name=viewport content=\"width=device-width , initial-scale=1\">",
+            ),
         );
     }
 }

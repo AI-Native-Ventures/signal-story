@@ -15,7 +15,6 @@
 //!   `image-set()` target is a local resource; a quoted string holding a colon
 //!   or starting with `//` blocks.
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashSet;
 
@@ -461,8 +460,16 @@ impl Ctx<'_> {
             self.not_allowed(|| "css may not contain a backslash".to_string());
             return;
         }
-        let text = strip_css_comments(css);
-        let text: &str = &text;
+        // The raw text is judged, never a comment-stripped copy: a comment
+        // marker inside a string or an unquoted url makes a stripper and a
+        // browser disagree about what is left. A local path never needs `//`,
+        // and every remote url, protocol-relative url and `//` comment trick
+        // has one.
+        if css.contains("//") {
+            // Keep scanning: a remote url is then named by its own code too.
+            self.not_allowed(|| "css may not contain //".to_string());
+        }
+        let text = css;
         if find_ci(text, 0, "@import").is_some() {
             self.not_allowed(|| "@import is not allowed in css".to_string());
         }
@@ -570,24 +577,6 @@ pub(super) fn find_ci(text: &str, from: usize, needle: &str) -> Option<usize> {
         k = at + 1;
     }
     None
-}
-
-/// The text with `/* ... */` comments removed. Borrowed when there are none.
-pub(super) fn strip_css_comments(css: &str) -> Cow<'_, str> {
-    if !css.contains("/*") {
-        return Cow::Borrowed(css);
-    }
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(i) = rest.find("/*") {
-        out.push_str(&rest[..i]);
-        match rest[i + 2..].find("*/") {
-            Some(end) => rest = &rest[i + 2 + end + 2..],
-            None => return Cow::Owned(out),
-        }
-    }
-    out.push_str(rest);
-    Cow::Owned(out)
 }
 
 #[cfg(test)]

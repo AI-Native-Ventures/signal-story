@@ -531,8 +531,6 @@ fn resources_accept_only_local_files() {
         "<img src=\"assets/logo.png#a\" alt=\"x\">",
         "<img src=\"./assets/../assets/logo.png\" alt=\"x\">",
         "<img src=\"assets/photo%2D1.png\" alt=\"x\">",
-        "<video poster=\"assets/logo.png\"></video>",
-        "<table background=\"assets/logo.png\"></table>",
         "<img alt=\"x\" srcset=\"assets/logo.png 1x, assets/photo-1.png 2x\">",
     ] {
         assert_clean(&with_body(page), page);
@@ -985,4 +983,339 @@ fn a_page_cannot_point_at_a_json_file() {
     nested.insert("sub/manifest.json", b"{}".to_vec());
     let r = assert_blocked(&nested, "sub/manifest.json");
     assert!(r.has(Code::BadExtension));
+}
+
+// ===========================================================================
+// Round 4 (R71 to R74)
+// ===========================================================================
+
+/// Put `css` at the end of the good stylesheet.
+fn with_css_file(css: &str) -> Bundle {
+    let mut b = good();
+    edit(&mut b, "assets/style.css", |s| format!("{s}\n{css}\n"));
+    b
+}
+
+/// A style body, a style attribute and a .css file, each holding `css`.
+fn css_in_all_three_places(css: &str) -> [Bundle; 3] {
+    let single = css.replace('"', "'");
+    [
+        with_head(&format!("<style>{css}</style>")),
+        with_body(&format!("<p style=\"{single}\">x</p>")),
+        with_css_file(css),
+    ]
+}
+
+// ---------- R71 / N1: css is judged on the raw text ----------
+
+#[test]
+fn n1_comment_markers_in_strings_cannot_hide_a_remote_url() {
+    for css in [
+        // The reviewer's probes.
+        "a{content:'/*';background:url(http://evil/x.png);content:'*/'}",
+        "a{background:url(assets/logo.png/*)} b{background:url(http://evil/x.png);color:red;y:url(assets/logo.png*/)}",
+        // Variations: other schemes, protocol-relative, image-set, src().
+        "a{content:'/*';background:url(//evil/x.png);content:'*/'}",
+        "a{content:'/*';background:url(https://evil/x.png);content:'*/'}",
+        "a{content:'/*';background:image-set('http://evil/x.png' 1x);content:'*/'}",
+        "a{content:'/*';background:src('http://evil/x.png');content:'*/'}",
+        "a{/*'*/background:url(http://evil/x.png);/*'*/}",
+        "a{/**/background:url(http://evil/x.png)}",
+        "a{background:u/**/rl(http://evil/x.png)}",
+        "a/*{background:url(http://evil/x.png)}*/",
+        "a{background:url(http:/\\/evil/x.png)}",
+        "a{color:red} // http://evil.example",
+        "a{background:url(HTTP://evil/x.png)}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            assert_blocked(&b, &format!("place {n}: {css}"));
+        }
+    }
+}
+
+#[test]
+fn r71_any_double_slash_blocks_in_every_place() {
+    for css in [
+        "a{color:red} // note",
+        "a{content:'a//b'}",
+        "a{background:url(assets//logo.png)}",
+        "a{background:url(//evil.example/x.png)}",
+        "/* http://example.test */ a{color:red}",
+        "a{background:url(assets/logo.png) /*//*/}",
+    ] {
+        for (n, b) in css_in_all_three_places(css).into_iter().enumerate() {
+            let r = assert_blocked(&b, &format!("place {n}: {css}"));
+            assert!(r.has(Code::HtmlNotAllowed), "{css}: {:#?}", r.findings);
+        }
+    }
+}
+
+#[test]
+fn r71_plain_local_css_with_a_comment_still_passes() {
+    for css in [
+        "a{color:red}",
+        "/* the footer */ a{color:red}",
+        "a{background:url(assets/logo.png)}",
+        "a{background:url( 'assets/logo.png' ) /* logo */}",
+    ] {
+        let single = css.replace('"', "'");
+        assert_clean(&with_head(&format!("<style>{css}</style>")), css);
+        assert_clean(&with_body(&format!("<p style=\"{single}\">x</p>")), css);
+        // A css file in assets/ names the logo relative to itself.
+        assert_clean(&with_css_file(&css.replace("assets/", "")), css);
+    }
+}
+
+#[test]
+fn r71_a_comment_cannot_hide_the_h1_from_the_name_check() {
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace("<h1>", "<h1 style=\"display/**/:none\">")
+    });
+    let r = assert_blocked(&b, "h1 hidden by a comment");
+    assert!(r.has(Code::NameMissing), "{:#?}", r.findings);
+}
+
+// ---------- R72 / N2: the viewport ----------
+
+#[test]
+fn r72_a_viewport_with_spaces_inside_a_word_blocks() {
+    let meta = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
+    for content in [
+        "width=device-wid th,initial- scale=1",
+        "width=device-wid th, initial-scale=1",
+        "width=device-width,initial- scale=1",
+        "wid th=device-width,initial-scale=1",
+        "width=device-width,initial-scale=1,",
+        ",width=device-width,initial-scale=1",
+        "width=device-width,,initial-scale=1",
+        "width=device-width",
+        "width=device-width,initial-scale=1,width=device-width",
+        "width=device-width,width=device-width",
+        "width=device-width,initial-scale=1x",
+        "width=device-width\u{a0},initial-scale=1",
+    ] {
+        let mut b = good();
+        edit(&mut b, "index.html", |s| {
+            s.replace(
+                meta,
+                &format!("<meta name=\"viewport\" content=\"{content}\">"),
+            )
+        });
+        let r = assert_blocked(&b, content);
+        assert!(r.has(Code::MissingViewport), "{content}: {:#?}", r.findings);
+    }
+    for content in [
+        "width=device-width,initial-scale=1",
+        "width=device-width, initial-scale=1",
+        "width = device-width , initial-scale = 1",
+        "\twidth=device-width,\n\tinitial-scale=1\n",
+    ] {
+        let mut b = good();
+        edit(&mut b, "index.html", |s| {
+            s.replace(
+                meta,
+                &format!("<meta name=\"viewport\" content=\"{content}\">"),
+            )
+        });
+        assert_clean(&b, content);
+    }
+}
+
+// ---------- R73 / N3: svg fan-out ----------
+
+/// The review's fan-out: `levels` nested groups, each holding two `use`
+/// elements of the one below.
+fn use_fan_out(levels: usize) -> String {
+    let mut s = String::from(
+        "<svg viewBox=\"0 0 10 10\"><defs><g id=\"g0\"><rect width=\"1\" height=\"1\"/></g>",
+    );
+    for i in 1..=levels {
+        let below = i - 1;
+        s.push_str(&format!(
+            "<g id=\"g{i}\"><use href=\"#g{below}\"/><use href=\"#g{below}\"/></g>"
+        ));
+    }
+    s.push_str(&format!("</defs><use href=\"#g{levels}\"/></svg>"));
+    s
+}
+
+#[test]
+fn n3_use_is_blocked_in_inline_svg_and_svg_files() {
+    for page in [
+        "<svg><use href=\"#a\"/></svg>".to_string(),
+        "<svg><defs><g id=\"a\"></g></defs><use xlink:href=\"#a\"></use></svg>".to_string(),
+        "<svg><USE HREF=\"#a\"/></svg>".to_string(),
+        use_fan_out(22),
+    ] {
+        let r = assert_blocked(&with_body(&page), &page);
+        assert!(r.has(Code::HtmlNotAllowed), "{:#?}", r.findings);
+        let mut b = good();
+        b.insert(
+            "assets/fan.svg",
+            format!("<svg xmlns=\"http://www.w3.org/2000/svg\"{}", &page[4..]).into_bytes(),
+        );
+        assert_blocked(&b, "svg file");
+    }
+}
+
+#[test]
+fn n3_the_review_fan_out_blocks_fast() {
+    let page = use_fan_out(22);
+    let started = std::time::Instant::now();
+    let r = assert_blocked(&with_body(&page), "fan out");
+    assert!(r.has(Code::HtmlNotAllowed));
+    assert!(started.elapsed().as_secs_f64() < 5.0);
+}
+
+#[test]
+fn n3_a_mask_or_clip_path_cannot_point_at_another_mask() {
+    // The same fan-out through mask references instead of use.
+    let mut s = String::from(
+        "<svg viewBox=\"0 0 10 10\"><defs><mask id=\"m0\"><rect width=\"1\" height=\"1\"/></mask>",
+    );
+    for i in 1..=22 {
+        let below = i - 1;
+        s.push_str(&format!(
+            "<mask id=\"m{i}\"><rect width=\"1\" height=\"1\" mask=\"url(#m{below})\"/><rect width=\"1\" height=\"1\" mask=\"url(#m{below})\"/></mask>"
+        ));
+    }
+    s.push_str("</defs><rect width=\"1\" height=\"1\" mask=\"url(#m22)\"/></svg>");
+    assert_blocked(&with_body(&s), "mask fan-out");
+    let clip = "<svg><defs><clipPath id=\"a\"><rect/></clipPath><clipPath id=\"b\"><rect clip-path=\"url(#a)\"/></clipPath></defs></svg>";
+    assert_blocked(&with_body(clip), "clip chain");
+    let style = "<svg><defs><mask id=\"a\"><rect style=\"mask:url(#x)\"/></mask></defs></svg>";
+    assert_blocked(&with_body(style), "style in mask");
+    // One mask and one clip path, no chain, are fine; so is a gradient fill.
+    let fine = "<svg viewBox=\"0 0 10 10\"><defs><linearGradient id=\"g\"><stop offset=\"0\"/></linearGradient><mask id=\"m\"><rect width=\"5\" height=\"5\" fill=\"url(#g)\"/></mask><clipPath id=\"c\"><rect width=\"5\" height=\"5\"/></clipPath></defs><rect width=\"9\" height=\"9\" mask=\"url(#m)\" clip-path=\"url(#c)\"/></svg>";
+    assert_clean(&with_body(fine), "plain mask and clip");
+}
+
+#[test]
+fn n3_svg_documents_are_capped_in_elements_and_depth() {
+    // Depth: 64 nested groups pass, 65 do not.
+    let nest = |n: usize| format!("<svg>{}{}</svg>", "<g>".repeat(n), "</g>".repeat(n));
+    assert_clean(&with_body(&nest(60)), "60 deep");
+    let r = assert_blocked(&with_body(&nest(70)), "70 deep");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    // Elements: 10,000 pass, more do not.
+    let wide = |n: usize| format!("<svg>{}</svg>", "<g></g>".repeat(n));
+    assert_clean(&with_body(&wide(9_000)), "9000 wide");
+    let started = std::time::Instant::now();
+    let r = assert_blocked(&with_body(&wide(10_050)), "10050 wide");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+    assert!(started.elapsed().as_secs_f64() < 5.0);
+    // The same caps hold in an svg file.
+    let mut b = good();
+    b.insert(
+        "assets/deep.svg",
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\">{}{}</svg>",
+            "<g>".repeat(70),
+            "</g>".repeat(70)
+        )
+        .into_bytes(),
+    );
+    let r = assert_blocked(&b, "deep svg file");
+    assert!(r.has(Code::HtmlTooComplex), "{:#?}", r.findings);
+}
+
+// ---------- R74 / N4: attributes are an allow-list ----------
+
+#[test]
+fn n4_unknown_and_tracking_attributes_block_on_every_element() {
+    for snippet in [
+        "<img src=\"assets/logo.png\" alt=\"x\" attributionsrc=\"https://evil.example/a\">",
+        "<img src=\"assets/logo.png\" alt=\"x\" attributionsrc>",
+        "<a href=\"index.html\" attributionsrc=\"https://evil.example/a\">x</a>",
+        "<a href=\"index.html\" ping=\"https://evil.example/a\">x</a>",
+        "<img src=\"assets/logo.png\" alt=\"x\" browsingtopics>",
+        "<div sharedstoragewritable></div>",
+        "<img src=\"assets/logo.png\" alt=\"x\" adauctionheaders>",
+        "<a href=\"index.html\" privatetoken=\"x\">x</a>",
+        "<div background=\"assets/logo.png\"></div>",
+        "<video poster=\"assets/logo.png\"></video>",
+        "<div poster=\"assets/logo.png\"></div>",
+        "<button formaction=\"index.html\">x</button>",
+        "<div action=\"index.html\"></div>",
+        "<div xlink:href=\"#a\"></div>",
+        "<div href=\"index.html\"></div>",
+        "<div src=\"assets/logo.png\"></div>",
+        "<p madeup=\"1\">x</p>",
+        "<p MADEUP>x</p>",
+        "<a href=\"index.html\" download>x</a>",
+        "<a href=\"index.html\" referrerpolicy=\"no-referrer\">x</a>",
+        "<img src=\"assets/logo.png\" alt=\"x\" crossorigin=\"anonymous\">",
+        "<img src=\"assets/logo.png\" alt=\"x\" integrity=\"x\">",
+        "<img src=\"assets/logo.png\" alt=\"x\" nonce=\"x\">",
+        "<p contenteditable>x</p>",
+        "<p accesskey=\"x\">x</p>",
+        "<p is=\"x-y\">x</p>",
+        "<svg><path d=\"M0 0\" filter=\"url(#f)\"/></svg>",
+        "<svg><path d=\"M0 0\" marker-end=\"url(#f)\"/></svg>",
+        "<svg><path d=\"M0 0\" href=\"#a\"/></svg>",
+        "<svg><path d=\"M0 0\" madeup=\"1\"/></svg>",
+        "<svg><rect attributionsrc=\"https://evil.example/a\"/></svg>",
+    ] {
+        let r = assert_blocked(&with_body(snippet), snippet);
+        assert!(r.has(Code::HtmlNotAllowed), "{snippet}: {:#?}", r.findings);
+    }
+}
+
+#[test]
+fn n4_the_allowed_attributes_pass() {
+    for snippet in [
+        "<p id=\"a\" class=\"b\" lang=\"en\" dir=\"ltr\" title=\"t\" tabindex=\"0\" role=\"note\" translate=\"no\" aria-label=\"x\" data-x=\"1\" style=\"color:red\">x</p>",
+        "<p hidden>x</p>",
+        "<img src=\"assets/logo.png\" srcset=\"assets/logo.png 1x\" sizes=\"100vw\" alt=\"x\" width=\"8\" height=\"8\" loading=\"lazy\" decoding=\"async\">",
+        "<a href=\"index.html\" target=\"_blank\" rel=\"noopener\" hreflang=\"en\" type=\"text/html\">x</a>",
+        "<table><tr><th scope=\"col\" colspan=\"2\">a</th></tr><tr><td rowspan=\"1\" headers=\"x\">b</td></tr></table>",
+        "<ol start=\"2\" reversed type=\"a\"><li value=\"3\">x</li></ol>",
+        "<blockquote cite=\"index.html\">x</blockquote>",
+        "<time datetime=\"2026-12-09\">x</time>",
+        "<details open><summary>x</summary>y</details>",
+        "<picture><source srcset=\"assets/logo.png\" media=\"(min-width:600px)\" type=\"image/png\"><img src=\"assets/logo.png\" alt=\"x\"></picture>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" stroke=\"#000\" stroke-width=\"2\" role=\"img\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M0 0L5 5\" stroke-linecap=\"round\" transform=\"rotate(1)\"/><circle cx=\"1\" cy=\"1\" r=\"1\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" rx=\"1\"/><polygon points=\"0,0 1,1 2,0\"/><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"1\"/></linearGradient></defs></svg>",
+        "<svg><defs><linearGradient id=\"a\"></linearGradient><linearGradient id=\"b\" xlink:href=\"#a\"></linearGradient></defs></svg>",
+    ] {
+        assert_clean(&with_body(snippet), snippet);
+    }
+}
+
+#[test]
+fn n4_an_svg_file_uses_the_same_attribute_list() {
+    let mut b = good();
+    b.insert(
+        "assets/ok.svg",
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><path d=\"M0 0\" fill=\"red\"/></svg>".to_vec(),
+    );
+    assert_clean(&b, "svg file");
+    for bad in [
+        "madeup=\"1\"",
+        "attributionsrc=\"x\"",
+        "ping=\"x\"",
+        "href=\"#a\"",
+    ] {
+        let mut b = good();
+        b.insert(
+            "assets/bad.svg",
+            format!("<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\" {bad}/></svg>")
+                .into_bytes(),
+        );
+        assert_blocked(&b, bad);
+    }
+}
+
+#[test]
+fn n4_the_exported_table_matches_the_checker() {
+    use ss_sitecheck::allow;
+    assert!(allow::SVG_ELEMENTS.contains(&"path"));
+    assert!(!allow::SVG_ELEMENTS.contains(&"use"));
+    assert!(allow::attribute_allowed("img", "srcset", false));
+    assert!(!allow::attribute_allowed("img", "ping", false));
+    for name in allow::REFUSED_ATTRIBUTES {
+        for el in ["a", "img", "div", "button"] {
+            assert!(!allow::attribute_allowed(el, name, false), "{el} {name}");
+        }
+    }
 }
