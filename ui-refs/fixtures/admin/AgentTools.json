@@ -1,0 +1,182 @@
+{
+  "needsCount": 5,
+  "agents": [
+    "scout",
+    "messenger",
+    "designer",
+    "support",
+    "success",
+    "publisher",
+    "bookkeeper"
+  ],
+  "rows": [
+    {
+      "label": "Search Google Maps",
+      "cells": [
+        "yes",
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "label": "Send a WhatsApp offer",
+      "cells": [
+        "no",
+        "asks",
+        "no",
+        "no",
+        "no",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "label": "Send a WhatsApp notice",
+      "cells": [
+        "no",
+        "yes",
+        "no",
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ]
+    },
+    {
+      "label": "Chat in the app",
+      "cells": [
+        "no",
+        "yes",
+        "no",
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "label": "Build on the design canvas",
+      "cells": [
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "label": "Save website changes, GitHub",
+      "cells": [
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "label": "Put a website live, Cloudflare",
+      "cells": [
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "label": "Point an address, Cloudflare",
+      "cells": [
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "label": "Buy an address, from the balance",
+      "cells": [
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "label": "Stock photos",
+      "cells": [
+        "no",
+        "no",
+        "yes",
+        "no",
+        "no",
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "label": "Use the browser",
+      "cells": [
+        "yes",
+        "no",
+        "yes",
+        "no",
+        "asks",
+        "asks",
+        "no"
+      ]
+    },
+    {
+      "label": "Charge a client, PayFast",
+      "cells": [
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "yes"
+      ]
+    },
+    {
+      "label": "Refund a client",
+      "cells": [
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "asks"
+      ]
+    },
+    {
+      "label": "Send email",
+      "cells": [
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "no",
+        "yes"
+      ]
+    }
+  ]
+}

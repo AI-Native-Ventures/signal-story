@@ -389,6 +389,45 @@
       "overview": "Overview",
       "tools": "Tools"
     },
+    "agentsTools": {
+      "asks": "Asks you",
+      "label": "Which agent may use which tool",
+      "title": "Agents",
+      "tool": "Tool",
+      "yes": "Can use it"
+    },
+    "agentsTrust": {
+      "always": {
+        "title": "Always stays with you"
+      },
+      "modes": {
+        "ask": "Ask every time",
+        "spot_check": "Spot check",
+        "trusted": "Trusted"
+      },
+      "ready": "Ready to trust",
+      "table": {
+        "label": "What the agents ask before",
+        "mode": "How much it asks",
+        "record": "Last 30 days",
+        "what": "Asks you before"
+      },
+      "title": "Agents",
+      "week": {
+        "approvals": "Approvals you gave this week",
+        "changed": "Changed by you",
+        "minutes": "About {count} min a day",
+        "ready": "Ready to trust",
+        "readyHint": "No changes in 30 days",
+        "time": "Your time on approvals"
+      },
+      "withdraw": {
+        "changed": "You change or undo something it did",
+        "complaint": "A client or owner complains",
+        "goesBackTo": "It goes back to",
+        "title": "Trust is taken back when"
+      }
+    },
     "browserTabs": {
       "approvals": "Approvals",
       "history": "History",
