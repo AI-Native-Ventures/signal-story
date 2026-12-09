@@ -1,4 +1,39 @@
 {
+  "campaigns": {
+    "addLead": "Add lead",
+    "badge": {
+      "complete": "Search complete",
+      "finding": "Finding prospects",
+      "paused": "Search paused"
+    },
+    "date": {
+      "complete": "Finished {date}",
+      "finding": "Started {date}",
+      "paused": "Paused {date}"
+    },
+    "filter": {
+      "all": "All campaigns",
+      "complete": "Complete",
+      "finding": "Finding prospects",
+      "label": "Campaign status",
+      "paused": "Paused"
+    },
+    "found": "{found} of {target} found",
+    "foundLabel": "Prospects found by {name}",
+    "newCampaign": "New campaign",
+    "stats": {
+      "offersSent": "offers sent",
+      "paying": "paying",
+      "saidBuildIt": "said Build it"
+    },
+    "tabs": {
+      "campaigns": "Campaigns",
+      "discover": "Discover",
+      "label": "Lead discovery",
+      "leads": "Leads"
+    },
+    "title": "Lead discovery"
+  },
   "fields": {
     "otp": {
       "digit": "Digit {n}",
@@ -40,6 +75,22 @@
       "replyMany": "{count} replies",
       "replyOne": "{count} reply"
     }
+  },
+  "newCampaign": {
+    "addType": "Add a type",
+    "approve": "I approve this campaign's maximum budget.",
+    "budget": "Maximum search budget",
+    "cancel": "Cancel",
+    "eyebrow": "New discovery campaign",
+    "fit": "What makes a good fit?",
+    "location": "Location",
+    "locationPlaceholder": "City, region or country",
+    "name": "Campaign name",
+    "optional": "Optional",
+    "start": "Approve and start",
+    "target": "Prospect target",
+    "title": "Find the right fit.",
+    "types": "Business types"
   },
   "shells": {
     "adminNav": {
