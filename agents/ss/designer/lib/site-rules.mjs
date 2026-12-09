@@ -20,6 +20,10 @@ export const CHARSET_WINDOW = 1024;
 /** Most url(#...) references per page, and most children in a mask, clipPath, pattern, marker or filter (R83). */
 export const MAX_URL_REFS = 200;
 export const MAX_CHILDREN = 200;
+/** Most svg elements on one page, summed over every svg on it (R87). */
+export const MAX_SVG_ELEMENTS = 2000;
+/** Most layers in a box-shadow or text-shadow (R87). */
+export const MAX_SHADOW_LAYERS = 4;
 const CONTAINERS = new Set(["mask", "clippath", "pattern", "marker", "filter"]);
 /** The one accepted viewport content, with all whitespace taken out. */
 export const VIEWPORT = "width=device-width,initial-scale=1";
@@ -226,6 +230,285 @@ export function allowedExternalLinks(facts) {
 // ------------------------------------------------------------------- css
 
 /**
+ * The css properties a Designer page may use (R87), the same 208 names as
+ * ss_sitecheck::allow::CSS_PROPERTIES (branch p3/t04b-sitecheck-budget). A custom
+ * property `--name` is allowed too. Anything else is refused.
+ */
+export const CSS_PROPERTIES = new Set([
+  "display",
+  "position",
+  "top",
+  "right",
+  "bottom",
+  "left",
+  "inset",
+  "inset-block",
+  "inset-block-start",
+  "inset-block-end",
+  "inset-inline",
+  "inset-inline-start",
+  "inset-inline-end",
+  "z-index",
+  "float",
+  "clear",
+  "overflow",
+  "overflow-x",
+  "overflow-y",
+  "visibility",
+  "box-sizing",
+  "width",
+  "height",
+  "min-width",
+  "min-height",
+  "max-width",
+  "max-height",
+  "aspect-ratio",
+  "margin",
+  "margin-top",
+  "margin-right",
+  "margin-bottom",
+  "margin-left",
+  "margin-block",
+  "margin-block-start",
+  "margin-block-end",
+  "margin-inline",
+  "margin-inline-start",
+  "margin-inline-end",
+  "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "padding-block",
+  "padding-block-start",
+  "padding-block-end",
+  "padding-inline",
+  "padding-inline-start",
+  "padding-inline-end",
+  "object-fit",
+  "object-position",
+  "vertical-align",
+  "order",
+  "cursor",
+  "pointer-events",
+  "user-select",
+  "scroll-behavior",
+  "scroll-margin-top",
+  "scroll-padding-top",
+  "table-layout",
+  "caption-side",
+  "empty-cells",
+  "list-style",
+  "list-style-type",
+  "list-style-position",
+  "content",
+  "flex",
+  "flex-basis",
+  "flex-direction",
+  "flex-flow",
+  "flex-grow",
+  "flex-shrink",
+  "flex-wrap",
+  "align-content",
+  "align-items",
+  "align-self",
+  "justify-content",
+  "justify-items",
+  "justify-self",
+  "place-content",
+  "place-items",
+  "place-self",
+  "gap",
+  "row-gap",
+  "grid-gap",
+  "grid-row-gap",
+  "grid",
+  "grid-area",
+  "grid-auto-columns",
+  "grid-auto-flow",
+  "grid-auto-rows",
+  "grid-column",
+  "grid-column-end",
+  "grid-column-start",
+  "grid-row",
+  "grid-row-end",
+  "grid-row-start",
+  "grid-template",
+  "grid-template-areas",
+  "grid-template-columns",
+  "grid-template-rows",
+  "font",
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "font-variant",
+  "font-display",
+  "src",
+  "unicode-range",
+  "letter-spacing",
+  "line-height",
+  "word-spacing",
+  "text-align",
+  "text-decoration",
+  "text-decoration-color",
+  "text-decoration-line",
+  "text-decoration-style",
+  "text-decoration-thickness",
+  "text-underline-offset",
+  "text-transform",
+  "text-indent",
+  "text-overflow",
+  "text-shadow",
+  "white-space",
+  "word-break",
+  "overflow-wrap",
+  "word-wrap",
+  "hyphens",
+  "direction",
+  "text-size-adjust",
+  "-webkit-text-size-adjust",
+  "-webkit-font-smoothing",
+  "-moz-osx-font-smoothing",
+  "color",
+  "opacity",
+  "accent-color",
+  "background",
+  "background-attachment",
+  "background-clip",
+  "background-color",
+  "background-image",
+  "background-origin",
+  "background-position",
+  "background-position-x",
+  "background-position-y",
+  "background-repeat",
+  "background-size",
+  "fill",
+  "fill-opacity",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-opacity",
+  "border",
+  "border-top",
+  "border-right",
+  "border-bottom",
+  "border-left",
+  "border-color",
+  "border-style",
+  "border-width",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "border-top-style",
+  "border-right-style",
+  "border-bottom-style",
+  "border-left-style",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+  "border-radius",
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-left-radius",
+  "border-bottom-right-radius",
+  "border-collapse",
+  "border-spacing",
+  "outline",
+  "outline-color",
+  "outline-offset",
+  "outline-style",
+  "outline-width",
+  "box-shadow",
+  "transform",
+  "transform-origin",
+  "translate",
+  "rotate",
+  "scale",
+  "transition",
+  "transition-delay",
+  "transition-duration",
+  "transition-property",
+  "transition-timing-function",
+  "animation",
+  "animation-delay",
+  "animation-direction",
+  "animation-duration",
+  "animation-fill-mode",
+  "animation-iteration-count",
+  "animation-name",
+  "animation-play-state",
+  "animation-timing-function",
+]);
+/** Properties that never pass, named in the finding so the Designer can see why. */
+export const CSS_NEVER = new Set([
+  "filter",
+  "backdrop-filter",
+  "mix-blend-mode",
+  "clip-path",
+  "columns",
+  "mask",
+]);
+/** The only at-rules (R87). `@import` and every other at-rule is refused. */
+export const CSS_AT_RULES = new Set([
+  "media",
+  "keyframes",
+  "-webkit-keyframes",
+  "font-face",
+]);
+
+function cssPropertyNever(name) {
+  const n = name.toLowerCase().replace(/^(-webkit-|-moz-)/, "");
+  return CSS_NEVER.has(n) || n.startsWith("column-") || n.startsWith("mask-");
+}
+function cssPropertyAllowed(name) {
+  const n = name.toLowerCase();
+  if (n.length > 64) return false;
+  if (n.startsWith("--")) return /^--[A-Za-z0-9_-]+$/.test(name);
+  return CSS_PROPERTIES.has(n);
+}
+/** Layers of a shadow value: the commas at parenthesis depth 0, plus one. */
+function shadowLayers(value) {
+  let depth = 0;
+  let layers = 1;
+  for (const ch of value) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) layers++;
+  }
+  return layers;
+}
+/**
+ * The declarations of one css text, found the way the checker finds them: cut the text at
+ * every { ; and }, no string or comment state; a piece that ends at ; or } or at the end
+ * and holds a colon is a declaration.
+ */
+function cssDeclarations(css) {
+  const out = [];
+  let piece = "";
+  const flush = () => {
+    const i = piece.indexOf(":");
+    if (i > 0)
+      out.push({
+        property: piece.slice(0, i).trim(),
+        value: piece.slice(i + 1).trim(),
+      });
+    piece = "";
+  };
+  for (const ch of css) {
+    if (ch === "{") piece = "";
+    else if (ch === ";" || ch === "}") flush();
+    else piece += ch;
+  }
+  if (piece.trim()) flush();
+  return out;
+}
+
+/**
  * One css text (a style element, a style attribute or a .css file).
  * No comment at all, no backslash, no @import, no `//` anywhere (R71, R83), only printable
  * ASCII plus space and newline, and every url(), src() and image-set() argument is a
@@ -269,6 +552,28 @@ export function checkCss(css, { label = "css", resource = () => [] } = {}) {
     if (!/^[A-Za-z0-9_\-./]+$/.test(t))
       out.push(`${label}: a css url must be a plain local path, not ${t}`);
     else out.push(...resource(t, `${label} url`));
+  }
+  for (const at of css.matchAll(/@([A-Za-z-]*)/g)) {
+    if (!CSS_AT_RULES.has(at[1].toLowerCase()))
+      out.push(
+        `${label}: the css at-rule @${at[1]} is not allowed, only @media, @keyframes and @font-face`,
+      );
+  }
+  for (const d of cssDeclarations(css)) {
+    if (!cssPropertyAllowed(d.property)) {
+      const never = cssPropertyNever(d.property) ? " (never allowed)" : "";
+      out.push(
+        `${label}: the css property ${d.property} is not allowed${never}`,
+      );
+    }
+    if (/^(box-shadow|text-shadow)$/i.test(d.property)) {
+      if (/var\(/i.test(d.value))
+        out.push(`${label}: ${d.property} may not use var()`);
+      if (shadowLayers(d.value) > MAX_SHADOW_LAYERS)
+        out.push(
+          `${label}: ${d.property} has more than ${MAX_SHADOW_LAYERS} layers`,
+        );
+    }
   }
   for (const s of css.matchAll(/"([^"]*)"|'([^']*)'/g)) {
     const v = s[1] ?? s[2];
@@ -385,6 +690,8 @@ export function checkPage(html, { file, facts, names }) {
   let seenDoctype = false;
   const seen = { html: 0, head: 0, body: 0 };
   let svgDepth = 0;
+  let containerKids = 0;
+  let svgElements = 0;
   const urlRefs = html.match(/url\(\s*["']?#/gi)?.length ?? 0;
   if (urlRefs > MAX_URL_REFS)
     bad(`more than ${MAX_URL_REFS} url(#...) references`);
@@ -464,12 +771,16 @@ export function checkPage(html, { file, facts, names }) {
     }
     const parent = stack.at(-1)?.name;
     if (stack.length && CONTAINERS.has(parent)) {
-      stack.at(-1).kids++;
-      if (stack.at(-1).kids === MAX_CHILDREN + 1)
-        bad(`more than ${MAX_CHILDREN} children in <${parent}>`);
+      containerKids++;
+      if (containerKids === MAX_CHILDREN + 1)
+        bad(
+          `more than ${MAX_CHILDREN} children in masks, clip paths, patterns, markers and filters on the page`,
+        );
     }
     if (parent === "head") headChildren++;
     const inSvg = svgDepth > 0 || el === "svg";
+    if (inSvg && ++svgElements === MAX_SVG_ELEMENTS + 1)
+      bad(`more than ${MAX_SVG_ELEMENTS} svg elements on the page`);
     if (BANNED.has(el)) bad(`<${el}> is not allowed`);
     else if (inSvg && !SVG_ELEMENTS.has(el))
       bad(`<${el}> is not allowed inside svg`);
@@ -538,7 +849,11 @@ export function checkPage(html, { file, facts, names }) {
         bad("<link> rel must be exactly stylesheet, icon or apple-touch-icon");
       const href = attr("href");
       if (href === undefined) bad("a <link> needs a local href");
-      else out.push(...resource(href, "link href"));
+      else {
+        out.push(...resource(href, "link href"));
+        if (rel === "stylesheet" && !/\.css$/i.test(href))
+          bad(`a stylesheet link must point at a .css file, not ${href}`);
+      }
     }
     if (el === "meta") {
       const eq = attr("http-equiv");
@@ -608,7 +923,7 @@ export function checkPage(html, { file, facts, names }) {
         bad(`<${el}/> is not allowed, close the element with an end tag`);
       continue;
     }
-    stack.push({ name: el, kids: 0 });
+    stack.push({ name: el });
     if (stack.length > MAX_DEPTH) {
       bad(`tags are nested more than ${MAX_DEPTH} deep`);
       return out;

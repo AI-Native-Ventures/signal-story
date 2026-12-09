@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  CSS_AT_RULES,
+  CSS_PROPERTIES,
   MAX_DEPTH,
   MAX_ELEMENTS,
   checkBundle,
@@ -554,7 +556,18 @@ test("the Designer prompt says each of these rules in plain words", () => {
     "no comments at all",
     "printable ASCII",
     "plain local path",
-    "At most 200 `url(#...)` references",
+    "at most 200 `url(#...)` references",
+    "at most 2,000 svg elements",
+    "`.css` file",
+    "and `@font-face`",
+    "at most 4 layers",
+    "`backdrop-filter`",
+    "`mix-blend-mode`",
+    "`background-blend-mode`",
+    "`column-gap`: use `gap`",
+    "`will-change`",
+    "`content-visibility`",
+    "No `href` and no `xlink:href` on any svg element",
     "200 children",
     "<!doctype html>",
     "explicit `html`, `head` and `body`",
@@ -829,4 +842,263 @@ test("svg (R83): at most 200 url(#...) references per page and 200 children in a
     assert.deepEqual(findings(variant(inBody(kids(tag, 200)))), [], tag);
     refuses(variant(inBody(kids(tag, 201))), /more than 200 children/, tag);
   }
+});
+
+test("css (R87): only the listed properties and at-rules, shadows at most 4 layers with no var()", () => {
+  const css = (s) => checkCss(s, { label: "css", resource: () => [] });
+  // the example css and ordinary Designer css pass
+  for (const ok of [
+    "body{margin:0;font-family:system-ui,sans-serif;color:#2a2a30;background:#fff7fa}",
+    ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}",
+    "a:hover{text-decoration:underline}\n@media (min-width:600px){main{max-width:640px}}",
+    "@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}",
+    "@font-face{font-family:X;src:url(assets/x.woff2);font-display:swap}",
+    ":root{--accent:#d63384}a{color:var(--accent)}",
+    "a{box-shadow:0 1px 2px #000,0 2px 4px #000,0 4px 8px #000,0 8px 16px #000}",
+    "a{text-shadow:0 0 1px #000,0 0 2px #000,0 0 3px #000,0 0 4px #000}",
+    "a{box-shadow:0 1px rgba(0,0,0,.2),0 2px rgba(0,0,0,.2)}",
+  ]) {
+    assert.deepEqual(css(ok), [], ok);
+  }
+  // the properties the Designer must never use
+  for (const p of [
+    "filter:blur(1px)",
+    "backdrop-filter:blur(2px)",
+    "mix-blend-mode:multiply",
+    "background-blend-mode:multiply",
+    "clip-path:circle(50%)",
+    "mask:url(assets/1.png)",
+    "mask-image:linear-gradient(#000,#fff)",
+    "-webkit-mask-image:linear-gradient(#000,#fff)",
+    "columns:2",
+    "column-count:2",
+    "column-gap:8px",
+    "perspective:100px",
+    "will-change:transform",
+    "contain:layout",
+    "container-type:inline-size",
+    "content-visibility:auto",
+    "all:unset",
+    "-webkit-filter:blur(1px)",
+    "made-up:1",
+  ]) {
+    const found = css(`a{${p}}`);
+    assert.ok(
+      found.some((x) => /is not allowed/.test(x)),
+      `${p}: ${JSON.stringify(found)}`,
+    );
+    // inside a media block, after another declaration, and in a style attribute
+    assert.ok(
+      css(`@media (min-width:1px){a{margin:0;${p}}}`).some((x) =>
+        /is not allowed/.test(x),
+      ),
+      `media ${p}`,
+    );
+    refuses(
+      variant(inBody(`<p style="${p}">x</p>`)),
+      /css property .* is not allowed/,
+      `attribute ${p}`,
+    );
+  }
+  // a semicolon inside a string cannot hide a property
+  assert.ok(
+    css('a{content:"x;filter:blur(1px)"}').some((x) =>
+      /filter is not allowed/.test(x),
+    ),
+  );
+  // at-rules
+  for (const at of [
+    "@import url(a.css);",
+    "@supports (display:grid){a{margin:0}}",
+    "@container (min-width:1px){a{margin:0}}",
+    "@layer x{a{margin:0}}",
+    "@page{margin:0}",
+    "@namespace x;",
+    "@property --x{syntax:'*'}",
+  ]) {
+    assert.ok(
+      css(at).some((x) => /at-rule|@import/.test(x)),
+      at,
+    );
+  }
+  assert.deepEqual([...CSS_AT_RULES].sort(), [
+    "-webkit-keyframes",
+    "font-face",
+    "keyframes",
+    "media",
+  ]);
+  // shadows
+  const five =
+    "a{box-shadow:0 1px #000,0 2px #000,0 3px #000,0 4px #000,0 5px #000}";
+  assert.ok(css(five).some((x) => /more than 4 layers/.test(x)));
+  assert.ok(
+    css(five.replace("box-shadow", "text-shadow")).some((x) =>
+      /more than 4 layers/.test(x),
+    ),
+  );
+  assert.ok(css("a{box-shadow:0 1px var(--c)}").some((x) => /var\(\)/.test(x)));
+  assert.ok(css("a{text-shadow:var(--s)}").some((x) => /var\(\)/.test(x)));
+  // in a .css file too
+  refuses(
+    variant(
+      (h) =>
+        h.replace(
+          "<title>",
+          '<link rel="stylesheet" href="assets/site.css">\n<title>',
+        ),
+      { "assets/site.css": "a{filter:blur(1px)}" },
+    ),
+    /filter is not allowed/,
+    "css file",
+  );
+  refuses(
+    variant((h) => h.replace("</style>", "a{column-gap:8px}</style>")),
+    /column-gap is not allowed/,
+    "style element",
+  );
+});
+
+test("the contract lists every allowed css property and names the forbidden ones (R87)", () => {
+  const contract = readFileSync(join(PACK, "bundle-contract.md"), "utf8");
+  for (const p of CSS_PROPERTIES)
+    assert.ok(contract.includes(`\`${p}\``), `the contract lists ${p}`);
+  assert.equal(
+    CSS_PROPERTIES.size,
+    208,
+    "the same 208 names as ss_sitecheck allow::CSS_PROPERTIES",
+  );
+  for (const never of [
+    "column-gap",
+    "filter",
+    "backdrop-filter",
+    "mix-blend-mode",
+    "background-blend-mode",
+    "clip-path",
+    "mask",
+    "columns",
+    "perspective",
+    "will-change",
+    "contain",
+    "content-visibility",
+    "all",
+  ]) {
+    assert.ok(!CSS_PROPERTIES.has(never), `${never} is not allowed`);
+  }
+  for (const f of ["job-build-preview.md", "job-change-preview.md"]) {
+    const t = readFileSync(join(PACK, f), "utf8");
+    for (const n of [
+      "filter",
+      "backdrop-filter",
+      "mix-blend-mode",
+      "background-blend-mode",
+      "clip-path",
+      "mask",
+      "columns",
+      "column-*",
+      "perspective",
+      "will-change",
+      "contain",
+      "container queries",
+      "content-visibility",
+      "all",
+      "at most 4 layers",
+      "2,000 svg elements",
+      ".css",
+    ]) {
+      assert.ok(t.includes(n), `${f} says ${n}`);
+    }
+  }
+});
+
+test("svg (R87): the limits are summed over the whole page; no href on svg elements; stylesheet links only to .css", () => {
+  const svgRefs = (n) =>
+    `<svg viewBox="0 0 8 8">${'<path d="M0 0" fill="url(#g)"/>'.repeat(n)}</svg>`;
+  assert.deepEqual(findings(variant(inBody(svgRefs(100) + svgRefs(100)))), []);
+  refuses(
+    variant(inBody(svgRefs(101) + svgRefs(100))),
+    /more than 200 url\(#/,
+    "101 + 100 references",
+  );
+  const kids = (n) =>
+    `<svg viewBox="0 0 8 8"><mask id="m">${'<rect x="1" y="1" width="2" height="2"/>'.repeat(n)}</mask></svg>`;
+  const clip = (n) => kids(n).replace(/mask/g, "clipPath");
+  assert.deepEqual(findings(variant(inBody(kids(100) + clip(100)))), []);
+  refuses(
+    variant(inBody(kids(101) + clip(100))),
+    /more than 200 children/,
+    "101 + 100 container children",
+  );
+  const els = (n) =>
+    `<svg viewBox="0 0 8 8"><g>${"<g></g>".repeat(n)}</g></svg>`;
+  assert.deepEqual(findings(variant(inBody(els(998) + els(998)))), []);
+  refuses(
+    variant(inBody(els(998) + els(999))),
+    /more than 2000 svg elements/,
+    "2,001 svg elements over two svgs",
+  );
+  assert.deepEqual(findings(variant(inBody(els(1998)))), []);
+  refuses(
+    variant(inBody(els(1999))),
+    /more than 2000 svg elements/,
+    "2,001 svg elements in one svg",
+  );
+  for (const el of [
+    "path",
+    "rect",
+    "circle",
+    "g",
+    "stop",
+    "linearGradient",
+    "symbol",
+  ]) {
+    for (const a of ["href", "xlink:href"]) {
+      refuses(
+        variant(
+          inBody(`<svg viewBox="0 0 8 8"><${el} ${a}="#x"></${el}></svg>`),
+        ),
+        /attribute is not allowed/,
+        `${a} on ${el}`,
+      );
+    }
+  }
+  const sheet = (href, extra) =>
+    variant(
+      (h) =>
+        h.replace("<title>", `<link rel="stylesheet" href="${href}">\n<title>`),
+      extra,
+    );
+  assert.deepEqual(
+    findings(sheet("assets/site.css", { "assets/site.css": "body{margin:0}" })),
+    [],
+  );
+  assert.deepEqual(
+    findings(sheet("assets/site.CSS", { "assets/site.CSS": "body{margin:0}" })),
+    [],
+  );
+  for (const href of [
+    "assets/notes.txt",
+    "assets/site.css.txt",
+    "assets/1.png",
+    "assets/site.css.png",
+    "index.html",
+  ]) {
+    refuses(
+      sheet(href, {
+        "assets/notes.txt": "x",
+        "assets/site.css.txt": "x",
+        "assets/site.css.png": "x",
+      }),
+      /must point at a \.css file/,
+      href,
+    );
+  }
+  // an icon link is not a stylesheet link
+  assert.deepEqual(
+    findings(
+      variant((h) =>
+        h.replace("<title>", '<link rel="icon" href="assets/1.png">\n<title>'),
+      ),
+    ),
+    [],
+  );
 });
