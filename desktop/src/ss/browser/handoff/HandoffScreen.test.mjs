@@ -165,14 +165,17 @@ test("a double click on Remind me in an hour reminds once", async () => {
   assert.equal(calls, 1);
 });
 
-test("a failed hand back says so, and the message goes when the next attempt starts", async () => {
+test("a failed hand back says so and logs it, and the message goes when the next attempt starts", async () => {
+  const logged = captureErrors();
   let calls = 0;
+  const no = new Error("no");
+  const boom = new Error("boom");
   const t = await show({
     vm: fromFixture(),
     onHandBack: () => {
       calls += 1;
-      if (calls === 1) return Promise.reject(new Error("no"));
-      if (calls === 2) throw new Error("boom");
+      if (calls === 1) return Promise.reject(no);
+      if (calls === 2) throw boom;
       return undefined;
     },
   });
@@ -183,12 +186,24 @@ test("a failed hand back says so, and the message goes when the next attempt sta
     t.fireEvent.click(button());
   });
   assert.ok(t.screen.getByRole("alert").textContent.includes(FAILED));
+  assert.deepEqual(logged, [["Hand back failed", no]]);
   assert.equal(button().getAttribute("aria-busy"), null);
   // A throw is shown the same way.
   t.fireEvent.click(button());
   assert.equal(calls, 2);
+  assert.deepEqual(logged.at(-1), ["Hand back failed", boom]);
   assert.ok(t.screen.getByRole("alert").textContent.includes(FAILED));
   t.fireEvent.click(button());
   assert.equal(calls, 3);
   assert.equal(t.screen.queryByRole("alert"), null);
 });
+
+const realConsoleError = console.error;
+afterEach(() => {
+  console.error = realConsoleError;
+});
+function captureErrors() {
+  const calls = [];
+  console.error = (...args) => calls.push(args);
+  return calls;
+}

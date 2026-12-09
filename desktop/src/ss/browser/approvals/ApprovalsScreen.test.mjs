@@ -150,19 +150,33 @@ test("ticking a client while a batch is pending does not free the button", async
 
 const FAILED = "That did not go through. Try again.";
 
+// The hook logs every failure; a test that makes one catches the log here and puts console.error back after.
+const realConsoleError = console.error;
+afterEach(() => {
+  console.error = realConsoleError;
+});
+function captureErrors() {
+  const calls = [];
+  console.error = (...args) => calls.push(args);
+  return calls;
+}
+
 test("a callback that throws frees the button and says so, until the next attempt", async () => {
+  const logged = captureErrors();
   let calls = 0;
+  const boom = new Error("boom");
   const t = await show({
     vm: fromFixture(),
     onApproveAll: () => {
       calls += 1;
-      if (calls === 1) throw new Error("boom");
+      if (calls === 1) throw boom;
     },
   });
   const button = () =>
     t.screen.getByRole("button", { name: "Approve the 15 posts" });
   t.fireEvent.click(button());
   assert.equal(calls, 1);
+  assert.deepEqual(logged, [["Approve all failed", boom]]);
   assert.equal(t.screen.getByRole("alert").textContent.includes(FAILED), true);
   assert.equal(button().getAttribute("aria-busy"), null);
   // The next attempt clears the message; it went through this time.
@@ -171,7 +185,8 @@ test("a callback that throws frees the button and says so, until the next attemp
   assert.equal(t.screen.queryByRole("alert"), null);
 });
 
-test("a rejected approve all says so, frees the button, and the message goes when the next attempt starts", async () => {
+test("a rejected approve all says so, logs it, frees the button, and the message goes when the next attempt starts", async () => {
+  const logged = captureErrors();
   const pending = [];
   const t = await show({
     vm: fromFixture(),
@@ -185,10 +200,12 @@ test("a rejected approve all says so, frees the button, and the message goes whe
     t.screen.getByRole("button", { name: "Approve the 15 posts" });
   t.fireEvent.click(button());
   assert.equal(t.screen.queryByRole("alert"), null);
+  const no = new Error("no");
   await t.act(async () => {
-    pending[0].reject(new Error("no"));
+    pending[0].reject(no);
     await pending[0].promise.catch(() => {});
   });
+  assert.deepEqual(logged, [["Approve all failed", no]]);
   assert.ok(t.screen.getByRole("alert").textContent.includes(FAILED));
   assert.equal(button().getAttribute("aria-busy"), null);
   t.fireEvent.click(button());
@@ -216,6 +233,7 @@ test("a callback that returns nothing leaves the button free at once", async () 
 });
 
 test("a rejected approve all frees the button so it can be sent again", async () => {
+  captureErrors();
   const pending = [];
   const t = await show({
     vm: fromFixture(),

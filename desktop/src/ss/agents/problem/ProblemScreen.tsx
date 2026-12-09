@@ -44,7 +44,7 @@ export type ProblemScreenProps = {
 };
 
 export function ProblemScreen({ vm, onRemind, onFix }: ProblemScreenProps) {
-  const remind = useGuardedAction(onRemind);
+  const remind = useGuardedAction(onRemind, "Remind");
   return (
     <AdminScrimShell
       minHeight={760}

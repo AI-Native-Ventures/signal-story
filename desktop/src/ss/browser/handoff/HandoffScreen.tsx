@@ -111,8 +111,8 @@ export function HandoffScreen({
   onRemind,
 }: HandoffScreenProps) {
   const agent = t(`status.agents.${vm.agent}`);
-  const handBack = useGuardedAction(onHandBack);
-  const remind = useGuardedAction(onRemind);
+  const handBack = useGuardedAction(onHandBack, "Hand back");
+  const remind = useGuardedAction(onRemind, "Remind");
   const { page } = vm;
   return (
     <BrowserShell needsCount={vm.needsCount} tabs={vm.tabs} active="now">

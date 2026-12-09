@@ -347,7 +347,7 @@ export function ApprovalsScreen({
   // Clients the person has un-ticked. A client that is no longer on screen leaves no mark behind (read through `cards`).
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   // Locked by the promise of the batch, so ticking another client cannot free the button.
-  const approveAll = useGuardedAction(onApproveAll);
+  const approveAll = useGuardedAction(onApproveAll, "Approve all");
 
   const cards = vm.groups.flatMap((group) =>
     group.kind === "schedule_posts" ? group.cards : [],

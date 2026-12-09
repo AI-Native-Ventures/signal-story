@@ -36,12 +36,34 @@ test("imports only react, the two packages and local files", () => {
   );
 });
 
-test("the shared hooks (src/ss/shared) may be imported from any area, nothing else up the tree", () => {
-  clean(`import { useSyncedState } from "../shared/useSyncedState.ts";`);
-  clean(`import { useGuardedAction } from "../../shared/useGuardedAction.ts";`);
-  has(`import { x } from "../shared/Thing.tsx";`, "imports");
-  has(`import { x } from "../data/fixtures.ts";`, "imports");
-  has(`import { x } from "../../browser/useThing.ts";`, "imports");
+test("the shared hooks (src/ss/shared) may be imported from any area, and only a path that really lands there", () => {
+  const ss = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../src/ss",
+  );
+  const scan = (dirname, spec) =>
+    scanScreenSource("X.tsx", `import { x } from "${spec}";`, {
+      dir: path.join(ss, dirname),
+    }).map((v) => v.rule);
+  // The real ones pass, from the folder each really sits in.
+  assert.deepEqual(scan("screens", "../shared/useSyncedState.ts"), []);
+  assert.deepEqual(
+    scan("browser/rules", "../../shared/useCommittedValue.ts"),
+    [],
+  );
+  assert.deepEqual(
+    scan("agents/problem", "../../shared/useGuardedAction.ts"),
+    [],
+  );
+  // The same words from the wrong folder land somewhere else (agents/shared, outside src/ss), so they are refused.
+  assert.deepEqual(scan("agents/problem", "../shared/x.ts"), ["imports"]);
+  assert.deepEqual(scan("screens", "../../../../shared/x.ts"), ["imports"]);
+  // Only a .ts file directly in shared, and never without knowing where the importing file is.
+  assert.deepEqual(scan("screens", "../shared/Thing.tsx"), ["imports"]);
+  assert.deepEqual(scan("screens", "../shared/deeper/x.ts"), ["imports"]);
+  assert.deepEqual(scan("screens", "../data/fixtures.ts"), ["imports"]);
+  assert.deepEqual(scan("browser", "../browser/useThing.ts"), ["imports"]);
+  assert.deepEqual(rules(`import { x } from "../shared/x.ts";`), ["imports"]);
 });
 
 test("literal colours are refused: hex, rgb, hsl, named", () => {
@@ -91,6 +113,7 @@ test("every real screen under src/ss/screens passes the scan", () => {
     for (const v of scanScreenSource(
       file,
       readFileSync(path.join(dir, file), "utf8"),
+      { dir },
     )) {
       problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
     }

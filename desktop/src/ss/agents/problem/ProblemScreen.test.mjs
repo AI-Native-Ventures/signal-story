@@ -143,19 +143,32 @@ test("the fix button's words and address come from the view model", async () => 
   );
 });
 
-test("a failed Remind me in an hour says so", async () => {
+test("a failed Remind me in an hour says so and logs it", async () => {
+  const logged = captureErrors();
+  const no = new Error("no");
   const t = await show({
     vm: fromFixture(),
-    onRemind: () => Promise.reject(new Error("no")),
+    onRemind: () => Promise.reject(no),
   });
   await t.act(async () => {
     t.fireEvent.click(
       t.screen.getByRole("button", { name: "Remind me in an hour" }),
     );
   });
+  assert.deepEqual(logged, [["Remind failed", no]]);
   assert.ok(
     t.screen
       .getByRole("alert")
       .textContent.includes("That did not go through. Try again."),
   );
 });
+
+const realConsoleError = console.error;
+afterEach(() => {
+  console.error = realConsoleError;
+});
+function captureErrors() {
+  const calls = [];
+  console.error = (...args) => calls.push(args);
+  return calls;
+}
