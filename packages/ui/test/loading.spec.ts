@@ -66,6 +66,8 @@ const TOKEN_PINNED: Record<string, { width: number; height: number }> = Object.f
     "buttons-admin-table-row-action-loading",
   ].map((id) => [id, { width: 3, height: 2.01 }]),
   ["buttons-phone-button-secondary-loading", { width: 3, height: 0.01 }],
+  // The board draws the 56 pair secondary loading cell at 90 wide; "Fix this" at 17/700 is about 97 idle (7.4 on a Mac).
+  ["buttons-phone-button-secondary-56-loading", { width: 9, height: 0.01 }],
 ]);
 
 test("there are loading stories to check", async () => {
