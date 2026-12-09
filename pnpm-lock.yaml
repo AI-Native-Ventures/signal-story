@@ -356,6 +356,12 @@ importers:
       '@fontsource/poppins':
         specifier: 5.3.1
         version: 5.3.1
+      '@types/react':
+        specifier: ^19.1.8
+        version: 19.2.18
+      '@types/react-dom':
+        specifier: ^19.1.6
+        version: 19.2.4(@types/react@19.2.18)
       pixelmatch:
         specifier: ^7.1.0
         version: 7.2.0
@@ -365,6 +371,15 @@ importers:
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
+      react:
+        specifier: ^19.1.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.8(react@19.2.8)
+      typescript:
+        specifier: ~6.0.0
+        version: 6.0.3
 
 packages:
 

@@ -3,15 +3,9 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser } from "@playwright/test";
+import { WIDTHS } from "./ss-widths.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
-
-/** Page width per surface: admin boards are 1440 wide, phone boards (client, entrepreneur) 390. */
-const WIDTHS: Record<string, number> = {
-  admin: 1440,
-  client: 390,
-  entrepreneur: 390,
-};
 
 /** The viewport a board is read in (the same as tools/pixel/crop-ref.mjs): admin 1440 x 900, phone boards 390 x 844. */
 export function boardViewport(surface: string) {

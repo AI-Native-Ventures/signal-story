@@ -11,6 +11,7 @@
   },
   "imports": {
     "#locale-files": {
+      "types": "./src/locale-files.d.ts",
       "browser": "./src/files.vite.ts",
       "default": "./src/files.node.ts"
     }
