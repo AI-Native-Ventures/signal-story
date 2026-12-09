@@ -2,8 +2,8 @@ name: ci
 
 # CI runs on GitHub-hosted macOS and Windows runners only: Signal Story supports Mac and Windows, and no check runs on
 # Linux. macOS (macos-latest) runs the Rust jobs (lint, tests, PostgreSQL), the pixel jobs (ui-visual, screens, whose
-# baselines are rendered on a Mac), the desktop checks and the deploy guard. Everything else runs on windows-latest:
-# the change plan (`changes`), ui, tools, agents and the `ci` gate. Nightly checks are in nightly.yml. Nothing below
+# baselines are rendered on a Mac), the desktop checks, tools and the deploy guard. Everything else runs on windows-latest:
+# the change plan (`changes`), ui, agents and the `ci` gate. Nightly checks are in nightly.yml. Nothing below
 # may assume Linux (no apt, no /home/runner, no Playwright --with-deps system packages, no container `services:`).
 #
 # Budget: a PR check finishes in 10 minutes at the 90th percentile, a job times out at 15, and the org runs about 5
@@ -331,13 +331,14 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # On macOS: on Windows (run 48372639591) five tools tests fail for platform reasons: path separators in the
+  # proof-capture and build-proof-data expectations, "font not loaded" in render-refs (font file URLs), and a
+  # fixture reported stale because of CRLF. Making tools portable is a sweep item (path.posix in the test
+  # expectations, `eol=lf` for the fixture html in .gitattributes, font file URLs); move the job back then.
   tools:
     needs: changes
     if: needs.changes.outputs.tools == 'true'
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
