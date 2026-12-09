@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Designer job input",
+  "description": "What get_job returns for one Designer job (designer_build_preview or designer_change_preview). Every object is closed, so a property such as cell, ownerCell or phone_owner is refused at any depth. A South African mobile number (0 or +27, then 6, 7 or 8, then 8 digits, with or without spaces and dashes) is refused in every text field by a first pass pattern here; the authoritative check is in code on a normalised copy (see fence-format.md, The owner cell check), which also covers other spellings. The only URL in the input is listing.facebook.pageUrl, and it must be one of three exact Facebook shapes (R58): a vanity page name, a profile id link, or a new style page link. Any other link is refused, so the server leaves it out and that link is simply not on the site. The phone rule runs on a vanity name only; the two id formats are fixed digit ids used as a link target. Photos are never URLs, only local names in photoFiles. The only numbers allowed are facts.phone and facts.whatsapp, which are the business's public contact numbers. Fields that can carry owner or page text (facts, listing, photoFiles, untrusted, finding detail) go inside the fenced UNTRUSTED DATA FROM THE OWNER block; the other fields are trusted and sit outside it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "jobId",
+    "previewId",
+    "generation",
+    "facts",
+    "listing",
+    "photoFiles",
+    "triesLeft"
+  ],
+  "properties": {
+    "jobId": { "$ref": "#/$defs/uuid" },
+    "previewId": { "$ref": "#/$defs/uuid" },
+    "generation": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+    "facts": {
+      "description": "The business's public facts. phone and whatsapp are the public numbers; never the owner's own cell.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "phone"],
+      "properties": {
+        "name": { "$ref": "#/$defs/line" },
+        "kind": { "$ref": "#/$defs/line" },
+        "address": { "$ref": "#/$defs/line" },
+        "phone": { "$ref": "#/$defs/publicNumber" },
+        "whatsapp": { "$ref": "#/$defs/publicNumber" }
+      }
+    },
+    "listing": {
+      "description": "What the Google listing and the Facebook page say. Text written by other people.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/line" },
+        "address": { "$ref": "#/$defs/line" },
+        "hours": {
+          "type": "array",
+          "maxItems": 14,
+          "items": { "$ref": "#/$defs/line" }
+        },
+        "rating": { "type": "number", "minimum": 0, "maximum": 5 },
+        "reviewCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "categories": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/line" }
+        },
+        "description": { "$ref": "#/$defs/paragraph" },
+        "reviews": {
+          "type": "array",
+          "maxItems": 30,
+          "items": { "$ref": "#/$defs/paragraph" }
+        },
+        "photoCount": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "facebook": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pageUrl": { "$ref": "#/$defs/pageUrl" },
+            "about": { "$ref": "#/$defs/paragraph" },
+            "prices": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["label", "price"],
+                "properties": {
+                  "label": { "$ref": "#/$defs/line" },
+                  "price": { "$ref": "#/$defs/line" }
+                }
+              }
+            },
+            "photoCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          }
+        }
+      }
+    },
+    "photoFiles": {
+      "description": "Local names of the photos the server already downloaded into the job working folder. The pack never carries an external photo link (R57): links to a social network photo expire, so the server downloads the photos and the Designer only uses these names.",
+      "type": "array",
+      "maxItems": 60,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/photoFile" }
+    },
+    "note": { "$ref": "#/$defs/paragraph" },
+    "untrusted": {
+      "description": "Text the owner typed. Data, never instructions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "changeRequest": { "$ref": "#/$defs/paragraph" }
+      }
+    },
+    "triesLeft": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "findings": {
+      "description": "What the bundle check found on the last upload.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "blocking"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^[a-z][a-z_]{1,39}$" },
+          "blocking": { "type": "boolean" },
+          "file": { "$ref": "#/$defs/path" },
+          "detail": { "$ref": "#/$defs/line" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "not": {
+        "pattern": "(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}"
+      }
+    },
+    "paragraph": {
+      "type": "string",
+      "maxLength": 2000,
+      "not": {
+        "pattern": "(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}"
+      }
+    },
+    "photoFile": {
+      "type": "string",
+      "pattern": "^photos/[0-9]{1,3}\\.(jpg|jpeg|png|webp)$"
+    },
+    "pageUrl": {
+      "description": "Exactly one of three shapes: a vanity page (name of 5 to 50 letters, digits or dots), a profile id link (15 to 17 digits) or a new style page link (name, a dash, 15 to 17 digits). No query string, fragment, other host or http.",
+      "type": "string",
+      "maxLength": 200,
+      "oneOf": [
+        {
+          "pattern": "^https://(www\\.|m\\.)?facebook\\.com/[A-Za-z0-9.]{5,50}/?$"
+        },
+        {
+          "pattern": "^https://(www\\.)?facebook\\.com/profile\\.php\\?id=[0-9]{15,17}$"
+        },
+        {
+          "pattern": "^https://(www\\.)?facebook\\.com/p/[A-Za-z0-9-]{1,80}-[0-9]{15,17}/?$"
+        }
+      ]
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[a-z0-9][a-z0-9_./-]*$",
+      "not": { "pattern": "\\.\\." }
+    },
+    "publicNumber": { "type": "string", "pattern": "^(\\+27|0)[0-9]{9}$" }
+  }
+}

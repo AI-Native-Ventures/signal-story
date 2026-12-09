@@ -1402,10 +1402,91 @@ CREATE TABLE audit_log (
     object_id       TEXT,
     detail          JSONB,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (community_id, seq)
+    -- Signal Story activity lines (migration 1003).
+    id              BIGINT GENERATED ALWAYS AS IDENTITY,
+    actor_kind      TEXT,
+    actor_id        TEXT,
+    owner_admin_id  UUID,
+    target_kind     TEXT,
+    target_id       TEXT,
+    PRIMARY KEY (community_id, seq),
+    CONSTRAINT audit_log_activity_columns CHECK (
+        (actor_kind IS NULL AND actor_id IS NULL AND owner_admin_id IS NULL
+            AND target_kind IS NULL AND target_id IS NULL)
+        OR (actor_kind IS NOT NULL AND target_kind IS NOT NULL AND target_id IS NOT NULL AND (
+               (actor_kind = 'person' AND actor_id IS NOT NULL AND owner_admin_id IS NULL)
+            OR (actor_kind = 'agent'  AND actor_id IS NOT NULL AND owner_admin_id IS NOT NULL)
+            OR (actor_kind = 'system' AND actor_id IS NULL     AND owner_admin_id IS NULL)
+        ))
+    )
 );
 
 CREATE UNIQUE INDEX idx_audit_log_hash ON audit_log (community_id, hash);
+CREATE INDEX idx_audit_log_activity_time
+    ON audit_log (created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_actor
+    ON audit_log (actor_id, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_action
+    ON audit_log (action, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_actor_action
+    ON audit_log (actor_id, action, created_at DESC, id DESC) WHERE actor_kind IS NOT NULL;
+CREATE INDEX idx_audit_log_activity_system_action
+    ON audit_log (action, created_at DESC, id DESC) WHERE actor_kind = 'system';
+CREATE UNIQUE INDEX idx_audit_log_community_id ON audit_log (community_id, id);
+
+-- The log is append-only for everyone, owner included (migration 1003).
+CREATE FUNCTION audit_log_refuse_change() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    executor_community TEXT := pg_catalog.current_setting('buzz.deletion_executor_community', true);
+    executor_generation TEXT := pg_catalog.current_setting('buzz.deletion_fence_generation', true);
+    table_owner NAME;
+BEGIN
+    -- The one path that removes rows: the community deletion executor purging a community.
+    -- Every condition must hold:
+    --   * it is a row DELETE (never UPDATE, never TRUNCATE);
+    --   * the session is not the app role (session_user and current_user);
+    --   * the session AND the current role are the table owner, the role the executor runs as;
+    --   * the transaction presents the community's exact fence generation in the two settings
+    --     the executor sets (any connection can set those, so they are only half of the proof);
+    --   * the community is in a state the executor purges in: 'fenced' (the purge) or
+    --     'tombstone' (a resumed purge), the same two states `verify_lease_and_fence` requires.
+    -- `public.communities` is schema-qualified and the function pins its search_path with
+    -- pg_temp LAST (a temporary table is otherwise looked up first), so a temporary table named
+    -- communities cannot stand in for the real one. pgschema writes the body without the
+    -- `public.` prefix, so the pinned path is what protects the schema.sql copy.
+    IF TG_OP = 'DELETE'
+       AND session_user <> 'ss_app'
+       AND current_user <> 'ss_app'
+       AND executor_community = OLD.community_id::TEXT
+       AND executor_generation ~ '^[0-9]{1,18}$' THEN
+        SELECT pg_catalog.pg_get_userbyid(c.relowner)
+          INTO table_owner
+          FROM pg_catalog.pg_class c
+         WHERE c.oid = TG_RELID;
+        IF session_user = table_owner
+           AND current_user = table_owner
+           AND EXISTS (
+               SELECT 1 FROM public.communities c
+                WHERE c.id = OLD.community_id
+                  AND c.deletion_state IN ('fenced', 'tombstone')
+                  AND c.deletion_fence_generation = executor_generation::BIGINT
+           ) THEN
+            RETURN OLD;
+        END IF;
+    END IF;
+    RAISE EXCEPTION 'activity log is append-only';
+END;
+$$;
+
+CREATE TRIGGER audit_log_append_only_rows
+    BEFORE UPDATE OR DELETE ON audit_log
+    FOR EACH ROW EXECUTE FUNCTION audit_log_refuse_change();
+CREATE TRIGGER audit_log_append_only_truncate
+    BEFORE TRUNCATE ON audit_log
+    FOR EACH STATEMENT EXECUTE FUNCTION audit_log_refuse_change();
 
 -- ── NIP-56 reports (kind:1984 ingest) ─────────────────────────────────────────
 -- One row per accepted report event. Reports are signals, never triggers:
@@ -3096,7 +3177,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('relay_operator_read_audit', 'deployment-global append-only record of operator admin reads'),
     ('relay_operator_email_login_audit', 'deployment-global append-only audit for emailed operator-session attempts');
 
--- Signal Story: typed settings and the activity stub (migrations 1001 and 1002).
+-- Signal Story: typed settings (migration 1001). The activity log is `audit_log` (migration 1003).
 CREATE TABLE ss_settings (
     key         TEXT        NOT NULL,
     version     INTEGER     NOT NULL CHECK (version >= 1),
@@ -3106,16 +3187,5 @@ CREATE TABLE ss_settings (
     PRIMARY KEY (key, version)
 );
 
-CREATE TABLE ss_activity_stub (
-    id            BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    community_id  UUID        NOT NULL REFERENCES communities(id),
-    action        TEXT        NOT NULL,
-    actor_kind    TEXT        NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
-    actor_id      UUID,
-    details       JSONB       NOT NULL DEFAULT '{}'::jsonb,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
-    ('ss_settings',      'Signal Story is a single community; versioned admin settings'),
-    ('ss_activity_stub', 'Signal Story activity lines until Task 7 moves them onto audit_log');
+    ('ss_settings', 'Signal Story is a single community; versioned admin settings');

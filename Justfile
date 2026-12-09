@@ -378,6 +378,7 @@ test-unit:
     #!/usr/bin/env bash
     set -euo pipefail
     ./scripts/test-ensure-local-relay-key.sh
+    node --test scripts/canary-deploy-guard.test.mjs
     # want <crate>: is this crate selected? nt <crate> <args>: nextest it if so.
     want() { [[ "${UNIT_TEST_CRATES:-all}" == all || " ${UNIT_TEST_CRATES} " == *" $1 "* ]]; }
     nt() { local crate=$1; shift; if want "$crate"; then cargo nextest run -p "$crate" "$@"; fi; }

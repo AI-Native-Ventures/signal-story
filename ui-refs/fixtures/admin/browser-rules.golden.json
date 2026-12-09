@@ -5,35 +5,79 @@
       "board_wording": "Read a page",
       "board_example": "A lead's Facebook page, a Google listing",
       "decision": "go",
-      "example_actions": ["A lead's Facebook page", "A Google listing"]
+      "example_actions": [
+        "A lead's Facebook page",
+        "A Google listing"
+      ],
+      "action_keys": [
+        "read_page",
+        "read_listing"
+      ]
     },
     {
       "key": "fill_without_send",
       "board_wording": "Fill in, without sending",
       "board_example": "Write a post, type a reply",
       "decision": "go",
-      "example_actions": ["Write a post", "Type a reply"]
+      "example_actions": [
+        "Write a post",
+        "Type a reply"
+      ],
+      "action_keys": [
+        "fill_without_send",
+        "write_post_draft",
+        "type_reply_draft"
+      ]
     },
     {
       "key": "send_post_schedule",
       "board_wording": "Send, post or schedule",
       "board_example": "Schedule a week of posts, answer a review",
       "decision": "ask_until_trusted",
-      "example_actions": ["Schedule a week of posts", "Answer a review"]
+      "example_actions": [
+        "Schedule a week of posts",
+        "Answer a review"
+      ],
+      "action_keys": [
+        "send_post_schedule",
+        "schedule_post",
+        "answer_review"
+      ],
+      "scheduling_actions": [
+        "send_post_schedule",
+        "schedule_post",
+        "Schedule a week of posts"
+      ]
     },
     {
       "key": "change_settings",
       "board_wording": "Change settings",
       "board_example": "Opening hours on Google, page details",
       "decision": "ask_always",
-      "example_actions": ["Opening hours on Google", "Page details"]
+      "example_actions": [
+        "Opening hours on Google",
+        "Page details"
+      ],
+      "action_keys": [
+        "change_settings",
+        "change_opening_hours",
+        "change_page_details"
+      ]
     },
     {
       "key": "delete",
       "board_wording": "Delete",
       "board_example": "Remove a post",
       "decision": "ask_always",
-      "example_actions": ["Remove a post", "Remove a scheduled post"]
+      "example_actions": [
+        "Remove a post",
+        "Remove a scheduled post"
+      ],
+      "action_keys": [
+        "delete",
+        "remove_post",
+        "remove_scheduled_post"
+      ]
     },
     {
       "key": "buy_address",
@@ -43,6 +87,10 @@
       "example_actions": [
         "Buy an address from the prepaid balance",
         "Buy an address for up to R200"
+      ],
+      "action_keys": [
+        "buy_address",
+        "buy_domain"
       ]
     },
     {
@@ -50,7 +98,15 @@
       "board_wording": "Pay any other way",
       "board_example": "A card form, a new subscription",
       "decision": "hand_over",
-      "example_actions": ["A card form", "A new subscription"]
+      "example_actions": [
+        "A card form",
+        "A new subscription"
+      ],
+      "action_keys": [
+        "pay_other",
+        "enter_card",
+        "new_subscription"
+      ]
     },
     {
       "key": "credential_or_code",
@@ -61,6 +117,12 @@
         "Sign in",
         "A code sent to your phone",
         "A robot check"
+      ],
+      "action_keys": [
+        "credential_or_code",
+        "sign_in",
+        "enter_code",
+        "robot_check"
       ]
     }
   ]
