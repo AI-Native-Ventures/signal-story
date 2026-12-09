@@ -41,6 +41,79 @@
       "replyOne": "{count} reply"
     }
   },
+  "outreach": {
+    "batch": {
+      "approve": "Approve {count} and send",
+      "hold": "Hold the list",
+      "message": {
+        "channel": "Messenger, on WhatsApp",
+        "checked": "Checked against the stop list",
+        "metaStatus": "Meta status",
+        "no": "No",
+        "status": {
+          "Approved": "Approved",
+          "Pending": "Waiting for Meta",
+          "Rejected": "Not approved"
+        },
+        "template": "Template",
+        "title": "What they get",
+        "yes": "Yes"
+      },
+      "needsOk": "Needs your OK",
+      "stats": {
+        "businesses": "Businesses",
+        "cost": "R{amount}",
+        "costs": "Costs about",
+        "fromNumber": "Number {number}",
+        "pace": "One every {from} to {to} minutes",
+        "sender": "From",
+        "starts": "Starts"
+      },
+      "title": "Tomorrow's list",
+      "who": {
+        "area": "Area",
+        "business": "Business",
+        "fit": "Fit",
+        "included": "On tomorrow's list: {name}",
+        "label": "Who gets it",
+        "possible": "Possible fit",
+        "remove": "Remove",
+        "score": "Fit {score} out of 100",
+        "sort": "Sort: best fit",
+        "strong": "Strong fit",
+        "title": "Who gets it",
+        "why": "Why"
+      }
+    },
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "stop": {
+      "add": "Add a number",
+      "addDialog": {
+        "cancel": "Cancel",
+        "number": "Phone number",
+        "said": "What they said",
+        "save": "Add to the stop list",
+        "title": "Add a number"
+      },
+      "addedThisWeek": "Added this week",
+      "business": "Business",
+      "campaign": "Campaign",
+      "ending": "Ending {digits}",
+      "export": "Export",
+      "heldBack": "Messages held back by it",
+      "label": "Numbers we will not message",
+      "number": "Number",
+      "onList": "On the list",
+      "open": "Open",
+      "said": "They said",
+      "title": "Stop list",
+      "when": "When"
+    }
+  },
   "shells": {
     "adminNav": {
       "groups": {

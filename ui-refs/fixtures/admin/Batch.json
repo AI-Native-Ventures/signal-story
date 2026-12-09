@@ -1,0 +1,23 @@
+{
+  "count": 30,
+  "startsAt": "08:00",
+  "paceMinutes": { "from": 3, "to": 6 },
+  "from": { "number": 1, "name": "Signal Story" },
+  "costRand": 45,
+  "template": {
+    "name": "First offer",
+    "status": "Approved",
+    "preview": "Hi [Owner]. We made a free preview of a website for [Business]. Reply Build it to see it. Reply Stop and we will not message again."
+  },
+  "checkedAgainstStopList": true,
+  "rows": [
+    { "id": "biz-sunrise-upholstery", "name": "Sunrise Upholstery", "kind": "Upholstery", "area": "Soweto", "score": 92, "fit": "strong", "why": "No website" },
+    { "id": "biz-bongani-re-covers", "name": "Bongani Re-covers", "kind": "Upholstery", "area": "Tembisa", "score": 90, "fit": "strong", "why": "No website, 41 reviews" },
+    { "id": "biz-lindiwe-tailoring", "name": "Lindiwe Tailoring", "kind": "Tailor", "area": "Vosloorus", "score": 88, "fit": "strong", "why": "No website" },
+    { "id": "biz-kopano-glass", "name": "Kopano Glass", "kind": "Glass fitting", "area": "Tembisa", "score": 86, "fit": "strong", "why": "Old website" },
+    { "id": "biz-mama-joy-catering", "name": "Mama Joy Catering", "kind": "Catering", "area": "Soweto", "score": 81, "fit": "possible", "why": "Few photos" },
+    { "id": "biz-sizwe-panelbeaters", "name": "Sizwe Panelbeaters", "kind": "Car services", "area": "Katlehong", "score": 78, "fit": "possible", "why": "No website" }
+  ],
+  "page": { "from": 1, "to": 6, "total": 30 },
+  "sort": "best_fit"
+}
