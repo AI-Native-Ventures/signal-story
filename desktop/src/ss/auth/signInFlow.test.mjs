@@ -484,6 +484,98 @@ test("a server error gets its own words, not 'could not be reached'", async () =
   assert.doesNotMatch(flow.getState().vm.error, /could not be reached/);
 });
 
+test("the retries are bounded on the exchange path too: me says signed out, the exchange keeps failing, the POSTs stop at the cap", async () => {
+  for (const failure of [
+    new SsApiError("network_error"),
+    new SsApiError("unavailable", { status: 503 }),
+  ]) {
+    const { flow, calls, arrive, elapse, waits } = rig({
+      api: {
+        exchange: async (input) => {
+          calls.push(["exchange", input]);
+          throw failure;
+        },
+      },
+    });
+    await flow.start();
+    arrive(TOKEN);
+    await settle();
+    let turns = 0;
+    while (waits().length > 0) {
+      assert.ok(turns < 50, "the retry never stops");
+      elapse();
+      turns += 1;
+      await settle();
+    }
+    assert.equal(flow.getState().stage, "unreachable", failure.code);
+    assert.equal(flow.getState().retry.phase, "stopped", failure.code);
+    // The first try, plus one per automatic retry, and no more.
+    assert.equal(
+      calls.filter((c) => c[0] === "exchange").length,
+      1 + RETRY_WAITS_MS.length,
+      failure.code,
+    );
+    assert.equal(turns, RETRY_WAITS_MS.length);
+
+    // Try again is the person's call: one more run of the same size.
+    await flow.tryAgain();
+    while (waits().length > 0) {
+      elapse();
+      await settle();
+    }
+    assert.equal(
+      calls.filter((c) => c[0] === "exchange").length,
+      1 + RETRY_WAITS_MS.length + 1 + RETRY_WAITS_MS.length,
+      failure.code,
+    );
+  }
+});
+
+test("the same bound holds when the link was held while the check was failing", async () => {
+  let up = false;
+  const { flow, calls, arrive, elapse, waits } = rig({
+    api: {
+      me: async () => {
+        if (!up) throw new SsApiError("network_error");
+        throw new SsApiError("not_signed_in", { status: 401 });
+      },
+      exchange: async (input) => {
+        calls.push(["exchange", input]);
+        throw new SsApiError("unavailable", { status: 503 });
+      },
+    },
+  });
+  await flow.start();
+  arrive(TOKEN);
+  await settle();
+  up = true;
+  let turns = 0;
+  while (waits().length > 0) {
+    assert.ok(turns < 50, "the retry never stops");
+    elapse();
+    turns += 1;
+    await settle();
+  }
+  assert.equal(flow.getState().retry.phase, "stopped");
+  assert.ok(
+    calls.filter((c) => c[0] === "exchange").length <=
+      1 + RETRY_WAITS_MS.length,
+  );
+});
+
+test("dispose drops a held link and the step that would spend it", async () => {
+  const { flow, calls, arrive } = rig({
+    api: { me: async () => Promise.reject(new SsApiError("network_error")) },
+  });
+  await flow.start();
+  arrive(TOKEN);
+  await settle();
+  flow.dispose();
+  await flow.tryAgain();
+  assert.equal(calls.filter((c) => c[0] === "exchange").length, 0);
+  assert.equal(calls.filter((c) => c[0] === "me").length, 1);
+});
+
 test("dispose cancels a pending retry", async () => {
   const { flow, calls, waits } = rig({
     api: { me: async () => Promise.reject(new SsApiError("network_error")) },

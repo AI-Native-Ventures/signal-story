@@ -7,14 +7,15 @@
 //   1. BUZZ_PRIVATE_KEY is a fresh random key per launch. The native host takes its identity from it and never opens a
 //      key store; a second computer in the same test gets its own key.
 //   2. Chromium runs with --use-mock-keychain, so Electron's own cookie and storage encryption uses an in-memory key.
-//   3. COLONY_NATIVE_HOST must be a host built WITHOUT the system-keyring feature
-//      (cargo build --no-default-features --features electron-host --bin colony-native-host). Under the default
-//      feature the host reads the OS key store for agent secrets and boot migrations even when BUZZ_PRIVATE_KEY is set.
-//      Set SS_E2E_HOST_WITHOUT_KEYRING=1 to say the host was built that way; without it this helper refuses to launch.
+//   3. The native host is a build WITHOUT the system-keyring feature, in a target directory of its own
+//      (`pnpm -C desktop build:ss-e2e-host`, see scripts/ss-e2e-host.mjs). Under the default feature the host reads the
+//      OS key store for agent secrets and boot migrations even when BUZZ_PRIVATE_KEY is set. This helper READS the
+//      binary before every launch and refuses one that carries the key store, so a later ordinary build cannot bring
+//      the prompts back.
 // An installed (packaged) app is not launched from here: it carries a host with the key store on, and it refuses a key
 // from the environment on purpose.
 //
-//   COLONY_NATIVE_HOST      the built colony-native-host binary (no system-keyring)
+//   COLONY_NATIVE_HOST      optional: another host binary (checked the same way). Default: the dedicated build.
 //   COLONY_ELECTRON_DEV_URL a running Vite dev server for the renderer (without it dist/ must be built)
 //
 // `SS_API_BASE` (passed as `apiBase`) is where the app talks to the relay: a fixture server or a local relay.
@@ -27,6 +28,10 @@ import {
   type Page,
   _electron as electron,
 } from "@playwright/test";
+import {
+  assertHostWithoutKeyring,
+  e2eHostPath,
+} from "../../scripts/ss-e2e-host.mjs";
 
 const desktopRoot = path.resolve(import.meta.dirname, "../..");
 
@@ -50,18 +55,10 @@ export type LaunchOptions = {
 };
 
 export async function launchApp(options: LaunchOptions): Promise<SsApp> {
-  if (process.env.SS_E2E_HOST_WITHOUT_KEYRING !== "1") {
-    throw new Error(
-      "Refusing to launch: set SS_E2E_HOST_WITHOUT_KEYRING=1 once COLONY_NATIVE_HOST is a host built with " +
-        "--no-default-features (no system-keyring), so no launch can reach the macOS Keychain.",
-    );
-  }
-  const nativeHost = process.env.COLONY_NATIVE_HOST;
-  if (!nativeHost || !existsSync(nativeHost)) {
-    throw new Error(
-      `COLONY_NATIVE_HOST must point to the built colony-native-host binary, got ${nativeHost ?? "unset"}`,
-    );
-  }
+  // The host is the dedicated keyring-free build unless COLONY_NATIVE_HOST says otherwise, and whichever it is, the
+  // binary itself is read and refused if it carries the OS key store. A flag would not notice a rebuild.
+  const nativeHost = process.env.COLONY_NATIVE_HOST ?? e2eHostPath();
+  assertHostWithoutKeyring(nativeHost);
   if (
     !process.env.COLONY_ELECTRON_DEV_URL &&
     !existsSync(path.join(desktopRoot, "dist", "index.html"))
@@ -137,7 +134,6 @@ export async function launchApp(options: LaunchOptions): Promise<SsApp> {
       );
     },
     async close() {
-      const startedAt = Date.now();
       try {
         // The app stops its native host before it quits (bounded at 15s). Past that, end the process: a test must
         // never hang on teardown.
@@ -153,7 +149,6 @@ export async function launchApp(options: LaunchOptions): Promise<SsApp> {
           await Promise.race([exited, closed]);
         }
       } finally {
-        console.log(`ssApp.close took ${Date.now() - startedAt} ms`);
         rmSync(userDataDir, { recursive: true, force: true });
       }
     },

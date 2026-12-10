@@ -2,7 +2,8 @@
 // fixture server (tools/fixture-server) instead of a relay. The browser check (ss-screens.browser.spec.ts) draws a
 // screen in a harness; this one proves the same board is what the shipped app shows, route, gate and all.
 //
-//   SS_E2E_HOST_WITHOUT_KEYRING=1 COLONY_NATIVE_HOST=<host binary built --no-default-features> pnpm -C desktop test:ss-app
+//   pnpm -C desktop build:ss-e2e-host   (once: the native host without the OS key store)
+//   pnpm -C desktop test:ss-app
 //
 // Each entry names a board and the route the app must be on. A screen the app cannot reach by that route fails here.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

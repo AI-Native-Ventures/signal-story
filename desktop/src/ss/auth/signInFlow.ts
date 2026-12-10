@@ -147,6 +147,11 @@ export function createSignInFlow(deps: SignInFlowDeps) {
   /** What "Try again" runs while the stage is `unreachable`, and how many automatic tries this run has used. */
   let resume: (() => Promise<void>) | null = null;
   let autoTries = 0;
+  /**
+   * True while a held link is being spent again by `resumeExchange`. The screen passes through "signed out" for that
+   * (it shows the form working), which would otherwise reset the retry count and make the wait start over forever.
+   */
+  let keepBudget = false;
   let cancelWait: (() => void) | null = null;
   let resuming = false;
 
@@ -160,8 +165,10 @@ export function createSignInFlow(deps: SignInFlowDeps) {
     if (next.stage !== "unreachable") {
       // Out of the unreachable stage: nothing is left to retry, and the next failure starts a fresh run.
       stopWait();
-      resume = null;
-      autoTries = 0;
+      if (!keepBudget) {
+        resume = null;
+        autoTries = 0;
+      }
     }
     for (const listener of listeners) listener();
   }
@@ -313,8 +320,19 @@ export function createSignInFlow(deps: SignInFlowDeps) {
     // A newer link that arrived meanwhile is the one that works.
     const use = pendingToken ?? token;
     pendingToken = null;
-    set({ stage: "signed-out", vm: { state: "sending", email } });
-    await spend(use);
+    // One retry budget across the whole resume: it is spent by the failures, and reset only when the sign-in ends
+    // (signed in, an expired link, an error that is not a network one) or the person presses Try again.
+    keepBudget = true;
+    try {
+      set({ stage: "signed-out", vm: { state: "sending", email } });
+      await spend(use);
+    } finally {
+      keepBudget = false;
+    }
+    if (state.stage !== "unreachable") {
+      resume = null;
+      autoTries = 0;
+    }
   }
 
   async function spend(token: string): Promise<void> {
@@ -455,6 +473,9 @@ export function createSignInFlow(deps: SignInFlowDeps) {
       disposed = true;
       stopTimer();
       stopWait();
+      // A link held for a later try is a one-time secret: do not keep it, or the step that would spend it.
+      pendingToken = null;
+      resume = null;
       stopLinks?.();
       stopLinks = null;
       listeners.clear();

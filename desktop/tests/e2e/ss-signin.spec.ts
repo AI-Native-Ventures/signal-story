@@ -1,8 +1,8 @@
 // Sign in by email link, in the real app against a real local relay (SS_TEST_ENDPOINTS=1).
 //
 //   SS_E2E_RELAY_BIN=<buzz-relay> SS_E2E_DATABASE_URL=<db with the schema applied> \
-//   SS_E2E_HOST_WITHOUT_KEYRING=1 COLONY_NATIVE_HOST=<host binary built --no-default-features> \
-//     pnpm -C desktop test:ss-app
+//   pnpm -C desktop build:ss-e2e-host   (once: the native host without the OS key store, in its own target directory)
+//   pnpm -C desktop test:ss-app
 //
 // A person types the work email, asks for a link, opens it (the OS hands the app `signalstory://auth?t=...`), and the
 // app swaps the link for a session and shows "Set up this computer" (this device has no computer row yet). The mail is
