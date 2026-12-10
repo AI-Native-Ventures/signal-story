@@ -512,3 +512,35 @@ REVOKE DELETE ON TABLE ss_alerts FROM ss_app;
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_alerts', 'Signal Story is a single community; raised and cleared alerts')
 ON CONFLICT (table_name) DO NOTHING;
+
+-- ss_alerts (ruling R121): CREATE TABLE IF NOT EXISTS is a silent no-op when the table already exists
+-- in an older shape, so assert the live catalog has what the canonical block above promises: both
+-- length CHECKs, the one-open-alert partial unique index, and no DELETE for the app login.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.ss_alerts'::regclass AND contype = 'c'
+          AND pg_get_constraintdef(oid) ~ 'char_length\(kind\) >= 1\).*char_length\(kind\) <= 64'
+    ) THEN
+        RAISE EXCEPTION 'ss_alerts must have its kind length CHECK (1 to 64) after pgschema apply';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.ss_alerts'::regclass AND contype = 'c'
+          AND pg_get_constraintdef(oid) ~ 'char_length\(target\) >= 1\).*char_length\(target\) <= 200'
+    ) THEN
+        RAISE EXCEPTION 'ss_alerts must have its target length CHECK (1 to 200) after pgschema apply';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'ss_alerts' AND indexname = 'ss_alerts_one_open'
+          AND indexdef LIKE 'CREATE UNIQUE INDEX%(kind, target)%WHERE (cleared_at IS NULL)'
+    ) THEN
+        RAISE EXCEPTION 'ss_alerts must have its one-open-alert partial unique index after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app')
+       AND has_table_privilege('ss_app', 'public.ss_alerts', 'DELETE') THEN
+        RAISE EXCEPTION 'ss_app must not be able to DELETE from ss_alerts after pgschema apply';
+    END IF;
+END $$;
