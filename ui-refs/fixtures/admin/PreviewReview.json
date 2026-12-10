@@ -5,6 +5,7 @@
   "pages": ["Home", "Prices", "Gallery", "Contact"],
   "activePage": "Home",
   "shotUrl": null,
+  "previewUrl": "https://zodwa-hair-studio.preview.example.test/",
   "photos": [
     { "label": "Photo 1", "flagged": false },
     { "label": "Photo 2", "flagged": true },

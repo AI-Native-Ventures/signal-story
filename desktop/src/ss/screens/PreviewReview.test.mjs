@@ -86,7 +86,16 @@ test("both buttons call their handler with the note as typed (trimmed)", async (
     target: { value: "  Use her own photos.  " },
   });
   t.fireEvent.click(sendBack(t.screen));
-  t.fireEvent.click(sendOwner(t.screen));
+  assert.deepEqual(calls, [["back", "Use her own photos."]]);
+  t.cleanup();
+  // The same note, from a fresh screen, through the other button.
+  const u = await show({
+    onSend: (note) => calls.push(["send", note]),
+  });
+  u.fireEvent.change(noteBox(u.screen), {
+    target: { value: "  Use her own photos.  " },
+  });
+  u.fireEvent.click(sendOwner(u.screen));
   assert.deepEqual(calls, [
     ["back", "Use her own photos."],
     ["send", "Use her own photos."],
@@ -121,8 +130,116 @@ test("one press is one send: a second press while the first is on its way does n
     "the other button waits too",
   );
   await t.act(async () => finish());
+  // The send went through, so neither button sends again, even though the view model has not said "Sent" yet.
   t.fireEvent.click(sendOwner(t.screen));
-  assert.equal(calls, 2);
+  t.fireEvent.click(sendOwner(t.screen));
+  assert.equal(calls, 1, "a second press after success does not send");
+  assert.equal(isDisabled(sendOwner(t.screen)), true);
+  assert.equal(isDisabled(sendBack(t.screen)), true);
+});
+
+test("after Send back to Designer goes through, neither button sends again", async () => {
+  const calls = [];
+  const t = await show({
+    onSend: () => calls.push("send"),
+    onSendBack: () => calls.push("back"),
+  });
+  t.fireEvent.click(sendBack(t.screen));
+  await t.act(async () => {});
+  t.fireEvent.click(sendBack(t.screen));
+  t.fireEvent.click(sendOwner(t.screen));
+  assert.deepEqual(calls, ["back"]);
+});
+
+test("a new view model (another preview, or a new state) lets the buttons send again", async () => {
+  const calls = [];
+  const t = await show({ onSend: (note) => calls.push(note) });
+  t.fireEvent.click(sendOwner(t.screen));
+  await t.act(async () => {});
+  assert.equal(isDisabled(sendOwner(t.screen)), true);
+  // The same preview, rebuilt (a new object, same business and state): still locked.
+  t.again({ vm: { ...fixture } });
+  assert.equal(isDisabled(sendOwner(t.screen)), true);
+  // Another state: the parent has moved on.
+  t.again({ vm: { ...fixture, state: "Ready" } });
+  assert.equal(isDisabled(sendOwner(t.screen)), false);
+  t.fireEvent.click(sendOwner(t.screen));
+  assert.equal(calls.length, 2);
+  await t.act(async () => {});
+  assert.equal(isDisabled(sendOwner(t.screen)), true);
+  // Another preview.
+  t.again({ vm: { ...fixture, state: "Ready", business: "Kasi Coals" } });
+  assert.equal(isDisabled(sendOwner(t.screen)), false);
+});
+
+test("a send that finishes after the view model moved on locks nothing", async () => {
+  let finish = () => {};
+  const t = await show({
+    onSend: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  t.fireEvent.click(sendOwner(t.screen));
+  t.again({ vm: { ...fixture, state: "Ready" } });
+  await t.act(async () => finish());
+  assert.equal(isDisabled(sendOwner(t.screen)), false);
+});
+
+test("pressing the picture calls onOpenPreview with the preview address, by click, Enter and Space", async () => {
+  const opened = [];
+  const t = await show({ onOpenPreview: (url) => opened.push(url) });
+  const picture = () =>
+    t.screen.getByRole("button", { name: "Open the preview" });
+  t.fireEvent.click(picture());
+  t.fireEvent.keyDown(picture(), { key: "Enter" });
+  t.fireEvent.keyDown(picture(), { key: " " });
+  t.fireEvent.keyDown(picture(), { key: "a" });
+  t.fireEvent.keyDown(picture(), { key: "Enter", repeat: true });
+  const url = fixture.previewUrl;
+  assert.deepEqual(opened, [url, url, url]);
+  assert.equal(picture().getAttribute("tabindex"), "0");
+});
+
+test("the picture adds no visible words: its name is for screen readers only", async () => {
+  const t = await show();
+  const picture = t.screen.getByRole("button", { name: "Open the preview" });
+  assert.equal(picture.textContent, "Home page, as the owner will see it");
+});
+
+test("with no preview address the picture is inert: no button, no call", async () => {
+  const opened = [];
+  const t = await show({
+    vm: { ...fixture, previewUrl: null },
+    onOpenPreview: (url) => opened.push(url),
+  });
+  assert.equal(
+    t.screen.queryByRole("button", { name: "Open the preview" }),
+    null,
+  );
+  t.fireEvent.click(t.screen.getByText("Home page, as the owner will see it"));
+  assert.deepEqual(opened, []);
+});
+
+test("with no handler wired, pressing the picture does nothing", async () => {
+  const t = await show();
+  t.fireEvent.click(t.screen.getByRole("button", { name: "Open the preview" }));
+  assert.ok(t.screen.getByRole("button", { name: "Open the preview" }));
+});
+
+test("the picture opens only from its own keys, not from a key pressed inside it", async () => {
+  const opened = [];
+  const t = await show({
+    vm: { ...fixture, shotUrl: "https://shots.example.test/home.png" },
+    onOpenPreview: (url) => opened.push(url),
+  });
+  t.fireEvent.keyDown(
+    t.screen.getByRole("img", { name: /page, as the owner/ }),
+    {
+      key: "Enter",
+    },
+  );
+  assert.deepEqual(opened, []);
 });
 
 test("a refused send says so, and the button can be pressed again", async () => {

@@ -28,6 +28,11 @@ export type PreviewReviewVm = {
   activePage: string;
   /** Designer's picture of the active page, 390 wide. `null` while there is none: the tile then says so in words. */
   shotUrl: string | null;
+  /**
+   * The address of the live preview. Pressing the picture opens it in the system browser (never inside the app). `null` while
+   * there is none (the preview is not published yet): the picture is then inert.
+   */
+  previewUrl: string | null;
   photos: PreviewReviewPhoto[];
   /** The numbers of the first posts, in order (1 to 7). */
   posts: number[];

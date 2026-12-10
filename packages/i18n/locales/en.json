@@ -1640,6 +1640,7 @@
     "failed": "That did not go. Try again.",
     "flagged": "Needs a look",
     "noteLabel": "Tell Designer what to fix",
+    "openPreview": "Open the preview",
     "photoFlagged": "{label}, flagged",
     "posts": "First {count} posts",
     "send": "Send to the owner",

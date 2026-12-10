@@ -15,7 +15,7 @@ import {
   TextArea,
   ThumbPlaceholder,
 } from "@signal-story/ui";
-import type { CSSProperties } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
 import { useSyncedState } from "../shared/useSyncedState.ts";
 import type {
@@ -38,6 +38,11 @@ export type PreviewReviewScreenProps = {
   onSendBack?: (note: string) => Promise<void> | void;
   /** A page tab was pressed. The parent answers with that page's `shotUrl`. */
   onPage?: (page: string) => void;
+  /**
+   * The picture was pressed (click, Enter or Space) while the view model has a `previewUrl`: the parent opens that address in
+   * the system browser, never in the app (ruling R12). Not called when there is no `previewUrl`.
+   */
+  onOpenPreview?: (url: string) => void;
 };
 
 const HEAD: CSSProperties = {
@@ -138,24 +143,103 @@ const STATE_LOOK: Record<
   Sent: { tone: "neutral", key: "sent" },
 };
 
+const OPENABLE: CSSProperties = { cursor: "pointer" };
+
+/**
+ * The picture of the page. With a preview address it is the way to open the preview in the system browser (the board draws no
+ * link, so it carries no visible words: only a name for screen readers). Without one it is a plain picture and inert.
+ */
+function OpenablePicture({
+  url,
+  onOpen,
+  label,
+  children,
+}: {
+  url: string | null;
+  onOpen?: (url: string) => void;
+  label: string;
+  children: ReactNode;
+}) {
+  if (url === null) return <>{children}</>;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a button around the picture would restyle it; the role, name and keys are set here
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      style={OPENABLE}
+      onClick={() => onOpen?.(url)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key !== "Enter" && event.key !== " ") return;
+        // Space would scroll the page, and a held key would open it again and again.
+        event.preventDefault();
+        if (!event.repeat) onOpen?.(url);
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Check one preview: what Designer built, what it checked, and the two things an admin can do about it. */
 export function PreviewReviewScreen({
   vm,
   onSend,
   onSendBack,
   onPage,
+  onOpenPreview,
 }: PreviewReviewScreenProps) {
   // The note is the admin's to edit; a new draft from the server replaces it, the same draft rebuilt does not.
   const [note, setNote] = useSyncedState(vm.note);
   // The tab that is on follows the view model, but shows at once when pressed (the picture follows when the parent answers).
   const [page, setPage] = useSyncedState(vm.activePage);
-  const send = useGuardedAction(onSend, "Send to the owner");
-  const sendBack = useGuardedAction(onSendBack, "Send back to Designer");
+  // Once a send has gone through, neither button sends again until the view model moves on (another preview, or a new
+  // state). Until then the parent has not caught up (the state is not "Sent" yet), and a second press would send the owner
+  // the same preview twice. The key is what the send was about; a send that finishes after the view model moved on is for
+  // another key and locks nothing.
+  const sendKey = `${vm.business}\n${vm.state}`;
+  const [sentFor, setSentFor] = useState<string | null>(null);
+  const done = sentFor === sendKey;
+  const send = useGuardedAction(
+    onSend &&
+      (async (text: string) => {
+        await onSend(text);
+        setSentFor(sendKey);
+      }),
+    "Send to the owner",
+  );
+  const sendBack = useGuardedAction(
+    onSendBack &&
+      (async (text: string) => {
+        await onSendBack(text);
+        setSentFor(sendKey);
+      }),
+    "Send back to Designer",
+  );
 
   const trimmed = note.trim();
   const look = STATE_LOOK[vm.state];
-  const sent = vm.state === "Sent";
+  const sent = vm.state === "Sent" || done;
   const busy = send.pending || sendBack.pending;
+  const shotName = t("previewReview.shot", { page: vm.activePage });
+  const shot = (
+    <OpenablePicture
+      url={vm.previewUrl}
+      onOpen={onOpenPreview}
+      label={t("previewReview.openPreview")}
+    >
+      {vm.shotUrl ? (
+        <img
+          src={vm.shotUrl}
+          alt={t("previewReview.shotAlt", { page: vm.activePage })}
+          style={SHOT}
+        />
+      ) : (
+        <ThumbPlaceholder height={180}>{shotName}</ThumbPlaceholder>
+      )}
+    </OpenablePicture>
+  );
 
   return (
     <AdminShell
@@ -215,17 +299,7 @@ export function PreviewReviewScreen({
             }
           >
             <Panel surface="admin" tone="outlined" gap={10}>
-              {vm.shotUrl ? (
-                <img
-                  src={vm.shotUrl}
-                  alt={t("previewReview.shotAlt", { page: vm.activePage })}
-                  style={SHOT}
-                />
-              ) : (
-                <ThumbPlaceholder height={180}>
-                  {t("previewReview.shot", { page: vm.activePage })}
-                </ThumbPlaceholder>
-              )}
+              {shot}
               <div style={PHOTOS}>
                 {vm.photos.map((photo, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: two photos can carry one label; the position is the identity
