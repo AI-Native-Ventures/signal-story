@@ -1,0 +1,17 @@
+/* Fact rows: a muted label at the left, a bold value at the right, one hairline row each. */
+.ss-fact-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+.ss-fact-rows__label {
+  color: var(--ss-color-muted);
+}
+
+.ss-fact-rows__value {
+  margin: 0;
+  font-weight: var(--ss-type-admin-emphasis-weight);
+  text-align: right;
+}

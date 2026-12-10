@@ -122,7 +122,17 @@ export async function renderRefs({ html = path.join(repoRoot, "ui-refs/html"), o
         await assertFontsLoaded(page, name);
         await assertAssetsLoaded(page, failedFiles, name);
 
-        // Admin boards grow with their content; phone boards are exactly the viewport.
+        // Admin boards grow with their content; phone boards are exactly the viewport. Check the width before the
+        // capture: a full-page screenshot of an oversized board is slow and can fail in the browser ("Unable to
+        // capture screenshot"), and the rule needs only the layout width.
+        if (surface === "admin") {
+          const contentWidth = await page.evaluate(() =>
+            Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0),
+          );
+          if (Math.max(contentWidth, width) !== ADMIN_WIDTH) {
+            throw new Error(`board wider than ${ADMIN_WIDTH}: ${name}`);
+          }
+        }
         const png = await page.screenshot({ fullPage: surface === "admin", animations: "disabled", caret: "hide" });
         if (surface === "admin" && pngSize(png).width !== ADMIN_WIDTH) {
           throw new Error(`board wider than ${ADMIN_WIDTH}: ${name}`);

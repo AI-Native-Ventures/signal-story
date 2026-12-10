@@ -1,0 +1,25 @@
+{
+  "needsCount": 5,
+  "tabs": {
+    "now": 3,
+    "approvals": 16
+  },
+  "host": "accounts.google.com",
+  "agent": "success",
+  "needs": "Google wants a code from your phone",
+  "whileYouType": {
+    "agentSees": "nothing"
+  },
+  "pictures": "not_kept",
+  "waiting": {
+    "count": 2,
+    "label": "review replies"
+  },
+  "alsoHandsOver": ["Signing in", "Robot checks", "Paying"],
+  "page": {
+    "title": "Check it is you",
+    "body": "Enter the 6 digit code sent to the phone ending 42.",
+    "field": "Code",
+    "next": "Next"
+  }
+}

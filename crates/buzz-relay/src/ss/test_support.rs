@@ -552,7 +552,9 @@ async fn embedded_migrations_differ_from_disk(pool: &PgPool) -> Option<String> {
 }
 
 /// Make sure the migrated template exists and return its name. Safe to call from many test
-/// processes at once: one builds it under an advisory lock, the rest wait and reuse it.
+/// processes at once: one builds it under an advisory lock, the rest wait and reuse it. The lock
+/// only covers processes connected to the same database; when each test has its own (the
+/// PostgreSQL lane), several may build, and the first to publish wins (see the rename below).
 async fn ensure_template(admin: &PgPool, admin_url: &str) -> String {
     let template = format!("ss_tpl_{}", migrations_fingerprint());
     let mut lock: sqlx::pool::PoolConnection<sqlx::Postgres> =
@@ -598,12 +600,28 @@ async fn ensure_template(admin: &PgPool, admin_url: &str) -> String {
             .expect("drop the stale template");
             panic!("{message}");
         }
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        match sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "ALTER DATABASE {building} RENAME TO {template}"
         )))
         .execute(&mut *conn)
         .await
-        .expect("publish the template");
+        {
+            Ok(_) => {}
+            // Another process published the same template first (42P04, duplicate_database). The
+            // advisory lock cannot prevent this under the PostgreSQL lane: advisory locks belong
+            // to one database, and that lane gives every test its own database, so two tests that
+            // both saw no template both built one. Theirs is identical (same fingerprint), so
+            // drop ours and use it.
+            Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("42P04") => {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                    "DROP DATABASE IF EXISTS {building}"
+                )))
+                .execute(&mut *conn)
+                .await
+                .expect("drop the duplicate template build");
+            }
+            Err(error) => panic!("publish the template: {error:?}"),
+        }
     }
     sqlx::query("SELECT pg_advisory_unlock(5353054)")
         .execute(&mut *conn)
