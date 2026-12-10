@@ -7,3 +7,5 @@
 pub mod agent_rules;
 /// The English gloss of a message and the French template counts.
 pub mod language;
+/// Reading many settings at once, for the Rules and timers screen.
+pub mod rules_settings;

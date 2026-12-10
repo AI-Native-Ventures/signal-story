@@ -1,16 +1,32 @@
 //! Which settings the Rules and timers screen may change in one save, and what each one asks.
 //!
-//! This registers no setting. Each key is registered by the phase that owns it, in the one settings
-//! registry (`buzz_core::ss::settings`); here a key is only allowed into the batch. A key that is
-//! not allowed here is refused even when it is a real setting. A phase that wants its keys on the
-//! screen adds one `.allow(...)` line to [`RulesRegistry::standard`].
+//! This registers no setting and holds no permission. Each key is registered by the phase that owns
+//! it, in the one settings registry (`buzz_core::ss::settings`), and what a key asks for is the
+//! one answer of `ss::settings::permission_for` ([`permission_of`]); here a key is only allowed
+//! into the batch. A key that is not allowed here is refused even when it is a real setting. A
+//! phase that wants its keys on the screen adds one `.allow(...)` line to
+//! [`RulesRegistry::standard`].
 //!
 //! A pattern is an exact key (`calls.max_tries`) or, when it ends in a dot, every key under that
-//! prefix (`payments.`). Each pattern carries the permission its owner asks for. The batch needs
-//! `ChangeAgentInstructions` and, for each key it touches, that key's own permission as well.
+//! prefix (`payments.`). The batch needs `ChangeAgentInstructions` and, for each key it touches,
+//! that key's own permission as well.
 
 use buzz_core::ss::roles::Permission;
+use buzz_core::ss::settings::SettingDef;
 use serde_json::Value;
+
+/// What a key asks for, from the one place that says so.
+///
+/// This is `ss::settings::permission_for` (the Phase 1 single-key route's answer). A Phase 5 key
+/// has no single-key permission there, because Phase 5 saves its keys only through its own batch
+/// route; its answer is that route's permission, so the Rules screen asks the same. `None` means
+/// the key is closed to everyone, here as in the single-key route.
+pub fn permission_of(def: &SettingDef) -> Option<Permission> {
+    crate::ss::settings::permission_for(def).or_else(|| {
+        crate::ss::entrepreneurs::settings::def(def.key)
+            .map(|_| crate::ss::entrepreneurs::settings_batch::PERMISSION)
+    })
+}
 
 /// The earliest a sending day may start and the latest it may end, as minutes after midnight.
 pub const SENDING_EARLIEST_MINUTE: u32 = 8 * 60;
@@ -69,8 +85,6 @@ pub struct Window {
 pub struct Rule {
     /// An exact key, or a prefix ending in a dot.
     pub pattern: &'static str,
-    /// What the key's owner asks for.
-    pub permission: Permission,
     /// An extra check on the value, if any.
     pub check: Option<Check>,
 }
@@ -99,13 +113,11 @@ impl RulesRegistry {
         Self::default()
     }
 
-    /// Allow an exact key, or every key under a prefix that ends in a dot, with the permission
-    /// its owner asks for.
+    /// Allow an exact key, or every key under a prefix that ends in a dot.
     #[must_use]
-    pub fn allow(mut self, pattern: &'static str, permission: Permission) -> Self {
+    pub fn allow(mut self, pattern: &'static str) -> Self {
         self.rules.push(Rule {
             pattern,
-            permission,
             check: None,
         });
         self
@@ -113,15 +125,9 @@ impl RulesRegistry {
 
     /// [`Self::allow`] with an extra check on the value.
     #[must_use]
-    pub fn allow_checked(
-        mut self,
-        pattern: &'static str,
-        permission: Permission,
-        check: Check,
-    ) -> Self {
+    pub fn allow_checked(mut self, pattern: &'static str, check: Check) -> Self {
         self.rules.push(Rule {
             pattern,
-            permission,
             check: Some(check),
         });
         self
@@ -130,15 +136,10 @@ impl RulesRegistry {
     /// Allow the two keys of a sending window: each a time from 08:00 to 18:00 and the start
     /// before the end.
     #[must_use]
-    pub fn allow_sending_window(
-        mut self,
-        start: &'static str,
-        end: &'static str,
-        permission: Permission,
-    ) -> Self {
+    pub fn allow_sending_window(mut self, start: &'static str, end: &'static str) -> Self {
         self = self
-            .allow_checked(start, permission, within_sending_day)
-            .allow_checked(end, permission, within_sending_day);
+            .allow_checked(start, within_sending_day)
+            .allow_checked(end, within_sending_day);
         self.windows.push(Window { start, end });
         self
     }
@@ -157,29 +158,22 @@ impl RulesRegistry {
     }
 
     /// The Rules and timers screen's keys: those named in the plan, each registered by its owner.
+    /// What each key asks for is `ss::settings::permission_for`, not a line here.
     ///
     /// * `outreach.ignored_hours`, `outreach.send_start` and `outreach.send_end` (Phase 2). The
     ///   sending hours may only narrow 08:00 to 18:00. The sending cap per number is a column of
     ///   the synced number, saved by Phase 2's own route, not a setting, so it is not here.
-    /// * `calls.max_tries` (Phase 5), which its owner's batch route also guards with
-    ///   `ChangePricesCommission`.
+    /// * `calls.max_tries` (Phase 5), whose permission is its owner's batch route's.
     /// * `notices.quiet_from` and `notices.quiet_to` (Phase 2).
     ///
     /// Phase 3 and Phase 4 add their own lines here.
     pub fn standard() -> Self {
         Self::empty()
-            .allow(
-                "outreach.ignored_hours",
-                Permission::ChangeAgentInstructions,
-            )
-            .allow_sending_window(
-                "outreach.send_start",
-                "outreach.send_end",
-                Permission::ChangeAgentInstructions,
-            )
-            .allow("calls.max_tries", Permission::ChangePricesCommission)
-            .allow("notices.quiet_from", Permission::ChangeAgentInstructions)
-            .allow("notices.quiet_to", Permission::ChangeAgentInstructions)
+            .allow("outreach.ignored_hours")
+            .allow_sending_window("outreach.send_start", "outreach.send_end")
+            .allow("calls.max_tries")
+            .allow("notices.quiet_from")
+            .allow("notices.quiet_to")
     }
 }
 
@@ -223,8 +217,8 @@ mod tests {
     #[test]
     fn rules_settings_patterns_are_exact_or_prefix() {
         let r = RulesRegistry::empty()
-            .allow("calls.max_tries", Permission::ChangePricesCommission)
-            .allow("payments.", Permission::ChangePricesCommission);
+            .allow("calls.max_tries")
+            .allow("payments.");
         assert!(r.rule_for("calls.max_tries").is_some());
         assert!(r.rule_for("calls.max_tries_more").is_none());
         assert!(r.rule_for("calls.").is_none());

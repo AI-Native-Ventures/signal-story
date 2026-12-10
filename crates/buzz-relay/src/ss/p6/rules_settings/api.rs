@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgConnection;
 
-use super::registry::{minutes_of, Rule};
+use super::registry::{minutes_of, permission_of, Rule};
 use super::{RulesState, MAX_CHANGES};
 use crate::ss::activity::Actor;
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
@@ -89,18 +89,27 @@ async fn list(State(state): State<RulesState>, _me: CurrentAdmin) -> Response {
             return internal();
         }
     };
-    let mut settings = Vec::new();
-    for def in settings_registry::defs() {
-        if state.registry.rule_for(def.key).is_none() {
-            continue;
+    // Every allowed key that is registered, read in one statement.
+    let defs: Vec<&SettingDef> = settings_registry::defs()
+        .iter()
+        .filter(|def| state.registry.rule_for(def.key).is_some())
+        .collect();
+    let keys: Vec<String> = defs.iter().map(|def| def.key.to_owned()).collect();
+    let stored = match buzz_db::ss_p6::rules_settings::latest_many(&mut conn, &keys).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::error!(error = %e, "rules settings read failed");
+            return internal();
         }
-        let (version, value) = match current(&mut conn, def).await {
-            Ok(found) => found,
-            Err(e) => {
-                tracing::error!(error = %e, key = def.key, "rules settings read failed");
-                return internal();
-            }
-        };
+    };
+    let mut settings = Vec::new();
+    for def in defs {
+        // A key with no stored row is at version 1 with its default.
+        let (version, value) = stored
+            .iter()
+            .find(|(key, _, _)| key == def.key)
+            .map(|(_, version, value)| (*version, value.clone()))
+            .unwrap_or_else(|| (1, def.default.clone()));
         let mut row = json!({
             "key": def.key,
             "value": value,
@@ -183,16 +192,22 @@ async fn post_batch(State(state): State<RulesState>, me: CurrentAdmin, body: Byt
 
     // What this role may touch: a key whose owner asks for more than the role holds refuses the
     // whole batch before any value is looked at.
+    // What a key asks for is the one answer of `permission_of` (`ss::settings::permission_for`);
+    // a registered key nobody may change (no permission) is refused the same way.
     for change in &body.changes {
-        if let Some(rule) = state.registry.rule_for(&change.key) {
-            if !me.role.allows(rule.permission) {
-                return refuse(
-                    StatusCode::FORBIDDEN,
-                    "not_allowed",
-                    "Your role does not allow this.",
-                    json!({"key": change.key}),
-                );
-            }
+        if state.registry.rule_for(&change.key).is_none() {
+            continue;
+        }
+        let Some(def) = settings_registry::def(&change.key) else {
+            continue;
+        };
+        if !permission_of(def).is_some_and(|p| me.role.allows(p)) {
+            return refuse(
+                StatusCode::FORBIDDEN,
+                "not_allowed",
+                "Your role does not allow this.",
+                json!({"key": change.key}),
+            );
         }
     }
 
@@ -242,6 +257,26 @@ async fn post_batch(State(state): State<RulesState>, me: CurrentAdmin, body: Byt
             return internal();
         }
     };
+    // The two ends of a window are one rule: before either end is read, take the lock of both,
+    // in sorted key order, every time (also when this batch saves only one end). Two batches that
+    // each save one end then run one after the other, and the second reads the first's value. The
+    // locks last until the transaction ends; `set_checked` takes the same lock again for its key,
+    // which is free for the session that holds it.
+    let mut window_keys: Vec<&str> = Vec::new();
+    for change in &body.changes {
+        if let Some(window) = state.registry.window_of(&change.key) {
+            window_keys.push(window.start);
+            window_keys.push(window.end);
+        }
+    }
+    window_keys.sort_unstable();
+    window_keys.dedup();
+    for key in window_keys {
+        if let Err(e) = buzz_db::ss_settings::lock_key(&mut tx, key).await {
+            tracing::error!(error = %e, key, "rules settings window lock failed");
+            return internal();
+        }
+    }
     // The two ends of a window must be in order, against the other end's value now if it is not
     // part of this batch.
     for change in &body.changes {

@@ -656,3 +656,85 @@ async fn lang_gloss_read_is_a_key_probe_at_ten_times_the_size() {
     let ms = execution_ms(&plan);
     assert!(ms < 50.0, "the summary took {ms} ms:\n{plan}");
 }
+
+/// Cost shape at the migration's own ten times figure: a gloss read of 50 messages is 50 primary key
+/// probes whatever the table holds. Measured over 3,000,000 messages in 60,000 threads (50 each) and
+/// 600,000 glosses: the plan must probe by key (never scan either table) and the route must answer
+/// well under a second. Seeding takes minutes, so this runs only when `SS_P6_SCALE=1` (it returns
+/// at once otherwise); the numbers it prints are in the task report. Run with
+/// `SS_P6_SCALE=1 ... --run-ignored all --nocapture`.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn lang_gloss_read_of_50_ids_over_3_000_000_messages() {
+    if std::env::var("SS_P6_SCALE").is_err() {
+        eprintln!("skipped: set SS_P6_SCALE=1 to seed 3,000,000 messages");
+        return;
+    }
+    let t = TestApp::new().await;
+    let seeded = t.db.seed_leads(60_000).await;
+    eprintln!("seeded {} businesses in {:?}", seeded.rows, seeded.elapsed);
+    let seeded = t.db.seed_messages(60_000, 3_000_000).await;
+    eprintln!("seeded {} messages in {:?}", seeded.rows, seeded.elapsed);
+    sqlx::raw_sql(
+        "INSERT INTO ss_message_gloss (message_id, lang, english) \
+           SELECT id, 'fr', 'English of ' || id FROM ss_messages WHERE id IN \
+             (SELECT id FROM ss_messages ORDER BY id LIMIT 600000); \
+         ANALYZE ss_message_gloss;",
+    )
+    .execute(&t.db.owner)
+    .await
+    .expect("seed the glosses");
+    let thread: Uuid = sqlx::query_scalar("SELECT thread_id FROM ss_messages LIMIT 1")
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    let ids: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM ss_messages WHERE thread_id = $1 LIMIT 50")
+            .bind(thread)
+            .fetch_all(&t.db.owner)
+            .await
+            .unwrap();
+    assert_eq!(
+        ids.len(),
+        50,
+        "the seeded thread has {} messages",
+        ids.len()
+    );
+    let array = ids
+        .iter()
+        .map(|i| format!("'{i}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let plan = plan_of(
+        &t.db,
+        &format!(
+            "SELECT m.id AS message_id, m.business_id, m.body AS original, g.lang, g.english \
+             FROM unnest(ARRAY[{array}]::uuid[]) WITH ORDINALITY AS i (id, ord) \
+             JOIN ss_messages m ON m.id = i.id AND m.thread_id = '{thread}' \
+             LEFT JOIN ss_message_gloss g ON g.message_id = m.id \
+             ORDER BY i.ord"
+        ),
+    )
+    .await;
+    eprintln!("---- gloss read, 50 ids, 3,000,000 messages\n{plan}\n");
+    assert!(!plan.contains("Seq Scan on ss_messages"), "{plan}");
+    assert!(!plan.contains("Seq Scan on ss_message_gloss"), "{plan}");
+    assert!(execution_ms(&plan) < 50.0, "{plan}");
+
+    let started = std::time::Instant::now();
+    let res = t
+        .as_admin(&t.owner_admin)
+        .get(&format!(
+            "/api/ss/threads/{thread}/gloss?messageIds={}",
+            ids.iter()
+                .map(Uuid::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ))
+        .await;
+    let took = started.elapsed();
+    assert_eq!(res.status(), 200, "{}", res.text());
+    assert_eq!(res.json().as_array().unwrap().len(), 50);
+    eprintln!("---- GET gloss, 50 ids: {took:?}");
+    assert!(took < std::time::Duration::from_millis(500), "{took:?}");
+}

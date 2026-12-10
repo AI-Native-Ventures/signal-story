@@ -15,13 +15,12 @@ use axum::routing::get;
 use axum::{Json, Router};
 use buzz_core::ss::clock::Clock;
 use buzz_core::ss::roles::Permission;
-use buzz_core::ss::settings as registry_of_settings;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 
 use super::registry::{self, Unit};
-use super::{effective_levels, RulesError, Save, SPOT_CHECK_KEY};
+use super::{effective_levels, setting_value, spot_check_key, RulesError, Save};
 use crate::ss::activity::Actor;
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
 
@@ -113,23 +112,20 @@ impl IntoResponse for RulesError {
     }
 }
 
-/// The spot check number: `trust.spot_check_every`, read through the settings table, or the
-/// setting's start value when nobody changed it.
-async fn spot_check_every(conn: &mut PgConnection) -> Result<i64, RulesError> {
-    let stored = buzz_db::ss_settings::latest(conn, SPOT_CHECK_KEY).await?;
-    let value = stored
-        .map(|(_, value)| value)
-        .or_else(|| registry_of_settings::def(SPOT_CHECK_KEY).map(|def| def.default.clone()));
-    value
-        .and_then(|v| v.as_i64())
-        .ok_or_else(|| RulesError::Database(format!("{SPOT_CHECK_KEY} has no value")))
+/// The spot check number of `slug`: its one setting ([`spot_check_key`]), read through the
+/// settings table, or the setting's start value when nobody changed it.
+async fn spot_check_every(conn: &mut PgConnection, slug: &str) -> Result<i64, RulesError> {
+    let key = spot_check_key(slug);
+    setting_value(conn, key)
+        .await?
+        .ok_or_else(|| RulesError::Database(format!("{key} has no value")))
 }
 
 /// The whole screen of one agent, read through `conn`.
 pub(crate) async fn rules_json(conn: &mut PgConnection, slug: &str) -> Result<Value, RulesError> {
     let agent = registry::agent(slug).ok_or(RulesError::UnknownAgent)?;
     let stored = buzz_db::ss_p6::agent_rules::screen(conn, slug).await?;
-    let spot = spot_check_every(conn).await?;
+    let spot = spot_check_every(conn, slug).await?;
 
     let stored_levels: Vec<(String, String)> = stored
         .levels
@@ -151,25 +147,24 @@ pub(crate) async fn rules_json(conn: &mut PgConnection, slug: &str) -> Result<Va
             })
         })
         .collect();
-    let limits: Vec<Value> = agent
-        .limits
-        .iter()
-        .map(|limit| {
-            let value = stored
-                .limits
-                .get(limit.key)
-                .and_then(Value::as_i64)
-                .unwrap_or(limit.start);
-            json!({
-                "key": limit.key,
-                "label": limit.label,
-                "value": value,
-                "unit": match limit.unit { Unit::Count => "count", Unit::Cents => "cents" },
-                "min": limit.min,
-                "max": limit.max,
-            })
-        })
-        .collect();
+    let mut limits: Vec<Value> = Vec::new();
+    for limit in agent.limits {
+        // A limit behind a setting shows that setting's value now, never a copy of it.
+        let value = match limit.setting {
+            Some(setting) => setting_value(conn, setting).await?,
+            None => stored.limits.get(limit.key).and_then(Value::as_i64),
+        }
+        .unwrap_or_else(|| limit.start_value());
+        let (min, max) = limit.range();
+        limits.push(json!({
+            "key": limit.key,
+            "label": limit.label,
+            "value": value,
+            "unit": match limit.unit { Unit::Count => "count", Unit::Cents => "cents" },
+            "min": min,
+            "max": max,
+        }));
+    }
     let checks: Vec<Value> = agent
         .checks
         .iter()

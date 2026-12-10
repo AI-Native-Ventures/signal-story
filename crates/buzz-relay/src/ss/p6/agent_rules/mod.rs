@@ -42,8 +42,18 @@ pub const MAX_ITEM_CHARS: usize = 500;
 /// The longest note on a version, in characters (the column's check).
 pub const MAX_NOTE_CHARS: usize = 200;
 
-/// The setting the spot check number is read from, the one source of it.
+/// The setting the spot check number is read from for every agent that has no setting of its own.
 pub const SPOT_CHECK_KEY: &str = "trust.spot_check_every";
+
+/// The one setting the spot check number of `slug` is read from. The designer has its own,
+/// registered by Phase 3 (`designer.spot_check_every`); the number is never kept twice, so the
+/// designer's screen shows that key and no other. Every other agent reads [`SPOT_CHECK_KEY`].
+pub fn spot_check_key(slug: &str) -> &'static str {
+    match slug {
+        "designer" => "designer.spot_check_every",
+        _ => SPOT_CHECK_KEY,
+    }
+}
 
 /// Why rules could not be read or saved.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -153,9 +163,10 @@ pub fn check_changes(
         let limit = agent
             .limit(key)
             .ok_or_else(|| RulesError::UnknownLimit(key.clone()))?;
+        let (min, max) = limit.range();
         let number = value
             .as_i64()
-            .filter(|n| (limit.min..=limit.max).contains(n))
+            .filter(|n| (min..=max).contains(n))
             .ok_or_else(|| RulesError::BadLimitValue(key.clone()))?;
         out.limits.push((key.clone(), number));
     }
@@ -163,6 +174,11 @@ pub fn check_changes(
 }
 
 /// The levels in force: the registry's start level, overlaid with what is stored.
+///
+/// A thing that can never be Alone is never Alone here, whatever is stored: the save route refuses
+/// it, but the table can be written by other code, and this is what the agent's envelope and the
+/// screen are built from. A stored `alone` on such a thing reads as [`Level::Never`], the
+/// strictest level, so a bad row can only make the agent do less.
 pub(crate) fn effective_levels(
     slug: &str,
     stored: &[(String, String)],
@@ -179,6 +195,11 @@ pub(crate) fn effective_levels(
                 .find(|(key, _)| key == a.key)
                 .and_then(|(_, level)| Level::parse(level))
                 .unwrap_or(a.start);
+            let level = if a.never_alone && level == Level::Alone {
+                Level::Never
+            } else {
+                level
+            };
             (a, level)
         })
         .collect()
@@ -246,6 +267,18 @@ pub fn summary(
     }
     text.push('.');
     text
+}
+
+/// The value of a registered whole-number setting now: its stored newest value, or its default.
+pub(crate) async fn setting_value(
+    conn: &mut PgConnection,
+    key: &str,
+) -> Result<Option<i64>, RulesError> {
+    let stored = buzz_db::ss_settings::latest(conn, key).await?;
+    Ok(stored
+        .map(|(_, value)| value)
+        .or_else(|| buzz_core::ss::settings::def(key).map(|def| def.default.clone()))
+        .and_then(|value| value.as_i64()))
 }
 
 fn items_of(value: &Value) -> Vec<String> {
@@ -318,18 +351,25 @@ pub async fn save_in_tx(
         .collect();
     let stored_limits = buzz_db::ss_p6::agent_rules::limits(tx, slug).await?;
     let agent = registry::agent(slug).ok_or(RulesError::UnknownAgent)?;
-    let limit_changes: Vec<_> = changes
-        .limits
-        .iter()
-        .filter(|(key, value)| {
-            let now = stored_limits
+    let mut limit_changes: Vec<&(String, i64)> = Vec::new();
+    for change in &changes.limits {
+        let (key, value) = change;
+        let limit = agent
+            .limit(key)
+            .ok_or_else(|| RulesError::UnknownLimit(key.clone()))?;
+        let now = match limit.setting {
+            // A limit behind a setting is that setting: its value now is the setting's.
+            Some(setting) => setting_value(tx, setting).await?,
+            None => stored_limits
                 .iter()
                 .find(|(k, _)| k == key)
                 .and_then(|(_, v)| v.as_i64())
-                .or_else(|| agent.limit(key).map(|l| l.start));
-            now != Some(*value)
-        })
-        .collect();
+                .or(Some(limit.start)),
+        };
+        if now != Some(*value) {
+            limit_changes.push(change);
+        }
+    }
 
     let note = if note.is_empty() {
         summary(
@@ -360,9 +400,39 @@ pub async fn save_in_tx(
             .collect();
         buzz_db::ss_p6::agent_rules::set_levels(tx, slug, &keys, &levels).await?;
     }
-    if !changes.limits.is_empty() {
-        let keys: Vec<String> = changes.limits.iter().map(|(k, _)| k.clone()).collect();
-        let values: Vec<Value> = changes.limits.iter().map(|(_, v)| json!(v)).collect();
+    // A limit behind a setting is saved through the one settings path (validated, versioned, with
+    // its own `setting.changed` line); the others are rows of this agent's limits.
+    let mut own: Vec<&(String, i64)> = Vec::new();
+    for change in &changes.limits {
+        let limit = agent
+            .limit(&change.0)
+            .ok_or_else(|| RulesError::UnknownLimit(change.0.clone()))?;
+        match limit.setting {
+            Some(setting) => {
+                if limit_changes.iter().any(|c| c.0 == change.0) {
+                    crate::ss::settings::set_checked(
+                        &mut *tx,
+                        setting,
+                        json!(change.1),
+                        actor.clone(),
+                        None,
+                    )
+                    .await
+                    .map_err(|e| match e {
+                        crate::ss::settings::SettingError::TypeMismatch { .. }
+                        | crate::ss::settings::SettingError::OutOfRange { .. } => {
+                            RulesError::BadLimitValue(change.0.clone())
+                        }
+                        other => RulesError::Database(other.to_string()),
+                    })?;
+                }
+            }
+            None => own.push(change),
+        }
+    }
+    if !own.is_empty() {
+        let keys: Vec<String> = own.iter().map(|(k, _)| k.clone()).collect();
+        let values: Vec<Value> = own.iter().map(|(_, v)| json!(v)).collect();
         buzz_db::ss_p6::agent_rules::set_limits(tx, slug, &keys, &values).await?;
     }
     activity::record(
@@ -527,5 +597,58 @@ mod tests {
         );
         assert_eq!(summary(&a, &a, 2, 1), "Changed 2 levels, changed 1 limit.");
         assert_eq!(summary(&a, &a, 0, 0), "Saved with no changes.");
+    }
+
+    /// Guard: a stored `alone` on a never-alone action reads as `never`; the same row on an
+    /// action that may be Alone is kept, and a stored stricter level is kept.
+    #[test]
+    fn agent_rules_a_stored_alone_on_a_never_alone_action_is_clamped() {
+        let stored = vec![
+            ("promise_price".to_owned(), "alone".to_owned()),
+            ("change_live".to_owned(), "alone".to_owned()),
+            ("put_live".to_owned(), "never".to_owned()),
+        ];
+        let levels = effective_levels("designer", &stored);
+        let level = |key: &str| levels.iter().find(|(a, _)| a.key == key).unwrap().1;
+        assert_eq!(level("promise_price"), Level::Never);
+        assert_eq!(level("change_live"), Level::Alone);
+        assert_eq!(level("put_live"), Level::Never);
+        // Whatever is stored, no never-alone action is ever Alone.
+        for agent in &registry::AGENTS {
+            let stored: Vec<(String, String)> = agent
+                .actions
+                .iter()
+                .map(|a| (a.key.to_owned(), "alone".to_owned()))
+                .collect();
+            for (action, level) in effective_levels(agent.slug, &stored) {
+                assert!(
+                    !(action.never_alone && level == Level::Alone),
+                    "{} {}",
+                    agent.slug,
+                    action.key
+                );
+            }
+        }
+    }
+
+    /// Guard: a limit behind a setting is checked against the setting's own range (1 to 10).
+    #[test]
+    fn agent_rules_a_limit_behind_a_setting_uses_the_settings_range() {
+        let limit = |value: Value| {
+            check_changes("designer", &[], &[("tries_before_hold".into(), value)]).map(|c| c.limits)
+        };
+        assert_eq!(
+            limit(json!(0)),
+            Err(RulesError::BadLimitValue("tries_before_hold".into()))
+        );
+        assert_eq!(
+            limit(json!(11)),
+            Err(RulesError::BadLimitValue("tries_before_hold".into()))
+        );
+        assert_eq!(limit(json!(1)), Ok(vec![("tries_before_hold".into(), 1)]));
+        assert_eq!(limit(json!(10)), Ok(vec![("tries_before_hold".into(), 10)]));
+        let designer = registry::agent("designer").unwrap();
+        let tries = designer.limit("tries_before_hold").unwrap();
+        assert_eq!((tries.range(), tries.start_value()), ((1, 10), 3));
     }
 }

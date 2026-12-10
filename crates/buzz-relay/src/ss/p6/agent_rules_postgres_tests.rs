@@ -251,23 +251,190 @@ async fn agent_rules_item_limits() {
     assert_eq!(r.json()["items"].as_array().unwrap().len(), 30);
 }
 
-/// Guard: the spot check number comes from `trust.spot_check_every`, the one source: its start
-/// value until the setting is changed, then the new value.
+/// Guard: the spot check number is read from one setting and never kept twice: the designer's is
+/// the Phase 3 key `designer.spot_check_every`, every other agent's is `trust.spot_check_every`.
+/// Each shows its start value until its setting is changed, then the new value, and changing one
+/// never moves the other.
 #[tokio::test]
 #[ignore = "requires Postgres"]
-async fn agent_rules_spot_check_number_is_read_from_trust_settings() {
+async fn agent_rules_spot_check_number_is_read_from_its_one_setting() {
     let t = TestApp::new().await;
     assert_eq!(get(&t, "designer").await.json()["spotCheckEvery"], 10);
+    assert_eq!(get(&t, "scout").await.json()["spotCheckEvery"], 10);
+    let set = |key: &'static str, value: i64| {
+        let t = &t;
+        async move {
+            let res = t
+                .as_admin(&t.owner_admin)
+                .put(&format!("/api/ss/settings/{key}"), json!({"value": value}))
+                .await;
+            assert_eq!(res.status(), 200, "{}", res.text());
+        }
+    };
+    set("designer.spot_check_every", 20).await;
+    assert_eq!(get(&t, "designer").await.json()["spotCheckEvery"], 20);
+    assert_eq!(get(&t, "scout").await.json()["spotCheckEvery"], 10);
+    set("trust.spot_check_every", 30).await;
+    assert_eq!(get(&t, "designer").await.json()["spotCheckEvery"], 20);
+    assert_eq!(get(&t, "scout").await.json()["spotCheckEvery"], 30);
+    assert_eq!(get(&t, "messenger").await.json()["spotCheckEvery"], 30);
+}
+
+/// Guard: no limit of this screen is a copy of a registered setting. `tries_before_hold` of the
+/// designer IS `designer.tries_before_hold`: the screen shows the setting's value and range, saving
+/// it from the screen changes the setting the designer reads (with its own `setting.changed` line),
+/// changing the setting changes the screen, and no `ss_agent_limits` row is made for it.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn agent_rules_a_limit_behind_a_setting_is_that_setting() {
+    let t = TestApp::new().await;
+    let tries = |body: &Value| {
+        body["limits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["key"] == "tries_before_hold")
+            .cloned()
+            .unwrap()
+    };
+    // The screen shows the setting's default and range (1 to 10, start 3), not a copy of its own.
+    let shown = tries(&get(&t, "designer").await.json());
+    assert_eq!(
+        (
+            shown["value"].clone(),
+            shown["min"].clone(),
+            shown["max"].clone()
+        ),
+        (json!(3), json!(1), json!(10))
+    );
+
+    // Saving it from the screen changes the value the designer reads.
+    let r = put(
+        &t,
+        "designer",
+        json!({"baseVersion": 0, "limits": {"tries_before_hold": 7}}),
+    )
+    .await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+    assert_eq!(tries(&r.json())["value"], 7);
+    let (version, value) =
+        crate::ss::settings::get_versioned(&t.db.app, "designer.tries_before_hold")
+            .await
+            .unwrap();
+    assert_eq!((version, value), (2, json!(7)));
+    let lines: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE action = 'setting.changed' \
+           AND detail->>'key' = 'designer.tries_before_hold'",
+    )
+    .fetch_one(&t.db.owner)
+    .await
+    .unwrap();
+    assert_eq!(lines, 1);
+    let rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ss_agent_limits WHERE key = 'tries_before_hold'")
+            .fetch_one(&t.db.owner)
+            .await
+            .unwrap();
+    assert_eq!(rows, 0, "the screen kept a second copy");
+
+    // Changing the setting elsewhere changes what the screen shows.
     let res = t
         .as_admin(&t.owner_admin)
         .put(
-            "/api/ss/settings/trust.spot_check_every",
-            json!({"value": 20}),
+            "/api/ss/settings/designer.tries_before_hold",
+            json!({"value": 9}),
         )
         .await;
     assert_eq!(res.status(), 200, "{}", res.text());
-    assert_eq!(get(&t, "designer").await.json()["spotCheckEvery"], 20);
-    assert_eq!(get(&t, "scout").await.json()["spotCheckEvery"], 20);
+    assert_eq!(tries(&get(&t, "designer").await.json())["value"], 9);
+
+    // The setting's own range is the screen's: 0 and 11 are refused, 10 is fine, a save that does
+    // not change it writes no setting line.
+    for bad in [0, 11] {
+        let r = put(
+            &t,
+            "designer",
+            json!({"baseVersion": 1, "limits": {"tries_before_hold": bad}}),
+        )
+        .await;
+        assert_eq!(
+            (r.status(), r.json()["error"].clone()),
+            (422, json!("bad_limit_value")),
+            "{bad}"
+        );
+    }
+    let before = t.db.activity_count().await;
+    let r = put(
+        &t,
+        "designer",
+        json!({"baseVersion": 1, "limits": {"tries_before_hold": 9}}),
+    )
+    .await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+    // Only the `agent.instructions_changed` line: the value was already 9.
+    assert_eq!(t.db.activity_count().await, before + 1);
+    let r = put(
+        &t,
+        "designer",
+        json!({"baseVersion": 2, "limits": {"tries_before_hold": 10}}),
+    )
+    .await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+    assert_eq!(tries(&r.json())["value"], 10);
+    // Another agent has no such limit.
+    let r = put(
+        &t,
+        "scout",
+        json!({"baseVersion": 0, "limits": {"tries_before_hold": 5}}),
+    )
+    .await;
+    assert_eq!(r.status(), 422);
+}
+
+/// Guard: a thing that can never be Alone never reaches the agent as Alone, whatever is stored.
+/// The save route refuses it, but the table can be written by other code (here the app role writes
+/// it directly); the envelope and the screen read it back as Never, the strictest level.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn agent_rules_a_stored_alone_on_a_never_alone_action_reads_as_never() {
+    let t = TestApp::new().await;
+    for (slug, key) in [
+        ("designer", "promise_price"),
+        ("messenger", "promise_price"),
+        ("support", "promise_price"),
+    ] {
+        sqlx::query(
+            "INSERT INTO ss_agent_permissions (agent_slug, action_key, level) \
+             VALUES ($1, $2, 'alone') ON CONFLICT (agent_slug, action_key) DO UPDATE SET level = 'alone'",
+        )
+        .bind(slug)
+        .bind(key)
+        .execute(&t.db.app)
+        .await
+        .expect("the app role may write levels");
+        let mut conn = t.db.app.acquire().await.unwrap();
+        let env = agent_rules::envelope(&mut conn, slug).await.unwrap();
+        assert_eq!(env.levels[key], agent_rules::Level::Never, "{slug}");
+        let screen = get(&t, slug).await.json();
+        let shown = screen["levels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["key"] == key)
+            .unwrap()
+            .clone();
+        assert_eq!(shown["level"], "never", "{slug}");
+    }
+    // An action that may be Alone keeps its stored Alone.
+    sqlx::query(
+        "INSERT INTO ss_agent_permissions (agent_slug, action_key, level) VALUES ('designer', 'change_live', 'alone')",
+    )
+    .execute(&t.db.app)
+    .await
+    .unwrap();
+    let mut conn = t.db.app.acquire().await.unwrap();
+    let env = agent_rules::envelope(&mut conn, "designer").await.unwrap();
+    assert_eq!(env.levels["change_live"], agent_rules::Level::Alone);
 }
 
 /// Guard: reading needs a role that sees Home, saving needs `ChangeAgentInstructions`; an unknown
@@ -440,7 +607,7 @@ async fn agent_rules_an_unsaved_agent_shows_the_start_values() {
         limits,
         [
             ("previews_at_once", 5),
-            ("tries_before_hold", 2),
+            ("tries_before_hold", 3),
             ("spend_per_preview", 1500),
             ("spend_per_day", 8000)
         ]
@@ -516,7 +683,7 @@ async fn agent_rules_levels_and_limits_are_saved_and_kept() {
     };
     assert_eq!(limit("previews_at_once"), 9);
     assert_eq!(limit("spend_per_day"), 12000);
-    assert_eq!(limit("tries_before_hold"), 2);
+    assert_eq!(limit("tries_before_hold"), 3);
     // A save that names no items keeps the list.
     assert_eq!(body["items"], json!(items(2)));
     assert_eq!(body["version"], 2);

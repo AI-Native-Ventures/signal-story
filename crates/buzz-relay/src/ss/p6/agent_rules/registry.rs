@@ -7,6 +7,7 @@
 //! board, so their entries are the smallest set that fits what each one does; they are new copy and
 //! are listed in the task report.
 
+use buzz_core::ss::settings::{self, SettingDef, SettingKind};
 use serde::Serialize;
 
 /// How much an agent may do on its own for one thing.
@@ -80,6 +81,32 @@ pub struct LimitDef {
     pub max: i64,
     /// The value in force until someone saves another.
     pub start: i64,
+    /// The registered setting that holds this number, when there is one. The setting is the one
+    /// copy: this screen reads it and saves through it, and `min`, `max` and `start` above are not
+    /// used (they are the setting's own, see [`LimitDef::range`] and [`LimitDef::start_value`]).
+    pub setting: Option<&'static str>,
+}
+
+impl LimitDef {
+    /// The registered setting behind this limit, if it has one.
+    pub fn setting_def(&self) -> Option<&'static SettingDef> {
+        self.setting.and_then(settings::def)
+    }
+
+    /// Smallest and largest allowed value: the setting's own range, or this entry's.
+    pub fn range(&self) -> (i64, i64) {
+        match self.setting_def().map(|def| def.kind) {
+            Some(SettingKind::Int { min, max }) => (min, max),
+            _ => (self.min, self.max),
+        }
+    }
+
+    /// The value in force when nobody saved one: the setting's default, or this entry's start.
+    pub fn start_value(&self) -> i64 {
+        self.setting_def()
+            .and_then(|def| def.default.as_i64())
+            .unwrap_or(self.start)
+    }
 }
 
 /// A check the agent runs on its own work before handing it over.
@@ -144,6 +171,7 @@ const SPEND_PER_DAY: LimitDef = LimitDef {
     min: 0,
     max: 1_000_000,
     start: 5_000,
+    setting: None,
 };
 
 /// The seven agents, in the order the Agents board lists them.
@@ -211,14 +239,18 @@ pub static AGENTS: [AgentDef; 7] = [
                 min: 1,
                 max: 50,
                 start: 5,
+                setting: None,
             },
             LimitDef {
                 key: "tries_before_hold",
                 label: "Tries before holding back",
                 unit: Unit::Count,
+                // The number is the registered setting `designer.tries_before_hold`: its range
+                // and start are the setting's, there is no second copy here.
                 min: 0,
-                max: 10,
-                start: 2,
+                max: 0,
+                start: 0,
+                setting: Some("designer.tries_before_hold"),
             },
             LimitDef {
                 key: "spend_per_preview",
@@ -227,6 +259,7 @@ pub static AGENTS: [AgentDef; 7] = [
                 min: 0,
                 max: 100_000,
                 start: 1_500,
+                setting: None,
             },
             LimitDef {
                 key: "spend_per_day",
@@ -235,6 +268,7 @@ pub static AGENTS: [AgentDef; 7] = [
                 min: 0,
                 max: 1_000_000,
                 start: 8_000,
+                setting: None,
             },
         ],
         checks: &[
@@ -396,9 +430,39 @@ mod tests {
                 assert!(!(a.never_alone && a.start == Level::Alone), "{}", a.key);
             }
             for l in agent.limits {
-                assert!(l.min <= l.start && l.start <= l.max, "{}", l.key);
+                let (min, max) = l.range();
+                let start = l.start_value();
+                assert!(min <= start && start <= max, "{}", l.key);
             }
         }
+    }
+
+    /// Guard: a limit behind a setting names a registered whole-number setting, and no other
+    /// limit shares a key with a registered setting's last word, so a number is never kept twice.
+    #[test]
+    fn a_limit_behind_a_setting_names_a_registered_int_setting() {
+        let mut backed = 0;
+        for agent in &AGENTS {
+            for l in agent.limits {
+                let Some(key) = l.setting else { continue };
+                backed += 1;
+                let def = l
+                    .setting_def()
+                    .unwrap_or_else(|| panic!("{key} is not registered"));
+                assert!(matches!(def.kind, SettingKind::Int { .. }), "{key}");
+                assert!(key.starts_with(&format!("{}.", agent.slug)), "{key}");
+            }
+            // No limit of ours copies a registered setting of this agent: `<slug>.<limit key>`.
+            for l in agent.limits.iter().filter(|l| l.setting.is_none()) {
+                assert!(
+                    settings::def(&format!("{}.{}", agent.slug, l.key)).is_none(),
+                    "{}.{} is a registered setting; point the limit at it",
+                    agent.slug,
+                    l.key
+                );
+            }
+        }
+        assert_eq!(backed, 1, "the designer's tries_before_hold");
     }
 
     #[test]
