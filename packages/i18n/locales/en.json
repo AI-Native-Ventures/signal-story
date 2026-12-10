@@ -1615,5 +1615,41 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "inviteAdmin": {
+    "approveDaily": "Can approve the daily list of offers",
+    "cancel": "Cancel",
+    "changeInstructions": "Can change agent instructions",
+    "days": "days",
+    "daysError": "Use a whole number from 1 to 30.",
+    "email": "Work email",
+    "expires": "The invite stops working after",
+    "expiresValue": "Value",
+    "eyebrow": "People and access",
+    "name": "Name",
+    "role": {
+      "everything": "Everything",
+      "runTheDay": "Run the day, not money",
+      "seeMoney": "See money only"
+    },
+    "send": "Send the invite",
+    "theyCan": "They can",
+    "title": "Invite a person"
+  },
+  "accept": {
+    "cell": "Cell number, for urgent alerts",
+    "cellPlaceholder": "082 000 0000",
+    "expired": {
+      "body": "Invites work for 7 days. Ask {name} to send a new one.",
+      "title": "This invite has expired"
+    },
+    "join": "Join Signal Story",
+    "name": "Your name",
+    "photo": "Your photo",
+    "signingIn": "Signing in",
+    "signingInValue": "A link to your email each time",
+    "title": "{name} invited you to run Signal Story",
+    "upload": "Upload a photo",
+    "youCan": "You can"
   }
 }

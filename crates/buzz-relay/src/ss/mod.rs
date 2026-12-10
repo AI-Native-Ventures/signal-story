@@ -15,6 +15,8 @@ pub mod auth_link;
 pub mod devices;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
 pub mod email;
+/// Inviting an admin by email and accepting the invite.
+pub mod invites;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
@@ -35,6 +37,8 @@ mod admins_postgres_tests;
 mod auth_postgres_tests;
 #[cfg(test)]
 mod explain_postgres_tests;
+#[cfg(test)]
+mod invites_postgres_tests;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
 #[cfg(test)]

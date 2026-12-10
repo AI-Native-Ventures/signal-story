@@ -97,6 +97,8 @@ pub struct SsAuth {
     pub link_ttl: Duration,
     /// When the mail is sent.
     pub delivery: Delivery,
+    /// Where "now" comes from for invites (a test moves it to make an invite expire).
+    pub clock: Arc<dyn super::invites::Clock>,
 }
 
 impl SsAuth {
@@ -132,6 +134,7 @@ impl SsAuth {
             hash_key: state.config.accounts.account_kek().map(derive_hash_key),
             link_ttl: LINK_TTL,
             delivery: Delivery::Background,
+            clock: Arc::new(super::invites::SystemClock),
         })
     }
 
@@ -142,7 +145,7 @@ impl SsAuth {
 }
 
 /// Every Signal Story route, wired the way the relay serves them: the admin routes (settings,
-/// admins, devices) behind [`sign_in_layer`], the public sign-in routes beside it. The relay and
+/// admins, devices, invites) behind [`sign_in_layer`], the public sign-in routes beside it. The relay and
 /// the tests both build their router here, so a test exercises the real wiring.
 pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
     axum::Router::new()
@@ -152,11 +155,13 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::admins::router(auth.pool.clone()))
                 .merge(super::activity::router(auth.pool.clone()))
                 .merge(super::devices::router(Arc::clone(&auth)))
+                .merge(super::invites::admin_router(Arc::clone(&auth)))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),
                     sign_in_layer,
                 )),
         )
+        .merge(super::invites::public_router(Arc::clone(&auth)))
         .merge(super::auth_link::router(auth))
 }
 
