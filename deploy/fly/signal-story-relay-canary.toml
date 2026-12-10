@@ -6,11 +6,14 @@
 # (role ss_app), SS_MIGRATION_DATABASE_URL (role ss_owner), REDIS_URL, SS_SECRETS_KEK,
 # COLONY_ACCOUNT_KEK (required while SS_PUBLIC_ORIGIN below is set: sign-in refuses to start without it),
 # BUZZ_S3_ACCESS_KEY, BUZZ_S3_SECRET_KEY, SS_BOOTSTRAP_RESEND_KEY, SS_MAIL_FROM (the sender address of
-# the sign-in and test emails). See deploy/sql/README.md for the two database roles.
+# the sign-in and test emails), and BUZZ_RELAY_PRIVATE_KEY (the relay's own 32-byte hex key: the relay
+# refuses to start without it, and it must stay the same across deploys). See deploy/sql/README.md for the
+# two database roles.
 app = "signal-story-relay-canary"
-# PLACEHOLDER: set to the database region during owner setup (jnb when Fly offers both Postgres and
-# Redis there, otherwise iad). Change this line, the Postgres app and the Redis app together.
-primary_region = "iad"
+# Region: ams (owner, 10 Dec 2026: not jnb, whose machines cost more). The canary Postgres app
+# (signal-story-pg-canary) and Redis app (signal-story-redis-canary) run in ams too. Change all three
+# together.
+primary_region = "ams"
 
 # The Dockerfile and its build target ("runtime") are passed on the flyctl command line by the
 # workflow, so the build context is the repository root whatever this file's location.

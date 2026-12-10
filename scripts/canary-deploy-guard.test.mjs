@@ -100,8 +100,8 @@ test("the workflow polls the public /_readiness path, and Fly's own check uses i
   assert.match(workflow, /CANARY_BASE_URL: https:\/\/api\.canary\.signalstory\.co\.za$/m);
   assert.doesNotMatch(workflow, /readyz/);
   assert.match(toml, /^path = "\/_readiness"$/m);
-  assert.match(toml, /^primary_region = "iad"$/m);
-  assert.match(toml, /PLACEHOLDER: set to the database region during owner setup/);
+  assert.match(toml, /^primary_region = "ams"$/m);
+  assert.match(toml, /signal-story-pg-canary\) and Redis app \(signal-story-redis-canary\) run in ams too/);
 });
 
 test("the workflow never mentions production or main", () => {
@@ -319,4 +319,11 @@ test("the toml warns that the release machine inherits [env], so no timeout may 
   assert.match(toml, /The release machine inherits everything in \[env\] below/);
   assert.match(toml, /do not\n# add a statement or lock timeout/);
   assert.doesNotMatch(toml, /^BUZZ_DB_(STATEMENT|LOCK)_TIMEOUT_MS\s*=/m);
+});
+
+test("the toml lists every secret the relay needs to start, including its own key", () => {
+  const header = toml.slice(0, toml.indexOf("app = "));
+  for (const name of ["DATABASE_URL", "SS_MIGRATION_DATABASE_URL", "REDIS_URL", "SS_SECRETS_KEK", "SS_MAIL_FROM", "BUZZ_RELAY_PRIVATE_KEY"]) {
+    assert.ok(header.includes(name), name);
+  }
 });
