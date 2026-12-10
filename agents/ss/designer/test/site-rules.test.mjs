@@ -18,6 +18,7 @@ import {
   checkBundle,
   checkCss,
 } from "../lib/site-rules.mjs";
+import { newCssStats } from "../lib/css-rules.mjs";
 
 const PACK = fileURLToPath(new URL("..", import.meta.url));
 const GOOD = join(PACK, "examples/good-bundle");
@@ -462,7 +463,7 @@ test("html: svg has a short element list, no use element, no links (R73)", () =>
   );
 });
 
-test("html: at most 10,000 elements and 64 levels per page (R73)", () => {
+test("html: at most 5,000 elements and 64 levels per page (R73, R90b)", () => {
   const deep = (n) => "<div>".repeat(n) + "x" + "</div>".repeat(n);
   // the good page has 1 + 1 + ... elements; stay inside the nesting limit with the shell (html, body, main = 3)
   assert.deepEqual(findings(variant(inBody(deep(MAX_DEPTH - 4)))), []);
@@ -470,7 +471,7 @@ test("html: at most 10,000 elements and 64 levels per page (R73)", () => {
   const many = (n) => "<span></span>".repeat(n);
   refuses(
     variant(inBody(many(MAX_ELEMENTS))),
-    /more than 10000 elements/,
+    /more than 5000 elements/,
     "element count",
   );
   assert.deepEqual(findings(variant(inBody(many(1000)))), []);
@@ -564,7 +565,7 @@ test("the Designer prompt says each of these rules in plain words", () => {
     "`backdrop-filter`",
     "`mix-blend-mode`",
     "`background-blend-mode`",
-    "`column-gap`: use `gap`",
+    "`column-gap`",
     "`will-change`",
     "`content-visibility`",
     "No `href` and no `xlink:href` on any svg element",
@@ -585,7 +586,7 @@ test("the Designer prompt says each of these rules in plain words", () => {
     "canonical",
     "Hi <business name>",
     "no svg `use` element",
-    "10,000 elements",
+    "5,000 elements",
     "nested deeper than 64",
     "`ping`",
   ];
@@ -857,6 +858,8 @@ test("css (R87): only the listed properties and at-rules, shadows at most 4 laye
     "a{box-shadow:0 1px 2px #000,0 2px 4px #000,0 4px 8px #000,0 8px 16px #000}",
     "a{text-shadow:0 0 1px #000,0 0 2px #000,0 0 3px #000,0 0 4px #000}",
     "a{box-shadow:0 1px rgba(0,0,0,.2),0 2px rgba(0,0,0,.2)}",
+    ".grid{display:grid;column-gap:8px;row-gap:4px}",
+    "p{-webkit-line-clamp:3;text-wrap:balance;font-variant-numeric:tabular-nums;inline-size:10px}",
   ]) {
     assert.deepEqual(css(ok), [], ok);
   }
@@ -872,7 +875,10 @@ test("css (R87): only the listed properties and at-rules, shadows at most 4 laye
     "-webkit-mask-image:linear-gradient(#000,#fff)",
     "columns:2",
     "column-count:2",
-    "column-gap:8px",
+    "column-width:100px",
+    "column-rule:1px solid #000",
+    "stroke-dasharray:4",
+    "stroke-dashoffset:2",
     "perspective:100px",
     "will-change:transform",
     "contain:layout",
@@ -952,8 +958,8 @@ test("css (R87): only the listed properties and at-rules, shadows at most 4 laye
     "css file",
   );
   refuses(
-    variant((h) => h.replace("</style>", "a{column-gap:8px}</style>")),
-    /column-gap is not allowed/,
+    variant((h) => h.replace("</style>", "a{column-count:2}</style>")),
+    /column-count is not allowed/,
     "style element",
   );
 });
@@ -964,11 +970,14 @@ test("the contract lists every allowed css property and names the forbidden ones
     assert.ok(contract.includes(`\`${p}\``), `the contract lists ${p}`);
   assert.equal(
     CSS_PROPERTIES.size,
-    208,
-    "the same 208 names as ss_sitecheck allow::CSS_PROPERTIES",
+    252,
+    "the same 252 names as ss_sitecheck allow::CSS_PROPERTIES at 526897f",
   );
   for (const never of [
-    "column-gap",
+    "column-count",
+    "column-width",
+    "stroke-dasharray",
+    "stroke-dashoffset",
     "filter",
     "backdrop-filter",
     "mix-blend-mode",
@@ -1101,4 +1110,698 @@ test("svg (R87): the limits are summed over the whole page; no href on svg eleme
     ),
     [],
   );
+});
+
+// ---------------------------------------------------------------------------
+// R90b, R93, R94: the render budget of the site checker at 526897f.
+
+const sheetOf =
+  (...hrefs) =>
+  (h) =>
+    h.replace(
+      "<title>",
+      `${hrefs.map((x) => `<link rel="stylesheet" href="${x}">`).join("\n")}\n<title>`,
+    );
+const cssStyle = (css) => (h) => h.replace("</style>", `${css}</style>`);
+const cssOf = (s, stats = newCssStats()) =>
+  checkCss(s, { label: "css", resource: () => [], stats });
+const has = (found, re) => found.some((x) => re.test(x));
+
+test("budget (R90b): font-family and font, names, bytes, families, @font-face, var()", () => {
+  assert.deepEqual(cssOf("a{font-family:A,B,C,D,E,F,G,serif}"), []);
+  assert.ok(
+    has(cssOf("a{font-family:A,B,C,D,E,F,G,H,I}"), /more than 8 names/),
+  );
+  assert.ok(
+    has(cssOf(`a{font-family:${"x".repeat(201)}}`), /longer than 200 bytes/),
+  );
+  assert.deepEqual(cssOf(`a{font-family:${"x".repeat(200)}}`), []);
+  assert.ok(has(cssOf("a{font-family:var(--f)}"), /may not use var\(\)/));
+  assert.ok(has(cssOf("a{font:12px var(--f)}"), /may not use var\(\)/));
+  // the font shorthand: everything after the size and line height is the family list
+  assert.ok(
+    has(cssOf("a{font:bold 12px/1.5 A,B,C,D,E,F,G,H,I}"), /more than 8 names/),
+  );
+  assert.ok(
+    has(cssOf("a{font:italic bold 12px A,B,C,D,E,F,G,H,I}"), /more than 8/),
+  );
+  assert.deepEqual(cssOf('a{font:12px/1.4 "Open Sans",serif}'), []);
+  // distinct families per bundle: exact spelling minus the quotes
+  const fam = (n, p) =>
+    Array.from({ length: n }, (_, i) => `${p}${i}`).join(",");
+  const stats = newCssStats();
+  assert.deepEqual(cssOf(`a{font-family:${fam(8, "F")}}`, stats), []);
+  assert.deepEqual(
+    cssOf(`b{font-family:${fam(8, "G")}}`, stats),
+    [],
+    "16 distinct families",
+  );
+  assert.ok(
+    has(cssOf("c{font-family:H}", stats), /more than 16 font families/),
+  );
+  const same = newCssStats();
+  cssOf(
+    "a{font-family:Open Sans}b{font-family:\"Open Sans\"}c{font-family:'Open Sans'}",
+    same,
+  );
+  assert.equal(same.families.size, 1);
+  const spaced = newCssStats();
+  cssOf('a{font-family:"A  B"}b{font-family:"A B"}', spaced);
+  assert.equal(spaced.families.size, 2);
+  const free = newCssStats();
+  cssOf(
+    "a{font-family:serif,sans-serif,monospace,system-ui,inherit,emoji,ui-rounded}",
+    free,
+  );
+  assert.equal(free.families.size, 0, "plain lower case generics are free");
+  for (const w of ["Serif", "SERIF", '"serif"', "Sans-Serif", "'system-ui'"]) {
+    const st = newCssStats();
+    cssOf(`a{font-family:${w}}`, st);
+    assert.equal(st.families.size, 1, `${w} counts as a family`);
+  }
+  // 16 @font-face rules per bundle
+  const face = (i) => `@font-face{font-family:F${i};src:url(assets/f.woff2)}`;
+  const faces = newCssStats();
+  assert.deepEqual(
+    cssOf(Array.from({ length: 16 }, (_, i) => face(i)).join("\n"), faces),
+    [],
+  );
+  assert.ok(has(cssOf(face(16), faces), /more than 16 @font-face rules/));
+});
+
+test("budget (R90b): content is at most 64 bytes with no var() and no attr()", () => {
+  assert.deepEqual(cssOf(`a::before{content:"${"x".repeat(62)}"}`), []);
+  assert.ok(
+    has(
+      cssOf(`a::before{content:"${"x".repeat(63)}"}`),
+      /longer than 64 bytes/,
+    ),
+  );
+  assert.ok(
+    has(cssOf("a::before{content:var(--c)}"), /content may not use var\(\)/),
+  );
+  assert.ok(
+    has(cssOf("a::before{content:attr(href)}"), /content may not use attr\(\)/),
+  );
+  assert.ok(has(cssOf("a::before{content:ATTR(href)}"), /attr\(\)/));
+});
+
+test("budget (R90b, R93): visible text, title and attribute text count toward 100,000 bytes", () => {
+  assert.deepEqual(
+    findings(variant(inBody(`<p>${"x".repeat(90000)}</p>`))),
+    [],
+  );
+  refuses(
+    variant(inBody(`<p>${"x".repeat(100001)}</p>`)),
+    /100000 bytes of text/,
+    "text",
+  );
+  // white space is free
+  assert.deepEqual(
+    findings(
+      variant(
+        inBody(`<p>${"x ".repeat(40000)}</p><p>${"\n".repeat(200000)}x</p>`),
+      ),
+    ),
+    [],
+  );
+  // the alt, title, aria-label, aria-description, placeholder and value attributes count
+  for (const a of [
+    "alt",
+    "title",
+    "aria-label",
+    "aria-description",
+    "placeholder",
+    "value",
+  ]) {
+    const big = "y".repeat(100001);
+    refuses(
+      variant(inBody(`<span ${a}="${big}">z</span>`)),
+      /100000 bytes of text/,
+      a,
+    );
+  }
+  refuses(
+    variant((h) =>
+      h.replace(
+        /<title>[^<]*<\/title>/,
+        `<title>Home | Zodwa Hair Studio ${"t".repeat(100001)}</title>`,
+      ),
+    ),
+    /100000 bytes of text/,
+    "title element",
+  );
+  // style text is not counted
+  assert.deepEqual(
+    findings(variant(cssStyle("a{margin:0}\n".repeat(8000)))),
+    [],
+  );
+});
+
+test("budget (R93): css bytes per page count each link, 1 MiB per bundle, at most 8 stylesheet links", () => {
+  const rule = "a{margin:0}\n";
+  const bytes = (n) => rule.repeat(Math.floor(n / rule.length));
+  // 200,000 bytes on a page: style element
+  assert.deepEqual(findings(variant(cssStyle(bytes(190000)))), []);
+  refuses(
+    variant(cssStyle(bytes(200100))),
+    /more than 200000 bytes of css on the page/,
+    "style element",
+  );
+  // a file linked twice counts twice
+  const big = { "assets/big.css": bytes(120000) };
+  assert.deepEqual(findings(variant(sheetOf("assets/big.css"), big)), []);
+  refuses(
+    variant(sheetOf("assets/big.css", "assets/big.css"), big),
+    /more than 200000 bytes of css on the page/,
+    "linked twice",
+  );
+  // the style attribute counts
+  refuses(
+    variant((h) =>
+      cssStyle(bytes(199990))(h).replace(
+        "<main",
+        '<main style="margin:0;padding:0"',
+      ),
+    ),
+    /more than 200000 bytes of css on the page/,
+    "style attribute",
+  );
+  // 1 MiB of css in the bundle, linked or not
+  const three = Object.fromEntries(
+    [1, 2, 3].map((i) => [`assets/c${i}.css`, bytes(400000)]),
+  );
+  refuses(
+    variant((h) => h, three),
+    /more than 1048576 bytes of css in the bundle/,
+    "bundle",
+  );
+  const two = {
+    "assets/c1.css": bytes(400000),
+    "assets/c2.css": bytes(400000),
+  };
+  assert.ok(!has(findings(variant((h) => h, two)), /1048576/));
+  // at most 8 stylesheet links; no query and no fragment
+  const links = (n) => Array.from({ length: n }, () => "assets/s.css");
+  const small = { "assets/s.css": "a{margin:0}" };
+  assert.deepEqual(findings(variant(sheetOf(...links(8)), small)), []);
+  refuses(
+    variant(sheetOf(...links(9)), small),
+    /more than 8 stylesheet links/,
+    "9 links",
+  );
+  refuses(
+    variant(sheetOf("assets/s.css?v=1"), small),
+    /query or fragment|not in the bundle/,
+    "query",
+  );
+  refuses(
+    variant(sheetOf("assets/s.css#x"), small),
+    /query or fragment|not in the bundle/,
+    "fragment",
+  );
+});
+
+test("budget (R90b): shadow blur and spread at most 64 px, plain units only", () => {
+  for (const ok of [
+    "0 0 64px #000",
+    "0 0 4em #000",
+    "0 0 4rem 0 #000",
+    "0 0 48pt #000",
+    "0 0 4pc #000",
+    "0 0 0.5in #000",
+    "0 0 1.5cm #000",
+    "10mm 10mm 16mm #000",
+    "100px 100px 0 0 #000",
+    "0 0 8px rgba(0,0,0,.2)",
+    "0 0 0 64px #000",
+  ]) {
+    assert.deepEqual(cssOf(`a{box-shadow:${ok}}`), [], ok);
+    assert.deepEqual(cssOf(`a{text-shadow:${ok}}`), [], ok);
+  }
+  assert.deepEqual(cssOf("a{box-shadow:inset 0 0 8px #000}"), []);
+  for (const bad of [
+    "0 0 65px #000",
+    "0 0 0 65px #000",
+    "0 0 5em #000",
+    "0 0 4.1rem #000",
+    "0 0 2in #000",
+    "0 0 10cm #000",
+    "0 0 10% #000",
+    "0 0 5vw #000",
+    "0 0 5vh #000",
+    "0 0 5ch #000",
+    "0 0 5ex #000",
+    "0 0 5 #000",
+    "0 0 calc(2px + 3px) #000",
+    "0 0 min(2px,3px) #000",
+    "0 0 clamp(1px,2px,3px) #000",
+    "0 0 5furlongs #000",
+  ]) {
+    assert.ok(has(cssOf(`a{box-shadow:${bad}}`), /box-shadow/), bad);
+    assert.ok(has(cssOf(`a{text-shadow:${bad}}`), /text-shadow/), bad);
+  }
+});
+
+test("budget (R90b): keyframes hold only transform and opacity, also in @media and -webkit-", () => {
+  assert.deepEqual(
+    cssOf(
+      "@keyframes a{from{transform:none;opacity:0}50%{opacity:.5}to{transform:scale(2)}}",
+    ),
+    [],
+  );
+  for (const wrap of [
+    (b) => `@keyframes a{${b}}`,
+    (b) => `@-webkit-keyframes a{${b}}`,
+    (b) => `@media (min-width:1px){@keyframes a{${b}}}`,
+  ]) {
+    for (const p of [
+      "width:1px",
+      "color:red",
+      "box-shadow:0 0 1px #000",
+      "margin:0",
+      "background-color:red",
+    ]) {
+      assert.ok(
+        has(
+          cssOf(wrap(`from{opacity:0}to{${p}}`)),
+          /@keyframes may only hold transform and opacity/,
+        ),
+        `${wrap("x")} ${p}`,
+      );
+    }
+  }
+  // outside a keyframes block ordinary rules keep their properties
+  assert.deepEqual(
+    cssOf("@keyframes a{to{opacity:1}}a{color:red;width:1px}"),
+    [],
+  );
+});
+
+test("budget (R90b): transition and transition-property name only paint and movement", () => {
+  for (const ok of [
+    "transition:none",
+    "transition:opacity .2s ease",
+    "transition:transform .3s cubic-bezier(.1,.2,.3,.4) 50ms,opacity 1s",
+    "transition:color .2s,background-color .2s,border-color .2s,outline-color 1s",
+    "transition:border-top-color 1s,border-left-color 1s,text-decoration-color 1s,fill 1s,stroke 1s",
+    "transition-property:opacity,transform",
+    "transition-property:none",
+    "transition-duration:.3s",
+  ]) {
+    assert.deepEqual(cssOf(`a{${ok}}`), [], ok);
+  }
+  for (const bad of [
+    "transition:all .2s",
+    "transition:width 1s",
+    "transition:background .2s",
+    "transition:border .2s",
+    "transition:box-shadow .2s",
+    "transition:opacity 1s,height 1s",
+    "transition:.2s",
+    "transition:var(--t)",
+    "transition-property:all",
+    "transition-property:width",
+    "transition-property:opacity,margin",
+    "transition-property:var(--p)",
+  ]) {
+    assert.ok(has(cssOf(`a{${bad}}`), /transition/), bad);
+  }
+});
+
+test("budget (R90b): css brackets balance, nest at most 32 deep and hold no ; { or }", () => {
+  assert.deepEqual(cssOf(`a{width:${"(".repeat(32)}1px${")".repeat(32)}}`), []);
+  assert.ok(
+    has(
+      cssOf(`a{width:${"(".repeat(33)}1px${")".repeat(33)}}`),
+      /nested more than 32/,
+    ),
+  );
+  assert.ok(has(cssOf("a{width:calc((1px}"), /brackets|inside brackets/));
+  assert.ok(has(cssOf("a{width:calc(1px))}"), /do not balance/));
+  assert.ok(has(cssOf("a{width:calc(1px;2px)}"), /inside brackets/));
+  assert.ok(has(cssOf("a{width:calc(1px{2px)}"), /inside brackets/));
+  assert.ok(
+    has(cssOf("a{background:url(x}y)}"), /inside brackets|plain local path/),
+  );
+  assert.ok(has(cssOf("a[href=x;y]{margin:0}"), /inside brackets/));
+  // a string may hold them
+  assert.deepEqual(cssOf('a::before{content:"(;{}"}'), []);
+  // rule blocks
+  const media = (n, inner) =>
+    `${"@media (min-width:1px){".repeat(n)}${inner}${"}".repeat(n)}`;
+  assert.deepEqual(cssOf(media(31, "a{margin:0}")), []);
+  assert.ok(has(cssOf(media(33, "a{margin:0}")), /nested more than 32/));
+});
+
+test("budget (R93): no display on head, title, meta, link, style or script; no style attribute on them", () => {
+  for (const sel of [
+    "head",
+    "title",
+    "meta",
+    "link",
+    "style",
+    "script",
+    "HEAD",
+    "meta,link",
+    "p,script",
+    "body script",
+    "html>head",
+    ":is(script,p)",
+    "script::before",
+    "head+body",
+    "a:not(title)",
+  ]) {
+    assert.ok(
+      has(cssOf(`${sel}{display:block}`), /display may not be set on head/),
+      sel,
+    );
+    assert.ok(
+      has(
+        cssOf(`@media (min-width:1px){${sel}{display:none}}`),
+        /display may not be set/,
+      ),
+      `media ${sel}`,
+    );
+  }
+  for (const ok of [
+    ".title{display:block}",
+    "#head{display:block}",
+    "p{display:block}",
+    "a[title]{display:block}",
+    "my-style{display:block}",
+    "head{color:red}",
+  ]) {
+    assert.deepEqual(cssOf(ok), [], ok);
+  }
+  const change = {
+    head: (h) => h.replace("<head>", '<head style="margin:0">'),
+    title: (h) => h.replace("<title>", '<title style="margin:0">'),
+    meta: (h) => h.replace("<meta ", '<meta style="margin:0" '),
+    link: (h) =>
+      h.replace(
+        "<title>",
+        '<link rel="icon" href="assets/1.png" style="margin:0">\n<title>',
+      ),
+    style: (h) => h.replace("<style>", '<style style="margin:0">'),
+  };
+  for (const [el, fn] of Object.entries(change)) {
+    refuses(variant(fn), /may not carry a style attribute/, el);
+  }
+});
+
+test("budget (R93): stroke-dasharray and stroke-dashoffset are refused as css", () => {
+  for (const p of ["stroke-dasharray:4 2", "stroke-dashoffset:3"]) {
+    assert.ok(has(cssOf(`a{${p}}`), /never allowed/), p);
+    refuses(
+      variant(inBody(`<p style="${p}">x</p>`)),
+      /never allowed/,
+      `attribute ${p}`,
+    );
+  }
+});
+
+test("budget (R93, R94): svg files are never used by css; no svg or avif files in a Designer bundle", () => {
+  assert.ok(
+    has(
+      cssOf("a{background:url(assets/a.svg)}"),
+      /svg file may only be used by an img/,
+    ),
+  );
+  assert.ok(has(cssOf('a{background:image-set("assets/a.svg" 1x)}'), /svg/));
+  refuses(
+    variant((h) => h, { "assets/a.svg": "<svg/>" }),
+    /file kind that is not allowed \(\.svg\)/,
+    "svg file",
+  );
+  refuses(
+    variant((h) => h, { "assets/a.avif": "x" }),
+    /avif is not an allowed image type/,
+    "avif",
+  );
+  refuses(
+    variant((h) => h, { "assets/a.AVIF": "x" }),
+    /avif is not an allowed image type/,
+    "AVIF",
+  );
+});
+
+// image headers, built byte by byte
+const u32 = (n) =>
+  Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+const l16 = (n) => Buffer.from([n & 255, (n >> 8) & 255]);
+const l24 = (n) => Buffer.from([n & 255, (n >> 8) & 255, (n >> 16) & 255]);
+const l32 = (n) =>
+  Buffer.from([n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255]);
+const pngChunk = (kind, data) =>
+  Buffer.concat([u32(data.length), Buffer.from(kind), data, Buffer.alloc(4)]);
+const png = (w, h, frames = []) =>
+  Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk(
+      "IHDR",
+      Buffer.concat([u32(w), u32(h), Buffer.from([8, 6, 0, 0, 0])]),
+    ),
+    ...frames.map((f) =>
+      pngChunk(
+        "fcTL",
+        Buffer.concat([
+          u32(0),
+          u32(f.w),
+          u32(f.h),
+          u32(f.x),
+          u32(f.y),
+          Buffer.alloc(6),
+        ]),
+      ),
+    ),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+const gif = (sw, sh, f) =>
+  Buffer.concat([
+    Buffer.from("GIF89a"),
+    l16(sw),
+    l16(sh),
+    Buffer.from([0, 0, 0]),
+    Buffer.from([0x2c]),
+    l16(f.l),
+    l16(f.t),
+    l16(f.w),
+    l16(f.h),
+    Buffer.from([0, 2, 1, 0, 0, 0x3b]),
+  ]);
+const jpeg = (w, h) =>
+  Buffer.concat([
+    Buffer.from([
+      0xff,
+      0xd8,
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      h >> 8,
+      h & 255,
+      w >> 8,
+      w & 255,
+    ]),
+    Buffer.from([3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]),
+  ]);
+const webpL = (w, h) => {
+  const data = Buffer.concat([
+    Buffer.from([0x2f]),
+    l32((w - 1) | ((h - 1) << 14)),
+  ]);
+  return Buffer.concat([Buffer.from("VP8L"), l32(data.length), data]);
+};
+const webp = (chunks) => {
+  const body = Buffer.concat([Buffer.from("WEBP"), ...chunks]);
+  return Buffer.concat([Buffer.from("RIFF"), l32(body.length), body]);
+};
+const webpX = (cw, ch, ...inner) =>
+  webp([
+    Buffer.from("VP8X"),
+    l32(10),
+    Buffer.concat([l32(0), l24(cw - 1), l24(ch - 1)]),
+    ...inner,
+  ]);
+
+test("budget (R90b, R93): image headers are read, 16 megapixels each and 60 per page, frames inside the canvas", () => {
+  const use = (name, bytes, times = 1) =>
+    variant(inBody(`<img src="assets/${name}" alt="x">`.repeat(times)), {
+      [`assets/${name}`]: bytes,
+    });
+  const ok = (name, bytes, times) =>
+    assert.deepEqual(findings(use(name, bytes, times)), [], name);
+  // sizes
+  ok("big.png", png(4096, 4096));
+  refuses(
+    use("big.png", png(4097, 4096)),
+    /more than 16 megapixels/,
+    "17 megapixels",
+  );
+  ok("p.png", png(4096, 4096), 3);
+  refuses(
+    use("p.png", png(4096, 4096), 4),
+    /more than 60 megapixels/,
+    "four uses of 16 megapixels",
+  );
+  // srcset entries and css url() uses count too
+  refuses(
+    variant(
+      inBody(
+        '<img src="assets/p.png" srcset="assets/p.png 1x, assets/p.png 2x, assets/p.png 3x" alt="x">',
+      ),
+      { "assets/p.png": png(4096, 4096) },
+    ),
+    /more than 60 megapixels/,
+    "src plus srcset",
+  );
+  // a linked stylesheet's url() uses count for the page
+  refuses(
+    variant(
+      (h) =>
+        sheetOf("assets/s.css")(h).replace(
+          "</main>",
+          '<img src="assets/p.png" alt="x"></main>',
+        ),
+      {
+        "assets/p.png": png(4096, 4096),
+        "assets/s.css":
+          ".a{background:url(p.png)}.b{background:url(p.png)}.c{background:url(p.png)}",
+      },
+    ),
+    /more than 60 megapixels/,
+    "linked css url uses",
+  );
+  refuses(
+    variant(
+      (h) =>
+        cssStyle(
+          ".a{background:url(assets/p.png)}.b{background:url(assets/p.png)}.c{background:url(assets/p.png)}",
+        )(h).replace("</main>", '<img src="assets/p.png" alt="x"></main>'),
+      { "assets/p.png": png(4096, 4096) },
+    ),
+    /more than 60 megapixels/,
+    "css url uses add to the img use",
+  );
+  // unreadable headers
+  for (const [name, bytes] of [
+    ["a.png", Buffer.from("not a png at all, just text")],
+    ["a.gif", Buffer.from("GIF89")],
+    ["a.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xd9])],
+    ["a.webp", Buffer.from("RIFF0000WEBPnope")],
+    ["a.jpeg", Buffer.from([0x00, 0x01])],
+  ]) {
+    refuses(use(name, bytes), /header cannot be read/, name);
+  }
+  refuses(use("zero.png", png(0, 5)), /header cannot be read/, "zero width");
+  // jpeg: first frame header, height 0 refused
+  ok("a.jpg", jpeg(40, 30));
+  refuses(use("a.jpg", jpeg(40, 0)), /header cannot be read/, "jpeg height 0");
+  // gif frames inside the logical screen
+  ok("a.gif", gif(10, 10, { l: 0, t: 0, w: 10, h: 10 }));
+  refuses(
+    use("a.gif", gif(1, 1, { l: 0, t: 0, w: 20000, h: 20000 })),
+    /gif frame is larger/,
+    "gif frame",
+  );
+  refuses(
+    use("b.gif", gif(10, 10, { l: 5, t: 0, w: 10, h: 10 })),
+    /gif frame is larger/,
+    "gif offset",
+  );
+  // apng frames inside the canvas
+  ok("a.png", png(10, 10, [{ w: 10, h: 10, x: 0, y: 0 }]));
+  refuses(
+    use("a.png", png(1, 1, [{ w: 20000, h: 20000, x: 0, y: 0 }])),
+    /apng frame is larger/,
+    "apng frame",
+  );
+  refuses(
+    use("b.png", png(10, 10, [{ w: 5, h: 5, x: 6, y: 0 }])),
+    /apng frame is larger/,
+    "apng offset",
+  );
+  // webp
+  ok("a.webp", webp([webpL(30, 20)]));
+  ok("x.webp", webpX(30, 20, webpL(30, 20)));
+  refuses(
+    use("x.webp", webpX(1, 1, webpL(20000, 20000))),
+    /webp bitstream or frame is larger/,
+    "webp bitstream over canvas",
+  );
+  refuses(
+    use("big.webp", webp([webpL(5000, 4000)])),
+    /more than 16 megapixels/,
+    "webp 20 megapixels",
+  );
+  // an ISO media file under an image name (avif, heic, mp4)
+  const iso = Buffer.concat([
+    u32(28),
+    Buffer.from("ftypavif"),
+    Buffer.alloc(20),
+  ]);
+  refuses(use("fake.png", iso), /ISO media file/, "ftyp under .png");
+  refuses(use("fake.webp", iso), /ISO media file/, "ftyp under .webp");
+});
+
+test("budget: the pack says each rule of the final render budget in the prompts and the contract", () => {
+  const read = (f) => readFileSync(join(PACK, f), "utf8");
+  const contract = read("bundle-contract.md");
+  const shared = [
+    "5,000 elements",
+    "100,000 bytes of text",
+    "200,000 bytes of CSS",
+    "1 MiB",
+    "64 px",
+    "`transition-property`",
+    "`@keyframes`",
+    "`stroke-dasharray`",
+    "`stroke-dashoffset`",
+    "`attr()`",
+    "never AVIF",
+    "60 per page",
+    "8 stylesheet links",
+    "16 `@font-face` rules",
+    "`column-gap`",
+    "no svg files",
+    "no `?` and no `#`",
+    "`display` on `head`",
+    "32 deep",
+    '`Serif` or `"serif"` count',
+  ];
+  for (const f of ["job-build-preview.md", "job-change-preview.md"]) {
+    const t = read(f);
+    for (const n of shared) assert.ok(t.includes(n), `${f} says: ${n}`);
+  }
+  for (const n of [
+    "Page and bundle budget",
+    "100,000 bytes of text",
+    "200,000 bytes of CSS",
+    "1 MiB of CSS in the whole bundle",
+    "a file linked twice counts twice",
+    '`Serif`, `SERIF`, `Sans-Serif` and `"serif"` each count as a family',
+    '`"A  B"` and `"A B"` are two',
+    "Never AVIF (R94)",
+    "`ftyp` at bytes 4 to 8",
+    "at most 20 uses of svg files per page",
+    "`@-webkit-keyframes`",
+    "inside `@media`",
+    "an APNG frame inside its canvas",
+    "A GIF frame must lie inside its logical screen",
+  ]) {
+    assert.ok(contract.includes(n), `the contract says: ${n}`);
+  }
+  assert.ok(
+    !/avif/i.test(read("manifest.schema.json")),
+    "no avif in the manifest schema",
+  );
+  assert.ok(
+    !contract.includes("`column-gap`: use `gap`"),
+    "column-gap is allowed now",
+  );
+  for (const f of ["job-build-preview.md", "job-change-preview.md"]) {
+    assert.ok(!read(f).includes("(use `gap`)"), `${f} does not say use gap`);
+  }
 });

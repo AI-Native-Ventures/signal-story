@@ -42,18 +42,18 @@ The exact shape is `manifest.schema.json`.
 ## Limits
 
 - At most 2,000 files, 25 MB in total, 8 MB for one file.
-- Allowed file types for a Designer bundle: html, css, png, jpg, jpeg, webp, avif, gif, and the root `manifest.json`. See the site checker rules below.
+- Allowed file types for a Designer bundle: html, css, png, jpg, jpeg, webp, gif, and the root `manifest.json`. See the site checker rules below.
 - A photo over 1.5 MB gets a warning. Make images small.
 
 ## Site checker rules
 
-The site checker accepts a strict list of what a page may hold and refuses everything else, whatever it is (finding `html_not_allowed`, or `html_too_complex` when a page is too big). These are the rules in plain words. Follow every one. They come from the site checker (P3-T04, rulings R59, R61, R71, R73, R74). The real gate is that Rust checker (`ss-sitecheck`). The file `lib/site-rules.mjs` in this pack is only a lint for the example bundle, not a second checker (R76); a later sweep runs the example through `ss-sitecheck` itself.
+The site checker accepts a strict list of what a page may hold and refuses everything else, whatever it is (finding `html_not_allowed`, or `html_too_complex` when a page is too big). These are the rules in plain words. Follow every one. They come from the site checker (P3-T04 and its render budget P3-T04b, rulings R59, R61, R71, R73, R74, R87, R90b, R93, R94). The real gate is that Rust checker (`ss-sitecheck`). The file `lib/site-rules.mjs` in this pack is only a lint for the example bundle, not a second checker (R76); the example bundle is also run through `ss-sitecheck` itself (built from the render budget at 526897f), which gives no findings.
 
 **Files**
 
 - No JavaScript: no script elements, no `.js` files, no on* attributes (`onclick`, `onload` and every other attribute that starts with `on`).
 - No `.json` file except the root `manifest.json`. No `.svg` files; draw an svg inline in the page if you need one.
-- Images are `png`, `jpg`, `jpeg`, `webp`, `avif` or `gif`. Every file is local and listed as the contract says above.
+- Images are `png`, `jpg`, `jpeg`, `webp` or `gif`. Never AVIF (R94). Every file is local and listed as the contract says above.
 
 **Every page**
 
@@ -67,7 +67,7 @@ The site checker accepts a strict list of what a page may hold and refuses every
 - A `meta` with `http-equiv` is only a content-type that says utf-8. A `link` has a local `href` and a rel that is exactly stylesheet, icon or apple-touch-icon (a stylesheet link points only at a `.css` file), nothing else (no preload, no preconnect, no manifest).
 - No comments, no CDATA, no `<!` or `<?` constructs. No `iframe`, `frame`, `object`, `embed`, `base`, `template`, `noscript`, `math`, `form`, `input` or `textarea`.
 - No placeholder text, no em-dash in the words, an `alt` on every image.
-- Never more than 10,000 elements on one page, and never nested deeper than 64 levels.
+- Never more than 5,000 elements on one page (html and svg together), and never nested deeper than 64 levels. The rest of the page budget is under "Page and bundle budget" below.
 
 **Resources and links**
 
@@ -82,17 +82,35 @@ The site checker accepts a strict list of what a page may hold and refuses every
 - Every `url()`, `src()` and `image-set()` argument is a plain local path made only of letters, digits, `_`, `-`, `.` and `/` (for example `assets/1.png`), and the file is in the bundle. No query, no `#`, no colon, no space, no escape.
 - A quoted string in CSS is printable ASCII with no backslash, no `//` and no colon.
 - Only these at-rules: `@media`, `@keyframes` (and `@-webkit-keyframes`) and `@font-face`. `@import` and every other at-rule is refused. No container queries.
-- Only the CSS properties in the list below, and custom properties (`--name`). Any other property is refused, so never use: `filter`, `backdrop-filter`, `mix-blend-mode`, `background-blend-mode`, `clip-path`, `mask` and every `mask-*`, `columns` and every `column-*` (including `column-gap`: use `gap`), `perspective`, `will-change`, `contain`, `container` and `container-*`, `content-visibility`, and `all`.
-- `box-shadow` and `text-shadow` have at most 4 layers (4 values separated by commas) and no `var()`.
+- Only the CSS properties in the list below, and custom properties (`--name`). Any other property is refused, so never use: `filter`, `backdrop-filter`, `mix-blend-mode`, `background-blend-mode`, `clip-path`, `mask` and every `mask-*`, `columns` and every `column-*` except `column-gap`, `stroke-dasharray`, `stroke-dashoffset`, `perspective`, `will-change`, `contain`, `container` and `container-*`, `content-visibility`, and `all`.
+- `box-shadow`, `text-shadow`, `@keyframes`, `transition`, fonts and `content` have caps, see "Page and bundle budget" below.
+- A `url()`, `src()` or `image-set()` in CSS never points at an svg file.
 
-The allowed CSS properties (R87):
+**Page and bundle budget** (R90b, R93, R94). Over a count or size cap the finding is `html_too_complex`; the other rules here are `html_not_allowed`.
+
+- Text: at most 100,000 bytes of text on a page. White space is free. The `<title>` text and the text of the `alt`, `title`, `aria-label`, `aria-description`, `placeholder` and `value` attributes count too. Style text does not.
+- CSS size: at most 200,000 bytes of CSS on a page, counting its `style` elements, its `style` attributes and the file of every stylesheet link (a file linked twice counts twice). At most 1 MiB of CSS in the whole bundle.
+- Stylesheet links: at most 8 per page. The `href` ends in `.css` and has no `?` and no `#`.
+- Fonts: a `font-family` or `font` value has at most 8 names and at most 200 bytes. The bundle has at most 16 distinct font family names and at most 16 `@font-face` rules. No `var()` in `font-family` or `font`. A family counts by its name as written without the quotes: `Open Sans`, `"Open Sans"` and `'Open Sans'` are one family, `"A  B"` and `"A B"` are two. Only these words are free, and only written in lower case without quotes: `serif`, `sans-serif`, `monospace`, `cursive`, `fantasy`, `system-ui`, `ui-serif`, `ui-sans-serif`, `ui-monospace`, `ui-rounded`, `emoji`, `math`, `fangsong`, `inherit`, `initial`, `unset`, `revert`, `revert-layer`, `caption`, `icon`, `menu`, `message-box`, `small-caption`, `status-bar`. `Serif`, `SERIF`, `Sans-Serif` and `"serif"` each count as a family.
+- `content`: at most 64 bytes, no `var()`, no `attr()`.
+- Shadows: `box-shadow` and `text-shadow` have at most 4 layers, no `var()`, and blur and spread of at most 64 px in each layer. Write them in `px`, `em`, `rem` (16 px), `pt`, `pc`, `in`, `cm`, `mm` or `q`, or as a plain 0. No `%`, `vw`, `vh`, `ch`, `ex`, no other unitless number, no `calc()`, `min()` or `clamp()`.
+- Keyframes: `@keyframes` (and `@-webkit-keyframes`, also inside `@media`) hold only `transform` and `opacity` declarations.
+- Transitions: `transition` and `transition-property` name only `transform`, `opacity`, `color`, `background-color`, `border-color` (and its four side forms), `outline-color`, `text-decoration-color`, `fill`, `stroke` or `none`. Never `all`, `background`, `border`, `width`, `box-shadow`, a `var()`, or a `transition` with no property named.
+- Never `stroke-dasharray` or `stroke-dashoffset`, as a CSS property or as an svg attribute.
+- Brackets: the `(` and `[` in CSS balance, nest at most 32 deep and hold no `;`, `{` or `}` outside a string. Rule blocks nest at most 32 deep.
+- `display` is never set in a rule whose selector has `head`, `title`, `meta`, `link`, `style` or `script` as a type selector (inside `@media` too), and those six elements carry no `style` attribute.
+- Svg files: never put one in the bundle, draw inline. The checker would take an svg file only through `img src`, `srcset` or an icon link, never through CSS, and at most 20 uses of svg files per page.
+- Images: header-checked, no pixel decoded. Each image is at most 16 megapixels, the images of one page at most 60 megapixels together, each use counted (images used by a linked stylesheet count for the page). The header must be readable. A GIF frame must lie inside its logical screen, an APNG frame inside its canvas, a WebP bitstream or frame inside its canvas, a JPEG is read from its first frame header (height 0 is refused). Use ordinary still photos. A file with `ftyp` at bytes 4 to 8 is refused whatever its name, and so is every `.avif` file, used or not.
+
+The allowed CSS properties (R87, R90b; 252 names, generated from `allow.rs` of the site checker at 526897f):
 
 - Box model and layout: `display`, `position`, `top`, `right`, `bottom`, `left`, `inset`, `inset-block`, `inset-block-start`, `inset-block-end`, `inset-inline`, `inset-inline-start`, `inset-inline-end`, `z-index`, `float`, `clear`, `overflow`, `overflow-x`, `overflow-y`, `visibility`, `box-sizing`, `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height`, `aspect-ratio`, `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `margin-block`, `margin-block-start`, `margin-block-end`, `margin-inline`, `margin-inline-start`, `margin-inline-end`, `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `padding-block`, `padding-block-start`, `padding-block-end`, `padding-inline`, `padding-inline-start`, `padding-inline-end`, `object-fit`, `object-position`, `vertical-align`, `order`, `cursor`, `pointer-events`, `user-select`, `scroll-behavior`, `scroll-margin-top`, `scroll-padding-top`, `table-layout`, `caption-side`, `empty-cells`, `list-style`, `list-style-type`, `list-style-position`, `content`.
-- Flex and grid: `flex`, `flex-basis`, `flex-direction`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-wrap`, `align-content`, `align-items`, `align-self`, `justify-content`, `justify-items`, `justify-self`, `place-content`, `place-items`, `place-self`, `gap`, `row-gap`, `grid-gap`, `grid-row-gap`, `grid`, `grid-area`, `grid-auto-columns`, `grid-auto-flow`, `grid-auto-rows`, `grid-column`, `grid-column-end`, `grid-column-start`, `grid-row`, `grid-row-end`, `grid-row-start`, `grid-template`, `grid-template-areas`, `grid-template-columns`, `grid-template-rows`.
+- Flex and grid (`gap` and `column-gap` both work; `columns` and the other `column-*` do not): `flex`, `flex-basis`, `flex-direction`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-wrap`, `align-content`, `align-items`, `align-self`, `justify-content`, `justify-items`, `justify-self`, `place-content`, `place-items`, `place-self`, `gap`, `row-gap`, `grid-gap`, `grid-row-gap`, `grid`, `grid-area`, `grid-auto-columns`, `grid-auto-flow`, `grid-auto-rows`, `grid-column`, `grid-column-end`, `grid-column-start`, `grid-row`, `grid-row-end`, `grid-row-start`, `grid-template`, `grid-template-areas`, `grid-template-columns`, `grid-template-rows`.
 - Typography (`src`, `font-display` and `unicode-range` are for `@font-face`): `font`, `font-family`, `font-size`, `font-style`, `font-weight`, `font-variant`, `font-display`, `src`, `unicode-range`, `letter-spacing`, `line-height`, `word-spacing`, `text-align`, `text-decoration`, `text-decoration-color`, `text-decoration-line`, `text-decoration-style`, `text-decoration-thickness`, `text-underline-offset`, `text-transform`, `text-indent`, `text-overflow`, `text-shadow`, `white-space`, `word-break`, `overflow-wrap`, `word-wrap`, `hyphens`, `direction`, `text-size-adjust`, `-webkit-text-size-adjust`, `-webkit-font-smoothing`, `-moz-osx-font-smoothing`.
 - Colour and background: `color`, `opacity`, `accent-color`, `background`, `background-attachment`, `background-clip`, `background-color`, `background-image`, `background-origin`, `background-position`, `background-position-x`, `background-position-y`, `background-repeat`, `background-size`, `fill`, `fill-opacity`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `stroke-opacity`.
 - Border, outline and shadow: `border`, `border-top`, `border-right`, `border-bottom`, `border-left`, `border-color`, `border-style`, `border-width`, `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color`, `border-top-style`, `border-right-style`, `border-bottom-style`, `border-left-style`, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, `border-radius`, `border-top-left-radius`, `border-top-right-radius`, `border-bottom-left-radius`, `border-bottom-right-radius`, `border-collapse`, `border-spacing`, `outline`, `outline-color`, `outline-offset`, `outline-style`, `outline-width`, `box-shadow`.
 - Movement: `transform`, `transform-origin`, `translate`, `rotate`, `scale`, `transition`, `transition-delay`, `transition-duration`, `transition-property`, `transition-timing-function`, `animation`, `animation-delay`, `animation-direction`, `animation-duration`, `animation-fill-mode`, `animation-iteration-count`, `animation-name`, `animation-play-state`, `animation-timing-function`.
+- Also allowed: line clamping, text wrapping, logical sizes and borders, scroll snapping and more: `column-gap`, `grid-column-gap`, `-webkit-line-clamp`, `line-clamp`, `-webkit-box-orient`, `text-wrap`, `font-variant-numeric`, `inline-size`, `block-size`, `min-inline-size`, `min-block-size`, `max-inline-size`, `max-block-size`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `border-inline`, `border-block`, `border-inline-start`, `border-inline-end`, `border-block-start`, `border-block-end`, `border-inline-color`, `border-inline-style`, `border-inline-width`, `border-block-color`, `border-block-style`, `border-block-width`, `border-inline-start-color`, `border-inline-start-style`, `border-inline-start-width`, `border-inline-end-color`, `border-inline-end-style`, `border-inline-end-width`, `border-block-start-color`, `border-block-start-style`, `border-block-start-width`, `border-block-end-color`, `border-block-end-style`, `border-block-end-width`, `border-start-start-radius`, `border-start-end-radius`, `border-end-start-radius`, `border-end-end-radius`.
 
 **Inline svg**
 

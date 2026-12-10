@@ -1,6 +1,7 @@
 // R76: the real gate is the Rust site checker (P3-T04, crates/ss-sitecheck). This file is
 // a lint for the Designer's example bundle only, NOT a second checker; do not chase its
-// looseness. A later sweep runs the example through ss-sitecheck itself.
+// looseness. The example bundle is run through ss-sitecheck itself (P3-T05b, built from
+// the render budget of P3-T04b at 526897f, rulings R90b, R93, R94): no findings.
 //
 // A pure JS mirror of the site checker's strict allow-list, for the Designer's example
 // bundle (P3-T05). The real checker is crates/ss-sitecheck (P3-T04, branch
@@ -12,8 +13,33 @@
 // Each function returns a list of plain findings (strings). An empty list means the
 // bundle passes. Everything not named here is refused (allow-list, fail closed).
 
-/** Hard limits per page (R73). */
-export const MAX_ELEMENTS = 10000;
+import {
+  CSS_BUNDLE_BYTES,
+  CSS_PAGE_BYTES,
+  checkCss,
+  cssUrlTargets,
+  newCssStats,
+  PAGE_STYLESHEET_LINKS,
+} from "./css-rules.mjs";
+import {
+  IMAGE_EXTENSIONS,
+  imageDims,
+  MAX_IMAGE_PIXELS,
+  MAX_PAGE_PIXELS,
+} from "./images.mjs";
+
+export {
+  CSS_AT_RULES,
+  CSS_NEVER,
+  CSS_PROPERTIES,
+  CSS_TRANSITION_PROPERTIES,
+  checkCss,
+  MAX_SHADOW_LAYERS,
+} from "./css-rules.mjs";
+
+/** Hard limits per page (R73, R90b: 5,000 elements, 100,000 bytes of visible text). */
+export const MAX_ELEMENTS = 5000;
+export const MAX_TEXT_BYTES = 100000;
 export const MAX_DEPTH = 64;
 /** `<meta charset>` must end inside this many bytes from the start of the page. */
 export const CHARSET_WINDOW = 1024;
@@ -22,8 +48,6 @@ export const MAX_URL_REFS = 200;
 export const MAX_CHILDREN = 200;
 /** Most svg elements on one page, summed over every svg on it (R87). */
 export const MAX_SVG_ELEMENTS = 2000;
-/** Most layers in a box-shadow or text-shadow (R87). */
-export const MAX_SHADOW_LAYERS = 4;
 const CONTAINERS = new Set(["mask", "clippath", "pattern", "marker", "filter"]);
 /** The one accepted viewport content, with all whitespace taken out. */
 export const VIEWPORT = "width=device-width,initial-scale=1";
@@ -227,362 +251,6 @@ export function allowedExternalLinks(facts) {
   return set;
 }
 
-// ------------------------------------------------------------------- css
-
-/**
- * The css properties a Designer page may use (R87), the same 208 names as
- * ss_sitecheck::allow::CSS_PROPERTIES (branch p3/t04b-sitecheck-budget). A custom
- * property `--name` is allowed too. Anything else is refused.
- */
-export const CSS_PROPERTIES = new Set([
-  "display",
-  "position",
-  "top",
-  "right",
-  "bottom",
-  "left",
-  "inset",
-  "inset-block",
-  "inset-block-start",
-  "inset-block-end",
-  "inset-inline",
-  "inset-inline-start",
-  "inset-inline-end",
-  "z-index",
-  "float",
-  "clear",
-  "overflow",
-  "overflow-x",
-  "overflow-y",
-  "visibility",
-  "box-sizing",
-  "width",
-  "height",
-  "min-width",
-  "min-height",
-  "max-width",
-  "max-height",
-  "aspect-ratio",
-  "margin",
-  "margin-top",
-  "margin-right",
-  "margin-bottom",
-  "margin-left",
-  "margin-block",
-  "margin-block-start",
-  "margin-block-end",
-  "margin-inline",
-  "margin-inline-start",
-  "margin-inline-end",
-  "padding",
-  "padding-top",
-  "padding-right",
-  "padding-bottom",
-  "padding-left",
-  "padding-block",
-  "padding-block-start",
-  "padding-block-end",
-  "padding-inline",
-  "padding-inline-start",
-  "padding-inline-end",
-  "object-fit",
-  "object-position",
-  "vertical-align",
-  "order",
-  "cursor",
-  "pointer-events",
-  "user-select",
-  "scroll-behavior",
-  "scroll-margin-top",
-  "scroll-padding-top",
-  "table-layout",
-  "caption-side",
-  "empty-cells",
-  "list-style",
-  "list-style-type",
-  "list-style-position",
-  "content",
-  "flex",
-  "flex-basis",
-  "flex-direction",
-  "flex-flow",
-  "flex-grow",
-  "flex-shrink",
-  "flex-wrap",
-  "align-content",
-  "align-items",
-  "align-self",
-  "justify-content",
-  "justify-items",
-  "justify-self",
-  "place-content",
-  "place-items",
-  "place-self",
-  "gap",
-  "row-gap",
-  "grid-gap",
-  "grid-row-gap",
-  "grid",
-  "grid-area",
-  "grid-auto-columns",
-  "grid-auto-flow",
-  "grid-auto-rows",
-  "grid-column",
-  "grid-column-end",
-  "grid-column-start",
-  "grid-row",
-  "grid-row-end",
-  "grid-row-start",
-  "grid-template",
-  "grid-template-areas",
-  "grid-template-columns",
-  "grid-template-rows",
-  "font",
-  "font-family",
-  "font-size",
-  "font-style",
-  "font-weight",
-  "font-variant",
-  "font-display",
-  "src",
-  "unicode-range",
-  "letter-spacing",
-  "line-height",
-  "word-spacing",
-  "text-align",
-  "text-decoration",
-  "text-decoration-color",
-  "text-decoration-line",
-  "text-decoration-style",
-  "text-decoration-thickness",
-  "text-underline-offset",
-  "text-transform",
-  "text-indent",
-  "text-overflow",
-  "text-shadow",
-  "white-space",
-  "word-break",
-  "overflow-wrap",
-  "word-wrap",
-  "hyphens",
-  "direction",
-  "text-size-adjust",
-  "-webkit-text-size-adjust",
-  "-webkit-font-smoothing",
-  "-moz-osx-font-smoothing",
-  "color",
-  "opacity",
-  "accent-color",
-  "background",
-  "background-attachment",
-  "background-clip",
-  "background-color",
-  "background-image",
-  "background-origin",
-  "background-position",
-  "background-position-x",
-  "background-position-y",
-  "background-repeat",
-  "background-size",
-  "fill",
-  "fill-opacity",
-  "stroke",
-  "stroke-width",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-opacity",
-  "border",
-  "border-top",
-  "border-right",
-  "border-bottom",
-  "border-left",
-  "border-color",
-  "border-style",
-  "border-width",
-  "border-top-color",
-  "border-right-color",
-  "border-bottom-color",
-  "border-left-color",
-  "border-top-style",
-  "border-right-style",
-  "border-bottom-style",
-  "border-left-style",
-  "border-top-width",
-  "border-right-width",
-  "border-bottom-width",
-  "border-left-width",
-  "border-radius",
-  "border-top-left-radius",
-  "border-top-right-radius",
-  "border-bottom-left-radius",
-  "border-bottom-right-radius",
-  "border-collapse",
-  "border-spacing",
-  "outline",
-  "outline-color",
-  "outline-offset",
-  "outline-style",
-  "outline-width",
-  "box-shadow",
-  "transform",
-  "transform-origin",
-  "translate",
-  "rotate",
-  "scale",
-  "transition",
-  "transition-delay",
-  "transition-duration",
-  "transition-property",
-  "transition-timing-function",
-  "animation",
-  "animation-delay",
-  "animation-direction",
-  "animation-duration",
-  "animation-fill-mode",
-  "animation-iteration-count",
-  "animation-name",
-  "animation-play-state",
-  "animation-timing-function",
-]);
-/** Properties that never pass, named in the finding so the Designer can see why. */
-export const CSS_NEVER = new Set([
-  "filter",
-  "backdrop-filter",
-  "mix-blend-mode",
-  "clip-path",
-  "columns",
-  "mask",
-]);
-/** The only at-rules (R87). `@import` and every other at-rule is refused. */
-export const CSS_AT_RULES = new Set([
-  "media",
-  "keyframes",
-  "-webkit-keyframes",
-  "font-face",
-]);
-
-function cssPropertyNever(name) {
-  const n = name.toLowerCase().replace(/^(-webkit-|-moz-)/, "");
-  return CSS_NEVER.has(n) || n.startsWith("column-") || n.startsWith("mask-");
-}
-function cssPropertyAllowed(name) {
-  const n = name.toLowerCase();
-  if (n.length > 64) return false;
-  if (n.startsWith("--")) return /^--[A-Za-z0-9_-]+$/.test(name);
-  return CSS_PROPERTIES.has(n);
-}
-/** Layers of a shadow value: the commas at parenthesis depth 0, plus one. */
-function shadowLayers(value) {
-  let depth = 0;
-  let layers = 1;
-  for (const ch of value) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth--;
-    else if (ch === "," && depth === 0) layers++;
-  }
-  return layers;
-}
-/**
- * The declarations of one css text, found the way the checker finds them: cut the text at
- * every { ; and }, no string or comment state; a piece that ends at ; or } or at the end
- * and holds a colon is a declaration.
- */
-function cssDeclarations(css) {
-  const out = [];
-  let piece = "";
-  const flush = () => {
-    const i = piece.indexOf(":");
-    if (i > 0)
-      out.push({
-        property: piece.slice(0, i).trim(),
-        value: piece.slice(i + 1).trim(),
-      });
-    piece = "";
-  };
-  for (const ch of css) {
-    if (ch === "{") piece = "";
-    else if (ch === ";" || ch === "}") flush();
-    else piece += ch;
-  }
-  if (piece.trim()) flush();
-  return out;
-}
-
-/**
- * One css text (a style element, a style attribute or a .css file).
- * No comment at all, no backslash, no @import, no `//` anywhere (R71, R83), only printable
- * ASCII plus space and newline, and every url(), src() and image-set() argument is a
- * plain local path of letters, digits, _ - . and / that is a file in the bundle.
- */
-export function checkCss(css, { label = "css", resource = () => [] } = {}) {
-  const out = [];
-  if (css.includes("\\")) out.push(`${label}: css may not contain a backslash`);
-  if (css.includes("/*"))
-    out.push(`${label}: css may not contain a comment, /* is refused`);
-  if (/[^\x20-\x7e\n]/.test(css))
-    out.push(
-      `${label}: css may hold only printable ascii, space and newline (no tab, no invisible character)`,
-    );
-  if (/@import/i.test(css)) out.push(`${label}: @import is not allowed in css`);
-  if (css.includes("//"))
-    out.push(`${label}: css may not contain // anywhere, comments included`);
-  const targets = [];
-  // every url( and src( : the argument runs to the next ) and must be a plain path
-  for (const m of css.matchAll(/(?:url|src)\(/gi)) {
-    const start = m.index + m[0].length;
-    const close = css.indexOf(")", start);
-    let arg = (close < 0 ? css.slice(start) : css.slice(start, close)).trim();
-    const q = /^(["'])(.*)\1$/s.exec(arg);
-    if (q) arg = q[2];
-    targets.push(arg);
-  }
-  for (const set of css.matchAll(/image-set\(/gi)) {
-    let depth = 1;
-    let i = set.index + set[0].length;
-    const start = i;
-    while (i < css.length && depth > 0) {
-      if (css[i] === "(") depth++;
-      else if (css[i] === ")") depth--;
-      i++;
-    }
-    for (const s of css.slice(start, i).matchAll(/"([^"]*)"|'([^']*)'/g))
-      targets.push(s[1] ?? s[2]);
-  }
-  for (const t of targets) {
-    if (!/^[A-Za-z0-9_\-./]+$/.test(t))
-      out.push(`${label}: a css url must be a plain local path, not ${t}`);
-    else out.push(...resource(t, `${label} url`));
-  }
-  for (const at of css.matchAll(/@([A-Za-z-]*)/g)) {
-    if (!CSS_AT_RULES.has(at[1].toLowerCase()))
-      out.push(
-        `${label}: the css at-rule @${at[1]} is not allowed, only @media, @keyframes and @font-face`,
-      );
-  }
-  for (const d of cssDeclarations(css)) {
-    if (!cssPropertyAllowed(d.property)) {
-      const never = cssPropertyNever(d.property) ? " (never allowed)" : "";
-      out.push(
-        `${label}: the css property ${d.property} is not allowed${never}`,
-      );
-    }
-    if (/^(box-shadow|text-shadow)$/i.test(d.property)) {
-      if (/var\(/i.test(d.value))
-        out.push(`${label}: ${d.property} may not use var()`);
-      if (shadowLayers(d.value) > MAX_SHADOW_LAYERS)
-        out.push(
-          `${label}: ${d.property} has more than ${MAX_SHADOW_LAYERS} layers`,
-        );
-    }
-  }
-  for (const s of css.matchAll(/"([^"]*)"|'([^']*)'/g)) {
-    const v = s[1] ?? s[2];
-    if (v.includes(":") || v.startsWith("//"))
-      out.push(`${label}: a css string holds a colon or starts with //: ${v}`);
-  }
-  return out;
-}
-
 // ------------------------------------------------------------------ pages
 
 const NAME = /^[a-zA-Z][a-zA-Z0-9-]*/;
@@ -634,7 +302,17 @@ const PLACEHOLDER =
  * One html page.
  * `names` is the set of file paths in the bundle, `facts` is { name, phone, whatsapp, email?, facebookUrl? }.
  */
-export function checkPage(html, { file, facts, names }) {
+export function checkPage(
+  html,
+  {
+    file,
+    facts,
+    names,
+    cssTexts = new Map(),
+    dims = new Map(),
+    stats = newCssStats(),
+  },
+) {
   const out = [];
   const bad = (m) => out.push(`${file}: ${m}`);
   out.push(...checkText(html, file));
@@ -696,6 +374,21 @@ export function checkPage(html, { file, facts, names }) {
   if (urlRefs > MAX_URL_REFS)
     bad(`more than ${MAX_URL_REFS} url(#...) references`);
   let headChildren = 0;
+  let textBytes = 0;
+  const addText = (t) => {
+    textBytes += Buffer.byteLength(t.replace(/\s+/g, ""));
+  };
+  let pageCssBytes = 0;
+  let stylesheetLinks = 0;
+  let pixels = 0;
+  const useImage = (path) => {
+    const ext = path.includes(".")
+      ? path.slice(path.lastIndexOf(".") + 1).toLowerCase()
+      : "";
+    if (!IMAGE_EXTENSIONS.has(ext)) return;
+    const d = dims.get(path);
+    if (d && !d.error) pixels += d.w * d.h;
+  };
   let charsetOk = false;
   let viewports = 0;
   let viewportOk = false;
@@ -721,6 +414,7 @@ export function checkPage(html, { file, facts, names }) {
     if (text.trim()) {
       if (stack.length === 0) bad("text outside <html>");
       visible.push(text);
+      addText(text);
       if (h1 && hiddenDepth === null) h1.text += text;
     }
     if (lt < 0) break;
@@ -827,17 +521,45 @@ export function checkPage(html, { file, facts, names }) {
             bad(`svg ${n} must point at a local #id, not ${u[1]}`);
         }
       }
-      if (n === "style")
+      if (
+        [
+          "alt",
+          "title",
+          "aria-label",
+          "aria-description",
+          "placeholder",
+          "value",
+        ].includes(n)
+      )
+        addText(a.value);
+      if (n === "style") {
+        if (["head", "title", "meta", "link", "style", "script"].includes(el))
+          bad(`<${el}> may not carry a style attribute`);
+        const text = a.value;
+        pageCssBytes += Buffer.byteLength(text);
         out.push(
-          ...checkCss(a.value, { label: `${file} style attribute`, resource }),
+          ...checkCss(text, {
+            label: `${file} style attribute`,
+            resource,
+            stats,
+            onUrl: (t) => useImage(dir + t),
+          }),
         );
+      }
       if (n === "href" && el === "a") link(a.value);
-      if (n === "src" && el === "img")
-        out.push(...resource(a.value, "img src"));
+      if (n === "src" && el === "img") {
+        const r = resource(a.value, "img src");
+        out.push(...r);
+        if (!r.length) useImage(dir + decodeURIComponent(a.value));
+      }
       if (n === "srcset")
         for (const entry of a.value.split(","))
-          if (entry.trim())
-            out.push(...resource(entry.trim().split(/\s+/)[0], "srcset image"));
+          if (entry.trim()) {
+            const target = entry.trim().split(/\s+/)[0];
+            const r = resource(target, "srcset image");
+            out.push(...r);
+            if (!r.length) useImage(dir + decodeURIComponent(target));
+          }
     }
     const attr = (n) => attrs.find((a) => a.name === n)?.value;
 
@@ -850,9 +572,26 @@ export function checkPage(html, { file, facts, names }) {
       const href = attr("href");
       if (href === undefined) bad("a <link> needs a local href");
       else {
-        out.push(...resource(href, "link href"));
-        if (rel === "stylesheet" && !/\.css$/i.test(href))
-          bad(`a stylesheet link must point at a .css file, not ${href}`);
+        const r = resource(href, "link href");
+        out.push(...r);
+        if (rel === "stylesheet") {
+          if (!/\.css$/i.test(href))
+            bad(`a stylesheet link must point at a .css file, not ${href}`);
+          stylesheetLinks++;
+          if (stylesheetLinks === PAGE_STYLESHEET_LINKS + 1)
+            bad(
+              `more than ${PAGE_STYLESHEET_LINKS} stylesheet links on the page`,
+            );
+          const cssPath = dir + href;
+          const css = r.length ? undefined : cssTexts.get(cssPath);
+          if (css !== undefined) {
+            pageCssBytes += Buffer.byteLength(css);
+            const cssDir = cssPath.includes("/")
+              ? cssPath.slice(0, cssPath.lastIndexOf("/") + 1)
+              : "";
+            for (const t of cssUrlTargets(css)) useImage(cssDir + t);
+          }
+        }
       }
     }
     if (el === "meta") {
@@ -905,13 +644,20 @@ export function checkPage(html, { file, facts, names }) {
       }
       const body = html.slice(i, i + close.index);
       if (body.includes("<")) bad(`there is a < inside <${el}>`);
-      if (el === "style")
+      if (el === "style") {
+        pageCssBytes += Buffer.byteLength(body);
         out.push(
-          ...checkCss(body, { label: `${file} style element`, resource }),
+          ...checkCss(body, {
+            label: `${file} style element`,
+            resource,
+            stats,
+            onUrl: (t) => useImage(dir + t),
+          }),
         );
-      else {
+      } else {
         if (parent !== "head") bad("<title> is only allowed inside <head>");
         titleText = body;
+        addText(body);
       }
       i += close.index + close[0].length;
       continue;
@@ -933,6 +679,18 @@ export function checkPage(html, { file, facts, names }) {
     if (el === "h1" && !h1) h1 = { text: "" };
   }
 
+  if (textBytes > MAX_TEXT_BYTES)
+    bad(
+      `more than ${MAX_TEXT_BYTES} bytes of text (title and alt, title, aria-label, aria-description, placeholder and value attributes count)`,
+    );
+  if (pageCssBytes > CSS_PAGE_BYTES)
+    bad(
+      `more than ${CSS_PAGE_BYTES} bytes of css on the page (each stylesheet link counts)`,
+    );
+  if (pixels > MAX_PAGE_PIXELS)
+    bad(
+      "the images of the page add up to more than 60 megapixels (each use counts)",
+    );
   if (stack.length) bad(`<${stack.at(-1).name}> is never closed`);
   if (!seenDoctype) bad("the page must start with <!doctype html>");
   for (const k of ["html", "head", "body"])
@@ -962,6 +720,26 @@ export function checkPage(html, { file, facts, names }) {
 export function checkBundle(files, facts) {
   const out = [];
   const names = new Set(files.keys());
+  const stats = newCssStats();
+  const cssTexts = new Map();
+  const dims = new Map();
+  const dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let cssTotal = 0;
+  for (const [path, bytes] of files) {
+    const ext = path.includes(".")
+      ? path.slice(path.lastIndexOf(".") + 1).toLowerCase()
+      : "";
+    if (ext === "css") {
+      try {
+        cssTexts.set(path, dec.decode(bytes));
+      } catch {
+        // reported below
+      }
+      cssTotal += bytes.length;
+    } else if (IMAGE_EXTENSIONS.has(ext)) dims.set(path, imageDims(ext, bytes));
+  }
+  if (cssTotal > CSS_BUNDLE_BYTES)
+    out.push(`css: more than ${CSS_BUNDLE_BYTES} bytes of css in the bundle`);
   for (const [path, bytes] of files) {
     const ext = path.includes(".")
       ? path.slice(path.lastIndexOf(".") + 1).toLowerCase()
@@ -982,7 +760,9 @@ export function checkBundle(files, facts) {
         out.push(`${path}: is not valid UTF-8`);
         continue;
       }
-      out.push(...checkPage(text, { file: path, facts, names }));
+      out.push(
+        ...checkPage(text, { file: path, facts, names, cssTexts, dims, stats }),
+      );
     } else if (ext === "css") {
       let text;
       try {
@@ -1008,9 +788,22 @@ export function checkBundle(files, facts) {
               `${path}: ${what} points at a file that is not in the bundle: ${raw}`,
             ];
       };
-      out.push(...checkCss(text, { label: path, resource }));
-    } else if (!["png", "jpg", "jpeg", "webp", "avif", "gif"].includes(ext)) {
+      out.push(...checkCss(text, { label: path, resource, stats }));
+    } else if (ext === "avif") {
+      out.push(
+        `${path}: avif is not an allowed image type, use webp, png, jpeg or gif`,
+      );
+    } else if (!IMAGE_EXTENSIONS.has(ext)) {
       out.push(`${path}: a file kind that is not allowed (.${ext})`);
+    } else {
+      if (bytes.subarray(4, 8).toString("latin1") === "ftyp")
+        out.push(
+          `${path}: the content is an ISO media file (avif, heic or mp4), not an allowed image type`,
+        );
+      const d = dims.get(path);
+      if (d?.error) out.push(`${path}: ${d.error}`);
+      else if (d && d.w * d.h > MAX_IMAGE_PIXELS)
+        out.push(`${path}: the image has more than 16 megapixels`);
     }
   }
   return out;
