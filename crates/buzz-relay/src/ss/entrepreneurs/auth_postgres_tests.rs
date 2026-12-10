@@ -17,6 +17,7 @@ use axum::http::{HeaderMap, Method};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use buzz_core::ss::clock::Clock;
+use buzz_core::ss::roles::Role;
 use buzz_core::ss_entrepreneurs::lifecycle::Status;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Value};
@@ -26,10 +27,11 @@ use uuid::Uuid;
 
 use super::auth::{
     self, normalize_cell, CurrentEntrepreneur, Issued, TeamAuth, TeamError, TeamLimits,
-    ALERT_CAPPED, ALERT_SURGE,
+    ALERT_CAPPED, ALERT_SURGE, CAPPED_CODE, CAPPED_MESSAGE, UNLOCK_ACTION,
 };
 use super::ports::{Fakes, NoticesCall, NoticesPort, PortError, PortResult, Ports};
 use super::EntrepreneurState;
+use crate::ss::permission::CurrentAdmin;
 use crate::ss::session::Delivery;
 use crate::ss::test_support::TestDb;
 
@@ -208,6 +210,36 @@ impl Harness {
             .router
             .clone()
             .oneshot(request.body(body).expect("request"))
+            .await
+            .expect("the router answers");
+        let status = response.status().as_u16();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.expect("body");
+        Answer {
+            status,
+            headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    /// A POST as a signed-in admin of `role` (the relay's admin layer puts the admin in the request;
+    /// the test does the same), with no body.
+    async fn post_as_admin(&self, uri: &str, role: Option<Role>) -> Answer {
+        let mut request = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header("fly-client-ip", &self.ip);
+        if let Some(role) = role {
+            request = request.extension(CurrentAdmin {
+                id: self.db.owner_admin,
+                role,
+                device_pubkey: "0".repeat(64),
+            });
+        }
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.body(Body::empty()).expect("request"))
             .await
             .expect("the router answers");
         let status = response.status().as_u16();
@@ -528,8 +560,8 @@ async fn team_auth_sixth_code_in_an_hour_from_an_address_is_refused() {
     assert_eq!(h.codes_sent(), 5);
 }
 
-/// Guard: a code that could not be delivered is forgotten and frees the person to ask again
-/// straight away; the error text never carries the code.
+/// Guard: a code that could not be delivered is forgotten, and the 30 second gap stays (so a failed
+/// send is no sign that a number is on file); the error text never carries the code.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
 async fn team_auth_undelivered_code_is_released_and_never_logged() {
@@ -557,11 +589,27 @@ async fn team_auth_undelivered_code_is_released_and_never_logged() {
         .post("/api/ss/team/auth/code", json!({"cell": THABO}))
         .await;
     assert_eq!(first.status, 202);
-    // The gap was released, so the person can ask again at once (no clear_gap here).
+    // The gap stays, as it does for a number nobody holds: a second request at once is refused.
     let second = h
         .post("/api/ss/team/auth/code", json!({"cell": THABO}))
         .await;
-    assert_eq!(second.status, 202, "{:?}", second.body);
+    assert_eq!(second.status, 429, "{:?}", second.body);
+    assert_eq!(second.error(), "too_soon");
+    let stranger = h
+        .post("/api/ss/team/auth/code", json!({"cell": "+27735550177"}))
+        .await;
+    assert_eq!(stranger.status, 202);
+    let stranger_again = h
+        .post("/api/ss/team/auth/code", json!({"cell": "+27735550177"}))
+        .await;
+    assert_eq!(stranger_again.status, second.status);
+    assert_eq!(stranger_again.body, second.body);
+    // After the gap the person asks again.
+    h.clear_gap(THABO).await;
+    let third = h
+        .post("/api/ss/team/auth/code", json!({"cell": THABO}))
+        .await;
+    assert_eq!(third.status, 202, "{:?}", third.body);
 
     let codes = echo.0.lock().expect("lock").clone();
     assert_eq!(codes.len(), 2);
@@ -1106,19 +1154,20 @@ async fn fill_window(h: &Harness, key: &str, n: usize, age_micros: i64) {
 }
 
 /// Guard: 15 wrong tries across codes in 24 hours end the number's tries and its new codes. Three
-/// codes burn five wrong tries each; the fourth code is not made (the same neutral 202, nothing
-/// sent), and ONE alert names the number by a keyed tag, not the number.
+/// codes burn five wrong tries each; a fourth code is refused honestly (`team_sign_in_capped`,
+/// nothing sent), so is a 16th wrong try, and ONE alert names the number by a keyed tag.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
-async fn team_auth_sixteenth_wrong_try_across_new_codes_is_refused() {
+async fn team_auth_after_fifteen_wrong_tries_there_is_no_new_code_and_no_sixteenth_try() {
     let h = Harness::new().await;
     h.person("Thabo M.", THABO, "active").await;
     let url = "/api/ss/team/auth/verify";
+    let mut wrong = "000000";
     for n in 0..3 {
         let asked = h.ask(THABO, n).await;
         assert_eq!(asked.status, 202);
         let code = h.code_for(THABO).expect("a code");
-        let wrong = if code == "000000" { "000001" } else { "000000" };
+        wrong = if code == "000000" { "000001" } else { "000000" };
         for _ in 0..5 {
             let answer = h.post(url, json!({"cell": THABO, "code": wrong})).await;
             assert_eq!(answer.status, 401);
@@ -1128,17 +1177,24 @@ async fn team_auth_sixteenth_wrong_try_across_new_codes_is_refused() {
     assert!(h.alerts(ALERT_CAPPED).await.is_empty());
 
     let logs = capture_logs();
-    // The fourth code: refused with the same answer as a code that was sent.
+    // The fourth code: refused, and told why.
     let fourth = h.ask(THABO, 3).await;
-    assert_eq!(fourth.status, 202, "{:?}", fourth.body);
+    assert_eq!(fourth.status, 429, "{:?}", fourth.body);
+    assert_eq!(fourth.error(), CAPPED_CODE);
+    assert_eq!(fourth.body["message"], CAPPED_MESSAGE);
     assert_eq!(h.codes_sent(), 3, "no fourth code was sent");
+    // The 16th wrong try is refused the same way, and checks nothing.
+    let sixteenth = h.post(url, json!({"cell": THABO, "code": wrong})).await;
+    assert_eq!(sixteenth.status, 429);
+    assert_eq!(sixteenth.error(), CAPPED_CODE);
     // Asking again changes nothing, and is logged and raised once only.
     let again = h.ask(THABO, 4).await;
-    assert_eq!(again.status, 202);
+    assert_eq!(again.status, 429);
     assert_eq!(h.codes_sent(), 3);
     let alerts = h.alerts(ALERT_CAPPED).await;
     assert_eq!(alerts.len(), 1, "one alert for the window: {alerts:?}");
-    assert_eq!(alerts[0].0, h.team.cell_tag(THABO));
+    let day = h.clock.now().format("%Y-%m-%d");
+    assert_eq!(alerts[0].0, format!("{}:{day}", h.team.cell_tag(THABO)));
     assert_eq!(alerts[0].1["cap"], "wrong_tries");
     assert!(
         !alerts[0].0.contains("7355501"),
@@ -1178,7 +1234,8 @@ async fn team_auth_wrong_try_cap_blocks_a_live_code() {
     );
     // The 15th wrong try is in: the right code is refused, and no session is made.
     let right = h.post(url, json!({"cell": THABO, "code": code})).await;
-    assert_eq!(right.status, 401, "{:?}", right.body);
+    assert_eq!(right.status, 429, "{:?}", right.body);
+    assert_eq!(right.error(), CAPPED_CODE);
     assert!(right.cookie_token().is_none());
     let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_team_sessions")
         .fetch_one(&h.db.owner)
@@ -1188,8 +1245,9 @@ async fn team_auth_wrong_try_cap_blocks_a_live_code() {
     assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1);
 }
 
-/// Guards: the 11th code for a number in 24 hours is not sent (neutral 202, one alert, one log
-/// line), an unknown number is capped the same way, and tries older than the window do not count.
+/// Guards: the 11th code for a number in 24 hours is not sent (an honest refusal, one alert and
+/// one log line for a number on file), and a number nobody holds gets the identical refusal and
+/// writes no alert.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
 async fn team_auth_eleventh_code_in_a_day_is_not_sent() {
@@ -1203,19 +1261,21 @@ async fn team_auth_eleventh_code_in_a_day_is_not_sent() {
     assert_eq!(h.codes_sent(), 10);
     let logs = capture_logs();
     let eleventh = h.ask(THABO, 40).await;
-    assert_eq!(eleventh.status, 202);
-    let known_body = eleventh.body.clone();
+    assert_eq!(eleventh.status, 429);
+    assert_eq!(eleventh.error(), CAPPED_CODE);
     assert_eq!(h.codes_sent(), 10, "the 11th code was not sent");
     // The stranger is capped the same way, with the same answer.
     let stranger_eleventh = h.ask(stranger, 41).await;
-    assert_eq!(stranger_eleventh.status, 202);
-    assert_eq!(stranger_eleventh.body, known_body);
-    // Once more: still one alert per number, still one log line per number.
+    assert_eq!(stranger_eleventh.status, eleventh.status);
+    assert_eq!(stranger_eleventh.body, eleventh.body);
+    // Once more: still one alert, for the number on file, still one log line.
     h.ask(THABO, 42).await;
+    h.ask(stranger, 43).await;
     let alerts = h.alerts(ALERT_CAPPED).await;
-    assert_eq!(alerts.len(), 2, "one per number: {alerts:?}");
-    assert!(alerts.iter().all(|(_, d)| d["cap"] == "codes"));
-    assert_eq!(logs.text().matches("hit its cap").count(), 2);
+    assert_eq!(alerts.len(), 1, "one, for the number on file: {alerts:?}");
+    assert!(alerts[0].0.starts_with(&h.team.cell_tag(THABO)));
+    assert_eq!(alerts[0].1["cap"], "codes");
+    assert_eq!(logs.text().matches("hit its cap").count(), 1);
     assert!(!logs.text().contains("7355501"));
     // The code the number holds is still the 10th, and still works.
     let code = h.code_for(THABO).expect("the tenth code");
@@ -1241,8 +1301,8 @@ async fn team_auth_codes_older_than_the_window_do_not_count() {
     assert!(h.alerts(ALERT_CAPPED).await.is_empty());
 }
 
-/// Guard: a global count of codes sent in an hour raises ONE surge alert past the line and never
-/// blocks a send.
+/// Guards: a global count of codes sent in an hour raises ONE surge alert once the count is at the
+/// line, never blocks a send, and still raises it if the write that would have raised it failed.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
 async fn team_auth_send_surge_raises_one_alert_and_never_blocks() {
@@ -1256,16 +1316,49 @@ async fn team_auth_send_surge_raises_one_alert_and_never_blocks() {
         h.person("Person", &cell, "active").await;
         assert_eq!(h.ask(&cell, n).await.status, 202, "request {n}");
         let alerts = h.alerts(ALERT_SURGE).await;
-        // The line is crossed by the fourth send (more than 3).
+        // The third send reaches the line of 3.
         assert_eq!(
             alerts.len(),
-            usize::from(n >= 3),
+            usize::from(n >= 2),
             "after send {n}: {alerts:?}"
         );
     }
     assert_eq!(h.codes_sent(), 6, "sending was never blocked");
     let alerts = h.alerts(ALERT_SURGE).await;
     assert_eq!(alerts[0].1["line"], 3);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_surge_alert_survives_a_failed_write() {
+    let h = Harness::with_limits(TeamLimits {
+        sends_per_hour_surge: 3,
+        ..TeamLimits::default()
+    })
+    .await;
+    // The table is gone for the sends that reach the line: their alert write fails.
+    sqlx::query("ALTER TABLE ss_alerts RENAME TO ss_alerts_gone")
+        .execute(&h.db.owner)
+        .await
+        .expect("rename");
+    for n in 0..5 {
+        let cell = format!("+2773555021{n}");
+        h.person("Person", &cell, "active").await;
+        assert_eq!(h.ask(&cell, n).await.status, 202, "request {n}");
+    }
+    sqlx::query("ALTER TABLE ss_alerts_gone RENAME TO ss_alerts")
+        .execute(&h.db.owner)
+        .await
+        .expect("rename back");
+    assert!(h.alerts(ALERT_SURGE).await.is_empty());
+    // The next send still raises it, because the failed writes did not use up the hour's flag.
+    for n in 5..8 {
+        let cell = format!("+2773555021{n}");
+        h.person("Person", &cell, "active").await;
+        assert_eq!(h.ask(&cell, n).await.status, 202, "request {n}");
+    }
+    assert_eq!(h.alerts(ALERT_SURGE).await.len(), 1);
+    assert_eq!(h.codes_sent(), 8);
 }
 
 /// Guard: `release` is compare-and-delete. An older delivery's failure leaves a newer code (and
@@ -1299,7 +1392,7 @@ async fn team_auth_release_never_removes_a_newer_code() {
         .query_async(&mut *conn)
         .await
         .expect("exists");
-    assert_eq!(gap, 1, "the newer code's gap was removed");
+    assert_eq!(gap, 1, "release touched the gap");
     let ok = h
         .post(
             "/api/ss/team/auth/verify",
@@ -1490,7 +1583,7 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
         .await;
     assert_eq!(ok.status, 200, "{:?}", ok.body);
 
-    // A failing send releases the code and the gap, in the background too.
+    // A failing send releases the code (not the gap), in the background too.
     slow.fail.store(true, std::sync::atomic::Ordering::SeqCst);
     h.clear_gap(THABO).await;
     assert_eq!(
@@ -1504,7 +1597,6 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
     for _ in 0..60 {
         let held: i64 = redis::cmd("EXISTS")
             .arg(&h.team.keys_for(THABO)[0])
-            .arg(h.team.gap_key_for(THABO))
             .query_async(&mut *conn)
             .await
             .expect("exists");
@@ -1514,10 +1606,7 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(
-        released,
-        "the undelivered code and its gap were not released"
-    );
+    assert!(released, "the undelivered code was not released");
 }
 
 /// Guard: the answer to a sign-in is worked out before the session is committed. When the
@@ -1574,6 +1663,266 @@ async fn team_auth_address_limit_counts_issued_codes_only() {
         .post("/api/ss/team/auth/code", json!({"cell": "+27735550399"}))
         .await;
     assert_eq!(sixth.status, 429);
+}
+
+// ---- the capped refusal and the unlock (Ruling R158) ----------------------------------------
+
+impl Harness {
+    /// `/auth/verify` from a random address of its own, so the per address limit is not what a
+    /// test meets.
+    async fn verify_from_afar(&self, cell: &str, code: &str) -> Answer {
+        let ip = format!("10.5.{}.{}", rand::random::<u8>(), rand::random::<u8>());
+        self.send_with(
+            Method::POST,
+            "/api/ss/team/auth/verify",
+            Some(json!({"cell": cell, "code": code})),
+            None,
+            Some(TEAM_ORIGIN),
+            &ip,
+        )
+        .await
+    }
+}
+
+/// Guard: a capped number is told so honestly by `/auth/code` and `/auth/verify`, and a number
+/// nobody holds gets the very same answers and leaves no alert row.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_capped_answers_are_the_same_for_a_stranger() {
+    let h = Harness::new().await;
+    h.person("Thabo M.", THABO, "active").await;
+    let stranger = "+27735550177";
+    let mut answers = Vec::new();
+    for (i, cell) in [THABO, stranger].into_iter().enumerate() {
+        for n in 0..3 {
+            assert_eq!(h.ask(cell, i * 10 + n).await.status, 202);
+            // 111111 is wrong unless it is the code (one in a million).
+            let guess = match h.code_for(cell).as_deref() {
+                Some("111111") => "222222",
+                _ => "111111",
+            };
+            for _ in 0..5 {
+                h.verify_from_afar(cell, guess).await;
+            }
+        }
+        let code = h.ask(cell, i * 10 + 5).await;
+        let verify = h.verify_from_afar(cell, "111111").await;
+        answers.push((code, verify));
+    }
+    for (code, verify) in &answers {
+        assert_eq!(code.status, 429, "{:?}", code.body);
+        assert_eq!(code.error(), CAPPED_CODE);
+        assert_eq!(code.body["message"], CAPPED_MESSAGE);
+        assert_eq!(verify.status, 429, "{:?}", verify.body);
+        assert_eq!(verify.error(), CAPPED_CODE);
+    }
+    assert_eq!(answers[0].0.body, answers[1].0.body);
+    assert_eq!(answers[0].1.body, answers[1].1.body);
+    // Only the number on file left an alert row.
+    let alerts = h.alerts(ALERT_CAPPED).await;
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert!(alerts[0].0.starts_with(&h.team.cell_tag(THABO)));
+    let all: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_alerts")
+        .fetch_one(&h.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(all, 1);
+}
+
+/// Guard: a thousand numbers nobody holds, each capped, write no alert row (Ruling R159).
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_a_thousand_capped_strangers_write_no_alert_rows() {
+    let h = Harness::new().await;
+    for n in 0..1000 {
+        let cell = format!("+2779{:07}", n);
+        // The number has all its 24 hour codes already, so the next request is capped.
+        fill_window(&h, &h.team.keys_for(&cell)[4], 10, 1_000).await;
+        let answer = h.ask(&cell, n).await;
+        assert_eq!(answer.status, 429, "number {n}: {:?}", answer.body);
+    }
+    let all: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_alerts")
+        .fetch_one(&h.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(all, 0, "unknown numbers wrote alert rows");
+    // And no once-per-window flag either: a stranger costs Redis no per-number note.
+    let mut exists = redis::cmd("EXISTS");
+    for n in 0..1000 {
+        exists.arg(&h.team.keys_for(&format!("+2779{:07}", n))[6]);
+    }
+    let notes: i64 = exists
+        .query_async(&mut *h.redis.get().await.expect("redis"))
+        .await
+        .expect("exists");
+    assert_eq!(notes, 0);
+}
+
+/// Guard: one number on file, capped twice in a window, has one alert.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_a_capped_number_on_file_writes_one_alert_per_window() {
+    let h = Harness::new().await;
+    h.person("Thabo M.", THABO, "active").await;
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    assert_eq!(h.ask(THABO, 0).await.status, 429);
+    assert_eq!(h.ask(THABO, 1).await.status, 429);
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1);
+    let all: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_alerts")
+        .fetch_one(&h.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(all, 1);
+}
+
+/// Guard: the clearing job ends a capped alert once its window has passed and a surge alert once
+/// its hour is over, and leaves the open ones alone.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_ended_alerts_are_cleared() {
+    let h = Harness::with_limits(TeamLimits {
+        sends_per_hour_surge: 1,
+        ..TeamLimits::default()
+    })
+    .await;
+    h.person("Thabo M.", THABO, "active").await;
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    assert_eq!(h.ask(THABO, 0).await.status, 429);
+    h.person("Nandi P.", "+27735550102", "active").await;
+    assert_eq!(h.ask("+27735550102", 1).await.status, 202);
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1);
+    assert_eq!(h.alerts(ALERT_SURGE).await.len(), 1);
+
+    let job = auth::jobs().into_iter().next().expect("the clearing job");
+    assert_eq!(job.name, "team_sign_in_alerts_clear");
+    let state = EntrepreneurState::new(h.db.app.clone(), Ports::fakes().0, h.clock.clone());
+    // Nothing has ended yet.
+    job.run(&state).await.expect("job");
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1, "cleared too early");
+    // A day and an hour later: both are over.
+    h.clock.advance(Duration::hours(25));
+    job.run(&state).await.expect("job");
+    assert!(h.alerts(ALERT_CAPPED).await.is_empty());
+    assert!(h.alerts(ALERT_SURGE).await.is_empty());
+    let history: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ss_alerts WHERE cleared_at IS NOT NULL")
+            .fetch_one(&h.db.owner)
+            .await
+            .expect("count");
+    assert_eq!(history, 2, "cleared, not deleted");
+}
+
+const UNLOCK: &str = "/api/ss/entrepreneurs/people";
+
+/// Guards: an admin who may approve entrepreneurs unlocks a capped number: the owner can ask for
+/// a code and use it again, the open alert is cleared, and one activity line names the person by
+/// id, never by number.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_unlock_lets_a_capped_owner_back_in() {
+    let h = Harness::new().await;
+    let id = h.person("Thabo M.", THABO, "active").await;
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    let capped = h.ask(THABO, 0).await;
+    assert_eq!(capped.status, 429);
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1);
+
+    let url = format!("{UNLOCK}/{id}/unlock-sign-in");
+    let done = h.post_as_admin(&url, Some(Role::RunTheDay)).await;
+    assert_eq!(done.status, 200, "{:?}", done.body);
+    assert_eq!(done.body["unlocked"], true);
+    assert_eq!(done.headers["cache-control"], "no-store");
+    assert!(
+        h.alerts(ALERT_CAPPED).await.is_empty(),
+        "the alert stays open"
+    );
+
+    // The owner asks for a code and signs in with it.
+    let signed_in = h.sign_in(THABO).await;
+    assert_eq!(signed_in.status, 200, "{:?}", signed_in.body);
+
+    // One activity line, with the person's id and no number.
+    let lines: Vec<(String, Option<String>, String, String, String)> = sqlx::query_as(
+        "SELECT action, actor_id, target_kind, target_id, detail::text FROM audit_log \
+         WHERE action = $1",
+    )
+    .bind(UNLOCK_ACTION)
+    .fetch_all(&h.db.owner)
+    .await
+    .expect("lines");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(
+        lines[0].1.as_deref(),
+        Some(h.db.owner_admin.to_string().as_str())
+    );
+    assert_eq!(lines[0].2, "entrepreneur");
+    assert_eq!(lines[0].3, id.to_string());
+    assert!(!lines[0].4.contains("7355501"), "{}", lines[0].4);
+    assert!(!format!("{lines:?}").contains("7355501"));
+}
+
+/// Guard: a wrong-try cap is lifted the same way.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_unlock_lifts_the_wrong_try_cap() {
+    let h = Harness::new().await;
+    let id = h.person("Thabo M.", THABO, "active").await;
+    h.ask(THABO, 0).await;
+    fill_window(&h, &h.team.wrong_window_key_for(THABO), 15, 1_000).await;
+    let code = h.code_for(THABO).expect("a code");
+    let url = "/api/ss/team/auth/verify";
+    assert_eq!(
+        h.post(url, json!({"cell": THABO, "code": code}))
+            .await
+            .status,
+        429
+    );
+    let done = h
+        .post_as_admin(
+            &format!("{UNLOCK}/{id}/unlock-sign-in"),
+            Some(Role::Everything),
+        )
+        .await;
+    assert_eq!(done.status, 200);
+    assert_eq!(h.sign_in(THABO).await.status, 200);
+}
+
+/// Guards: who may unlock. A role without the permission gets 403 and nothing changes; with no
+/// admin at all, 401; an unknown person, 404.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_unlock_needs_the_permission_that_manages_entrepreneurs() {
+    let h = Harness::new().await;
+    let id = h.person("Thabo M.", THABO, "active").await;
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    assert_eq!(h.ask(THABO, 0).await.status, 429);
+    let url = format!("{UNLOCK}/{id}/unlock-sign-in");
+
+    let money = h.post_as_admin(&url, Some(Role::SeeMoney)).await;
+    assert_eq!(money.status, 403, "{:?}", money.body);
+    assert_eq!(money.error(), "not_allowed");
+    let nobody = h.post_as_admin(&url, None).await;
+    assert_eq!(nobody.status, 401, "{:?}", nobody.body);
+    let still_capped = h.ask(THABO, 1).await;
+    assert_eq!(
+        still_capped.status, 429,
+        "a refused unlock changed something"
+    );
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1);
+    let lines: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = $1")
+        .bind(UNLOCK_ACTION)
+        .fetch_one(&h.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(lines, 0);
+
+    let missing = h
+        .post_as_admin(
+            &format!("{UNLOCK}/{}/unlock-sign-in", Uuid::new_v4()),
+            Some(Role::Everything),
+        )
+        .await;
+    assert_eq!(missing.status, 404);
 }
 
 // ---- logs -----------------------------------------------------------------------------------

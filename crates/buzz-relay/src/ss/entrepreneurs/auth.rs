@@ -31,14 +31,23 @@
 //!   address (the IPv4 address, or the /64 of an IPv6 one; only requests that get past the gap
 //!   count), 30 checks a minute per address;
 //! * Ruling R141, per number over a rolling 24 hours ([`TeamLimits`]): 10 codes issued and 15 wrong
-//!   tries across all codes. Past either, the number gets no new code (the same neutral `202`) and
-//!   no more tries are checked until the window passes. That is logged once per window and raised
-//!   once as the alert [`ALERT_CAPPED`] (target: a keyed hash of the number, never the number);
-//! * a global count of codes sent an hour: past 300 one alert [`ALERT_SURGE`] is raised, and sending
-//!   goes on (blocking would lock everyone out during an attack).
+//!   tries across all codes. Past either, the number gets no new code and no more tries are
+//!   checked until the window passes. Ruling R158: that is answered honestly, `429
+//!   team_sign_in_capped` ([`CAPPED_MESSAGE`]), by `/auth/code` and `/auth/verify` alike and for
+//!   a number nobody holds exactly as for one on file, so it tells nothing about who is on file.
+//!   An admin who may approve entrepreneurs unlocks a number with `POST
+//!   /api/ss/entrepreneurs/people/{id}/unlock-sign-in` ([`UNLOCK_PERMISSION`]): it clears the
+//!   number's windows, ends the number's open alert and writes one activity line;
+//! * Ruling R159, alerts: [`ALERT_CAPPED`] is raised only for a number on file, after the answer
+//!   (as delivery is), once per number per window (the target is `<keyed hash>:<day>`, never the
+//!   number) and unknown numbers write no row at all. It is cleared when its window has passed
+//!   ([`jobs`]) or on unlock. A global count of codes sent an hour raises one [`ALERT_SURGE`] an
+//!   hour while the count is at or over 300 (a Redis flag per hour), cleared once that hour is
+//!   over; sending goes on (blocking would lock everyone out during an attack).
 //!
 //! They count every well-formed request alike, known number or not, so a limit answer reveals
-//! nothing.
+//! nothing. A code that could not be delivered is forgotten, but the 30 second gap stays, whether
+//! the number is on file or not, so a failed send is not a sign that a number is on file.
 //!
 //! ## The session
 //!
@@ -74,7 +83,7 @@ use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::map_response;
@@ -83,6 +92,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
+use buzz_core::ss::roles::Permission;
 use buzz_core::ss_entrepreneurs::lifecycle::{self, NextStep, Status};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -93,9 +103,11 @@ use uuid::Uuid;
 
 use super::jobs::Job;
 use super::EntrepreneurState;
+use crate::ss::activity::{self, Actor, Entry, Target};
 use crate::ss::auth_link::{
     body_refused, ip_bucket, token_shape_ok, too_many, unavailable, ClientIp,
 };
+use crate::ss::permission::{require, CurrentAdmin};
 use crate::ss::session::{error_response, keyed_hash, Delivery};
 
 /// The cookie that carries the session token.
@@ -153,10 +165,19 @@ impl Default for TeamLimits {
     }
 }
 
-/// The alert raised once per window for a number that hit a cap of [`TeamLimits`].
+/// The alert raised once per window for a number on file that hit a cap of [`TeamLimits`].
 pub const ALERT_CAPPED: &str = "team_sign_in_capped";
-/// The alert raised once per hour when more than `sends_per_hour_surge` codes were sent.
+/// The alert raised once per hour while `sends_per_hour_surge` codes or more were sent in it.
 pub const ALERT_SURGE: &str = "team_sign_in_send_surge";
+/// The error code of the honest refusal of a capped number (Ruling R158).
+pub const CAPPED_CODE: &str = "team_sign_in_capped";
+/// What a capped number is told.
+pub const CAPPED_MESSAGE: &str =
+    "Too many tries on this number today. Ask your Signal Story team to unlock it, or try again tomorrow.";
+/// The permission that unlocks a number (the one that manages entrepreneurs).
+pub const UNLOCK_PERMISSION: Permission = Permission::ApproveEntrepreneurs;
+/// The activity action the unlock writes.
+pub const UNLOCK_ACTION: &str = "entrepreneur.sign_in_unlocked";
 
 const LABEL_CELL: &[u8] = b"signalstory-team-cell-v1\0";
 const LABEL_CODE: &[u8] = b"signalstory-team-code-v1\0";
@@ -211,11 +232,12 @@ return 0
 ";
 
 /// Forget a code that could not be delivered, but only that code: `KEYS[1]` the code, `KEYS[2]`
-/// its try counter, `KEYS[3]` the resend gap, `ARGV[1]` the hash that was issued. A newer code
-/// (another hash) is left alone, with its tries and its gap.
+/// its try counter, `ARGV[1]` the hash that was issued. A newer code (another hash) is left alone,
+/// with its tries. The resend gap is never touched: a number nobody holds keeps its gap whatever
+/// happens, so a gap that is gone would be a sign that a send failed to a number on file.
 const RELEASE_SCRIPT: &str = "\
 if redis.call('GET', KEYS[1]) == ARGV[1] then
-  redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+  redis.call('DEL', KEYS[1], KEYS[2])
   return 1
 end
 return 0
@@ -368,6 +390,12 @@ impl TeamAuth {
         format!("ss:team:sends:{}", hex::encode(hash))
     }
 
+    /// Set while this hour's surge is already raised.
+    fn surge_flag_key(&self, hour: &str) -> String {
+        let hash = keyed_hash(&self.hash_key, LABEL_CELL, &[b"surge", hour.as_bytes()]);
+        format!("ss:team:surge:{}", hex::encode(hash))
+    }
+
     fn ip_hour_key(&self, ip: std::net::IpAddr) -> String {
         let hash = keyed_hash(&self.hash_key, LABEL_IP, &[ip_bucket(ip).as_slice()]);
         format!("ss:team:iphour:{}", hex::encode(hash))
@@ -458,18 +486,17 @@ impl TeamAuth {
         })
     }
 
-    /// Forget the code `hash` and the gap for `cell` (a code that could not be delivered must not
-    /// hold the person back), but only if `hash` is still the code that is kept: a newer code is
-    /// never removed by an older delivery's failure.
+    /// Forget the code `hash` for `cell` (a code that could not be delivered is of no use), but
+    /// only if `hash` is still the code that is kept: a newer code is never removed by an older
+    /// delivery's failure. The resend gap stays.
     pub(crate) async fn release(&self, cell: &str, hash: &str) {
         let released: Result<i64, ()> = async {
             let mut conn = self.redis.get().await.map_err(|_| ())?;
             redis::cmd("EVAL")
                 .arg(RELEASE_SCRIPT)
-                .arg(3)
+                .arg(2)
                 .arg(self.code_key(cell))
                 .arg(self.tries_key(cell))
-                .arg(self.gap_key(cell))
                 .arg(hash)
                 .query_async(&mut *conn)
                 .await
@@ -552,6 +579,20 @@ impl TeamAuth {
         Ok(set.is_some())
     }
 
+    /// Remove every key this module keeps for `cell`: windows, counts, gap, code and notes.
+    async fn clear_number(&self, cell: &str) -> Result<(), ()> {
+        let mut conn = self.redis.get().await.map_err(|_| ())?;
+        let mut del = redis::cmd("DEL");
+        del.arg(self.code_key(cell))
+            .arg(self.tries_key(cell))
+            .arg(self.gap_key(cell))
+            .arg(self.cell_hour_key(cell))
+            .arg(self.codes_window_key(cell))
+            .arg(self.wrong_window_key(cell))
+            .arg(self.capped_note_key(cell));
+        del.query_async::<()>(&mut *conn).await.map_err(|_| ())
+    }
+
     async fn forget(&self, key: &str) {
         if let Ok(mut conn) = self.redis.get().await {
             let _ = redis::cmd("DEL")
@@ -587,11 +628,53 @@ async fn raise_alert(
     .map(|_| ())
 }
 
-/// A number hit a cap of the window: log it once per window (by a short keyed tag, never the
-/// number) and raise [`ALERT_CAPPED`] once. If the alert cannot be written the once-per-window flag
-/// is dropped, so the next refusal tries again.
-async fn note_capped(state: &EntrepreneurState, team: &TeamAuth, cell: &str, cap: &'static str) {
-    let key = team.capped_note_key(cell);
+/// Run `work` after the answer has gone (a spawned task), or before it in tests
+/// ([`Delivery::Inline`]), so the answer's timing is the same whatever the work.
+async fn after_answer(
+    team: &TeamAuth,
+    work: impl std::future::Future<Output = ()> + Send + 'static,
+) {
+    match team.delivery {
+        Delivery::Inline => work.await,
+        Delivery::Background => {
+            tokio::spawn(work);
+        }
+    }
+}
+
+/// The honest refusal of a capped number (Ruling R158): the same for every well-formed number.
+fn capped_refusal() -> Response {
+    error_response(StatusCode::TOO_MANY_REQUESTS, CAPPED_CODE, CAPPED_MESSAGE)
+}
+
+/// The id of the person on file for `cell`, if any (a person who left is still on file).
+async fn person_on_file(pool: &PgPool, cell: &str) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM ss_entrepreneurs WHERE cell = $1")
+        .bind(cell)
+        .fetch_optional(pool)
+        .await
+}
+
+/// A number hit a cap of the window. Only a number on file is noted (Ruling R159): the alert target
+/// is `<keyed hash>:<day>`, so a number raises at most one a day, and a number nobody holds writes
+/// nothing, in Redis or in the database. Logged once per window (by a short keyed tag, never the
+/// number). If the alert cannot be written the once-per-window flag is dropped, so the next
+/// refusal tries again. Runs after the answer ([`after_answer`]).
+async fn note_capped(
+    state: EntrepreneurState,
+    team: Arc<TeamAuth>,
+    cell: String,
+    cap: &'static str,
+) {
+    match person_on_file(&state.pool, &cell).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return,
+        Err(error) => {
+            tracing::error!(error = %error, "team sign-in: could not look up a capped number");
+            return;
+        }
+    }
+    let key = team.capped_note_key(&cell);
     match team.set_once(&key, team.limits.window_secs).await {
         Ok(true) => {}
         Ok(false) => return,
@@ -600,16 +683,17 @@ async fn note_capped(state: &EntrepreneurState, team: &TeamAuth, cell: &str, cap
             return;
         }
     }
-    let tag = team.cell_tag(cell);
+    let tag = team.cell_tag(&cell);
     tracing::warn!(
         who = %&tag[..12],
         cap,
         "team sign-in: a number hit its cap, no new code until the window passes"
     );
+    let day = state.clock.now().format("%Y-%m-%d");
     if let Err(error) = raise_alert(
         &state.pool,
         ALERT_CAPPED,
-        &tag,
+        &format!("{tag}:{day}"),
         json!({"cap": cap, "windowSeconds": team.limits.window_secs}),
     )
     .await
@@ -619,20 +703,30 @@ async fn note_capped(state: &EntrepreneurState, team: &TeamAuth, cell: &str, cap
     }
 }
 
-/// One more code is being sent: count it, and raise [`ALERT_SURGE`] once when the hour's count
-/// crosses the surge line. Never blocks the send.
+/// One more code is being sent: count it, and while the hour's count is at or over the surge line
+/// raise [`ALERT_SURGE`] once for the hour (a Redis flag per hour). If the alert cannot be written
+/// the flag is dropped, so the next send tries again. Never blocks the send.
 async fn count_send(state: &EntrepreneurState, team: &TeamAuth) {
     let Ok((count, _)) = team.count(&team.sends_key(), 3600).await else {
         tracing::warn!("team sign-in: could not count a send");
         return;
     };
-    if count != team.limits.sends_per_hour_surge + 1 {
+    if count < team.limits.sends_per_hour_surge {
         return;
     }
     let hour = state.clock.now().format("%Y-%m-%dT%H").to_string();
+    let flag = team.surge_flag_key(&hour);
+    match team.set_once(&flag, 2 * 3600).await {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(()) => {
+            tracing::warn!("team sign-in: could not note a surge");
+            return;
+        }
+    }
     tracing::warn!(
         count,
-        "team sign-in: codes sent in an hour crossed the surge line"
+        "team sign-in: codes sent in an hour reached the surge line"
     );
     if let Err(error) = raise_alert(
         &state.pool,
@@ -643,6 +737,7 @@ async fn count_send(state: &EntrepreneurState, team: &TeamAuth) {
     .await
     {
         tracing::error!(error = %error, "team sign-in: could not raise the surge alert");
+        team.forget(&flag).await;
     }
 }
 
@@ -1069,14 +1164,21 @@ async fn request_code(
     };
     let (code, hash) = match team.issue_code(&cell).await {
         Ok(Issued::Code { code, hash }) => (code, hash),
-        Ok(Issued::CappedCodes) => {
-            // The same neutral answer: the number is over its codes of the window.
-            note_capped(&state, &team, &cell, "codes").await;
-            return code_accepted();
-        }
-        Ok(Issued::CappedWrongTries) => {
-            note_capped(&state, &team, &cell, "wrong_tries").await;
-            return code_accepted();
+        Ok(capped @ (Issued::CappedCodes | Issued::CappedWrongTries)) => {
+            // The honest refusal, the same for a number nobody holds. The note (and the alert,
+            // for a number on file only) is made after the answer.
+            let cap = if capped == Issued::CappedCodes {
+                "codes"
+            } else {
+                "wrong_tries"
+            };
+            let (state, team, cell) = (state.clone(), Arc::clone(&team), cell.clone());
+            let note = {
+                let team = Arc::clone(&team);
+                async move { note_capped(state, team, cell, cap).await }
+            };
+            after_answer(&team, note).await;
+            return capped_refusal();
         }
         Err(()) => return unavailable(),
     };
@@ -1096,19 +1198,14 @@ async fn request_code(
                 // The code is a secret; whatever the adapter put in its error, it is not logged.
                 let text = error.to_string().replace(&code, "******");
                 tracing::warn!(error = %text, "team sign-in: the code was not delivered");
-                // A code that never left must not hold the person back (the hourly count
-                // stays spent, so this cannot be used to ask for more than 5 an hour). Only this
-                // code is removed: a newer one is left alone.
+                // A code that never left is of no use. Only this code is removed (a newer one is
+                // left alone), and the gap stays, so the answer to a second request is the same
+                // for a number on file and one that is not.
                 team.release(&cell, &hash).await;
             }
         }
     };
-    match team.delivery {
-        Delivery::Inline => delivery.await,
-        Delivery::Background => {
-            tokio::spawn(delivery);
-        }
-    }
+    after_answer(&team, delivery).await;
     code_accepted()
 }
 
@@ -1158,8 +1255,12 @@ async fn verify_code(
         Ok(Checked::Right) => {}
         Ok(Checked::Wrong) => return wrong_code(),
         Ok(Checked::Capped) => {
-            note_capped(&state, &team, &cell, "wrong_tries").await;
-            return wrong_code();
+            let (state, team2, cell) = (state.clone(), Arc::clone(&team), cell.clone());
+            after_answer(&team, async move {
+                note_capped(state, team2, cell, "wrong_tries").await
+            })
+            .await;
+            return capped_refusal();
         }
         Err(()) => return unavailable(),
     }
@@ -1488,6 +1589,10 @@ pub fn routes() -> Router<EntrepreneurState> {
         .route("/api/ss/team/auth/signout", post(sign_out))
         .route("/api/ss/team/me", get(get_me).patch(patch_me))
         .route("/api/ss/team/tips/seen", post(tip_seen))
+        .route(
+            "/api/ss/entrepreneurs/people/{id}/unlock-sign-in",
+            post(unlock_sign_in),
+        )
         // Anyone on the internet can post here: the cap is checked while the body is read.
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
@@ -1508,9 +1613,113 @@ pub fn team_router(state: EntrepreneurState, team: Arc<TeamAuth>) -> Router {
     with_team(super::routes(), team).with_state(state)
 }
 
-/// The scheduled jobs of this module. None: an ended or expired session is a row of a few bytes,
-/// the sessions table has no index to find old rows by, and a person holds at most
-/// [`MAX_LIVE_SESSIONS`] live ones.
+/// How often the alert clearing runs.
+const CLEAR_EVERY: Duration = Duration::from_secs(600);
+
+/// Clear this module's alerts that are over (Ruling R159): a capped alert once its window
+/// ([`TeamLimits::window_secs`]) has passed since it was raised, a surge alert once the hour it
+/// was raised in is over (the next hour's own surge, if there is one, is a new alert). Reads the
+/// open alerts by the partial index `ss_alerts_one_open`; cleared history is never read. Returns
+/// how many were cleared.
+pub async fn clear_ended_alerts(state: &EntrepreneurState) -> Result<u64, sqlx::Error> {
+    let now = state.clock.now();
+    let window = TeamLimits::default().window_secs as f64;
+    let cleared = sqlx::query(
+        "UPDATE ss_alerts SET cleared_at = $1 \
+         WHERE cleared_at IS NULL AND ( \
+               (kind = $2 AND created_at <= $1 - $4::float8 * interval '1 second') \
+            OR (kind = $3 AND created_at < date_trunc('hour', $1)))",
+    )
+    .bind(now)
+    .bind(ALERT_CAPPED)
+    .bind(ALERT_SURGE)
+    .bind(window)
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    Ok(cleared)
+}
+
+/// The scheduled jobs of this module: the clearing of ended sign-in alerts. Nothing clears
+/// sessions: an ended or expired session is a row of a few bytes, the sessions table has no index
+/// to find old rows by, and a person holds at most [`MAX_LIVE_SESSIONS`] live ones.
 pub fn jobs() -> Vec<Job> {
-    Vec::new()
+    vec![Job::new(
+        "team_sign_in_alerts_clear",
+        CLEAR_EVERY,
+        |state| async move {
+            clear_ended_alerts(&state).await?;
+            Ok(())
+        },
+    )]
+}
+
+// ---- POST /api/ss/entrepreneurs/people/{id}/unlock-sign-in ----------------------------------
+
+/// Unlock a capped number (Ruling R158): the admin needs [`UNLOCK_PERMISSION`]. Clears every
+/// Redis key this module keeps for the number (the 24 hour windows, the hourly count, the gap, the
+/// code), ends the number's open capped alert and writes one activity line naming the person by id
+/// (never the number), in one transaction with the Redis clearing before the commit: if Redis
+/// fails nothing is recorded as done, if the commit fails the request is repeated safely.
+async fn unlock_sign_in(
+    State(state): State<EntrepreneurState>,
+    Team(team): Team,
+    admin: CurrentAdmin,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(e) = require(&admin, UNLOCK_PERMISSION) {
+        return e.into_response();
+    }
+    let cell: Option<String> =
+        match sqlx::query_scalar("SELECT cell FROM ss_entrepreneurs WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await
+        {
+            Ok(cell) => cell,
+            Err(error) => {
+                tracing::error!(error = %error, "team sign-in unlock: person lookup failed");
+                return unavailable();
+            }
+        };
+    let Some(cell) = cell else {
+        return error_response(StatusCode::NOT_FOUND, "not_found", "No such person.");
+    };
+    let result: Result<u64, ()> = async {
+        let mut tx = state.pool.begin().await.map_err(|_| ())?;
+        let cleared = sqlx::query(
+            "UPDATE ss_alerts SET cleared_at = $1 \
+             WHERE kind = $2 AND cleared_at IS NULL AND starts_with(target, $3)",
+        )
+        .bind(state.clock.now())
+        .bind(ALERT_CAPPED)
+        .bind(format!("{}:", team.cell_tag(&cell)))
+        .execute(&mut *tx)
+        .await
+        .map_err(
+            |error| tracing::error!(error = %error, "team sign-in unlock: alert clear failed"),
+        )?
+        .rows_affected();
+        activity::record(
+            &mut tx,
+            Entry {
+                actor: Actor::admin(admin.id),
+                action: UNLOCK_ACTION,
+                target: Target::new("entrepreneur", id),
+                details: json!({"clearedAlerts": cleared}),
+            },
+        )
+        .await
+        .map_err(
+            |error| tracing::error!(error = %error, "team sign-in unlock: no activity line"),
+        )?;
+        team.clear_number(&cell).await?;
+        tx.commit().await.map_err(|_| ())?;
+        Ok(cleared)
+    }
+    .await;
+    match result {
+        Ok(cleared) => Json(json!({"unlocked": true, "clearedAlerts": cleared})).into_response(),
+        Err(()) => unavailable(),
+    }
 }
