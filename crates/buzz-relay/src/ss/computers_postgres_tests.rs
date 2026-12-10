@@ -131,6 +131,12 @@ impl App {
             hash_key: Some(rand::random::<[u8; 32]>()),
             link_ttl: std::time::Duration::from_secs(900),
             delivery: Delivery::Inline,
+            connections: crate::ss::connections::ConnectionsState::new(
+                db.app.clone(),
+                None,
+                Arc::new(crate::ss::connections::Checks::new()),
+            ),
+            clock: Arc::new(super::invites::SystemClock),
         });
         let router = routes(auth);
         let mut conn = db.app.acquire().await.expect("acquire");

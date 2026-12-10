@@ -243,6 +243,11 @@ impl InviteApp {
             hash_key: Some(rand::random::<[u8; 32]>()),
             link_ttl: Duration::from_secs(15 * 60),
             delivery: Delivery::Inline,
+            connections: crate::ss::connections::ConnectionsState::new(
+                db.app.clone(),
+                None,
+                Arc::new(crate::ss::connections::Checks::new()),
+            ),
             clock: Arc::new(clock.clone()),
         });
         let router = routes(auth);
