@@ -1761,5 +1761,56 @@
       "ownAddress": "Own address",
       "title": "Website"
     }
+  },
+  "requests": {
+    "allClients": "All clients",
+    "cameIn": {
+      "addMore": "Add more",
+      "askChange": "Ask for a change",
+      "brand": "Brand",
+      "passedOn": {
+        "afterCall": "{person}, after a call",
+        "inChat": "{person}, in chat"
+      },
+      "photos": "Photos tab",
+      "talkToUs": "Talk to us"
+    },
+    "columns": {
+      "age": "Age",
+      "asks": "Asks for",
+      "cameIn": "Came in through",
+      "client": "From",
+      "open": "Open",
+      "state": "State",
+      "with": "With"
+    },
+    "filters": {
+      "all": "All",
+      "brand": "Brand",
+      "changes": "Changes",
+      "label": "Show requests",
+      "passedOn": "Passed on from a chat",
+      "photos": "Photos"
+    },
+    "open": "Open",
+    "state": {
+      "answered": "Answered",
+      "beingDone": "Being done",
+      "needsYou": "Needs you"
+    },
+    "table": {
+      "label": "Requests"
+    },
+    "tiles": {
+      "done": "Done by agents this week",
+      "oldest": "Oldest: {age}",
+      "open": "Open",
+      "usual": "Usual time to done",
+      "waiting": "Waiting for you"
+    },
+    "title": "Requests",
+    "with": {
+      "you": "You"
+    }
   }
 }
