@@ -49,8 +49,9 @@ fn credits_probe_relay(
             follows_workspace: true,
         });
     };
-    let origin = buzz_agent_pkg::credits_gateway::gateway_origin(requested)
-        .map_err(|_| "Colony could not read this business's address. Try again.".to_owned())?;
+    let origin = buzz_agent_pkg::credits_gateway::gateway_origin(requested).map_err(|_| {
+        "Signal Story could not read this business's address. Try again.".to_owned()
+    })?;
     Ok(ProbeRelay {
         relay: origin
             .replacen("https://", "wss://", 1)
@@ -196,7 +197,7 @@ pub async fn test_onboarding_connection(
         .find_map(|agent| resolve_command(agent).map(|path| (*agent, path)))
         .ok_or("Install this harness's ACP adapter, then check again.")?;
     let acp = resolve_command("buzz-acp")
-        .ok_or("The Colony agent harness is missing. Reinstall Colony.")?;
+        .ok_or("The Signal Story agent harness is missing. Reinstall Signal Story.")?;
     let mut command = Command::new(acp);
     command.arg("connection-test").arg("--json");
     if let Some(business) = business {

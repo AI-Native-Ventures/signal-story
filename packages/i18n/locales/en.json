@@ -1479,30 +1479,6 @@
     "showAll": "Show all {count}",
     "tags": "Narrow the search. Pick up to 3 tags."
   },
-  "testMode": {
-    "agentSwitch": "Test mode for {name}",
-    "banner": {
-      "off": "Test mode is off",
-      "on": "Test mode is on"
-    },
-    "block": {
-      "detail": "No messages, no charges, no live websites",
-      "lead": "Agents do the work but send nothing",
-      "switch": "On or off",
-      "title": "Test mode"
-    },
-    "confirm": {
-      "body": "Agents will send, charge and publish for real.",
-      "keep": "Keep test mode on",
-      "title": "Turn test mode off?",
-      "turnOff": "Turn it off"
-    },
-    "confirmAgent": {
-      "body": "{name} will send, charge and publish for real.",
-      "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
-      "title": "Turn test mode off for {name}?"
-    }
-  },
   "campaigns": {
     "addLead": "Add lead",
     "badge": {
@@ -1857,7 +1833,7 @@
     },
     "merchant": {
       "label": "Merchant account",
-      "value": "Shared with Colony, ID ending {last4}"
+      "value": "Shared with Signal Story, ID ending {last4}"
     },
     "methods": {
       "card": "Card payments",
@@ -2280,7 +2256,7 @@
         "usedFor": "Client photos, website backups"
       }
     },
-    "sharedWithColony": "Shared with Colony",
+    "sharedWithColony": "Shared with Signal Story",
     "tableLabel": "{group}: accounts",
     "tiles": {
       "connected": "Connected",
@@ -3504,6 +3480,30 @@
       "practice": "An agent plays the owner",
       "quiz": "{questions} questions, pass at {passAt}",
       "title": "Training before they start"
+    }
+  },
+  "testMode": {
+    "agentSwitch": "Test mode for {name}",
+    "banner": {
+      "off": "Test mode is off",
+      "on": "Test mode is on"
+    },
+    "block": {
+      "detail": "No messages, no charges, no live websites",
+      "lead": "Agents do the work but send nothing",
+      "switch": "On or off",
+      "title": "Test mode"
+    },
+    "confirm": {
+      "body": "Agents will send, charge and publish for real.",
+      "keep": "Keep test mode on",
+      "title": "Turn test mode off?",
+      "turnOff": "Turn it off"
+    },
+    "confirmAgent": {
+      "body": "{name} will send, charge and publish for real.",
+      "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
+      "title": "Turn test mode off for {name}?"
     }
   },
   "home": {

@@ -273,11 +273,11 @@ export function ConnectChoice({
         </ConnectCard>
         <ConnectCard
           chips={<ConnectChip>OpenRouter</ConnectChip>}
-          description="Runs inside Colony. Bring an OpenRouter key."
+          description="Runs inside Signal Story. Bring an OpenRouter key."
           id="colony"
           onSelect={() => setChoice("colony")}
           selected={choice === "colony"}
-          title="Colony Agent"
+          title="Signal Story Agent"
         />
       </ConnectChoices>
       <div className="c3fr-actions">

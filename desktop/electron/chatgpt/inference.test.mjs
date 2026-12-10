@@ -113,7 +113,7 @@ test("HTTP relay injects the main-only bearer and preview header, strips child a
     `Bearer ${tokens.access_token}`,
   );
   assert.equal(seen[0].init.headers["x-openai-chatpass-test"], "codex-direct");
-  assert.equal(seen[0].init.headers.originator, "Colony");
+  assert.equal(seen[0].init.headers.originator, "Signal Story");
   for (const key of [
     "chatgpt-account-id",
     "openai-organization",
@@ -580,8 +580,8 @@ test("isolated startup config and session env agree and contain no OAuth credent
   assert.deepEqual(JSON.parse(launch.env.CODEX_CONFIG), launch.config);
   assert.equal(launch.env.NO_BROWSER, "1");
   assert.deepEqual(launch.clientInfo, {
-    name: "Colony",
-    title: "Colony",
+    name: "Signal Story",
+    title: "Signal Story",
     version: "1.0.6",
   });
   for (const key of [

@@ -35,7 +35,7 @@ const CLOSE_LEVEL = 24;
 const reportTitle =
   process.env.COLONY3_REPORT_TITLE ??
   notes.title ??
-  "Colony 3.0 foundation proof";
+  "Signal Story 3.0 foundation proof";
 const reportLede = process.env.COLONY3_REPORT_LEDE ?? notes.lede;
 
 function decode(path) {

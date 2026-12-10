@@ -357,7 +357,7 @@ export function PrebuiltHeadHireDialogForm({
         >
           {hasSavedChoice
             ? "Same as your last hire. Change any of them."
-            : "This is your first hire, so pick all three. Next time Colony shows what you picked here."}
+            : "This is your first hire, so pick all three. Next time Signal Story shows what you picked here."}
         </p>
         {runtimesQueryIsPending ? (
           <p className="text-sm text-muted-foreground" role="status">
@@ -430,7 +430,7 @@ export function PrebuiltHeadHireDialogForm({
               {recoveryState === "checking"
                 ? "Checking for an unfinished hire."
                 : selectedRuntime && !hasSelectedModel
-                  ? "Choose a model before hiring. Colony will not create an agent without one."
+                  ? "Choose a model before hiring. Signal Story will not create an agent without one."
                   : "Pick all three to hire."}
             </p>
           ) : (

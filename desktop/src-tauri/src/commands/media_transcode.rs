@@ -91,8 +91,8 @@ fn choose_ffmpeg(
 pub(super) fn find_ffmpeg() -> Result<std::path::PathBuf, String> {
     let ffmpeg_path =
         choose_ffmpeg(bundled_ffmpeg(), || resolve_command("ffmpeg")).ok_or_else(|| {
-            "Colony could not find ffmpeg, which it needs to prepare voice notes, videos and \
-             HEIC photos. Reinstall Colony to restore it. A build run from source needs ffmpeg \
+            "Signal Story could not find ffmpeg, which it needs to prepare voice notes, videos and \
+             HEIC photos. Reinstall Signal Story to restore it. A build run from source needs ffmpeg \
              installed (macOS: brew install ffmpeg, Linux: sudo apt install ffmpeg, \
              Windows: winget install ffmpeg)."
                 .to_string()

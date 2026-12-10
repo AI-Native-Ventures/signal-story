@@ -396,7 +396,7 @@ export function CustomHarnessForm({
           <p className="text-sm font-medium text-foreground">
             Env vars
             <span className={PERSONA_LABEL_OPTIONAL_CLASS}>
-              (override at spawn time; Colony-managed vars always win)
+              (override at spawn time; Signal Story-managed vars always win)
             </span>
           </p>
           <EnvEditor

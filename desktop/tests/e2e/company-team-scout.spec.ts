@@ -61,7 +61,7 @@ async function setup(
     acpRuntimesCatalog: [
       {
         id: harness,
-        label: source === "claude-code" ? "Claude Code" : "Colony Agent",
+        label: source === "claude-code" ? "Claude Code" : "Signal Story Agent",
         availability: "available",
         command: harness,
         auth_status: {

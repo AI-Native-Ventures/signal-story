@@ -66,14 +66,14 @@ async function selectDropdownOption(
 const CATALOG_WITH_CLAUDE = [
   {
     id: "buzz-agent",
-    label: "Buzz Agent",
+    label: "Signal Story Agent",
     avatar_url: "",
     availability: "available",
     command: "buzz-agent",
     binary_path: "/usr/local/bin/buzz-agent",
     default_args: [],
     mcp_command: "buzz-dev-mcp",
-    install_hint: "Ships with the Buzz desktop app.",
+    install_hint: "Ships with the Signal Story desktop app.",
     install_instructions_url: "https://github.com/block/buzz",
     can_auto_install: false,
     underlying_cli_path: null,
@@ -102,14 +102,14 @@ const CATALOG_WITH_CLAUDE = [
 const CATALOG_WITH_CODEX = [
   {
     id: "buzz-agent",
-    label: "Buzz Agent",
+    label: "Signal Story Agent",
     avatar_url: "",
     availability: "available",
     command: "buzz-agent",
     binary_path: "/usr/local/bin/buzz-agent",
     default_args: [],
     mcp_command: "buzz-dev-mcp",
-    install_hint: "Ships with the Buzz desktop app.",
+    install_hint: "Ships with the Signal Story desktop app.",
     install_instructions_url: "https://github.com/block/buzz",
     can_auto_install: false,
     underlying_cli_path: null,
@@ -137,14 +137,14 @@ const CATALOG_WITH_CODEX = [
 const CATALOG_NONE_AVAILABLE = [
   {
     id: "buzz-agent",
-    label: "Buzz Agent",
+    label: "Signal Story Agent",
     avatar_url: "",
     availability: "not_installed",
     command: "buzz-agent",
     binary_path: null,
     default_args: [],
     mcp_command: "buzz-dev-mcp",
-    install_hint: "Ships with the Buzz desktop app.",
+    install_hint: "Ships with the Signal Story desktop app.",
     install_instructions_url: "https://github.com/block/buzz",
     can_auto_install: false,
     underlying_cli_path: null,
@@ -577,7 +577,7 @@ test.describe("global agent config screenshots", () => {
     );
 
     const harness = defaultsDialog.getByTestId("global-agent-default-harness");
-    await expect(harness).toHaveText("Colony Agent");
+    await expect(harness).toHaveText("Signal Story Agent");
     const provider = defaultsDialog.getByTestId("global-agent-provider");
     await expect(provider).toBeVisible();
     await waitForAnimations(page);
@@ -652,7 +652,7 @@ test.describe("global agent config screenshots", () => {
     });
   });
 
-  test.fixme("unset defaults persist the visible Buzz Agent fallback", async ({
+  test.fixme("unset defaults persist the visible Signal Story Agent fallback", async ({
     page,
   }) => {
     await installMockBridge(page);
@@ -665,7 +665,7 @@ test.describe("global agent config screenshots", () => {
     const defaultsDialog = page.getByTestId("agent-ai-defaults-dialog");
     await expect(
       defaultsDialog.getByTestId("global-agent-default-harness"),
-    ).toHaveText("Colony Agent");
+    ).toHaveText("Signal Story Agent");
 
     await defaultsDialog.getByTestId("global-agent-provider").click();
     await page.getByTestId("global-agent-provider-option-anthropic").click();
@@ -707,7 +707,7 @@ test.describe("global agent config screenshots", () => {
     await openCreateDialog(page);
 
     const defaults = page.getByTestId("agent-ai-defaults-notice");
-    await expect(defaults).toContainText("Buzz Agent");
+    await expect(defaults).toContainText("Signal Story Agent");
     await defaults
       .getByRole("button", { name: "Edit global defaults" })
       .click();
@@ -785,13 +785,17 @@ test.describe("global agent config screenshots", () => {
     await expect(harness).toBeVisible();
     await expect(harness).toContainText("Choose a harness");
 
-    await selectDropdownOption(page, harness, "Buzz Agent (not installed)");
+    await selectDropdownOption(
+      page,
+      harness,
+      "Signal Story Agent (not installed)",
+    );
     await expect(
       customSection
         .locator("p")
-        .filter({ hasText: "Buzz Agent is not installed." }),
+        .filter({ hasText: "Signal Story Agent is not installed." }),
     ).toContainText(
-      "Buzz Agent is not installed. Ships with the Buzz desktop app. Visit Settings > Agents to set it up.",
+      "Signal Story Agent is not installed. Ships with the Signal Story desktop app. Visit Settings > Agents to set it up.",
     );
     await expect(page.getByTestId("persona-dialog-submit")).toBeDisabled();
   });
@@ -836,7 +840,7 @@ test.describe("global agent config screenshots", () => {
       defaultsSection.getByText("Harness", { exact: true }),
     ).toBeVisible();
     await expect(
-      defaultsSection.getByText("Colony Agent", { exact: true }),
+      defaultsSection.getByText("Signal Story Agent", { exact: true }),
     ).toBeVisible();
 
     // Global provider satisfies the provider-default rule → submit enabled.

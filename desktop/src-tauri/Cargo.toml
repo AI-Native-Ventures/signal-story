@@ -8,7 +8,7 @@ members = ["crates/buzz-terminal"]
 [package]
 name = "buzz-desktop"
 version = "3.0.96"
-description = "Buzz desktop app"
+description = "Signal Story admin app"
 authors = ["you"]
 edition = "2021"
 
@@ -22,14 +22,14 @@ name = "buzz_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "colony-native-host"
+name = "signal-story-host"
 path = "src/electron_host/main.rs"
 required-features = ["electron-host"]
 
 [features]
 default = ["system-keyring"]
 # Headless host served to the Electron shell over stdio. Only the
-# `colony-native-host` binary enables it; ordinary Tauri builds never do.
+# `signal-story-host` binary enables it; ordinary Tauri builds never do.
 electron-host = []
 mesh-llm = ["dep:iroh", "dep:mesh-llm-sdk", "dep:mesh-llm-host-runtime", "dep:mesh-llm-client", "dep:mesh-llm-node", "dep:mesh-llm-system", "dep:mesh-llm-events"]
 # OS keyring backing for desktop secret storage (nsec private keys). When

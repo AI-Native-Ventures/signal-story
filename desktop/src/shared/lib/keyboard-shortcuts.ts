@@ -175,8 +175,8 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
   },
   {
     id: "open-terminal",
-    label: "Colony Term",
-    description: "Open or close Colony Term",
+    label: "Signal Story Term",
+    description: "Open or close Signal Story Term",
     keys: "⌘J",
     keysWindows: "Ctrl+J",
     category: "Messages",

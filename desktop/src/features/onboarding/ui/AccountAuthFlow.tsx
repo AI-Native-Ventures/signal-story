@@ -97,7 +97,7 @@ function screenTitle(
 ) {
   switch (state.screen) {
     case "choice":
-      return "Welcome to Colony";
+      return "Welcome to Signal Story";
     case "signup":
       return "Create your account";
     case "signin":

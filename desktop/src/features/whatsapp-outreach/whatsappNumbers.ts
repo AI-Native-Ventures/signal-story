@@ -495,7 +495,7 @@ export function whatsappAccountLookupMessage(
   message: string,
 ): string {
   if (code === WABA_NOT_VISIBLE_CODE) {
-    return "Colony's Meta key cannot see that WhatsApp account. In Meta Business Settings, give the Colony system user access to it, then try again.";
+    return "Signal Story's Meta key cannot see that WhatsApp account. In Meta Business Settings, give the Signal Story system user access to it, then try again.";
   }
   return message;
 }

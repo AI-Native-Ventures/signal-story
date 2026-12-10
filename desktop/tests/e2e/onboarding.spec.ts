@@ -531,7 +531,7 @@ test("non-local default auto-connects when the release flag is enabled", async (
     });
 });
 
-test("Welcome owner path connects AI, then opens a Colony business", async ({
+test("Welcome owner path connects AI, then opens a Signal Story business", async ({
   page,
 }) => {
   await seedActiveIdentity(page, BLANK_TYLER_IDENTITY);
@@ -603,7 +603,7 @@ test("Welcome owner path connects AI, then opens a Colony business", async ({
   await page.getByTestId("onboarding-test-connection").click();
   await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
   await page
-    .getByRole("button", { name: "Open my Colony", exact: true })
+    .getByRole("button", { name: "Open my Signal Story", exact: true })
     .click();
   await expect
     .poll(() =>
@@ -759,7 +759,7 @@ test("first-community direct join recovery can cancel community edits safely", a
     .fill("wss://onboarding.communities.buzz.xyz");
   await page.getByTestId("invite-redeem-submit").click();
   await expect(
-    page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+    page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Change community", exact: true })
@@ -771,7 +771,7 @@ test("first-community direct join recovery can cancel community edits safely", a
     .click();
 
   await expect(
-    page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+    page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
   ).toBeVisible();
   await expect(page.getByTestId("community-change-overlay")).toHaveCount(0);
   await expect(page.getByText("Create an identity key")).toHaveCount(0);
@@ -861,7 +861,7 @@ test("canceling recovery edits preserves an existing inactive community", async 
   }, COMMUNITY_ONBOARDING_TRANSACTION_STORAGE_KEY);
 
   await expect(
-    page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+    page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Change community", exact: true })
@@ -879,7 +879,7 @@ test("canceling recovery edits preserves an existing inactive community", async 
     .click();
   await expect(page.getByTestId("community-change-overlay")).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+    page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
   ).toBeVisible();
   await expect
     .poll(() =>
@@ -1036,7 +1036,7 @@ test("R17 provider discovery failure keeps the other connection paths available"
   // The other path stays open, but there is no Skip: only a tested connection
   // opens the app.
   await expect(
-    page.getByRole("radio", { name: "Colony Agent", exact: true }),
+    page.getByRole("radio", { name: "Signal Story Agent", exact: true }),
   ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Skip for now", exact: true }),
@@ -1196,7 +1196,7 @@ test("first-run onboarding posts the live Scout kickoff", async ({ page }) => {
   // Greeted by the name typed above  -  the @mention pill also files the opener
   // into the new user's Inbox mentions feed.
   await expect(page.getByTestId("message-timeline")).toContainText(
-    "Hi Morty QA, I'm Scout. Welcome to Colony.",
+    "Hi Morty QA, I'm Scout. Welcome to Signal Story.",
   );
   await expect(page.getByTestId("message-timeline")).toContainText(
     "What can I help you build?",
@@ -1232,7 +1232,7 @@ test("first-run onboarding lands before Welcome team bootstrap completes", async
   await expect(page.getByTestId("app-loading-gate")).toHaveCount(0);
   await publishWelcomeTeamPresence(page);
   await expect(page.getByTestId("message-timeline")).toContainText(
-    "Hi Morty QA, I'm Scout. Welcome to Colony.",
+    "Hi Morty QA, I'm Scout. Welcome to Signal Story.",
   );
   await page.waitForTimeout(1_500);
   expect(await commandCount(page, "create_managed_agent")).toBe(1);
@@ -1308,7 +1308,7 @@ test("R17 connection setup opens the designed workspace route", async ({
     page.getByRole("radio", { name: "Claude Code or Codex", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("radio", { name: "Colony Agent", exact: true }),
+    page.getByRole("radio", { name: "Signal Story Agent", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("radio", { name: "Bring your own key" }),

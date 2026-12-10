@@ -17,7 +17,8 @@ const BACKGROUND_BLOCKED_STATES = new Set<UpdateStatus["state"]>([
   "manual-required",
 ]);
 
-const DOWNLOAD_URL = "https://colony.global/#download";
+const DOWNLOAD_URL =
+  "https://github.com/AI-Native-Ventures/signal-story/releases";
 
 function toErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

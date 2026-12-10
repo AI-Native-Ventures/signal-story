@@ -103,7 +103,7 @@ pub(super) const OPENCODE_UNSUPPORTED_STEP: &str = "opencode-unsupported";
 pub(super) fn opencode_unsupported_step(os: &str, arch: &str) -> InstallStepResult {
     InstallStepResult {
         step: OPENCODE_UNSUPPORTED_STEP.to_string(),
-        command: format!("Colony OpenCode {MANAGED_OPENCODE_VERSION}"),
+        command: format!("Signal Story OpenCode {MANAGED_OPENCODE_VERSION}"),
         success: false,
         stdout: String::new(),
         stderr: format!("Start free is not available on {os}-{arch} yet."),
@@ -115,7 +115,7 @@ pub(super) fn opencode_unsupported_step(os: &str, arch: &str) -> InstallStepResu
 fn opencode_failed_step(stderr: String) -> InstallStepResult {
     InstallStepResult {
         step: "opencode".to_string(),
-        command: format!("Colony OpenCode {MANAGED_OPENCODE_VERSION}"),
+        command: format!("Signal Story OpenCode {MANAGED_OPENCODE_VERSION}"),
         success: false,
         stdout: String::new(),
         stderr,

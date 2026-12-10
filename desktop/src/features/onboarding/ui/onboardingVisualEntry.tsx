@@ -41,7 +41,7 @@ const data: OnboardingSceneData = {
   harnessLabel: scene.startsWith("openrouter")
     ? "OpenCode"
     : scene === "funding" || scene.startsWith("api-")
-      ? "Colony Agent"
+      ? "Signal Story Agent"
       : "Claude Code",
   harnessStatus:
     scene === "funding" || scene.startsWith("api-")
@@ -59,11 +59,11 @@ createRoot(document.getElementById("root") as HTMLElement).render(
       <QueryClientProvider client={queryClient}>
         {requestedReskin === "native-unavailable" ? (
           <NativeUnavailableScreen
-            body="Colony could not connect to the native startup bridge. Nothing was sent to the relay, and no fallback identity was created. Check the desktop host and try again."
+            body="Signal Story could not connect to the native startup bridge. Nothing was sent to the relay, and no fallback identity was created. Check the desktop host and try again."
             details="Native startup bridge: timed out after 10s"
             onBack={() => undefined}
             onRetry={() => undefined}
-            title="Colony could not start"
+            title="Signal Story could not start"
           />
         ) : requestedReskin === "invite" ? (
           <InviteSampleScene />

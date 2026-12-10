@@ -29,7 +29,7 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 
-test("mobile pairing retains the Colony icon and QR dimensions", async ({
+test("mobile pairing retains the Signal Story icon and QR dimensions", async ({
   page,
 }) => {
   await installMockBridge(page);
@@ -42,7 +42,7 @@ test("mobile pairing retains the Colony icon and QR dimensions", async ({
   await capture(page, "mobile-pairing");
 });
 
-test("bind consent loads the Colony icon at its existing size", async ({
+test("bind consent loads the Signal Story icon at its existing size", async ({
   page,
 }) => {
   await installMockBridge(page);
@@ -75,7 +75,7 @@ test("bind consent loads the Colony icon at its existing size", async ({
   });
   const icon = page
     .getByTestId("nostr-bind-page")
-    .getByRole("img", { name: "Colony", exact: true });
+    .getByRole("img", { name: "Signal Story", exact: true });
   await expect(icon).toBeVisible();
   await expect
     .poll(() =>
@@ -105,7 +105,7 @@ test("bind consent loads the Colony icon at its existing size", async ({
   expect(size.height).toBeCloseTo(size.rem * 3.5, 2);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
     "href",
-    "/colony-icon.svg",
+    "/signal-story-icon.svg",
   );
   await capture(page, "bind-consent");
 });

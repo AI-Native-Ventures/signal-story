@@ -17,7 +17,7 @@ use error::CliError;
 use nostr::Keys;
 use uuid::Uuid;
 
-/// Run the Colony CLI from raw arguments (including `argv[0]`).
+/// Run the Signal Story CLI from raw arguments (including `argv[0]`).
 ///
 /// Returns a process exit code (0 = success).
 ///
@@ -118,11 +118,11 @@ fn invoked_name(arg0: Option<&std::ffi::OsStr>) -> String {
 #[derive(Parser)]
 #[command(
     name = "colony",
-    about = "Colony CLI: work with your Colony community from the command line",
+    about = "Signal Story CLI: work with your Signal Story community from the command line",
     long_about = "\
-Colony CLI: work with your Colony community from the command line
+Signal Story CLI: work with your Signal Story community from the command line
 
-Colony sets the relay, identity and owner attestation for agents it runs. To run \
+Signal Story sets the relay, identity and owner attestation for agents it runs. To run \
 the CLI by hand, pass --relay, --private-key (hex or nsec) and, optionally, \
 --auth-tag (NIP-OA auth tag JSON).
 
@@ -132,7 +132,7 @@ Exit codes: 0=ok  1=bad input  2=relay/network error  3=auth error  4=other  5=w
 Errors are JSON on stderr: {\"error\": \"<category>\", \"message\": \"<detail>\"}"
 )]
 struct Cli {
-    /// Relay URL (http:// or https://). Defaults to the relay Colony configures.
+    /// Relay URL (http:// or https://). Defaults to the relay Signal Story configures.
     #[arg(
         long,
         env = "BUZZ_RELAY_URL",
@@ -425,7 +425,7 @@ impl RespondToArg {
 
 #[derive(Subcommand)]
 pub enum AgentsCmd {
-    /// Open a prefilled create-agent form in the owner's Colony app
+    /// Open a prefilled create-agent form in the owner's Signal Story app
     DraftCreate {
         /// Current channel UUID; the new agent is added here after save
         #[arg(long)]
@@ -437,7 +437,7 @@ pub enum AgentsCmd {
         #[arg(long)]
         system_prompt: String,
     },
-    /// Open a prefilled edit-agent form in the owner's Colony app
+    /// Open a prefilled edit-agent form in the owner's Signal Story app
     DraftUpdate {
         /// Current channel UUID
         #[arg(long)]
@@ -558,7 +558,7 @@ pub enum MessagesCmd {
         /// Message text, supports @mentions and markdown. Use '-' to read from stdin. Agents: chat text over 60 words is refused; send an article, post or draft with --doc, and put code in a fence with its language.
         #[arg(long)]
         content: String,
-        /// Send --content as a document card (a blog post, article, email or draft): Colony builds the fence, so no backticks are needed. The title is --title, or the text's first `# Title` line. Not word-capped.
+        /// Send --content as a document card (a blog post, article, email or draft): Signal Story builds the fence, so no backticks are needed. The title is --title, or the text's first `# Title` line. Not word-capped.
         #[arg(long, default_value_t = false)]
         doc: bool,
         /// Title of the document card (with --doc)
@@ -664,7 +664,7 @@ pub enum MessagesCmd {
         #[arg(long)]
         kinds: Option<String>,
     },
-    /// Get the containing thread for a message or Colony message link
+    /// Get the containing thread for a message or Signal Story message link
     #[command(
         after_help = "Examples:\n  colony messages thread --channel <UUID> --event <EVENT_ID>\n  colony messages thread --link 'colony://message?channel=<UUID>&id=<EVENT_ID>&thread=<ROOT_ID>'"
     )]
@@ -949,7 +949,7 @@ pub enum DesignCmd {
         /// The same local runtime used by this agent
         #[arg(long, value_enum)]
         runtime: DesignRuntime,
-        /// Current Colony channel for the owner review card
+        /// Current Signal Story channel for the owner review card
         #[arg(long, env = "BUZZ_GIT_ORIGIN_CHANNEL_ID", hide_env = true)]
         channel: Option<String>,
     },
@@ -1759,7 +1759,7 @@ pub enum ListsCmd {
         /// A note shown on the list (up to 500 characters)
         #[arg(long)]
         note: Option<String>,
-        /// Default WhatsApp template: its name, Colony title or template link
+        /// Default WhatsApp template: its name, Signal Story title or template link
         #[arg(long)]
         template: Option<String>,
         /// Template language code when the name has several languages
@@ -1827,7 +1827,7 @@ pub enum CampaignsCmd {
 pub enum WhatsappCmd {
     /// Show the connected number, quality, daily cap, sends today and any issue
     Status,
-    /// List approved templates: Colony title first, Meta name second, slots and buttons
+    /// List approved templates: Signal Story title first, Meta name second, slots and buttons
     #[command(args_conflicts_with_subcommands = true)]
     Templates {
         /// Ask WhatsApp for the current list first (owner or admin)
@@ -1844,7 +1844,7 @@ pub enum WhatsappCmd {
         /// Template language code
         #[arg(long, default_value = "en")]
         language: String,
-        /// The Colony display title, for example "Voice note offer"
+        /// The Signal Story display title, for example "Voice note offer"
         #[arg(long)]
         title: String,
         /// Only propose the title; the owner or an admin accepts it by renaming
@@ -2030,7 +2030,7 @@ pub enum WhatsappDesignCmd {
 pub enum WhatsappTemplatesCmd {
     /// Get one template: body with its slots, buttons, category, language and approval state
     Get {
-        /// Template name, Colony title, or a colony://template/<name>?lang=<code> link
+        /// Template name, Signal Story title, or a colony://template/<name>?lang=<code> link
         template: String,
     },
 }
@@ -3593,7 +3593,7 @@ pub enum MoneyCmd {
     /// List and transition client invoices
     #[command(subcommand)]
     Invoices(MoneyInvoicesCmd),
-    /// Record evidence for a payment already received outside Colony
+    /// Record evidence for a payment already received outside Signal Story
     #[command(subcommand)]
     Payments(MoneyPaymentsCmd),
     /// Record a credit note, external refund, or write-off
@@ -3646,7 +3646,7 @@ pub enum MoneyInvoicesCmd {
 
 #[derive(Subcommand)]
 pub enum MoneyPaymentsCmd {
-    /// Record evidence for a payment already received outside Colony
+    /// Record evidence for a payment already received outside Signal Story
     Record {
         /// Client channel UUID
         #[arg(long)]
@@ -3696,7 +3696,7 @@ impl MoneyAdjustmentArg {
 
 #[derive(Subcommand)]
 pub enum MoneyAdjustmentsCmd {
-    /// Record evidence for an adjustment already agreed or made outside Colony
+    /// Record evidence for an adjustment already agreed or made outside Signal Story
     Create {
         /// Client channel UUID
         #[arg(long)]
@@ -4144,7 +4144,7 @@ pub enum ProjectsCmd {
     Create {
         /// Project identifier (slug), up to 1024 bytes
         slug: String,
-        /// Member repository coordinate: bare Colony repo id (e.g. `colony`) or full
+        /// Member repository coordinate: bare Signal Story repo id (e.g. `colony`) or full
         /// `30617:<owner-hex>:<repo-d>` for cross-owner or colon-bearing repo ids.
         /// Omit to create a default repository named after the slug (requires `--channel`).
         #[arg(long = "repo")]
@@ -4188,7 +4188,7 @@ pub enum ProjectsCmd {
         #[arg(long = "repo", required = true)]
         repo: Vec<String>,
     },
-    /// Draft a project-linked channel for owner review in Colony
+    /// Draft a project-linked channel for owner review in Signal Story
     #[command(name = "add-channel")]
     AddChannel {
         /// Project home channel UUID from the current ACP [Context]
@@ -4655,7 +4655,7 @@ pub enum MediaCmd {
 pub enum MemCmd {
     /// List non-tombstoned memory entries
     Ls {
-        /// Owner pubkey (hex). Overrides the owner Colony configured for this agent.
+        /// Owner pubkey (hex). Overrides the owner Signal Story configured for this agent.
         #[arg(long)]
         owner: Option<String>,
         /// Agent pubkey (hex) to read as this key's owner.
@@ -4736,7 +4736,7 @@ pub enum MemCmd {
 /// Subcommands for `colony credits`.
 #[derive(Subcommand)]
 pub enum CreditsCmd {
-    /// Correct provisional Colony Agent usage from OpenRouter attribution (operator only).
+    /// Correct provisional Signal Story Agent usage from OpenRouter attribution (operator only).
     ReconcileAi {
         /// Original durable gateway request UUID.
         #[arg(long)]
@@ -4941,7 +4941,7 @@ async fn run(cli: Cli) -> Result<(), CliError> {
     // The keypair IS the identity — no tokens, no other auth.
     let private_key_str = cli.private_key.ok_or_else(|| {
         CliError::Auth(
-            "no identity key is configured (run this from a Colony agent, or pass --private-key)"
+            "no identity key is configured (run this from a Signal Story agent, or pass --private-key)"
                 .into(),
         )
     })?;
@@ -5054,7 +5054,7 @@ mod tests {
             "--channel",
             "9a1657ac-f7aa-5db0-b632-d8bbeb6dfb50",
         ])
-        .expect("design new accepts the Colony gateway runtime");
+        .expect("design new accepts the Signal Story gateway runtime");
         assert!(matches!(
             cli.command,
             Cmd::Design(DesignCmd::New {
