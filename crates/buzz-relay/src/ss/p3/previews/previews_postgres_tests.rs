@@ -613,7 +613,7 @@ mod postgres_tests {
             let claimed = outbox::claim(&mut conn, now, 10).await.unwrap();
             assert_eq!(claimed.len(), 1, "failure {} claim", n + 1);
             assert_eq!(claimed[0].id, row.id);
-            let failed = outbox::fail(&mut conn, row.id, "cloudflare_503", now)
+            let failed = outbox::fail(&mut conn, &claimed[0], "cloudflare_503", now)
                 .await
                 .unwrap()
                 .expect("the row was running");
@@ -642,15 +642,15 @@ mod postgres_tests {
         // It works at last: done, and the alert is cleared.
         let claimed = outbox::claim(&mut conn, now, 10).await.unwrap();
         assert_eq!(claimed.len(), 1);
-        assert!(outbox::complete(&mut conn, row.id, now).await.unwrap());
+        assert!(outbox::complete(&mut conn, &claimed[0], now).await.unwrap());
         assert_eq!(open_alerts(&t.app).await, 0);
         assert!(outbox::claim(&mut conn, now + Duration::days(2), 10)
             .await
             .unwrap()
             .is_empty());
         // Finishing again is refused: the row is not running.
-        assert!(!outbox::complete(&mut conn, row.id, now).await.unwrap());
-        assert!(outbox::fail(&mut conn, row.id, "x", now)
+        assert!(!outbox::complete(&mut conn, &claimed[0], now).await.unwrap());
+        assert!(outbox::fail(&mut conn, &claimed[0], "x", now)
             .await
             .unwrap()
             .is_none());
@@ -694,7 +694,7 @@ mod postgres_tests {
 
     #[tokio::test]
     #[ignore = "requires Postgres"]
-    async fn a_lost_claim_counts_as_a_failure_and_reaches_the_alert() {
+    async fn a_lost_claim_counts_as_a_failure_with_backoff_and_reaches_the_alert() {
         let t = TestDb::new().await;
         let (site, version) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
@@ -702,29 +702,148 @@ mod postgres_tests {
             .await
             .unwrap();
         let mut now = t0();
-        // The worker takes the row and dies, six times. The lease is the only thing that frees it.
-        for turn in 0..6 {
+        // The worker takes the row and dies, six times. Each time the lease ends the row is
+        // charged one failed attempt and waits out the same backoff as any failure.
+        let expected_minutes = [1, 5, 30, 120, 360, 360];
+        for (turn, minutes) in expected_minutes.into_iter().enumerate() {
             let claimed = outbox::claim(&mut conn, now, 10).await.unwrap();
             assert_eq!(claimed.len(), 1, "turn {turn}");
             assert_eq!(claimed[0].state, OutboxState::Running);
+            assert!(claimed[0].claim_id.is_some());
             // Held: not due until the lease ends.
+            let lease_end = now + Duration::seconds(outbox::CLAIM_LEASE_SECS);
+            assert!(
+                outbox::claim(&mut conn, lease_end - Duration::seconds(1), 10)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+            // The lease ends: the claim hands out nothing, and the row is queued with backoff.
+            assert!(outbox::claim(&mut conn, lease_end, 10)
+                .await
+                .unwrap()
+                .is_empty());
+            let lost = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
+            assert_eq!(lost.state, "queued", "turn {turn}");
+            assert_eq!(lost.claim_id, None);
+            assert_eq!(lost.attempts, i32::try_from(turn + 1).unwrap());
+            assert_eq!(lost.last_error_code.as_deref(), Some("lease_lost"));
+            assert_eq!(lost.next_at, lease_end + Duration::minutes(minutes));
+            assert_eq!(open_alerts(&t.app).await, if turn + 1 >= 5 { 1 } else { 0 });
+            // Not due before the backoff is over, due right after.
             assert!(outbox::claim(
                 &mut conn,
-                now + Duration::seconds(outbox::CLAIM_LEASE_SECS - 1),
+                lease_end + Duration::minutes(minutes) - Duration::seconds(1),
                 10
             )
             .await
             .unwrap()
             .is_empty());
-            now += Duration::seconds(outbox::CLAIM_LEASE_SECS);
+            now = lease_end + Duration::minutes(minutes);
         }
-        let row_now = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
-        assert_eq!(row_now.attempts, 5, "five lost claims");
-        assert_eq!(open_alerts(&t.app).await, 1);
         // An admin's try again forgets the failures.
         assert!(outbox::requeue(&mut conn, row.id, now).await.unwrap());
         let row_now = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
         assert_eq!((row_now.attempts, row_now.state.as_str()), (0, "queued"));
+    }
+
+    /// Important 1: a worker whose lease ran out cannot finish or fail the row another worker now
+    /// holds. The row is claimed, the lease runs out, a second worker claims it, and then the
+    /// first worker's `fail` and `complete` are both refused; the second completes it once.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn a_stale_worker_cannot_finish_or_fail_a_row_another_worker_holds() {
+        let t = TestDb::new().await;
+        let (site, version) = website_with_version(&t.app).await;
+        let mut conn = t.app.acquire().await.unwrap();
+        let (row, _) = outbox::enqueue(&mut conn, site, OutboxKind::PaymentPaid, version, t0())
+            .await
+            .unwrap();
+
+        // Worker one takes it.
+        let one = outbox::claim(&mut conn, t0(), 10).await.unwrap().remove(0);
+        // Its lease runs out: the row is queued with backoff (attempt 1, one minute) and worker
+        // two takes it when that is over.
+        let lease_end = t0() + Duration::seconds(outbox::CLAIM_LEASE_SECS);
+        assert!(outbox::claim(&mut conn, lease_end, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        let after_backoff = lease_end + Duration::minutes(1);
+        let two = outbox::claim(&mut conn, after_backoff, 10)
+            .await
+            .unwrap()
+            .remove(0);
+        assert_eq!(two.id, row.id);
+        assert_ne!(one.claim_id, two.claim_id, "every claim is a new claim");
+
+        // Worker one finally answers. Both of its answers are refused and change nothing.
+        let late = after_backoff + Duration::seconds(30);
+        assert!(outbox::fail(&mut conn, &one, "late_failure", late)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(!outbox::complete(&mut conn, &one, late).await.unwrap());
+        let held = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
+        assert_eq!(held.state, "running", "still worker two's");
+        assert_eq!(held.claim_id, two.claim_id);
+        assert_eq!(held.attempts, 1, "only the lost lease was charged");
+        assert_eq!(held.last_error_code.as_deref(), Some("lease_lost"));
+
+        // Worker two completes it, once.
+        assert!(outbox::complete(&mut conn, &two, late).await.unwrap());
+        assert!(!outbox::complete(&mut conn, &two, late).await.unwrap());
+        // After it is done a stale fail still changes nothing, and nothing runs the work again.
+        assert!(outbox::fail(&mut conn, &one, "later_still", late)
+            .await
+            .unwrap()
+            .is_none());
+        let done = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
+        assert_eq!(done.state, "done");
+        assert_eq!(done.claim_id, None);
+        assert!(outbox::claim(&mut conn, late + Duration::days(30), 10)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn an_admin_try_again_leaves_a_running_row_alone() {
+        let t = TestDb::new().await;
+        let (site, version) = website_with_version(&t.app).await;
+        let mut conn = t.app.acquire().await.unwrap();
+        let (row, _) = outbox::enqueue(&mut conn, site, OutboxKind::PublishLive, version, t0())
+            .await
+            .unwrap();
+        let claimed = outbox::claim(&mut conn, t0(), 10).await.unwrap().remove(0);
+        assert!(!outbox::requeue(&mut conn, row.id, t0()).await.unwrap());
+        let still = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
+        assert_eq!(still.state, "running");
+        assert_eq!(still.claim_id, claimed.claim_id);
+        // Once the worker fails it, the admin can put it back.
+        outbox::fail(&mut conn, &claimed, "boom", t0())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(outbox::requeue(&mut conn, row.id, t0()).await.unwrap());
+        let queued = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
+        assert_eq!((queued.state.as_str(), queued.attempts), ("queued", 0));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_outbox_refuses_a_version_of_another_website() {
+        let t = TestDb::new().await;
+        let (site_a, _version_a) = website_with_version(&t.app).await;
+        let (_site_b, version_b) = website_with_version(&t.app).await;
+        let mut conn = t.app.acquire().await.unwrap();
+        let refused =
+            outbox::enqueue(&mut conn, site_a, OutboxKind::PublishLive, version_b, t0()).await;
+        assert!(matches!(
+            refused,
+            Err(outbox::OutboxError::VersionNotOfWebsite)
+        ));
     }
 
     #[tokio::test]
@@ -825,6 +944,8 @@ mod postgres_tests {
                     Bind::Bytes(v) => q.bind(v),
                     Bind::Time(v) => q.bind(v),
                     Bind::Int(v) => q.bind(v),
+                    Bind::Float(v) => q.bind(v),
+                    Bind::Ints(v) => q.bind(v),
                 };
             }
             let lines: Vec<String> = q.fetch_all(&mut *tx).await.unwrap();
@@ -843,6 +964,8 @@ mod postgres_tests {
             Bytes(Vec<u8>),
             Time(DateTime<Utc>),
             Int(i64),
+            Float(f64),
+            Ints(Vec<i64>),
         }
 
         let now = Utc::now();
@@ -888,15 +1011,17 @@ mod postgres_tests {
         );
 
         // The outbox claim on 100,000 rows, 1% of them due.
+        // The real statement, from the SQL layer (not a copy).
         let claim_ms = explain(
             &t,
             "outbox claim (FOR UPDATE SKIP LOCKED, limit 10)",
-            "UPDATE ss_website_outbox o SET attempts = o.attempts, state = 'running', \
-                    next_at = $1 + make_interval(secs => 600.0), updated_at = $1 \
-             WHERE o.id IN (SELECT id FROM ss_website_outbox \
-                            WHERE state IN ('queued', 'running') AND next_at <= $1 \
-                            ORDER BY next_at LIMIT 10 FOR UPDATE SKIP LOCKED)",
-            vec![Bind::Time(now)],
+            &db::claim_outbox_sql(false),
+            vec![
+                Bind::Time(now),
+                Bind::Int(10),
+                Bind::Float(600.0),
+                Bind::Ints(outbox::BACKOFF_SECS.to_vec()),
+            ],
         )
         .await;
         assert!(claim_ms < 20.0, "the outbox claim took {claim_ms} ms");

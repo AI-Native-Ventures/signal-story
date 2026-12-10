@@ -12,7 +12,7 @@
 //!   the active preview of a business            `ss_previews_one_active_idx`, one probe;
 //!   next version number                         one backwards probe of `(website_id, n)`;
 //!   events and change asks of a preview         a range of their `(preview_id, ...)` index;
-//!   revoke all links of a preview               a range of `ss_preview_tokens_active_idx`;
+//!   revoke all links of a preview               a range of `ss_preview_tokens_preview_idx`;
 //!   outbox claim                                a range of `ss_website_outbox_due_idx`, which holds
 //!                                               only queued and running rows, LIMIT n;
 //!   outbox enqueue                              one probe of the unique `(website_id, kind,
@@ -603,8 +603,8 @@ pub async fn counter(conn: &mut PgConnection, key: &str) -> Result<i64, sqlx::Er
 // ---- outbox ---------------------------------------------------------------------------------
 
 /// The columns of `ss_website_outbox`, in the order [`OutboxRow`] reads them.
-const OUTBOX_COLUMNS: &str =
-    "id, website_id, kind, version_id, state, attempts, next_at, last_error_code, created_at";
+const OUTBOX_COLUMNS: &str = "id, website_id, kind, version_id, state, attempts, next_at, \
+     last_error_code, claim_id, created_at";
 
 /// One piece of publishing work (`ss_website_outbox`).
 #[derive(Debug, Clone, FromRow)]
@@ -625,6 +625,9 @@ pub struct OutboxRow {
     pub next_at: DateTime<Utc>,
     /// The code of the last failure.
     pub last_error_code: Option<String>,
+    /// The claim the row is held under while it is `running` (set afresh by every claim); `None`
+    /// in every other state. `complete_outbox` and `fail_outbox` must present it.
+    pub claim_id: Option<Uuid>,
     /// When the row was made.
     pub created_at: DateTime<Utc>,
 }
@@ -677,78 +680,120 @@ pub async fn outbox_row(
     .await
 }
 
-/// Claim up to `limit` rows that are due at `now`, oldest first, for `lease_secs` seconds.
+/// The SQL of the outbox claim, shared by [`claim_outbox`] and the cost test (which explains it).
 ///
-/// `FOR UPDATE SKIP LOCKED` makes two workers claim different rows. A claimed row is `running`
-/// with `next_at` moved to the end of its lease; a `running` row whose lease ran out is claimed
-/// again and counts as one failed attempt (a worker that died is a failed run), so a row that
-/// kills its worker cannot loop without reaching the alert. Reads only
-/// `ss_website_outbox_due_idx`.
+/// `$1` is now, `$2` the limit, `$3` the lease in seconds and `$4` the retry delays in seconds
+/// (the failure schedule). With `for_website` the claim is limited to one website (`$5`).
+///
+/// A due `queued` row becomes `running` under a fresh `claim_id`. A due `running` row is one whose
+/// lease ran out (its worker died or is too slow): it counts as one failed attempt, loses its
+/// claim, and goes back to `queued` with the backoff for its new attempt count, so a row that
+/// kills its worker is retried on the same 1m, 5m, 30m, 2h, 6h schedule as any failure and reaches
+/// the alert. Reads only `ss_website_outbox_due_idx`.
+pub fn claim_outbox_sql(for_website: bool) -> String {
+    let columns = OUTBOX_COLUMNS
+        .split(", ")
+        .map(|c| format!("o.{c}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let scope = if for_website {
+        " AND website_id = $5"
+    } else {
+        ""
+    };
+    format!(
+        "UPDATE ss_website_outbox o SET \
+                attempts = o.attempts + CASE WHEN o.state = 'running' THEN 1 ELSE 0 END, \
+                state = CASE WHEN o.state = 'running' THEN 'queued' ELSE 'running' END, \
+                claim_id = CASE WHEN o.state = 'running' THEN NULL ELSE gen_random_uuid() END, \
+                last_error_code = CASE WHEN o.state = 'running' THEN 'lease_lost' \
+                                       ELSE o.last_error_code END, \
+                next_at = CASE WHEN o.state = 'running' \
+                    THEN $1 + make_interval(secs => \
+                        ($4::bigint[])[LEAST(o.attempts + 1, cardinality($4::bigint[]))]::float8) \
+                    ELSE $1 + make_interval(secs => $3) END, \
+                updated_at = $1 \
+         WHERE o.id IN ( \
+             SELECT id FROM ss_website_outbox \
+             WHERE state IN ('queued', 'running') AND next_at <= $1{scope} \
+             ORDER BY next_at LIMIT $2 FOR UPDATE SKIP LOCKED) \
+         RETURNING {columns}"
+    )
+}
+
+/// Claim up to `limit` rows that are due at `now`, oldest first, for `lease_secs` seconds; with
+/// `website_id` only that website's rows.
+///
+/// `FOR UPDATE SKIP LOCKED` makes two workers claim different rows. The rows that come back in
+/// state `running` are the ones this caller now holds, each under its own `claim_id`. Rows that
+/// come back `queued` had lost their lease: they were counted as a failed attempt and put back
+/// with backoff, and the caller must not run them (see [`claim_outbox_sql`]).
 pub async fn claim_outbox(
     conn: &mut PgConnection,
     now: DateTime<Utc>,
     limit: i64,
     lease_secs: i64,
+    delays_secs: &[i64],
+    website_id: Option<Uuid>,
 ) -> Result<Vec<OutboxRow>, sqlx::Error> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE ss_website_outbox o SET \
-                attempts = o.attempts + CASE WHEN o.state = 'running' THEN 1 ELSE 0 END, \
-                state = 'running', \
-                next_at = $1 + make_interval(secs => $3), \
-                updated_at = $1 \
-         WHERE o.id IN ( \
-             SELECT id FROM ss_website_outbox \
-             WHERE state IN ('queued', 'running') AND next_at <= $1 \
-             ORDER BY next_at LIMIT $2 FOR UPDATE SKIP LOCKED) \
-         RETURNING {}",
-        OUTBOX_COLUMNS
-            .split(", ")
-            .map(|c| format!("o.{c}"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )))
-    .bind(now)
-    .bind(limit)
-    .bind(lease_secs as f64)
-    .fetch_all(&mut *conn)
-    .await
+    let sql = claim_outbox_sql(website_id.is_some());
+    let query = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(now)
+        .bind(limit)
+        .bind(lease_secs as f64)
+        .bind(delays_secs);
+    match website_id {
+        Some(id) => query.bind(id).fetch_all(&mut *conn).await,
+        None => query.fetch_all(&mut *conn).await,
+    }
 }
 
-/// Mark a running row done. `false` when it is not running (someone else finished it).
+/// Mark a running row done, if it is still held under `claim_id`. `false` when the claim is not
+/// the row's current one (the lease ran out and the row is queued, or held by another worker, or
+/// already done): a stale worker changes nothing.
 pub async fn complete_outbox(
     conn: &mut PgConnection,
     id: Uuid,
+    claim_id: Uuid,
     now: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
     let done = sqlx::query(
-        "UPDATE ss_website_outbox SET state = 'done', last_error_code = NULL, updated_at = $2 \
-         WHERE id = $1 AND state = 'running'",
+        "UPDATE ss_website_outbox SET state = 'done', claim_id = NULL, last_error_code = NULL, \
+                updated_at = $3 \
+         WHERE id = $1 AND state = 'running' AND claim_id = $2",
     )
     .bind(id)
+    .bind(claim_id)
     .bind(now)
     .execute(&mut *conn)
     .await?;
     Ok(done.rows_affected() == 1)
 }
 
-/// Record a failed run of a running row: attempts go up by one and the row is queued again after
-/// `delays_secs[attempts - 1]` seconds (the last delay repeats once the list runs out). Returns
-/// the row after the change, or `None` when it was not running. `delays_secs` must not be empty.
+/// The SQL of [`fail_outbox`], shared with the cost test.
+pub const FAIL_OUTBOX_SQL: &str = "UPDATE ss_website_outbox SET attempts = attempts + 1, \
+        state = 'queued', claim_id = NULL, last_error_code = $3, updated_at = $5, \
+        next_at = $5 + make_interval(secs => \
+            ($4::bigint[])[LEAST(attempts + 1, cardinality($4::bigint[]))]::float8) \
+     WHERE id = $1 AND state = 'running' AND claim_id = $2";
+
+/// Record a failed run of a row held under `claim_id`: attempts go up by one and the row is queued
+/// again after `delays_secs[attempts - 1]` seconds (the last delay repeats once the list runs
+/// out). Returns the row after the change, or `None` when the claim is not the row's current one
+/// (a stale worker changes nothing). `delays_secs` must not be empty.
 pub async fn fail_outbox(
     conn: &mut PgConnection,
     id: Uuid,
+    claim_id: Uuid,
     code: &str,
     delays_secs: &[i64],
     now: DateTime<Utc>,
 ) -> Result<Option<OutboxRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE ss_website_outbox SET attempts = attempts + 1, state = 'queued', \
-                last_error_code = $2, updated_at = $4, \
-                next_at = $4 + make_interval(secs => \
-                    ($3::bigint[])[LEAST(attempts + 1, cardinality($3::bigint[]))]::float8) \
-         WHERE id = $1 AND state = 'running' RETURNING {OUTBOX_COLUMNS}"
+        "{FAIL_OUTBOX_SQL} RETURNING {OUTBOX_COLUMNS}"
     )))
     .bind(id)
+    .bind(claim_id)
     .bind(code)
     .bind(delays_secs)
     .bind(now)
@@ -757,7 +802,8 @@ pub async fn fail_outbox(
 }
 
 /// Put a finished or failing row back in the queue for its next turn, now. Used by an admin
-/// "try again". Attempts reset to zero.
+/// "try again". Attempts reset to zero. A running row is left alone (`false`): a second run must
+/// not start while a worker holds it.
 pub async fn requeue_outbox(
     conn: &mut PgConnection,
     id: Uuid,
@@ -765,7 +811,8 @@ pub async fn requeue_outbox(
 ) -> Result<bool, sqlx::Error> {
     let done = sqlx::query(
         "UPDATE ss_website_outbox SET state = 'queued', attempts = 0, next_at = $2, \
-                last_error_code = NULL, updated_at = $2 WHERE id = $1",
+                last_error_code = NULL, claim_id = NULL, updated_at = $2 \
+         WHERE id = $1 AND state <> 'running'",
     )
     .bind(id)
     .bind(now)

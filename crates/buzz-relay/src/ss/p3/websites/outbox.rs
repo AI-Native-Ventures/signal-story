@@ -10,9 +10,15 @@
 //! A failed run is retried after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours. On the
 //! fifth failure one alert is raised for the row (`ss_alerts`, kind `website_outbox_stuck`, target
 //! the row id: at most one is open at a time) and the row keeps being retried every 6 hours until
-//! it works or a person looks at it. A worker that dies while holding a row loses its claim after
-//! [`CLAIM_LEASE_SECS`]; the next claim counts that as a failed run, so a row that kills its worker
-//! cannot loop without reaching the alert. When the row finally works, its alert is cleared.
+//! it works or a person looks at it. When the row finally works, its alert is cleared.
+//!
+//! Every claim gives the row a fresh `claim_id`, and [`complete`] and [`fail`] must present the
+//! claim they got (the [`OutboxItem`] that [`claim`] returned). A worker whose run outlived its
+//! [`CLAIM_LEASE_SECS`] lease has a stale claim: its `complete` and `fail` change nothing, so
+//! they cannot finish or fail a row another worker now holds. The lost lease itself counts as a
+//! failed run with its backoff and error code `lease_lost`: the row goes back to the queue and
+//! is not handed out in the same claim, so a row that kills its worker is retried on the
+//! 1m, 5m, 30m, 2h, 6h schedule and reaches the alert.
 //!
 //! Cost shape: enqueue is one probe of the unique `(website_id, kind, version_id)` index. The claim
 //! reads only `ss_website_outbox_due_idx`, which holds queued and running rows and nothing else, so
@@ -38,6 +44,9 @@ pub const CLAIM_LEASE_SECS: i64 = 600;
 
 /// The `ss_alerts.kind` of a row that keeps failing.
 pub const ALERT_KIND: &str = "website_outbox_stuck";
+
+/// The composite foreign key that ties an outbox row's version to its website.
+const VERSION_OF_WEBSITE_CONSTRAINT: &str = "ss_website_outbox_version_of_website_fkey";
 
 /// What the publisher has to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,6 +116,9 @@ pub enum OutboxError {
     /// A row holds a value the code does not know (the table checks them, so this is a bug).
     #[error("unexpected outbox row: {0}")]
     BadRow(String),
+    /// The version is not a version of the website the work is for.
+    #[error("the version belongs to another website")]
+    VersionNotOfWebsite,
 }
 
 /// One row of work, with its enums parsed.
@@ -128,6 +140,9 @@ pub struct OutboxItem {
     pub next_at: DateTime<Utc>,
     /// The code of the last failure.
     pub last_error_code: Option<String>,
+    /// The claim this item was taken under (`Some` for what [`claim`] returns). [`complete`] and
+    /// [`fail`] need it to match the row's current claim.
+    pub claim_id: Option<Uuid>,
 }
 
 impl TryFrom<OutboxRow> for OutboxItem {
@@ -147,6 +162,7 @@ impl TryFrom<OutboxRow> for OutboxItem {
             attempts: row.attempts,
             next_at: row.next_at,
             last_error_code: row.last_error_code,
+            claim_id: row.claim_id,
         })
     }
 }
@@ -170,8 +186,16 @@ pub async fn enqueue(
     version_id: Uuid,
     now: DateTime<Utc>,
 ) -> Result<(OutboxItem, bool), OutboxError> {
-    let (row, created) =
-        db::enqueue_outbox(conn, website_id, kind.as_str(), version_id, now).await?;
+    let (row, created) = db::enqueue_outbox(conn, website_id, kind.as_str(), version_id, now)
+        .await
+        .map_err(|error| match &error {
+            sqlx::Error::Database(db_error)
+                if db_error.constraint() == Some(VERSION_OF_WEBSITE_CONSTRAINT) =>
+            {
+                OutboxError::VersionNotOfWebsite
+            }
+            _ => OutboxError::Db(error),
+        })?;
     Ok((OutboxItem::try_from(row)?, created))
 }
 
@@ -194,33 +218,52 @@ async fn raise_alert(conn: &mut PgConnection, item: &OutboxItem) -> Result<bool,
     Ok(raised.rows_affected() > 0)
 }
 
-/// Take up to `limit` due rows for a worker. Rows whose earlier claim ran out come back too, with
-/// one more failed attempt, and raise their alert when that makes five.
+/// Take up to `limit` due rows for a worker; each item carries the claim it was taken under.
+///
+/// Rows whose earlier lease ran out are not handed out: they get one more failed attempt, go back
+/// to the queue with the backoff for it (error code `lease_lost`) and raise their alert when that
+/// makes five. They use up some of `limit`.
 pub async fn claim(
     conn: &mut PgConnection,
     now: DateTime<Utc>,
     limit: i64,
 ) -> Result<Vec<OutboxItem>, OutboxError> {
-    let rows = db::claim_outbox(conn, now, limit, CLAIM_LEASE_SECS).await?;
-    let mut items = Vec::with_capacity(rows.len());
+    let rows = db::claim_outbox(conn, now, limit, CLAIM_LEASE_SECS, &BACKOFF_SECS, None).await?;
+    split_claimed(conn, rows).await
+}
+
+/// Raise the alert of every returned row that has failed five times, and keep the rows that are
+/// now held (`running`) for the caller.
+async fn split_claimed(
+    conn: &mut PgConnection,
+    rows: Vec<OutboxRow>,
+) -> Result<Vec<OutboxItem>, OutboxError> {
+    let mut held = Vec::with_capacity(rows.len());
     for row in rows {
         let item = OutboxItem::try_from(row)?;
         if item.attempts >= ALERT_AFTER_FAILURES {
             raise_alert(conn, &item).await?;
         }
-        items.push(item);
+        if item.state == OutboxState::Running {
+            held.push(item);
+        }
     }
-    Ok(items)
+    Ok(held)
 }
 
-/// A worker finished a row it holds. Clears the row's alert. `false` when the row is not running
-/// (the claim ran out and someone else has it).
+/// A worker finished a row it holds. Clears the row's alert. `false`, and nothing changes, when
+/// `claim` is not the row's current claim (the lease ran out; the row was queued again or another
+/// worker holds it) or the row is not running.
 pub async fn complete(
     conn: &mut PgConnection,
-    id: Uuid,
+    claim: &OutboxItem,
     now: DateTime<Utc>,
 ) -> Result<bool, OutboxError> {
-    if !db::complete_outbox(conn, id, now).await? {
+    let id = claim.id;
+    let Some(claim_id) = claim.claim_id else {
+        return Ok(false);
+    };
+    if !db::complete_outbox(conn, id, claim_id, now).await? {
         return Ok(false);
     }
     sqlx::query(
@@ -246,14 +289,19 @@ pub struct Failed {
 
 /// A worker's run of a row it holds failed with `code` (a short code, never free text from a
 /// stranger). The row is queued again after the backoff for its failure count, and the fifth
-/// failure raises one alert. `None` when the row is not running.
+/// failure raises one alert. `None`, and nothing changes, when `claim` is not the row's current
+/// claim (the lease ran out and the row was queued again or another worker holds it).
 pub async fn fail(
     conn: &mut PgConnection,
-    id: Uuid,
+    claim: &OutboxItem,
     code: &str,
     now: DateTime<Utc>,
 ) -> Result<Option<Failed>, OutboxError> {
-    let Some(row) = db::fail_outbox(conn, id, code, &BACKOFF_SECS, now).await? else {
+    let Some(claim_id) = claim.claim_id else {
+        return Ok(None);
+    };
+    let Some(row) = db::fail_outbox(conn, claim.id, claim_id, code, &BACKOFF_SECS, now).await?
+    else {
         return Ok(None);
     };
     let item = OutboxItem::try_from(row)?;
@@ -266,6 +314,7 @@ pub async fn fail(
 }
 
 /// Put a row back in the queue to run now, with its failures forgotten (an admin's "try again").
+/// `false` when there is no such row or a worker holds it right now (it is running).
 pub async fn requeue(
     conn: &mut PgConnection,
     id: Uuid,

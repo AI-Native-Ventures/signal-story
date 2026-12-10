@@ -33,7 +33,7 @@
 --                      active preview of a business (partial unique index: one probe). Board lists
 --                      are keyset on (state, updated_at, id): one range that stops at LIMIT.
 --   ss_preview_tokens  read by token_hash (primary key): one probe. Revoke all of a preview: a range
---                      of ss_preview_tokens_active_idx (preview_id) over that preview's few tokens.
+--                      of ss_preview_tokens_preview_idx (preview_id) over that preview's few tokens.
 --   ss_preview_events  one row per open or state change, read by (preview_id, at, id) range.
 --   ss_preview_change_asks  a handful per preview, read by (preview_id, created_at) range.
 --   ss_website_outbox  enqueue is one probe of the unique (website_id, kind, version_id) index.
@@ -74,7 +74,9 @@ CREATE TABLE ss_website_versions (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Versions of one website are numbered 1, 2, 3, ... and the same zip is the same version.
     CONSTRAINT ss_website_versions_n_unique UNIQUE (website_id, n),
-    CONSTRAINT ss_website_versions_zip_unique UNIQUE (website_id, zip_sha256)
+    CONSTRAINT ss_website_versions_zip_unique UNIQUE (website_id, zip_sha256),
+    -- The target of the outbox's composite foreign key: a version of THIS website.
+    CONSTRAINT ss_website_versions_website_id_id_unique UNIQUE (website_id, id)
 );
 
 CREATE TABLE ss_previews (
@@ -115,9 +117,8 @@ CREATE TABLE ss_preview_tokens (
     revoked_reason  TEXT        CHECK (revoked_reason IS NULL OR char_length(revoked_reason) BETWEEN 1 AND 60)
 );
 
--- Revoking every link of a preview reads only its live tokens.
-CREATE INDEX ss_preview_tokens_active_idx ON ss_preview_tokens (preview_id) WHERE revoked_at IS NULL;
--- The foreign key, and "all links ever made for a preview".
+-- The foreign key, "all links ever made for a preview" and revoking the live ones: a preview has a
+-- handful of tokens, so one range of this index with a revoked_at filter is enough.
 CREATE INDEX ss_preview_tokens_preview_idx ON ss_preview_tokens (preview_id);
 
 CREATE TABLE ss_preview_events (
@@ -147,21 +148,31 @@ CREATE TABLE ss_website_outbox (
     website_id       UUID        NOT NULL REFERENCES ss_websites (id),
     kind             TEXT        NOT NULL
                      CHECK (kind IN ('commit_version', 'publish_live', 'live_check', 'payment_paid')),
-    version_id       UUID        NOT NULL REFERENCES ss_website_versions (id),
+    version_id       UUID        NOT NULL,
     state            TEXT        NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done')),
     attempts         INTEGER     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     next_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The claim a running row is held under: set afresh by every claim, cleared when the row
+    -- is finished, failed or its lease is lost. complete and fail must present it, so a worker
+    -- whose lease ran out cannot finish or fail a row another worker now holds.
+    claim_id         UUID,
     last_error_code  TEXT        CHECK (last_error_code IS NULL OR char_length(last_error_code) BETWEEN 1 AND 100),
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- The same work for the same version is queued once.
-    CONSTRAINT ss_website_outbox_once UNIQUE (website_id, kind, version_id)
+    CONSTRAINT ss_website_outbox_once UNIQUE (website_id, kind, version_id),
+    -- The version belongs to the website the work is for.
+    CONSTRAINT ss_website_outbox_version_of_website_fkey
+        FOREIGN KEY (website_id, version_id) REFERENCES ss_website_versions (website_id, id),
+    -- A running row is always held under a claim.
+    CONSTRAINT ss_website_outbox_running_has_claim
+        CHECK (state <> 'running' OR claim_id IS NOT NULL)
 );
 
 -- The claim: due work, oldest first. Done rows are not in the index.
 CREATE INDEX ss_website_outbox_due_idx ON ss_website_outbox (next_at) WHERE state IN ('queued', 'running');
 -- The foreign key from the version.
-CREATE INDEX ss_website_outbox_version_idx ON ss_website_outbox (version_id);
+CREATE INDEX ss_website_outbox_version_idx ON ss_website_outbox (website_id, version_id);
 
 CREATE TABLE ss_counters (
     key         TEXT        PRIMARY KEY CHECK (char_length(key) BETWEEN 1 AND 100),
