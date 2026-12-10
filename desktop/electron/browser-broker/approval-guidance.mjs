@@ -1,6 +1,6 @@
 /** Next action while the app is preparing a managed browser task. */
 export const BROWSER_ACCESS_PENDING_GUIDANCE =
-  "Colony is preparing the browser for this task. Wait for it to become available, and do not ask the person to approve it in chat.";
+  "Signal Story is preparing the browser for this task. Wait for it to become available, and do not ask the person to approve it in chat.";
 
 /** Next action after a person explicitly stopped a managed browser task. */
 export const BROWSER_RESUME_PENDING_GUIDANCE =

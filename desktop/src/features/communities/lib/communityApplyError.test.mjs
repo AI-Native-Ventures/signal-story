@@ -9,13 +9,13 @@ const MEMBERSHIP_ERROR =
 
 test("known membership error becomes plain copy and keeps the raw text", () => {
   const copy = describeCommunityApplyError({
-    communityName: "Colony",
+    communityName: "Signal Story",
     error: MEMBERSHIP_ERROR,
     hasOtherCommunities: true,
   });
   assert.equal(
     copy.message,
-    "You don’t have access to Colony. Switch to another community or remove it from this device.",
+    "You don’t have access to Signal Story. Switch to another community or remove it from this device.",
   );
   assert.equal(copy.detail, MEMBERSHIP_ERROR);
   assert.equal(copy.isMembershipError, true);
@@ -24,13 +24,13 @@ test("known membership error becomes plain copy and keeps the raw text", () => {
 
 test("membership copy does not point at other communities when there are none", () => {
   const copy = describeCommunityApplyError({
-    communityName: "Colony",
+    communityName: "Signal Story",
     error: MEMBERSHIP_ERROR,
     hasOtherCommunities: false,
   });
   assert.equal(
     copy.message,
-    "You don’t have access to Colony. Remove it from this device, or ask the owner for an invitation.",
+    "You don’t have access to Signal Story. Remove it from this device, or ask the owner for an invitation.",
   );
 });
 
@@ -46,7 +46,7 @@ test("membership copy falls back to a neutral name", () => {
 
 test("other errors keep their original text and show no details line", () => {
   const copy = describeCommunityApplyError({
-    communityName: "Colony",
+    communityName: "Signal Story",
     error: "Temporary community connection failure.",
     hasOtherCommunities: true,
   });
@@ -64,12 +64,12 @@ test("every refusal the workspace detects gets the plain membership copy", () =>
   ]) {
     assert.equal(isRelayMembershipDeniedError(shape), true, shape);
     const copy = describeCommunityApplyError({
-      communityName: "Colony",
+      communityName: "Signal Story",
       error: shape,
       hasOtherCommunities: false,
     });
     assert.equal(copy.isMembershipError, true, shape);
-    assert.match(copy.message, /^You don’t have access to Colony\./);
+    assert.match(copy.message, /^You don’t have access to Signal Story\./);
   }
 });
 
@@ -81,7 +81,7 @@ const RAW_RELAY_TEXT = /relay returned \d{3}|query failed|relay unreachable/i;
 test("Retry while still refused: Details is the plain reason, never the wrapper text", () => {
   for (const hasOtherCommunities of [true, false]) {
     const copy = describeCommunityApplyError({
-      communityName: "Colony",
+      communityName: "Signal Story",
       error: GATE_STRING,
       hasOtherCommunities,
     });
@@ -97,7 +97,7 @@ test("Retry while still refused: Details is the plain reason, never the wrapper 
 
 test("first view and Retry show the same Details text for the same refusal", () => {
   const firstView = describeCommunityApplyError({
-    communityName: "Colony",
+    communityName: "Signal Story",
     // The gate hands the screen its already-normalised detail.
     error: "You must be a relay member to access this relay",
     hasOtherCommunities: true,
@@ -108,7 +108,7 @@ test("first view and Retry show the same Details text for the same refusal", () 
     "relay_membership_required",
   ]) {
     const afterRetry = describeCommunityApplyError({
-      communityName: "Colony",
+      communityName: "Signal Story",
       error: retryError,
       hasOtherCommunities: true,
     });
@@ -121,11 +121,11 @@ test("Retry with other relay errors shows one plain sentence and no raw text", (
   for (const [raw, plain] of [
     [
       "relay owned-agent query failed: relay returned 500 Internal Server Error: upstream exploded",
-      "Colony could not reach this community. Try again.",
+      "Signal Story could not reach this community. Try again.",
     ],
     [
       "relay returned 502 Bad Gateway: nope",
-      "Colony could not reach this community. Try again.",
+      "Signal Story could not reach this community. Try again.",
     ],
     ["relay unreachable: request timed out", "Can't reach the relay."],
     [
@@ -134,7 +134,7 @@ test("Retry with other relay errors shows one plain sentence and no raw text", (
     ],
   ]) {
     const copy = describeCommunityApplyError({
-      communityName: "Colony",
+      communityName: "Signal Story",
       error: raw,
       hasOtherCommunities: true,
     });

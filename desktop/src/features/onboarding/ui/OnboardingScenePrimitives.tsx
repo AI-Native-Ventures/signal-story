@@ -93,7 +93,7 @@ export function Brand() {
   return (
     <div className="brand">
       <AntMark />
-      <span>colony</span>
+      <span>Signal Story</span>
     </div>
   );
 }

@@ -82,7 +82,7 @@ const debit = (view) =>
 test("the board's words are drawn from the model, placeholders unchanged", () => {
   const view = screen();
   assert.ok(view.getByText("Connected"));
-  assert.ok(view.getByText("Shared with Colony, ID ending 2291"));
+  assert.ok(view.getByText("Shared with Signal Story, ID ending 2291"));
   assert.ok(view.getByText("A reference starting SS"));
   assert.ok(view.getByText("[PAYOUT TIMING]"), "the placeholder is kept");
   assert.ok(view.getByText("2 minutes ago"));

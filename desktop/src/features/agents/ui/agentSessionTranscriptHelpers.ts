@@ -65,7 +65,10 @@ export function parsePromptText(text: string): {
     .filter((s) => s.body.trim().length > 0)
     .map((section) => ({
       ...section,
-      title: section.title.replace(/^Buzz event/i, "Colony event"),
+      title: section.title.replace(
+        /^(?:buzz|colony|signal story) event/i,
+        "Signal Story event",
+      ),
     }));
   if (sections.length === 0) {
     return {
@@ -79,7 +82,7 @@ export function parsePromptText(text: string): {
 
   const eventSection = sections.find((section) => {
     const title = section.title.toLowerCase();
-    return /^(?:buzz|colony) event/.test(title);
+    return /^(?:buzz|colony|signal story) event/.test(title);
   });
   const eventContent = eventSection
     ? extractEventContent(eventSection.body)
@@ -93,7 +96,7 @@ export function parsePromptText(text: string): {
   return {
     sections,
     userText: eventContent,
-    userTitle: eventKind ? titleCase(eventKind) : "Colony event",
+    userTitle: eventKind ? titleCase(eventKind) : "Signal Story event",
     userPubkey: eventAuthorPubkey,
     userEventId: eventId,
   };
@@ -477,10 +480,10 @@ function semanticTurnTitle(
     }
     case "buzz-event":
       return attributes.type
-        ? `Colony event: ${attributes.type}`
-        : "Colony event";
+        ? `Signal Story event: ${attributes.type}`
+        : "Signal Story event";
     case "buzz-events":
-      return `Colony events , ${attributes.count} events`;
+      return `Signal Story events , ${attributes.count} events`;
     case "what-you-were-working-on":
       return "What you were working on";
     case "new-message-arrived-while-you-were-working":

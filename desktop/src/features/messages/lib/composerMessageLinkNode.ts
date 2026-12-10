@@ -443,11 +443,11 @@ function composerLinkPresentation(
   }
 
   return {
-    ariaLabel: "Colony link",
+    ariaLabel: "Signal Story link",
     channelName: "",
     dataAttributes: {},
     icon: "message",
-    label: "Colony link",
+    label: "Signal Story link",
   };
 }
 

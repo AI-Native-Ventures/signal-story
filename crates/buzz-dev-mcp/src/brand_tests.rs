@@ -8,7 +8,7 @@ use std::path::Path;
 #[test]
 fn bootstrap_points_agents_at_the_colony_command() {
     let text = build_bootstrap_with(Path::new("/work"), "bash", true);
-    assert!(text.contains("Colony is connected"), "{text}");
+    assert!(text.contains("Signal Story is connected"), "{text}");
     assert!(text.contains("`colony --help`"), "{text}");
     assert!(
         !text.to_ascii_lowercase().contains("buzz"),

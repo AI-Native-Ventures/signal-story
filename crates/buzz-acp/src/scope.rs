@@ -115,7 +115,7 @@ impl SessionScope {
     ///    tag scopes to that canonical root; a top-level mention (no thread
     ///    tags) opens a new thread rooted at the triggering event id.
     ///
-    /// Thread roots are resolved with [`parse_thread_tags`], i.e. Buzz's shared
+    /// Thread roots are resolved with [`parse_thread_tags`], i.e. Signal Story's shared
     /// [`buzz_core::nip10`] canonical-root rules — a malformed marker id is
     /// ignored (treated as top-level), and a lone `root` marker with no `reply`
     /// is top-level, matching relay ingest.

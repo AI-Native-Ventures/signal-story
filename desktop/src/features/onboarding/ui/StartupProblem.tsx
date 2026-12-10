@@ -13,7 +13,7 @@ const STORY: FirstRunStory = {
   footer: (
     <span className="c3fr-story-reassure">
       <ShieldIcon size={18} />
-      Nothing you’ve made is lost while Colony recovers.
+      Nothing you’ve made is lost while Signal Story recovers.
     </span>
   ),
 };

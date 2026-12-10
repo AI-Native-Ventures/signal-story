@@ -131,7 +131,7 @@ fn the_template_carries_exactly_one_current_section() {
 #[test]
 fn a_fresh_nest_never_says_the_old_name_in_agents_md() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     let agents_md = root.join("AGENTS.md");
@@ -364,7 +364,7 @@ fn refresh_rewrites_the_markers_of_every_pairing_and_keeps_the_notes_below() {
     for pairing in PAIRINGS {
         for version in [Some("6"), Some("1"), None] {
             let tmp = tempfile::tempdir().unwrap();
-            let root = tmp.path().join(".colony");
+            let root = tmp.path().join(".signal-story");
             seed_old_nest(&root, pairing, version);
 
             ensure_nest_at(&root).unwrap();
@@ -390,7 +390,7 @@ fn refresh_rewrites_the_markers_of_every_pairing_and_keeps_the_notes_below() {
 fn refresh_is_a_no_op_the_second_time() {
     for pairing in PAIRINGS {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join(".colony");
+        let root = tmp.path().join(".signal-story");
         seed_old_nest(&root, pairing, Some("6"));
 
         ensure_nest_at(&root).unwrap();
@@ -408,7 +408,7 @@ fn refresh_then_upsert_ends_with_one_current_section_and_the_notes_unchanged() {
     // regeneration that renders the roster.
     for pairing in PAIRINGS {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join(".colony");
+        let root = tmp.path().join(".signal-story");
         seed_old_nest(&root, pairing, Some("6"));
 
         ensure_nest_at(&root).unwrap();
@@ -432,7 +432,7 @@ fn refresh_rewrites_an_unmatched_legacy_opening_marker_and_keeps_what_follows() 
     // No closing marker. The legacy line becomes the current one so no legacy
     // marker survives; the next upsert treats it like any unmatched opening line.
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     fs::create_dir_all(&root).unwrap();
     write_agents_md(
         &root,
@@ -468,7 +468,7 @@ fn refresh_leaves_a_file_with_no_section_to_the_full_template() {
     // The existing fail-safe: no section of either generation, so the file is
     // replaced by the template, which carries the current markers.
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     fs::create_dir_all(&root).unwrap();
     write_agents_md(&root, "# Only my text\n");
     fs::write(root.join(".nest-agents-version"), "6\n").unwrap();
@@ -490,4 +490,90 @@ fn migrate_legacy_markers_leaves_current_markers_and_everything_else_alone() {
         migrate_legacy_markers("no section here\r\n"),
         "no section here\r\n"
     );
+}
+
+// ---- Colony generation: the markers builds between Buzz and Signal Story wrote
+
+/// The opening line a Colony build wrote on every regeneration. The em dash is
+/// an escape so this file stays free of it.
+fn colony_begin_line() -> String {
+    format!("{COLONY_BEGIN_MARKER} \u{2014} regenerated automatically, do not edit below -->")
+}
+
+fn colony_section(body: &str) -> String {
+    format!("{}\n{body}\n{COLONY_END_MARKER}\n", colony_begin_line())
+}
+
+#[test]
+fn colony_markers_are_the_text_colony_builds_wrote() {
+    // Detection only. Changing either string would stop finding the sections
+    // that every Colony install holds.
+    assert_eq!(COLONY_BEGIN_MARKER, "<!-- BEGIN COLONY MANAGED");
+    assert_eq!(COLONY_END_MARKER, "<!-- END COLONY MANAGED -->");
+}
+
+#[test]
+fn upsert_replaces_a_colony_section_in_place_instead_of_appending_a_second_roster() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = write_agents_md(
+        tmp.path(),
+        &format!("{NOTES_ABOVE}{}{NOTES_BELOW}", colony_section("old roster")),
+    );
+
+    upsert_managed_section(&file, "new roster").unwrap();
+
+    let written = fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        written,
+        format!(
+            "{NOTES_ABOVE}{}{NOTES_BELOW}",
+            current_section("new roster")
+        ),
+        "the Colony section is replaced where it stood, with the current markers"
+    );
+    assert_eq!(written.matches("new roster").count(), 1);
+    assert!(!written.contains("old roster"));
+    assert!(!written.to_ascii_lowercase().contains("colony managed"));
+}
+
+#[test]
+fn refresh_keeps_a_colony_roster_and_rewrites_its_markers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join(".signal-story");
+    ensure_nest_at(&root).unwrap();
+    let agents_md = root.join("AGENTS.md");
+    fs::write(
+        &agents_md,
+        format!(
+            "# Old template\n\nstatic text\n\n{}\n## Local Notes\n\nKeep me.\n",
+            colony_section("## Active Agents\n\n| Kit | Builder | @Kit |")
+        ),
+    )
+    .unwrap();
+    fs::write(root.join(".nest-agents-version"), "4\n").unwrap();
+
+    ensure_nest_at(&root).unwrap();
+
+    let content = fs::read_to_string(&agents_md).unwrap();
+    assert_eq!(content.matches(BEGIN_LINE).count(), 1, "{content}");
+    assert_eq!(content.matches(END_MARKER).count(), 1);
+    assert!(content.contains("| Kit | Builder | @Kit |"));
+    assert!(content.contains("## Local Notes\n\nKeep me."));
+    assert!(!content.to_ascii_lowercase().contains("colony managed"));
+}
+
+#[test]
+fn an_unmatched_colony_marker_line_is_dropped_and_one_section_appended() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = write_agents_md(
+        tmp.path(),
+        &format!("{NOTES_ABOVE}{COLONY_END_MARKER}\nafter the stray closing line\n"),
+    );
+
+    upsert_managed_section(&file, "new roster").unwrap();
+
+    let written = fs::read_to_string(&file).unwrap();
+    assert!(written.contains("after the stray closing line"));
+    assert!(!written.contains(COLONY_END_MARKER));
+    assert_eq!(written.matches(BEGIN_LINE).count(), 1);
 }

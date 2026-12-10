@@ -34,8 +34,12 @@ function isEmptySharedComputeError(message: string): boolean {
   const normalized = message.toLowerCase();
   return (
     normalized.includes("shared compute status is not published") ||
-    /no (?:buzz|colony) shared compute serving members/.test(normalized) ||
-    /no live (?:buzz|colony) shared compute models/.test(normalized) ||
+    /no (?:buzz|colony|signal story) shared compute serving members/.test(
+      normalized,
+    ) ||
+    /no live (?:buzz|colony|signal story) shared compute models/.test(
+      normalized,
+    ) ||
     normalized.includes("no live member is serving") ||
     normalized.includes("requires a live serving member")
   );
@@ -52,7 +56,7 @@ export function formatModelDiscoveryErrorStatus(
     if (message.includes("waiting for the current member roster")) {
       return {
         message:
-          "Colony is waiting for the relay's member roster. Try again shortly; if this persists, check the relay's membership configuration.",
+          "Signal Story is waiting for the relay's member roster. Try again shortly; if this persists, check the relay's membership configuration.",
         tone: "warning",
       };
     }
@@ -68,7 +72,7 @@ export function formatModelDiscoveryErrorStatus(
     if (message.includes("shared compute is not available in this build")) {
       return {
         message:
-          "This version of Colony cannot use shared compute. Update Colony or choose another provider.",
+          "This version of Signal Story cannot use shared compute. Update Signal Story or choose another provider.",
         tone: "warning",
       };
     }
@@ -76,14 +80,14 @@ export function formatModelDiscoveryErrorStatus(
     if (message.includes("shared compute status is malformed")) {
       return {
         message:
-          "Colony received an invalid shared compute status. Check the member machine, then try again.",
+          "Signal Story received an invalid shared compute status. Check the member machine, then try again.",
         tone: "warning",
       };
     }
 
     return {
       message:
-        "Colony couldn't check shared compute through the relay. Check your relay connection and try again.",
+        "Signal Story couldn't check shared compute through the relay. Check your relay connection and try again.",
       tone: "warning",
     };
   }

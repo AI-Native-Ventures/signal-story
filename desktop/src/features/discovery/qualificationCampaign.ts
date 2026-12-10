@@ -112,7 +112,7 @@ export const QUALIFICATION_SIGNAL_DEFINITIONS: readonly QualificationSignalDefin
       signal: "PUBLIC_EMAIL",
       group: "Contact",
       label: "Email shown on the site",
-      description: "Saved for later. Colony does not send email yet.",
+      description: "Saved for later. Signal Story does not send email yet.",
     },
   ];
 

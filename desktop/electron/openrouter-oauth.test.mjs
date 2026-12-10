@@ -469,7 +469,7 @@ test("bare callback, documented top-level state, label and IPv4 bind", async () 
     "localhost",
   );
   assert.match(auth.searchParams.get("state"), /^[A-Za-z0-9_-]{43}$/);
-  assert.equal(auth.searchParams.get("key_label"), "Colony");
+  assert.equal(auth.searchParams.get("key_label"), "Signal Story");
   assert.equal(f.servers[0].address().address, "127.0.0.1");
   await f.callback();
   assert.equal((await pending).status, "connected");

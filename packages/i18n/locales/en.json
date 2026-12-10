@@ -1829,7 +1829,7 @@
     },
     "merchant": {
       "label": "Merchant account",
-      "value": "Shared with Colony, ID ending {last4}"
+      "value": "Shared with Signal Story, ID ending {last4}"
     },
     "methods": {
       "card": "Card payments",
@@ -2252,7 +2252,7 @@
         "usedFor": "Client photos, website backups"
       }
     },
-    "sharedWithColony": "Shared with Colony",
+    "sharedWithColony": "Shared with Signal Story",
     "tableLabel": "{group}: accounts",
     "tiles": {
       "connected": "Connected",

@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
-import { isSignalStoryUrl, parseAuthLink } from "./ss-auth.mjs";
+import { isAuthUrl, parseAuthLink } from "./ss-auth.mjs";
 
 const ELECTRON_DEEP_LINK_COMMAND = "handle_electron_deep_link";
 const MAX_DEEP_LINK_URL_LENGTH = 4096;
 const MAX_PENDING_DEEP_LINKS = 64;
 const DEDUPE_WINDOW_MS = 1500;
-// colony://app/ is the privileged origin the renderer itself loads from (see
+// signalstory://app/ is the privileged origin the renderer itself loads from (see
 // registerSchemesAsPrivileged in main.mjs). It shares a scheme with the OS
 // deep link, so it must never be accepted as one.
-const INTERNAL_APP_SCHEME = "colony";
+const INTERNAL_APP_SCHEME = "signalstory";
 const INTERNAL_APP_HOST = "app";
 
 export function deepLinkSchemesFromConfig(config) {
@@ -80,7 +80,8 @@ export function createDeepLinkRouter({
   now = Date.now,
   // Where a `signalstory://auth?t=` token goes: straight to the sign-in screen, never to the native host.
   onAuthLink = () => {},
-  onError = (error) => console.error("Colony deep-link routing failed", error),
+  onError = (error) =>
+    console.error("Signal Story deep-link routing failed", error),
 }) {
   const pending = [];
   const recentlySeen = new Map();
@@ -130,9 +131,10 @@ export function createDeepLinkRouter({
 
   async function receive(url) {
     if (!isDeepLinkUrl(url, schemes)) return false;
-    if (isSignalStoryUrl(url)) {
-      // Only the sign-in link exists for this scheme. Anything else is dropped, and a link that does not parse is
-      // not echoed anywhere (its query is the one-time token).
+    if (isAuthUrl(url)) {
+      // The sign-in link (`signalstory://auth?t=`) goes to the sign-in screen, never to the native host. One that
+      // does not parse is dropped and not echoed anywhere (its query is the one-time token). Every other
+      // `signalstory://` link is a native-host link and follows the path below.
       const token = parseAuthLink(url);
       if (token === null) return false;
       // The dedupe map keeps a hash, never the token: it must not hold a one-time secret after it was handed on.

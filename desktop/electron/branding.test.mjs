@@ -39,7 +39,7 @@ function fakeApp() {
   return app;
 }
 
-test("the app menu, About panel and Hide/Quit items all use the Colony name", () => {
+test("the app menu, About panel and Hide/Quit items all use the Signal Story name", () => {
   const app = fakeApp();
   applyAppBranding(app, { platform: "darwin" });
   let installed;
@@ -51,11 +51,11 @@ test("the app menu, About panel and Hide/Quit items all use the Colony name", ()
   };
   installAppMenu({ Menu, app, platform: "darwin" });
 
-  assert.equal(APP_NAME, "Colony");
-  assert.equal(app.getName(), "Colony");
-  assert.equal(installed[0].label, "Colony");
-  assert.deepEqual(app.aboutPanel, { applicationName: "Colony" });
-  assert.ok(!/buzz/i.test(JSON.stringify(installed)));
+  assert.equal(APP_NAME, "Signal Story");
+  assert.equal(app.getName(), "Signal Story");
+  assert.equal(installed[0].label, "Signal Story");
+  assert.deepEqual(app.aboutPanel, { applicationName: "Signal Story" });
+  assert.ok(!/buzz|colony/i.test(JSON.stringify(installed)));
 });
 
 test("Windows attributes the taskbar and toasts to the installer's app ID", () => {
@@ -77,7 +77,7 @@ test("Windows attributes the taskbar and toasts to the installer's app ID", () =
   assert.equal(installer.productName, APP_NAME);
 });
 
-test("a window keeps its Colony title when the empty page title arrives", () => {
+test("a window keeps its Signal Story title when the empty page title arrives", () => {
   const listeners = new Map();
   keepWindowTitle({ on: (event, listener) => listeners.set(event, listener) });
   let prevented = false;
@@ -90,7 +90,7 @@ test("a window keeps its Colony title when the empty page title arrives", () => 
   assert.equal(prevented, true);
 });
 
-test("main.mjs names the app and the main window from the Colony name", () => {
+test("main.mjs names the app and the main window from the Signal Story name", () => {
   const main = read("main.mjs");
 
   assert.match(main, /applyAppBranding\(app\);/);
@@ -100,18 +100,16 @@ test("main.mjs names the app and the main window from the Colony name", () => {
   assert.ok(!main.includes("productName"));
 });
 
-test("the packaged config and installer carry the same Colony name", () => {
+test("the packaged config and installer carry the same Signal Story name", () => {
   assert.equal(tauriConfig.productName, APP_NAME);
 });
 
-test("renaming leaves the identifiers, schemes and bundle ID untouched", () => {
-  assert.equal(tauriConfig.identifier, "xyz.block.buzz.app");
+test("the identifiers, schemes and bundle ID are Signal Story's", () => {
+  assert.equal(tauriConfig.identifier, "za.co.signalstory.admin");
   assert.deepEqual(tauriConfig.plugins["deep-link"].desktop.schemes, [
-    "colony",
-    "buzz",
     "signalstory",
   ]);
-  assert.equal(ELECTRON_BUNDLE_ID, "xyz.block.buzz.app.electron");
+  assert.equal(ELECTRON_BUNDLE_ID, "za.co.signalstory.admin.electron");
   assert.equal(
     createInstallerConfig({
       desktopPath: "/desktop",
@@ -120,8 +118,21 @@ test("renaming leaves the identifiers, schemes and bundle ID untouched", () => {
       version: "3.0.0",
       signed: false,
     }).appId,
-    "xyz.block.buzz.app.electron",
+    "za.co.signalstory.admin.electron",
   );
+});
+
+test("no Colony or Buzz name is left in the shipped identity files", () => {
+  const dev = JSON.parse(read("..", "src-tauri", "tauri.dev.conf.json"));
+  assert.equal(dev.productName, "Signal Story Dev");
+  assert.equal(dev.identifier, "za.co.signalstory.admin.dev");
+  const plist = readFileSync(
+    path.join(electronDir, "..", "src-tauri", "Info.plist"),
+    "utf8",
+  );
+  assert.ok(!/colony|buzz/i.test(plist));
+  assert.ok(!/colony|buzz/i.test(JSON.stringify(tauriConfig.productName)));
+  assert.ok(!/colony|buzz/i.test(WINDOWS_APP_USER_MODEL_ID));
 });
 
 test("user data and the native profile namespace do not follow the app name", () => {
@@ -129,8 +140,8 @@ test("user data and the native profile namespace do not follow the app name", ()
   const packaged = userDataPath({ appData, packaged: true, env: {} });
   const development = userDataPath({ appData, packaged: false, env: {} });
 
-  assert.equal(packaged, `${appData}/Colony Electron`);
-  assert.equal(development, `${appData}/Colony Electron Dev`);
+  assert.equal(packaged, `${appData}/Signal Story`);
+  assert.equal(development, `${appData}/Signal Story Dev`);
   assert.equal(
     userDataPath({
       appData,
@@ -140,10 +151,10 @@ test("user data and the native profile namespace do not follow the app name", ()
     "/tmp/profile",
   );
   // The native host stores data and keychain entries under
-  // `xyz.block.buzz.app.electron.<this hash>`; these values were taken from
-  // the build that shipped before the rename.
-  assert.equal(nativeProfileId(packaged), "8cd9e8ccb2ddba00");
-  assert.equal(nativeProfileId(development), "96eb15a48ab9d2cc");
+  // `za.co.signalstory.admin.electron.<this hash>`. Signal Story has no
+  // installed users, so these are the first values, not carried-over ones.
+  assert.equal(nativeProfileId(packaged), "93b2afd10af83451");
+  assert.equal(nativeProfileId(development), "e6a4804ca78d0ff4");
 });
 
 test("only the native host creates a tray icon, so there is one", () => {
@@ -184,4 +195,9 @@ test("a second launch of the same profile hands over to the first", () => {
     main,
     /app\.on\("second-instance", \(_event, commandLine\) =>\n\s+deepLinks\.handleSecondInstance\(commandLine\),\n\);/,
   );
+});
+
+test("product name", () => {
+  assert.equal(APP_NAME, "Signal Story");
+  assert.equal(tauriConfig.productName, "Signal Story");
 });

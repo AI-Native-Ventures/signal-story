@@ -632,7 +632,7 @@ fn linked_instance_can_save_and_clear_colony_free_ai_selection() {
         Some(Some("colony-credits".to_string())),
         None,
     )
-    .expect("linked Colony free AI selection saves");
+    .expect("linked Signal Story free AI selection saves");
     assert_eq!(record.provider.as_deref(), Some("colony-credits"));
     assert_eq!(record.model.as_deref(), Some("poolside/laguna-xs-2.1:free"));
 
@@ -642,7 +642,7 @@ fn linked_instance_can_save_and_clear_colony_free_ai_selection() {
         Some(None),
         None,
     )
-    .expect("linked Colony free AI selection clears");
+    .expect("linked Signal Story free AI selection clears");
     assert_eq!(record.provider, None);
     assert_eq!(record.model, None);
 }

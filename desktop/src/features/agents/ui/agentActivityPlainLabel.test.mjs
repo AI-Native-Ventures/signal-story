@@ -296,7 +296,7 @@ test("labels never carry the raw command or its name, for either spelling", () =
 test("labels never carry the legacy product words, whatever the input", () => {
   const inputs = [
     "buzz channels list",
-    "Buzz messages send",
+    "Signal Story messages send",
     "echo fizz honey pollen bee | buzz feed get",
     "buzz   --format   compact   dms   list",
     "buzz messages send --content 'fizz | honey'",

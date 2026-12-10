@@ -21,7 +21,7 @@ use crate::app_state::AppState;
 /// Refusal for a start, deploy or publish that targets a record another
 /// Colony account on this computer delegated.
 pub(crate) const FOREIGN_DELEGATION_ERROR: &str =
-    "This AI employee was set up by a different Colony account on this computer. \
+    "This AI employee was set up by a different Signal Story account on this computer. \
      Sign in to that account to use it, or add a new AI employee.";
 
 /// The signed-in owner's pubkey hex, the account every delegation check
@@ -103,7 +103,7 @@ pub(crate) fn foreign_delegation_refusal(
         return None;
     }
     eprintln!(
-        "buzz-desktop: refusing agent {}: its auth tag names another Colony account",
+        "buzz-desktop: refusing agent {}: its auth tag names another Signal Story account",
         record.pubkey
     );
     Some(FOREIGN_DELEGATION_ERROR.to_string())

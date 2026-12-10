@@ -15,7 +15,7 @@ async function pasteCode(page: Page, code: string) {
   await page.keyboard.type(code);
 }
 
-test("startup problem and advanced sign-in screens render in the Colony visual shell", async ({
+test("startup problem and advanced sign-in screens render in the Signal Story visual shell", async ({
   page,
 }) => {
   await page.goto("/tests/visual/onboarding.html?reskin=native-unavailable");

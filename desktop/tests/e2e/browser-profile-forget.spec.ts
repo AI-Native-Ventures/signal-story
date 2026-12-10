@@ -16,13 +16,13 @@ const REMOVED_ERROR =
   "relay returned 403 Forbidden: You must be a relay member to access this relay";
 const COLONY = {
   id: "community-colony",
-  name: "Colony",
+  name: "Signal Story",
   relayUrl: "ws://localhost:3000",
   addedAt: "2026-01-01T00:00:00.000Z",
 };
 const COLONY_AI = {
   id: "community-colony-ai",
-  name: "Colony AI",
+  name: "Signal Story AI",
   relayUrl: "ws://localhost:3001",
   addedAt: "2026-01-02T00:00:00.000Z",
 };

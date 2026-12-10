@@ -164,7 +164,7 @@ fn an_existing_valid_runtime_skips_the_install_command() {
     write_runtime_tree(&final_dir);
 
     let result = provision_missing_runtime(&final_dir, "darwin-arm64", |_| {
-        panic!("a valid Colony-owned runtime must not install a second copy")
+        panic!("a valid Signal Story-owned runtime must not install a second copy")
     });
 
     assert!(result.is_ok());
@@ -312,10 +312,10 @@ fn forced_discovery_routes_fallback_node_codex_shim_through_managed_repair() {
 #[test]
 fn npm_install_is_local_to_the_staging_tree_and_never_global() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("Colony's Codex");
+    let path = temp.path().join("Signal Story's Codex");
     let command = npm_ci_command(&path);
     assert!(command.starts_with("npm ci --prefix '"), "{command}");
-    assert!(command.contains("Colony'\\''s Codex"), "{command}");
+    assert!(command.contains("Signal Story'\\''s Codex"), "{command}");
     assert!(!command.contains("--global") && !command.contains(" -g"));
     assert!(command.ends_with("--ignore-scripts --no-audit --no-fund --include=optional"));
 }
