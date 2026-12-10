@@ -873,6 +873,57 @@ async fn the_app_role_cannot_delete_a_connection() {
     );
 }
 
+/// Ruling R121: `ss_alerts` is the one shared definition. A kind is 1 to 64 characters and a target
+/// 1 to 200; the app role cannot delete an alert. The alert this task raises fits both limits.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn alerts_refuse_a_too_long_kind_or_target_and_cannot_be_deleted_by_the_app() {
+    let t = TestApp::new().await;
+    let insert = |kind: String, target: String| {
+        let pool = t.db.app.clone();
+        async move {
+            sqlx::query("INSERT INTO ss_alerts (kind, target) VALUES ($1, $2)")
+                .bind(kind)
+                .bind(target)
+                .execute(&pool)
+                .await
+        }
+    };
+    for (kind, target) in [
+        ("k".repeat(65), "github".to_owned()),
+        (String::new(), "github".to_owned()),
+        ("connection_needs_attention".to_owned(), "t".repeat(201)),
+        ("connection_needs_attention".to_owned(), String::new()),
+    ] {
+        let err = insert(kind.clone(), target.clone()).await.unwrap_err();
+        assert!(
+            err.to_string().contains("check constraint"),
+            "{} / {}: {err}",
+            kind.len(),
+            target.len()
+        );
+    }
+    // The longest allowed values, and the alert this task raises, fit.
+    insert("k".repeat(64), "t".repeat(200)).await.unwrap();
+    let longest_target = ConnectionKind::ALL
+        .iter()
+        .map(|k| k.as_str().len())
+        .max()
+        .unwrap();
+    assert!(longest_target <= 200 && "connection_needs_attention".len() <= 64);
+    insert(
+        "connection_needs_attention".to_owned(),
+        "google_business_profile".to_owned(),
+    )
+    .await
+    .unwrap();
+    let err = sqlx::query("DELETE FROM ss_alerts")
+        .execute(&t.db.app)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("permission denied"), "{err}");
+}
+
 // ---- failure counting -------------------------------------------------------------------------
 
 /// Guards: the failure threshold, the one open alert, the one activity line.
