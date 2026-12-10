@@ -1161,14 +1161,16 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
         GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen, ss_trust_hourly,
+            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen,
             ss_approval_stand_in, ss_stand_in_runs
         TO ss_app;
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_ledger FROM ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_approval_types, ss_trust FROM ss_app;
         REVOKE UPDATE ON TABLE ss_approval_types FROM ss_app;
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_approval_seen FROM ss_app;
-        REVOKE TRUNCATE ON TABLE ss_trust_hourly FROM ss_app;
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_hourly FROM ss_app;
+        GRANT SELECT ON TABLE ss_trust_hourly TO ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_trust_hourly_add(), ss_trust_hourly_rebuild() FROM PUBLIC;
         REVOKE DELETE, TRUNCATE ON TABLE ss_approval_stand_in FROM ss_app;
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stand_in_runs FROM ss_app;
     END IF;
@@ -1190,5 +1192,24 @@ BEGIN
         WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_trust_ledger'))
           AND tgname = 'ss_trust_ledger_hourly') <> 1 THEN
         RAISE EXCEPTION 'the trust ledger must keep ss_trust_hourly up to date after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_proc p
+        WHERE p.oid IN (to_regprocedure('ss_trust_hourly_add()'), to_regprocedure('ss_trust_hourly_rebuild()'))
+          AND p.prosecdef
+          AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c = 'search_path=pg_catalog, public, pg_temp')) <> 2 THEN
+        RAISE EXCEPTION 'the ss_trust_hourly functions must be SECURITY DEFINER with a pinned search_path after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        IF NOT has_table_privilege('ss_app', 'ss_trust_hourly', 'SELECT')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'INSERT')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'UPDATE')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must have SELECT only on ss_trust_hourly after pgschema apply';
+        END IF;
+        IF has_function_privilege('ss_app', 'ss_trust_hourly_add()', 'EXECUTE')
+           OR has_function_privilege('ss_app', 'ss_trust_hourly_rebuild()', 'EXECUTE') THEN
+            RAISE EXCEPTION 'ss_app must not execute the ss_trust_hourly functions after pgschema apply';
+        END IF;
     END IF;
 END $$;

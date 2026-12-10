@@ -213,7 +213,8 @@ async fn a_rebuild_equals_the_incremental_summary() {
     let incremental = buckets(&db.owner).await;
     assert!(incremental.len() > 100, "{} buckets", incremental.len());
 
-    let mut conn = db.app.acquire().await.unwrap();
+    // The rebuild is an operator repair: it runs as the table owner, not the app role.
+    let mut conn = db.owner.acquire().await.unwrap();
     let n = store::rebuild_hourly(&mut conn).await.unwrap();
     assert_eq!(n as usize, incremental.len());
     assert_eq!(
@@ -293,4 +294,110 @@ async fn the_summary_moves_with_the_ledger_row_in_one_transaction() {
     let after = buckets(&db.owner).await;
     assert_eq!(after.len(), 1);
     assert!(after[0].starts_with("review_reply|"), "{after:?}");
+}
+
+/// The SQLSTATE of a failed statement, or an empty string when it worked.
+fn state(result: Result<sqlx::postgres::PgQueryResult, sqlx::Error>) -> String {
+    match result {
+        Ok(_) => String::new(),
+        Err(sqlx::Error::Database(e)) => e.code().map(|c| c.to_string()).unwrap_or_default(),
+        Err(other) => format!("{other}"),
+    }
+}
+
+/// Guard (R166): the app role cannot write the summary, so it cannot drift from the ledger. It can
+/// read it, it cannot call the rebuild, and a ledger row it inserts still moves the summary because
+/// the trigger function runs as the table owner. Both functions are SECURITY DEFINER with a pinned
+/// search_path.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_app_role_cannot_write_the_summary_but_the_ledger_still_moves_it() {
+    let db = TestDb::new().await;
+    insert(
+        &db.owner,
+        "review_reply",
+        "approved_unchanged",
+        at("2026-12-10T10:30:00Z"),
+        None,
+        None,
+    )
+    .await;
+    let before = buckets(&db.owner).await;
+    assert_eq!(before.len(), 1);
+    let permission_denied = "42501";
+
+    // As the app role, every direct write is refused and nothing changes.
+    for statement in [
+        "INSERT INTO ss_trust_hourly (approval_type, bucket, approvals) VALUES ('review_reply', '2001-01-01', 9)",
+        "UPDATE ss_trust_hourly SET approvals = approvals + 100",
+        "DELETE FROM ss_trust_hourly",
+        "TRUNCATE ss_trust_hourly",
+    ] {
+        assert_eq!(
+            state(sqlx::query(statement).execute(&db.app).await),
+            permission_denied,
+            "{statement}"
+        );
+    }
+    assert_eq!(
+        state(
+            sqlx::query("SELECT ss_trust_hourly_rebuild()")
+                .execute(&db.app)
+                .await
+        ),
+        permission_denied,
+        "the app role cannot run the rebuild"
+    );
+    assert_eq!(
+        state(
+            sqlx::query("SELECT ss_trust_hourly_add()")
+                .execute(&db.app)
+                .await
+        ),
+        permission_denied,
+        "the app role cannot call the trigger function"
+    );
+    assert_eq!(buckets(&db.owner).await, before, "nothing changed");
+
+    // It can read the summary.
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_trust_hourly")
+        .fetch_one(&db.app)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+
+    // A ledger row inserted as the app role still moves the summary (the trigger runs as the owner).
+    let mut conn = db.app.acquire().await.unwrap();
+    store::insert_ledger(
+        &mut conn,
+        &NewLedgerRow {
+            approval_type: "review_reply",
+            approval_id: Some(Uuid::new_v4()),
+            outcome: "approved_edited",
+            actor_kind: "person",
+            actor_id: None,
+            seen_at: None,
+            decided_at: at("2026-12-10T10:45:00Z"),
+            reverses_id: None,
+        },
+    )
+    .await
+    .expect("the app role may append to the ledger");
+    let after: (i64, i64) =
+        sqlx::query_as("SELECT sum(approvals)::bigint, sum(changed)::bigint FROM ss_trust_hourly")
+            .fetch_one(&db.owner)
+            .await
+            .unwrap();
+    assert_eq!(after, (2, 1));
+
+    // Both functions are SECURITY DEFINER with the search path pinned.
+    let pinned: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_proc p \
+         WHERE p.proname IN ('ss_trust_hourly_add', 'ss_trust_hourly_rebuild') AND p.prosecdef \
+           AND p.proconfig = ARRAY['search_path=pg_catalog, public, pg_temp']",
+    )
+    .fetch_one(&db.owner)
+    .await
+    .unwrap();
+    assert_eq!(pinned, 2);
 }

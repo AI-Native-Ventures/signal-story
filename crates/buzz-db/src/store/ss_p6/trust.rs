@@ -460,6 +460,8 @@ pub async fn explain_fold(
 }
 
 /// Recompute `ss_trust_hourly` from the ledger (idempotent) and return how many buckets it holds.
+/// An operator repair: it runs as the table owner (the app role cannot execute it), and while it runs
+/// it holds a lock that makes every ledger insert wait (about 2 seconds at 1,500,000 rows).
 pub async fn rebuild_hourly(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT ss_trust_hourly_rebuild()")
         .fetch_one(&mut *conn)

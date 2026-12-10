@@ -5041,6 +5041,9 @@ CREATE TRIGGER ss_trust_ledger_append_only_truncate
 -- Autonomy page sums these buckets for the window (kinds x 720 hours) and reads only the partial
 -- hours at the edges from the ledger. It is derived data: ss_trust_hourly_rebuild() recomputes it
 -- from the ledger and gives the same rows the trigger built.
+-- The summary must never drift from the ledger, so only the trigger function and the rebuild
+-- write it: both are SECURITY DEFINER (they run as the table owner) with a pinned search_path,
+-- and the app role has SELECT only on the table (and no EXECUTE on either function).
 CREATE TABLE ss_trust_hourly (
     approval_type  TEXT        NOT NULL,
     bucket         TIMESTAMPTZ NOT NULL,
@@ -5055,6 +5058,8 @@ CREATE TABLE ss_trust_hourly (
 
 CREATE FUNCTION ss_trust_hourly_add() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
     INSERT INTO ss_trust_hourly AS h
@@ -5088,11 +5093,13 @@ CREATE TRIGGER ss_trust_ledger_hourly
     AFTER INSERT ON ss_trust_ledger
     FOR EACH ROW EXECUTE FUNCTION ss_trust_hourly_add();
 
--- Recompute every bucket from the ledger and return how many buckets there are. Safe to run at any
--- time and any number of times: the table lock makes an insert that is in flight finish first and
+-- Recompute every bucket from the ledger and return how many buckets there are. An operator repair,
+-- run as the table owner: it is idempotent, and safe to run at any time and any number of times: the table lock makes an insert that is in flight finish first and
 -- makes later ones wait until the new buckets are committed.
 CREATE FUNCTION ss_trust_hourly_rebuild() RETURNS bigint
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
     buckets bigint;
