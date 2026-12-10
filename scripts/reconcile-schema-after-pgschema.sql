@@ -1127,6 +1127,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_channel_post_rules',  'Signal Story single community: when agents post in a channel'),
     ('ss_channel_admin_prefs', 'Signal Story single community: how much each admin hears about a channel'),
     ('ss_inbox_threads',       'Signal Story single community: the inbox read model, one row per thread'),
+    ('ss_inbox_open_asks',     'Signal Story single community: the asks that are open in each inbox thread'),
     ('ss_inbox_follows',       'Signal Story single community: which admin follows which thread'),
     ('ss_inbox_checkpoint',    'Signal Story single community: how far the inbox projector has read')
 ON CONFLICT (table_name) DO NOTHING;
@@ -1174,13 +1175,13 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
         GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
             ss_channels, ss_channel_agents, ss_channel_post_rules, ss_channel_admin_prefs,
-            ss_inbox_threads, ss_inbox_follows, ss_inbox_checkpoint
+            ss_inbox_threads, ss_inbox_open_asks, ss_inbox_follows, ss_inbox_checkpoint
         TO ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_channels FROM ss_app;
         REVOKE TRUNCATE ON TABLE ss_channel_agents FROM ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_channel_post_rules, ss_channel_admin_prefs FROM ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_inbox_threads, ss_inbox_checkpoint FROM ss_app;
-        REVOKE TRUNCATE ON TABLE ss_inbox_follows FROM ss_app;
+        REVOKE TRUNCATE ON TABLE ss_inbox_open_asks, ss_inbox_follows FROM ss_app;
     END IF;
 END $$;
 

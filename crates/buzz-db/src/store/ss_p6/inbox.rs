@@ -5,9 +5,13 @@
 //! the checkpoint that says how far it read commit or roll back together.
 //!
 //! The projector reads the rows a batch touches in one statement ([`lock_threads`], locked in id
-//! order so two projectors never deadlock), works out the new rows in memory, and writes the ones
-//! that changed in one statement ([`upsert_threads`]). A batch of 500 events is two statements
-//! and a checkpoint upsert, not 500 round trips.
+//! order so two projectors never deadlock) and their open asks in another ([`open_asks_of`]),
+//! works out the new rows in memory, and writes what changed with one statement each
+//! ([`upsert_threads`], [`close_asks`], [`open_asks`]). A batch of 500 events is six statements
+//! whatever its size, not 500 round trips.
+//!
+//! A thread can have several asks open at once. Each open ask is a row in `ss_inbox_open_asks`;
+//! the thread row summarises them (see migration 1501).
 //!
 //! Cost shape (the table holds about 100,000 rows at ten times the target and under 500 of them
 //! are waiting):
@@ -15,6 +19,9 @@
 //!   batch of ids (500).
 //! * [`upsert_threads`]: one `INSERT ... SELECT FROM unnest(...) ON CONFLICT` of at most one batch
 //!   of rows, plus the maintenance of the three secondary indexes for the rows that changed.
+//! * [`open_asks_of`], [`close_asks`], [`open_asks`]: primary key probes on `ss_inbox_open_asks`
+//!   (`thread_id` is its first column), at most one batch of ids, and a table of one row per open
+//!   ask (under 1,000 rows).
 //! * [`checkpoint`] and [`set_checkpoint`]: primary key on `ss_inbox_checkpoint.source`.
 //! * [`try_lock_projector`]: one advisory lock call.
 
@@ -38,7 +45,7 @@ pub struct ThreadRow {
     pub title: String,
     /// `waiting` while an ask is open, else `quiet`.
     pub state: String,
-    /// The ask the thread is waiting on, or the last one it had.
+    /// The ask the thread is waiting on (the oldest open one), or the one that closed it.
     pub ask_id: Option<Uuid>,
     /// What kind of ask that is.
     pub ask_kind: Option<String>,
@@ -46,7 +53,7 @@ pub struct ThreadRow {
     pub with_kind: Option<String>,
     /// The entrepreneur, when `with_kind` is `entrepreneur`.
     pub with_entrepreneur_id: Option<Uuid>,
-    /// When the open ask opened (set exactly while `state` is `waiting`).
+    /// When the oldest open ask opened (set exactly while `state` is `waiting`).
     pub waiting_since: Option<DateTime<Utc>>,
     /// Who wrote the last message (a label as the source gives it).
     pub last_author: String,
@@ -60,16 +67,29 @@ pub struct ThreadRow {
     pub resolved_by: Option<String>,
 }
 
-/// Take the projector lock for `source` until the transaction ends. False when another projector
-/// holds it: that one is applying the events, so this one has nothing to do.
-pub async fn try_lock_projector(
-    conn: &mut PgConnection,
-    source: &str,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("ss_inbox_projector:{source}"))
-        .fetch_one(conn)
-        .await
+/// One ask that is open in a thread.
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct OpenAskRow {
+    /// The thread it is in.
+    pub thread_id: Uuid,
+    /// The ask.
+    pub ask_id: Uuid,
+    /// What kind of ask it is.
+    pub ask_kind: String,
+    /// When it opened.
+    pub opened_at: DateTime<Utc>,
+}
+
+/// Take the one projector lock for the whole inbox until the transaction ends, whatever the
+/// source. False when another projector holds it: that one is applying events, so this one has
+/// nothing to do. One lock for every source means two sources can never fold the same thread at
+/// the same time, so neither can overwrite the other's rows.
+pub async fn try_lock_projector(conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT pg_try_advisory_xact_lock(hashtextextended('ss_inbox_projector', 0))",
+    )
+    .fetch_one(conn)
+    .await
 }
 
 /// The last sequence number the projector applied for `source` (0 when it never ran).
@@ -162,6 +182,61 @@ pub async fn upsert_threads(
     .bind(column!(last_at))
     .bind(column!(resolved_at))
     .bind(column!(resolved_by))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The open asks of these threads, in thread and ask order.
+pub async fn open_asks_of(
+    conn: &mut PgConnection,
+    thread_ids: &[Uuid],
+) -> Result<Vec<OpenAskRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT thread_id, ask_id, ask_kind, opened_at FROM ss_inbox_open_asks \
+         WHERE thread_id = ANY($1) ORDER BY thread_id, ask_id",
+    )
+    .bind(thread_ids)
+    .fetch_all(conn)
+    .await
+}
+
+/// Remove these (thread, ask) pairs from the open asks. One statement, whatever the number.
+pub async fn close_asks(
+    conn: &mut PgConnection,
+    pairs: &[(Uuid, Uuid)],
+) -> Result<(), sqlx::Error> {
+    if pairs.is_empty() {
+        return Ok(());
+    }
+    let threads: Vec<Uuid> = pairs.iter().map(|p| p.0).collect();
+    let asks: Vec<Uuid> = pairs.iter().map(|p| p.1).collect();
+    sqlx::query(
+        "DELETE FROM ss_inbox_open_asks o USING unnest($1::uuid[], $2::uuid[]) AS c(thread_id, ask_id) \
+         WHERE o.thread_id = c.thread_id AND o.ask_id = c.ask_id",
+    )
+    .bind(threads)
+    .bind(asks)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Record these asks as open (the threads must already be written). An ask that is already open
+/// keeps the row it has. One statement, whatever the number.
+pub async fn open_asks(conn: &mut PgConnection, rows: &[OpenAskRow]) -> Result<(), sqlx::Error> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO ss_inbox_open_asks (thread_id, ask_id, ask_kind, opened_at) \
+         SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::timestamptz[]) \
+         ON CONFLICT (thread_id, ask_id) DO NOTHING",
+    )
+    .bind(rows.iter().map(|r| r.thread_id).collect::<Vec<_>>())
+    .bind(rows.iter().map(|r| r.ask_id).collect::<Vec<_>>())
+    .bind(rows.iter().map(|r| r.ask_kind.clone()).collect::<Vec<_>>())
+    .bind(rows.iter().map(|r| r.opened_at).collect::<Vec<_>>())
     .execute(conn)
     .await?;
     Ok(())

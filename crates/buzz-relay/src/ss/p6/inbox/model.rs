@@ -126,6 +126,27 @@ impl SourceEvent {
         }
     }
 
+    /// The thread the event is about.
+    pub fn thread_id(&self) -> Uuid {
+        match self {
+            SourceEvent::AskOpened { thread, .. } | SourceEvent::MessagePosted { thread, .. } => {
+                thread.thread_id
+            }
+            SourceEvent::AskResolved { thread_id, .. }
+            | SourceEvent::ThreadMoved { thread_id, .. } => *thread_id,
+        }
+    }
+
+    /// Which kind of event this is, as a short name for errors and logs.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            SourceEvent::AskOpened { .. } => "ask_opened",
+            SourceEvent::AskResolved { .. } => "ask_resolved",
+            SourceEvent::MessagePosted { .. } => "message_posted",
+            SourceEvent::ThreadMoved { .. } => "thread_moved",
+        }
+    }
+
     /// The event with every NUL character removed from its text. Postgres cannot store one, and a
     /// message that carries one must not stop the inbox for everyone behind it.
     pub fn without_nul(mut self) -> Self {

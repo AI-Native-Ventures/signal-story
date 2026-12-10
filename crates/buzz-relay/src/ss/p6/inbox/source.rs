@@ -17,16 +17,38 @@ pub struct SourceError(pub String);
 pub const DEFAULT_SOURCE_NAME: &str = "main";
 
 /// A feed of thread events with sequence numbers that only go up.
+///
+/// # What a source must guarantee
+///
+/// The projector remembers one number per source, the last sequence number it applied, and asks
+/// for "everything after it". That is only correct if a source **never makes an event with a
+/// lower sequence number visible after one with a higher number has been served**. If event 41
+/// becomes readable only after event 42 was already read, the checkpoint is past 41 and the
+/// projector never sees it: the event is skipped for good and the inbox quietly disagrees with the
+/// real threads and asks.
+///
+/// This rules out numbering events with a plain database sequence (a `bigserial`) taken inside
+/// concurrent transactions: transaction A takes 41, transaction B takes 42 and commits first, the
+/// projector reads 42 and moves on, and A commits 41 later. A source over such a table has to
+/// number events in commit order (for example from one writer, or a counter taken under one lock
+/// at commit time), or only serve events up to a point every earlier transaction has finished.
+/// The adapter for Phases 2 to 5 (Task 34) must keep this rule and prove it with a test that
+/// commits out of order.
+///
+/// Events for one thread must be given in the order they happened. Ask ids are unique per ask.
 #[async_trait]
 pub trait InboxSource: Send + Sync {
     /// The name this source's checkpoint is kept under. One name, one place in the feed: two
-    /// sources that share a name would share a position.
+    /// sources that share a name would share a position. Sources with different names have their
+    /// own checkpoints but run under the one projector lock, one batch at a time.
     fn name(&self) -> &str {
         DEFAULT_SOURCE_NAME
     }
 
     /// The events with a sequence number greater than `seq`, oldest first, at most `limit` of
-    /// them. Every event carries its own sequence number, and they must be strictly increasing.
+    /// them. Every event carries its own sequence number, and they must be strictly increasing
+    /// (see the guarantee above: a number that has been served is never followed by a lower one
+    /// that appears later).
     async fn events_since(&self, seq: i64, limit: usize) -> Result<Vec<SourceEvent>, SourceError>;
 }
 
@@ -120,8 +142,8 @@ mod fake {
             self
         }
 
-        /// Make the event with this seq one the inbox table cannot take (it names no channel), so
-        /// a batch that reaches it fails after it has already applied the events before it.
+        /// Make the event with this seq one the projector refuses (it names no channel, or no
+        /// resolver), so a batch that contains it fails validation before anything is written.
         pub(crate) fn fail_at(mut self, seq: i64) -> Self {
             for event in &mut self.events {
                 if event.seq() != seq {

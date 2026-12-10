@@ -5111,6 +5111,14 @@ CREATE INDEX ss_inbox_threads_resolved_idx
 CREATE INDEX ss_inbox_threads_channel_idx
     ON ss_inbox_threads (channel_slug, last_at DESC, thread_id DESC);
 
+CREATE TABLE ss_inbox_open_asks (
+    thread_id  UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
+    ask_id     UUID        NOT NULL,
+    ask_kind   TEXT        NOT NULL CHECK (char_length(ask_kind) BETWEEN 1 AND 64),
+    opened_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (thread_id, ask_id)
+);
+
 CREATE TABLE ss_inbox_follows (
     thread_id   UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
     admin_id    UUID        NOT NULL REFERENCES ss_admins (id),
@@ -5132,5 +5140,6 @@ CREATE TABLE ss_inbox_checkpoint (
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_inbox_threads',    'Signal Story single community: the inbox read model, one row per thread'),
+    ('ss_inbox_open_asks',  'Signal Story single community: the asks that are open in each inbox thread'),
     ('ss_inbox_follows',    'Signal Story single community: which admin follows which thread'),
     ('ss_inbox_checkpoint', 'Signal Story single community: how far the inbox projector has read');

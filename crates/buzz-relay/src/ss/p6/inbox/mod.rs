@@ -7,7 +7,8 @@
 //! * [`model`]: the events a source gives ([`SourceEvent`]) and the checks on them.
 //! * [`source`]: the [`InboxSource`] trait. The adapter that maps the Phase 2 to 5 tables to events
 //!   is Task 34's; until then the tests use a fake source.
-//! * [`projector`]: [`run_batch`] applies a batch and moves the checkpoint in one transaction.
+//! * [`projector`]: [`run_batch`] applies a batch (and keeps every open ask of every thread) and
+//!   moves the checkpoint in one transaction, under one projector lock for the whole inbox.
 //!
 //! The endpoints on top of this (waiting, following, done, counts, approve) are Task 20's and
 //! are added in this directory.
@@ -23,7 +24,7 @@ pub mod projector;
 pub mod source;
 
 pub use model::{preview, SourceEvent, ThreadMeta, With};
-pub use projector::{run_batch, ProjectorError};
+pub use projector::{run_batch, BatchOutcome, ProjectorError};
 pub use source::{InboxSource, SourceError};
 
 /// The admin routes of this area. Empty until Task 20 lands.

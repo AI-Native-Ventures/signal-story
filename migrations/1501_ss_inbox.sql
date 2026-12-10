@@ -12,6 +12,13 @@
 -- two states together, so a row can never say waiting without a waiting_since and an ask, or
 -- carry a resolved_at while it is still waiting.
 --
+-- A thread can have several asks open at once, so every open ask has a row in ss_inbox_open_asks
+-- (the projector adds one when an ask opens and removes it when the ask resolves). The thread row
+-- is the summary of those rows: while any is open the thread is `waiting` and its ask_id,
+-- ask_kind and waiting_since are those of the OLDEST open ask. Resolving one ask while another is
+-- open keeps the thread waiting on the other. Once none is open the thread is `quiet` and keeps
+-- the ask that closed it (ask_id) with resolved_at and resolved_by.
+--
 -- ask_id is a uuid. author and resolver columns are text: an author label as the source gives it
 -- (an agent slug, a person, a client) and an actor reference for the resolver (person:<uuid>,
 -- agent:<slug>, system).
@@ -21,7 +28,10 @@
 --   is an index scan of at most those rows (target under 10 ms at 100,000 rows).
 --   done today reads ss_inbox_threads_resolved_idx, newest first, and stops at the page size.
 --   a channel feed reads ss_inbox_threads_channel_idx, newest first, keyset.
---   the projector writes 500 events a batch, one upsert (a primary key probe) per event.
+--   the projector writes 500 events a batch in a fixed number of statements: one read of the
+--   thread rows and one of their open asks (primary key probes by thread_id), one upsert of the
+--   threads that changed, one delete and one insert of open asks, one checkpoint upsert.
+--   ss_inbox_open_asks holds one row per open ask (the waiting threads, so well under 1,000 rows).
 -- ss_inbox_follows holds a handful of rows per admin and is read by admin_id.
 
 CREATE TABLE ss_inbox_threads (
@@ -65,6 +75,14 @@ CREATE INDEX ss_inbox_threads_resolved_idx
 CREATE INDEX ss_inbox_threads_channel_idx
     ON ss_inbox_threads (channel_slug, last_at DESC, thread_id DESC);
 
+CREATE TABLE ss_inbox_open_asks (
+    thread_id  UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
+    ask_id     UUID        NOT NULL,
+    ask_kind   TEXT        NOT NULL CHECK (char_length(ask_kind) BETWEEN 1 AND 64),
+    opened_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (thread_id, ask_id)
+);
+
 CREATE TABLE ss_inbox_follows (
     thread_id   UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
     admin_id    UUID        NOT NULL REFERENCES ss_admins (id),
@@ -84,9 +102,10 @@ CREATE TABLE ss_inbox_checkpoint (
 -- A thread is history (resolved asks are what "done today" shows), never deleted; the projector
 -- only moves rows forward. Following is undone by deleting the follow row.
 REVOKE DELETE, TRUNCATE ON TABLE ss_inbox_threads, ss_inbox_checkpoint FROM ss_app;
-REVOKE TRUNCATE ON TABLE ss_inbox_follows FROM ss_app;
+REVOKE TRUNCATE ON TABLE ss_inbox_open_asks, ss_inbox_follows FROM ss_app;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_inbox_threads',    'Signal Story single community: the inbox read model, one row per thread'),
+    ('ss_inbox_open_asks',  'Signal Story single community: the asks that are open in each inbox thread'),
     ('ss_inbox_follows',    'Signal Story single community: which admin follows which thread'),
     ('ss_inbox_checkpoint', 'Signal Story single community: how far the inbox projector has read');
