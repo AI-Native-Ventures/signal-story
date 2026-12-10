@@ -21,6 +21,11 @@ export const routes = rootRoute("root.tsx", [
     "settings.connections.cloudflare.tsx",
   ),
   route("/settings/connections/github", "settings.connections.github.tsx"),
+  route("/settings/connections/whatsapp", "settings.connections.whatsapp.tsx"),
+  route(
+    "/settings/connections/whatsapp/add",
+    "settings.connections.whatsapp.add.tsx",
+  ),
   route("/clients", "clients.tsx"),
   route("/clients/record/$partyId", "clients.record.$partyId.tsx"),
   route("/clients/$clientId", "clients.$clientId.tsx"),

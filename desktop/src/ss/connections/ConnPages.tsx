@@ -18,7 +18,7 @@ import {
 export const REFRESH_MS = 60_000;
 
 /** The `GET /api/ss/connections` row for `kind`, with the load state. */
-function useConnectionRow(services: ConnectionsServices, kind: string) {
+export function useConnectionRow(services: ConnectionsServices, kind: string) {
   const query = useQuery({
     queryKey: ["ss", "connections"],
     queryFn: () => services.api.list(),

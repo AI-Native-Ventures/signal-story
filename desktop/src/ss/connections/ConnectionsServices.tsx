@@ -1,15 +1,44 @@
 import { createContext, type ReactNode, useContext } from "react";
 import type { ConnectionRowLike } from "../screens/ConnDetail.vm.ts";
+import type { VerifyDraft } from "../screens/ConnWhatsAppAdd.vm.ts";
 
 /** `GET /api/ss/connections`, as far as the connection pages read it. */
 export type ConnectionsListResponse = {
   rows: ConnectionRowLike[];
 };
 
+/** One of Colony's WhatsApp numbers, as the WhatsApp page lists it. The app maps Colony's own number record to this. */
+export type WhatsAppNumberData = {
+  /** Colony's connection id (the one in the webhook address). */
+  id: string;
+  /** The name people see on WhatsApp (Meta's verified name). */
+  verifiedName: string;
+  /** Meta's quality word: GREEN, YELLOW, RED or UNKNOWN. */
+  quality: string;
+  /** The most new chats we start from it a day. */
+  dailyNewChatCap: number;
+  sentToday: number;
+};
+
+/** What the WhatsApp page reads from Colony besides the relay's connection row. */
+export type WhatsAppOverview = {
+  numbers: WhatsAppNumberData[];
+  /** Whole minutes since the last message came in, or `undefined` when none has. */
+  lastMessageMinutesAgo?: number;
+  /** The new chats Meta allows a day, once Meta's figure is known. */
+  newChatsPerDay?: string;
+};
+
 /** The relay calls the connection pages make. The app wires these to `ssApi` (signed requests); tests pass fakes. */
 export type ConnectionsApi = {
   /** `GET /api/ss/connections`. */
   list(): Promise<ConnectionsListResponse>;
+  /** Colony's WhatsApp numbers, quality, caps and the last message in (`/api/whatsapp`). */
+  whatsappOverview?(): Promise<WhatsAppOverview>;
+  /** Asks Meta to send the verification code for a number (Colony's add flow). Rejects with the reason in words. */
+  requestWhatsappCode?(draft: VerifyDraft): Promise<void>;
+  /** Sends the test message from the first number. */
+  sendWhatsappTest?(): Promise<void>;
 };
 
 /**

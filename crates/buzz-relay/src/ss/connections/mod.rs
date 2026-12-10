@@ -38,6 +38,7 @@ pub mod kinds;
 pub mod payfast;
 pub mod probe;
 pub mod scheduler;
+pub mod whatsapp;
 
 #[cfg(test)]
 mod connect_postgres_tests;
@@ -200,6 +201,7 @@ pub fn production_checks(state: &crate::state::AppState) -> Checks {
         ))
         .with(github::GithubCheck::from_pool(pool))
         .with(payfast::PayfastCheck::from_state(state))
+        .with(whatsapp::WhatsappCheck::from_state(state))
 }
 
 // ---- keys -------------------------------------------------------------------------------------

@@ -27,6 +27,8 @@ export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/Computer": () => import("../screens/Computer.tsx").then((m) => m.ComputerScreen),
   "admin/ConnCloudflare": () => import("../screens/ConnCloudflare.tsx").then((m) => m.ConnCloudflareScreen),
   "admin/ConnGitHub": () => import("../screens/ConnGitHub.tsx").then((m) => m.ConnGitHubScreen),
+  "admin/ConnWhatsApp": () => import("../screens/ConnWhatsApp.tsx").then((m) => m.ConnWhatsAppScreen),
+  "admin/ConnWhatsAppAdd": () => import("../screens/ConnWhatsAppAdd.tsx").then((m) => m.ConnWhatsAppAddScreen),
   "admin/Connections": () => import("../screens/Connections.tsx").then((m) => m.ConnectionsScreen),
   "admin/ConnectionsLater": () => import("../screens/Connections.tsx").then((m) => m.ConnectionsScreen),
   "admin/Credits": () => import("../screens/RevenueCredits.tsx").then((m) => m.RevenueCreditsScreen),

@@ -3603,5 +3603,92 @@
         "detail": "The registrar does this, with your OK"
       }
     }
+  },
+  "connWhatsapp": {
+    "title": "WhatsApp Business",
+    "sendTest": "Send a test message",
+    "add": "Add a number",
+    "tiles": {
+      "numbers": "Numbers",
+      "newChats": "New chats allowed a day",
+      "newChatsNote": "Set by Meta, grows with good quality",
+      "quality": "Quality",
+      "lastMessage": "Last message in"
+    },
+    "setup": {
+      "title": "Setup",
+      "items": {
+        "business": "Meta business account verified",
+        "account": "WhatsApp Business account",
+        "displayName": "Display name approved",
+        "numbers": "Numbers verified",
+        "numbersDetail": "{count} numbers",
+        "messages": "Messages reach us",
+        "messagesDetail": "Replies, button taps, delivery and read ticks",
+        "templates": "Templates",
+        "card": "Card on file with Meta for message fees"
+      }
+    },
+    "numbers": {
+      "title": "Numbers",
+      "number": "Number",
+      "brand": "Brand",
+      "quality": "Quality",
+      "cap": "Our cap",
+      "sentToday": "Sent today",
+      "open": "Open",
+      "name": "Number {n}"
+    },
+    "who": {
+      "title": "Who can send",
+      "offers": "First offers",
+      "offersValue": "Messenger, after you approve the list",
+      "notices": "Notices",
+      "noticesValue": "Support, Success, Bookkeeper",
+      "codes": "Sign in codes",
+      "codesValue": "The server only",
+      "freeText": "Free text to a business",
+      "freeTextValue": "Nobody. Chat stays in the app."
+    },
+    "quality": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "unknown": "Unknown"
+    },
+    "ago": {
+      "justNow": "Just now",
+      "minutes": "{n} min ago",
+      "hours": "{n} hours ago",
+      "days": "{n} days ago"
+    }
+  },
+  "connWhatsappAdd": {
+    "eyebrow": "WhatsApp Business",
+    "title": "Add a WhatsApp number",
+    "steps": "Steps",
+    "step": {
+      "facebook": "Sign in with Facebook",
+      "business": "Pick the business",
+      "verify": "Verify the number",
+      "test": "Test message"
+    },
+    "number": "Number",
+    "numberPlaceholder": "+27 00 000 0000",
+    "name": "Name people see",
+    "sendBy": "Send the code by",
+    "method": {
+      "sms": "SMS",
+      "call": "Phone call"
+    },
+    "check": {
+      "notUsed": "This number is not used in the WhatsApp app on a phone",
+      "canReceive": "It can receive an SMS or a call right now"
+    },
+    "back": "Back",
+    "sendCode": "Send the code",
+    "numberError": "Type the number with its country code, for example +27 60 000 0000.",
+    "nameError": "Type the name people will see.",
+    "webhook": "Webhook address"
   }
 }
