@@ -1,0 +1,296 @@
+{
+  "firstName": "Ada",
+  "period": "morning",
+  "dateLabel": "Monday 7 December",
+  "needsCount": 5,
+  "clients": {
+    "paying": 42,
+    "goal": 500,
+    "joinedThisMonth": 9,
+    "leftThisMonth": 1,
+    "monthStart": 34
+  },
+  "money": {
+    "monthlyCents": 2750000,
+    "plansCents": 2500000,
+    "addOnsCents": 250000,
+    "owedCents": 220000
+  },
+  "pipeline": {
+    "count": 53,
+    "worthCents": 2650000,
+    "expectedCents": 800000,
+    "assumedPlanCents": 50000,
+    "usualClosePercent": 30
+  },
+  "revenueChart": {
+    "month": "December",
+    "days": 31,
+    "points": [
+      {
+        "day": 1,
+        "cents": 50000
+      },
+      {
+        "day": 2,
+        "cents": 150000
+      },
+      {
+        "day": 3,
+        "cents": 150000
+      },
+      {
+        "day": 4,
+        "cents": 250000
+      },
+      {
+        "day": 5,
+        "cents": 400000
+      },
+      {
+        "day": 6,
+        "cents": 450000
+      },
+      {
+        "day": 7,
+        "cents": 550000
+      }
+    ]
+  },
+  "needs": [
+    {
+      "id": "need-1",
+      "kindLabel": "Chat handed over",
+      "tone": "info",
+      "name": "Kasi Coals",
+      "summary": "Asks to pay R400 a month instead of R500.",
+      "owner": {
+        "name": "Signal Story",
+        "entrepreneur": false
+      },
+      "age": "2 hours"
+    },
+    {
+      "id": "need-2",
+      "kindLabel": "Wants to talk",
+      "tone": "info",
+      "name": "Nomsa Beauty",
+      "summary": "Pays for a person. Asks about a page for a second branch.",
+      "owner": {
+        "name": "Thabo M.",
+        "entrepreneur": true
+      },
+      "age": "3 hours"
+    },
+    {
+      "id": "need-3",
+      "kindLabel": "Domain stuck",
+      "tone": "attention",
+      "name": "Khaya Locksmith",
+      "summary": "Cannot log in to the old website address.",
+      "owner": {
+        "name": "Signal Story",
+        "entrepreneur": false
+      },
+      "age": "8 days"
+    },
+    {
+      "id": "need-4",
+      "kindLabel": "Preview held back",
+      "tone": "attention",
+      "name": "Zodwa Hair Studio",
+      "summary": "Designer's checks failed: photos do not match.",
+      "owner": {
+        "name": "Signal Story",
+        "entrepreneur": false
+      },
+      "age": "1 hour"
+    },
+    {
+      "id": "need-5",
+      "kindLabel": "Commission query",
+      "tone": "info",
+      "name": "Jozi Glass",
+      "summary": "Thabo M. says he got the yes on his call.",
+      "owner": {
+        "name": "Signal Story",
+        "entrepreneur": false
+      },
+      "age": "1 day"
+    }
+  ],
+  "funnel": {
+    "found": 420,
+    "offersSent": 210,
+    "saidBuildIt": 31,
+    "previewReady": 29,
+    "previewsBuilding": 2,
+    "opened": 24,
+    "paid": 9,
+    "handedToEntrepreneurs": 7,
+    "ignoredHours": 72
+  },
+  "sending": {
+    "state": "healthy",
+    "sentToday": 30,
+    "cap": 60,
+    "quality": "green",
+    "repliesToday": 14,
+    "blocked7d": 2,
+    "optedOut7d": 11,
+    "numbers": [
+      {
+        "name": "Outreach number 1",
+        "owner": "Signal Story",
+        "sentToday": 30,
+        "cap": 30,
+        "state": "cap_reached",
+        "startsAt": null
+      },
+      {
+        "name": "Outreach number 2",
+        "owner": "Horizon Labs",
+        "sentToday": 0,
+        "cap": 30,
+        "state": "starts_at",
+        "startsAt": "08:00"
+      }
+    ]
+  },
+  "agentLines": {
+    "scout": {
+      "line": "Found new businesses in Tembisa and Soweto.",
+      "value": 60,
+      "unit": "found",
+      "cents": false,
+      "state": "running"
+    },
+    "messenger": {
+      "line": "Sent today's offers. 4 owners tapped Build it.",
+      "value": 30,
+      "unit": "offers sent",
+      "cents": false,
+      "state": "done_for_today"
+    },
+    "designer": {
+      "line": "Built previews. 1 held back by its own checks.",
+      "value": 5,
+      "unit": "previews",
+      "cents": false,
+      "state": "needs_a_person"
+    },
+    "publisher": {
+      "line": "Made this week's posts for all 42 clients.",
+      "value": 126,
+      "unit": "posts",
+      "cents": false,
+      "state": "done_for_today"
+    },
+    "success": {
+      "line": "Welcomed 2 new clients. Checked in with 6.",
+      "value": 8,
+      "unit": "clients helped",
+      "cents": false,
+      "state": "running"
+    },
+    "bookkeeper": {
+      "line": "Took first payments from 2 new clients.",
+      "value": 60000,
+      "unit": "collected",
+      "cents": true,
+      "state": "running"
+    }
+  },
+  "entrepreneurs": {
+    "active": 3,
+    "callsWaiting": 14,
+    "closedThisMonth": 4,
+    "owedCents": 220000,
+    "rows": [
+      {
+        "id": "e-thabo",
+        "name": "Thabo M.",
+        "area": "Tembisa",
+        "callsWaiting": 6,
+        "closedThisMonth": 2,
+        "clients": 10,
+        "owedCents": 100000
+      },
+      {
+        "id": "e-lerato",
+        "name": "Lerato K.",
+        "area": "Soweto",
+        "callsWaiting": 5,
+        "closedThisMonth": 1,
+        "clients": 8,
+        "owedCents": 80000
+      },
+      {
+        "id": "e-sipho",
+        "name": "Sipho N.",
+        "area": "Vosloorus",
+        "callsWaiting": 3,
+        "closedThisMonth": 1,
+        "clients": 4,
+        "owedCents": 40000
+      }
+    ]
+  },
+  "comingUp": [
+    {
+      "id": "run",
+      "when": "25 Dec",
+      "title": "Monthly payment run",
+      "detail": "R27,500 from 42 clients"
+    },
+    {
+      "id": "previews",
+      "when": "Tomorrow",
+      "title": "8 previews hit 72 hours",
+      "detail": "They go to entrepreneurs if unopened"
+    },
+    {
+      "id": "posts",
+      "when": "Monday",
+      "title": "Next week's posts go out",
+      "detail": "126 posts for 42 clients"
+    },
+    {
+      "id": "payouts",
+      "when": "31 Dec",
+      "title": "Entrepreneur payouts",
+      "detail": "R2,200 to 3 people"
+    }
+  ],
+  "newestClients": [
+    {
+      "id": "c-jabu",
+      "when": "Today",
+      "name": "Jabu's Tyres",
+      "detail": "R500 plan. Came from an offer"
+    },
+    {
+      "id": "c-nomsa",
+      "when": "Sat",
+      "name": "Nomsa Beauty",
+      "detail": "R1,500 plan. Closed by Thabo M."
+    },
+    {
+      "id": "c-khaya",
+      "when": "Fri",
+      "name": "Khaya Locksmith",
+      "detail": "R500 plan. Told by a friend"
+    },
+    {
+      "id": "c-tembisa",
+      "when": "Fri",
+      "name": "Tembisa Spares",
+      "detail": "R500 plan. Came from the website"
+    }
+  ],
+  "addOns": {
+    "monthlyCents": 250000,
+    "clientsWithAddOn": 5,
+    "mostPopular": "We post for you"
+  }
+}
