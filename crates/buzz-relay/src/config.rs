@@ -3133,6 +3133,58 @@ mod tests {
         config
     }
 
+    /// Run `Config::from_env` with `SS_ENV` and `COLONY_PAYMENTS_SANDBOX` set (`None` removes), then restore.
+    fn config_with_payments_env(
+        ss_env: Option<&str>,
+        sandbox: Option<&str>,
+    ) -> Result<Config, ConfigError> {
+        const KEYS: [&str; 2] = ["SS_ENV", "COLONY_PAYMENTS_SANDBOX"];
+        let previous: Vec<_> = KEYS
+            .iter()
+            .map(|key| (*key, std::env::var_os(key)))
+            .collect();
+        for (key, value) in KEYS.iter().zip([ss_env, sandbox]) {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        let config = Config::from_env();
+        for (key, value) in previous {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        config
+    }
+
+    /// The startup entry point: `Config::from_env` itself refuses to start on the canary with a live
+    /// PayFast merchant, and only there. Reverting the call in `from_process_env` (to the plain
+    /// `payments_config_from_lookup`, or to nothing) fails this test, which the helper-level test
+    /// `canary_refuses_a_live_merchant_and_only_canary` would not.
+    #[test]
+    fn from_env_refuses_a_live_merchant_on_canary_only() {
+        let _guard = ENV_MUTEX.lock().unwrap();
+        for live in ["false", "0"] {
+            let err = config_with_payments_env(Some("canary"), Some(live))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("canary") && err.contains("COLONY_PAYMENTS_SANDBOX"),
+                "{live}: {err}"
+            );
+            for other in ["dev", "prod"] {
+                config_with_payments_env(Some(other), Some(live))
+                    .unwrap_or_else(|e| panic!("{other} {live}: {e}"));
+            }
+        }
+        for sandbox in [Some("true"), None] {
+            config_with_payments_env(Some("canary"), sandbox)
+                .unwrap_or_else(|e| panic!("canary {sandbox:?}: {e}"));
+        }
+    }
+
     /// The production seam: `Config::from_env` itself refuses to start. Removing the
     /// guard call from `from_env` fails this test.
     #[test]
