@@ -1117,3 +1117,28 @@ BEGIN
         RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story Phase 6, language (migration 1510): pgschema does not run seed DML and does not
+-- carry grants or REVOKEs. This block states the end state the migration leaves, and is safe to
+-- run again.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_message_gloss', 'Signal Story single community: the English reading of a French message')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ss_message_gloss TO ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_message_gloss FROM ss_app;
+        IF NOT has_table_privilege('ss_app', 'public.ss_message_gloss', 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.ss_message_gloss', 'INSERT')
+           OR NOT has_table_privilege('ss_app', 'public.ss_message_gloss', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_message_gloss', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_message_gloss', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_message_gloss must give ss_app select, insert and update only after pgschema apply';
+        END IF;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM _operator_global_tables WHERE table_name = 'ss_message_gloss') THEN
+        RAISE EXCEPTION 'ss_message_gloss must be operator-global after pgschema apply';
+    END IF;
+END $$;

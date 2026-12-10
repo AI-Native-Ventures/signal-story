@@ -4983,3 +4983,15 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1510: ss language.
+CREATE TABLE ss_message_gloss (
+    message_id  UUID        PRIMARY KEY REFERENCES ss_messages (id),
+    lang        TEXT        NOT NULL CHECK (lang IN ('en', 'fr')),
+    english     TEXT        CHECK (english IS NULL OR char_length(english) BETWEEN 1 AND 20000),
+    job_id      UUID        REFERENCES ss_agent_jobs (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_message_gloss', 'Signal Story single community: the English reading of a French message');
