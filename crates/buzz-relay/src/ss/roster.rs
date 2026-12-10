@@ -106,18 +106,21 @@ mod tests {
         assert!(nostr_refusal().starts_with("roster_closed: "));
     }
 
-    /// The real startup check against a real database: an owner variable refuses, an owner or an
-    /// admin row refuses, member rows alone do not, and a database that cannot be read refuses.
-    #[tokio::test]
-    #[ignore = "requires Postgres"]
-    async fn startup_refuses_an_owner_variable_or_a_staff_row_in_the_database() {
-        let test_db = crate::ss::test_support::TestDb::new().await;
-        let db = buzz_db::Db::from_pool(test_db.app.clone());
-        let insert = |pubkey: &str, role: &'static str| {
-            let pool = test_db.owner.clone();
-            let pubkey = pubkey.to_owned();
-            async move {
-                sqlx::query(
+    mod postgres_tests {
+        use super::*;
+
+        /// The real startup check against a real database: an owner variable refuses, an owner or an
+        /// admin row refuses, member rows alone do not, and a database that cannot be read refuses.
+        #[tokio::test]
+        #[ignore = "requires Postgres"]
+        async fn startup_refuses_an_owner_variable_or_a_staff_row_in_the_database() {
+            let test_db = crate::ss::test_support::TestDb::new().await;
+            let db = buzz_db::Db::from_pool(test_db.app.clone());
+            let insert = |pubkey: &str, role: &'static str| {
+                let pool = test_db.owner.clone();
+                let pubkey = pubkey.to_owned();
+                async move {
+                    sqlx::query(
                     "INSERT INTO relay_members (community_id, pubkey, role) VALUES ($1, $2, $3)",
                 )
                 .bind(SS_COMMUNITY_ID)
@@ -126,46 +129,47 @@ mod tests {
                 .execute(&pool)
                 .await
                 .expect("insert roster row");
-            }
-        };
+                }
+            };
 
-        check_startup(&db, None)
-            .await
-            .expect("an empty roster starts");
-        let owner_var = check_startup(&db, Some(&"a".repeat(64)))
-            .await
-            .expect_err("RELAY_OWNER_PUBKEY set");
-        assert!(owner_var.contains("RELAY_OWNER_PUBKEY"), "{owner_var}");
+            check_startup(&db, None)
+                .await
+                .expect("an empty roster starts");
+            let owner_var = check_startup(&db, Some(&"a".repeat(64)))
+                .await
+                .expect_err("RELAY_OWNER_PUBKEY set");
+            assert!(owner_var.contains("RELAY_OWNER_PUBKEY"), "{owner_var}");
 
-        insert(&"1".repeat(64), "member").await;
-        check_startup(&db, None)
-            .await
-            .expect("member rows alone start (registered agent keys)");
+            insert(&"1".repeat(64), "member").await;
+            check_startup(&db, None)
+                .await
+                .expect("member rows alone start (registered agent keys)");
 
-        insert(&"2".repeat(64), "admin").await;
-        let admin = check_startup(&db, None).await.expect_err("an admin row");
-        assert!(admin.contains("owner or admin row"), "{admin}");
+            insert(&"2".repeat(64), "admin").await;
+            let admin = check_startup(&db, None).await.expect_err("an admin row");
+            assert!(admin.contains("owner or admin row"), "{admin}");
 
-        sqlx::query("DELETE FROM relay_members WHERE role = 'admin'")
-            .execute(&test_db.owner)
-            .await
-            .expect("remove the admin row");
-        insert(&"3".repeat(64), "owner").await;
-        let owner_row = check_startup(&db, None).await.expect_err("an owner row");
-        assert!(owner_row.contains("owner or admin row"), "{owner_row}");
+            sqlx::query("DELETE FROM relay_members WHERE role = 'admin'")
+                .execute(&test_db.owner)
+                .await
+                .expect("remove the admin row");
+            insert(&"3".repeat(64), "owner").await;
+            let owner_row = check_startup(&db, None).await.expect_err("an owner row");
+            assert!(owner_row.contains("owner or admin row"), "{owner_row}");
 
-        test_db.app.close().await;
-        let unreadable = check_startup(&db, None).await.expect_err("database down");
-        assert!(unreadable.contains("could not read"), "{unreadable}");
-    }
+            test_db.app.close().await;
+            let unreadable = check_startup(&db, None).await.expect_err("database down");
+            assert!(unreadable.contains("could not read"), "{unreadable}");
+        }
 
-    #[test]
-    fn startup_refuses_an_owner_variable_or_a_staff_row() {
-        assert!(startup_verdict(false, false).is_ok());
-        let owner = startup_verdict(true, false).expect_err("owner variable");
-        assert!(owner.contains("RELAY_OWNER_PUBKEY"), "{owner}");
-        let staff = startup_verdict(false, true).expect_err("staff row");
-        assert!(staff.contains("owner or admin row"), "{staff}");
-        assert!(startup_verdict(true, true).is_err());
+        #[test]
+        fn startup_refuses_an_owner_variable_or_a_staff_row() {
+            assert!(startup_verdict(false, false).is_ok());
+            let owner = startup_verdict(true, false).expect_err("owner variable");
+            assert!(owner.contains("RELAY_OWNER_PUBKEY"), "{owner}");
+            let staff = startup_verdict(false, true).expect_err("staff row");
+            assert!(staff.contains("owner or admin row"), "{staff}");
+            assert!(startup_verdict(true, true).is_err());
+        }
     }
 }
