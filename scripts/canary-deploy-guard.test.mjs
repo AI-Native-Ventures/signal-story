@@ -304,3 +304,10 @@ test("the toml warns that the release machine inherits [env], so no timeout may 
   assert.match(toml, /do not\n# add a statement or lock timeout/);
   assert.doesNotMatch(toml, /^BUZZ_DB_(STATEMENT|LOCK)_TIMEOUT_MS\s*=/m);
 });
+
+test("the toml lists every secret the relay needs to start, including its own key", () => {
+  const header = toml.slice(0, toml.indexOf("app = "));
+  for (const name of ["DATABASE_URL", "SS_MIGRATION_DATABASE_URL", "REDIS_URL", "SS_SECRETS_KEK", "SS_MAIL_FROM", "BUZZ_RELAY_PRIVATE_KEY"]) {
+    assert.ok(header.includes(name), name);
+  }
+});
