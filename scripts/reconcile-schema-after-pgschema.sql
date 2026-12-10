@@ -570,6 +570,8 @@ REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
 
 -- Admins (1004): the app role reads, inserts and changes these rows, and cannot delete them.
 REVOKE DELETE ON TABLE ss_admins, ss_admin_devices, ss_agents FROM ss_app;
+-- Invites (1005), computers (1006) and connections (1007) are protected the same way.
+REVOKE DELETE ON TABLE ss_admin_invites, ss_computers, ss_connections FROM ss_app;
 REVOKE UPDATE ON SEQUENCE ss_subscription_events_id_seq FROM ss_app;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
@@ -593,7 +595,8 @@ BEGIN
             RAISE EXCEPTION '% must give ss_app select, insert and update only after pgschema apply', tbl;
         END IF;
     END LOOP;
-    FOREACH tbl IN ARRAY ARRAY['ss_admins', 'ss_admin_devices', 'ss_agents'] LOOP
+    FOREACH tbl IN ARRAY ARRAY['ss_admins', 'ss_admin_devices', 'ss_agents', 'ss_admin_invites',
+                              'ss_computers', 'ss_connections'] LOOP
         IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
            OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE') THEN
             RAISE EXCEPTION '% must not be deletable by ss_app after pgschema apply', tbl;
@@ -746,6 +749,63 @@ BEGIN
         REVOKE DELETE, TRUNCATE ON TABLE ss_stop_list FROM ss_app;
     END IF;
 END $$;
+
+-- pgschema re-emits a trigger function body without the `public.` qualifier, which the schema parity
+-- test accepts only for audit_log_refuse_change(). The stop list write-through is the migration's text
+-- (migration 1102) byte for byte, so state it again here: same body, same pinned search_path.
+CREATE OR REPLACE FUNCTION ss_stop_list_write_through() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.removed_at IS NULL THEN
+            INSERT INTO public.whatsapp_suppressions
+                (community_id, id, identity_kind, identity_value, scope, reason, source, created_at)
+            VALUES
+                ('5195e000-0000-4000-8000-000000000001', gen_random_uuid(), 'phone', NEW.wa_id,
+                 'opt_out', 'stop list: ' || NEW.reason_kind,
+                 CASE WHEN NEW.source IN ('inbound', 'preview_button', 'owner') THEN 'inbound' ELSE 'owner' END,
+                 NEW.created_at)
+            ON CONFLICT (community_id, identity_kind, identity_value, scope) WHERE undone_at IS NULL
+            DO NOTHING;
+            -- The same contact projection Colony's inbound STOP writes: the first opt-out time wins.
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NEW.created_at,
+                   opt_out_reason = left('stop list: ' || NEW.reason_kind, 200),
+                   updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND opted_out_at IS NULL;
+            -- Rows already queued for the number do not wait for a later sender tick.
+            UPDATE public.whatsapp_messages
+               SET state = 'skipped', skip_reason = 'contact opted out', updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND direction = 'out'
+               AND state IN ('queued', 'ready');
+        END IF;
+    ELSIF OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL THEN
+        UPDATE public.whatsapp_suppressions
+           SET undone_at = NEW.removed_at,
+               undone_by = sha256(convert_to('ss_admin:' || coalesce(NEW.removed_by::text, 'system'), 'UTF8')),
+               undo_reason = left('stop list: removed' || coalesce(': ' || NEW.remove_reason, ''), 500)
+         WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+           AND identity_kind = 'phone'
+           AND identity_value = NEW.wa_id
+           AND scope = 'opt_out'
+           AND undone_at IS NULL;
+        -- Colony's undo clears the contact projection only when it ended a suppression.
+        IF FOUND THEN
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NULL, opt_out_reason = NULL, updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id;
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
 
 -- The Phase 2 trigger functions pin their search_path (pg_temp last), so a temporary table cannot
 -- stand in for whatsapp_suppressions or a pg_catalog function. Fail the bootstrap if pgschema
@@ -980,5 +1040,80 @@ BEGIN
           AND proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, public, pg_temp']
     ) THEN
         RAISE EXCEPTION 'the Phase 5 trigger functions must pin search_path with pg_temp last';
+    END IF;
+END $$;
+
+-- pgschema drops a CHECK that has an OR and a per-key NULLS FIRST, so state them again (idempotent).
+-- Phase 5 (migrations 1402 to 1405): five table CHECKs, each added back only when it is missing.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_calls_closed_matches_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_calls'))
+    ) THEN
+        ALTER TABLE ss_calls ADD CONSTRAINT ss_calls_closed_matches_state
+            CHECK ((closed_at IS NOT NULL) = (state IN ('done', 'left_list')));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_step_credits_reversal_has_reason'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_step_credits'))
+    ) THEN
+        ALTER TABLE ss_step_credits ADD CONSTRAINT ss_step_credits_reversal_has_reason
+            CHECK (reverses_id IS NULL OR reason IS NOT NULL);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_support_assignments_cover_names_who'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_support_assignments'))
+    ) THEN
+        ALTER TABLE ss_support_assignments ADD CONSTRAINT ss_support_assignments_cover_names_who
+            CHECK ((kind = 'cover') = (covers_for IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_payout_runs_approved_is_signed'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_payout_runs'))
+    ) THEN
+        ALTER TABLE ss_payout_runs ADD CONSTRAINT ss_payout_runs_approved_is_signed
+            CHECK (state = 'draft' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL
+                                       AND lines_hash IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_payout_runs_paid_is_dated'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_payout_runs'))
+    ) THEN
+        ALTER TABLE ss_payout_runs ADD CONSTRAINT ss_payout_runs_paid_is_dated
+            CHECK ((state = 'paid') = (paid_at IS NOT NULL));
+    END IF;
+    IF (SELECT count(*) FROM pg_constraint
+        WHERE conname IN ('ss_calls_closed_matches_state', 'ss_step_credits_reversal_has_reason',
+                          'ss_support_assignments_cover_names_who', 'ss_payout_runs_approved_is_signed',
+                          'ss_payout_runs_paid_is_dated')) <> 5 THEN
+        RAISE EXCEPTION 'the Signal Story Phase 5 OR-style CHECKs must exist after pgschema apply';
+    END IF;
+END $$;
+
+-- Connections (migration 1007): the due-for-a-check index sorts the never-checked rows first.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'ss_connections_check_due'))
+          AND i.indoption[0] = 2
+    ) THEN
+        DROP INDEX IF EXISTS ss_connections_check_due;
+        CREATE INDEX ss_connections_check_due
+            ON ss_connections (last_checked_at NULLS FIRST)
+            WHERE status <> 'not_connected';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'ss_connections_check_due'))
+          AND i.indoption[0] = 2
+    ) THEN
+        RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
