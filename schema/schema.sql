@@ -4169,6 +4169,30 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_connections', 'Signal Story is a single community; the 15 outside accounts and their sealed keys')
 ON CONFLICT (table_name) DO NOTHING;
 
+-- Signal Story: computers, their AI status and alerts (migration 1006).
+CREATE TABLE ss_computers (
+    id                   UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_pubkey        TEXT        NOT NULL UNIQUE REFERENCES ss_admin_devices(pubkey),
+    name                 TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 100),
+    platform             TEXT        NOT NULL CHECK (platform IN ('macos', 'windows')),
+    app_version          TEXT        NOT NULL CHECK (char_length(app_version) BETWEEN 1 AND 64),
+    builds_folder        TEXT        NOT NULL DEFAULT '' CHECK (char_length(builds_folder) <= 1024),
+    builds_folder_bytes  BIGINT      NOT NULL DEFAULT 0 CHECK (builds_folder_bytes >= 0),
+    last_heartbeat_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    linked_by            UUID        NOT NULL REFERENCES ss_admins(id),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ss_computer_ai_status (
+    computer_id  UUID        PRIMARY KEY REFERENCES ss_computers(id),
+    runner       TEXT        NOT NULL CHECK (runner IN ('claude_code', 'codex')),
+    signed_in    BOOLEAN     NOT NULL,
+    test_ok      BOOLEAN     NOT NULL,
+    checked_at   TIMESTAMPTZ NOT NULL,
+    detail       TEXT        NOT NULL CHECK (detail IN
+                     ('ok', 'not_installed', 'not_signed_in', 'test_failed', 'timeout'))
+);
+
 -- Ruling R121: the one definition of ss_alerts. Migrations 1006 (P1-T14) and 1007 (P1-T15) carry this
 -- block byte for byte (both may run first on a database), and schema/schema.sql carries it once.
 CREATE TABLE IF NOT EXISTS ss_alerts (
@@ -4189,3 +4213,11 @@ REVOKE DELETE ON TABLE ss_alerts FROM ss_app;
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_alerts', 'Signal Story is a single community; raised and cleared alerts')
 ON CONFLICT (table_name) DO NOTHING;
+
+ALTER TABLE ss_agents
+    ADD CONSTRAINT ss_agents_home_computer_fk
+    FOREIGN KEY (home_computer_id) REFERENCES ss_computers(id);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_computers',          'Signal Story is a single community; the computers that run the agents'),
+    ('ss_computer_ai_status', 'Signal Story is a single community; each computer''s AI runner check');

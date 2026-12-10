@@ -1,0 +1,13 @@
+{
+  "step": 4,
+  "signedInAs": "Ada M.",
+  "computerName": "Ada's MacBook Pro",
+  "buildsFolder": "~/SignalStory/builds",
+  "connections": {
+    "state": "problem",
+    "problem": {
+      "name": "WhatsApp Business",
+      "message": "We could not reach WhatsApp Business."
+    }
+  }
+}

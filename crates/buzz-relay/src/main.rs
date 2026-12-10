@@ -848,6 +848,22 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         info!("Co-founder wake worker started");
     }
 
+    // Signal Story: a home computer that stopped sending heartbeats raises one alert. Each relay
+    // machine ticks; an advisory lock lets only one of them do the work.
+    {
+        let offline_pool = state.db.ss_writer_pool().clone();
+        let cancel = state.community_revalidator_cancel.clone();
+        tokio::spawn(run_periodic_until_cancelled(
+            buzz_relay::ss::computers::OFFLINE_CHECK_EVERY,
+            cancel,
+            move || {
+                let pool = offline_pool.clone();
+                async move { buzz_relay::ss::computers::offline_tick(&pool).await }
+            },
+        ));
+        info!("Signal Story offline check started");
+    }
+
     // Cloud agents: durable journal of Fly operations (idle without a host).
     buzz_relay::cloud_agents::ops::spawn_ops_worker(Arc::clone(&state));
     buzz_relay::cloud_agents::reconcile::spawn_reconciler(Arc::clone(&state));

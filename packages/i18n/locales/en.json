@@ -2199,5 +2199,124 @@
       "needYou": "Need you"
     },
     "title": "Connections"
+  },
+  "firstRun": {
+    "checkAgain": "Check again",
+    "chooseFolder": "Choose folder",
+    "connectionsUnknown": {
+      "message": "We could not check the connections. Try again.",
+      "name": "Connections"
+    },
+    "continue": "Continue",
+    "errors": {
+      "agents": "We could not start the agents. Try again.",
+      "folder": "We could not use that folder. Pick another.",
+      "heartbeat": "We could not reach Signal Story. Try again.",
+      "link": "We could not link this computer. Try again."
+    },
+    "folderLabel": "Builds folder",
+    "nameError": "Give this computer a name of 1 to 100 characters.",
+    "nameLabel": "Computer name",
+    "needsAttention": "Needs attention",
+    "steps": {
+      "agents": {
+        "note": "All seven run on this computer",
+        "title": "Start the agents"
+      },
+      "connections": {
+        "note": "WhatsApp, PayFast, hosting and the rest",
+        "title": "Check the connections"
+      },
+      "folder": {
+        "note": "About 2 GB to start",
+        "title": "Pick a folder for website builds"
+      },
+      "name": {
+        "note": "All seven agents will work here",
+        "title": "Name this computer"
+      },
+      "signedIn": {
+        "title": "Signed in"
+      }
+    },
+    "stepsLabel": "Setup steps",
+    "title": "Set up this computer"
+  },
+  "computer": {
+    "agentRoles": {
+      "bookkeeper": "Accounts. Collects payments and sends invoices",
+      "designer": "Creative. Designs each website and first posts",
+      "messenger": "Outreach. Sends offers and reads the replies",
+      "publisher": "Content. Makes every client's weekly posts",
+      "scout": "Research. Finds businesses worth contacting",
+      "success": "Customer success. Looks after every client once they pay",
+      "support": "Client care. Answers owners in Talk to us"
+    },
+    "agentState": {
+      "idle": "Idle",
+      "running": "Running"
+    },
+    "agents": {
+      "columns": {
+        "agent": "Agent",
+        "now": "Now",
+        "runsOn": "Runs on",
+        "state": "State"
+      },
+      "tableLabel": "Agents",
+      "title": "Agents on a computer"
+    },
+    "agentsAll": "All seven",
+    "agentsStandBy": "Takes over if the office one stops",
+    "computers": {
+      "columns": {
+        "agents": "Agents",
+        "computer": "Computer",
+        "note": "About",
+        "status": "Status"
+      },
+      "linkAnother": "Link another",
+      "tableLabel": "Computers",
+      "title": "Computers"
+    },
+    "errors": {
+      "offHours": "Use a whole number from {min} to {max}.",
+      "takeover": "Use a whole number from {min} to {max}."
+    },
+    "here": {
+      "app": "Signal Story app",
+      "folder": "Website builds folder",
+      "jobs": "Jobs waiting for this computer",
+      "lastOff": "Last time it was off",
+      "noFolder": "No folder chosen",
+      "offline": "Offline",
+      "online": "Online",
+      "onlineAwake": "Online and awake",
+      "update": "Update to {version}",
+      "version": "Version {version}."
+    },
+    "loadError": "We could not load the computers. Try again.",
+    "loading": "Loading this computer",
+    "status": {
+      "offline": "Offline",
+      "standingBy": "Standing by",
+      "working": "Working"
+    },
+    "takeover": {
+      "aria": "Minutes before the agents move",
+      "label": "Move agents here if the office one is off for",
+      "unit": "minutes"
+    },
+    "thisOne": "This one",
+    "title": "This computer",
+    "work": {
+      "keepAwake": "Keep this computer awake",
+      "offAria": "Hours off before a WhatsApp message",
+      "offFor": "If this computer is off for more than",
+      "offUnit": "hours, tell me on WhatsApp",
+      "openAtStart": "Open Signal Story when the computer starts",
+      "pluggedIn": "Only work when plugged in",
+      "title": "While agents work"
+    }
   }
 }

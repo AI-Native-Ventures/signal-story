@@ -145,7 +145,7 @@ impl SsAuth {
 }
 
 /// Every Signal Story route, wired the way the relay serves them: the admin routes (settings,
-/// admins, devices) behind [`sign_in_layer`], the public sign-in routes beside it. The relay and
+/// admins, devices, computers, agents) behind [`sign_in_layer`], the public sign-in routes beside it. The relay and
 /// the tests both build their router here, so a test exercises the real wiring.
 pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
     axum::Router::new()
@@ -156,6 +156,8 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::activity::router(auth.pool.clone()))
                 .merge(super::connections::router(Arc::clone(&auth.connections)))
                 .merge(super::devices::router(Arc::clone(&auth)))
+                .merge(super::computers::router(auth.pool.clone()))
+                .merge(super::agents::router(auth.pool.clone()))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),
                     sign_in_layer,

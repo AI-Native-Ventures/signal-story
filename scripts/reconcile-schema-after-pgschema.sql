@@ -896,3 +896,9 @@ BEGIN
         RAISE EXCEPTION 'ss_app must not be able to DELETE from ss_alerts after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story computers and AI status (migration 1006; ss_alerts is seeded above, once): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_computers',          'Signal Story is a single community; the computers that run the agents'),
+    ('ss_computer_ai_status', 'Signal Story is a single community; each computer''s AI runner check')
+ON CONFLICT (table_name) DO NOTHING;

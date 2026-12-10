@@ -13,6 +13,7 @@ import { Route as pipelineRouteImport } from "./routes/pipeline";
 import { Route as moneyRouteImport } from "./routes/money";
 import { Route as listsRouteImport } from "./routes/lists";
 import { Route as leadsRouteImport } from "./routes/leads";
+import { Route as firstRunRouteImport } from "./routes/first-run";
 import { Route as discoveryRouteImport } from "./routes/discovery";
 import { Route as clientsRouteImport } from "./routes/clients";
 import { Route as campaignRouteImport } from "./routes/campaign";
@@ -23,6 +24,7 @@ import { Route as indexRouteImport } from "./routes/index";
 import { Route as workDotworkIdRouteImport } from "./routes/work.$workId";
 import { Route as todayDotreviewsEmptyRouteImport } from "./routes/today.reviews-empty";
 import { Route as todayDotneedsYouRouteImport } from "./routes/today.needs-you";
+import { Route as settingsDotcomputerRouteImport } from "./routes/settings.computer";
 import { Route as navigationDotstartRouteImport } from "./routes/navigation.start";
 import { Route as navigationDothistoryRouteImport } from "./routes/navigation.history";
 import { Route as moneyDotrevenueRouteImport } from "./routes/money.revenue";
@@ -88,6 +90,11 @@ const leadsRoute = leadsRouteImport.update({
   path: "/leads",
   getParentRoute: () => rootRouteImport,
 } as any);
+const firstRunRoute = firstRunRouteImport.update({
+  id: "/first-run",
+  path: "/first-run",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const discoveryRoute = discoveryRouteImport.update({
   id: "/discovery",
   path: "/discovery",
@@ -136,6 +143,11 @@ const todayDotreviewsEmptyRoute = todayDotreviewsEmptyRouteImport.update({
 const todayDotneedsYouRoute = todayDotneedsYouRouteImport.update({
   id: "/today/needs-you",
   path: "/today/needs-you",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const settingsDotcomputerRoute = settingsDotcomputerRouteImport.update({
+  id: "/settings/computer",
+  path: "/settings/computer",
   getParentRoute: () => rootRouteImport,
 } as any);
 const navigationDotstartRoute = navigationDotstartRouteImport.update({
@@ -279,6 +291,7 @@ export interface FileRoutesByFullPath {
   "/campaign": typeof campaignRoute;
   "/clients": typeof clientsRoute;
   "/discovery": typeof discoveryRoute;
+  "/first-run": typeof firstRunRoute;
   "/leads": typeof leadsRoute;
   "/lists": typeof listsRoute;
   "/money": typeof moneyRoute;
@@ -299,6 +312,7 @@ export interface FileRoutesByFullPath {
   "/money/revenue": typeof moneyDotrevenueRoute;
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
+  "/settings/computer": typeof settingsDotcomputerRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -323,6 +337,7 @@ export interface FileRoutesByTo {
   "/campaign": typeof campaignRoute;
   "/clients": typeof clientsRoute;
   "/discovery": typeof discoveryRoute;
+  "/first-run": typeof firstRunRoute;
   "/leads": typeof leadsRoute;
   "/lists": typeof listsRoute;
   "/money": typeof moneyRoute;
@@ -343,6 +358,7 @@ export interface FileRoutesByTo {
   "/money/revenue": typeof moneyDotrevenueRoute;
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
+  "/settings/computer": typeof settingsDotcomputerRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -368,6 +384,7 @@ export interface FileRoutesById {
   "/campaign": typeof campaignRoute;
   "/clients": typeof clientsRoute;
   "/discovery": typeof discoveryRoute;
+  "/first-run": typeof firstRunRoute;
   "/leads": typeof leadsRoute;
   "/lists": typeof listsRoute;
   "/money": typeof moneyRoute;
@@ -388,6 +405,7 @@ export interface FileRoutesById {
   "/money/revenue": typeof moneyDotrevenueRoute;
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
+  "/settings/computer": typeof settingsDotcomputerRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -414,6 +432,7 @@ export interface FileRouteTypes {
     | "/campaign"
     | "/clients"
     | "/discovery"
+    | "/first-run"
     | "/leads"
     | "/lists"
     | "/money"
@@ -434,6 +453,7 @@ export interface FileRouteTypes {
     | "/money/revenue"
     | "/navigation/history"
     | "/navigation/start"
+    | "/settings/computer"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -458,6 +478,7 @@ export interface FileRouteTypes {
     | "/campaign"
     | "/clients"
     | "/discovery"
+    | "/first-run"
     | "/leads"
     | "/lists"
     | "/money"
@@ -478,6 +499,7 @@ export interface FileRouteTypes {
     | "/money/revenue"
     | "/navigation/history"
     | "/navigation/start"
+    | "/settings/computer"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -502,6 +524,7 @@ export interface FileRouteTypes {
     | "/campaign"
     | "/clients"
     | "/discovery"
+    | "/first-run"
     | "/leads"
     | "/lists"
     | "/money"
@@ -522,6 +545,7 @@ export interface FileRouteTypes {
     | "/money/revenue"
     | "/navigation/history"
     | "/navigation/start"
+    | "/settings/computer"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -547,6 +571,7 @@ export interface RootRouteChildren {
   campaignRoute: typeof campaignRoute;
   clientsRoute: typeof clientsRoute;
   discoveryRoute: typeof discoveryRoute;
+  firstRunRoute: typeof firstRunRoute;
   leadsRoute: typeof leadsRoute;
   listsRoute: typeof listsRoute;
   moneyRoute: typeof moneyRoute;
@@ -567,6 +592,7 @@ export interface RootRouteChildren {
   moneyDotrevenueRoute: typeof moneyDotrevenueRoute;
   navigationDothistoryRoute: typeof navigationDothistoryRoute;
   navigationDotstartRoute: typeof navigationDotstartRoute;
+  settingsDotcomputerRoute: typeof settingsDotcomputerRoute;
   todayDotneedsYouRoute: typeof todayDotneedsYouRoute;
   todayDotreviewsEmptyRoute: typeof todayDotreviewsEmptyRoute;
   workDotworkIdRoute: typeof workDotworkIdRoute;
@@ -642,6 +668,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof leadsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/first-run": {
+      id: "/first-run";
+      path: "/first-run";
+      fullPath: "/first-run";
+      preLoaderRoute: typeof firstRunRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/discovery": {
       id: "/discovery";
       path: "/discovery";
@@ -710,6 +743,13 @@ declare module "@tanstack/react-router" {
       path: "/today/needs-you";
       fullPath: "/today/needs-you";
       preLoaderRoute: typeof todayDotneedsYouRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/computer": {
+      id: "/settings/computer";
+      path: "/settings/computer";
+      fullPath: "/settings/computer";
+      preLoaderRoute: typeof settingsDotcomputerRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/navigation/start": {
@@ -891,6 +931,7 @@ const rootRouteChildren: RootRouteChildren = {
   campaignRoute: campaignRoute,
   clientsRoute: clientsRoute,
   discoveryRoute: discoveryRoute,
+  firstRunRoute: firstRunRoute,
   leadsRoute: leadsRoute,
   listsRoute: listsRoute,
   moneyRoute: moneyRoute,
@@ -911,6 +952,7 @@ const rootRouteChildren: RootRouteChildren = {
   moneyDotrevenueRoute: moneyDotrevenueRoute,
   navigationDothistoryRoute: navigationDothistoryRoute,
   navigationDotstartRoute: navigationDotstartRoute,
+  settingsDotcomputerRoute: settingsDotcomputerRoute,
   todayDotneedsYouRoute: todayDotneedsYouRoute,
   todayDotreviewsEmptyRoute: todayDotreviewsEmptyRoute,
   workDotworkIdRoute: workDotworkIdRoute,
