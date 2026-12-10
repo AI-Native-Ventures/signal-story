@@ -1270,7 +1270,7 @@ test("a relay rate limit waits at most six capped times before the exact plain f
   });
   await assert.rejects(
     controller.start(INPUT),
-    /Colony is searching too fast for the server right now\. Try again in a minute\./,
+    /Signal Story is searching too fast for the server right now\. Try again in a minute\./,
   );
   assert.equal(attempts, 7);
   assert.deepEqual(log.sleeps, Array(6).fill(65_000));

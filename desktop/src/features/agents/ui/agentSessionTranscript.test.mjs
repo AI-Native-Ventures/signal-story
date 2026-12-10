@@ -96,7 +96,7 @@ test("buildTranscript renders Prompt context + user message for a multi-block se
   const promptContext = items.find((i) => i.title === "Prompt context");
   assert.deepEqual(
     promptContext.sections.map((s) => s.title),
-    ["Agent Memory \u2014 core", "Context", "Colony event: @mention"],
+    ["Agent Memory \u2014 core", "Context", "Signal Story event: @mention"],
     "every section header is counted",
   );
   const userMessage = items.find((i) => i.type === "message");
@@ -146,7 +146,7 @@ test("buildTranscript preserves a slash-command preamble before semantic prompt 
   );
   assert.deepEqual(
     promptContext?.sections.map((section) => section.title),
-    ["Prompt", "Context", "Colony event: @mention"],
+    ["Prompt", "Context", "Signal Story event: @mention"],
   );
   assert.equal(promptContext?.sections[0]?.body, "/goal ship it");
 });
@@ -183,7 +183,7 @@ test("buildTranscript falls back to a single turn trigger id for older prompt fr
   assert.equal(userMessage.messageId, PROMPT_EVENT_ID);
 });
 
-test("buildTranscript keeps read_file activity categorized by the actual tool when output names Buzz tools", () => {
+test("buildTranscript keeps read_file activity categorized by the actual tool when output names Signal Story tools", () => {
   const [item] = toolItems([
     acpToolUpdate(10, {
       sessionUpdate: "tool_call",
@@ -220,7 +220,7 @@ test("buildTranscript keeps read_file activity categorized by the actual tool wh
   assert.match(item.result, /delete_message/);
 });
 
-test("buildTranscript keeps shell activity categorized by the actual tool when grep output names Buzz tools", () => {
+test("buildTranscript keeps shell activity categorized by the actual tool when grep output names Signal Story tools", () => {
   const [item] = toolItems([
     acpToolUpdate(20, {
       sessionUpdate: "tool_call",
@@ -255,7 +255,7 @@ test("buildTranscript keeps shell activity categorized by the actual tool when g
   assert.match(item.result, /delete_message/);
 });
 
-test("buildTranscript categorizes explicit Buzz tool calls for the activity bar", () => {
+test("buildTranscript categorizes explicit Signal Story tool calls for the activity bar", () => {
   const [item] = toolItems([
     acpToolUpdate(30, {
       sessionUpdate: "tool_call",
@@ -1758,7 +1758,7 @@ test("buildTranscript same-seq different-timestamp session/new events both produ
   );
 });
 
-test("buildTranscript five-section system prompt card is standalone with all sections; CheckCheck context contains only Buzz/thread context", () => {
+test("buildTranscript five-section system prompt card is standalone with all sections; CheckCheck context contains only Signal Story/thread context", () => {
   // Production scenario: team-pack agent harness emits
   // [Base]/[System (with team delimiter)]/[Agent Memory \u2014 core]/[Channel Canvas]
   // in systemPrompt. The display layer must:
@@ -1912,8 +1912,8 @@ test("buildTranscript five-section system prompt card is standalone with all sec
   );
   // Must have Buzz event and Thread context sections, NOT Base/System/Team Instructions/Core Memory/Channel Canvas.
   assert.ok(
-    contextSectionTitles.some((t) => t.toLowerCase().includes("colony")),
-    "prompt context must contain a Colony event section",
+    contextSectionTitles.some((t) => t.toLowerCase().includes("signal story")),
+    "prompt context must contain a Signal Story event section",
   );
   assert.ok(
     !contextSectionTitles.some(

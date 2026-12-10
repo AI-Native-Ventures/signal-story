@@ -17,7 +17,7 @@ async function start(page: Page, auth = "logged_in", provider?: "openrouter") {
         JSON.stringify([
           {
             id: "chrome-a",
-            name: "Colony AI",
+            name: "Signal Story AI",
             relayUrl: "ws://localhost:3000",
             pubkey: "deadbeef".repeat(8),
             addedAt: "2026-10-04T00:00:00Z",
@@ -43,7 +43,7 @@ async function start(page: Page, auth = "logged_in", provider?: "openrouter") {
               ...r17Runtime("buzz-agent", "available", {
                 status: "not_applicable",
               }),
-              label: "Colony Agent",
+              label: "Signal Story Agent",
               provider_env_var: "BUZZ_AGENT_PROVIDER",
             },
           ]

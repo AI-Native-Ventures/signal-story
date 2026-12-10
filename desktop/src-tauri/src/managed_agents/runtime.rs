@@ -566,7 +566,9 @@ pub fn spawn_agent_child(
         let state = app.state::<crate::app_state::AppState>();
         let owner = state.signing_keys()?;
         if owner_hex.is_some_and(|expected| expected != owner.public_key().to_hex()) {
-            return Err("Identity changed before Colony credits authorization. Try again.".into());
+            return Err(
+                "Identity changed before Signal Story credits authorization. Try again.".into(),
+            );
         }
         let agent_keys = nostr::Keys::parse(&record.private_key_nsec)
             .map_err(|_| "Invalid managed agent identity.".to_string())?;
@@ -580,7 +582,9 @@ pub fn spawn_agent_child(
             effective_cfg.model.value.as_deref(),
         )?;
         if state.signing_keys()?.public_key() != owner.public_key() {
-            return Err("Identity changed during Colony credits authorization. Try again.".into());
+            return Err(
+                "Identity changed during Signal Story credits authorization. Try again.".into(),
+            );
         }
         Some(authorization)
     } else {

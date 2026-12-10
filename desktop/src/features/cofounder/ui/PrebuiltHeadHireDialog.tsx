@@ -522,7 +522,7 @@ export function PrebuiltHeadHireDialog({
     }
     if (selectedRuntime && !selectedModel) {
       setFailure(
-        "Choose a model before hiring. Colony will not create an agent without one.",
+        "Choose a model before hiring. Signal Story will not create an agent without one.",
       );
       return;
     }
@@ -548,14 +548,14 @@ export function PrebuiltHeadHireDialog({
         assertCurrentRun();
         if (!stranded) {
           throw new Error(
-            "Colony could not read the earlier hire, so it will not start another one.",
+            "Signal Story could not read the earlier hire, so it will not start another one.",
           );
         }
         if (stranded.head.status === "approved") {
           const strandedEmployee = stranded.head.employeePubkey;
           if (!strandedEmployee) {
             throw new Error(
-              "The earlier hire changed before Colony could replace it. Close this and try again.",
+              "The earlier hire changed before Signal Story could replace it. Close this and try again.",
             );
           }
           const localAgents = (await managedAgentsQuery.refetch()).data ?? [];
@@ -587,7 +587,7 @@ export function PrebuiltHeadHireDialog({
           assertCurrentRun();
         } else if (stranded.head.status !== "denied") {
           throw new Error(
-            "The earlier hire changed before Colony could replace it. Close this and try again.",
+            "The earlier hire changed before Signal Story could replace it. Close this and try again.",
           );
         }
         clearPrebuiltHireProgress(

@@ -392,7 +392,7 @@ test.describe("work area Browser tab", () => {
       window.__browserFake?.popup(id, "file:///etc/passwd");
     }, tab.id);
     const notice = panelTid(page, "browser-notice-blocked");
-    await expect(notice).toContainText("Colony does not open");
+    await expect(notice).toContainText("Signal Story does not open");
     await expect(pageTabs(page).getByRole("tab")).toHaveCount(1);
     await page.getByRole("button", { name: "Dismiss message" }).click();
     await expect(notice).toHaveCount(0);

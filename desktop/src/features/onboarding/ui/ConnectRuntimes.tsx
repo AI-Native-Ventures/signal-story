@@ -413,8 +413,8 @@ export function ConnectRuntimes({
       ) : null}
       {!query.isFetching && !query.error && runtimes.length === 0 ? (
         <p className="c3fr-note" data-testid="onboarding-acp-empty">
-          Claude Code and Codex are not available. Choose Colony Agent or Start
-          free.
+          Claude Code and Codex are not available. Choose Signal Story Agent or
+          Start free.
         </p>
       ) : null}
     </>

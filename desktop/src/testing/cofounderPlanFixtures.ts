@@ -113,7 +113,7 @@ export function esignSetupPlan(input: {
       },
     ],
     plan: {
-      title: "Let clients sign agreements in Colony",
+      title: "Let clients sign agreements in Signal Story",
       summary: "Free e-sign plan, 3 documents a month.",
       function: "finance",
       currency: "ZAR",

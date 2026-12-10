@@ -607,7 +607,7 @@ BEGIN
         RAISE EXCEPTION 'ss_client_roles must give ss_app delete but not truncate after pgschema apply';
     END IF;
     FOREACH tbl IN ARRAY ARRAY['ss_settings', 'audit_log', 'ss_subscription_events',
-                               'ss_mrr_snapshots'] LOOP
+                               'ss_mrr_snapshots', 'ss_stage_events', 'ss_job_steps'] LOOP
         IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'SELECT')
            OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'INSERT')
            OR has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
@@ -838,6 +838,24 @@ BEGIN
           AND tgname = 'ss_stop_list_guard_removed_at' AND NOT tgisinternal
     ) THEN
         RAISE EXCEPTION 'ss_stop_list must refuse a future removed_at after pgschema apply';
+    END IF;
+    -- The stop list is never deleted from, and the write-through keeps the migration's `public.`
+    -- qualifier (pgschema strips it; the schema parity test accepts that only for
+    -- audit_log_refuse_change()).
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app')
+       AND (has_table_privilege('ss_app', 'public.ss_stop_list', 'DELETE')
+            OR has_table_privilege('ss_app', 'public.ss_stop_list', 'TRUNCATE')) THEN
+        RAISE EXCEPTION 'ss_app must not be able to DELETE from or TRUNCATE ss_stop_list after pgschema apply';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_proc
+        WHERE proname = 'ss_stop_list_write_through'
+          AND pronamespace = to_regnamespace(current_schema())
+          AND prosrc LIKE '%public.whatsapp_suppressions%'
+          AND prosrc LIKE '%public.whatsapp_contacts%'
+          AND prosrc LIKE '%public.whatsapp_messages%'
+    ) THEN
+        RAISE EXCEPTION 'ss_stop_list_write_through must keep the public. qualifier after pgschema apply';
     END IF;
     -- The write-through must still carry the Colony contact and message halves.
     IF NOT EXISTS (
@@ -1110,7 +1128,8 @@ BEGIN
             CHECK ((state = 'paid') = (paid_at IS NOT NULL));
     END IF;
     IF (SELECT count(*) FROM pg_constraint
-        WHERE conname IN ('ss_calls_closed_matches_state', 'ss_step_credits_reversal_has_reason',
+        WHERE connamespace = to_regnamespace(current_schema())
+          AND conname IN ('ss_calls_closed_matches_state', 'ss_step_credits_reversal_has_reason',
                           'ss_support_assignments_cover_names_who', 'ss_payout_runs_approved_is_signed',
                           'ss_payout_runs_paid_is_dated')) <> 5 THEN
         RAISE EXCEPTION 'the Signal Story Phase 5 OR-style CHECKs must exist after pgschema apply';

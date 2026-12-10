@@ -74,7 +74,7 @@ test("plainRelayErrorMessage never exposes raw relay text", () => {
   }
   assert.equal(
     RELAY_GENERIC_ERROR_MESSAGE,
-    "Colony could not reach this community. Try again.",
+    "Signal Story could not reach this community. Try again.",
   );
 });
 

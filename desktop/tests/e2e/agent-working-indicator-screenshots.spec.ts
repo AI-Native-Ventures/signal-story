@@ -103,7 +103,7 @@ for (const viewport of [
     await page.getByTestId("onboarding-test-connection").click();
     await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
     await page
-      .getByRole("button", { name: "Open my Colony", exact: true })
+      .getByRole("button", { name: "Open my Signal Story", exact: true })
       .click();
     if (viewport.width >= 768) {
       await expect(page.getByTestId("app-sidebar")).toBeVisible();

@@ -233,7 +233,7 @@ export function ConversationDisplaySettings() {
             className="text-sm font-normal text-muted-foreground/70"
             data-settings-subcopy
           >
-            Spacing in conversations and Markdown content across Colony
+            Spacing in conversations and Markdown content across Signal Story
           </p>
         </div>
         <SegmentedControl
@@ -665,7 +665,7 @@ export function AccentPickerContent({
           className="text-sm font-normal text-muted-foreground/70"
           data-settings-subcopy
         >
-          Choose the highlight color used throughout Colony.
+          Choose the highlight color used throughout Signal Story.
         </p>
       </div>
       <div

@@ -31,7 +31,7 @@ describe("cloud agent copy", () => {
   it("not_cloud_ready_message and the cards", () => {
     assert.equal(
       notCloudReadyMessage("Scout"),
-      "Open Colony on your Mac once to make Scout cloud-ready.",
+      "Open Signal Story on your Mac once to make Scout cloud-ready.",
     );
     assert.equal(
       macOffMessage("Scout"),
@@ -67,9 +67,9 @@ describe("cloud agent copy", () => {
     );
     assert.equal(
       cloudSetupLabel("deepseek/deepseek-v4.1-flash"),
-      "Colony credits · DeepSeek V4.1 Flash",
+      "Signal Story credits · DeepSeek V4.1 Flash",
     );
-    assert.equal(cloudSetupLabel(null), "Colony credits");
+    assert.equal(cloudSetupLabel(null), "Signal Story credits");
   });
 
   it("the free model says OpenCode comes first, never its raw id", () => {
@@ -117,7 +117,7 @@ describe("cloud agent copy", () => {
     assert.equal(cloudSetupLabel("colony-free"), "Free AI");
     assert.equal(
       cloudSetupLabel("deepseek/deepseek-v4.1-flash"),
-      "Colony credits · DeepSeek V4.1 Flash",
+      "Signal Story credits · DeepSeek V4.1 Flash",
     );
     for (const id of [
       "opencode/big-pickle",

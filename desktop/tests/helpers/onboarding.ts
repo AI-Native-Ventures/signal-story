@@ -34,7 +34,7 @@ export function r17Runtime(
     id,
     label:
       id === "buzz-agent"
-        ? "Colony Agent"
+        ? "Signal Story Agent"
         : id === "opencode"
           ? "OpenCode"
           : id === "goose"

@@ -411,7 +411,7 @@ pub fn resolve_thread_target(
         .to_hex();
     if expected_root_id.is_some_and(|expected| expected != root_event_id) {
         return Err(CliError::Usage(
-            "Colony message link thread root does not match the selected message".into(),
+            "Signal Story message link thread root does not match the selected message".into(),
         ));
     }
     Ok(root_event_id)
@@ -759,7 +759,7 @@ async fn update_earlier_answer(
 }
 
 /// The content to send: `content` as it is, or with `--doc` the same text as a
-/// document card that Colony fences itself, so a model never has to type (or
+/// document card that Signal Story fences itself, so a model never has to type (or
 /// shell-quote) the backticks.
 fn document_content(
     doc: bool,

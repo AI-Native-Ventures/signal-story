@@ -28,13 +28,17 @@ function snapshotTag(href, title, siteName) {
   ];
 }
 
-test("Buzz entity links do not create message preview cards", () => {
+test("Signal Story entity links do not create message preview cards", () => {
   const content = `${ENTITY_HREF} ${GOAL_HREF} then ${EXTERNAL_HREF}`;
   const candidates = extractSupportedLinkPreviews(content, RELAY_ORIGIN);
   const snapshots = parseLinkPreviewSnapshots(
     [
-      snapshotTag(ENTITY_HREF, "Forged sender title", "Definitely Real Buzz"),
-      snapshotTag(GOAL_HREF, "Goal title", "Colony"),
+      snapshotTag(
+        ENTITY_HREF,
+        "Forged sender title",
+        "Definitely Real Signal Story",
+      ),
+      snapshotTag(GOAL_HREF, "Goal title", "Signal Story"),
       snapshotTag(EXTERNAL_HREF, "External story", "Example"),
     ],
     content,

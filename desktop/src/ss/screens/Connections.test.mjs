@@ -83,12 +83,12 @@ test("header tiles show the relay's counts, not a recount of the rows", () => {
   assert.ok(rtl.screen.getByText("Agents never see them"));
 });
 
-test("the badge words: Connected, Shared with Colony, Balance, By browser", () => {
+test("the badge words: Connected, Shared with Signal Story, Balance, By browser", () => {
   show(full);
   const word = (name) =>
     rowOf(name).querySelectorAll("td")[3].textContent.trim();
   assert.equal(word("WhatsApp Business"), "Connected");
-  assert.equal(word("PayFast"), "Shared with Colony");
+  assert.equal(word("PayFast"), "Shared with Signal Story");
   assert.equal(word("Address registrar"), "Balance R1,240");
   assert.equal(word("Facebook and Instagram"), "By browser");
   assert.equal(word("File storage"), "Connected");

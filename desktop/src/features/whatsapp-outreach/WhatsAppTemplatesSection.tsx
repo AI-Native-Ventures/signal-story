@@ -201,7 +201,7 @@ function TemplateRow({
               className="c3wa-sr-only"
               htmlFor={`wa-template-title-${template.name}`}
             >
-              Colony display title
+              Signal Story display title
             </label>
             <input
               id={`wa-template-title-${template.name}`}

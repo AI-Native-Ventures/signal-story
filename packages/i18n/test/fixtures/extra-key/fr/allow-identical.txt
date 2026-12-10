@@ -1,0 +1,2 @@
+# keys whose French text is the same as the English text
+brand.name

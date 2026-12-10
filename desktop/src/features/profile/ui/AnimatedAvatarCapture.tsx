@@ -380,7 +380,7 @@ export function AnimatedAvatarCapture({
       } catch {
         releaseCamera();
         setErrorMessage(
-          "Could not access the camera. Check Colony's camera permission and try again.",
+          "Could not access the camera. Check Signal Story's camera permission and try again.",
         );
         setPhase("idle");
       }

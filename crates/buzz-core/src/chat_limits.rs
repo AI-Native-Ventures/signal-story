@@ -174,7 +174,7 @@ const RECORD_FOLDERS: [&str; 3] = ["PLANS/", "GUIDES/", "OUTBOX/"];
 pub const NAMES_A_RECORD_FILE: &str = "Do not name files in a message to a person, and a plan, a playbook change, a goal or the weekly review is never a file. Propose it with `colony plans propose`, `colony playbooks propose`, `colony numbers goals propose` or `colony numbers review write`, wait for the command to print an id, then say in one short line that it is waiting for their approval. If you did not run one of those commands, say what you did instead, without the file name.";
 
 /// Whether `text` names a file inside one of the [`RECORD_FOLDERS`], as in
-/// `OUTBOX/WEEKLY_REVIEW.md` or `~/.colony/PLANS/CLIENTS.md`.
+/// `OUTBOX/WEEKLY_REVIEW.md` or `~/.signal-story/PLANS/CLIENTS.md`.
 fn names_a_record_file(text: &str) -> bool {
     RECORD_FOLDERS.iter().any(|folder| {
         text.match_indices(folder).any(|(at, _)| {
@@ -906,7 +906,7 @@ mod tests {
         for text in [
             "I saved the weekly review to OUTBOX/WEEKLY_REVIEW_2026-11-01.md.",
             "Created the playbook in GUIDES/OPERATIONS_PLAYBOOK.md",
-            "The plan is at ~/.colony/PLANS/MELVILLE_CLIENT_ACQUISITION.md now.",
+            "The plan is at ~/.signal-story/PLANS/MELVILLE_CLIENT_ACQUISITION.md now.",
             "Done: (PLANS/plan.md)",
         ] {
             assert_eq!(

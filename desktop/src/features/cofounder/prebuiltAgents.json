@@ -89,7 +89,7 @@
       "firstMove": "Draft the call script and ask the owner to approve it.",
       "firstMessage": "I phone the leads you cannot reach on WhatsApp. Shall I draft the call script for you to approve?",
       "available": false,
-      "unavailableReason": "Colony cannot make phone calls yet."
+      "unavailableReason": "Signal Story cannot make phone calls yet."
     },
     {
       "id": "prebuilt-quotes",
@@ -316,13 +316,15 @@
       "job": "Costs",
       "name": "Costs specialist",
       "does": [
-        "Logs what Colony itself spends on leads and WhatsApp messages.",
+        "Logs what Signal Story itself spends on leads and WhatsApp messages.",
         "Reads receipts and bank statements you forward, and sorts them.",
         "Shows profit per client, job and campaign, and flags a cost that creeps up."
       ],
-      "asks": ["Receipts, or a bank statement, for costs Colony cannot see."],
-      "firstMove": "Report what Colony has spent this month on leads and messages. Ask the owner to forward receipts or a bank statement for the rest.",
-      "firstMessage": "I keep track of what the company spends. Forward me your receipts, or upload a bank statement, and I will sort them. I already log what Colony spends on leads and messages.",
+      "asks": [
+        "Receipts, or a bank statement, for costs Signal Story cannot see."
+      ],
+      "firstMove": "Report what Signal Story has spent this month on leads and messages. Ask the owner to forward receipts or a bank statement for the rest.",
+      "firstMessage": "I keep track of what the company spends. Forward me your receipts, or upload a bank statement, and I will sort them. I already log what Signal Story spends on leads and messages.",
       "available": true,
       "unavailableReason": ""
     },

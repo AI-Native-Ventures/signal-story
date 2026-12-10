@@ -2,10 +2,11 @@ import semver from "semver";
 
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 export const UPDATE_METADATA_URL =
-  "https://github.com/AI-Native-Ventures/colony-ai/releases/latest/download/update-metadata.json";
-// Where a person goes to download Colony by hand. Every manual update card and
-// link points here, never at GitHub.
-export const UPDATE_DOWNLOAD_URL = "https://colony.global/#download";
+  "https://github.com/AI-Native-Ventures/signal-story/releases/latest/download/update-metadata.json";
+// Where a person goes to download Signal Story by hand. There is no Signal Story
+// website yet (R124), so this is the GitHub releases page of the app repository.
+export const UPDATE_DOWNLOAD_URL =
+  "https://github.com/AI-Native-Ventures/signal-story/releases";
 export const UPDATE_TEST_METADATA_ENV = "COLONY_UPDATE_TEST_METADATA_URL";
 
 const MAX_METADATA_BYTES = 256 * 1024;
@@ -129,7 +130,7 @@ function findMacArchive(manifest, release) {
   };
   const name = release.updateArchive;
   const expectedName = new RegExp(
-    `^Colony-${escapeRegExp(manifest.version)}-arm64-UNSIGNED\\.zip$`,
+    `^Signal-Story-${escapeRegExp(manifest.version)}-arm64-UNSIGNED\\.zip$`,
   );
   if (typeof name !== "string" || !expectedName.test(name)) throw invalid();
   const asset = Array.isArray(manifest.assets)
