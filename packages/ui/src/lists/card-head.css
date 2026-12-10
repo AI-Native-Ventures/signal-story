@@ -1,0 +1,6 @@
+/* Card head: an eyebrow over the card's heading, 4 apart. */
+.ss-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-4);
+}
