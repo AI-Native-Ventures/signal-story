@@ -43,11 +43,12 @@ const PINNED: Record<string, { maxRatio: number; reason: string }> = {
     reason:
       "until the admin/Messages board redraws Send disabled (docs board batch 6, item 42)",
   },
-  // The note box is the library TextArea (15/400, as every other admin board draws it); this one board writes it 15/500 (0.19% measured).
+  // The note box is the library TextArea at 15/400. The TrialReview board draws its textarea at 15/500 (0.19% measured), and so does the
+  // PreviewReview board, so not every other board uses 400. Both go on the owner's board-correction list (redraw at 400); drop this pin after.
   "admin/TrialReview": {
-    maxRatio: 0.003,
+    maxRatio: 0.002,
     reason:
-      "until the library TextArea admin look follows the board's 15/500 note text or the board is redrawn to 15/400",
+      "R110: board textarea weight 500 vs library 400; board correction pending",
   },
 };
 const registered = Object.keys(SCREENS);
