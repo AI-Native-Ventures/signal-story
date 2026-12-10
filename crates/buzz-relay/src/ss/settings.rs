@@ -183,11 +183,11 @@ where
 // ---- HTTP ---------------------------------------------------------------------------------
 
 /// The permission a key's area asks for. An area with no permission yet is closed to everyone.
-fn permission_for(def: &SettingDef) -> Option<Permission> {
+pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
     match def.area() {
         "computers" => Some(Permission::ChangeAgentInstructions),
         "connections" => Some(Permission::ConnectAccountsInviteAdmins),
-        _ => None,
+        _ => buzz_core::ss::p6::settings::p6_permission(def.key),
     }
 }
 
@@ -295,7 +295,8 @@ async fn put_setting(
             StatusCode::FORBIDDEN,
             "forbidden",
             "You do not have permission to change this setting.",
-            json!({}),
+            // The same machine code every other admin route answers a refused role with.
+            json!({"error": "not_allowed", "message": "Your role does not allow this."}),
         );
     }
     let Ok(PutBody {
@@ -364,7 +365,7 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry belongs to one of the two areas that have a permission.
+        // Every key in the registry (Phase 1 and Phase 6) has a permission.
         for def in registry::defs() {
             assert!(permission_for(def).is_some(), "{}", def.key);
         }

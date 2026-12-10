@@ -10,6 +10,8 @@ pub mod fit;
 pub mod jobs;
 /// Cancel and hand-over rules: end of cycle, take-down moment, address move due date, hand-over done.
 pub mod leaving;
+/// Phase 6 (running lean): typed settings for budgets, failures, trust, browser and stand-in.
+pub mod p6;
 pub mod pacing;
 pub mod replies;
 /// The three admin roles, the nine permissions and which role holds which.

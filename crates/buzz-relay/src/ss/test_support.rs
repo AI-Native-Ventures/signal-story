@@ -426,6 +426,7 @@ impl TestApp {
             .merge(super::admins::router(db.app.clone()))
             .merge(super::settings::router(db.app.clone()))
             .merge(super::activity::router(db.app.clone()))
+            .merge(super::p6::routes(db.app.clone()))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {

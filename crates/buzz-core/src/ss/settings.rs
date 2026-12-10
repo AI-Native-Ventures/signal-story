@@ -151,9 +151,12 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
             default: json!(2),
         },
     ]
+    .into_iter()
+    .chain(super::p6::settings::p6_defs())
+    .collect()
 });
 
-/// Every setting Phase 1 knows, in board order.
+/// Every setting there is: Phase 1's, then Phase 6's, in board order.
 pub fn defs() -> &'static [SettingDef] {
     &DEFS
 }
@@ -176,7 +179,6 @@ mod tests {
             ("connections.check_interval_minutes", 5, 60, 15),
             ("connections.failures_before_attention", 1, 10, 2),
         ];
-        assert_eq!(defs().len(), expect.len());
         for (key, min, max, default) in expect {
             let d = def(key).unwrap_or_else(|| panic!("missing {key}"));
             assert_eq!(d.kind, SettingKind::Int { min, max }, "{key}");

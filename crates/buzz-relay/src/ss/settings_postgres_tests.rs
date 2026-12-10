@@ -122,7 +122,12 @@ async fn migration_seeds_every_phase_one_default_as_version_one() {
         .fetch_one(&t.owner)
         .await
         .unwrap();
-    assert_eq!(seeded as usize, buzz_core::ss::settings::defs().len());
+    // Only the Phase 1 keys are seeded by migration 1001. Phase 6 keys (no migration) are stored
+    // lazily: their default is version 1 until the first change writes it, then version 2.
+    let phase_one = buzz_core::ss::settings::defs()
+        .len()
+        .saturating_sub(buzz_core::ss::p6::settings::p6_defs().len());
+    assert_eq!(seeded as usize, phase_one);
 }
 
 /// Guard: `set_in_tx` joins the caller's transaction, so a rolled back caller leaves neither a
