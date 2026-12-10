@@ -15,6 +15,8 @@ pub mod auth_link;
 pub mod devices;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
 pub mod email;
+/// Phase 5: entrepreneurs, their portal, calls, commission and payouts.
+pub mod entrepreneurs;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story

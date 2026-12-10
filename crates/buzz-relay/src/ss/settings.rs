@@ -68,7 +68,10 @@ pub enum SettingError {
 }
 
 fn find(key: &str) -> Result<&'static SettingDef, SettingError> {
-    registry::def(key).ok_or_else(|| SettingError::UnknownKey(key.to_owned()))
+    registry::def(key)
+        // Phase 5's settings are registered by that phase (see `entrepreneurs::settings`).
+        .or_else(|| super::entrepreneurs::settings::def(key))
+        .ok_or_else(|| SettingError::UnknownKey(key.to_owned()))
 }
 
 fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
@@ -82,6 +85,13 @@ fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
             min,
             max,
         },
+    })?;
+    // A text setting that picks one rule accepts only that rule's words.
+    super::entrepreneurs::settings::check_choice(def.key, value).map_err(|expected| {
+        SettingError::TypeMismatch {
+            key: def.key.to_owned(),
+            expected,
+        }
     })
 }
 
