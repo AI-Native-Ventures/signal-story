@@ -42,6 +42,8 @@ pub mod session;
 pub mod settings;
 /// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
 pub mod socket_guard;
+/// The stop list: the numbers we never message, one list for every path (ruling R8).
+pub mod stop_list;
 /// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
 pub mod test_endpoints;
 /// Threads and the Messages API: one conversation per business, who may see it, and the four tabs.
@@ -67,6 +69,8 @@ mod p2_seed;
 mod p4_schema_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
+#[cfg(test)]
+mod stop_list_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]

@@ -380,6 +380,16 @@ impl TestClient {
         self.send(Method::PATCH, uri, Some(body.to_string())).await
     }
 
+    /// DELETE with no body.
+    pub async fn delete(&self, uri: &str) -> TestResponse {
+        self.send(Method::DELETE, uri, None).await
+    }
+
+    /// DELETE with a JSON body.
+    pub async fn delete_with(&self, uri: &str, body: Value) -> TestResponse {
+        self.send(Method::DELETE, uri, Some(body.to_string())).await
+    }
+
     /// PATCH with raw text (to send bodies that are not valid JSON objects).
     pub async fn patch_raw(&self, uri: &str, body: &str) -> TestResponse {
         self.send(Method::PATCH, uri, Some(body.to_owned())).await
