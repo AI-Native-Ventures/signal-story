@@ -296,6 +296,125 @@
     }
   },
   "p5": {
+    "application": {
+      "answers": {
+        "area": "Area",
+        "cameFrom": "Came from",
+        "confirmed": "{number}, confirmed",
+        "hours": "Hours a week",
+        "hoursWithNote": "{hours}, {note}",
+        "notConfirmed": "{number}, not confirmed",
+        "phone": "Phone",
+        "smartphone": "Smartphone with WhatsApp",
+        "sold": "Sold by phone before",
+        "soldWithNote": "Yes, {note}",
+        "speaks": "Speaks",
+        "title": "Her answers",
+        "whatsapp": "WhatsApp number"
+      },
+      "approve": "Approve",
+      "decline": "Decline",
+      "failed": "That did not go through. Try again.",
+      "full": "We are full. Use the waiting list or skip it.",
+      "room": {
+        "active": "Active now",
+        "activeOf": "{active} of {max}",
+        "none": "None",
+        "others": "Others in {area}",
+        "title": "Room",
+        "waiting": "Calls waiting, not shared out"
+      },
+      "steps": {
+        "agreement": "Signs the agreement",
+        "applied": "Applied",
+        "approval": "Your approval",
+        "calls": "{count} calls",
+        "lessons": "{count} lessons",
+        "payout": "Payout details",
+        "practice": "Practice call",
+        "title": "Steps to start",
+        "training": "Training",
+        "trial": "Trial calls"
+      },
+      "trail": {
+        "applications": "Applications",
+        "people": "Entrepreneurs"
+      },
+      "voice": {
+        "clear": "Clear and easy to follow",
+        "explained": "Explained the offer",
+        "nextStep": "Asked for a next step",
+        "no": "No",
+        "none": "No voice note",
+        "price": "Gave the price",
+        "pricePerMonth": "{price} a month",
+        "title": "Her voice note",
+        "yes": "Yes"
+      },
+      "waitingList": "Waiting list"
+    },
+    "applications": {
+      "copied": "Link copied",
+      "copyFailed": "The link was not copied. Try again.",
+      "copyLink": "Copy the apply link",
+      "empty": "No one here",
+      "filters": {
+        "declined": "Declined",
+        "joining": "Joining",
+        "label": "Show applicants",
+        "new": "New",
+        "waiting": "Waiting list"
+      },
+      "invite": "Invite",
+      "joining": {
+        "agreement": "Agreement",
+        "calls": "{done} of {of}",
+        "label": "People who are joining",
+        "lessons": "{done} of {of} lessons",
+        "notYet": "Not yet",
+        "nudge": "Nudge",
+        "nudgeFailed": "The reminder was not sent. Try again.",
+        "payout": "Payout details",
+        "person": "Person",
+        "practice": "Practice call",
+        "review": "Review calls",
+        "sent": "Sent {date}",
+        "title": "Joining",
+        "training": "Training",
+        "trial": "Trial calls"
+      },
+      "rating": {
+        "fair": "Fair",
+        "none": "Not scored yet",
+        "strong": "Strong",
+        "weak": "Weak"
+      },
+      "source": {
+        "apply": "Apply page",
+        "invite": "Your invite"
+      },
+      "table": {
+        "applicant": "Applicant",
+        "applied": "Applied",
+        "cameFrom": "Came from",
+        "hours": "Hours a week",
+        "label": "Applicants",
+        "open": "Open",
+        "speaks": "Speaks",
+        "voice": "Voice note"
+      },
+      "tiles": {
+        "active": "Active",
+        "activeOf": "{active} of {max}",
+        "full": "Full",
+        "joining": "Joining",
+        "new": "New",
+        "oldest": "Oldest: {age}",
+        "onTrial": "{count} on trial calls",
+        "room": "Room for {count} more",
+        "waiting": "Waiting list"
+      }
+    },
     "entrepreneur": {
       "agreement": {
         "commission": "Commission",
@@ -483,6 +602,22 @@
         "paidOn": "Paid on {day}"
       },
       "title": "Entrepreneurs"
+    },
+    "invite": {
+      "applyPage": "Apply page, open to anyone",
+      "area": "Area",
+      "cancel": "Cancel",
+      "copied": "Link copied",
+      "copyFailed": "The link was not copied. Try again.",
+      "copyLink": "Copy link",
+      "eyebrow": "Entrepreneurs",
+      "failed": "The invite was not sent. Try again.",
+      "name": "Name",
+      "send": "Send invite on WhatsApp",
+      "skipVoice": "Skip the voice note",
+      "skipWaiting": "Skip the waiting list",
+      "title": "Invite an entrepreneur",
+      "whatsapp": "WhatsApp number"
     },
     "support": {
       "away": {

@@ -13,13 +13,16 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 // The Phase 1 to 5 entries, sorted by hand and tested as text (screens.test.mjs). Phase 6 entries are NOT written here.
 export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
-  "admin/Batch":() => import("../screens/DailyList.tsx").then((m) => m.DailyListScreen),
+  "admin/Application": () => import("../screens/Application.tsx").then((m) => m.ApplicationScreen),
+  "admin/Applications": () => import("../screens/Applications.tsx").then((m) => m.ApplicationsScreen),
+  "admin/Batch": () => import("../screens/DailyList.tsx").then((m) => m.DailyListScreen),
   "admin/Campaign": () => import("../screens/Campaign.tsx").then((m) => m.CampaignScreen),
   "admin/Campaigns": () => import("../screens/Campaigns.tsx").then((m) => m.CampaignsScreen),
   "admin/Entrepreneur": () => import("../screens/Entrepreneur.tsx").then((m) => m.EntrepreneurScreen),
   "admin/Entrepreneurs": () => import("../screens/Entrepreneurs.tsx").then((m) => m.EntrepreneursScreen),
   "admin/Industry": () => import("../screens/DiscoveryIndustry.tsx").then((m) => m.DiscoveryIndustryScreen),
-  "admin/Lead":() => import("../screens/Lead.tsx").then((m) => m.LeadScreen),
+  "admin/Invite": () => import("../screens/Invite.tsx").then((m) => m.InviteScreen),
+  "admin/Lead": () => import("../screens/Lead.tsx").then((m) => m.LeadScreen),
   "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
   "admin/LeadsList": () => import("../screens/LeadsList.tsx").then((m) => m.LeadsListScreen),
   "admin/Messages": () => import("../screens/Messages.tsx").then((m) => m.MessagesScreen),
