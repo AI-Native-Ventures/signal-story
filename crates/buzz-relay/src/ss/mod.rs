@@ -7,10 +7,14 @@
 pub mod activity;
 /// Admins, roles and profiles: the routes and the first-admin bootstrap.
 pub mod admins;
+/// The seven agents: list them and set their home computer.
+pub mod agents;
 /// The session shape the settings routes check, built from a `CurrentAdmin`.
 pub mod auth;
 /// Sign-in by e-mailed link: ask for a link, the link page, exchange the token for a device.
 pub mod auth_link;
+/// Computers: link this device, heartbeats, the list, rename and the offline alert.
+pub mod computers;
 /// An admin's devices: list, sign one out, sign them all out.
 pub mod devices;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
@@ -33,6 +37,8 @@ mod activity_postgres_tests;
 mod admins_postgres_tests;
 #[cfg(test)]
 mod auth_postgres_tests;
+#[cfg(test)]
+mod computers_postgres_tests;
 #[cfg(test)]
 mod explain_postgres_tests;
 #[cfg(test)]

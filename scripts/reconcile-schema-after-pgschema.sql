@@ -479,3 +479,10 @@ END $$;
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin')
 ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story computers, AI status and alerts (migration 1006): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_computers',          'Signal Story is a single community; the computers that run the agents'),
+    ('ss_computer_ai_status', 'Signal Story is a single community; each computer''s AI runner check'),
+    ('ss_alerts',             'Signal Story is a single community; raised and cleared alerts')
+ON CONFLICT (table_name) DO NOTHING;

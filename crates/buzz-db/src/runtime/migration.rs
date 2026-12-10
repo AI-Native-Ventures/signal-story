@@ -551,6 +551,9 @@ mod postgres_tests {
             "ss_cancellations",
             "ss_buyouts",
             "ss_mrr_snapshots",
+            "ss_computers",
+            "ss_computer_ai_status",
+            "ss_alerts",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
