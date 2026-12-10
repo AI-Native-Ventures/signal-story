@@ -49,7 +49,7 @@ async fn sign_in(State(pool): State<sqlx::PgPool>, mut request: Request, next: N
 
 /// The test registry: three base keys, and a window over two text keys that stand in for
 /// `outreach.send_start` and `outreach.send_end`. It holds no permission: what each key asks for is
-/// `permission_of` (the one registry's `permission_for`), exactly as in production.
+/// `batch_permission_for` (the one registry), exactly as in production.
 fn test_registry() -> RulesRegistry {
     RulesRegistry::empty()
         .allow("computers.takeover_minutes")
@@ -69,11 +69,25 @@ impl Rig {
     }
 
     async fn with_state(registry: RulesRegistry, batch_permission: Permission) -> Self {
+        Self::with_key_permission(
+            registry,
+            batch_permission,
+            crate::ss::settings::batch_permission_for,
+        )
+        .await
+    }
+
+    async fn with_key_permission(
+        registry: RulesRegistry,
+        batch_permission: Permission,
+        key_permission: fn(&buzz_core::ss::settings::SettingDef) -> Option<Permission>,
+    ) -> Self {
         let app = TestApp::new().await;
         let router = api::router(RulesState {
             pool: app.db.app.clone(),
             registry: Arc::new(registry),
             batch_permission,
+            key_permission,
         })
         .layer(middleware::from_fn_with_state(app.db.app.clone(), sign_in));
         Self { app, router }
@@ -515,8 +529,6 @@ async fn rules_settings_permission_needed_and_each_key_asks_its_own() {
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn rules_settings_each_key_asks_what_the_one_registry_says() {
-    use super::rules_settings::registry::permission_of;
-
     // The keys of both registries that exist on this build.
     let standard = RulesRegistry::standard();
     let tests = test_registry();
@@ -533,14 +545,24 @@ async fn rules_settings_each_key_asks_what_the_one_registry_says() {
         let single = crate::ss::settings::permission_for(def);
         let phase_5 = crate::ss::entrepreneurs::settings::def(def.key).is_some();
         match (single, phase_5) {
-            (Some(p), false) => assert_eq!(permission_of(def), Some(p), "{}", def.key),
+            (Some(p), false) => assert_eq!(
+                crate::ss::settings::batch_permission_for(def),
+                Some(p),
+                "{}",
+                def.key
+            ),
             (None, true) => assert_eq!(
-                permission_of(def),
+                crate::ss::settings::batch_permission_for(def),
                 Some(crate::ss::entrepreneurs::settings_batch::PERMISSION),
                 "{}",
                 def.key
             ),
-            (None, false) => assert_eq!(permission_of(def), None, "{}", def.key),
+            (None, false) => assert_eq!(
+                crate::ss::settings::batch_permission_for(def),
+                None,
+                "{}",
+                def.key
+            ),
             (Some(_), true) => panic!("{} is Phase 5 and has a single-key permission", def.key),
         }
     }
@@ -556,7 +578,8 @@ async fn rules_settings_each_key_asks_what_the_one_registry_says() {
             "business.trading_name",
         ] {
             let def = registry_of_settings::def(key).unwrap();
-            let allowed = permission_of(def).is_some_and(|p| role.allows(p));
+            let allowed =
+                crate::ss::settings::batch_permission_for(def).is_some_and(|p| role.allows(p));
             let value = if key.starts_with("business.") {
                 json!("09:00")
             } else {
@@ -582,25 +605,75 @@ async fn rules_settings_each_key_asks_what_the_one_registry_says() {
     // The connections key asks for the connections permission, not the agents' one, as the
     // single-key route says (the old second table had it the other way round).
     assert_eq!(
-        permission_of(registry_of_settings::def("connections.check_interval_minutes").unwrap()),
+        crate::ss::settings::batch_permission_for(
+            registry_of_settings::def("connections.check_interval_minutes").unwrap()
+        ),
         Some(Permission::ConnectAccountsInviteAdmins)
     );
-    // A registered key nobody may change is refused even to the owner.
-    if let Some(def) = registry_of_settings::def("outreach.ignored_hours") {
-        if permission_of(def).is_none() {
-            let rig = Rig::new(RulesRegistry::empty().allow("outreach.ignored_hours")).await;
-            let (status, body) = rig
-                .batch(
-                    json!([{"key": "outreach.ignored_hours", "value": 48, "expectedVersion": 1}]),
-                )
-                .await;
+    // The outreach keys ask for ChangeAgentInstructions once Phase 2 registers them (the
+    // `outreach` area of `permission_for`); the unit test in `settings.rs` checks that without them.
+    for key in [
+        "outreach.ignored_hours",
+        "outreach.send_start",
+        "outreach.send_end",
+    ] {
+        if let Some(def) = registry_of_settings::def(key) {
             assert_eq!(
-                (status, body["error"].clone()),
-                (403, json!("not_allowed")),
-                "{body}"
+                crate::ss::settings::batch_permission_for(def),
+                Some(Permission::ChangeAgentInstructions),
+                "{key}"
             );
         }
     }
+}
+
+/// What a key with no answer in the one registry looks like: nothing for `calls.max_tries`.
+fn no_answer(_: &buzz_core::ss::settings::SettingDef) -> Option<Permission> {
+    None
+}
+
+/// Guard: a key that the one registry gives no permission is closed to everyone, the owner
+/// included, even though it is registered and allowed on this screen. The same key with its real
+/// answer (`calls.max_tries` asks ChangePricesCommission through `batch_permission_for`, the Phase 5
+/// batch route's permission) is saved by the owner.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn rules_settings_a_key_with_no_answer_is_refused_for_every_role_the_owner_included() {
+    let def = registry_of_settings::def("calls.max_tries").unwrap();
+    assert_eq!(
+        crate::ss::settings::batch_permission_for(def),
+        Some(Permission::ChangePricesCommission)
+    );
+    let rig =
+        Rig::with_key_permission(test_registry(), Permission::SeeHomePipelineNeeds, no_answer)
+            .await;
+    for role in [Role::Everything, Role::RunTheDay] {
+        let admin = rig.app.admin(role).await;
+        let (status, body) = rig
+            .batch_as(
+                Some(&admin),
+                json!([{"key": "calls.max_tries", "value": 5, "expectedVersion": 1}]),
+            )
+            .await;
+        assert_eq!(
+            (status, body["error"].clone(), body["key"].clone()),
+            (403, json!("not_allowed"), json!("calls.max_tries")),
+            "{role:?}"
+        );
+    }
+    let (status, _) = rig
+        .batch(json!([{"key": "calls.max_tries", "value": 5, "expectedVersion": 1}]))
+        .await;
+    assert_eq!(status, 403, "the owner");
+    assert_eq!(rig.value("calls.max_tries").await, json!(3));
+    assert_eq!(rig.app.db.activity_count().await, 0);
+
+    // With the real answer the owner saves it.
+    let rig = Rig::new(test_registry()).await;
+    let (status, body) = rig
+        .batch(json!([{"key": "calls.max_tries", "value": 5, "expectedVersion": 1}]))
+        .await;
+    assert_eq!(status, 200, "{body}");
 }
 
 /// Guard: reading lists the allowed keys that are registered, each with its value, version, kind
@@ -665,7 +738,11 @@ async fn rules_settings_read_lists_value_version_kind_and_range() {
 /// Guard: the plan's own scenario through the standard registry: 48 hours for
 /// `outreach.ignored_hours` with a bad `calls.max_tries` saves nothing, and 07:00 is refused as a
 /// sending hour. It needs the Phase 2 keys, so it does its work only once they are registered (on
-/// a build without them it returns at once, and `registry.rs` and the tests above carry the proof).
+/// a build without them it returns at once). It cannot run its real branch before then: a key
+/// the batch saves must be in the one settings registry (`buzz_core::ss::settings`), and no test
+/// can add a key there. What it would prove is carried meanwhile by `registry.rs` (the standard
+/// registry's wiring), by the window tests above (two registered text keys stand in for the two
+/// ends), and by the `outreach` unit test in `ss/settings.rs` (the area's permission).
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn rules_settings_the_standard_registry_with_the_phase_2_keys() {
@@ -772,14 +849,13 @@ async fn rules_settings_two_batches_on_the_two_window_ends_never_leave_start_aft
 
 /// 40 registered settings the owner may change here, each with a valid new value.
 fn forty_changes() -> Vec<(&'static str, Value)> {
-    use super::rules_settings::registry::permission_of;
     use buzz_core::ss::settings::SettingKind;
     let mut out = Vec::new();
     for def in registry_of_settings::defs() {
         if out.len() == 40 {
             break;
         }
-        if permission_of(def).is_none() {
+        if crate::ss::settings::batch_permission_for(def).is_none() {
             continue;
         }
         let new = match def.kind {
@@ -829,8 +905,9 @@ async fn plan_of(db: &sqlx::PgPool, statement: &str) -> String {
 
 /// Cost shape: the screen is one statement of N primary key probes of `ss_settings`; a batch of 40
 /// keys is, for each key, a lock, a probe, an insert and an activity line in one transaction.
-/// Measured with `ss_settings` at ten thousand times its live size (hundreds of rows live; 190,000
-/// here, each of the 40 keys with 500 versions): the read must probe by key, never scan the table,
+/// Measured with `ss_settings` seeded by this test to 169,960 rows: the 40 keys with versions 2 to
+/// 500 (40 x 499 = 19,960) and 150,000 rows of other keys (the live table has hundreds of rows, so
+/// this is hundreds of times its size): the read must probe by key, never scan the table,
 /// and the read and the 40-key save must each finish well under a second. Run with `--nocapture`
 /// to print the plans and times.
 #[tokio::test]

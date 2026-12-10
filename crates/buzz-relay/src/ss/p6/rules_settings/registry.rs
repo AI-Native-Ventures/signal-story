@@ -2,7 +2,7 @@
 //!
 //! This registers no setting and holds no permission. Each key is registered by the phase that owns
 //! it, in the one settings registry (`buzz_core::ss::settings`), and what a key asks for is the
-//! one answer of `ss::settings::permission_for` ([`permission_of`]); here a key is only allowed
+//! one answer of `ss::settings::batch_permission_for`; here a key is only allowed
 //! into the batch. A key that is not allowed here is refused even when it is a real setting. A
 //! phase that wants its keys on the screen adds one `.allow(...)` line to
 //! [`RulesRegistry::standard`].
@@ -11,22 +11,7 @@
 //! prefix (`payments.`). The batch needs `ChangeAgentInstructions` and, for each key it touches,
 //! that key's own permission as well.
 
-use buzz_core::ss::roles::Permission;
-use buzz_core::ss::settings::SettingDef;
 use serde_json::Value;
-
-/// What a key asks for, from the one place that says so.
-///
-/// This is `ss::settings::permission_for` (the Phase 1 single-key route's answer). A Phase 5 key
-/// has no single-key permission there, because Phase 5 saves its keys only through its own batch
-/// route; its answer is that route's permission, so the Rules screen asks the same. `None` means
-/// the key is closed to everyone, here as in the single-key route.
-pub fn permission_of(def: &SettingDef) -> Option<Permission> {
-    crate::ss::settings::permission_for(def).or_else(|| {
-        crate::ss::entrepreneurs::settings::def(def.key)
-            .map(|_| crate::ss::entrepreneurs::settings_batch::PERMISSION)
-    })
-}
 
 /// The earliest a sending day may start and the latest it may end, as minutes after midnight.
 pub const SENDING_EARLIEST_MINUTE: u32 = 8 * 60;

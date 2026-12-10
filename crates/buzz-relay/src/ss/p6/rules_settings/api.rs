@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgConnection;
 
-use super::registry::{minutes_of, permission_of, Rule};
+use super::registry::{minutes_of, Rule};
 use super::{RulesState, MAX_CHANGES};
 use crate::ss::activity::Actor;
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
@@ -192,7 +192,7 @@ async fn post_batch(State(state): State<RulesState>, me: CurrentAdmin, body: Byt
 
     // What this role may touch: a key whose owner asks for more than the role holds refuses the
     // whole batch before any value is looked at.
-    // What a key asks for is the one answer of `permission_of` (`ss::settings::permission_for`);
+    // What a key asks for is the one answer of `ss::settings::batch_permission_for`;
     // a registered key nobody may change (no permission) is refused the same way.
     for change in &body.changes {
         if state.registry.rule_for(&change.key).is_none() {
@@ -201,7 +201,7 @@ async fn post_batch(State(state): State<RulesState>, me: CurrentAdmin, body: Byt
         let Some(def) = settings_registry::def(&change.key) else {
             continue;
         };
-        if !permission_of(def).is_some_and(|p| me.role.allows(p)) {
+        if !(state.key_permission)(def).is_some_and(|p| me.role.allows(p)) {
             return refuse(
                 StatusCode::FORBIDDEN,
                 "not_allowed",

@@ -451,6 +451,13 @@ mod tests {
                     .unwrap_or_else(|| panic!("{key} is not registered"));
                 assert!(matches!(def.kind, SettingKind::Int { .. }), "{key}");
                 assert!(key.starts_with(&format!("{}.", agent.slug)), "{key}");
+                // The screen's save needs ChangeAgentInstructions and then asks what the setting
+                // asks (`permission_for`); the two agree, so the owner's save is never refused.
+                assert_eq!(
+                    crate::ss::settings::permission_for(def),
+                    Some(buzz_core::ss::roles::Permission::ChangeAgentInstructions),
+                    "{key}"
+                );
             }
             // No limit of ours copies a registered setting of this agent: `<slug>.<limit key>`.
             for l in agent.limits.iter().filter(|l| l.setting.is_none()) {

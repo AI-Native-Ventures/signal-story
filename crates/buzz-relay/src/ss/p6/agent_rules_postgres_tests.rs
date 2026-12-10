@@ -1025,3 +1025,115 @@ async fn agent_rules_screen_is_a_key_probe_at_ten_thousand_times_the_size() {
     eprintln!("---- GET rules route: {:?}", started.elapsed());
     assert!(started.elapsed() < std::time::Duration::from_millis(500));
 }
+
+/// A setting that no role may change: stands for "the route's permission and the setting's
+/// permission differ", which they never do in production (both are ChangeAgentInstructions) and
+/// no real role could show, since only the owner holds ChangeAgentInstructions.
+fn setting_nobody_may_change(
+    _: &buzz_core::ss::settings::SettingDef,
+) -> Option<buzz_core::ss::roles::Permission> {
+    None
+}
+
+/// Guard: a limit that is a registered setting is written only after the one registry
+/// (`permission_for`) says the caller may change that setting, on top of the route's own
+/// permission. With a setting nobody may change, the owner's save is refused (403 `not_allowed`,
+/// naming the limit) and changes nothing at all (no version, no setting version, no line); a save
+/// that leaves the limit as it is, or a save with the registry's real answer, goes through.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn agent_rules_a_setting_behind_a_limit_is_saved_only_if_the_setting_allows_it() {
+    use axum::body::{to_bytes, Body};
+    use axum::extract::{Request, State};
+    use axum::middleware::{self, Next};
+    use axum::response::Response;
+    use tower::ServiceExt;
+
+    async fn sign_in(
+        State(pool): State<sqlx::PgPool>,
+        mut request: Request,
+        next: Next,
+    ) -> Response {
+        let device = request
+            .headers()
+            .get("x-test-device")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        if let Some(device) = device {
+            if let Ok(Some(admin)) = crate::ss::permission::load_current_admin(&pool, &device).await
+            {
+                request.extensions_mut().insert(admin);
+            }
+        }
+        next.run(request).await
+    }
+
+    let t = TestApp::new().await;
+    let router_with = |setting_permission| {
+        agent_rules::api::router(agent_rules::api::RulesState {
+            pool: t.db.app.clone(),
+            clock: std::sync::Arc::new(buzz_core::ss::clock::SystemClock),
+            setting_permission,
+        })
+        .layer(middleware::from_fn_with_state(t.db.app.clone(), sign_in))
+    };
+    let send = |router: axum::Router, body: Value| {
+        let device = t.owner_admin.device.clone();
+        async move {
+            let request = Request::builder()
+                .method("PUT")
+                .uri("/api/ss/agents/designer/rules")
+                .header("x-test-device", device)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = router.oneshot(request).await.unwrap();
+            let status = response.status().as_u16();
+            let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+
+    // The setting asks for a permission nobody holds: refused, and nothing is written.
+    let (status, body) = send(
+        router_with(setting_nobody_may_change),
+        json!({"baseVersion": 0, "items": items(3), "limits": {"tries_before_hold": 7}}),
+    )
+    .await;
+    assert_eq!(
+        (status, body["error"].clone(), body["key"].clone()),
+        (403, json!("not_allowed"), json!("tries_before_hold")),
+        "{body}"
+    );
+    assert_eq!(versions(&t, "designer").await, Vec::<i32>::new());
+    let (version, value) =
+        crate::ss::settings::get_versioned(&t.db.app, "designer.tries_before_hold")
+            .await
+            .unwrap();
+    assert_eq!((version, value), (1, json!(3)));
+    assert_eq!(t.db.activity_count().await, 0);
+
+    // A save that leaves the setting as it is does not need the setting's permission.
+    let (status, body) = send(
+        router_with(setting_nobody_may_change),
+        json!({"baseVersion": 0, "items": items(3), "limits": {"tries_before_hold": 3}}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    // With the registry's real answer the owner changes it.
+    let (status, body) = send(
+        router_with(crate::ss::settings::permission_for),
+        json!({"baseVersion": 1, "limits": {"tries_before_hold": 7}}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let (version, value) =
+        crate::ss::settings::get_versioned(&t.db.app, "designer.tries_before_hold")
+            .await
+            .unwrap();
+    assert_eq!((version, value), (2, json!(7)));
+}

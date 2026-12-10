@@ -19,6 +19,7 @@
 //! an activity line, whatever the number of keys.
 
 use axum::Router;
+use buzz_core::ss::settings::SettingDef;
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
@@ -85,6 +86,9 @@ pub enum RulesError {
     /// A limit value that is not a whole number in its range.
     #[error("{0} is not an allowed value")]
     BadLimitValue(String),
+    /// A limit that is a registered setting, changed by a role that lacks the setting's permission.
+    #[error("{0} is not allowed for this role")]
+    NotAllowed(String),
     /// The note is longer than [`MAX_NOTE_CHARS`].
     #[error("a note is at most {MAX_NOTE_CHARS} characters")]
     NoteTooLong,
@@ -311,12 +315,17 @@ pub struct Save {
 /// Write version + 1 of `slug`'s rules inside the caller's transaction and return it, with the
 /// `agent.instructions_changed` activity line. Takes the agent's lock first, so a second save in
 /// another transaction waits for this one to commit and then sees its version.
+///
+/// `may_change` says whether the caller holds what a setting asks for (the one registry's answer,
+/// asked by the route). A limit that is a registered setting is written only when it is true for
+/// that setting; otherwise the save is refused (`NotAllowed`) before anything is written.
 pub async fn save_in_tx(
     tx: &mut PgConnection,
     slug: &str,
     save: Save,
     actor: Actor,
     now: DateTime<Utc>,
+    may_change: &(dyn Fn(&SettingDef) -> bool + Sync),
 ) -> Result<i32, RulesError> {
     registry::agent(slug).ok_or(RulesError::UnknownAgent)?;
     let items = save.items.as_deref().map(clean_items).transpose()?;
@@ -367,6 +376,11 @@ pub async fn save_in_tx(
                 .or(Some(limit.start)),
         };
         if now != Some(*value) {
+            if let Some(def) = limit.setting_def() {
+                if !may_change(def) {
+                    return Err(RulesError::NotAllowed(key.clone()));
+                }
+            }
             limit_changes.push(change);
         }
     }
@@ -499,6 +513,7 @@ pub fn routes(pool: PgPool) -> Router {
     api::router(api::RulesState {
         pool,
         clock: std::sync::Arc::new(buzz_core::ss::clock::SystemClock),
+        setting_permission: crate::ss::settings::permission_for,
     })
 }
 

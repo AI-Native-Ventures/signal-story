@@ -43,6 +43,11 @@ pub struct RulesState {
     /// What a batch needs before any key is looked at. Production uses [`api::PERMISSION`]; a test
     /// lowers it to reach the per-key check.
     pub batch_permission: buzz_core::ss::roles::Permission,
+    /// What one key asks for. Production uses `ss::settings::batch_permission_for`, the one
+    /// registry's answer; a test swaps it to prove that a key with no answer is closed to
+    /// everyone.
+    pub key_permission:
+        fn(&buzz_core::ss::settings::SettingDef) -> Option<buzz_core::ss::roles::Permission>,
 }
 
 /// The routes of this area.
@@ -51,5 +56,6 @@ pub fn routes(pool: PgPool) -> Router {
         pool,
         registry: Arc::new(RulesRegistry::standard()),
         batch_permission: api::PERMISSION,
+        key_permission: crate::ss::settings::batch_permission_for,
     })
 }

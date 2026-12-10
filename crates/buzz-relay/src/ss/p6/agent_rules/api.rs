@@ -14,7 +14,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use buzz_core::ss::clock::Clock;
-use buzz_core::ss::roles::Permission;
+use buzz_core::ss::roles::{Permission, Role};
+use buzz_core::ss::settings::SettingDef;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
@@ -34,6 +35,9 @@ pub struct RulesState {
     pub pool: PgPool,
     /// Where "now" comes from.
     pub clock: Arc<dyn Clock>,
+    /// What a setting behind a limit asks for. Production uses `ss::settings::permission_for`, the
+    /// one registry's answer; a test swaps it to prove the save asks it.
+    pub setting_permission: fn(&SettingDef) -> Option<Permission>,
 }
 
 fn refuse(status: StatusCode, code: &str, message: &str, extra: Value) -> Response {
@@ -92,6 +96,12 @@ impl IntoResponse for RulesError {
                 "bad_limit_value",
                 "Use a whole number within the allowed range.",
                 Some(&key),
+            ),
+            RulesError::NotAllowed(key) => refuse(
+                StatusCode::FORBIDDEN,
+                "not_allowed",
+                "Your role does not allow this.",
+                json!({"key": key}),
             ),
             RulesError::NoteTooLong => unprocessable(
                 "note_too_long",
@@ -240,7 +250,7 @@ async fn put_rules(
         limits: body.limits.into_iter().collect(),
         note: body.note,
     };
-    match save_and_read(&state, &slug, save, Actor::admin(me.id)).await {
+    match save_and_read(&state, &slug, save, Actor::admin(me.id), me.role).await {
         Ok(json) => Json(json).into_response(),
         Err(e) => e.into_response(),
     }
@@ -252,9 +262,14 @@ async fn save_and_read(
     slug: &str,
     save: Save,
     actor: Actor,
+    role: Role,
 ) -> Result<Value, RulesError> {
     let mut tx = state.pool.begin().await?;
-    super::save_in_tx(&mut tx, slug, save, actor, state.clock.now()).await?;
+    // A setting behind a limit is saved only by a role that holds what that setting asks for, the
+    // one registry's answer, on top of the route's own permission.
+    let may_change =
+        |def: &SettingDef| (state.setting_permission)(def).is_some_and(|p| role.allows(p));
+    super::save_in_tx(&mut tx, slug, save, actor, state.clock.now(), &may_change).await?;
     let out = rules_json(&mut tx, slug).await?;
     tx.commit().await?;
     Ok(out)
