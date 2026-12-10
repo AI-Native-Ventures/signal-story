@@ -16,6 +16,13 @@ export type CommissionRowVm = {
   /** The entrepreneur who holds the steps marked true; null when Signal Story holds all three ("None"). */
   entrepreneur: { id: string; name: string } | null;
   steps: Record<CommissionStep, boolean>;
+  /**
+   * Who holds each step: an entrepreneur's id, or `signal_story`. A row can be split (one person brought the client in,
+   * another got the yes), so `entrepreneur` and `steps` alone do not say who holds a step; this does.
+   */
+  holders: Record<CommissionStep, string>;
+  /** Names of the holders on this row by id, for one who is not in the screen's `holders` list (left or paused). */
+  holderNames?: Record<string, string>;
   /** Their share of this client, in basis points (3000 is 30%), as the server worked it out. */
   shareBps: number;
   /** What they earn from this client in a month, in cents, as the server worked it out. */
@@ -64,10 +71,10 @@ export type CommissionVm = {
   page: { from: number; to: number; total: number };
 };
 
-/** What "Save change" in the Change dialog sends: who holds each step of one client now. */
+/** What "Save change" in the Change dialog sends: the steps of one client that now have a different holder, and only those. */
 export type StepChange = {
   rowId: string;
-  holders: Record<CommissionStep, string>;
+  holders: Partial<Record<CommissionStep, string>>;
 };
 
 /** What "Give him the step" sends. */

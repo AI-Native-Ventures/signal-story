@@ -16,10 +16,8 @@ import { useGuardedAction } from "../shared/useGuardedAction.ts";
 import { ChangeStepModal } from "./ChangeStepModal.tsx";
 import {
   COMMISSION_STEPS,
-  type CommissionStep,
   type CommissionVm,
   type GiveStep,
-  SIGNAL_STORY,
   type StepChange,
 } from "./Commission.vm.ts";
 import { EntrepreneursFrame } from "./EntrepreneursFrame.tsx";
@@ -102,17 +100,6 @@ export function CommissionScreen({
     else await onAskQuestion?.(query.id);
   }, "Answer a commission query");
   const changingRow = vm.rows.find((row) => row.id === changing);
-
-  const holdersOf = (rowId: string): Record<CommissionStep, string> => {
-    const row = vm.rows.find((r) => r.id === rowId);
-    const who = row?.entrepreneur?.id ?? SIGNAL_STORY;
-    return Object.fromEntries(
-      COMMISSION_STEPS.map((step) => [
-        step,
-        row?.steps[step] ? who : SIGNAL_STORY,
-      ]),
-    ) as Record<CommissionStep, string>;
-  };
 
   const columns = [
     {
@@ -317,7 +304,8 @@ export function CommissionScreen({
           row={{
             id: changingRow.id,
             clientName: changingRow.client.name,
-            holders: holdersOf(changingRow.id),
+            holders: changingRow.holders,
+            holderNames: changingRow.holderNames,
           }}
           holders={vm.holders}
           onSave={onChangeSteps}

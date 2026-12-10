@@ -231,7 +231,7 @@ test("Change opens the dialog for that client, starting from who holds each step
   );
 });
 
-test("Save change sends all three holders once and the dialog closes", async () => {
+test("Save change sends only the step that changed, once, and the dialog closes", async () => {
   const saved = [];
   const { screen, fireEvent } = await show({
     onChangeSteps: (c) => {
@@ -259,16 +259,89 @@ test("Save change sends all three holders once and the dialog closes", async () 
   fireEvent.click(save);
   await flush();
   assert.deepEqual(saved, [
-    {
-      rowId: "row-jozi",
-      holders: {
-        brought_in: "signal_story",
-        got_yes: "thabo",
-        got_payment: "thabo",
-      },
-    },
+    { rowId: "row-jozi", holders: { got_yes: "thabo" } },
   ]);
   assert.equal(screen.queryByRole("dialog"), null);
+});
+
+const splitVm = () => {
+  const vm = fixture();
+  const row = vm.rows.find((r) => r.id === "row-mzansi");
+  // Lerato brought the client in, Thabo got the yes and the payment: one row, two holders.
+  row.holders = {
+    brought_in: "lerato",
+    got_yes: "thabo",
+    got_payment: "thabo",
+  };
+  row.steps = { brought_in: true, got_yes: true, got_payment: true };
+  return vm;
+};
+const openChange = (screen, fireEvent, client) => {
+  fireEvent.click(
+    screen.getByText(client).closest("tr").querySelector("button"),
+  );
+  const dialog = screen.getByRole("dialog");
+  const group = (step) =>
+    [...dialog.querySelectorAll("fieldset")].find(
+      (f) => f.querySelector("legend").textContent === step,
+    );
+  const pressed = (step) =>
+    group(step).querySelector('[aria-pressed="true"]').textContent;
+  const pill = (step, name) =>
+    [...group(step).querySelectorAll("button")].find(
+      (b) => b.textContent === name,
+    );
+  return { dialog, pressed, pill };
+};
+
+test("a split row opens with each step on its own holder, and saving one step sends only that step", async () => {
+  const saved = [];
+  const { screen, fireEvent } = await show(
+    {
+      onChangeSteps: (c) => {
+        saved.push(c);
+      },
+    },
+    splitVm(),
+  );
+  const { pressed, pill } = openChange(screen, fireEvent, "Mzansi Braai Spot");
+  assert.equal(pressed("Brought it in"), "Lerato K.");
+  assert.equal(pressed("Got the yes"), "Thabo M.");
+  assert.equal(pressed("Got the payment"), "Thabo M.");
+  fireEvent.click(pill("Got the payment", "Signal Story"));
+  fireEvent.click(screen.getByRole("button", { name: "Save change" }));
+  await flush();
+  assert.deepEqual(saved, [
+    { rowId: "row-mzansi", holders: { got_payment: "signal_story" } },
+  ]);
+});
+
+test("a holder who is not on the list shows as a selected pill that cannot be picked, and is never sent unless changed away", async () => {
+  const saved = [];
+  const vm = splitVm();
+  const row = vm.rows.find((r) => r.id === "row-mzansi");
+  row.holders.brought_in = "nandi";
+  row.holderNames = { nandi: "Nandi P." };
+  const { screen, fireEvent } = await show(
+    {
+      onChangeSteps: (c) => {
+        saved.push(c);
+      },
+    },
+    vm,
+  );
+  const { pressed, pill } = openChange(screen, fireEvent, "Mzansi Braai Spot");
+  assert.equal(pressed("Brought it in"), "Nandi P.");
+  assert.equal(
+    pill("Brought it in", "Nandi P.").getAttribute("aria-disabled"),
+    "true",
+  );
+  fireEvent.click(pill("Got the yes", "Lerato K."));
+  fireEvent.click(screen.getByRole("button", { name: "Save change" }));
+  await flush();
+  assert.deepEqual(saved, [
+    { rowId: "row-mzansi", holders: { got_yes: "lerato" } },
+  ]);
 });
 
 test("a refused save keeps the dialog open and says so; Cancel closes it without sending", async () => {
