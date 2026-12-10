@@ -1121,13 +1121,17 @@ END $$;
 -- Signal Story Phase 3 (migration 1205): the notices ledger. pgschema runs no seed DML and no
 -- REVOKE, so state both here (idempotent) and assert the result on the live catalog.
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
-    ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened')
+    ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened'),
+    ('ss_notice_facts_health', 'Signal Story single community: how many scheduler ticks in a row the facts source failed')
 ON CONFLICT (table_name) DO NOTHING;
 
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM _operator_global_tables WHERE table_name = 'ss_notices') THEN
         RAISE EXCEPTION 'ss_notices must be registered in _operator_global_tables after pgschema apply';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM _operator_global_tables WHERE table_name = 'ss_notice_facts_health') THEN
+        RAISE EXCEPTION 'ss_notice_facts_health must be registered in _operator_global_tables after pgschema apply';
     END IF;
     -- pgschema drops a CHECK that compares two boolean expressions: state them again here.
     IF NOT EXISTS (
@@ -1154,6 +1158,11 @@ BEGIN
         IF has_table_privilege('ss_app', 'ss_notices', 'DELETE')
            OR has_table_privilege('ss_app', 'ss_notices', 'TRUNCATE') THEN
             RAISE EXCEPTION 'ss_app must not delete from or truncate ss_notices after pgschema apply';
+        END IF;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_notice_facts_health FROM ss_app;
+        IF has_table_privilege('ss_app', 'ss_notice_facts_health', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_notice_facts_health', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must not delete from or truncate ss_notice_facts_health after pgschema apply';
         END IF;
     END IF;
 END $$;

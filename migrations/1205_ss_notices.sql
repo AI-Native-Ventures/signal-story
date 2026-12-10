@@ -26,8 +26,9 @@
 -- COST SHAPE (launch is 5,000 clients; checked at 10 times that, 50,000 notices, and at 500
 -- notices due at once):
 --   one tick       three statements however many notices are due: claim the due rows (a range
---                  scan of ss_notices_due_idx that stops at the limit, then one update of those
---                  rows), read the last two days of history for every person in that batch (one
+--                  scan of ss_notices_due_idx for the notices the facts source never missed, then
+--                  a scan of ss_notices_missed_idx for the few it did, each stopping at the
+--                  limit and neither sorting the due rows, then one update of those rows), read the last two days of history for every person in that batch (one
 --                  ss_notices_person_sent_idx probe per person, no per-notice query), and write
 --                  every outcome with one update from unnest().
 --   enqueue        one insert that probes the unique key.
@@ -73,8 +74,14 @@ CREATE TABLE ss_notices (
 
 -- One notice per person, kind and subject: enqueueing again finds this row.
 CREATE UNIQUE INDEX ss_notices_subject_idx ON ss_notices (person_key, kind, supersede_key);
--- What the scheduler claims: not sent yet, soonest first.
-CREATE INDEX ss_notices_due_idx ON ss_notices (send_after, id) WHERE state IN ('pending', 'deferred');
+-- What the scheduler claims: not sent yet, soonest first. The facts source has never missed these.
+CREATE INDEX ss_notices_due_idx ON ss_notices (send_after, id)
+    WHERE state IN ('pending', 'deferred') AND facts_misses = 0;
+-- The notices the facts source missed at least once, fewest misses first, then soonest. A small set
+-- (the rows of an outage and the odd poison notice), claimed after the others; the claim reads it
+-- in index order, so a large backlog is never sorted.
+CREATE INDEX ss_notices_missed_idx ON ss_notices (facts_misses, send_after, id)
+    WHERE state IN ('pending', 'deferred') AND facts_misses > 0;
 -- A tick's history: what each person was sent in the last two days.
 CREATE INDEX ss_notices_person_sent_idx ON ss_notices (person_key, sent_at DESC) WHERE state = 'sent';
 -- The open link.
@@ -91,5 +98,18 @@ CREATE INDEX ss_notices_business_idx
 -- The ledger keeps every notice: the relay updates a row as it moves on and never deletes one.
 REVOKE DELETE, TRUNCATE ON TABLE ss_notices FROM ss_app;
 
+-- How many scheduler ticks in a row the facts source failed as a whole. One row, written only by the
+-- tick that holds the notices advisory lock, so every relay machine counts toward the same run and
+-- any machine's good tick ends it. The third failed tick raises one ss_alerts row; a good tick
+-- (the facts source answered for notices that were due) resets the count and clears the alert.
+CREATE TABLE ss_notice_facts_health (
+    id            BOOLEAN     PRIMARY KEY DEFAULT true CHECK (id),
+    failed_ticks  INTEGER     NOT NULL DEFAULT 0 CHECK (failed_ticks >= 0),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+REVOKE DELETE, TRUNCATE ON TABLE ss_notice_facts_health FROM ss_app;
+
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
-    ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened');
+    ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened'),
+    ('ss_notice_facts_health', 'Signal Story single community: how many scheduler ticks in a row the facts source failed');

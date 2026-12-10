@@ -1349,11 +1349,12 @@ async fn explain_every_lookup_uses_its_index_at_ten_times_launch() {
     let business = "00000000-0000-4000-8000-000000000007";
     let probes: Vec<(&str, String, &str)> = vec![
         (
-            "claim (the due rows)",
+            "claim (the due rows the facts source never missed)",
             format!(
                 "EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM ss_notices \
-                 WHERE state IN ('pending', 'deferred') AND send_after <= '{}' \
-                 ORDER BY facts_misses, send_after, id LIMIT 1000 FOR UPDATE SKIP LOCKED",
+                 WHERE state IN ('pending', 'deferred') AND facts_misses = 0 \
+                   AND send_after <= '{}' \
+                 ORDER BY send_after, id LIMIT 1000 FOR UPDATE SKIP LOCKED",
                 now.to_rfc3339()
             ),
             "ss_notices_due_idx",
@@ -2048,8 +2049,9 @@ async fn a_notice_the_facts_source_never_answers_for_fails_visibly_at_the_cap() 
         let row = env.row(poison).await;
         if round < scheduler::MAX_FACTS_MISSES {
             assert_eq!(row.state, "pending", "round {round}");
-            // One minute more each time, up to five.
-            let wait = i64::from(round.min(5));
+            // Twice as long each time, up to 30 minutes: 1, 2, 4, 8, 16, 30, 30 ...
+            let wait = (1_i64 << (round - 1)).min(30);
+            assert_eq!(wait, i64::from(scheduler::facts_backoff_minutes(round)));
             assert_eq!(
                 row.send_after,
                 env.clock.now() + chrono::Duration::minutes(wait),
@@ -2058,7 +2060,8 @@ async fn a_notice_the_facts_source_never_answers_for_fails_visibly_at_the_cap() 
         } else {
             assert_eq!(report.failed, 1, "{report:?}");
         }
-        env.clock.advance_minutes(10);
+        // Past the longest wait, so the next round finds the notice due.
+        env.clock.advance_minutes(31);
     }
     let row = env.row(poison).await;
     assert_eq!(
@@ -2120,7 +2123,8 @@ async fn a_failing_facts_source_fails_notices_at_the_cap_and_raises_one_alert() 
             (expected_open, expected_open),
             "after failed tick {tick}"
         );
-        env.clock.advance_minutes(10);
+        // Past the longest wait, so the next tick finds the notices due.
+        env.clock.advance_minutes(31);
     }
     for id in &ids {
         let row = env.row(*id).await;
@@ -2132,7 +2136,9 @@ async fn a_failing_facts_source_fails_notices_at_the_cap_and_raises_one_alert() 
     assert_eq!(env.sender.calls(), 0);
     assert_eq!(facts_alerts(&env).await, (1, 1), "one alert, still open");
 
-    // The source recovers: the next notice goes, and the same tick clears the alert.
+    // The source recovers: the next notice goes, and the same tick clears the alert. (Morning, so
+    // the quiet hours do not hold it: the rounds above moved the clock by half a day.)
+    env.clock.set("2026-12-11T08:00:00Z");
     env.facts.fail.store(false, Ordering::SeqCst);
     let fresh = env
         .enqueue(NoticeKind::PreviewReady, "27825550099", "preview")
@@ -2143,7 +2149,8 @@ async fn a_failing_facts_source_fails_notices_at_the_cap_and_raises_one_alert() 
     assert_eq!(facts_alerts(&env).await, (0, 1), "cleared, not deleted");
 }
 
-/// An alert an earlier process left open is cleared by the first good facts answer of a new one.
+/// An alert another machine (or an earlier process) left open is cleared by the first good facts
+/// answer of any machine: the alert is a row in the database, not a memory of one process.
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn a_new_process_clears_an_alert_an_old_one_left_open() {
@@ -2156,8 +2163,7 @@ async fn a_new_process_clears_an_alert_an_old_one_left_open() {
     .expect("an old alert");
     env.enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
         .await;
-    let scheduler = Scheduler::new(env.db.app.clone(), Arc::clone(&env.deps))
-        .with_health(Arc::new(scheduler::FactsHealth::new(true)));
+    let scheduler = Scheduler::new(env.db.app.clone(), Arc::clone(&env.deps));
     let report = scheduler.tick().await.expect("tick");
     assert_eq!(report.sent, 1);
     assert_eq!(facts_alerts(&env).await, (0, 1));
@@ -2187,4 +2193,450 @@ async fn the_claim_takes_the_fewest_facts_misses_first() {
         .expect("claim");
     assert_eq!(claimed.len(), 1);
     assert_eq!(claimed[0].id, fresh, "the older notice has more misses");
+}
+
+// ---- fix round 3 ---------------------------------------------------------------------------------
+
+/// The failed ticks the database has counted.
+async fn failed_ticks(env: &Env) -> i32 {
+    sqlx::query_scalar("SELECT coalesce(max(failed_ticks), 0) FROM ss_notice_facts_health")
+        .fetch_one(&env.db.owner)
+        .await
+        .expect("failed ticks")
+}
+
+/// Make the one seeded sent notice due for the Messages thread again (an index that keeps failing
+/// leaves it unindexed, and each miss pushes its next try out).
+async fn make_reindex_due(env: &Env) {
+    sqlx::query(
+        "UPDATE ss_notices SET next_index_at = NULL, index_attempts = 0 WHERE state = 'sent'",
+    )
+    .execute(&env.db.owner)
+    .await
+    .expect("reindex due");
+}
+
+/// N1: a tick that asked the facts source nothing (nothing due, or only a notice to tell the
+/// Messages thread about) is not a good tick. Failed ticks are not back to back (each notice waits
+/// out its backoff), so idle ticks that carry a reindex row sit between them: they must neither
+/// reset the count nor clear the alert in the middle of the outage.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn ticks_that_ask_nothing_do_not_end_a_run_of_failed_facts_ticks() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    for n in 0..3 {
+        env.enqueue(
+            NoticeKind::PreviewReady,
+            &format!("2782556{n:04}"),
+            "preview",
+        )
+        .await;
+    }
+    // One sent notice the thread keeps refusing: every idle tick has a reindex row to claim.
+    seed_unindexed(&env, 1).await;
+    env.index.fail.store(true, Ordering::SeqCst);
+    env.facts.fail.store(true, Ordering::SeqCst);
+
+    for (failed, wait) in [(1, 1), (2, 2), (3, 4)] {
+        assert!(env.scheduler.tick().await.is_err(), "failed tick {failed}");
+        assert_eq!(failed_ticks(&env).await, failed);
+        // The notices are backed off, so this tick has only the reindex row (the thread refuses
+        // it): the facts source is not asked.
+        let asked = env.facts.batches.lock().unwrap().len();
+        make_reindex_due(&env).await;
+        let asked_index = env.index.asked.lock().unwrap().len();
+        let report = env.tick().await;
+        assert_eq!((report.claimed, report.sent), (0, 0), "{report:?}");
+        assert_eq!(env.facts.batches.lock().unwrap().len(), asked);
+        assert!(
+            env.index.asked.lock().unwrap().len() > asked_index,
+            "the idle tick really carried a reindex row"
+        );
+        assert_eq!(
+            failed_ticks(&env).await,
+            failed,
+            "a tick that asked nothing does not reset the count"
+        );
+        env.clock.advance_minutes(wait);
+    }
+    // Tick 3 was the third failed tick: the alert is open, and the idle tick after it left it so.
+    assert_eq!(facts_alerts(&env).await, (1, 1));
+    // A tick with nothing at all to do leaves it too.
+    sqlx::query("UPDATE ss_notices SET indexed_at = now() WHERE state = 'sent'")
+        .execute(&env.db.owner)
+        .await
+        .expect("nothing to reindex");
+    sqlx::query(
+        "UPDATE ss_notices SET send_after = send_after + interval '1 day' WHERE state = 'pending'",
+    )
+    .execute(&env.db.owner)
+    .await
+    .expect("nothing due");
+    assert_eq!(env.tick().await.claimed, 0);
+    assert_eq!(
+        facts_alerts(&env).await,
+        (1, 1),
+        "an idle tick clears nothing"
+    );
+
+    // The source comes back: the first tick that asks it and gets an answer ends the run.
+    env.facts.fail.store(false, Ordering::SeqCst);
+    sqlx::query("UPDATE ss_notices SET send_after = $1 WHERE state = 'pending'")
+        .bind(env.clock.now())
+        .execute(&env.db.owner)
+        .await
+        .expect("due again");
+    assert_eq!(env.tick().await.sent, 3);
+    assert_eq!(failed_ticks(&env).await, 0);
+    assert_eq!(facts_alerts(&env).await, (0, 1));
+}
+
+/// N1: an answer with nothing usable for a non-empty due set is a failed tick, not a good one. (An
+/// answer with something usable for at least one notice is good.)
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_empty_answer_for_due_notices_counts_as_a_failed_tick() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    for n in 0..3 {
+        env.enqueue(
+            NoticeKind::PreviewReady,
+            &format!("2782555{n:04}"),
+            "preview",
+        )
+        .await;
+        env.facts
+            .omitted
+            .lock()
+            .unwrap()
+            .insert(format!("2782555{n:04}"));
+    }
+    for tick in 1..=3_i32 {
+        let report = env.tick().await;
+        assert_eq!(report.facts_missed, 3, "tick {tick}: {report:?}");
+        assert_eq!(failed_ticks(&env).await, tick);
+        env.clock.advance_minutes(31);
+    }
+    assert_eq!(facts_alerts(&env).await, (1, 1));
+    // The source answers for one of the three: a good tick, even though two are still missing.
+    env.facts.omitted.lock().unwrap().remove("27825550000");
+    let report = env.tick().await;
+    assert_eq!((report.sent, report.facts_missed), (1, 2), "{report:?}");
+    assert_eq!(failed_ticks(&env).await, 0);
+    assert_eq!(facts_alerts(&env).await, (0, 1));
+}
+
+/// R165: two relay machines share one count. Failed ticks on either machine add up to three, and a
+/// good tick on the other machine clears the alert the first one raised.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn two_machines_share_one_count_and_either_clears_the_alert() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    for n in 0..2 {
+        env.enqueue(
+            NoticeKind::PreviewReady,
+            &format!("2782555{n:04}"),
+            "preview",
+        )
+        .await;
+    }
+    // Two machines: each has its own pool and its own scheduler, nothing in memory in common.
+    let pool_b = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(3)
+        .connect_with((*env.db.app.connect_options()).clone())
+        .await
+        .expect("second machine's pool");
+    let machine_a = Scheduler::new(env.db.app.clone(), Arc::clone(&env.deps));
+    let machine_b = Scheduler::new(pool_b, Arc::clone(&env.deps));
+    env.facts.fail.store(true, Ordering::SeqCst);
+
+    assert!(machine_a.tick().await.is_err());
+    env.clock.advance_minutes(31);
+    assert!(machine_b.tick().await.is_err());
+    env.clock.advance_minutes(31);
+    assert_eq!(facts_alerts(&env).await, (0, 0), "two failed ticks so far");
+    assert!(machine_a.tick().await.is_err());
+    assert_eq!(failed_ticks(&env).await, 3);
+    assert_eq!(
+        facts_alerts(&env).await,
+        (1, 1),
+        "the third failed tick, on whichever machine, raises the alert"
+    );
+
+    // Machine B's good tick clears the alert machine A raised.
+    env.facts.fail.store(false, Ordering::SeqCst);
+    env.clock.advance_minutes(31);
+    let report = machine_b.tick().await.expect("tick");
+    assert_eq!(report.sent, 2);
+    assert_eq!(failed_ticks(&env).await, 0);
+    assert_eq!(facts_alerts(&env).await, (0, 1));
+}
+
+/// R164: the waits between facts misses double from one minute and stop growing at 30, and the
+/// nineteen of them before the cap add up to well over six hours.
+#[test]
+fn the_facts_backoff_spans_over_six_hours() {
+    let waits: Vec<i32> = (1..scheduler::MAX_FACTS_MISSES)
+        .map(scheduler::facts_backoff_minutes)
+        .collect();
+    assert_eq!(&waits[..7], &[1, 2, 4, 8, 16, 30, 30]);
+    assert!(waits.iter().all(|w| *w <= 30));
+    let total: i32 = waits.iter().sum();
+    assert_eq!(total, 31 + 14 * 30, "1+2+4+8+16 then fourteen waits of 30");
+    assert!(total >= 6 * 60, "{total} minutes");
+}
+
+/// The whole-call release (the SQL) waits as long as `facts_backoff_minutes` says after every miss.
+/// The per-notice hold is checked against the same function by the cap test above.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_whole_call_release_waits_as_long_as_the_function_says() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let id = env
+        .enqueue(NoticeKind::PreviewReady, "27825550001", "preview")
+        .await;
+    env.facts.fail.store(true, Ordering::SeqCst);
+    for miss in 1..scheduler::MAX_FACTS_MISSES {
+        let expected = env.clock.now()
+            + chrono::Duration::minutes(i64::from(scheduler::facts_backoff_minutes(miss)));
+        assert!(env.scheduler.tick().await.is_err());
+        let row = env.row(id).await;
+        assert_eq!(row.state, "pending", "miss {miss}");
+        assert_eq!(row.send_after, expected, "whole call, miss {miss}");
+        assert_eq!(facts_misses(&env, id).await, miss);
+        env.clock.advance_minutes(31);
+    }
+}
+
+/// Seeds `fresh` due notices the facts source never missed and `missed` it did (one to five
+/// misses), all due before `now`, in one statement.
+async fn seed_due(env: &Env, now: DateTime<Utc>, fresh: i32, missed: i32) {
+    sqlx::query(
+        "INSERT INTO ss_notices \
+             (person_key, kind, vars, supersede_key, state, send_after, facts_misses, created_at) \
+         SELECT '27' || lpad((g % 5000)::text, 9, '0'), 'new_message', \
+                '[\"Lerato\", \"Kasi Coals\"]'::jsonb, 'bulk-' || g, 'pending', \
+                $1::timestamptz - interval '1 minute' - g * interval '1 second', \
+                CASE WHEN g < $2 THEN 0 ELSE 1 + g % 5 END, \
+                $1::timestamptz - interval '1 hour' \
+         FROM generate_series(0, $2 + $3 - 1) g",
+    )
+    .bind(now)
+    .bind(fresh)
+    .bind(missed)
+    .execute(&env.db.owner)
+    .await
+    .expect("seed due rows");
+    sqlx::raw_sql("ANALYZE ss_notices")
+        .execute(&env.db.owner)
+        .await
+        .expect("analyze");
+}
+
+/// Turn the 500 notices `seed_at_ten_times_launch` left due into sent history, so a test controls
+/// exactly which rows are due.
+async fn retire_seeded_due_rows(env: &Env, now: DateTime<Utc>) {
+    sqlx::query(
+        "UPDATE ss_notices SET state = 'sent', sent_at = $1 - interval '5 days', \
+                indexed_at = $1 - interval '5 days', skip_reason = NULL, \
+                link_token_hash = sha256(convert_to(id::text, 'UTF8')) \
+          WHERE state IN ('pending', 'deferred')",
+    )
+    .bind(now)
+    .execute(&env.db.owner)
+    .await
+    .expect("no seeded due rows");
+}
+
+/// The real claim statement under EXPLAIN (ANALYZE, BUFFERS), in a transaction that is rolled back,
+/// best of three. Returns the server side milliseconds (planning plus execution) and the plan.
+async fn claim_plan(env: &Env, now: DateTime<Utc>) -> (f64, String) {
+    let mut best = (f64::MAX, String::new());
+    for _ in 0..3 {
+        let mut tx = env.db.owner.begin().await.expect("begin");
+        let explain = format!("EXPLAIN (ANALYZE, BUFFERS) {}", scheduler::CLAIM_SQL);
+        let lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(explain))
+            .bind(now)
+            .bind(scheduler::MAX_PER_TICK)
+            .bind(scheduler::STALE_CLAIM_MINUTES)
+            .bind(scheduler::MAX_REINDEX_PER_TICK)
+            .fetch_all(&mut *tx)
+            .await
+            .expect("explain the claim");
+        tx.rollback().await.expect("rollback");
+        let plan = lines.join("\n");
+        let ms_of = |label: &str| -> f64 {
+            plan.lines()
+                .find_map(|l| l.trim().strip_prefix(label))
+                .and_then(|rest| rest.trim().strip_suffix("ms"))
+                .and_then(|n| n.trim().parse::<f64>().ok())
+                .unwrap_or_else(|| panic!("no {label} in the plan:\n{plan}"))
+        };
+        let ms = ms_of("Planning Time:") + ms_of("Execution Time:");
+        if ms < best.0 {
+            best = (ms, plan);
+        }
+    }
+    best
+}
+
+/// R163: the claim stays bounded by its index at a large backlog. The plan must name the index and
+/// must not sort the due rows by their miss count, and the server side time is under 30 ms.
+fn assert_claim_is_index_bounded(name: &str, ms: f64, plan: &str, index: &str) {
+    eprintln!("--- claim, {name}: {ms:.2} ms\n{plan}");
+    assert!(plan.contains(index), "{name} must use {index}:\n{plan}");
+    assert!(
+        !plan.contains("Seq Scan on ss_notices"),
+        "{name} must not scan the table:\n{plan}"
+    );
+    assert!(
+        !plan.contains("Sort Key: ss_notices.facts_misses")
+            && !plan.contains("Sort Key: facts_misses"),
+        "{name} must not sort the due rows by their misses:\n{plan}"
+    );
+    assert!(ms < 30.0, "{name}: the claim took {ms:.2} ms:\n{plan}");
+}
+
+/// R163: 50,000 notices due at once, none missed: the claim is a range scan of the due index that
+/// stops at the limit.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn claim_of_50000_due_notices_is_index_bounded() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let now = at("2026-12-10T08:00:00Z");
+    seed_at_ten_times_launch(&env, now).await;
+    seed_due(&env, now, 50_000, 0).await;
+    let (ms, plan) = claim_plan(&env, now).await;
+    assert_claim_is_index_bounded("50,000 due, none missed", ms, &plan, "ss_notices_due_idx");
+    let claimed = scheduler::claim(&env.db.app, now, scheduler::MAX_PER_TICK)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1_000);
+
+    // The outcome write of those thousand rows probes the primary key too, at 100,000 rows.
+    let n = claimed.len();
+    let ids: Vec<Uuid> = claimed.iter().map(|c| c.id).collect();
+    let mut tx = env.db.owner.begin().await.expect("begin");
+    let lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, BUFFERS) {}",
+        scheduler::WRITE_SQL
+    )))
+    .bind(ids)
+    .bind(vec!["sent"; n])
+    .bind(vec![None::<DateTime<Utc>>; n])
+    .bind(vec![Some(now); n])
+    .bind(vec![None::<String>; n])
+    .bind(vec![None::<String>; n])
+    .bind(vec![None::<String>; n])
+    .bind(vec![Some("wamid.x".to_owned()); n])
+    .bind(vec![Some(now); n])
+    .bind(vec![false; n])
+    .bind(vec![false; n])
+    .bind(now)
+    .bind(vec![false; n])
+    .fetch_all(&mut *tx)
+    .await
+    .expect("explain the write");
+    tx.rollback().await.expect("rollback");
+    let plan = lines.join("\n");
+    eprintln!("--- outcome write of 1,000 rows at 100,000\n{plan}");
+    assert!(
+        !plan.contains("Seq Scan on ss_notices"),
+        "the write must not scan the table:\n{plan}"
+    );
+}
+
+/// R163: 50,000 notices due at once that the facts source missed (after an outage it comes back):
+/// served by the missed index, fewest misses first, no sort of the 50,000.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn claim_of_50000_due_missed_notices_is_index_bounded_and_fewest_first() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let now = at("2026-12-10T08:00:00Z");
+    seed_at_ten_times_launch(&env, now).await;
+    retire_seeded_due_rows(&env, now).await;
+    seed_due(&env, now, 0, 50_000).await;
+    let (ms, plan) = claim_plan(&env, now).await;
+    assert_claim_is_index_bounded("50,000 due, all missed", ms, &plan, "ss_notices_missed_idx");
+    let claimed = scheduler::claim(&env.db.app, now, scheduler::MAX_PER_TICK)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1_000);
+    assert!(
+        claimed.iter().all(|c| c.facts_misses == 1),
+        "the thousand with the fewest misses go first"
+    );
+}
+
+/// R163: a few fresh notices among 49,700 missed ones: the fresh ones fill the first slots, the
+/// missed ones the rest, and both branches are index scans.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn claim_fills_the_slots_fresh_first_then_missed() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let now = at("2026-12-10T08:00:00Z");
+    seed_at_ten_times_launch(&env, now).await;
+    retire_seeded_due_rows(&env, now).await;
+    seed_due(&env, now, 300, 49_700).await;
+    let (ms, plan) = claim_plan(&env, now).await;
+    assert_claim_is_index_bounded(
+        "300 fresh among 49,700 missed",
+        ms,
+        &plan,
+        "ss_notices_due_idx",
+    );
+    assert!(plan.contains("ss_notices_missed_idx"), "{plan}");
+    let claimed = scheduler::claim(&env.db.app, now, scheduler::MAX_PER_TICK)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1_000);
+    assert_eq!(claimed.iter().filter(|c| c.facts_misses == 0).count(), 300);
+    assert!(claimed
+        .iter()
+        .filter(|c| c.facts_misses > 0)
+        .all(|c| c.facts_misses == 1));
+}
+
+/// With fewer fresh notices than slots the missed ones fill the rest, fewest misses first and the
+/// older first among equals; nothing is claimed twice and nothing is left out while room remains.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn claim_fills_left_over_slots_with_the_fewest_missed_first() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let now = env.clock.now();
+    let mut ids = Vec::new();
+    for n in 0..6 {
+        ids.push(
+            env.enqueue(
+                NoticeKind::PreviewReady,
+                &format!("2782555{n:04}"),
+                "preview",
+            )
+            .await,
+        );
+    }
+    // 0, 1: fresh. 2: three misses. 3, 4: one miss (4 is older). 5: two misses.
+    for (id, misses, age) in [
+        (ids[2], 3, 5),
+        (ids[3], 1, 4),
+        (ids[4], 1, 8),
+        (ids[5], 2, 3),
+    ] {
+        sqlx::query("UPDATE ss_notices SET facts_misses = $1, send_after = $2 WHERE id = $3")
+            .bind(misses)
+            .bind(now - chrono::Duration::minutes(age))
+            .bind(id)
+            .execute(&env.db.owner)
+            .await
+            .expect("misses");
+    }
+    let claimed = scheduler::claim(&env.db.app, now, 5).await.expect("claim");
+    let got: HashSet<NoticeId> = claimed.iter().map(|c| c.id).collect();
+    let want: HashSet<NoticeId> = [ids[0], ids[1], ids[4], ids[3], ids[5]]
+        .into_iter()
+        .collect();
+    assert_eq!(
+        got, want,
+        "two fresh, then the misses 1, 1, 2; not the one with 3"
+    );
+    assert_eq!(claimed.len(), 5);
 }

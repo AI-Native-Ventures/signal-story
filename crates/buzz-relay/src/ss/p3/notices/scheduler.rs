@@ -8,9 +8,12 @@
 //!    by Postgres when the machine dies.
 //! 2. Read the four notice rules (a handful of one-row reads).
 //! 3. **Statement 1, claim.** One statement that (a) marks `failed` / `interrupted` any row a dead
-//!    tick left `sending` for ten minutes, (b) claims up to [`MAX_PER_TICK`] due rows, soonest first
-//!    (`FOR UPDATE SKIP LOCKED`, a range scan of `ss_notices_due_idx` that stops at the limit),
-//!    sets them `sending` and mints each one's link token in the database, storing only its
+//!    tick left `sending` for ten minutes, (b) claims up to [`MAX_PER_TICK`] due rows, in two
+//!    branches that each stop at the limit: first the notices the facts source never missed,
+//!    soonest first (`FOR UPDATE SKIP LOCKED`, a range scan of `ss_notices_due_idx`, whose
+//!    predicate holds only those), then, for the slots left, the notices it missed, fewest misses
+//!    first (a scan of `ss_notices_missed_idx` in index order). Neither branch sorts the due rows,
+//!    so a backlog of 50,000 costs the same as one of 1,000. It sets them `sending` and mints each one's link token in the database, storing only its
 //!    sha256, and (c) returns them together with sent notices the Messages thread has not been told
 //!    about yet.
 //! 4. **Statement 2, history.** One query for the last two days of sent notices of every person in
@@ -34,7 +37,7 @@
 //! sends, it is retried twice before the error is returned, and the rows stay visible as `sending`.
 //!
 //! Cost shape at 10 times launch (50,000 notices, 500 due): statement 1 is a range scan of the due
-//! index for 500 rows plus 500 row updates; statement 2 is 500 index probes, each a handful of rows;
+//! index for 500 rows (and of the missed index for any slots left) plus 500 row updates; statement 2 is 500 index probes, each a handful of rows;
 //! statement 3 is 500 row updates by primary key. Measured numbers are in the task report.
 
 use std::collections::HashMap;
@@ -90,12 +93,14 @@ macro_rules! max_index_attempts {
 pub const MAX_INDEX_ATTEMPTS: i32 = 10;
 /// How many times the facts source may have no answer for one notice (or none at all) before the
 /// notice is written `failed / facts_unavailable`, so the Messages line shows it. The misses are
-/// spaced by [`facts_backoff_minutes`], so twenty misses cover well over an hour of outage.
+/// spaced by [`facts_backoff_minutes`] (1, 2, 4, 8, 16, then 30 minutes), so the nineteen waits
+/// before the twentieth miss span 451 minutes (7.5 hours): an outage of the facts source must last
+/// that long before a notice fails for good.
 pub const MAX_FACTS_MISSES: i32 = 20;
 /// How many ticks in a row may fail on the whole facts call before one team alert is raised.
 pub const FACTS_ALERT_AFTER_TICKS: u32 = 3;
 /// The longest a notice the facts source missed waits before its next try.
-const FACTS_BACKOFF_MAX_MINUTES: i32 = 5;
+const FACTS_BACKOFF_MAX_MINUTES: i32 = 30;
 
 /// Minutes to wait after the `(misses_so_far + 1)`th failed index call: 1, 2, 4, ... The same
 /// doubling is written in `WRITE_SQL` as `power(2, n.index_attempts)`; `a_hung_index_cannot_hold_
@@ -105,9 +110,11 @@ pub(crate) fn index_backoff_minutes(misses_so_far: i32) -> i64 {
     1_i64 << misses_so_far.clamp(0, 30)
 }
 
-/// Minutes a notice waits after its `misses`th facts miss: one more minute each time, up to five.
+/// Minutes a notice waits after its `misses`th facts miss: 1, 2, 4, 8, 16, then 30 for ever. The
+/// same doubling is written in `RELEASE_FACTS_MISSED_SQL`; a test checks the stored `send_after`
+/// of both paths against this function.
 pub(crate) fn facts_backoff_minutes(misses: i32) -> i32 {
-    misses.clamp(1, FACTS_BACKOFF_MAX_MINUTES)
+    (1_i32 << (misses.clamp(1, 11) - 1)).min(FACTS_BACKOFF_MAX_MINUTES)
 }
 
 /// The time an outside part may take before the tick stops waiting for it. The tick holds the
@@ -262,9 +269,15 @@ impl std::fmt::Debug for Claimed {
     }
 }
 
-/// The one claim statement (see the module docs). The due rows come fewest facts misses first, so a
-/// notice the facts source keeps missing never sits ahead of a fresh one. `$1` now, `$2` the row
-/// limit, `$3` the stale minutes, `$4` the reindex limit.
+/// The one claim statement (see the module docs). The due rows come in two branches, each served in
+/// index order and stopping at its limit: the notices the facts source never missed (soonest first,
+/// `ss_notices_due_idx`), then, for the slots left, the ones it missed (fewest misses first,
+/// `ss_notices_missed_idx`), so a notice the facts source keeps missing never sits ahead of a fresh
+/// one and nothing is sorted. The `n.id = ANY(ARRAY(SELECT id FROM minted))` qual of the update
+/// repeats what the join already says; it makes the planner probe the primary key for the claimed
+/// ids instead of hashing a seq scan of every pending row (17 ms at 50,000 due, and a scan of the
+/// whole ledger as it grows). `$1` now, `$2` the row limit, `$3` the stale minutes, `$4` the
+/// reindex limit.
 pub(crate) const CLAIM_SQL: &str = concat!(
     "\
 WITH reaped AS ( \
@@ -273,12 +286,20 @@ WITH reaped AS ( \
            last_error = 'the relay stopped while this notice was being sent', updated_at = now() \
      WHERE state = 'sending' AND claimed_at < now() - make_interval(mins => $3) \
     RETURNING id \
-), due AS ( \
+), due_fresh AS ( \
     SELECT id FROM ss_notices \
-     WHERE state IN ('pending', 'deferred') AND send_after <= $1 \
-     ORDER BY facts_misses, send_after, id \
+     WHERE state IN ('pending', 'deferred') AND facts_misses = 0 AND send_after <= $1 \
+     ORDER BY send_after, id \
      LIMIT $2 \
        FOR UPDATE SKIP LOCKED \
+), due_missed AS ( \
+    SELECT id FROM ss_notices \
+     WHERE state IN ('pending', 'deferred') AND facts_misses > 0 AND send_after <= $1 \
+     ORDER BY facts_misses, send_after, id \
+     LIMIT greatest($2 - (SELECT count(*) FROM due_fresh), 0) \
+       FOR UPDATE SKIP LOCKED \
+), due AS ( \
+    SELECT id FROM due_fresh UNION ALL SELECT id FROM due_missed \
 ), minted AS ( \
     SELECT id, translate(rtrim(encode(decode(replace( \
                gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex'), 'base64'), '='), \
@@ -289,7 +310,8 @@ WITH reaped AS ( \
        SET state = 'sending', claimed_at = now(), attempts = n.attempts + 1, \
            link_token_hash = sha256(convert_to(m.token, 'UTF8')), updated_at = now() \
       FROM minted m \
-     WHERE n.id = m.id AND n.state IN ('pending', 'deferred') \
+     WHERE n.id = m.id AND n.id = ANY(ARRAY(SELECT id FROM minted)) \
+       AND n.state IN ('pending', 'deferred') \
     RETURNING n.id, n.person_key, n.business_id, n.kind, n.vars, n.supersede_key, n.send_after, \
               n.attempts, n.facts_misses, m.token, n.sent_at, 'send'::text AS work \
 ) \
@@ -316,6 +338,8 @@ SELECT person_key, kind, sent_at, opened_at FROM ss_notices \
 /// Statement 3: every outcome at once. A claim that ended without a real send attempt (held back,
 /// skipped or failed by the rules) gives its attempt back; a failed index call is counted and the
 /// next try waits twice as long as the last (`$12` is the tick's time); a facts miss is counted.
+/// `n.id = ANY($1)` repeats the join so the planner probes the primary key for the ids instead of
+/// hashing a scan of the ledger.
 pub(crate) const WRITE_SQL: &str = "\
 UPDATE ss_notices n SET \
      state = u.state, \
@@ -338,7 +362,7 @@ UPDATE ss_notices n SET \
              $13::bool[]) \
       AS u(id, state, send_after, sent_at, skip_reason, defer_reason, last_error, \
            provider_ref, indexed_at, give_back, index_failed, facts_miss) \
- WHERE n.id = u.id AND n.state IN ('sending', 'sent')";
+ WHERE n.id = u.id AND n.id = ANY($1) AND n.state IN ('sending', 'sent')";
 
 /// Claim the due rows (and find sent rows still to be indexed). Statement 1 of a tick.
 pub(crate) async fn claim(
@@ -383,7 +407,7 @@ async fn release(pool: &PgPool, ids: &[Uuid]) {
 }
 
 /// Put claimed rows back after the whole facts call failed (an error or a timeout). Each row counts
-/// a facts miss and waits a little longer than the last time (`$3` is the tick's time, `$2` the cap,
+/// a facts miss and waits twice as long as the last time (`$3` is the tick's time, `$2` the cap,
 /// `$4` the longest wait in minutes); a row at the cap is written `failed / facts_unavailable`
 /// instead, so it shows in the Messages line. Every row's attempt is given back.
 pub(crate) const RELEASE_FACTS_MISSED_SQL: &str = "\
@@ -395,7 +419,8 @@ UPDATE ss_notices SET \
      defer_reason = NULL, \
      last_error = 'the facts source could not answer', \
      send_after = CASE WHEN facts_misses + 1 >= $2 THEN send_after \
-                       ELSE $3::timestamptz + least(facts_misses + 1, $4) * interval '1 minute' END, \
+                       ELSE $3::timestamptz \
+                            + least(power(2, least(facts_misses, 10))::int, $4) * interval '1 minute' END, \
      updated_at = now() \
  WHERE id = ANY($1) AND state = 'sending'";
 
@@ -579,35 +604,40 @@ fn values_of(vars: &Value) -> Vec<String> {
 /// The alert kind raised when the facts source keeps failing: one open at a time, target `notices`.
 pub const FACTS_ALERT: &str = "notices_facts_unavailable";
 
-/// How the facts source has been doing, tick after tick. Shared by every tick of one process (the
-/// worker builds a new [`Scheduler`] each tick and hands them all the same one).
-#[derive(Debug)]
-pub struct FactsHealth {
-    /// Ticks in a row that failed on the whole facts call.
-    failed_ticks: std::sync::atomic::AtomicU32,
-    /// An alert may be open that this process did not raise (it just started): the first tick with
-    /// a good facts answer clears it.
-    alert_unknown: std::sync::atomic::AtomicBool,
-}
+/// How the facts source has been doing, tick after tick, kept in the database so every relay machine
+/// counts toward one run (`ss_notice_facts_health`, one row). Both calls run inside a tick, so they
+/// are made under the notices advisory lock: no two machines write the row at once.
+///
+/// Only a tick that really asked the facts source counts: a failed whole call, or an answer with
+/// nothing usable for a non-empty due set, is a failed tick; an answer with at least one usable
+/// fact is a good one. A tick with nothing due, or one that only re-tells the Messages thread, asks
+/// nothing and counts as neither.
+struct FactsHealth;
 
 impl FactsHealth {
-    /// A fresh record. `after_restart`: an earlier process may have left an alert open.
-    pub fn new(after_restart: bool) -> Self {
-        Self {
-            failed_ticks: std::sync::atomic::AtomicU32::new(0),
-            alert_unknown: std::sync::atomic::AtomicBool::new(after_restart),
-        }
-    }
-
-    /// A tick failed on the whole facts call; the third in a row raises the alert (idempotent: the
-    /// partial unique index lets one alert be open).
-    async fn failed(&self, pool: &PgPool, error: &str) {
-        use std::sync::atomic::Ordering::SeqCst;
-        let ticks = self.failed_ticks.fetch_add(1, SeqCst) + 1;
-        if ticks < FACTS_ALERT_AFTER_TICKS {
+    /// A tick failed on the facts source; the third in a row raises the alert (idempotent: the
+    /// partial unique index lets one alert be open, and every later failed tick re-tries the insert
+    /// if a database error lost it).
+    async fn failed(pool: &PgPool, error: &str) {
+        let ticks: Result<i32, sqlx::Error> = sqlx::query_scalar(
+            "INSERT INTO ss_notice_facts_health (id, failed_ticks) VALUES (true, 1) \
+             ON CONFLICT (id) DO UPDATE \
+                SET failed_ticks = least(ss_notice_facts_health.failed_ticks + 1, 1000000), \
+                    updated_at = now() \
+             RETURNING failed_ticks",
+        )
+        .fetch_one(pool)
+        .await;
+        let ticks = match ticks {
+            Ok(ticks) => ticks,
+            Err(error) => {
+                tracing::error!(%error, "could not count the failed facts tick");
+                return;
+            }
+        };
+        if u32::try_from(ticks).unwrap_or(0) < FACTS_ALERT_AFTER_TICKS {
             return;
         }
-        self.alert_unknown.store(false, SeqCst);
         let result = sqlx::query(
             "INSERT INTO ss_alerts (kind, target, detail) VALUES ($1, 'notices', $2) \
              ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
@@ -621,25 +651,42 @@ impl FactsHealth {
         }
     }
 
-    /// The facts source answered: the run of failures is over and an open alert is cleared.
-    async fn answered(&self, pool: &PgPool) {
-        use std::sync::atomic::Ordering::SeqCst;
-        let failed = self.failed_ticks.swap(0, SeqCst);
-        let unknown = self.alert_unknown.swap(false, SeqCst);
-        if failed < FACTS_ALERT_AFTER_TICKS && !unknown {
-            return;
+    /// The facts source answered for notices that were due: the run of failures is over and an open
+    /// alert is cleared, whichever machine raised it. Both statements are one index probe and cost
+    /// nothing when there is nothing to undo; running them on every good tick (not only after a
+    /// remembered failure) means a failed clear is tried again by the next good tick.
+    async fn answered(pool: &PgPool) {
+        let reset = sqlx::query(
+            "UPDATE ss_notice_facts_health SET failed_ticks = 0, updated_at = now() \
+              WHERE failed_ticks <> 0",
+        )
+        .execute(pool)
+        .await;
+        if let Err(error) = reset {
+            tracing::error!(%error, "could not reset the failed facts ticks");
         }
-        let result = sqlx::query(
+        let cleared = sqlx::query(
             "UPDATE ss_alerts SET cleared_at = now() \
               WHERE kind = $1 AND target = 'notices' AND cleared_at IS NULL",
         )
         .bind(FACTS_ALERT)
         .execute(pool)
         .await;
-        if let Err(error) = result {
+        if let Err(error) = cleared {
             tracing::error!(%error, "could not clear the facts alert");
         }
     }
+}
+
+/// What a tick learned about the facts source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FactsTick {
+    /// The facts source was not asked (nothing was due).
+    NotAsked,
+    /// It answered with at least one usable fact for a notice that was due.
+    Answered,
+    /// It was asked about due notices and gave nothing usable for any of them.
+    Empty,
 }
 
 /// Why `decide_all` stopped: the facts call as a whole failed (rows are released with a facts miss),
@@ -661,7 +708,6 @@ pub struct Scheduler {
     pool: PgPool,
     deps: Arc<NoticeDeps>,
     timeouts: Timeouts,
-    health: Arc<FactsHealth>,
 }
 
 impl Scheduler {
@@ -671,16 +717,7 @@ impl Scheduler {
             pool,
             deps,
             timeouts: Timeouts::default(),
-            health: Arc::new(FactsHealth::new(false)),
         }
-    }
-
-    /// The same scheduler sharing the facts health record of the process (the worker builds a new
-    /// scheduler every tick and keeps one record).
-    #[must_use]
-    pub fn with_health(mut self, health: Arc<FactsHealth>) -> Self {
-        self.health = health;
-        self
     }
 
     /// The same scheduler with other time limits on the outside parts (tests use short ones).
@@ -728,15 +765,15 @@ impl Scheduler {
         report.claimed = due.len();
 
         // Everything up to the first send can fail and be undone: nothing has left the building.
-        let planned = match self.decide_all(&rules, now, &due).await {
-            Ok(planned) => planned,
+        let (planned, facts_tick) = match self.decide_all(&rules, now, &due).await {
+            Ok(decided) => decided,
             Err(Undecided::Facts(error)) => {
                 // The whole facts call failed: nothing was decided, so every row goes back, each
                 // counting a facts miss (and failing visibly at the cap), and a run of such ticks
                 // raises the alert.
                 let ids: Vec<Uuid> = due.iter().map(|r| r.id).collect();
                 release_facts_missed(&self.pool, &ids, now).await;
-                self.health.failed(&self.pool, &error.to_string()).await;
+                FactsHealth::failed(&self.pool, &error.to_string()).await;
                 return Err(error);
             }
             Err(Undecided::Other(error)) => {
@@ -745,8 +782,20 @@ impl Scheduler {
                 return Err(error);
             }
         };
-        // The facts source answered (even if it had nothing for some notice).
-        self.health.answered(&self.pool).await;
+        // Only a tick that asked the facts source says how it is doing: a tick with nothing due
+        // (it may only be re-telling the Messages thread) says nothing, so it neither ends a run of
+        // failed ticks nor clears the alert in the middle of an outage.
+        match facts_tick {
+            FactsTick::NotAsked => {}
+            FactsTick::Answered => FactsHealth::answered(&self.pool).await,
+            FactsTick::Empty => {
+                FactsHealth::failed(
+                    &self.pool,
+                    "the facts source had no answer for any due notice",
+                )
+                .await;
+            }
+        }
 
         let mut outcomes: Vec<Outcome> = Vec::with_capacity(batch_len);
         let mut to_send: Vec<(Uuid, Option<Uuid>, SendRequest)> = Vec::new();
@@ -867,9 +916,9 @@ impl Scheduler {
         rules: &NoticeRules,
         now: DateTime<Utc>,
         due: &[Claimed],
-    ) -> Result<Vec<(Uuid, Action)>, Undecided> {
+    ) -> Result<(Vec<(Uuid, Action)>, FactsTick), Undecided> {
         if due.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), FactsTick::NotAsked));
         }
         let mut people: Vec<String> = due.iter().map(|r| r.person_key.clone()).collect();
         people.sort_unstable();
@@ -921,7 +970,17 @@ impl Scheduler {
             None => clock.now(),
         };
         let refs: Vec<&Claimed> = due.iter().collect();
-        Ok(plan(rules, &refs, &facts, &mut history, &now_for))
+        let facts_tick = if probes.is_empty() {
+            FactsTick::NotAsked
+        } else if probes.iter().any(|p| facts.contains_key(&p.notice)) {
+            FactsTick::Answered
+        } else {
+            FactsTick::Empty
+        };
+        Ok((
+            plan(rules, &refs, &facts, &mut history, &now_for),
+            facts_tick,
+        ))
     }
 
     /// The request for a row, with the token its claim minted.
