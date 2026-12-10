@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { FirstRunFlow } from "@/ss/computer/FirstRunFlow";
 import { useComputerServices } from "@/ss/computer/ComputerServices";
+import { ServicesWaiting } from "@/ss/shell/ServicesWaiting";
 
 export const Route = createFileRoute("/first-run")({
   component: FirstRunRoute,
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/first-run")({
 function FirstRunRoute() {
   const services = useComputerServices();
   const navigate = useNavigate();
-  if (!services) return null;
+  if (!services) return <ServicesWaiting />;
   return (
     <FirstRunFlow
       api={services.api}

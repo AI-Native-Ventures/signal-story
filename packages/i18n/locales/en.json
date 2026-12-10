@@ -92,7 +92,11 @@
         "title": "Signed in"
       }
     },
-    "stepsLabel": "Setup steps"
+    "stepsLabel": "Setup steps",
+    "waiting": {
+      "title": "This computer is still being set up",
+      "body": "Setup opens here once the computer link is ready."
+    }
   },
   "frames": {
     "browser": {
@@ -3501,5 +3505,185 @@
       "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
       "title": "Turn test mode off for {name}?"
     }
+  },
+  "home": {
+    "greeting": {
+      "morning": "Good morning, {name}",
+      "afternoon": "Good afternoon, {name}",
+      "evening": "Good evening, {name}"
+    },
+    "subtitle": {
+      "needs": "{date}. {count} things need a person. Everything else is running.",
+      "needsOne": "{date}. 1 thing needs a person. Everything else is running.",
+      "none": "{date}. Nothing needs a person right now."
+    },
+    "search": {
+      "label": "Search",
+      "placeholder": "Find a business or a number"
+    },
+    "tiles": {
+      "paying": {
+        "label": "Paying clients",
+        "caption": "Goal: {goal}. {joined} joined this month.",
+        "bar": "{count} of {goal} clients"
+      },
+      "monthly": {
+        "label": "Money each month",
+        "caption": "{plans} from plans, {addOns} from add-ons."
+      },
+      "keep": {
+        "label": "You keep",
+        "caption": "After {owed} owed to entrepreneurs."
+      },
+      "pipeline": {
+        "label": "In the pipeline",
+        "value": "{count} owners",
+        "valueOne": "{count} owner",
+        "caption": "Said Build it, not paying yet."
+      },
+      "worth": {
+        "label": "Pipeline is worth",
+        "caption": "A month if all {count} join at {plan}. About {expected} at the usual {out} in 10."
+      },
+      "stayed": {
+        "label": "Clients who stayed",
+        "value": "{percent}%",
+        "caption": "{left} of {start} left this month. That is {churn}% churn.",
+        "none": "No data yet",
+        "noneCaption": "Nobody was a client at the start of the month."
+      }
+    },
+    "chart": {
+      "title": "New monthly revenue this month",
+      "subtitle": "{month}, day by day, added up",
+      "mark": "{amount} so far, today",
+      "summary": "New monthly revenue added in {month}, day by day. {first} on the 1st, rising to {last} by the {day}.",
+      "summaryOne": "New monthly revenue added in {month}, day by day. {last} so far, on the 1st.",
+      "point": "{amount} added so far",
+      "day": "{day} {month}",
+      "dayHeading": "Day",
+      "valueHeading": "Added so far"
+    },
+    "needs": {
+      "title": "Needs a person",
+      "seeAll": "See all",
+      "open": "Open",
+      "empty": "Nothing needs a person right now."
+    },
+    "funnel": {
+      "title": "From found to paying",
+      "range": "Last 7 days",
+      "found": "Found",
+      "foundNote": "Businesses the lead agent found",
+      "offers": "Offer sent",
+      "offersHalf": "Half of those found",
+      "offersNote": "{percent}% of those found",
+      "saidBuildIt": "Said Build it",
+      "saidBuildItNote": "{percent}% of offers",
+      "ready": "Preview ready",
+      "readyNote": "{count} still being built",
+      "opened": "Opened it",
+      "openedNote": "{percent}% of previews",
+      "paid": "Paid",
+      "paidNote": "{percent}% of those who opened",
+      "none": "None yet",
+      "paidLine": "{paid} of {offers} offers became paying clients.",
+      "handedLine": "{count} previews sat unopened for {hours} hours and went to entrepreneurs.",
+      "handedLineOne": "1 preview sat unopened for {hours} hours and went to an entrepreneur."
+    },
+    "sending": {
+      "title": "WhatsApp sending",
+      "healthy": "Healthy",
+      "needsAttention": "Needs attention",
+      "sentOf": "{sent} of {cap}",
+      "sentLabel": "new chats sent today",
+      "qualityLabel": "quality rating",
+      "quality": {
+        "green": "Green",
+        "yellow": "Yellow",
+        "red": "Red"
+      },
+      "replies": "replies today",
+      "blocked": "blocked or reported this week",
+      "optedOut": "opted out this week",
+      "numberProgress": "{sent} of {cap} new chats today",
+      "capReached": "Cap reached",
+      "startsAt": "Starts {time}",
+      "sendingNow": "Sending",
+      "numbersLabel": "Sending numbers"
+    },
+    "agents": {
+      "title": "What the agents did today",
+      "seeAll": "See all",
+      "empty": "No agent has reported yet today.",
+      "names": {
+        "scout": "Scout",
+        "messenger": "Messenger",
+        "designer": "Designer",
+        "publisher": "Publisher",
+        "success": "Success",
+        "bookkeeper": "Bookkeeper"
+      },
+      "states": {
+        "running": "Running",
+        "done_for_today": "Done for today",
+        "needs_a_person": "Needs a person"
+      }
+    },
+    "entrepreneurs": {
+      "title": "Entrepreneurs",
+      "seeAll": "See all",
+      "active": "active",
+      "calls": "calls waiting",
+      "closed": "closed this month",
+      "owed": "owed this month",
+      "tableLabel": "Entrepreneurs",
+      "colName": "Entrepreneur",
+      "colCalls": "Calls waiting",
+      "colClosed": "Closed this month",
+      "colClients": "Clients",
+      "colOwed": "Owed this month",
+      "empty": "No entrepreneurs yet."
+    },
+    "road": {
+      "title": "The road to {goal}",
+      "suffix": "of {goal} clients",
+      "bar": "{count} of {goal}",
+      "caption": "{toGo} to go. {joined} joined this month, {left} left."
+    },
+    "comingUp": {
+      "title": "Coming up",
+      "empty": "Nothing is coming up yet."
+    },
+    "quick": {
+      "title": "Quick actions",
+      "find": "Find more businesses",
+      "add": "Add an entrepreneur",
+      "change": "Change a price or template"
+    },
+    "newest": {
+      "title": "Newest clients",
+      "seeAll": "See all",
+      "empty": "No clients yet."
+    },
+    "addOns": {
+      "label": "Add-ons",
+      "suffix": "a month",
+      "caption": "{count} of {clients} clients have an add-on. The most popular is {name}.",
+      "captionNone": "No client has an add-on yet.",
+      "link": "See who has none yet"
+    },
+    "state": {
+      "loading": "Loading Home",
+      "failed": "Home could not be loaded.",
+      "retry": "Try again",
+      "notAllowed": "Your role does not include Home."
+    }
+  },
+  "holding": {
+    "title": "{section}",
+    "heading": "Coming in a later phase",
+    "body": "{section} is not built yet. This page holds its place.",
+    "homeLink": "Back to Home"
   }
 }

@@ -24,6 +24,7 @@ const MAX_RATIO = 0.001;
 /** The screens the real app is held to. Add a line when a screen has a route the app can reach. */
 const SCREENS: { board: string; route: string }[] = [
   { board: "admin/SignIn", route: "/signin" },
+  { board: "admin/Main", route: "/" },
 ];
 
 const diffDir = path.resolve(
