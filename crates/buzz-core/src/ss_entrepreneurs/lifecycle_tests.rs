@@ -305,3 +305,58 @@ fn trial_done_after_5_recorded_calls() {
     assert!(trial_done(5, 5));
     assert!(trial_done(6, 5));
 }
+
+#[test]
+fn next_step_follows_the_status_and_the_signature() {
+    assert_eq!(next_step(Status::Applied, false), Some(NextStep::Sent));
+    assert_eq!(next_step(Status::Waiting, false), Some(NextStep::Waiting));
+    assert_eq!(next_step(Status::Declined, false), Some(NextStep::Declined));
+    assert_eq!(next_step(Status::Approved, true), Some(NextStep::Agreement));
+    assert_eq!(next_step(Status::Approved, false), Some(NextStep::Training));
+    for status in [
+        Status::Trial,
+        Status::Active,
+        Status::OnBreak,
+        Status::Paused,
+    ] {
+        // A new agreement version does not shut a working person out of their calls.
+        assert_eq!(
+            next_step(status, true),
+            Some(NextStep::Active),
+            "{status:?}"
+        );
+        assert_eq!(
+            next_step(status, false),
+            Some(NextStep::Active),
+            "{status:?}"
+        );
+    }
+    assert_eq!(next_step(Status::Left, true), None);
+    assert_eq!(next_step(Status::Left, false), None);
+}
+
+#[test]
+fn next_step_text_is_what_the_portal_reads() {
+    let texts: Vec<&str> = [
+        NextStep::Sent,
+        NextStep::Waiting,
+        NextStep::Declined,
+        NextStep::Agreement,
+        NextStep::Training,
+        NextStep::Active,
+    ]
+    .into_iter()
+    .map(NextStep::as_str)
+    .collect();
+    assert_eq!(
+        texts,
+        [
+            "sent",
+            "waiting",
+            "declined",
+            "agreement",
+            "training",
+            "active"
+        ]
+    );
+}
