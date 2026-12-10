@@ -12,6 +12,8 @@ pub mod jobs;
 pub mod leaving;
 /// Phase 3 settings: the preview to payment rules as typed keys (prices, billing cycle, sign-in, previews, takeover).
 pub mod p3_settings;
+/// Phase 6 (running lean): typed settings for budgets, failures, trust, browser and stand-in.
+pub mod p6;
 pub mod pacing;
 pub mod replies;
 /// The three admin roles, the nine permissions and which role holds which.

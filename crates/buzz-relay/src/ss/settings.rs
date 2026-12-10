@@ -206,7 +206,8 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
             Some(Permission::ChangeAgentInstructions)
         }
         "payfast" | "websites" | "connections" => Some(Permission::ConnectAccountsInviteAdmins),
-        _ => None,
+        // Phase 6 keys: their own areas and permissions (budgets, failures, trust, browser, stand-in).
+        _ => buzz_core::ss::p6::settings::p6_permission(def.key),
     }
 }
 
@@ -378,7 +379,7 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry belongs to an area that has a permission, except the Phase 5
+        // Every key in the registry (Phase 1, 3 and 6) has a permission, except the Phase 5
         // keys, which have none here on purpose: those keys are saved only through the batch
         // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
         // The test goes by key, not area: `support` holds keys of both Phase 3 and Phase 5.

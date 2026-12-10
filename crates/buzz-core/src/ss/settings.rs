@@ -142,6 +142,7 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
     // One registry: each later phase adds its settings here with one chained line.
     all.extend(super::settings_p5::defs());
     all.extend(super::p3_settings::defs().iter().cloned());
+    all.extend(super::p6::settings::p6_defs());
     all
 });
 
@@ -339,11 +340,26 @@ mod tests {
                 own.key
             );
         }
+        // And the Phase 6 keys are none of the others'.
+        let others: Vec<&str> = phase_one
+            .iter()
+            .map(|d| d.key)
+            .chain(super::super::settings_p5::defs().into_iter().map(|d| d.key))
+            .chain(super::super::p3_settings::defs().iter().map(|d| d.key))
+            .collect();
+        for own in super::super::p6::settings::p6_defs() {
+            assert!(
+                !others.contains(&own.key),
+                "{} is registered by Phase 6 and another phase",
+                own.key
+            );
+        }
         assert_eq!(
             defs().len(),
             phase_one.len()
                 + super::super::settings_p5::defs().len()
                 + super::super::p3_settings::defs().len()
+                + super::super::p6::settings::p6_defs().len()
         );
     }
 

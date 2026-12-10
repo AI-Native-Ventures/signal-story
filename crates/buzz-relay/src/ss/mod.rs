@@ -27,6 +27,8 @@ pub mod entrepreneurs;
 pub mod invites;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
 pub mod p3;
+/// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
+pub mod p6;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story

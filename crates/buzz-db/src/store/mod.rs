@@ -75,6 +75,8 @@ pub mod ss_admin_invites;
 pub mod ss_admins;
 /// Signal Story Phase 5: the entrepreneur tables (migrations 1400 to 1406).
 pub mod ss_entrepreneurs;
+/// Signal Story Phase 6 (running lean) data access: one file per later server task.
+pub mod ss_p6;
 /// Signal Story typed settings: the versioned `ss_settings` table.
 pub mod ss_settings;
 /// Durable completed snapshots from the isolated media-storage worker.
