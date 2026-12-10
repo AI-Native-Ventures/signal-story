@@ -1,0 +1,119 @@
+{
+  "needsCount": 5,
+  "applicant": {
+    "id": "app-1",
+    "name": "Nandi P.",
+    "area": "Alexandra",
+    "stateText": "New"
+  },
+  "rating": "strong",
+  "voice": {
+    "src": "/voice-notes/app-1.ogg",
+    "duration": 31,
+    "peaks": [
+      0.0,
+      0.2727,
+      0.6364,
+      0.1818,
+      0.8182,
+      0.4545,
+      0.0909,
+      0.7273,
+      1.0,
+      0.3636,
+      0.1818,
+      0.6364,
+      0.9091,
+      0.2727,
+      0.0,
+      0.4545,
+      0.7273,
+      0.1818,
+      0.5455,
+      0.8182,
+      0.0909,
+      0.3636,
+      0.6364,
+      0.0,
+      0.2727,
+      0.5455,
+      0.1818,
+      0.7273,
+      0.3636,
+      0.0909,
+      0.4545,
+      0.8182,
+      0.1818,
+      0.0,
+      0.5455,
+      0.2727,
+      0.6364,
+      0.0909,
+      0.3636,
+      0.0
+    ],
+    "startAt": 10.85
+  },
+  "checks": {
+    "clearAndEasy": true,
+    "explainedOffer": true,
+    "priceCents": 50000,
+    "askedNextStep": false
+  },
+  "answers": {
+    "area": "Alexandra",
+    "speaks": "Zulu, English",
+    "hoursAWeek": 20,
+    "hoursNote": "mostly mornings",
+    "soldByPhone": true,
+    "soldByPhoneNote": "2 years in a call centre",
+    "phone": "smartphone",
+    "whatsapp": {
+      "number": "073 555 0118",
+      "confirmed": true
+    },
+    "source": {
+      "kind": "apply"
+    }
+  },
+  "steps": [
+    {
+      "id": "applied",
+      "state": "done",
+      "when": "Today"
+    },
+    {
+      "id": "approval",
+      "state": "current"
+    },
+    {
+      "id": "agreement",
+      "state": "todo"
+    },
+    {
+      "id": "training",
+      "state": "todo",
+      "count": 5
+    },
+    {
+      "id": "practice",
+      "state": "todo"
+    },
+    {
+      "id": "trial",
+      "state": "todo",
+      "count": 5
+    },
+    {
+      "id": "payout",
+      "state": "todo"
+    }
+  ],
+  "room": {
+    "active": 3,
+    "maxActive": 6,
+    "callsWaiting": 3,
+    "othersInArea": 0
+  },
+  "canApprove": true
+}

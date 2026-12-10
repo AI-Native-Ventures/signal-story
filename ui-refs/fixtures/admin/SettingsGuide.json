@@ -1,0 +1,29 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "steps": [
+    { "id": "sell", "title": "What we sell and what it costs", "kind": "lesson", "minutes": 3 },
+    { "id": "call", "title": "How a call goes", "kind": "lesson", "minutes": 4 },
+    { "id": "earn", "title": "How you earn", "kind": "lesson", "minutes": 2 },
+    { "id": "quiz", "title": "Quiz", "kind": "quiz", "questions": 8, "passAt": 6 },
+    { "id": "practice", "title": "Practice call", "kind": "practice" }
+  ],
+  "topics": [
+    { "id": "calls", "title": "Your calls for today", "opensFrom": "Calls" },
+    { "id": "brief", "title": "Reading a call brief", "opensFrom": "Call brief" },
+    { "id": "result", "title": "After the call: what to record", "opensFrom": "Call result" },
+    { "id": "link", "title": "Bringing in your own business", "opensFrom": "My link" },
+    { "id": "clients", "title": "Looking after a client", "opensFrom": "My clients" },
+    { "id": "earnings", "title": "Your earnings and payday", "opensFrom": "Earnings" },
+    { "id": "never", "title": "What you must never do", "opensFrom": "Every screen" }
+  ],
+  "values": {
+    "training.must_pass.sell": true,
+    "training.must_pass.call": true,
+    "training.must_pass.earn": true,
+    "training.must_pass.quiz": true,
+    "training.must_pass.practice": true,
+    "guide.walk_through": true,
+    "guide.reread_on_change": true
+  }
+}

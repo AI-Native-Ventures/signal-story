@@ -1,0 +1,54 @@
+{
+  "needsCount": 5,
+  "period": "26 Nov to 25 Dec",
+  "cancelling": { "count": 2, "monthlyCents": 100000 },
+  "buying": { "count": 1, "onceCents": 500000 },
+  "paused": 3,
+  "wonBackThisMonth": 1,
+  "tab": "cancelling",
+  "tabCounts": { "cancelling": 2, "buying": 1, "paused": 3, "gone": 6 },
+  "rows": [
+    {
+      "id": "leave-1",
+      "client": "Vuka Car Sound",
+      "initials": "VC",
+      "why": "Too expensive",
+      "paysCents": 50000,
+      "lastDay": "25 Dec",
+      "outcome": { "kind": "website_down" },
+      "entrepreneur": "Thabo M.",
+      "action": "win_back"
+    },
+    {
+      "id": "leave-2",
+      "client": "Dube Spares",
+      "initials": "DS",
+      "why": "Closing the shop",
+      "paysCents": 50000,
+      "lastDay": "25 Dec",
+      "outcome": { "kind": "website_down" },
+      "entrepreneur": null,
+      "action": "open"
+    },
+    {
+      "id": "leave-3",
+      "client": "Happy Feet Creche",
+      "initials": "HF",
+      "why": "Wants to own it",
+      "paysCents": 50000,
+      "lastDay": "25 Dec",
+      "outcome": { "kind": "buying", "priceCents": 500000 },
+      "entrepreneur": "Lerato K.",
+      "action": "hand_over"
+    }
+  ],
+  "handOver": {
+    "priceCents": 500000,
+    "steps": [
+      { "id": "paid", "state": "done" },
+      { "id": "address", "state": "done" },
+      { "id": "files", "state": "waiting", "waitingFor": "Designer" },
+      { "id": "payments", "state": "waiting" }
+    ]
+  }
+}

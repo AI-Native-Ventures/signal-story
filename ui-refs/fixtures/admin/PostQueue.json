@@ -1,0 +1,64 @@
+{
+  "needsCount": 5,
+  "dayLabel": "Today, 8 December",
+  "toPostToday": 5,
+  "posted": 3,
+  "late": 0,
+  "clientsWePostFor": 5,
+  "browserPosting": true,
+  "rows": [
+    {
+      "id": "q-1",
+      "time": "09:00",
+      "client": "Sbu's Car Wash",
+      "initials": "SC",
+      "post": "Full valet R120, this week only",
+      "where": "both",
+      "access": { "ok": true },
+      "state": "posted",
+      "postedAt": "09:02"
+    },
+    {
+      "id": "q-2",
+      "time": "10:00",
+      "client": "Nomsa Beauty",
+      "initials": "NB",
+      "post": "Braids from R250",
+      "where": "both",
+      "access": { "ok": true },
+      "state": "posted",
+      "postedAt": "10:01"
+    },
+    {
+      "id": "q-3",
+      "time": "12:00",
+      "client": "Mama Thandi's Kitchen",
+      "initials": "MT",
+      "post": "Kota special R35",
+      "where": "facebook",
+      "access": { "ok": true },
+      "state": "posted",
+      "postedAt": "12:00"
+    },
+    {
+      "id": "q-4",
+      "time": "15:00",
+      "client": "Royal Funeral Services",
+      "initials": "RF",
+      "post": "We are here day and night",
+      "where": "facebook",
+      "access": { "ok": true },
+      "state": "due"
+    },
+    {
+      "id": "q-5",
+      "time": "17:00",
+      "client": "Khaya Locksmith",
+      "initials": "KL",
+      "post": "Locked out? 30 minutes to you",
+      "where": "both",
+      "access": { "ok": false, "missing": "Instagram" },
+      "state": "due"
+    }
+  ]
+}

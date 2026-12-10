@@ -1,0 +1,137 @@
+{
+  "needsCount": 5,
+  "tiles": {
+    "new": 4,
+    "oldestNew": "2 days",
+    "joining": 3,
+    "onTrialCalls": 1,
+    "active": 3,
+    "maxActive": 6,
+    "waitingList": 3
+  },
+  "filter": "new",
+  "counts": {
+    "new": 4,
+    "joining": 3,
+    "waiting": 3,
+    "declined": 5
+  },
+  "applicants": [
+    {
+      "id": "app-1",
+      "name": "Nandi P.",
+      "area": "Alexandra",
+      "source": {
+        "kind": "apply"
+      },
+      "speaks": "Zulu, English",
+      "hoursAWeek": 20,
+      "rating": "strong",
+      "applied": "Today"
+    },
+    {
+      "id": "app-2",
+      "name": "Kagiso R.",
+      "area": "Tembisa",
+      "source": {
+        "kind": "person",
+        "name": "Thabo M."
+      },
+      "speaks": "Sotho, English",
+      "hoursAWeek": 30,
+      "rating": "strong",
+      "applied": "Yesterday"
+    },
+    {
+      "id": "app-3",
+      "name": "Bongani S.",
+      "area": "Soweto",
+      "source": {
+        "kind": "invite"
+      },
+      "speaks": "Zulu, English",
+      "hoursAWeek": 10,
+      "rating": "fair",
+      "applied": "Yesterday"
+    },
+    {
+      "id": "app-4",
+      "name": "Precious M.",
+      "area": "Daveyton",
+      "source": {
+        "kind": "apply"
+      },
+      "speaks": "Tsonga, English",
+      "hoursAWeek": 15,
+      "rating": "weak",
+      "applied": "2 days ago"
+    }
+  ],
+  "joining": [
+    {
+      "id": "join-1",
+      "name": "Ayanda K.",
+      "area": "Katlehong",
+      "agreement": {
+        "kind": "done"
+      },
+      "training": {
+        "kind": "done"
+      },
+      "practiceCall": {
+        "kind": "done"
+      },
+      "trialCalls": {
+        "kind": "progress",
+        "done": 3,
+        "of": 5
+      },
+      "payoutDetails": {
+        "kind": "notYet"
+      }
+    },
+    {
+      "id": "join-2",
+      "name": "Musa T.",
+      "area": "Soweto",
+      "agreement": {
+        "kind": "done"
+      },
+      "training": {
+        "kind": "progress",
+        "done": 3,
+        "of": 5
+      },
+      "practiceCall": {
+        "kind": "notYet"
+      },
+      "trialCalls": {
+        "kind": "notYet"
+      },
+      "payoutDetails": {
+        "kind": "notYet"
+      }
+    },
+    {
+      "id": "join-3",
+      "name": "Zanele D.",
+      "area": "Katlehong",
+      "agreement": {
+        "kind": "sent",
+        "on": "2026-12-05"
+      },
+      "training": {
+        "kind": "notYet"
+      },
+      "practiceCall": {
+        "kind": "notYet"
+      },
+      "trialCalls": {
+        "kind": "notYet"
+      },
+      "payoutDetails": {
+        "kind": "notYet"
+      }
+    }
+  ]
+}

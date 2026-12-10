@@ -1,0 +1,20 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "values": {
+    "commission.step_bps.brought_in": 1000,
+    "commission.step_bps.got_yes": 1000,
+    "commission.step_bps.got_payment": 1000,
+    "commission.base": "joined",
+    "commission.upgrades": "with_support",
+    "commission.paid": "every_month",
+    "addons.person_support_cents": 50000,
+    "support.pay_cents": 20000,
+    "billing.cycle_day": 25,
+    "billing.first_payment_part_month": true,
+    "payouts.day": 0,
+    "referrals.friend_bps": 3000,
+    "referrals.take_off_payments": true,
+    "outreach.ignored_hours": 72
+  }
+}

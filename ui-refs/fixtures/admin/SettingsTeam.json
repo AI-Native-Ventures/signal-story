@@ -1,0 +1,25 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "values": {
+    "apply.who_can_apply": "anyone",
+    "entrepreneurs.approval_by": "admin",
+    "entrepreneurs.max_active": 6,
+    "entrepreneurs.trial_calls": 5,
+    "entrepreneurs.pause_after_days": 14,
+    "entrepreneurs.pause_after_complaints": 2,
+    "entrepreneurs.break_pay": "nothing",
+    "entrepreneurs.cover_paid_when": "work_days",
+    "entrepreneurs.cover_pays": "absent_earns",
+    "entrepreneurs.leave_commission": "stops",
+    "entrepreneurs.leave_clients_to": "another",
+    "entrepreneurs.recruiting": true,
+    "entrepreneurs.recruiting_reward": 0
+  },
+  "agreement": {
+    "version": 2,
+    "lastChanged": "8 December",
+    "signed": 3,
+    "of": 4
+  }
+}
