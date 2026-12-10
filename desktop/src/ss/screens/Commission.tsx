@@ -20,10 +20,10 @@ import {
   type GiveStep,
   type StepChange,
 } from "./Commission.vm.ts";
-import { EntrepreneursFrame } from "./EntrepreneursFrame.tsx";
-import { PersonCell } from "./EntrepreneursParts.tsx";
+import { EntrepreneursLayout } from "./EntrepreneursLayout.tsx";
+import { PersonCell, TileRow } from "./EntrepreneursParts.tsx";
 import { formatPercent, formatRand } from "./entrepreneursMoney.ts";
-import { Pager, StatRow, StatSlot } from "./OutreachParts.tsx";
+import { Pager } from "./OutreachParts.tsx";
 
 // admin/Commission: three tiles and a fourth, the open query with the evidence behind it, and who won each step for every
 // client. Library parts and tokens. Every number (shares, earnings, totals) arrives worked out by the server: nothing is
@@ -134,38 +134,30 @@ export function CommissionScreen({
   ];
 
   return (
-    <EntrepreneursFrame active="commission" needsCount={vm.needsCount}>
-      <StatRow>
-        <StatSlot>
-          <StatTile
-            label={t("commission.tiles.clients")}
-            value={tiles.clientsWithCommission}
-          />
-        </StatSlot>
-        <StatSlot>
-          <StatTile
-            label={t("commission.tiles.commission")}
-            value={formatRand(tiles.commissionThisMonthCents)}
-          />
-        </StatSlot>
-        <StatSlot>
-          <StatTile
-            label={t("commission.tiles.queries")}
-            value={tiles.queriesOpen}
-            caption={
-              tiles.queriesOpen > 0 ? (
-                <span style={DANGER}>{t("commission.tiles.needsYou")}</span>
-              ) : undefined
-            }
-          />
-        </StatSlot>
-        <StatSlot>
-          <StatTile
-            label={t("commission.tiles.changed")}
-            value={tiles.changedThisMonth}
-          />
-        </StatSlot>
-      </StatRow>
+    <EntrepreneursLayout active="commission" needsCount={vm.needsCount ?? 0}>
+      <TileRow>
+        <StatTile
+          label={t("commission.tiles.clients")}
+          value={tiles.clientsWithCommission}
+        />
+        <StatTile
+          label={t("commission.tiles.commission")}
+          value={formatRand(tiles.commissionThisMonthCents)}
+        />
+        <StatTile
+          label={t("commission.tiles.queries")}
+          value={tiles.queriesOpen}
+          caption={
+            tiles.queriesOpen > 0 ? (
+              <span style={DANGER}>{t("commission.tiles.needsYou")}</span>
+            ) : undefined
+          }
+        />
+        <StatTile
+          label={t("commission.tiles.changed")}
+          value={tiles.changedThisMonth}
+        />
+      </TileRow>
       {query !== null ? (
         <Card
           title={t("commission.query.title")}
@@ -268,12 +260,7 @@ export function CommissionScreen({
           rows={vm.rows.map((row) => ({
             id: row.id,
             cells: {
-              client: (
-                <PersonCell
-                  initials={row.client.initials}
-                  name={row.client.name}
-                />
-              ),
+              client: <PersonCell name={row.client.name} />,
               brought_in: stepCell(row.steps.brought_in),
               got_yes: stepCell(row.steps.got_yes),
               got_payment: stepCell(row.steps.got_payment),
@@ -311,6 +298,6 @@ export function CommissionScreen({
           onSave={onChangeSteps}
         />
       ) : null}
-    </EntrepreneursFrame>
+    </EntrepreneursLayout>
   );
 }

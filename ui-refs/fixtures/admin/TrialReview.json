@@ -4,7 +4,6 @@
     "id": "ayanda",
     "name": "Ayanda K.",
     "firstName": "Ayanda",
-    "initials": "AK",
     "place": "Katlehong",
     "callsDone": 3,
     "callsTotal": 5
@@ -43,7 +42,6 @@
     {
       "id": "musa",
       "name": "Musa T.",
-      "initials": "MT",
       "place": "Soweto",
       "callsDone": null,
       "waiting": 0

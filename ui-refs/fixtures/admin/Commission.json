@@ -37,8 +37,7 @@
     {
       "id": "row-nomsa",
       "client": {
-        "name": "Nomsa Beauty",
-        "initials": "NB"
+        "name": "Nomsa Beauty"
       },
       "entrepreneur": {
         "id": "thabo",
@@ -60,8 +59,7 @@
     {
       "id": "row-sbu",
       "client": {
-        "name": "Sbu's Car Wash",
-        "initials": "SC"
+        "name": "Sbu's Car Wash"
       },
       "entrepreneur": {
         "id": "lerato",
@@ -83,8 +81,7 @@
     {
       "id": "row-mzansi",
       "client": {
-        "name": "Mzansi Braai Spot",
-        "initials": "MB"
+        "name": "Mzansi Braai Spot"
       },
       "entrepreneur": {
         "id": "thabo",
@@ -106,8 +103,7 @@
     {
       "id": "row-jozi",
       "client": {
-        "name": "Jozi Glass",
-        "initials": "JG"
+        "name": "Jozi Glass"
       },
       "entrepreneur": {
         "id": "thabo",
@@ -129,8 +125,7 @@
     {
       "id": "row-tembisa",
       "client": {
-        "name": "Tembisa Glass",
-        "initials": "TG"
+        "name": "Tembisa Glass"
       },
       "entrepreneur": {
         "id": "thabo",
@@ -152,8 +147,7 @@
     {
       "id": "row-kasi",
       "client": {
-        "name": "Kasi Coals",
-        "initials": "KC"
+        "name": "Kasi Coals"
       },
       "entrepreneur": null,
       "steps": {

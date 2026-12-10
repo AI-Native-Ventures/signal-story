@@ -66,11 +66,7 @@ test("frozen feedback and focused field copy remain distinct", () => {
   assert.equal(scoutGuidance("verify-error").title, "Check your email.");
   assert.equal(scoutGuidance("reset-error").title, "Let’s get you back in.");
   assert.equal(scoutGuidance("subscription-error").status, "Your turn");
-  for (const scene of [
-    "credits-failed",
-    "openrouter-limit",
-    "subscription-exhausted",
-  ])
+  for (const scene of ["openrouter-limit", "subscription-exhausted"])
     assert.equal(scoutGuidance(scene).status, "Needs your attention");
   assert.equal(scoutGuidance("account").bubble, "What should I call you?");
   assert.equal(
@@ -119,30 +115,30 @@ test("connection controls keep one label owner and radio semantics", () => {
       },
     }),
   );
-  // Onboarding offers three paths in one radio group: Claude Code or Codex,
-  // Colony Agent and Start free. Other harnesses live in Settings > Agents.
+  // Onboarding offers two paths in one radio group: Claude Code or Codex and
+  // Colony Agent. Other harnesses live in Settings > Agents.
   assert.equal((html.match(/role="radiogroup"/g) ?? []).length, 1);
-  assert.equal((html.match(/type="radio"/g) ?? []).length, 3);
+  assert.equal((html.match(/type="radio"/g) ?? []).length, 2);
   assert.deepEqual(
     [...html.matchAll(/class="c3fr-choice-title"[^>]*>([^<]+)</g)].map(
       (match) => match[1],
     ),
-    ["Claude Code or Codex", "Colony Agent", "Start free"],
+    ["Claude Code or Codex", "Colony Agent"],
   );
   assert.equal((html.match(/checked=""/g) ?? []).length, 1);
   assert.doesNotMatch(html, /Bring your own key|More tools|Subscriptions</);
   assert.doesNotMatch(html, /Skip for now/);
 });
 
-test("OpenRouter and credit scenes select the Colony Agent path", () => {
-  for (const scene of ["openrouter-unlinked", "credits-price-error"]) {
+test("OpenRouter scenes select the Colony Agent path", () => {
+  for (const scene of ["openrouter-unlinked", "openrouter-error"]) {
     const html = renderToStaticMarkup(
       React.createElement(OnboardingScenePresentation, {
         scene,
         data: { ...data, visualOnly: true },
       }),
     );
-    assert.equal((html.match(/type="radio"/g) ?? []).length, 3, scene);
+    assert.equal((html.match(/type="radio"/g) ?? []).length, 2, scene);
     assert.match(
       html,
       /name="c3fr-ai" checked=""\/><span class="c3fr-choice-copy"[^>]*><span class="c3fr-choice-title"[^>]*>Colony Agent</,

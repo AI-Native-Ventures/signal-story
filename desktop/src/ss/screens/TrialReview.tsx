@@ -13,7 +13,7 @@ import {
 import { type CSSProperties, useState } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
 import { useSyncedState } from "../shared/useSyncedState.ts";
-import { EntrepreneursFrame } from "./EntrepreneursFrame.tsx";
+import { EntrepreneursLayout } from "./EntrepreneursLayout.tsx";
 import { PersonCell } from "./EntrepreneursParts.tsx";
 import type { OwnerVerdict, TrialReviewVm } from "./TrialReview.vm.ts";
 
@@ -84,13 +84,12 @@ export function TrialReviewScreen({
   };
 
   return (
-    <EntrepreneursFrame active="trial" needsCount={vm.needsCount}>
+    <EntrepreneursLayout active="trial" needsCount={vm.needsCount ?? 0}>
       <Card>
         <div style={HEAD}>
           <PersonCell
-            initials={entrepreneur.initials}
             name={entrepreneur.name}
-            sub={t("trialReview.where", {
+            area={t("trialReview.where", {
               place: entrepreneur.place,
               done: entrepreneur.callsDone,
               total: entrepreneur.callsTotal,
@@ -223,13 +222,7 @@ export function TrialReviewScreen({
           rows={vm.alsoOnTrial.map((row) => ({
             id: row.id,
             cells: {
-              person: (
-                <PersonCell
-                  initials={row.initials}
-                  name={row.name}
-                  sub={row.place}
-                />
-              ),
+              person: <PersonCell name={row.name} area={row.place} />,
               done:
                 row.callsDone === null
                   ? t("trialReview.also.training")
@@ -248,6 +241,6 @@ export function TrialReviewScreen({
           }))}
         />
       </Card>
-    </EntrepreneursFrame>
+    </EntrepreneursLayout>
   );
 }

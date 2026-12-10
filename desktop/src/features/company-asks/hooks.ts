@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { KIND_ASK_HEAD } from "@/shared/constants/kinds";
 import { relayClient } from "@/shared/api/relayClient";
-import { useRelaySelfQuery } from "@/features/moderation/hooks";
+import { useRelaySelfQuery } from "@/features/moderation/lib/relaySelf";
 import { useFocusedRefetchInterval } from "@/shared/lib/useDocumentVisible";
 import {
   askHeadQueryKey,

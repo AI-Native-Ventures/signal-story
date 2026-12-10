@@ -6,12 +6,10 @@ import type { ManagedAgent } from "@/shared/api/types";
 import { cn } from "@/shared/lib/cn";
 
 function ProfileInstanceRow({
-  archived = false,
   currentPubkey,
   instance,
   onOpenInstance,
 }: {
-  archived?: boolean;
   currentPubkey: string | null;
   instance: ManagedAgent;
   onOpenInstance: (pubkey: string) => void;
@@ -28,11 +26,7 @@ function ProfileInstanceRow({
         {instance.name}
       </span>
       <span className="text-xs capitalize text-muted-foreground">
-        {archived
-          ? "Archived"
-          : isCurrent
-            ? "Current"
-            : instance.status.replace("_", " ")}
+        {isCurrent ? "Current" : instance.status.replace("_", " ")}
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
     </button>
@@ -40,26 +34,20 @@ function ProfileInstanceRow({
 }
 
 /**
- * The persona's managed-agent instances, split into live rows and a labeled
- * "Archived" subsection. Archived rows keep the explicit-pubkey click so
- * unarchive stays UI-reachable for channel-less agents — the deliberate-
- * navigation path (selector matrix rule 3) that lets a click land on the exact
- * archived identity. The count reflects both buckets; the section renders only
- * when at least one instance (live or archived) exists.
+ * The persona's managed-agent instances. The section renders only when at
+ * least one instance exists.
  */
 export function ProfileInstancesSection({
-  archivedInstances,
   currentPubkey,
   instances,
   onOpenInstance,
 }: {
-  archivedInstances: ManagedAgent[];
   currentPubkey: string | null;
   instances: ManagedAgent[];
   onOpenInstance: (pubkey: string) => void;
 }) {
   const [expanded, setExpanded] = React.useState(false);
-  const totalCount = instances.length + archivedInstances.length;
+  const totalCount = instances.length;
   if (totalCount === 0) return null;
   const instanceCountLabel = `${totalCount} instance${totalCount === 1 ? "" : "s"}`;
 
@@ -95,25 +83,6 @@ export function ProfileInstancesSection({
               onOpenInstance={onOpenInstance}
             />
           ))}
-          {archivedInstances.length > 0 ? (
-            <div data-testid="user-profile-instances-archived">
-              <p
-                className="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-                data-testid="user-profile-instances-archived-header"
-              >
-                Archived
-              </p>
-              {archivedInstances.map((instance) => (
-                <ProfileInstanceRow
-                  archived
-                  currentPubkey={currentPubkey}
-                  instance={instance}
-                  key={instance.pubkey}
-                  onOpenInstance={onOpenInstance}
-                />
-              ))}
-            </div>
-          ) : null}
         </>
       ) : null}
     </ProfileSectionGroup>

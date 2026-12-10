@@ -40,9 +40,6 @@ const MAP_SHELL_JOB_ROUTES: Array<{
 
 const MAP_SHELL_SCREEN_NAMES: Record<string, string> = {
   "/asks/new": "New ask",
-  "/hire/configure": "Configure employee",
-  "/hire/review": "Review hire",
-  "/hire/success": "Hired",
   "/messages/new": "New message",
   "/navigation/history": "History",
   "/navigation/start": "Start",
@@ -54,7 +51,7 @@ const MAP_SHELL_SCREEN_NAMES: Record<string, string> = {
 /** Return the one or two labels shown after Map in the redesign shell. */
 function legacyMapShellTrailForPath(pathname: string): MapShellTrail | null {
   const path = pathname.split(/[?#]/, 1)[0].replace(/\/$/, "") || "/";
-  if (path === "/" || path === "/company/map") return null;
+  if (path === "/") return null;
 
   const job = MAP_SHELL_JOB_ROUTES.find((entry) => entry.match(path));
   if (job) return { part: job.part, job: job.job };
@@ -64,7 +61,6 @@ function legacyMapShellTrailForPath(pathname: string): MapShellTrail | null {
   if (path.startsWith("/team/")) return { screen: "Team member" };
   if (path.startsWith("/clients/")) return { screen: "Client" };
   if (path.startsWith("/asks/")) return { screen: "Ask" };
-  if (path.startsWith("/channels/pins/")) return { screen: "Pins" };
   if (path.startsWith("/channels/")) return { screen: "Chat" };
 
   const lastSegment = path.split("/").filter(Boolean).at(-1) ?? "Workspace";
@@ -108,14 +104,11 @@ export function mapShellTrailForPath(
   context: MapShellTrailContext = {},
 ): MapShellTrail | null {
   const path = pathname.split(/[?#]/, 1)[0].replace(/\/$/, "") || "/";
-  if (path === "/" || path === "/company/map") return null;
+  if (path === "/") return null;
 
   const channelName = context.channelName?.trim().toLocaleLowerCase();
   if (path.startsWith("/channels/") && channelName === "outreach") {
     return { part: "Sales", job: "Outreach" };
-  }
-  if (path.startsWith("/channels/pins/")) {
-    return { screen: "Pins" };
   }
   if (path.startsWith("/channels/") && context.channelName?.trim()) {
     return { screen: context.channelName.trim() };

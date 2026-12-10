@@ -24,7 +24,6 @@ export type TrialCallVm = {
 export type TrialQueueRowVm = {
   id: string;
   name: string;
-  initials: string;
   place: string;
   callsDone: { done: number; total: number } | null;
   /** Calls waiting for the admin's word; 0 draws nothing. */
@@ -40,7 +39,6 @@ export type TrialReviewVm = {
     name: string;
     /** "Ayanda": the word the note is addressed to. */
     firstName: string;
-    initials: string;
     place: string;
     callsDone: number;
     callsTotal: number;

@@ -12,7 +12,7 @@ export const SIGNAL_STORY = "signal_story";
 /** One row of "Who won each step": a client, who holds each step, and what that earns. Money is whole cents. */
 export type CommissionRowVm = {
   id: string;
-  client: { name: string; initials: string };
+  client: { name: string };
   /** The entrepreneur who holds the steps marked true; null when Signal Story holds all three ("None"). */
   entrepreneur: { id: string; name: string } | null;
   steps: Record<CommissionStep, boolean>;

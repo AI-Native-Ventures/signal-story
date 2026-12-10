@@ -24,7 +24,6 @@ import {
   scaleProfileAvatarStatusGeometry,
 } from "@/features/profile/ui/ProfileAvatarWithStatus";
 import { UserProfilePopover } from "@/features/profile/ui/UserProfilePopover";
-import { UserNameIndicators } from "@/features/user-status/ui/UserNameIndicators";
 import { ChannelBrowserActivityButton } from "@/features/workarea/browser/BrowserActivity";
 import { WORK_AREA_PANEL_ID } from "@/features/workarea/dock/WorkAreaPanel";
 import { toggleWorkAreaFrom } from "@/features/workarea/dock/workAreaActions";
@@ -389,15 +388,6 @@ export function ChannelScreenHeader({
         ) : undefined
       }
       title={activeChannelTitle}
-      titleAdornment={
-        isDm && !isGroupDm ? (
-          <UserNameIndicators
-            className="ml-1"
-            pubkey={activeDmParticipant?.pubkey}
-            size="dm"
-          />
-        ) : null
-      }
     />
   );
 

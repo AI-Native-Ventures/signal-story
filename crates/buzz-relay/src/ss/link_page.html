@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Open Signal Story</title>
+<style>
+/* Values come from the Email link page board (ui-refs/html/admin/LinkPage.html) and the library
+   tokens: ink #0B0B0E, muted #4B4B54, line #E2E2E7, accent #FF6709. Fonts fall back to the system
+   face on purpose: this page makes no other request, so a scanner that opens it learns nothing. */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 16px;background:#FFFFFF;color:#0B0B0E;font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:100%;max-width:400px;padding:32px;border-radius:20px;background:#FFFFFF;border:1px solid #E2E2E7;display:flex;flex-direction:column;gap:20px}
+.brand{display:flex;align-items:center;gap:8px}
+.brand span{font-family:Poppins,system-ui,sans-serif;font-weight:600;font-size:17px}
+h1{margin:0;font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.01em}
+p{margin:0;font-size:15px;line-height:22px}
+a.open{display:inline-flex;align-items:center;justify-content:center;width:100%;height:40px;padding:0 16px;border-radius:10px;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap;color:#0B0B0E;background:#FF6709;border:1.5px solid #FF6709}
+a.open:focus-visible{outline:2px solid #0B0B0E;outline-offset:2px}
+.hint{font-size:14px;line-height:20px;color:#4B4B54}
+</style>
+</head>
+<body>
+<main>
+<div class="brand">
+<svg aria-hidden="true" viewBox="0 0 309 372" width="18" height="22"><rect x="0" y="31" width="85" height="309" rx="42.5" fill="#F27B35"></rect><rect x="112" y="0" width="85" height="372" rx="42.5" fill="#29ABE2"></rect><rect x="224" y="31" width="85" height="309" rx="42.5" fill="#7AC943"></rect></svg>
+<span>Signal Story</span>
+</div>
+<h1>Open Signal Story</h1>
+<p>Your sign-in link is ready.</p>
+<a class="open" href="__APP_LINK__">Open Signal Story</a>
+<span class="hint">Nothing happens? Make sure the Signal Story app is installed.</span>
+</main>
+</body>
+</html>

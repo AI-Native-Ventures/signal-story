@@ -1,16 +1,6 @@
 import { CircleAlert } from "lucide-react";
-import * as React from "react";
 
-import { CreditCheckout } from "@/features/credits/CreditCheckout";
-import { useCommunities } from "@/features/communities/useCommunities";
 import { Button } from "@/shared/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
 
 import type { HomeNoticeAction } from "./homeNoticeContent";
 import type { HomeNoticeKind } from "./homeNoticeModel";
@@ -67,35 +57,4 @@ export function AgentHomeCard({
       ))}
     </div>
   );
-}
-
-/** The existing credit checkout, in a dialog, for the card's Top up. */
-export function TopUpDialog({
-  onOpenChange,
-  open,
-}: {
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-}) {
-  const { activeCommunity } = useCommunities();
-  return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent data-testid="agent-home-top-up">
-        <DialogHeader>
-          <DialogTitle>Top up AI credit</DialogTitle>
-          <DialogDescription>
-            Your cloud agents use this credit when they reply.
-          </DialogDescription>
-        </DialogHeader>
-        {activeCommunity ? (
-          <CreditCheckout communityId={activeCommunity.id} />
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function useTopUpDialog() {
-  const [open, setOpen] = React.useState(false);
-  return { open, setOpen };
 }

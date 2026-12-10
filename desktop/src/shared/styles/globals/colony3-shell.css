@@ -146,6 +146,6 @@
 /* The app surface is a fixed frame. `hidden` still lets a focus or
    scroll-into-view call nudge it a pixel, shifting the top bar out of sight;
    `clip` cannot be scrolled at all. */
-.buzz-huddle-app-surface {
+.buzz-app-surface {
   overflow: clip;
 }

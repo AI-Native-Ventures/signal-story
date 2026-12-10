@@ -46,7 +46,7 @@ export type {
 export { SLOW_REPLY_COPY };
 
 // "connected" and "connection-error" are the results of the test, not the choice.
-const CONNECT_SCENE = /^(connect$|funding|subscription|credits|openrouter)/;
+const CONNECT_SCENE = /^(connect$|funding|subscription|openrouter)/;
 
 function isConnectScene(scene: OnboardingSceneId) {
   return CONNECT_SCENE.test(scene);

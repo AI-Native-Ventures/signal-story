@@ -1,0 +1,136 @@
+{
+  "needsCount": 5,
+  "person": {
+    "id": "thabo",
+    "name": "Thabo M.",
+    "state": "active",
+    "stateText": "Active",
+    "area": "Tembisa",
+    "phone": "072 555 0114",
+    "whatsapp": "27725550114",
+    "bankOnFile": true
+  },
+  "tiles": {
+    "clients": 10,
+    "closesOneIn": 4,
+    "waiting": 6,
+    "oldestWaiting": "3 hours"
+  },
+  "calls": {
+    "view": "waiting",
+    "counts": { "waiting": 6, "done": 22 },
+    "rows": [
+      {
+        "id": "call-1",
+        "business": "Corner Bakery",
+        "area": "Tembisa",
+        "reason": "previewUnopened",
+        "tries": 0,
+        "triesMax": 3,
+        "waiting": "3 hours"
+      },
+      {
+        "id": "call-2",
+        "business": "Mfura Upholstery",
+        "area": "Soweto",
+        "reason": "offerIgnored",
+        "tries": 1,
+        "triesMax": 3,
+        "waiting": "1 day"
+      },
+      {
+        "id": "call-3",
+        "business": "Jozi Tiles",
+        "area": "Tembisa",
+        "reason": "askedForPerson",
+        "tries": 0,
+        "triesMax": 3,
+        "waiting": "40 min"
+      }
+    ],
+    "page": {
+      "from": 1,
+      "to": 3,
+      "total": 6,
+      "hasPrevious": false,
+      "hasNext": true
+    }
+  },
+  "clients": {
+    "rows": [
+      {
+        "id": "client-1",
+        "business": "Nomsa Beauty",
+        "area": "Soweto",
+        "money": {
+          "role": "brought",
+          "percent": 30,
+          "alsoSupport": true,
+          "paysCents": 200000,
+          "earnsCents": 80000,
+          "status": "paid"
+        }
+      },
+      {
+        "id": "client-2",
+        "business": "Mzansi Braai Spot",
+        "area": "Tembisa",
+        "money": {
+          "role": "yesAndPayment",
+          "percent": 20,
+          "paysCents": 50000,
+          "earnsCents": 10000,
+          "status": "paid"
+        }
+      },
+      {
+        "id": "client-3",
+        "business": "Tembisa Glass",
+        "area": "Tembisa",
+        "money": {
+          "role": "payment",
+          "percent": 10,
+          "ofCents": 50000,
+          "addOn": "We post for you alone",
+          "paysCents": 100000,
+          "earnsCents": 5000,
+          "status": "paid"
+        }
+      },
+      {
+        "id": "client-4",
+        "business": "Vuka Car Sound",
+        "area": "Tembisa",
+        "money": {
+          "role": "payment",
+          "percent": 10,
+          "paysCents": 50000,
+          "earnsCents": 0,
+          "status": "paused"
+        }
+      }
+    ],
+    "page": {
+      "from": 1,
+      "to": 4,
+      "total": 10,
+      "hasPrevious": false,
+      "hasNext": true
+    }
+  },
+  "signedOn": "2026-10-12",
+  "money": {
+    "bringsInCents": 600000,
+    "commissionCents": 80000,
+    "supportCents": 20000,
+    "agreement": {
+      "commissionPercent": 10,
+      "supportPerClientCents": 20000
+    },
+    "payouts": [
+      { "month": "2026-12", "state": "due", "dueDate": "2026-12-31", "cents": 100000 },
+      { "month": "2026-11", "state": "paid", "cents": 80000 },
+      { "month": "2026-10", "state": "paid", "cents": 40000 }
+    ]
+  }
+}

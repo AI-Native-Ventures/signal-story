@@ -59,9 +59,7 @@ test("company shell fixture supplies the approved sidebar rows", async ({
     (minaRowBounds?.x ?? 0) + (minaRowBounds?.width ?? 0) - 30,
   );
   await expect(page.getByTestId("sidebar-home-count")).toHaveCount(0);
-  await expect(page.getByTestId("sidebar-profile-user-status")).toContainText(
-    "Set a status",
-  );
+  await expect(page.getByTestId("sidebar-profile-user-status")).toHaveCount(0);
 
   const streamRows = await sidebar
     .getByTestId("stream-list")

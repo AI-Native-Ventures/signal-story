@@ -1,7 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 
-import { activeShell } from "./shell";
-
 type SettingsSection =
   | "profile"
   | "security"
@@ -45,12 +43,7 @@ const sectionRoute: Record<
 };
 
 export async function openProfileMenu(page: Page) {
-  // The sidebar's footer person, or the map shell's avatar in the top bar.
-  if ((await activeShell(page)) === "map") {
-    await page.getByTestId("map-shell-avatar").click();
-  } else {
-    await page.getByTestId("open-settings").click();
-  }
+  await page.getByTestId("open-settings").click();
   await expect(page.getByTestId("profile-popover")).toBeVisible();
 }
 

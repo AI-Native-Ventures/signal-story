@@ -14,7 +14,6 @@ export type PayoutLineState = "ready" | "bank_missing" | "approved" | "paid";
 export type PayoutLineVm = {
   id: string;
   name: string;
-  initials: string;
   commissionCents: number;
   supportCents: number;
   /** The server's total for this person: commission plus support pay. */

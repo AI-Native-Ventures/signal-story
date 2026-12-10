@@ -9,10 +9,9 @@ import {
 } from "@signal-story/ui";
 import { type CSSProperties, useState } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
-import { EntrepreneursFrame } from "./EntrepreneursFrame.tsx";
-import { PersonCell } from "./EntrepreneursParts.tsx";
+import { EntrepreneursLayout } from "./EntrepreneursLayout.tsx";
+import { PersonCell, TileRow } from "./EntrepreneursParts.tsx";
 import { formatRand } from "./entrepreneursMoney.ts";
-import { StatRow, StatSlot } from "./OutreachParts.tsx";
 import type { PayoutLineState, PayoutsVm } from "./Payouts.vm.ts";
 import { RunStatementModal } from "./RunStatementModal.tsx";
 
@@ -95,9 +94,9 @@ export function PayoutsScreen({
   })();
 
   return (
-    <EntrepreneursFrame
+    <EntrepreneursLayout
       active="payouts"
-      needsCount={vm.needsCount}
+      needsCount={vm.needsCount ?? 0}
       actions={
         <>
           <Button
@@ -111,33 +110,25 @@ export function PayoutsScreen({
         </>
       }
     >
-      <StatRow>
-        <StatSlot>
-          <StatTile
-            label={t("payouts.tiles.run", { month: run.monthLabel })}
-            value={formatRand(run.totalCents)}
-            caption={t("payouts.tiles.paysOn", { date: run.payDate })}
-          />
-        </StatSlot>
-        <StatSlot>
-          <StatTile
-            label={t("payouts.tiles.commission")}
-            value={formatRand(run.commissionCents)}
-          />
-        </StatSlot>
-        <StatSlot>
-          <StatTile
-            label={t("payouts.tiles.support")}
-            value={formatRand(run.supportCents)}
-          />
-        </StatSlot>
-        <StatSlot>
-          <StatTile
-            label={t("payouts.tiles.bankMissing")}
-            value={run.missingBankCount}
-          />
-        </StatSlot>
-      </StatRow>
+      <TileRow>
+        <StatTile
+          label={t("payouts.tiles.run", { month: run.monthLabel })}
+          value={formatRand(run.totalCents)}
+          caption={t("payouts.tiles.paysOn", { date: run.payDate })}
+        />
+        <StatTile
+          label={t("payouts.tiles.commission")}
+          value={formatRand(run.commissionCents)}
+        />
+        <StatTile
+          label={t("payouts.tiles.support")}
+          value={formatRand(run.supportCents)}
+        />
+        <StatTile
+          label={t("payouts.tiles.bankMissing")}
+          value={run.missingBankCount}
+        />
+      </TileRow>
       {settle.failed ? <span role="alert">{t("payouts.failed")}</span> : null}
       <Card title={run.payDate}>
         <Table
@@ -175,7 +166,7 @@ export function PayoutsScreen({
           rows={vm.lines.map((line) => ({
             id: line.id,
             cells: {
-              person: <PersonCell initials={line.initials} name={line.name} />,
+              person: <PersonCell name={line.name} />,
               commission: formatRand(line.commissionCents),
               support: formatRand(line.supportCents),
               total: <b>{formatRand(line.totalCents)}</b>,
@@ -262,6 +253,6 @@ export function PayoutsScreen({
           line={statementLine}
         />
       ) : null}
-    </EntrepreneursFrame>
+    </EntrepreneursLayout>
   );
 }

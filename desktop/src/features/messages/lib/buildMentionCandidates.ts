@@ -28,7 +28,7 @@ export type BuildMentionCandidatesInput = {
   activePersonas: readonly AgentPersona[];
   canSearchGlobalUsers: boolean;
   currentPubkey: string | null;
-  isArchived: (pubkey: string) => boolean;
+
   managedAgentDirectoryReady: boolean;
   managedAgentNamesByPubkey: ReadonlyMap<string, string>;
   managedAgentPersonaIds: ReadonlySet<string>;
@@ -61,7 +61,6 @@ export function buildMentionCandidates({
   activePersonas,
   canSearchGlobalUsers,
   currentPubkey,
-  isArchived,
   managedAgentDirectoryReady,
   managedAgentNamesByPubkey,
   managedAgentPersonaIds,
@@ -89,9 +88,7 @@ export function buildMentionCandidates({
       !teamMemberPubkeys.has(pubkey)
     )
       return;
-    if (isArchived(pubkey)) {
-      return;
-    }
+
     if (
       shouldHideAgentFromMentions({
         isAgent: candidate.isAgent === true,

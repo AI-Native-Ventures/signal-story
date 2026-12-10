@@ -1,6 +1,8 @@
 {
   "needsCount": 5,
-  "can": { "approve": true },
+  "can": {
+    "approve": true
+  },
   "run": {
     "id": "run-2026-12",
     "monthLabel": "December",
@@ -15,31 +17,37 @@
     {
       "id": "line-thabo",
       "name": "Thabo M.",
-      "initials": "TM",
       "commissionCents": 80000,
       "supportCents": 20000,
       "totalCents": 100000,
-      "bank": { "name": "Capitec", "last4": "4410" },
+      "bank": {
+        "name": "Capitec",
+        "last4": "4410"
+      },
       "state": "ready"
     },
     {
       "id": "line-lerato",
       "name": "Lerato K.",
-      "initials": "LK",
       "commissionCents": 60000,
       "supportCents": 20000,
       "totalCents": 80000,
-      "bank": { "name": "FNB", "last4": "0921" },
+      "bank": {
+        "name": "FNB",
+        "last4": "0921"
+      },
       "state": "ready"
     },
     {
       "id": "line-sipho",
       "name": "Sipho N.",
-      "initials": "SN",
       "commissionCents": 40000,
       "supportCents": 0,
       "totalCents": 40000,
-      "bank": { "name": "Capitec", "last4": "7730" },
+      "bank": {
+        "name": "Capitec",
+        "last4": "7730"
+      },
       "state": "ready"
     }
   ],

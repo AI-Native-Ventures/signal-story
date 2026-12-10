@@ -12,7 +12,6 @@ import { assertRelaySeeded } from "../helpers/seed";
 const LIVE_ENABLED = process.env.BUZZ_E2E_COMPANY_ASKS_LIVE === "1";
 const RELAY_HTTP = process.env.BUZZ_E2E_RELAY_URL ?? "http://localhost:3000";
 const RELAY_WS = RELAY_HTTP.replace(/^http/, "ws");
-const SECOND_RELAY_WS = process.env.BUZZ_E2E_COMPANY_ASKS_SECOND_RELAY_URL;
 const RELAY_SELF_PUBKEY = process.env.BUZZ_E2E_COMPANY_ASKS_RELAY_SELF_PUBKEY;
 const GENERAL_CHANNEL_ID = "9f28288a-d724-587a-9709-92dc7f967110";
 
@@ -54,13 +53,10 @@ test.describe("company asks live relay journey", () => {
     await assertRelaySeeded();
   });
 
-  test("creates in a thread, resolves from Today, survives reload and community switching", async ({
+  test("creates in a thread, resolves from Today, survives reload", async ({
     page,
   }) => {
     test.setTimeout(120_000);
-    if (!SECOND_RELAY_WS) {
-      throw new Error("BUZZ_E2E_COMPANY_ASKS_SECOND_RELAY_URL is required.");
-    }
     if (!RELAY_SELF_PUBKEY) {
       throw new Error("BUZZ_E2E_COMPANY_ASKS_RELAY_SELF_PUBKEY is required.");
     }
@@ -108,7 +104,6 @@ test.describe("company asks live relay journey", () => {
     });
 
     const communityAId = `asks-a-${nonce}`;
-    const communityBId = `asks-b-${nonce}`;
     await page.addInitScript(
       ({ communities, activeCommunityId }) => {
         window.localStorage.setItem(
@@ -127,13 +122,6 @@ test.describe("company asks live relay journey", () => {
             id: communityAId,
             name: "Ask test A",
             relayUrl: RELAY_WS,
-            pubkey: TEST_IDENTITIES.tyler.pubkey,
-            addedAt: new Date().toISOString(),
-          },
-          {
-            id: communityBId,
-            name: "Ask test B",
-            relayUrl: SECOND_RELAY_WS,
             pubkey: TEST_IDENTITIES.tyler.pubkey,
             addedAt: new Date().toISOString(),
           },
@@ -192,25 +180,6 @@ test.describe("company asks live relay journey", () => {
     await expect(page.getByTestId("ask-resolved")).toContainText(
       "Approved by You",
     );
-
-    await page.getByTestId(`community-rail-button-${communityBId}`).click();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.localStorage.getItem("buzz-active-community-id"),
-        ),
-      )
-      .toBe(communityBId);
-    await expect(page.getByTestId("channel-general")).toBeVisible();
-    await page.getByTestId(`community-rail-button-${communityAId}`).click();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.localStorage.getItem("buzz-active-community-id"),
-        ),
-      )
-      .toBe(communityAId);
-    await expect(page.getByTestId("channel-general")).toBeVisible();
 
     await page.goto(threadUrl);
     await expect(page.getByTestId("ask-resolved")).toContainText(

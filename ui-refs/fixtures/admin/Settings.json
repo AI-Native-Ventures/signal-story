@@ -1,0 +1,37 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "plans": [
+    {
+      "id": "plan1",
+      "name": "Website and 3 posts a week",
+      "priceCents": 50000,
+      "on": true,
+      "clients": 38,
+      "features": {
+        "website": true,
+        "posts": true,
+        "changes": true,
+        "daily": false,
+        "rebrand": false
+      }
+    },
+    {
+      "id": "plan2",
+      "name": "Website, daily posts and a rebrand",
+      "priceCents": 150000,
+      "on": true,
+      "clients": 4,
+      "features": {
+        "website": true,
+        "posts": false,
+        "changes": true,
+        "daily": true,
+        "rebrand": true
+      }
+    }
+  ],
+  "buyoutCents": 500000,
+  "setupFeeCents": 0,
+  "priceAppliesTo": "newClients"
+}

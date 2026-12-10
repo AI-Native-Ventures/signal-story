@@ -74,11 +74,6 @@ import { applyAgentRuntimeDropdownChange } from "./agentRuntimeDropdownChange";
 import { AgentAntPictureControl } from "./AgentAntPicturePicker";
 import { agentAntAvatarDataUrl, agentFunctionFromRole } from "./agentAntAvatar";
 import { resolveManagedAgentAvatarUrl } from "./managedAgentAvatar";
-import {
-  providerOptionsWithFreeAi,
-  useAgentFreeAiModels,
-} from "./useAgentFreeAiOptions";
-import { AgentCreditsModelField } from "./AgentCreditsModelField";
 import { OwnerOnlyAccessField } from "./OwnerOnlyAccessField";
 import type { EnvVarsValue } from "./EnvVarsEditor";
 import { useRequiredCredentialState } from "./useRequiredCredentialState";
@@ -449,14 +444,6 @@ export function AgentInstanceEditDialog({
   const effectiveProvider =
     (inheritedSubmission.provider ?? "").trim() ||
     inheritedProviderDefault.value;
-  const { freeModels, freeModelsQuery, isColonyFreeAi } = useAgentFreeAiModels({
-    agentPubkey: agent.pubkey,
-    open,
-    runtimeId: prospectiveRuntimeId,
-    provider: effectiveProvider,
-    model,
-    setModel,
-  });
   const providerForDiscovery = llmProviderFieldVisible ? effectiveProvider : "";
 
   const {
@@ -718,15 +705,13 @@ export function AgentInstanceEditDialog({
               ? systemPrompt.trim() || null
               : undefined,
         model:
-          linkedPersona != null && !isColonyFreeAi
+          linkedPersona != null
             ? undefined
             : normalizedModel !== (agent.model ?? null)
               ? normalizedModel
               : undefined,
         modelOverride:
-          linkedPersona != null &&
-          !isColonyFreeAi &&
-          model.trim() !== (agent.model ?? "")
+          linkedPersona != null && model.trim() !== (agent.model ?? "")
             ? model.trim() || null
             : undefined,
         // Persist by provider capability: capable writes, locked clears,
@@ -891,11 +876,7 @@ export function AgentInstanceEditDialog({
       : "",
     hideProviderIds,
   );
-  const providerOptions = providerOptionsWithFreeAi(
-    baseProviderOptions,
-    prospectiveRuntimeId,
-    freeModels,
-  );
+  const providerOptions = baseProviderOptions;
   const providerSelectValue = isCustomProviderEditing
     ? CUSTOM_PROVIDER_DROPDOWN_VALUE
     : trimmedProvider || AUTO_PROVIDER_DROPDOWN_VALUE;
@@ -1018,54 +999,41 @@ export function AgentInstanceEditDialog({
                 runtime={prospectiveRuntime}
               />
             </div>
-            {isColonyFreeAi ? (
-              <AgentCreditsModelField
-                disabled={isSaving}
-                error={freeModelsQuery.isError}
-                loading={freeModelsQuery.isPending}
-                model={model}
-                models={freeModels}
-                onModelChange={setModel}
-                onRefresh={() => void freeModelsQuery.refetch()}
-                refreshing={freeModelsQuery.isFetching}
-              />
-            ) : (
-              <EditAgentProviderModelFields
-                disabled={isSaving}
-                runtimeSwitchPubkey={agent.pubkey}
-                llmProviderFieldVisible={llmProviderFieldVisible}
-                providerRequired={providerRequired}
-                providerDropdownOptions={providerDropdownOptions}
-                providerSelectValue={providerSelectValue}
-                onProviderDropdownChange={handleProviderDropdownChange}
-                isCustomProviderEditing={isCustomProviderEditing}
-                provider={provider}
-                onProviderChange={setProvider}
-                topLevelSecretEnvVar={topLevelSecretEnvVar}
-                apiKeyIsInherited={apiKeyIsInherited}
-                apiKeyInheritedLabel={apiKeyInheritedLabel}
-                apiKeyIsRequired={apiKeyIsRequired}
-                effectiveProvider={effectiveProvider}
-                apiKeyValue={apiKeyValue}
-                onApiKeyChange={(next) => {
-                  setEnvVars((prev) => ({
-                    ...prev,
-                    [topLevelSecretEnvVar as string]: next,
-                  }));
-                }}
-                modelRequired={modelRequired}
-                modelDiscoveryLoading={modelDiscoveryLoading}
-                modelDropdownOptions={modelDropdownOptions}
-                modelSelectValue={modelSelectValue}
-                onModelDropdownChange={handleModelDropdownChange}
-                onRefreshModels={refreshModelDiscovery}
-                refreshingModels={modelDiscoveryLoading}
-                showCustomModelInput={showCustomModelInput}
-                model={model}
-                onModelChange={setModel}
-                modelStatusMessage={modelStatusMessage}
-              />
-            )}
+            <EditAgentProviderModelFields
+              disabled={isSaving}
+              runtimeSwitchPubkey={agent.pubkey}
+              llmProviderFieldVisible={llmProviderFieldVisible}
+              providerRequired={providerRequired}
+              providerDropdownOptions={providerDropdownOptions}
+              providerSelectValue={providerSelectValue}
+              onProviderDropdownChange={handleProviderDropdownChange}
+              isCustomProviderEditing={isCustomProviderEditing}
+              provider={provider}
+              onProviderChange={setProvider}
+              topLevelSecretEnvVar={topLevelSecretEnvVar}
+              apiKeyIsInherited={apiKeyIsInherited}
+              apiKeyInheritedLabel={apiKeyInheritedLabel}
+              apiKeyIsRequired={apiKeyIsRequired}
+              effectiveProvider={effectiveProvider}
+              apiKeyValue={apiKeyValue}
+              onApiKeyChange={(next) => {
+                setEnvVars((prev) => ({
+                  ...prev,
+                  [topLevelSecretEnvVar as string]: next,
+                }));
+              }}
+              modelRequired={modelRequired}
+              modelDiscoveryLoading={modelDiscoveryLoading}
+              modelDropdownOptions={modelDropdownOptions}
+              modelSelectValue={modelSelectValue}
+              onModelDropdownChange={handleModelDropdownChange}
+              onRefreshModels={refreshModelDiscovery}
+              refreshingModels={modelDiscoveryLoading}
+              showCustomModelInput={showCustomModelInput}
+              model={model}
+              onModelChange={setModel}
+              modelStatusMessage={modelStatusMessage}
+            />
 
             <EffortPickerField
               agent={agent}

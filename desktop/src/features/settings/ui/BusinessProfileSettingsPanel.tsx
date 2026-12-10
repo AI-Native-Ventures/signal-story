@@ -3,7 +3,6 @@ import { toast } from "sonner";
 
 import { WorkspaceMark } from "@/features/communities/ui/WorkspaceMark";
 import { useMyRelayMembershipLookupQuery } from "@/features/community-members/hooks";
-import { CommunityIconSettingsCard } from "@/features/communities/ui/CommunityIconSettingsCard";
 import { useCommunities } from "@/features/communities/useCommunities";
 import { writeTextToClipboard } from "@/shared/lib/clipboard";
 import { CopyIcon } from "./settingsIcons";
@@ -31,7 +30,6 @@ export function BusinessProfileSettingsPanel() {
     role === "owner" ||
     role === "admin";
   const [name, setName] = React.useState(activeCommunity?.name ?? "");
-  const [editingIcon, setEditingIcon] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const address = communityAddress(activeCommunity?.relayUrl);
   React.useEffect(() => {
@@ -91,23 +89,7 @@ export function BusinessProfileSettingsPanel() {
             name={community.name}
             relayUrl={community.relayUrl}
           />
-          <div className="cs-photo-copy" data-gap="small">
-            <button
-              aria-expanded={editingIcon}
-              className="cs-button"
-              data-testid="business-change-icon"
-              disabled={!canEdit}
-              onClick={() => setEditingIcon((open) => !open)}
-              type="button"
-            >
-              Change icon
-            </button>
-            <span className="cs-help">
-              Shown in the sidebar and the community switcher.
-            </span>
-          </div>
         </div>
-        {editingIcon && canEdit ? <CommunityIconSettingsCard compact /> : null}
         <div className="cs-form-grid">
           <div className="cs-field">
             <label className="cs-label" htmlFor="business-name">

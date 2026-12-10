@@ -95,7 +95,6 @@ test("a person with no bank shows Bank details missing, the count reads 1, and t
   vm.lines.push({
     id: "line-nandi",
     name: "Nandi P.",
-    initials: "NP",
     commissionCents: 30000,
     supportCents: 0,
     totalCents: 30000,

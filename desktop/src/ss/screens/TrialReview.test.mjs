@@ -174,7 +174,6 @@ test("others on trial: a person with calls shows done of total and a waiting cou
   vm.alsoOnTrial.push({
     id: "nandi",
     name: "Nandi P.",
-    initials: "NP",
     place: "Tembisa",
     callsDone: { done: 2, total: 5 },
     waiting: 2,

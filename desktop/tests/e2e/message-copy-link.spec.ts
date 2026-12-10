@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { KIND_HUDDLE_STARTED } from "../../src/shared/constants/kinds";
 import { installMockBridge } from "../helpers/bridge";
 import { openChannel } from "../helpers/shell";
 
@@ -159,9 +158,7 @@ test("message action rail copies the same canonical thread link as More", async 
   );
 });
 
-test("pending and huddle rows omit both copy-link surfaces", async ({
-  page,
-}) => {
+test("pending rows omit both copy-link surfaces", async ({ page }) => {
   await page.goto("/");
   await openChannel(page, "general");
   await expect(page.getByTestId("chat-title")).toHaveText("general");
@@ -173,32 +170,19 @@ test("pending and huddle rows omit both copy-link surfaces", async ({
     )
     .toBe(true);
 
-  const { huddleId, pendingId } = await page.evaluate((huddleKind) => {
+  const pendingId = await page.evaluate(() => {
     const emit = window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__;
     if (!emit) throw new Error("Mock message emitter is unavailable.");
-    const pending = emit({
+    return emit({
       channelName: "general",
       content: "Pending copy-link regression",
       id: "c".repeat(64),
       pending: true,
-    });
-    const huddle = emit({
-      channelName: "general",
-      content: JSON.stringify({
-        ephemeral_channel_id: "10000000-0000-4000-8000-000000000001",
-      }),
-      id: "d".repeat(64),
-      kind: huddleKind,
-    });
-    return { huddleId: huddle.id, pendingId: pending.id };
-  }, KIND_HUDDLE_STARTED);
+    }).id;
+  });
 
   await expectCopyLinkUnavailable(
     page.locator(`[data-message-id="${pendingId}"]`),
     pendingId,
-  );
-  await expectCopyLinkUnavailable(
-    page.locator(`[data-message-id="${huddleId}"]`),
-    huddleId,
   );
 });

@@ -228,7 +228,7 @@
   outline-offset: var(--ss-focus-ring-offset);
 }
 
-.ss-button[aria-disabled="true"] {
+.ss-button[aria-disabled="true"]:not([data-soft-disabled="true"]) {
   cursor: not-allowed;
   color: var(--_off-color, var(--ss-color-disabled));
   background: var(--_off-bg);

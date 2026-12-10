@@ -1,0 +1,134 @@
+{
+  "needsCount": 5,
+  "period": "26 Nov to 25 Dec",
+  "monthlyMoney": { "cents": 2750000, "changeCents": 550000, "comparedTo": "November" },
+  "lastRun": { "dateLabel": "25 November", "dateShort": "25 Nov", "cents": 2020000, "clients": 33 },
+  "sinceLastRun": { "cents": 290000, "newClients": 9 },
+  "failed": {
+    "cents": 180000,
+    "clients": 3,
+    "stages": {
+      "retrying": { "count": 1, "cents": 80000 },
+      "being_called": { "count": 1, "cents": 50000 },
+      "paused": { "count": 1, "cents": 50000 },
+      "taken_down": { "count": 0, "cents": 0 }
+    }
+  },
+  "nextRun": { "dateLabel": "25 December", "cents": 2750000, "clients": 42 },
+  "youKeepCents": 2515000,
+  "chart": {
+    "range": "twelve_months",
+    "grain": "months",
+    "bars": [
+      { "label": "Jan", "period": "Jan 2026", "cents": 0 },
+      { "label": "Feb", "period": "Feb 2026", "cents": 0 },
+      { "label": "Mar", "period": "Mar 2026", "cents": 0 },
+      { "label": "Apr", "period": "Apr 2026", "cents": 0 },
+      { "label": "May", "period": "May 2026", "cents": 0 },
+      { "label": "Jun", "period": "Jun 2026", "cents": 0 },
+      { "label": "Jul", "period": "Jul 2026", "cents": 200000 },
+      { "label": "Aug", "period": "Aug 2026", "cents": 550000 },
+      { "label": "Sep", "period": "Sep 2026", "cents": 900000 },
+      { "label": "Oct", "period": "Oct 2026", "cents": 1550000 },
+      { "label": "Nov", "period": "Nov 2026", "cents": 2200000 },
+      { "label": "Dec", "period": "Dec 2026", "cents": 2750000 }
+    ]
+  },
+  "waterfall": {
+    "month": "December",
+    "startCents": 2200000,
+    "newClientsCents": 550000,
+    "addOnsCents": 50000,
+    "cancelledCents": 50000
+  },
+  "sources": {
+    "plans": [
+      { "id": "plan-500", "planCents": 50000, "clients": 38, "cents": 1900000 },
+      { "id": "plan-1500", "planCents": 150000, "clients": 4, "cents": 600000 }
+    ],
+    "addOns": { "clients": 5, "cents": 250000 },
+    "channels": [
+      { "id": "entrepreneurs", "clients": 22, "cents": 1300000 },
+      { "id": "alone", "clients": 14, "cents": 1050000 },
+      { "id": "friend", "clients": 3, "cents": 200000 },
+      { "id": "website", "clients": 3, "cents": 200000 }
+    ]
+  },
+  "goingOut": { "commissionCents": 180000, "supportPayCents": 40000, "friendCreditsCents": 15000 },
+  "years": [
+    {
+      "year": 2026,
+      "inProgress": true,
+      "collectedCents": 7250000,
+      "monthlyEndCents": 2750000,
+      "clientsEnd": 42,
+      "joined": 45,
+      "left": 3,
+      "stayedPercent": 93
+    }
+  ],
+  "payments": {
+    "filter": "all",
+    "counts": { "all": 45, "paid": 28, "due": 14, "failed": 3 },
+    "search": "",
+    "plan": null,
+    "method": null,
+    "rows": [
+      {
+        "id": "pay-1",
+        "date": "8 Dec",
+        "client": "Jabu's Tyres",
+        "for": { "kind": "first_payment", "days": 18, "of": 30 },
+        "cents": 30000,
+        "method": "card",
+        "status": "paid"
+      },
+      {
+        "id": "pay-2",
+        "date": "5 Dec",
+        "client": "Nomsa Beauty",
+        "for": { "kind": "first_payment", "days": 21, "of": 30 },
+        "cents": 140000,
+        "method": "card",
+        "status": "paid"
+      },
+      {
+        "id": "pay-3",
+        "date": "4 Dec",
+        "client": "Khaya Locksmith",
+        "for": { "kind": "first_payment", "days": 22, "of": 30 },
+        "cents": 36700,
+        "method": "card",
+        "status": "paid"
+      },
+      {
+        "id": "pay-4",
+        "date": "25 Nov",
+        "client": "Sbu's Car Wash",
+        "for": { "kind": "plan", "planCents": 50000, "addOns": 1 },
+        "cents": 100000,
+        "method": "debit_order",
+        "status": "paid"
+      },
+      {
+        "id": "pay-5",
+        "date": "25 Nov",
+        "client": "Mama Thandi's Kitchen",
+        "for": { "kind": "plan", "planCents": 50000, "addOns": 1 },
+        "cents": 80000,
+        "method": "card",
+        "status": "failed"
+      },
+      {
+        "id": "pay-6",
+        "date": "25 Dec",
+        "client": "Royal Funeral Services",
+        "for": { "kind": "plan", "planCents": 150000, "addOns": 0 },
+        "cents": 150000,
+        "method": "debit_order",
+        "status": "due"
+      }
+    ],
+    "page": { "from": 1, "to": 6, "total": 45, "previousCursor": "p0", "nextCursor": "p2" }
+  }
+}

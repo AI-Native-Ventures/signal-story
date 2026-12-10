@@ -1,0 +1,11 @@
+{
+  "needsCount": 5,
+  "tiles": { "postedFor": 5, "accessMissing": 2, "googleCareClients": 1 },
+  "rows": [
+    { "id": "c-sbus-car-wash", "initials": "SC", "business": "Sbu's Car Wash", "facebook": "have", "instagram": "have", "google": "claiming", "website": "have" },
+    { "id": "c-nomsa-beauty", "initials": "NB", "business": "Nomsa Beauty", "facebook": "have", "instagram": "have", "google": "notNeeded", "website": "pointing" },
+    { "id": "c-khaya-locksmith", "initials": "KL", "business": "Khaya Locksmith", "facebook": "have", "instagram": "missing", "google": "notNeeded", "website": "mustLogIn" },
+    { "id": "c-mama-thandis-kitchen", "initials": "MT", "business": "Mama Thandi's Kitchen", "facebook": "have", "instagram": "notNeeded", "google": "notNeeded", "website": "have" },
+    { "id": "c-royal-funeral", "initials": "RF", "business": "Royal Funeral Services", "facebook": "have", "instagram": "notNeeded", "google": "notNeeded", "website": "waitingForLogin" }
+  ]
+}
