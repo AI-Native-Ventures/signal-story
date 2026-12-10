@@ -3502,6 +3502,7 @@
       "check_failed": "The check could not finish. It will be tried again.",
       "check_crashed": "The check stopped unexpectedly. It will be tried again.",
       "no_balance": "The account has no credit left. Top it up.",
+      "account_not_active": "The account is not active. Check it with Outscraper.",
       "sender_missing": "No sending address is set, so the test email could not go out.",
       "secret_unreadable": "The saved key could not be read. Paste it again.",
       "secrets_key_missing": "Saving keys is switched off on this server. Ask support.",

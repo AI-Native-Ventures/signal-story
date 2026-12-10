@@ -79,9 +79,9 @@ async fn check_codes() {
     assert_eq!(result, failed("unreachable"), "no readable balance");
     // A postpaid account is billed by invoice: a zero or missing balance is fine, not "no_balance".
     for body in [
-        json!({"balance": 0, "upcoming_invoice": {"amount_due": 1200}}),
-        json!({"balance": 0.0, "collection_method": "send_invoice"}),
-        json!({"collection_method": "charge_automatically"}),
+        json!({"balance": 0, "account_status": "active", "upcoming_invoice": {"amount_due": 1200}}),
+        json!({"balance": 0.0, "account_status": "valid", "collection_method": "send_invoice"}),
+        json!({"account_status": "Active", "collection_method": "charge_automatically"}),
         json!({"account_status": "active"}),
     ] {
         let (result, _) = outscraper(Answer::json(200, body.clone())).await;
@@ -102,6 +102,26 @@ async fn check_codes() {
     assert_eq!(result, failed("no_balance"));
     let (result, _) = outscraper(Answer::json(404, json!({}))).await;
     assert_eq!(result, failed("unreachable"), "an odd answer");
+    // A status that is not an active one is not healthy, prepaid or postpaid, with or without a balance.
+    for body in [
+        json!({"balance": 41.5, "account_status": "suspended"}),
+        json!({"balance": 41.5, "account_status": "closed"}),
+        json!({"balance": 41.5, "account_status": "something_new"}),
+        json!({"account_status": "suspended"}),
+        json!({"balance": 0, "account_status": "closed", "upcoming_invoice": {"amount_due": 1200}}),
+        json!({"balance": 0, "account_status": "unknown", "collection_method": "send_invoice"}),
+    ] {
+        let (result, _) = outscraper(Answer::json(200, body.clone())).await;
+        assert_eq!(result, failed("account_not_active"), "{body}");
+    }
+    // Postpaid with no status at all is not trusted either.
+    for body in [
+        json!({"balance": 0, "upcoming_invoice": {"amount_due": 1200}}),
+        json!({"collection_method": "send_invoice"}),
+    ] {
+        let (result, _) = outscraper(Answer::json(200, body.clone())).await;
+        assert_eq!(result, failed("account_not_active"), "{body}");
+    }
 
     // Logo.dev.
     let (ok, mock) = logo(Answer::json(200, json!({}))).await;

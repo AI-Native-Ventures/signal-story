@@ -116,6 +116,7 @@ export function problemText(code: string | undefined): string {
     "check_failed",
     "check_crashed",
     "no_balance",
+    "account_not_active",
     "sender_missing",
     "secret_unreadable",
     "secrets_key_missing",

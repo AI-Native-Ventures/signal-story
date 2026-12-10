@@ -6,10 +6,13 @@
 //!
 //! * 401 or 403: `key_rejected`.
 //! * 200 with a balance above zero: healthy, and the balance is kept in `detail` (`balance`).
-//! * 200 on a **postpaid** account: healthy. A postpaid account is billed by invoice, so its balance
+//! * 200 with an `account_status` that is not an active one (`active` or `valid`): `account_not_active`,
+//!   whatever the balance says (a suspended, closed or unrecognised account is not healthy).
+//! * 200 on a **postpaid** account with an active status: healthy. A postpaid account is billed by invoice, so its balance
 //!   can sit at zero or be left out while the account works. It is recognised by the account fields
 //!   Outscraper sends for it: a filled `upcoming_invoice` (a prepaid account sends an empty one), a `collection_method` of `charge_automatically`
-//!   or `send_invoice`, or an `account_status` with no `balance` at all. No balance is kept for it.
+//!   or `send_invoice`, or an `account_status` with no `balance` at all. No balance is kept for it. A postpaid
+//!   reply with no status is not trusted: it is `account_not_active`, not healthy.
 //! * 200 on a prepaid account with a balance of zero or less: `no_balance`.
 //! * An outage, a timeout, a reply that is neither of the above (no balance and not postpaid):
 //!   `unreachable`.
@@ -71,6 +74,16 @@ pub(crate) fn key_header(key: &str) -> Option<reqwest::header::HeaderValue> {
     let mut value = reqwest::header::HeaderValue::from_str(key).ok()?;
     value.set_sensitive(true);
     Some(value)
+}
+
+/// The account statuses Outscraper uses for a working account.
+const ACTIVE_STATUSES: [&str; 2] = ["active", "valid"];
+
+/// What the reply says about the account's standing: `Some(true)` for an active one, `Some(false)` for
+/// any other status, `None` when it names none.
+fn account_active(body: &Value) -> Option<bool> {
+    let status = body.get("account_status")?.as_str()?.trim().to_lowercase();
+    Some(ACTIVE_STATUSES.contains(&status.as_str()))
 }
 
 /// Whether the reply is a postpaid account's (see the module note).
@@ -135,9 +148,20 @@ impl HealthCheck for OutscraperCheck {
                 if status != 200 {
                     return failed("unreachable");
                 }
+                // A status that is not an active one is never healthy, whatever the balance.
+                let active = account_active(&body);
+                if active == Some(false) {
+                    return failed("account_not_active");
+                }
                 if is_postpaid(&body) {
-                    return CheckResult::Ok {
-                        detail: json!({ "postpaid": true }),
+                    // Billed by invoice, so there may be no balance to read: the status is the only proof
+                    // the account works, and a reply without one is not trusted.
+                    return if active == Some(true) {
+                        CheckResult::Ok {
+                            detail: json!({ "postpaid": true }),
+                        }
+                    } else {
+                        failed("account_not_active")
                     };
                 }
                 match body.get("balance").and_then(Value::as_f64) {
