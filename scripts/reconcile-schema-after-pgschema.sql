@@ -1118,13 +1118,15 @@ BEGIN
     END IF;
 END $$;
 
--- Signal Story Phase 6 trust (migration 1502): pgschema does not run seed
+-- Signal Story Phase 6 trust and stand-in (migrations 1502 and 1505): pgschema does not run seed
 -- DML, grants or REVOKEs, so state them here (idempotent), then assert the end state.
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_approval_types',    'Signal Story single community: the 13 kinds of ask and which can be trusted'),
     ('ss_trust',             'Signal Story single community: how much each trustable kind of ask comes to an admin'),
     ('ss_trust_ledger',      'Signal Story single community: append-only record of how each approval went'),
-    ('ss_approval_seen',     'Signal Story single community: when an admin first opened an approval')
+    ('ss_approval_seen',     'Signal Story single community: when an admin first opened an approval'),
+    ('ss_approval_stand_in', 'Signal Story single community: approvals handed to the named stand-in'),
+    ('ss_stand_in_runs',     'Signal Story single community: one row each time a stand-in rule acted or held')
 ON CONFLICT (table_name) DO NOTHING;
 
 INSERT INTO ss_approval_types (key, label, always_admin, position, agent_slug) VALUES
@@ -1158,12 +1160,15 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
         GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen
+            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen,
+            ss_approval_stand_in, ss_stand_in_runs
         TO ss_app;
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_ledger FROM ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_approval_types, ss_trust FROM ss_app;
         REVOKE UPDATE ON TABLE ss_approval_types FROM ss_app;
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_approval_seen FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_approval_stand_in FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stand_in_runs FROM ss_app;
     END IF;
 END $$;
 

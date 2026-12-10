@@ -60,6 +60,15 @@ pub enum SettingError {
         /// The value now in force.
         current_value: Value,
     },
+    /// The value is the right kind and in range but a rule of its own refuses it (for example a
+    /// stand-in who cannot approve). Nothing was stored.
+    #[error("{code}: {message}")]
+    Rejected {
+        /// Short machine code, answered as the `error` of a 422.
+        code: &'static str,
+        /// Plain words for the person.
+        message: &'static str,
+    },
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -142,6 +151,16 @@ where
     check(def, &value)?;
 
     let mut tx = db.begin().await?;
+    // A key whose value points at something else (a named stand-in) is checked against that
+    // something, inside this transaction, before anything is stored.
+    if let Some(refusal) =
+        super::p6::standin::validate::refuse_setting(&mut tx, key, &value).await?
+    {
+        return Err(SettingError::Rejected {
+            code: refusal.code,
+            message: refusal.message,
+        });
+    }
     buzz_db::ss_settings::lock_key(&mut tx, key).await?;
     let stored = buzz_db::ss_settings::latest(&mut tx, key).await?;
     if let Some(expected) = expected_version {
@@ -248,6 +267,12 @@ impl IntoResponse for SettingError {
                 "out_of_range",
                 &format!("Use a value between {min} and {max}."),
                 json!({"min": min, "max": max}),
+            ),
+            SettingError::Rejected { code, message } => error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                code,
+                message,
+                json!({"error": code, "message": message}),
             ),
             SettingError::Stale {
                 current_version,

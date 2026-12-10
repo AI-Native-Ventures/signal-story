@@ -64,18 +64,38 @@ pub fn p6_defs() -> Vec<SettingDef> {
     ]
 }
 
+/// The two People settings the stand-in reads (P6-T24). The Phase 1 People screen was meant to
+/// register them and never did, so Phase 6 registers them here, beside the `stand_in.*` rules, in
+/// its own list so [`p6_defs`] stays the plan's 25 keys.
+///
+/// `people.stand_in_admin_id` is the admin id of the named stand-in as text, or "" when nobody is
+/// named (nothing is then approved on its own). The relay checks the id on every change (it must
+/// be an active admin whose role can approve, see `ss::p6::standin::validate`).
+/// `people.stand_in_after_minutes` is how long an approval waits for the owner before it is handed
+/// to the stand-in.
+pub fn people_defs() -> Vec<SettingDef> {
+    vec![
+        SettingDef {
+            key: "people.stand_in_admin_id",
+            kind: SettingKind::Text { max_len: 36 },
+            default: json!(""),
+        },
+        int("people.stand_in_after_minutes", 5, 10_080, 120),
+    ]
+}
+
 /// The permission an admin needs to change a Phase 6 setting, or `None` when `key` is not one.
 ///
 /// An agent's instructions and budget always stay with an admin, so budgets, failures, trust and
-/// browser need `ChangeAgentInstructions` (only the Everything role holds it). The stand-in and
-/// the chat-language switch need `ConnectAccountsInviteAdmins`.
+/// browser need `ChangeAgentInstructions` (only the Everything role holds it). The stand-in, who
+/// it is and when it takes over, and the chat-language switch need `ConnectAccountsInviteAdmins`.
 pub fn p6_permission(key: &str) -> Option<Permission> {
-    if !p6_defs().iter().any(|d| d.key == key) {
+    if !p6_defs().iter().any(|d| d.key == key) && !people_defs().iter().any(|d| d.key == key) {
         return None;
     }
     match key.split('.').next().unwrap_or(key) {
         "budgets" | "failures" | "trust" | "browser" => Some(Permission::ChangeAgentInstructions),
-        "stand_in" | "messages" => Some(Permission::ConnectAccountsInviteAdmins),
+        "stand_in" | "messages" | "people" => Some(Permission::ConnectAccountsInviteAdmins),
         _ => None,
     }
 }

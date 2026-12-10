@@ -5047,3 +5047,28 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_trust',           'Signal Story single community: how much each trustable kind of ask comes to an admin'),
     ('ss_trust_ledger',    'Signal Story single community: append-only record of how each approval went'),
     ('ss_approval_seen',   'Signal Story single community: when an admin first opened an approval');
+
+-- Migration 1505: ss standin.
+CREATE TABLE ss_approval_stand_in (
+    approval_id        UUID        PRIMARY KEY,
+    stand_in_admin_id  UUID        NOT NULL REFERENCES ss_admins (id),
+    handed_at          TIMESTAMPTZ NOT NULL,
+    auto_resolved_at   TIMESTAMPTZ
+);
+
+CREATE INDEX ss_approval_stand_in_open_idx
+    ON ss_approval_stand_in (handed_at DESC) WHERE auto_resolved_at IS NULL;
+
+CREATE TABLE ss_stand_in_runs (
+    id        BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind      TEXT        NOT NULL CHECK (kind IN ('daily_list', 'posts')),
+    due_on    DATE        NOT NULL,
+    outcome   TEXT        NOT NULL CHECK (outcome IN ('auto_approved', 'held_changed', 'held_setting',
+                                                      'held_no_stand_in')),
+    at        TIMESTAMPTZ NOT NULL,
+    UNIQUE (kind, due_on)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_stand_in', 'Signal Story single community: approvals handed to the named stand-in'),
+    ('ss_stand_in_runs',     'Signal Story single community: one row each time a stand-in rule acted or held');

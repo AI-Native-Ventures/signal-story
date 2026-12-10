@@ -5,3 +5,6 @@
 
 /// Earned trust: approval types, modes and the append-only ledger (migration 1502).
 pub mod trust;
+
+/// The stand-in: hand-overs and the one-run-a-day record (migration 1505).
+pub mod standin;
