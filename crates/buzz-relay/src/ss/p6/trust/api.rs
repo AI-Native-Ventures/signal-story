@@ -28,7 +28,7 @@ use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
-use ss_p6_rules::trust::{self as rule, AlwaysAdmin, ApprovalType, Mode};
+use ss_p6_rules::trust::{self as rule, AlwaysAdmin, ApprovalType, Mode, TypeRecord};
 use uuid::Uuid;
 
 use buzz_core::ss::clock::Clock;
@@ -76,15 +76,19 @@ async fn int_setting(conn: &mut sqlx::PgConnection, key: &str) -> Result<i64, Ap
     Ok(super::setting_value(conn, key).await?.as_i64().unwrap_or(0))
 }
 
-/// "Ready to trust": at least `earn` approvals in the window, nothing changed, undone or complained
-/// about in it, and the kind is not trusted already. The same answer as
-/// `ss_p6_rules::trust::ready_to_trust` over `fold` (a test compares them).
+/// "Ready to trust": the kind's record is ready and the kind is not trusted already. The counts come
+/// from the database; the rule is the rules crate's own (`TypeRecord::from_counts`, then
+/// `ready_to_trust`), the same one `fold` uses.
 pub(super) fn ready(fold: &store::TypeFold, earn: i64, mode: Mode) -> bool {
-    fold.approvals >= earn.max(1)
-        && fold.changed == 0
-        && fold.undone == 0
-        && fold.complaints == 0
-        && mode != Mode::Trusted
+    let count = |n: i64| u32::try_from(n.max(0)).unwrap_or(u32::MAX);
+    let record = TypeRecord::from_counts(
+        count(fold.approvals),
+        count(fold.changed),
+        count(fold.undone),
+        count(fold.complaints),
+        count(earn),
+    );
+    rule::ready_to_trust(&record, mode)
 }
 
 // ---- GET /api/ss/trust ----------------------------------------------------------------------------

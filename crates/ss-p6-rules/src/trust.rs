@@ -311,6 +311,27 @@ pub struct TypeRecord {
     pub ready: bool,
 }
 
+impl TypeRecord {
+    /// A record from counts someone else already added up (the database sums them), with `ready`
+    /// worked out by the one rule [`fold`] uses: at least `earn_n` approvals (never fewer than one)
+    /// and no change, undo or complaint.
+    pub fn from_counts(
+        approvals: u32,
+        changed: u32,
+        undone: u32,
+        complaints: u32,
+        earn_n: u32,
+    ) -> Self {
+        TypeRecord {
+            approvals,
+            changed,
+            undone,
+            complaints,
+            ready: approvals >= earn_n.max(1) && changed == 0 && undone == 0 && complaints == 0,
+        }
+    }
+}
+
 /// Fold a kind's history into its record. One pass, O(rows).
 ///
 /// Approvals are counted by their own time and changes, undos and complaints by theirs, each against the
@@ -336,8 +357,7 @@ pub fn fold(rows: &[Row], now: i64, window_days: u32, earn_n: u32) -> TypeRecord
         r.undone += u32::from(inside(row.undone_at));
         r.complaints += u32::from(inside(row.complaint_at));
     }
-    r.ready = r.approvals >= earn_n.max(1) && r.changed == 0 && r.undone == 0 && r.complaints == 0;
-    r
+    TypeRecord::from_counts(r.approvals, r.changed, r.undone, r.complaints, earn_n)
 }
 
 /// Whether to offer "trust it" for a kind: its record is ready and it is not trusted already. A kind in

@@ -315,3 +315,41 @@ fn a_kind_already_trusted_is_never_ready_to_trust() {
     let short = fold(&clean(19), NOW, 30, 20);
     assert!(!ready_to_trust(&short, Mode::Ask));
 }
+
+#[test]
+fn a_record_from_counts_is_ready_by_the_same_rule_as_the_fold() {
+    use ss_p6_rules::trust::TypeRecord;
+    for earn in [0_u32, 1, 20] {
+        for approvals in [0_u32, 1, 19, 20, 21] {
+            for (changed, undone, complaints) in [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)] {
+                let rows: Vec<Row> = (0..approvals)
+                    .map(|i| {
+                        let mut r = row(NOW - days(1));
+                        if i == 0 {
+                            r.changed_at = (changed > 0).then_some(NOW - days(1));
+                            r.undone_at = (undone > 0).then_some(NOW - days(1));
+                            r.complaint_at = (complaints > 0).then_some(NOW - days(1));
+                        }
+                        r
+                    })
+                    .collect();
+                if approvals == 0 {
+                    continue;
+                }
+                let folded = fold(&rows, NOW, 30, earn);
+                let counted = TypeRecord::from_counts(
+                    folded.approvals,
+                    folded.changed,
+                    folded.undone,
+                    folded.complaints,
+                    earn,
+                );
+                assert_eq!(folded, counted, "earn {earn}, approvals {approvals}");
+            }
+        }
+    }
+    assert!(
+        !TypeRecord::from_counts(0, 0, 0, 0, 0).ready,
+        "an empty history is never ready"
+    );
+}
