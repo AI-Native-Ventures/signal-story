@@ -5,8 +5,13 @@
 //! no working link and a lost token cannot be read back, only replaced. The token is shown once,
 //! when [`issue`] returns it.
 //!
-//! Cost shape: [`issue`] is one insert, [`resolve`] is one primary key probe of the token table
-//! and one of the preview, [`revoke_all`] is a range of the preview's live tokens (a handful).
+//! A closed preview takes no new link ([`issue`] refuses) and no link of a closed preview works
+//! ([`resolve`] answers `Revoked`, even for a link made after the close by some other path).
+//! Times come from the clock port, `now_for` the preview's business.
+//!
+//! Cost shape: [`issue`] is one locked preview probe and one insert, [`resolve`] is one primary
+//! key probe of the token table and one of the preview, [`revoke_all`] is a range of the
+//! preview's tokens (a handful).
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -18,6 +23,7 @@ use uuid::Uuid;
 
 use super::state::PreviewState;
 use super::PreviewError;
+use crate::ss::p3::ports::ClockPort;
 
 /// How long a token is, in characters.
 pub const TOKEN_LEN: usize = 43;
@@ -86,11 +92,21 @@ pub fn has_token_shape(text: &str) -> bool {
 }
 
 /// Make a link for a preview and return its token. The token is not stored, only its hash.
+/// Refused for a closed preview ([`PreviewError::Closed`]). The preview row is locked while the
+/// link is made, so a close at the same moment either comes first (this is refused) or comes
+/// after (and revokes the new link with the rest).
 pub async fn issue(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     preview_id: Uuid,
-    now: DateTime<Utc>,
 ) -> Result<String, PreviewError> {
+    let preview = db::preview_for_update(conn, preview_id)
+        .await?
+        .ok_or(PreviewError::NotFound)?;
+    if preview.state == PreviewState::Closed.as_str() {
+        return Err(PreviewError::Closed);
+    }
+    let now = clock.now_for(preview.business_id);
     let token = mint();
     db::insert_token(conn, &hash(&token), preview_id, now).await?;
     Ok(token)
@@ -115,15 +131,32 @@ pub async fn resolve(conn: &mut PgConnection, token: &str) -> Result<Resolved, P
         business_id: found.business_id,
         state,
     };
-    Ok(if found.revoked_at.is_some() {
-        Resolved::Revoked(preview)
-    } else {
-        Resolved::Active(preview)
-    })
+    // A link of a closed preview never works, whatever its own row says.
+    Ok(
+        if found.revoked_at.is_some() || state == PreviewState::Closed {
+            Resolved::Revoked(preview)
+        } else {
+            Resolved::Active(preview)
+        },
+    )
 }
 
 /// Revoke every working link of a preview. Returns how many were revoked (0 when none was left).
 pub async fn revoke_all(
+    conn: &mut PgConnection,
+    clock: &dyn ClockPort,
+    preview_id: Uuid,
+    reason: RevokeReason,
+) -> Result<u64, PreviewError> {
+    let preview = db::preview(conn, preview_id)
+        .await?
+        .ok_or(PreviewError::NotFound)?;
+    revoke_at(conn, preview_id, reason, clock.now_for(preview.business_id)).await
+}
+
+/// [`revoke_all`] at a time the caller already took from the clock for the preview's business
+/// (a state change that has the preview row in hand).
+pub(super) async fn revoke_at(
     conn: &mut PgConnection,
     preview_id: Uuid,
     reason: RevokeReason,

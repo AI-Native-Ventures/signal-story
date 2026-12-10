@@ -26,7 +26,7 @@ use async_trait::async_trait;
 use buzz_core::ss::jobs::AgentSlug;
 use buzz_core::ss::stage::Cause;
 use buzz_core::ss::testmode::{Decision, Effect};
-use chrono::{DateTime, FixedOffset, NaiveDate, Offset, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -411,24 +411,47 @@ pub trait TestModePort: Send + Sync {
     async fn decide(&self, agent: AgentSlug, effect: Effect) -> PortResult<Decision>;
 }
 
-/// The offset of Africa/Johannesburg: UTC+2, all year (South Africa has no daylight saving).
-pub fn johannesburg() -> FixedOffset {
-    // 2 hours is inside the range a FixedOffset accepts, so the fallback is never used.
-    FixedOffset::east_opt(2 * 3600).unwrap_or_else(|| Utc.fix())
-}
-
-/// The calendar date in Johannesburg at `now`.
-pub fn johannesburg_date(now: DateTime<Utc>) -> NaiveDate {
-    now.with_timezone(&johannesburg()).date_naive()
-}
+/// The calendar date in Johannesburg at `now`: the one Johannesburg date rule of the codebase
+/// (`ss_billing`, chrono-tz Africa/Johannesburg), re-exported so Phase 3 has no copy of it.
+pub use ss_billing::johannesburg_date;
 
 /// The time (Phase 2 `Clock`): the only place Phase 3 reads it. The fake is settable.
+///
+/// Anything that belongs to one business (a preview's events, a link's creation time, an outbox
+/// row's retry time, a row's `created_at`) reads [`ClockPort::now_for`], so a canary test offset
+/// set for one business moves only that business. [`ClockPort::now_utc`] is for work that belongs
+/// to no business.
 pub trait ClockPort: Send + Sync {
-    /// The time now, UTC.
+    /// The time now, UTC, with no business in mind.
     fn now_utc(&self) -> DateTime<Utc>;
+    /// The time now for one business: the Phase 2 clock's `now_for`, which adds that business's
+    /// test offset (if any) to the global one.
+    fn now_for(&self, business_id: BusinessId) -> DateTime<Utc>;
     /// Today's date in Johannesburg.
     fn today_johannesburg(&self) -> NaiveDate {
         johannesburg_date(self.now_utc())
+    }
+}
+
+/// The real [`ClockPort`]: the Phase 2 [`buzz_core::ss::clock::Clock`] (the system clock in
+/// production, the test clock with its per-business offsets on dev and canary), passed straight
+/// through.
+#[derive(Clone)]
+pub struct Phase2Clock(pub Arc<dyn buzz_core::ss::clock::Clock>);
+
+impl fmt::Debug for Phase2Clock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Phase2Clock")
+    }
+}
+
+impl ClockPort for Phase2Clock {
+    fn now_utc(&self) -> DateTime<Utc> {
+        self.0.now()
+    }
+
+    fn now_for(&self, business_id: BusinessId) -> DateTime<Utc> {
+        self.0.now_for(business_id)
     }
 }
 
@@ -540,5 +563,55 @@ pub struct Ports {
 impl fmt::Debug for Ports {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Ports").finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use buzz_core::ss::clock::{SystemClock, TestClock, TestClockAllowed};
+    use chrono::Duration;
+
+    use super::*;
+
+    fn close(a: DateTime<Utc>, b: DateTime<Utc>) -> bool {
+        (a - b).num_milliseconds().abs() < 1000
+    }
+
+    /// R140: the port is the Phase 2 clock: a business offset on the test clock reaches
+    /// `now_for`, other businesses and `now_utc` keep the global time, and the system clock
+    /// ignores every offset.
+    #[test]
+    fn the_phase_2_clock_passes_business_offsets_through() {
+        let allowed = TestClockAllowed::check(Some("dev"), Some("1"))
+            .expect("dev allows the test clock")
+            .expect("requested");
+        let (ahead, plain) = (Uuid::new_v4(), Uuid::new_v4());
+        let test_clock = TestClock::new(allowed)
+            .with_global(60)
+            .with_business(ahead, 72 * 3600);
+        let port = Phase2Clock(Arc::new(test_clock));
+        let real = Utc::now();
+        assert!(close(port.now_utc(), real + Duration::seconds(60)));
+        assert!(close(port.now_for(plain), real + Duration::seconds(60)));
+        assert!(close(
+            port.now_for(ahead),
+            real + Duration::seconds(60 + 72 * 3600)
+        ));
+
+        let system = Phase2Clock(Arc::new(SystemClock));
+        assert!(close(system.now_for(ahead), Utc::now()));
+    }
+
+    #[test]
+    fn the_johannesburg_date_is_the_shared_rule() {
+        // 22:30 UTC is 00:30 the next day in Johannesburg.
+        let at = chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 12, 24, 22, 30, 0)
+            .single()
+            .expect("a valid time");
+        assert_eq!(
+            johannesburg_date(at),
+            NaiveDate::from_ymd_opt(2026, 12, 25).expect("a valid date")
+        );
+        assert_eq!(johannesburg_date(at), ss_billing::johannesburg_date(at));
     }
 }

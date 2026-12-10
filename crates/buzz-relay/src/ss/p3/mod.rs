@@ -23,6 +23,7 @@ use super::session::SsAuth;
 use crate::state::AppState;
 
 /// In-memory fakes of the ports, for tests and the canary harness.
+#[cfg(any(test, feature = "test-fakes"))]
 pub mod fakes;
 /// The owner portal: its host, static app and live events.
 pub mod portal;

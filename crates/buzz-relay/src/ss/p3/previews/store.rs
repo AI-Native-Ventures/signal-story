@@ -3,7 +3,8 @@
 //! the history line every change leaves in `ss_preview_events`.
 //!
 //! Every function takes the caller's connection, so a change commits or rolls back with whatever
-//! else the caller did in the same transaction. Times are passed in (from the clock port).
+//! else the caller did in the same transaction. Every time comes from the clock port,
+//! `now_for` the preview's business.
 //!
 //! Cost shape: each function is one to four statements, each by primary key, the unique active
 //! index or one event insert. Nothing reads more than one preview.
@@ -16,6 +17,7 @@ use uuid::Uuid;
 use super::state::{self, HeldReason, PreviewState};
 use super::token::{self, RevokeReason};
 use super::PreviewError;
+use crate::ss::p3::ports::ClockPort;
 
 /// One preview, with its enums parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,15 +106,16 @@ pub async fn active_for_business(
 /// `sent_at`.
 pub async fn transition(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     id: Uuid,
     to: PreviewState,
     held_reason: Option<HeldReason>,
-    now: DateTime<Utc>,
 ) -> Result<Preview, PreviewError> {
     let row = db::preview_for_update(conn, id)
         .await?
         .ok_or(PreviewError::NotFound)?;
     let current = Preview::try_from(row)?;
+    let now = clock.now_for(current.business_id);
     state::check(current.state, to)?;
     if (to == PreviewState::HeldBack) != held_reason.is_some() {
         return Err(PreviewError::HeldReason { to });
@@ -131,7 +134,7 @@ pub async fn transition(
     .ok_or(PreviewError::NotFound)?;
     db::insert_event(conn, id, to.as_str(), now).await?;
     if to == PreviewState::Closed {
-        token::revoke_all(conn, id, RevokeReason::Closed, now).await?;
+        token::revoke_at(conn, id, RevokeReason::Closed, now).await?;
     }
     Preview::try_from(moved)
 }
@@ -153,13 +156,15 @@ pub struct Opened {
 /// cannot be opened.
 pub async fn record_open(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     id: Uuid,
-    now: DateTime<Utc>,
 ) -> Result<Opened, PreviewError> {
     let before = db::preview_for_update(conn, id)
         .await?
         .ok_or(PreviewError::NotFound)?;
-    let was = Preview::try_from(before)?.state;
+    let before = Preview::try_from(before)?;
+    let was = before.state;
+    let now = clock.now_for(before.business_id);
     let row = db::count_open(conn, id, now)
         .await?
         .ok_or(PreviewError::NotOpenable { state: was })?;
@@ -175,9 +180,11 @@ pub async fn record_open(
 /// Count one Designer try and return the new total.
 pub async fn add_try(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     id: Uuid,
-    now: DateTime<Utc>,
 ) -> Result<i32, PreviewError> {
+    let preview = get(conn, id).await?.ok_or(PreviewError::NotFound)?;
+    let now = clock.now_for(preview.business_id);
     db::add_try(conn, id, now)
         .await?
         .ok_or(PreviewError::NotFound)

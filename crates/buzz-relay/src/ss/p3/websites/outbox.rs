@@ -20,6 +20,11 @@
 //! is not handed out in the same claim, so a row that kills its worker is retried on the
 //! 1m, 5m, 30m, 2h, 6h schedule and reaches the alert.
 //!
+//! Times come from the clock port, `now_for` the business the website belongs to: the enqueue
+//! time, the retry time of a failure, the finish time. A worker that serves one business at a
+//! time claims with [`claim_for_business`] (its rows are due on that business's clock); the
+//! plain [`claim`] takes the time from its caller and serves every business at once.
+//!
 //! Cost shape: enqueue is one probe of the unique `(website_id, kind, version_id)` index. The claim
 //! reads only `ss_website_outbox_due_idx`, which holds queued and running rows and nothing else, so
 //! it costs the same with 100,000 finished rows as with none (measured in the task report).
@@ -31,6 +36,8 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
+
+use crate::ss::p3::ports::ClockPort;
 
 /// Seconds to wait after the 1st, 2nd, 3rd, 4th and 5th failure: 1 minute, 5 minutes, 30 minutes,
 /// 2 hours, 6 hours. After the fifth the last delay repeats.
@@ -119,6 +126,9 @@ pub enum OutboxError {
     /// The version is not a version of the website the work is for.
     #[error("the version belongs to another website")]
     VersionNotOfWebsite,
+    /// There is no such website (or outbox row).
+    #[error("no such website")]
+    NoSuchWebsite,
 }
 
 /// One row of work, with its enums parsed.
@@ -181,11 +191,12 @@ pub fn backoff_secs(failures: i32) -> i64 {
 /// and `false`, whatever state that row is in (done work is not done again; use [`requeue`]).
 pub async fn enqueue(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     website_id: Uuid,
     kind: OutboxKind,
     version_id: Uuid,
-    now: DateTime<Utc>,
 ) -> Result<(OutboxItem, bool), OutboxError> {
+    let now = now_for_website(conn, clock, website_id).await?;
     let (row, created) = db::enqueue_outbox(conn, website_id, kind.as_str(), version_id, now)
         .await
         .map_err(|error| match &error {
@@ -197,6 +208,18 @@ pub async fn enqueue(
             _ => OutboxError::Db(error),
         })?;
     Ok((OutboxItem::try_from(row)?, created))
+}
+
+/// The time now for the business of a website.
+async fn now_for_website(
+    conn: &mut PgConnection,
+    clock: &dyn ClockPort,
+    website_id: Uuid,
+) -> Result<DateTime<Utc>, OutboxError> {
+    let business_id = db::website_business(conn, website_id)
+        .await?
+        .ok_or(OutboxError::NoSuchWebsite)?;
+    Ok(clock.now_for(business_id))
 }
 
 /// Raise the one open alert of a row. `true` when it was newly raised.
@@ -218,7 +241,8 @@ async fn raise_alert(conn: &mut PgConnection, item: &OutboxItem) -> Result<bool,
     Ok(raised.rows_affected() > 0)
 }
 
-/// Take up to `limit` due rows for a worker; each item carries the claim it was taken under.
+/// Take up to `limit` due rows of every business at `now` (the caller's time: the system clock
+/// for a worker that serves everyone); each item carries the claim it was taken under.
 ///
 /// Rows whose earlier lease ran out are not handed out: they get one more failed attempt, go back
 /// to the queue with the backoff for it (error code `lease_lost`) and raise their alert when that
@@ -229,6 +253,31 @@ pub async fn claim(
     limit: i64,
 ) -> Result<Vec<OutboxItem>, OutboxError> {
     let rows = db::claim_outbox(conn, now, limit, CLAIM_LEASE_SECS, &BACKOFF_SECS, None).await?;
+    split_claimed(conn, rows).await
+}
+
+/// [`claim`] for the rows of one business, due on that business's clock
+/// ([`ClockPort::now_for`]), so a canary test offset set for the business makes its retries due
+/// on its own time. An empty list when the business has no website.
+pub async fn claim_for_business(
+    conn: &mut PgConnection,
+    clock: &dyn ClockPort,
+    business_id: Uuid,
+    limit: i64,
+) -> Result<Vec<OutboxItem>, OutboxError> {
+    let Some(website) = db::website_for_business(conn, business_id).await? else {
+        return Ok(Vec::new());
+    };
+    let now = clock.now_for(business_id);
+    let rows = db::claim_outbox(
+        conn,
+        now,
+        limit,
+        CLAIM_LEASE_SECS,
+        &BACKOFF_SECS,
+        Some(website.id),
+    )
+    .await?;
     split_claimed(conn, rows).await
 }
 
@@ -256,13 +305,14 @@ async fn split_claimed(
 /// worker holds it) or the row is not running.
 pub async fn complete(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     claim: &OutboxItem,
-    now: DateTime<Utc>,
 ) -> Result<bool, OutboxError> {
     let id = claim.id;
     let Some(claim_id) = claim.claim_id else {
         return Ok(false);
     };
+    let now = now_for_website(conn, clock, claim.website_id).await?;
     if !db::complete_outbox(conn, id, claim_id, now).await? {
         return Ok(false);
     }
@@ -293,13 +343,14 @@ pub struct Failed {
 /// claim (the lease ran out and the row was queued again or another worker holds it).
 pub async fn fail(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     claim: &OutboxItem,
     code: &str,
-    now: DateTime<Utc>,
 ) -> Result<Option<Failed>, OutboxError> {
     let Some(claim_id) = claim.claim_id else {
         return Ok(None);
     };
+    let now = now_for_website(conn, clock, claim.website_id).await?;
     let Some(row) = db::fail_outbox(conn, claim.id, claim_id, code, &BACKOFF_SECS, now).await?
     else {
         return Ok(None);
@@ -317,9 +368,13 @@ pub async fn fail(
 /// `false` when there is no such row or a worker holds it right now (it is running).
 pub async fn requeue(
     conn: &mut PgConnection,
+    clock: &dyn ClockPort,
     id: Uuid,
-    now: DateTime<Utc>,
 ) -> Result<bool, OutboxError> {
+    let Some(row) = db::outbox_row(conn, id).await? else {
+        return Ok(false);
+    };
+    let now = now_for_website(conn, clock, row.website_id).await?;
     Ok(db::requeue_outbox(conn, id, now).await?)
 }
 

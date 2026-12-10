@@ -3,9 +3,9 @@
 //! Each fake keeps what a test needs to look at: every call it received, in order, in a
 //! [`Recorder`], and the state a real implementation would hold (who is stopped, which jobs are
 //! queued, what the clock says). Any fake can be told to fail ([`Recorder::fail_with`]) so a test
-//! can prove what Phase 3 does when another phase is down. They are ordinary code, not
-//! `cfg(test)`, so the end to end checks can build the whole phase over them with
-//! [`Fakes::ports`].
+//! can prove what Phase 3 does when another phase is down. They are compiled only for tests
+//! and with the `test-fakes` feature (the end to end checks build the whole phase over them with
+//! [`Fakes::ports`]); the relay binary does not contain them.
 //!
 //! The fakes never talk to a database or the network. `FakeJobQueue::enqueue` ignores the
 //! transaction it is handed.
@@ -655,10 +655,12 @@ impl TestModePort for FakeTestMode {
 
 // ---- clock ----------------------------------------------------------------------------------
 
-/// A [`ClockPort`] a test sets and moves. It starts at 2026-12-10 10:00 UTC.
+/// A [`ClockPort`] a test sets and moves. It starts at 2026-12-10 10:00 UTC. A business can be
+/// given its own offset ([`FakeClock::set_business_offset`]), like the Phase 2 test clock.
 #[derive(Debug)]
 pub struct FakeClock {
     now: Mutex<DateTime<Utc>>,
+    offsets: Mutex<HashMap<BusinessId, Duration>>,
 }
 
 impl Default for FakeClock {
@@ -676,7 +678,13 @@ impl FakeClock {
     pub fn at(now: DateTime<Utc>) -> Self {
         Self {
             now: Mutex::new(now),
+            offsets: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Run one business `offset` ahead of (or, negative, behind) everyone else.
+    pub fn set_business_offset(&self, business: BusinessId, offset: Duration) {
+        locked(&self.offsets).insert(business, offset);
     }
 
     /// Show `now` from here on.
@@ -694,6 +702,14 @@ impl FakeClock {
 impl ClockPort for FakeClock {
     fn now_utc(&self) -> DateTime<Utc> {
         *locked(&self.now)
+    }
+
+    fn now_for(&self, business_id: BusinessId) -> DateTime<Utc> {
+        let offset = locked(&self.offsets)
+            .get(&business_id)
+            .copied()
+            .unwrap_or_else(Duration::zero);
+        self.now_utc() + offset
     }
 }
 
@@ -952,6 +968,17 @@ mod tests {
             johannesburg_date(clock.now_utc()),
             clock.today_johannesburg()
         );
+    }
+
+    #[test]
+    fn a_business_can_run_ahead_of_the_rest() {
+        let clock = FakeClock::at(Utc.with_ymd_and_hms(2026, 12, 10, 10, 0, 0).unwrap());
+        let (ahead, plain) = (Uuid::new_v4(), Uuid::new_v4());
+        clock.set_business_offset(ahead, Duration::hours(72));
+        assert_eq!(clock.now_for(plain), clock.now_utc());
+        assert_eq!(clock.now_for(ahead), clock.now_utc() + Duration::hours(72));
+        clock.advance(Duration::hours(1));
+        assert_eq!(clock.now_for(ahead), clock.now_utc() + Duration::hours(72));
     }
 
     #[tokio::test]

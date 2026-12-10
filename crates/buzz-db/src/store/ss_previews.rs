@@ -2,8 +2,10 @@
 //!
 //! Plain SQL over a connection, no rules: the state machine, the token format and the retry
 //! schedule live in `buzz_relay::ss::p3`. Every function takes the caller's connection so a
-//! change and the rows that go with it commit or roll back together. Times are passed in (`now`)
-//! so the Phase 3 clock port, and with it the canary test clock, decides what "now" is.
+//! change and the rows that go with it commit or roll back together. Times are passed in (`now`,
+//! including the `created_at` of every insert) so the Phase 3 clock port, and with it the canary
+//! test clock and each business's test offset, decides what "now" is: no statement here reads
+//! the database's `now()`.
 //!
 //! COST SHAPE (checked at 10 times launch: 50,000 businesses and previews, 500,000 events,
 //! 100,000 outbox rows). Every statement reads by primary key, by a unique index or by one index
@@ -82,21 +84,35 @@ pub async fn website_for_business(
     .await
 }
 
-/// The website of a business, made on first use. Two callers at once get the same row: the
-/// insert yields to the unique index and the second statement reads the committed winner (each
-/// statement has its own snapshot in READ COMMITTED).
+/// The business a website belongs to, by the website's primary key.
+pub async fn website_business(
+    conn: &mut PgConnection,
+    website_id: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT business_id FROM ss_websites WHERE id = $1")
+        .bind(website_id)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
+/// The website of a business, made on first use (stamped `now`, which the caller takes from the
+/// clock port for that business). Two callers at once get the same row: the insert yields to the
+/// unique index and the second statement reads the committed winner (each statement has its own
+/// snapshot in READ COMMITTED).
 pub async fn ensure_website(
     conn: &mut PgConnection,
     business_id: Uuid,
+    now: DateTime<Utc>,
 ) -> Result<WebsiteRow, sqlx::Error> {
     if let Some(row) = website_for_business(conn, business_id).await? {
         return Ok(row);
     }
     let inserted: Option<WebsiteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO ss_websites (business_id) VALUES ($1) \
+        "INSERT INTO ss_websites (business_id, created_at, updated_at) VALUES ($1, $2, $2) \
          ON CONFLICT (business_id) DO NOTHING RETURNING {WEBSITE_COLUMNS}"
     )))
     .bind(business_id)
+    .bind(now)
     .fetch_optional(&mut *conn)
     .await?;
     match inserted {
@@ -164,9 +180,10 @@ pub async fn version(conn: &mut PgConnection, id: Uuid) -> Result<Option<Version
     .await
 }
 
-/// Add a version to a website, or return the one that already holds the same zip. The website
-/// row is locked first, so two uploads at once get consecutive numbers instead of a unique
-/// violation. The bool is true when a new row was made.
+/// Add a version to a website (stamped `now`, from the clock port for the website's business), or
+/// return the one that already holds the same zip. The website row is locked first, so two
+/// uploads at once get consecutive numbers instead of a unique violation. The bool is true when
+/// a new row was made.
 #[allow(clippy::too_many_arguments)]
 pub async fn insert_version(
     conn: &mut PgConnection,
@@ -177,6 +194,7 @@ pub async fn insert_version(
     manifest: &Value,
     findings: &Value,
     tries: i32,
+    now: DateTime<Utc>,
 ) -> Result<(VersionRow, bool), sqlx::Error> {
     sqlx::query("SELECT 1 FROM ss_websites WHERE id = $1 FOR UPDATE")
         .bind(website_id)
@@ -195,11 +213,11 @@ pub async fn insert_version(
     }
     let row: VersionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO ss_website_versions \
-             (website_id, n, zip_sha256, files_count, bytes, manifest, findings, tries) \
+             (website_id, n, zip_sha256, files_count, bytes, manifest, findings, tries, created_at) \
          VALUES ($1, \
                  COALESCE((SELECT n FROM ss_website_versions WHERE website_id = $1 \
                            ORDER BY n DESC LIMIT 1), 0) + 1, \
-                 $2, $3, $4, $5, $6, $7) \
+                 $2, $3, $4, $5, $6, $7, $8) \
          RETURNING {VERSION_COLUMNS}"
     )))
     .bind(website_id)
@@ -209,6 +227,7 @@ pub async fn insert_version(
     .bind(manifest)
     .bind(findings)
     .bind(tries)
+    .bind(now)
     .fetch_one(&mut *conn)
     .await?;
     Ok((row, true))
@@ -292,20 +311,24 @@ pub async fn active_preview_for_business(
         .await
 }
 
-/// Make a building preview. `None` when the business already has an active one (the partial
-/// unique index decides, so two callers at once make one).
+/// Make a building preview, stamped `now` (from the clock port for that business). `None` when
+/// the business already has an active one (the partial unique index decides, so two callers at
+/// once make one).
 pub async fn insert_preview(
     conn: &mut PgConnection,
     business_id: Uuid,
     website_id: Uuid,
+    now: DateTime<Utc>,
 ) -> Result<Option<PreviewRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO ss_previews (business_id, website_id) VALUES ($1, $2) \
+        "INSERT INTO ss_previews (business_id, website_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $3) \
          ON CONFLICT (business_id) WHERE state <> 'closed' DO NOTHING \
          RETURNING {PREVIEW_COLUMNS}"
     )))
     .bind(business_id)
     .bind(website_id)
+    .bind(now)
     .fetch_optional(&mut *conn)
     .await
 }

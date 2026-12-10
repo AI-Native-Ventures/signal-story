@@ -54,6 +54,9 @@ pub enum PreviewError {
     /// Two callers raced and neither left a preview to return. Try again.
     #[error("could not start a preview, try again")]
     Contended,
+    /// A closed preview takes no new link.
+    #[error("the preview is closed")]
+    Closed,
 }
 
 /// Start the preview of a business: make it (and the business's website row) if the business has
@@ -72,13 +75,13 @@ pub async fn start(
     business_id: BusinessId,
     actor: &Actor,
 ) -> Result<PreviewId, PreviewError> {
-    let now = ports.clock.now_utc();
-    let website = db::ensure_website(tx, business_id).await?;
+    let now = ports.clock.now_for(business_id);
+    let website = db::ensure_website(tx, business_id, now).await?;
     // Two tries: the second only matters when a concurrent caller's preview was closed between
     // our insert yielding to it and our read of it.
     let mut found = None;
     for _ in 0..2 {
-        if let Some(row) = db::insert_preview(tx, business_id, website.id).await? {
+        if let Some(row) = db::insert_preview(tx, business_id, website.id, now).await? {
             db::insert_event(tx, row.id, "created", now).await?;
             found = Some(row);
             break;

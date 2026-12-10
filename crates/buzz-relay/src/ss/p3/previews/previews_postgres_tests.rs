@@ -14,8 +14,8 @@ mod postgres_tests {
     use uuid::Uuid;
 
     use crate::ss::activity::Actor;
-    use crate::ss::p3::fakes::Fakes;
-    use crate::ss::p3::ports::{P3Job, Ports};
+    use crate::ss::p3::fakes::{FakeClock, Fakes};
+    use crate::ss::p3::ports::{ClockPort, P3Job, Ports};
     use crate::ss::p3::previews::state::{HeldReason, PreviewState};
     use crate::ss::p3::previews::token::{self, Resolved, RevokeReason};
     use crate::ss::p3::previews::{self, store, PreviewError};
@@ -26,6 +26,11 @@ mod postgres_tests {
         Utc.with_ymd_and_hms(2026, 12, 10, 10, 0, 0)
             .single()
             .unwrap()
+    }
+
+    /// A clock showing `at` for every business.
+    fn clock_at(at: DateTime<Utc>) -> FakeClock {
+        FakeClock::at(at)
     }
 
     async fn started(t: &TestDb, fakes: &Fakes, business: Uuid) -> Uuid {
@@ -41,7 +46,9 @@ mod postgres_tests {
     /// A website with one version, for the outbox tests.
     async fn website_with_version(pool: &PgPool) -> (Uuid, Uuid) {
         let mut conn = pool.acquire().await.unwrap();
-        let site = db::ensure_website(&mut conn, Uuid::new_v4()).await.unwrap();
+        let site = db::ensure_website(&mut conn, Uuid::new_v4(), t0())
+            .await
+            .unwrap();
         let (version, created) = db::insert_version(
             &mut conn,
             site.id,
@@ -51,6 +58,7 @@ mod postgres_tests {
             &json!({}),
             &json!([]),
             1,
+            t0(),
         )
         .await
         .unwrap();
@@ -141,9 +149,15 @@ mod postgres_tests {
         let business = Uuid::new_v4();
         let first = started(&t, &fakes, business).await;
         let mut conn = t.app.acquire().await.unwrap();
-        store::transition(&mut conn, first, PreviewState::Closed, None, t0())
-            .await
-            .unwrap();
+        store::transition(
+            &mut conn,
+            &clock_at(t0()),
+            first,
+            PreviewState::Closed,
+            None,
+        )
+        .await
+        .unwrap();
         drop(conn);
         let second = started(&t, &fakes, business).await;
         assert_ne!(first, second);
@@ -164,7 +178,9 @@ mod postgres_tests {
         let preview = started(&t, &fakes, Uuid::new_v4()).await;
         let mut conn = t.app.acquire().await.unwrap();
 
-        let tok = token::issue(&mut conn, preview, t0()).await.unwrap();
+        let tok = token::issue(&mut conn, &clock_at(t0()), preview)
+            .await
+            .unwrap();
         assert_eq!(tok.len(), 43);
         assert!(tok
             .bytes()
@@ -220,7 +236,7 @@ mod postgres_tests {
         );
         // Revoke all: the link is Revoked, and a second revoke finds nothing to do.
         assert_eq!(
-            token::revoke_all(&mut conn, preview, RevokeReason::Admin, t0())
+            token::revoke_all(&mut conn, &clock_at(t0()), preview, RevokeReason::Admin)
                 .await
                 .unwrap(),
             1
@@ -230,7 +246,7 @@ mod postgres_tests {
             Resolved::Revoked(found) if found.preview_id == preview
         ));
         assert_eq!(
-            token::revoke_all(&mut conn, preview, RevokeReason::Admin, t0())
+            token::revoke_all(&mut conn, &clock_at(t0()), preview, RevokeReason::Admin)
                 .await
                 .unwrap(),
             0
@@ -252,30 +268,39 @@ mod postgres_tests {
         let fakes = Fakes::new();
         let preview = started(&t, &fakes, Uuid::new_v4()).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let tok = token::issue(&mut conn, preview, t0()).await.unwrap();
+        let tok = token::issue(&mut conn, &clock_at(t0()), preview)
+            .await
+            .unwrap();
 
         // A held back preview needs a reason, and nothing else takes one.
         assert!(matches!(
-            store::transition(&mut conn, preview, PreviewState::HeldBack, None, t0()).await,
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                preview,
+                PreviewState::HeldBack,
+                None
+            )
+            .await,
             Err(PreviewError::HeldReason { .. })
         ));
         assert!(matches!(
             store::transition(
                 &mut conn,
+                &clock_at(t0()),
                 preview,
                 PreviewState::Ready,
-                Some(HeldReason::SpotCheck),
-                t0()
+                Some(HeldReason::SpotCheck)
             )
             .await,
             Err(PreviewError::HeldReason { .. })
         ));
         let held = store::transition(
             &mut conn,
+            &clock_at(t0()),
             preview,
             PreviewState::HeldBack,
             Some(HeldReason::SpotCheck),
-            t0(),
         )
         .await
         .unwrap();
@@ -283,15 +308,22 @@ mod postgres_tests {
 
         // Not allowed: held_back -> opened.
         assert!(matches!(
-            store::transition(&mut conn, preview, PreviewState::Opened, None, t0()).await,
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                preview,
+                PreviewState::Opened,
+                None
+            )
+            .await,
             Err(PreviewError::Illegal(_))
         ));
         let sent = store::transition(
             &mut conn,
+            &clock_at(t0() + Duration::hours(1)),
             preview,
             PreviewState::Sent,
             None,
-            t0() + Duration::hours(1),
         )
         .await
         .unwrap();
@@ -301,28 +333,42 @@ mod postgres_tests {
         // paid -> building is refused; closed revokes the links and nothing leaves closed.
         store::transition(
             &mut conn,
+            &clock_at(t0() + Duration::hours(2)),
             preview,
             PreviewState::Paid,
             None,
-            t0() + Duration::hours(2),
         )
         .await
         .unwrap();
         assert!(matches!(
-            store::transition(&mut conn, preview, PreviewState::Building, None, t0()).await,
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                preview,
+                PreviewState::Building,
+                None
+            )
+            .await,
             Err(PreviewError::Illegal(_))
         ));
         store::transition(
             &mut conn,
+            &clock_at(t0() + Duration::hours(3)),
             preview,
             PreviewState::Closed,
             None,
-            t0() + Duration::hours(3),
         )
         .await
         .unwrap();
         assert!(matches!(
-            store::transition(&mut conn, preview, PreviewState::Sent, None, t0()).await,
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                preview,
+                PreviewState::Sent,
+                None
+            )
+            .await,
             Err(PreviewError::Illegal(_))
         ));
         assert!(matches!(
@@ -330,7 +376,14 @@ mod postgres_tests {
             Resolved::Revoked(_)
         ));
         assert!(matches!(
-            store::transition(&mut conn, Uuid::new_v4(), PreviewState::Sent, None, t0()).await,
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                Uuid::new_v4(),
+                PreviewState::Sent,
+                None
+            )
+            .await,
             Err(PreviewError::NotFound)
         ));
 
@@ -358,20 +411,32 @@ mod postgres_tests {
 
         // Not sent yet: cannot be opened.
         assert!(matches!(
-            store::record_open(&mut conn, preview, t0()).await,
+            store::record_open(&mut conn, &clock_at(t0()), preview).await,
             Err(PreviewError::NotOpenable {
                 state: PreviewState::Building
             })
         ));
-        store::transition(&mut conn, preview, PreviewState::Ready, None, t0())
-            .await
-            .unwrap();
-        store::transition(&mut conn, preview, PreviewState::Sent, None, t0())
-            .await
-            .unwrap();
+        store::transition(
+            &mut conn,
+            &clock_at(t0()),
+            preview,
+            PreviewState::Ready,
+            None,
+        )
+        .await
+        .unwrap();
+        store::transition(
+            &mut conn,
+            &clock_at(t0()),
+            preview,
+            PreviewState::Sent,
+            None,
+        )
+        .await
+        .unwrap();
 
         let first_at = t0() + Duration::hours(2);
-        let first = store::record_open(&mut conn, preview, first_at)
+        let first = store::record_open(&mut conn, &clock_at(first_at), preview)
             .await
             .unwrap();
         assert!(first.first_open);
@@ -379,9 +444,10 @@ mod postgres_tests {
         assert_eq!(first.preview.state, PreviewState::Opened);
         assert_eq!(first.preview.open_count, 1);
 
-        let second = store::record_open(&mut conn, preview, first_at + Duration::hours(5))
-            .await
-            .unwrap();
+        let second =
+            store::record_open(&mut conn, &clock_at(first_at + Duration::hours(5)), preview)
+                .await
+                .unwrap();
         assert!(!second.first_open);
         assert_eq!(second.was, PreviewState::Opened);
         assert_eq!(second.preview.open_count, 2);
@@ -408,21 +474,34 @@ mod postgres_tests {
         let preview = started(&t, &fakes, Uuid::new_v4()).await;
         {
             let mut conn = t.app.acquire().await.unwrap();
-            store::transition(&mut conn, preview, PreviewState::Ready, None, t0())
-                .await
-                .unwrap();
-            store::transition(&mut conn, preview, PreviewState::Sent, None, t0())
-                .await
-                .unwrap();
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                preview,
+                PreviewState::Ready,
+                None,
+            )
+            .await
+            .unwrap();
+            store::transition(
+                &mut conn,
+                &clock_at(t0()),
+                preview,
+                PreviewState::Sent,
+                None,
+            )
+            .await
+            .unwrap();
         }
         let mut handles = Vec::new();
         for i in 0..8 {
             let pool = t.app.clone();
             handles.push(tokio::spawn(async move {
                 let mut tx = pool.begin().await.unwrap();
-                let opened = store::record_open(&mut tx, preview, t0() + Duration::minutes(i))
-                    .await
-                    .unwrap();
+                let opened =
+                    store::record_open(&mut tx, &clock_at(t0() + Duration::minutes(i)), preview)
+                        .await
+                        .unwrap();
                 tx.commit().await.unwrap();
                 opened.first_open
             }));
@@ -479,7 +558,9 @@ mod postgres_tests {
         }
         // It can still read and change a preview.
         let mut conn = t.app.acquire().await.unwrap();
-        assert!(store::add_try(&mut conn, preview, t0()).await.is_ok());
+        assert!(store::add_try(&mut conn, &clock_at(t0()), preview)
+            .await
+            .is_ok());
     }
 
     #[tokio::test]
@@ -526,20 +607,22 @@ mod postgres_tests {
     async fn versions_are_numbered_and_the_same_zip_is_one_version() {
         let t = TestDb::new().await;
         let mut conn = t.app.acquire().await.unwrap();
-        let site = db::ensure_website(&mut conn, Uuid::new_v4()).await.unwrap();
-        let again = db::ensure_website(&mut conn, site.business_id)
+        let site = db::ensure_website(&mut conn, Uuid::new_v4(), t0())
+            .await
+            .unwrap();
+        let again = db::ensure_website(&mut conn, site.business_id, t0())
             .await
             .unwrap();
         assert_eq!(site.id, again.id);
         let args = |sha: u8| (vec![sha; 32], json!({}), json!([]));
         let (a, b, c) = (args(1), args(2), args(1));
-        let (v1, new1) = db::insert_version(&mut conn, site.id, &a.0, 1, 1, &a.1, &a.2, 1)
+        let (v1, new1) = db::insert_version(&mut conn, site.id, &a.0, 1, 1, &a.1, &a.2, 1, t0())
             .await
             .unwrap();
-        let (v2, new2) = db::insert_version(&mut conn, site.id, &b.0, 1, 1, &b.1, &b.2, 1)
+        let (v2, new2) = db::insert_version(&mut conn, site.id, &b.0, 1, 1, &b.1, &b.2, 1, t0())
             .await
             .unwrap();
-        let (v1b, new1b) = db::insert_version(&mut conn, site.id, &c.0, 1, 1, &c.1, &c.2, 1)
+        let (v1b, new1b) = db::insert_version(&mut conn, site.id, &c.0, 1, 1, &c.1, &c.2, 1, t0())
             .await
             .unwrap();
         assert!(new1 && new2 && !new1b);
@@ -564,22 +647,37 @@ mod postgres_tests {
         let t = TestDb::new().await;
         let (site, version) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let (first, created) =
-            outbox::enqueue(&mut conn, site, OutboxKind::PublishLive, version, t0())
-                .await
-                .unwrap();
+        let (first, created) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::PublishLive,
+            version,
+        )
+        .await
+        .unwrap();
         assert!(created);
-        let (second, created_again) =
-            outbox::enqueue(&mut conn, site, OutboxKind::PublishLive, version, t0())
-                .await
-                .unwrap();
+        let (second, created_again) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::PublishLive,
+            version,
+        )
+        .await
+        .unwrap();
         assert!(!created_again);
         assert_eq!(first.id, second.id);
         // Another kind for the same version is other work.
-        let (other, created_other) =
-            outbox::enqueue(&mut conn, site, OutboxKind::LiveCheck, version, t0())
-                .await
-                .unwrap();
+        let (other, created_other) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::LiveCheck,
+            version,
+        )
+        .await
+        .unwrap();
         assert!(created_other);
         assert_ne!(other.id, first.id);
         let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_website_outbox")
@@ -603,9 +701,15 @@ mod postgres_tests {
         let t = TestDb::new().await;
         let (site, version) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let (row, _) = outbox::enqueue(&mut conn, site, OutboxKind::PublishLive, version, t0())
-            .await
-            .unwrap();
+        let (row, _) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::PublishLive,
+            version,
+        )
+        .await
+        .unwrap();
 
         let mut now = t0();
         let expected_minutes = [1, 5, 30, 120, 360, 360];
@@ -613,7 +717,7 @@ mod postgres_tests {
             let claimed = outbox::claim(&mut conn, now, 10).await.unwrap();
             assert_eq!(claimed.len(), 1, "failure {} claim", n + 1);
             assert_eq!(claimed[0].id, row.id);
-            let failed = outbox::fail(&mut conn, &claimed[0], "cloudflare_503", now)
+            let failed = outbox::fail(&mut conn, &clock_at(now), &claimed[0], "cloudflare_503")
                 .await
                 .unwrap()
                 .expect("the row was running");
@@ -642,15 +746,19 @@ mod postgres_tests {
         // It works at last: done, and the alert is cleared.
         let claimed = outbox::claim(&mut conn, now, 10).await.unwrap();
         assert_eq!(claimed.len(), 1);
-        assert!(outbox::complete(&mut conn, &claimed[0], now).await.unwrap());
+        assert!(outbox::complete(&mut conn, &clock_at(now), &claimed[0])
+            .await
+            .unwrap());
         assert_eq!(open_alerts(&t.app).await, 0);
         assert!(outbox::claim(&mut conn, now + Duration::days(2), 10)
             .await
             .unwrap()
             .is_empty());
         // Finishing again is refused: the row is not running.
-        assert!(!outbox::complete(&mut conn, &claimed[0], now).await.unwrap());
-        assert!(outbox::fail(&mut conn, &claimed[0], "x", now)
+        assert!(!outbox::complete(&mut conn, &clock_at(now), &claimed[0])
+            .await
+            .unwrap());
+        assert!(outbox::fail(&mut conn, &clock_at(now), &claimed[0], "x")
             .await
             .unwrap()
             .is_none());
@@ -668,7 +776,7 @@ mod postgres_tests {
             OutboxKind::LiveCheck,
             OutboxKind::PaymentPaid,
         ] {
-            outbox::enqueue(&mut conn, site, kind, version, t0())
+            outbox::enqueue(&mut conn, &clock_at(t0()), site, kind, version)
                 .await
                 .unwrap();
         }
@@ -698,9 +806,15 @@ mod postgres_tests {
         let t = TestDb::new().await;
         let (site, version) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let (row, _) = outbox::enqueue(&mut conn, site, OutboxKind::CommitVersion, version, t0())
-            .await
-            .unwrap();
+        let (row, _) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::CommitVersion,
+            version,
+        )
+        .await
+        .unwrap();
         let mut now = t0();
         // The worker takes the row and dies, six times. Each time the lease ends the row is
         // charged one failed attempt and waits out the same backoff as any failure.
@@ -742,7 +856,9 @@ mod postgres_tests {
             now = lease_end + Duration::minutes(minutes);
         }
         // An admin's try again forgets the failures.
-        assert!(outbox::requeue(&mut conn, row.id, now).await.unwrap());
+        assert!(outbox::requeue(&mut conn, &clock_at(now), row.id)
+            .await
+            .unwrap());
         let row_now = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
         assert_eq!((row_now.attempts, row_now.state.as_str()), (0, "queued"));
     }
@@ -756,9 +872,15 @@ mod postgres_tests {
         let t = TestDb::new().await;
         let (site, version) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let (row, _) = outbox::enqueue(&mut conn, site, OutboxKind::PaymentPaid, version, t0())
-            .await
-            .unwrap();
+        let (row, _) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::PaymentPaid,
+            version,
+        )
+        .await
+        .unwrap();
 
         // Worker one takes it.
         let one = outbox::claim(&mut conn, t0(), 10).await.unwrap().remove(0);
@@ -779,11 +901,15 @@ mod postgres_tests {
 
         // Worker one finally answers. Both of its answers are refused and change nothing.
         let late = after_backoff + Duration::seconds(30);
-        assert!(outbox::fail(&mut conn, &one, "late_failure", late)
+        assert!(
+            outbox::fail(&mut conn, &clock_at(late), &one, "late_failure")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(!outbox::complete(&mut conn, &clock_at(late), &one)
             .await
-            .unwrap()
-            .is_none());
-        assert!(!outbox::complete(&mut conn, &one, late).await.unwrap());
+            .unwrap());
         let held = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
         assert_eq!(held.state, "running", "still worker two's");
         assert_eq!(held.claim_id, two.claim_id);
@@ -791,13 +917,19 @@ mod postgres_tests {
         assert_eq!(held.last_error_code.as_deref(), Some("lease_lost"));
 
         // Worker two completes it, once.
-        assert!(outbox::complete(&mut conn, &two, late).await.unwrap());
-        assert!(!outbox::complete(&mut conn, &two, late).await.unwrap());
-        // After it is done a stale fail still changes nothing, and nothing runs the work again.
-        assert!(outbox::fail(&mut conn, &one, "later_still", late)
+        assert!(outbox::complete(&mut conn, &clock_at(late), &two)
             .await
-            .unwrap()
-            .is_none());
+            .unwrap());
+        assert!(!outbox::complete(&mut conn, &clock_at(late), &two)
+            .await
+            .unwrap());
+        // After it is done a stale fail still changes nothing, and nothing runs the work again.
+        assert!(
+            outbox::fail(&mut conn, &clock_at(late), &one, "later_still")
+                .await
+                .unwrap()
+                .is_none()
+        );
         let done = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
         assert_eq!(done.state, "done");
         assert_eq!(done.claim_id, None);
@@ -813,20 +945,30 @@ mod postgres_tests {
         let t = TestDb::new().await;
         let (site, version) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let (row, _) = outbox::enqueue(&mut conn, site, OutboxKind::PublishLive, version, t0())
-            .await
-            .unwrap();
+        let (row, _) = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site,
+            OutboxKind::PublishLive,
+            version,
+        )
+        .await
+        .unwrap();
         let claimed = outbox::claim(&mut conn, t0(), 10).await.unwrap().remove(0);
-        assert!(!outbox::requeue(&mut conn, row.id, t0()).await.unwrap());
+        assert!(!outbox::requeue(&mut conn, &clock_at(t0()), row.id)
+            .await
+            .unwrap());
         let still = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
         assert_eq!(still.state, "running");
         assert_eq!(still.claim_id, claimed.claim_id);
         // Once the worker fails it, the admin can put it back.
-        outbox::fail(&mut conn, &claimed, "boom", t0())
+        outbox::fail(&mut conn, &clock_at(t0()), &claimed, "boom")
             .await
             .unwrap()
             .unwrap();
-        assert!(outbox::requeue(&mut conn, row.id, t0()).await.unwrap());
+        assert!(outbox::requeue(&mut conn, &clock_at(t0()), row.id)
+            .await
+            .unwrap());
         let queued = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
         assert_eq!((queued.state.as_str(), queued.attempts), ("queued", 0));
     }
@@ -838,8 +980,14 @@ mod postgres_tests {
         let (site_a, _version_a) = website_with_version(&t.app).await;
         let (_site_b, version_b) = website_with_version(&t.app).await;
         let mut conn = t.app.acquire().await.unwrap();
-        let refused =
-            outbox::enqueue(&mut conn, site_a, OutboxKind::PublishLive, version_b, t0()).await;
+        let refused = outbox::enqueue(
+            &mut conn,
+            &clock_at(t0()),
+            site_a,
+            OutboxKind::PublishLive,
+            version_b,
+        )
+        .await;
         assert!(matches!(
             refused,
             Err(outbox::OutboxError::VersionNotOfWebsite)
@@ -976,6 +1124,190 @@ mod postgres_tests {
         assert_eq!(businesses(&t).await, before, "nothing was written");
         assert_eq!(seed_through_the_real_mount(&t, true).await, 201);
         assert_eq!(businesses(&t).await, before + 1);
+    }
+
+    /// R140: every business-keyed time (the website, preview and version rows, the history, a
+    /// link's creation, `sent_at`, the first open, the revoke, the outbox enqueue, retry and
+    /// finish) comes from `ClockPort::now_for` the business. One business runs 72 hours ahead;
+    /// the other keeps the plain time. Nothing is stamped with the database's own `now()`.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn every_business_time_comes_from_the_clock_for_that_business() {
+        let t = TestDb::new().await;
+        let fakes = Fakes::new();
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let ahead = Duration::hours(72);
+        fakes.clock.set_business_offset(a, ahead);
+        let base = fakes.clock.now_utc();
+        let clock: &dyn ClockPort = &*fakes.clock;
+        let mut conn = t.app.acquire().await.unwrap();
+
+        // start: the website, the preview and its first history line.
+        let pa = started(&t, &fakes, a).await;
+        let pb = started(&t, &fakes, b).await;
+        for (business, preview, want) in [(a, pa, base + ahead), (b, pb, base)] {
+            let site = db::website_for_business(&mut conn, business)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!((site.created_at, site.updated_at), (want, want));
+            let p = store::get(&mut conn, preview).await.unwrap().unwrap();
+            assert_eq!((p.created_at, p.updated_at), (want, want));
+            let events = db::events(&mut conn, preview, 10).await.unwrap();
+            assert_eq!(events[0].at, want);
+        }
+
+        // A link, the moves, the first open and the close, an hour later.
+        fakes.clock.advance(Duration::hours(1));
+        let now_a = base + Duration::hours(1) + ahead;
+        let now_b = base + Duration::hours(1);
+        let mut tokens = Vec::new();
+        for (preview, want) in [(pa, now_a), (pb, now_b)] {
+            let tok = token::issue(&mut conn, clock, preview).await.unwrap();
+            let made: DateTime<Utc> = sqlx::query_scalar(
+                "SELECT created_at FROM ss_preview_tokens WHERE token_hash = $1",
+            )
+            .bind(token::hash(&tok).to_vec())
+            .fetch_one(&t.app)
+            .await
+            .unwrap();
+            assert_eq!(made, want, "link created_at");
+            tokens.push(tok);
+            store::transition(&mut conn, clock, preview, PreviewState::Ready, None)
+                .await
+                .unwrap();
+            let sent = store::transition(&mut conn, clock, preview, PreviewState::Sent, None)
+                .await
+                .unwrap();
+            assert_eq!(sent.sent_at, Some(want), "sent_at");
+            let opened = store::record_open(&mut conn, clock, preview).await.unwrap();
+            assert_eq!(
+                opened.preview.first_opened_at,
+                Some(want),
+                "first_opened_at"
+            );
+            assert_eq!(store::add_try(&mut conn, clock, preview).await.unwrap(), 1);
+            let p = store::get(&mut conn, preview).await.unwrap().unwrap();
+            assert_eq!(p.updated_at, want, "add_try stamps updated_at");
+            store::transition(&mut conn, clock, preview, PreviewState::Closed, None)
+                .await
+                .unwrap();
+            let revoked: DateTime<Utc> = sqlx::query_scalar(
+                "SELECT revoked_at FROM ss_preview_tokens WHERE preview_id = $1",
+            )
+            .bind(preview)
+            .fetch_one(&t.app)
+            .await
+            .unwrap();
+            assert_eq!(revoked, want, "the close revokes at the business's time");
+            let events = db::events(&mut conn, preview, 10).await.unwrap();
+            assert_eq!(events[0].at, want, "the newest history line");
+        }
+
+        // The outbox of business A: enqueue, a claim on A's clock, a failure and its retry.
+        let site = db::website_for_business(&mut conn, a)
+            .await
+            .unwrap()
+            .unwrap();
+        let (version, _) = db::insert_version(
+            &mut conn,
+            site.id,
+            &[9u8; 32],
+            1,
+            1,
+            &json!({}),
+            &json!([]),
+            1,
+            now_a,
+        )
+        .await
+        .unwrap();
+        assert_eq!(version.created_at, now_a, "version created_at");
+        let (row, _) = outbox::enqueue(
+            &mut conn,
+            clock,
+            site.id,
+            OutboxKind::PublishLive,
+            version.id,
+        )
+        .await
+        .unwrap();
+        let stored = db::outbox_row(&mut conn, row.id).await.unwrap().unwrap();
+        assert_eq!((stored.created_at, stored.next_at), (now_a, now_a));
+        // On the plain clock the row is 72 hours away; on its own business's clock it is due.
+        assert!(outbox::claim(&mut conn, fakes.clock.now_utc(), 10)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(outbox::claim_for_business(&mut conn, clock, b, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        let claimed = outbox::claim_for_business(&mut conn, clock, a, 10)
+            .await
+            .unwrap();
+        assert_eq!(claimed.len(), 1);
+        let failed = outbox::fail(&mut conn, clock, &claimed[0], "boom")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            failed.item.next_at,
+            now_a + Duration::minutes(1),
+            "retry time"
+        );
+        fakes.clock.advance(Duration::minutes(1));
+        let claimed = outbox::claim_for_business(&mut conn, clock, a, 10)
+            .await
+            .unwrap();
+        assert_eq!(claimed.len(), 1);
+        assert!(outbox::complete(&mut conn, clock, &claimed[0])
+            .await
+            .unwrap());
+        let finished: DateTime<Utc> =
+            sqlx::query_scalar("SELECT updated_at FROM ss_website_outbox WHERE id = $1")
+                .bind(row.id)
+                .fetch_one(&t.app)
+                .await
+                .unwrap();
+        assert_eq!(finished, now_a + Duration::minutes(1), "finish time");
+    }
+
+    /// Minor 8: a closed preview takes no new link, and a link of a closed preview never works.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn a_closed_preview_takes_no_link_and_no_link_of_it_works() {
+        let t = TestDb::new().await;
+        let fakes = Fakes::new();
+        let preview = started(&t, &fakes, Uuid::new_v4()).await;
+        let mut conn = t.app.acquire().await.unwrap();
+        let clock: &dyn ClockPort = &*fakes.clock;
+        let before = token::issue(&mut conn, clock, preview).await.unwrap();
+        store::transition(&mut conn, clock, preview, PreviewState::Closed, None)
+            .await
+            .unwrap();
+        assert!(matches!(
+            token::issue(&mut conn, clock, preview).await,
+            Err(PreviewError::Closed)
+        ));
+        assert!(matches!(
+            token::issue(&mut conn, clock, Uuid::new_v4()).await,
+            Err(PreviewError::NotFound)
+        ));
+        // A link that reached the table some other way after the close still does not work.
+        let sneaky = token::mint();
+        db::insert_token(&mut conn, &token::hash(&sneaky), preview, t0())
+            .await
+            .unwrap();
+        for tok in [&before, &sneaky] {
+            assert!(
+                matches!(
+                    token::resolve(&mut conn, tok).await.unwrap(),
+                    Resolved::Revoked(found) if found.state == PreviewState::Closed
+                ),
+                "a link of a closed preview must not resolve as active"
+            );
+        }
     }
 
     /// Cost shapes at 10 times launch size, measured with EXPLAIN (ANALYZE, BUFFERS): 50,000
