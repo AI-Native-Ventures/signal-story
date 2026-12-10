@@ -129,6 +129,19 @@ test("refund: an amount over what is left shows the field error and Refund sends
   assert.equal(sent.length, 1);
 });
 
+test("refund: R2,50 is two rand fifty, never R250", async () => {
+  const sent = [];
+  const view = screen({ onRefund: (request) => sent.push(request) });
+  type(amount(view), "R2,50");
+  await click(refundButton(view));
+  assert.equal(sent[0].cents, 250);
+  type(amount(view), "R2,5,0");
+  assert.ok(
+    isBlocked(refundButton(view)),
+    "an amount that is a guess is refused",
+  );
+});
+
 test("refund: a word, an empty field or R0 blocks Refund", async () => {
   const sent = [];
   const view = screen({ onRefund: (request) => sent.push(request) });

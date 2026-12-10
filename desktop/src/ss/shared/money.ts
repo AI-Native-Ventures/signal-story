@@ -14,14 +14,25 @@ export function formatRand(cents: number): string {
 }
 
 /**
- * What a person typed as whole cents: "R1,500", "1500", "R 300", "300.50". Undefined when it is not an amount, or is past
- * what a number holds exactly (an amount must never be rounded).
+ * What a person typed as whole cents, South African style, or undefined when it is not one amount it can read with certainty
+ * (an amount must never be guessed or rounded):
+ * - the whole rand may be grouped in threes with commas or spaces, one kind only: "R1,500", "1 500", "R1 500 000";
+ * - cents follow a dot or a trailing comma and are one or two digits: "R1,500.50", "R1 500,50", "R2,50" (R2.50), "3,00", "1,5" (R1.50);
+ * - a comma counts as the decimal mark only when the rand before it has no comma ("1,500,50" is refused), and a comma
+ *   followed by exactly three digits is a group ("1,500" is R1,500, never R1.50);
+ * - anything else is refused: "1,5,0", "1,50,000", "1.500,50", "1,50.20", "R300x".
  */
 export function parseRand(text: string): number | undefined {
-  const match = /^\s*R?\s*(\d[\d\s,]*)(?:\.(\d{1,2}))?\s*$/i.exec(text);
+  const match =
+    /^\s*R?\s*(\d{1,3}(?:[ ,]\d{3})+|\d+)(?:([.,])(\d{1,2}))?\s*$/i.exec(text);
   if (!match) return undefined;
-  const rand = Number((match[1] ?? "").replace(/[\s,]/g, ""));
-  const cents = Number((match[2] ?? "").padEnd(2, "0"));
+  const whole = match[1] ?? "";
+  const mark = match[2];
+  const groups = new Set(whole.replace(/\d/g, ""));
+  if (groups.size > 1) return undefined;
+  if (mark === "," && groups.has(",")) return undefined;
+  const rand = Number(whole.replace(/[ ,]/g, ""));
+  const cents = Number((match[3] ?? "").padEnd(2, "0"));
   const total = rand * 100 + cents;
   return Number.isSafeInteger(total) ? total : undefined;
 }

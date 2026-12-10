@@ -126,6 +126,23 @@ test("a price that is not a whole amount of rand shows an error and keeps Save d
   assert.equal(isBlocked(saveButton(view)), false);
 });
 
+test("a price written with a decimal comma is read as it is written: R550,00 is R550, and a guess is refused", async () => {
+  const saves = [];
+  const view = screen({ onSave: (patch) => saves.push(patch) });
+  type(price1(view), "R550,00");
+  await click(view.getByText("Save changes"));
+  assert.deepEqual(saves[0], { "plans.plan1.price_cents": 55000 });
+  type(price1(view), "R5,5,0");
+  assert.equal(price1(view).getAttribute("aria-invalid"), "true");
+  assert.ok(isBlocked(saveButton(view)));
+  type(price1(view), "R2,50");
+  assert.equal(
+    price1(view).getAttribute("aria-invalid"),
+    "true",
+    "R2.50 is not whole rand",
+  );
+});
+
 test("the buy-out price and the setup fee are checked and sent in cents", async () => {
   const saves = [];
   const view = screen({ onSave: (patch) => saves.push(patch) });
