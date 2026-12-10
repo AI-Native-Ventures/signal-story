@@ -20,6 +20,7 @@ import {
   navigateClick,
 } from "@signal-story/ui";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { tCount } from "./countText.ts";
 import { GuardedButton } from "./GuardedButton.tsx";
 import { ListPager } from "./ListPager.tsx";
 import {
@@ -312,7 +313,7 @@ export function RevenueScreen({
         <b>
           {name}{" "}
           <span style={SOURCE_COUNT}>
-            {t("p4.revenue.sources.clients", { count: clients })}
+            {tCount("p4.revenue.sources.clients", clients)}
           </span>
         </b>
         <b>{formatRand(cents)}</b>
@@ -404,18 +405,17 @@ export function RevenueScreen({
         <StatTile
           label={t("p4.revenue.tiles.nextRun", { date: vm.nextRun.dateLabel })}
           value={formatRand(vm.nextRun.cents)}
-          caption={t("p4.revenue.tiles.nextRunCaption", {
-            count: vm.nextRun.clients,
-          })}
+          caption={tCount(
+            "p4.revenue.tiles.nextRunCaption",
+            vm.nextRun.clients,
+          )}
         />
         <StatTile
           label={t("p4.revenue.tiles.failed")}
           value={formatRand(vm.failed.cents)}
           caption={
             <span style={DOWN}>
-              {t("p4.revenue.tiles.failedCaption", {
-                count: vm.failed.clients,
-              })}
+              {tCount("p4.revenue.tiles.failedCaption", vm.failed.clients)}
             </span>
           }
         />
@@ -522,27 +522,25 @@ export function RevenueScreen({
             "last_run",
             t("p4.revenue.cycle.lastRun", { date: vm.lastRun.dateLabel }),
             vm.lastRun.cents,
-            t("p4.revenue.cycle.fromClients", { count: vm.lastRun.clients }),
+            tCount("p4.revenue.cycle.fromClients", vm.lastRun.clients),
           )}
           {cycleCard(
             "since",
             t("p4.revenue.cycle.since"),
             vm.sinceLastRun.cents,
-            t("p4.revenue.cycle.newClients", {
-              count: vm.sinceLastRun.newClients,
-            }),
+            tCount("p4.revenue.cycle.newClients", vm.sinceLastRun.newClients),
           )}
           {cycleCard(
             "failed",
             t("p4.revenue.cycle.failedOn", { date: vm.lastRun.dateLabel }),
             vm.failed.cents,
-            t("p4.revenue.cycle.clients", { count: vm.failed.clients }),
+            tCount("p4.revenue.cycle.clients", vm.failed.clients),
           )}
           {cycleCard(
             "next_run",
             t("p4.revenue.cycle.nextRun", { date: vm.nextRun.dateLabel }),
             vm.nextRun.cents,
-            t("p4.revenue.cycle.dueFrom", { count: vm.nextRun.clients }),
+            tCount("p4.revenue.cycle.dueFrom", vm.nextRun.clients),
           )}
         </div>
       </Card>

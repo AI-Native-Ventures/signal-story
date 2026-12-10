@@ -1734,7 +1734,9 @@
         "failed": "Failed",
         "failedCaption": "{count} clients",
         "youKeep": "You keep",
-        "youKeepCaption": "After commission and credits"
+        "youKeepCaption": "After commission and credits",
+        "nextRunCaptionOne": "All {count} client",
+        "failedCaptionOne": "{count} client"
       },
       "chart": {
         "title": "Money each month",
@@ -1768,7 +1770,8 @@
         "entrepreneurs": "Closed by entrepreneurs",
         "alone": "Signed up alone",
         "friend": "Told by a friend",
-        "website": "From the website"
+        "website": "From the website",
+        "clientsOne": "{count} client"
       },
       "cycle": {
         "title": "This cycle",
@@ -1779,7 +1782,11 @@
         "failedOn": "Failed on {date}",
         "clients": "{count} clients",
         "nextRun": "{date} run",
-        "dueFrom": "due from {count} clients"
+        "dueFrom": "due from {count} clients",
+        "fromClientsOne": "from {count} client",
+        "newClientsOne": "{count} new client, part month",
+        "clientsOne": "{count} client",
+        "dueFromOne": "due from {count} client"
       },
       "failed": {
         "title": "Failed payments",
@@ -1853,6 +1860,84 @@
         "invoice": "Invoice",
         "invoiceFailed": "Could not get the invoice. Try again.",
         "open": "Open"
+      }
+    },
+    "leaving": {
+      "tableLabel": "Clients who are leaving",
+      "open": "Open",
+      "winBack": "Win back",
+      "winBackFailed": "Could not start the win back. Try again.",
+      "handOver": "Hand over",
+      "handOverFailed": "Could not start the hand over. Try again.",
+      "noEntrepreneur": "None",
+      "handOverTitle": "Handing over a bought website",
+      "stepDone": "Done",
+      "stepNotYet": "Not yet",
+      "waitingFor": "Waiting for {who}",
+      "tiles": {
+        "cancelling": "Cancelling",
+        "aMonth": "{amount} a month",
+        "buying": "Buying their website",
+        "once": "{amount} once",
+        "paused": "Paused, not paying",
+        "wonBack": "Won back this month"
+      },
+      "tabs": {
+        "label": "Show clients",
+        "cancelling": "Cancelling",
+        "buying": "Buying",
+        "paused": "Paused",
+        "gone": "Gone"
+      },
+      "columns": {
+        "client": "Client",
+        "why": "Why",
+        "pays": "Pays",
+        "lastDay": "Last day",
+        "what": "What happens",
+        "entrepreneur": "Entrepreneur",
+        "action": "Action"
+      },
+      "outcome": {
+        "websiteDown": "Website comes down",
+        "buying": "Buying for {price}"
+      },
+      "steps": {
+        "paid": "{price} paid through PayFast",
+        "address": "Website address moved to their name",
+        "files": "Website files and logins sent",
+        "payments": "Monthly payments stopped"
+      }
+    },
+    "credits": {
+      "friendTitle": "Friend credits",
+      "refundsTitle": "Refunds",
+      "refundPayment": "Refund a payment",
+      "refunded": "Refunded",
+      "open": "Open",
+      "tiles": {
+        "owed": "Friend credits owed",
+        "clients": "{count} clients",
+        "used": "Credits used this cycle",
+        "refunds": "Refunds this cycle",
+        "payments": "{count} payments",
+        "clientsOne": "{count} client",
+        "paymentsOne": "{count} payment"
+      },
+      "columns": {
+        "client": "Client",
+        "friend": "Friend who joined",
+        "credit": "Credit",
+        "used": "Used",
+        "left": "Left"
+      },
+      "refundColumns": {
+        "date": "Date",
+        "client": "Client",
+        "amount": "Amount",
+        "why": "Why",
+        "state": "Status",
+        "action": "Action"
       }
     }
   }
