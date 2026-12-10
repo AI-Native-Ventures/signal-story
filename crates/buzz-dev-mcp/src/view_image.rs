@@ -353,7 +353,7 @@ async fn fetch_url(url: &str) -> Result<Vec<u8>, ErrorData> {
         if matches!(status.as_u16(), 401 | 403) && !authed {
             return Err(invalid_params(format!(
                 "fetch {url} returned HTTP {status}. This relay requires authenticated media \
-                 reads, so run this from a Colony agent signed in as a member"
+                 reads, so run this from a Signal Story agent signed in as a member"
             )));
         }
         return Err(invalid_params(format!(

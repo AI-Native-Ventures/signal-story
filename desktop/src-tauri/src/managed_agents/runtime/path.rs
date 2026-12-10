@@ -190,14 +190,16 @@ mod tests {
         // lose `buzz`).
         let result = build_augmented_path(
             Some(PathBuf::from("/home/agent")),
-            Some(PathBuf::from("/Applications/Colony.app/Contents/MacOS")),
+            Some(PathBuf::from(
+                "/Applications/Signal Story.app/Contents/MacOS",
+            )),
             Some("/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin".to_string()),
             None,
         );
         let result = result.expect("path");
         assert!(result.starts_with("/home/agent/.local/bin:"), "{result}");
         assert!(
-            result.contains(":/Applications/Colony.app/Contents/MacOS:"),
+            result.contains(":/Applications/Signal Story.app/Contents/MacOS:"),
             "{result}"
         );
         assert!(
@@ -222,7 +224,7 @@ mod tests {
         assert!(
             result.find(&codex.to_string_lossy().to_string()).unwrap()
                 < result.find(&managed.to_string_lossy().to_string()).unwrap(),
-            "Colony's pinned Codex runtime must precede external npm bins: {result}"
+            "Signal Story's pinned Codex runtime must precede external npm bins: {result}"
         );
         assert!(
             result.find(&managed.to_string_lossy().to_string()).unwrap()
@@ -261,7 +263,9 @@ mod tests {
     fn nvm_bin_inserted_after_local_bin_before_exe_parent() {
         let result = build_augmented_path(
             Some(PathBuf::from("/home/user")),
-            Some(PathBuf::from("/Applications/Colony.app/Contents/MacOS")),
+            Some(PathBuf::from(
+                "/Applications/Signal Story.app/Contents/MacOS",
+            )),
             Some("/usr/bin:/bin".to_string()),
             Some(PathBuf::from("/home/user/.nvm/versions/node/v20.0.0/bin")),
         );
@@ -271,7 +275,7 @@ mod tests {
             .find("/home/user/.nvm/versions/node/v20.0.0/bin")
             .unwrap();
         let exe = result
-            .find("/Applications/Colony.app/Contents/MacOS")
+            .find("/Applications/Signal Story.app/Contents/MacOS")
             .unwrap();
         assert!(local < nvm && nvm < exe, "{result}");
         assert!(result.contains(":/usr/bin:/bin:"), "{result}");

@@ -361,7 +361,7 @@ test("fixture scenes: ready, invite, startup", async ({ page }) => {
   await shot(page, {
     name: "13-ready",
     board: "OnboardingReady",
-    title: "Getting your Colony ready",
+    title: "Getting your Signal Story ready",
   });
   await page.goto("/tests/visual/onboarding.html?reskin=invite");
   await expect(page.getByTestId("onboarding-scene-invite")).toBeVisible();

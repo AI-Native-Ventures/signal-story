@@ -1339,9 +1339,12 @@ test("notification settings drive the Inbox badge and desktop alerts", async ({
     page.getByRole("heading", { level: 1, name: "Preferences" }),
   ).toBeVisible();
   await expect(
-    page.getByText("When Colony gets your attention, and how it sounds.", {
-      exact: true,
-    }),
+    page.getByText(
+      "When Signal Story gets your attention, and how it sounds.",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(page.getByTestId("notifications-desktop-state")).toContainText(
     "On",

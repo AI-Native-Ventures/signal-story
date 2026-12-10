@@ -154,7 +154,7 @@ export const PERSONA_LLM_PROVIDER_OPTIONS: readonly PersonaModelOption[] = [
   { id: "openai", label: "OpenAI" },
   { id: "openai-compat", label: "OpenAI-compatible" },
   { id: "openrouter", label: "OpenRouter" },
-  { id: "relay-mesh", label: "Colony shared compute" },
+  { id: "relay-mesh", label: "Signal Story shared compute" },
   { id: "databricks", label: "Databricks" },
   { id: "databricks_v2", label: "Databricks v2" },
 ];
@@ -322,7 +322,7 @@ export function providerRequiresExplicitModel(
 export function providerDisplayLabel(providerId: string) {
   const trimmedProvider = providerId.trim();
   return trimmedProvider === "relay-mesh"
-    ? "Colony shared compute"
+    ? "Signal Story shared compute"
     : trimmedProvider;
 }
 
@@ -420,7 +420,7 @@ export function getPersonaProviderOptions(
       id: trimmedProvider,
       label:
         trimmedProvider === "colony-credits"
-          ? "Colony credits (current)"
+          ? "Signal Story credits (current)"
           : `${trimmedProvider} (current)`,
     },
   ];

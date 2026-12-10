@@ -167,7 +167,7 @@ export function CommunityApplyErrorScreen({
               data-testid="community-use-different-account"
               onClick={() => {
                 const confirmed = window.confirm(
-                  "Sign out of Colony on this computer? You can sign in again with another account.",
+                  "Sign out of Signal Story on this computer? You can sign in again with another account.",
                 );
                 if (confirmed) void signOut().catch(() => undefined);
               }}
@@ -207,8 +207,9 @@ export function CommunityApplyErrorScreen({
               >
                 {unreachable ? (
                   <>
-                    Colony couldn’t reach {name} at <strong>{host}</strong>.
-                    Check your internet connection, then try again.
+                    Signal Story couldn’t reach {name} at{" "}
+                    <strong>{host}</strong>. Check your internet connection,
+                    then try again.
                   </>
                 ) : (
                   copy.message

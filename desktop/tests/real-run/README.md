@@ -85,8 +85,8 @@ coordinator's instruction and a usable isolated signed-in Claude environment.
 
 `fresh-home-proof.mjs` proves that a new install shows the old product name nowhere an
 agent can speak to a person. It launches the packaged app under the same keychain-deny
-sandbox, with `HOME` pointing at a **throwaway directory** that holds no `~/.buzz` and no
-`~/.colony`, so the real user's folders are never read or written (the sandbox also denies
+sandbox, with `HOME` pointing at a **throwaway directory** that holds no `~/.signal-story`,
+`~/.colony` or `~/.buzz`, so the real user's folders are never read or written (the sandbox also denies
 them by absolute path). It signs up a disposable smoke account, creates a business,
 connects Claude Code, then asks Scout seven things that make it use tools and name files,
 folders and commands (`fresh-home-prompts.mjs`).
@@ -102,8 +102,8 @@ Activity page, the Team page, overlays, toasts, notifications and the window tit
 - pipes, command flags, UUIDs and shell redirects also fail on the plain surfaces (chat,
   transcript, session panel, Activity page, activity strip);
 - a surface with no recorded text is NOT OBSERVED, never PASS;
-- the throwaway HOME must end with `~/.colony` and without `~/.buzz`, and the host log must
-  say `chosen=.colony reason=fresh-install` under that HOME.
+- the throwaway HOME must end with `~/.signal-story` and without `~/.colony` or `~/.buzz`, and the host log must
+  say `chosen=.signal-story reason=build-scoped` under that HOME.
 
 `brand-report.mjs` writes `index.html` in the format of the earlier gate reports, next to
 `results.json` and screenshots. The exit code is 0 only for PASS.

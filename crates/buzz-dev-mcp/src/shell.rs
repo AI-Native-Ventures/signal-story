@@ -83,7 +83,7 @@ fn build_bootstrap(cwd: &Path, shell_hint: &str) -> String {
 pub(crate) fn build_bootstrap_with(cwd: &Path, shell_hint: &str, colony_ready: bool) -> String {
     let stack = detect_stack(cwd);
     let colony_hint = if colony_ready {
-        "\nColony is connected. Run `colony --help` to see available commands.\n"
+        "\nSignal Story is connected. Run `colony --help` to see available commands.\n"
     } else {
         ""
     };
@@ -357,7 +357,7 @@ fn shell_flag(shell: &Path) -> &'static str {
     }
 }
 
-/// Colony's own MinGit (see `desktop`'s managed Git) is a bare unpack: it has no
+/// Signal Story's own MinGit (see `desktop`'s managed Git) is a bare unpack: it has no
 /// `bin\\bash.exe` launcher that puts `git` and the Unix tools on PATH the way a
 /// full Git for Windows does. When the shell is `<root>\\usr\\bin\\bash.exe` of
 /// such a tree, put `<root>\\cmd` and `<root>\\usr\\bin` first so `git`, `ls`,
@@ -492,9 +492,9 @@ fn resolve_bash(path_env: &str) -> Result<(PathBuf, String), String> {
         "Git for Windows (Git Bash) is required but was not found. Checked \\
          the shell override, GIT_BASH, bash.exe and git.exe on PATH, the standard Git install locations, \\
          and HKLM/HKCU\\\\SOFTWARE\\\\GitForWindows. Git's \"Cmd\" PATH option adds \\
-         Git\\\\cmd\\\\git.exe but not Git\\\\bin\\\\bash.exe; Colony normally derives Git Bash from that git.exe. \\
+         Git\\\\cmd\\\\git.exe but not Git\\\\bin\\\\bash.exe; Signal Story normally derives Git Bash from that git.exe. \\
          Install it from https://git-scm.com/download/win and select \"Git from the command line \\
-         and also from 3rd-party software\", then relaunch Colony. You can also point \\
+         and also from 3rd-party software\", then relaunch Signal Story. You can also point \\
          the shell override environment variable at a shell executable."
             .into(),
     )
@@ -1630,7 +1630,7 @@ mod windows_resolver_tests {
     }
 
     /// Runs the real shell tool against a MinGit that the Windows CI job
-    /// downloaded with Colony's own installer, on a PATH that holds only the
+    /// downloaded with Signal Story's own installer, on a PATH that holds only the
     /// system folder (no Git for Windows). It proves the whole chain a fresh
     /// PC depends on: `GIT_BASH` resolves, the PATH helper adds git and the Unix
     /// tools, and bash runs commands.

@@ -119,7 +119,7 @@ function decodeAvatarSource(source: string) {
     : decodeURIComponent(source);
 }
 
-test("Scout profile displays the configured Colony Agent effort", async ({
+test("Scout profile displays the configured Signal Story Agent effort", async ({
   page,
 }) => {
   await openAgents(page, `/#/team/detail/${COLONY3_AGENT_PUBKEYS.scout}`);
@@ -128,7 +128,7 @@ test("Scout profile displays the configured Colony Agent effort", async ({
     scoutAi.getByText("Nemotron 3 Ultra 550B A55B", { exact: true }),
   ).toBeVisible();
   await expect(
-    scoutAi.getByText("Colony Agent", { exact: true }),
+    scoutAi.getByText("Signal Story Agent", { exact: true }),
   ).toBeVisible();
   const scoutEffort = scoutAi
     .locator(":scope > dl dt")

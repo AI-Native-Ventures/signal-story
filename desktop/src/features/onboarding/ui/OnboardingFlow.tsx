@@ -529,9 +529,9 @@ export function OnboardingFlow({
                     </h2>
                     <p className="c3fr-lede c3fr-lede-card">
                       Your identity is no longer in the system keyring.
-                      Re-import your nsec to restore it. Colony will restart to
-                      finish recovery. Or go back to start a new identity with a
-                      fresh key.
+                      Re-import your nsec to restore it. Signal Story will
+                      restart to finish recovery. Or go back to start a new
+                      identity with a fresh key.
                     </p>
                   </>
                 ) : (
@@ -541,8 +541,8 @@ export function OnboardingFlow({
                     </h2>
                     <p className="c3fr-lede c3fr-lede-card">
                       Import your Nostr private key to use that identity with
-                      Colony. If this key already has a profile on the relay,
-                      your name and avatar are restored automatically.
+                      Signal Story. If this key already has a profile on the
+                      relay, your name and avatar are restored automatically.
                     </p>
                   </>
                 )}

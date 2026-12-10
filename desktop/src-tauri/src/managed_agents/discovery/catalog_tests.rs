@@ -44,7 +44,7 @@ fn opencode_default_args_are_acp() {
     );
     assert_eq!(
         normalize_agent_args(
-            "/Users/x/Library/Application Support/Colony/runtimes/opencode/v1.19.2/darwin-arm64/opencode",
+            "/Users/x/Library/Application Support/Signal Story/runtimes/opencode/v1.19.2/darwin-arm64/opencode",
             vec![],
         ),
         vec!["acp".to_string()]

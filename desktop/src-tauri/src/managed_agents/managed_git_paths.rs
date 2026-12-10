@@ -82,7 +82,7 @@ pub(crate) fn managed_git_dir() -> Option<PathBuf> {
 
 pub(crate) fn managed_git_dir_in(data_dir: &Path, platform: &str) -> PathBuf {
     data_dir
-        .join("Colony")
+        .join("Signal Story")
         .join("runtimes")
         .join("mingit")
         .join(MANAGED_GIT_VERSION)

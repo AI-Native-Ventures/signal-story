@@ -80,7 +80,7 @@ function FoundationsBoard() {
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-13 px-18 py-16">
         <div className="flex flex-col gap-2.5">
-          <span className={EYEBROW}>Colony · Soft Field</span>
+          <span className={EYEBROW}>Signal Story · Soft Field</span>
           <h1 className="m-0 text-hero font-extrabold">
             Calm room, painted walls.
           </h1>
@@ -308,8 +308,8 @@ function NoticesBoard() {
           </Floating>
           <Floating>
             <SidebarCompactActionCard
-              actionAriaLabel="Download update from colony.global"
-              description="v[VERSION] available. Download the new version from colony.global."
+              actionAriaLabel="Download the new version"
+              description="v[VERSION] available. Download the new version."
               icon={<UpdateAvailableIcon size={20} />}
               onAction={noop}
               testId="notice-update-available"

@@ -1,52 +1,33 @@
 //! Which folder is this install's agent home (the "nest").
 //!
-//! Production builds name the folder `~/.colony` for new installs. An install
-//! that already has `~/.buzz` keeps using it. This module only reads the
-//! filesystem: it never creates, moves, renames or deletes anything. Moving an
-//! existing `.buzz` folder over to `.colony` is a separate, gated change.
+//! Signal Story names its folder `~/.signal-story` (`~/.signal-story-dev` for
+//! dev builds) and never adopts `~/.colony` or `~/.buzz` (R126): a Mac that also
+//! runs Colony or Buzz keeps their agents apart from Signal Story's. There are
+//! no Signal Story users yet, so nothing is migrated either.
 //!
-//! # Rule
+//! This build has no legacy folder name (`build_identity::legacy_nest_name` is
+//! `None`), so every choice is `build-scoped` and the filesystem is never probed.
+//! The probing rule below, which chose between `~/.colony` and `~/.buzz`, stays
+//! for a build that does name a legacy folder. This module only reads the
+//! filesystem: it never creates, moves, renames or deletes anything.
 //!
-//! | `~/.colony`          | `~/.buzz`                  | chosen    | reason                       |
+//! # Rule when a legacy folder is named
+//!
+//! | preferred            | legacy                     | chosen    | reason                       |
 //! |----------------------|----------------------------|-----------|------------------------------|
-//! | absent               | absent                     | `.colony` | `fresh-install`              |
-//! | present              | absent                     | `.colony` | `colony-folder-only`         |
-//! | absent               | holds Colony data          | `.buzz`   | `legacy-folder-kept`         |
-//! | absent               | foreign entries only       | `.colony` | `legacy-folder-foreign-only` |
-//! | present, has a nest  | present                    | `.colony` | `both-colony-has-nest`       |
-//! | present, no nest     | holds Colony data          | `.buzz`   | `both-legacy-kept`           |
-//! | present, no nest     | foreign entries only       | `.colony` | `legacy-folder-foreign-only` |
+//! | absent               | absent                     | preferred | `fresh-install`              |
+//! | present              | absent                     | preferred | `colony-folder-only`         |
+//! | absent               | holds the product's data   | legacy    | `legacy-folder-kept`         |
+//! | absent               | foreign entries only       | preferred | `legacy-folder-foreign-only` |
+//! | present, has a nest  | present                    | preferred | `both-colony-has-nest`       |
+//! | present, no nest     | holds the product's data   | legacy    | `both-legacy-kept`           |
+//! | present, no nest     | foreign entries only       | preferred | `legacy-folder-foreign-only` |
 //!
-//! "Colony data" is any entry on the migration allow-list
-//! (`nest_migration::owned_entries`). A `~/.buzz` that holds only things Colony
-//! never wrote (other tools' environments, loose notes), as it does after a
-//! migration or a Reset, must not capture a new install.
+//! # Paths that follow the chosen folder
 //!
-//! Dev and demo builds were always namespaced (`.buzz-dev`, `.buzz-demo-<slug>`)
-//! and are never probed (`build-scoped`).
-//!
-//! "Has a nest" means the folder holds one of [`NEST_MARKERS`], written by
-//! `ensure_nest` on first init. A `.colony` that holds a nest always wins, so a
-//! stray empty `.buzz` (for example from running an older build once) can never
-//! pull a working install back. A `.colony` without a nest never wins over an
-//! existing `.buzz`, so an unrelated `~/.colony` cannot strand an old install.
-//!
-//! # Paths that follow the chosen folder, and paths that stay
-//!
-//! Follow the chosen folder (they all derive from `nest_dir()`): the agent
-//! working directory, `REPOS`, the archive database, `models/` (huddle voice
-//! models), the nest `AGENTS.md` and generated skills, the Files tab root, and
-//! Reset (it wipes exactly `nest_dir()`).
-//!
-//! Stay as they are, on purpose:
-//! - `migration::migrate_dev_nest` and the dev `.repos-dir` import read the
-//!   shared `~/.buzz` of an installed pre-namespacing app. That source is
-//!   legacy by definition and only dev builds import it.
-//! - `huddle/latency_bench.rs` is an ignored ad-hoc benchmark that points at a
-//!   developer's own `~/.buzz/models`.
-//! - The read-only `REPOS` fallback used to find already-cloned repositories
-//!   searches every production name (see
-//!   `build_identity::production_nest_names`), not just the chosen one.
+//! They all derive from `nest_dir()`: the agent working directory, `REPOS`, the
+//! archive database, `models/` (huddle voice models), the nest `AGENTS.md` and
+//! generated skills, the Files tab root, and Reset (it wipes exactly `nest_dir()`).
 //!
 //! The choice is made once per process in `init_nest_dir`, before anything is
 //! created, and logged on one line a packaged-app harness can grep (see
@@ -482,34 +463,37 @@ mod tests {
         }
         let home = TempDir::new().unwrap();
         let (path, choice) = resolve_nest_dir(home.path(), false);
-        assert_eq!(path, home.path().join(".colony"));
-        assert_eq!(choice.reason, NestFolderReason::FreshInstall);
+        assert_eq!(path, home.path().join(".signal-story"));
+        assert_eq!(choice.reason, NestFolderReason::BuildScoped);
 
+        // R126: another product's folder never changes the choice.
         seed_nest(&home.path().join(".buzz"));
+        seed_nest(&home.path().join(".colony"));
         let (path, choice) = resolve_nest_dir(home.path(), false);
-        assert_eq!(path, home.path().join(".buzz"));
-        assert_eq!(choice.reason, NestFolderReason::LegacyFolderKept);
+        assert_eq!(path, home.path().join(".signal-story"));
+        assert_eq!(choice.reason, NestFolderReason::BuildScoped);
         // The log line names the very folder the path points at.
         assert!(choice
             .log_line(home.path())
             .ends_with(&format!("path={}", path.display())));
 
         let (dev_path, _) = resolve_nest_dir(home.path(), true);
-        assert_eq!(dev_path, home.path().join(".buzz-dev"));
+        assert_eq!(dev_path, home.path().join(".signal-story-dev"));
     }
 
     #[test]
-    fn production_identity_chooses_between_colony_and_buzz() {
+    fn production_identity_never_adopts_colony_or_buzz() {
         if crate::build_identity::is_demo_build() {
             return;
         }
         let home = TempDir::new().unwrap();
-        assert_eq!(choose_nest_folder(home.path(), false).name, ".colony");
+        assert_eq!(choose_nest_folder(home.path(), false).name, ".signal-story");
         seed_nest(&home.path().join(".buzz"));
-        assert_eq!(choose_nest_folder(home.path(), false).name, ".buzz");
-        // A dev build ignores both production folders.
+        seed_nest(&home.path().join(".colony"));
+        assert_eq!(choose_nest_folder(home.path(), false).name, ".signal-story");
+        // A dev build has its own folder.
         let dev = choose_nest_folder(home.path(), true);
-        assert_eq!(dev.name, ".buzz-dev");
+        assert_eq!(dev.name, ".signal-story-dev");
         assert_eq!(dev.reason, NestFolderReason::BuildScoped);
     }
 }

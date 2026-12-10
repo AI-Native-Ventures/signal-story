@@ -98,8 +98,8 @@ test("receipt uses main attribution and contains no OAuth credential", async (t)
   assert.equal(receipt.env.CODEX_PATH, files.codexPath);
   assert.equal(receipt.env.MODEL_PROVIDER, "colony_chatgpt_plan");
   assert.deepEqual(receipt.clientInfo, {
-    name: "Colony",
-    title: "Colony",
+    name: "Signal Story",
+    title: "Signal Story",
     version: "1.0.5",
   });
   const account = (await s.f.read()).accounts[0];

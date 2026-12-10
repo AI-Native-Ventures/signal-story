@@ -144,7 +144,7 @@ export async function createFakeOpenAi({
           p.get("scope")?.split(" ").includes(s),
         ) ||
         (newClient
-          ? p.get("agent_name_hint") !== "Colony"
+          ? p.get("agent_name_hint") !== "Signal Story"
           : p.has("agent_name_hint"))
       )
         return fail(response, "invalid_request");

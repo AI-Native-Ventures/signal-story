@@ -31,7 +31,7 @@ test("Scout has real business Chief of Staff instructions without mascot copy", 
   assert.match(SCOUT_SYSTEM_PROMPT, /saved business profile/);
   assert.doesNotMatch(
     SCOUT_SYSTEM_PROMPT,
-    /\b(?:Buzz|Fizz|Honey|Pollen|bee)\b|\u{1f41d}/iu,
+    /\b(?:Colony|Fizz|Honey|Pollen|bee)\b|\u{1f41d}/iu,
   );
   assert.equal(isStockScoutPrompt(legacy), true);
   assert.equal(isStockScoutPrompt(`${legacy} Follow my custom policy.`), false);
@@ -76,7 +76,7 @@ test("Scout instructions talk like a chat, not a report", () => {
   assert.equal(SCOUT_SYSTEM_PROMPT.includes("\u2014"), false);
 });
 
-test("the Colony 3.0.0 Scout text is still stock and moves to the current text", async () => {
+test("the Signal Story 3.0.0 Scout text is still stock and moves to the current text", async () => {
   assert.notEqual(shipped300, SCOUT_SYSTEM_PROMPT);
   const profile = {
     name: "Karoo Coffee",
@@ -116,7 +116,7 @@ test("Scout instructions give one short message per request and put deliverables
   assert.doesNotMatch(SCOUT_SYSTEM_PROMPT, /under 40 words/);
 });
 
-test("the Colony 3.0.2 to 3.0.10 Scout text is still stock and moves to the current text", async () => {
+test("the Signal Story 3.0.2 to 3.0.10 Scout text is still stock and moves to the current text", async () => {
   assert.notEqual(shipped302, SCOUT_SYSTEM_PROMPT);
   assert.match(shipped302, /Keep most replies under 40 words/);
   const profile = {

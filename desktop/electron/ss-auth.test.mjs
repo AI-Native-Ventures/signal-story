@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   apiBaseFromEnv,
   createAuthLinkInbox,
+  isAuthUrl,
   isSignalStoryUrl,
   parseAuthLink,
 } from "./ss-auth.mjs";
@@ -106,4 +107,15 @@ test("SS_API_BASE is an https origin or http to this computer, nothing else", ()
   ]) {
     assert.equal(apiBaseFromEnv({ SS_API_BASE: bad }), null, bad);
   }
+});
+
+test("isAuthUrl is true only for a signalstory link whose authority is auth", () => {
+  assert.equal(isAuthUrl(`signalstory://auth?t=${TOKEN}`), true);
+  assert.equal(isAuthUrl(`SIGNALSTORY://AUTH/?t=${TOKEN}`), true);
+  assert.equal(isAuthUrl(`signalstory://user:pw@auth?t=${TOKEN}`), true);
+  assert.equal(isAuthUrl("signalstory://auth:80?t=x"), true);
+  assert.equal(isAuthUrl("signalstory://join?relay=x&code=y"), false);
+  assert.equal(isAuthUrl("signalstory://message?channel=1&id=2"), false);
+  assert.equal(isAuthUrl(`colony://auth?t=${TOKEN}`), false);
+  assert.equal(isAuthUrl(null), false);
 });

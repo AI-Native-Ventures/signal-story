@@ -622,7 +622,7 @@ function RestWindowFade({
 }
 
 export default function BuzzLogoAnimation({
-  ariaLabel = "Colony logo animation",
+  ariaLabel = "Signal Story logo animation",
   className = "",
   fullScreen = true,
   loop = false,

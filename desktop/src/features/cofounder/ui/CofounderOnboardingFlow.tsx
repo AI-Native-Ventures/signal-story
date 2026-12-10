@@ -130,8 +130,8 @@ export function CofounderOnboardingFlow({
       data-testid="cofounder-onboarding"
     >
       <p className="cf2-chat-intro">
-        Co-founder mode is on. I read what Colony already knows. Check this
-        before I plan anything.
+        Co-founder mode is on. I read what Signal Story already knows. Check
+        this before I plan anything.
       </p>
 
       <section

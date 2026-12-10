@@ -148,7 +148,7 @@ test("Connect waits for the actual reply, then saves the selected runtime", asyn
     model: null,
   });
   await page
-    .getByRole("button", { name: "Open my Colony", exact: true })
+    .getByRole("button", { name: "Open my Signal Story", exact: true })
     .click();
   await expect(page.getByTestId("app-sidebar")).toBeVisible();
   await expect
@@ -296,12 +296,12 @@ for (const route of ["Saved in Settings", "OpenRouter"]) {
     ).toContainText("Installed · signed in");
     if (openRouter) await installOpenRouterAccount(page);
     await page
-      .getByRole("radio", { name: "Colony Agent", exact: true })
+      .getByRole("radio", { name: "Signal Story Agent", exact: true })
       .click();
     await page.getByTestId("onboarding-test-connection").click();
     await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
     await expect(page.locator(".c3fr-reply-meta")).toContainText(
-      "Colony Agent · fixture-model",
+      "Signal Story Agent · fixture-model",
     );
     await expect(page.locator(".c3fr-reply-meta")).not.toContainText(
       "Claude Code",
@@ -339,7 +339,9 @@ test("OpenRouter does not test another provider's saved connection", async ({
     },
   });
   await installOpenRouterAccount(page);
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   const panel = page.getByTestId("openrouter-connection");
   await expect(panel.getByText("Connected", { exact: true })).toBeVisible();
   // The saved Anthropic setup is tested as itself: the panel has no test
@@ -378,7 +380,7 @@ test("Welcome exposes recovery when the saved runtime disappears, then retries p
     });
   });
   await page
-    .getByRole("button", { name: "Open my Colony", exact: true })
+    .getByRole("button", { name: "Open my Signal Story", exact: true })
     .click();
   await page.getByTestId("channel-Welcome").click();
   const recovery = page.getByTestId("welcome-kickoff-recovery");
@@ -505,7 +507,7 @@ for (const id of ["claude", "codex", "buzz-agent"]) {
     if (providerRuntime) {
       // Colony Agent is its own path; its saved Settings setup is tested there.
       await page
-        .getByRole("radio", { name: "Colony Agent", exact: true })
+        .getByRole("radio", { name: "Signal Story Agent", exact: true })
         .click();
       await expect(
         page.getByTestId("onboarding-colony-agent-saved"),
@@ -594,7 +596,7 @@ test("an unavailable connection cannot enter the app without a tested connection
   await openR17ConnectionSetup(page, { runtimes: [] });
   await expect(page.getByTestId("onboarding-test-connection")).toBeDisabled();
   await expect(
-    page.getByRole("button", { name: "Open my Colony", exact: true }),
+    page.getByRole("button", { name: "Open my Signal Story", exact: true }),
   ).toHaveCount(0);
   await expect(page.getByTestId("app-sidebar")).toHaveCount(0);
   // There is no Skip: every path ends in the connection test.
@@ -642,7 +644,7 @@ test("verified Claude reply reaches Welcome before a delayed managed start despi
   });
   const openedAt = Date.now();
   await page
-    .getByRole("button", { name: "Open my Colony", exact: true })
+    .getByRole("button", { name: "Open my Signal Story", exact: true })
     .click();
   await expect(page.getByTestId("app-sidebar")).toBeVisible();
   await expect(page.getByTestId("message-timeline")).toContainText(reply, {
@@ -720,7 +722,7 @@ test("a failed Scout start can retry after its verified intro was delivered", as
     };
   });
   await page
-    .getByRole("button", { name: "Open my Colony", exact: true })
+    .getByRole("button", { name: "Open my Signal Story", exact: true })
     .click();
   await expect(page.getByTestId("message-timeline")).toContainText(reply);
   const retry = page.getByRole("button", { name: "Retry", exact: true });

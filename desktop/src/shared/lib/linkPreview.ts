@@ -333,7 +333,7 @@ function parseBuzzEntityPreview(href: string): SupportedLinkPreview | null {
     return {
       kind: "buzz-pull-request",
       href: buildPullRequestLink(link),
-      provider: "Colony",
+      provider: "Signal Story",
       title,
       typeLabel: "Review",
     };
@@ -342,7 +342,7 @@ function parseBuzzEntityPreview(href: string): SupportedLinkPreview | null {
     return {
       kind: "buzz-issue",
       href: buildIssueLink(link),
-      provider: "Colony",
+      provider: "Signal Story",
       title,
       typeLabel: "Task",
     };
@@ -351,7 +351,7 @@ function parseBuzzEntityPreview(href: string): SupportedLinkPreview | null {
     return {
       kind: "buzz-project",
       href: buildProjectLink(link),
-      provider: "Colony",
+      provider: "Signal Story",
       title,
       typeLabel: "project",
     };
@@ -359,7 +359,7 @@ function parseBuzzEntityPreview(href: string): SupportedLinkPreview | null {
   return {
     kind: "buzz-repository",
     href: buildRepoLink(link),
-    provider: "Colony",
+    provider: "Signal Story",
     title,
     typeLabel: "repo",
   };
@@ -401,7 +401,7 @@ function parseBuzzGitLink(
   return {
     kind: "buzz-repository",
     href: buildRepoLink({ owner, dtag: repo }),
-    provider: "Colony",
+    provider: "Signal Story",
     title: repo,
     typeLabel: "repo",
   };
