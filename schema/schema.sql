@@ -5106,10 +5106,7 @@ CREATE TABLE ss_website_outbox (
     CONSTRAINT ss_website_outbox_once UNIQUE (website_id, kind, version_id),
     -- The version belongs to the website the work is for.
     CONSTRAINT ss_website_outbox_version_of_website_fkey
-        FOREIGN KEY (website_id, version_id) REFERENCES ss_website_versions (website_id, id),
-    -- A running row is always held under a claim.
-    CONSTRAINT ss_website_outbox_running_has_claim
-        CHECK (state <> 'running' OR claim_id IS NOT NULL)
+        FOREIGN KEY (website_id, version_id) REFERENCES ss_website_versions (website_id, id)
 );
 
 -- The claim: due work, oldest first. Done rows are not in the index.
