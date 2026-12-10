@@ -23,6 +23,7 @@ use buzz_core::ss::settings::{self as registry, SettingDef, ValueError};
 
 use super::activity::{self, ActivityError, Actor, Entry, Target};
 use super::auth::{MaybeSession, Permission};
+use super::permission::ApiError;
 
 /// Why a setting could not be read or changed.
 #[derive(Debug, thiserror::Error)]
@@ -182,11 +183,33 @@ where
 
 // ---- HTTP ---------------------------------------------------------------------------------
 
-/// The permission a key's area asks for. An area with no permission yet is closed to everyone.
-fn permission_for(def: &SettingDef) -> Option<Permission> {
+/// The permission a key asks for. A key with no permission is closed to everyone.
+///
+/// By area: prices, the billing cycle, add-ons, refunds and the invoice details are
+/// `ChangePricesCommission`; the agents' rules, notices, owner sign-in and previews are
+/// `ChangeAgentInstructions`; accounts the relay connects to (PayFast, website hosting,
+/// connections) are `ConnectAccountsInviteAdmins`. The `computers` area is split: Phase 1's keys
+/// keep `ChangeAgentInstructions`, the laptop takeover keys Phase 3 added ask for
+/// `ConnectAccountsInviteAdmins` (the Phase 3 settings brief).
+pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
     match def.area() {
-        "computers" => Some(Permission::ChangeAgentInstructions),
-        "connections" => Some(Permission::ConnectAccountsInviteAdmins),
+        "plans" | "billing" | "addons" | "refunds" | "business" => {
+            Some(Permission::ChangePricesCommission)
+        }
+        "designer" | "support" | "notices" | "portal" | "preview" => {
+            Some(Permission::ChangeAgentInstructions)
+        }
+        "payfast" | "websites" | "connections" => Some(Permission::ConnectAccountsInviteAdmins),
+        "computers" => {
+            if buzz_core::ss::p3_settings::defs()
+                .iter()
+                .any(|d| d.key == def.key)
+            {
+                Some(Permission::ConnectAccountsInviteAdmins)
+            } else {
+                Some(Permission::ChangeAgentInstructions)
+            }
+        }
         _ => None,
     }
 }
@@ -291,12 +314,7 @@ async fn put_setting(
         Err(e) => return e.into_response(),
     };
     if !permission_for(def).is_some_and(|p| session.allows(p)) {
-        return error(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "You do not have permission to change this setting.",
-            json!({}),
-        );
+        return ApiError::not_allowed().into_response();
     }
     let Ok(PutBody {
         value,

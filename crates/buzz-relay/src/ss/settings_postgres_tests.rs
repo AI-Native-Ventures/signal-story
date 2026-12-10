@@ -110,7 +110,17 @@ async fn unknown_key_is_refused_on_read_and_write() {
 #[ignore = "requires Postgres"]
 async fn migration_seeds_every_phase_one_default_as_version_one() {
     let t = TestDb::new().await;
-    for d in buzz_core::ss::settings::defs() {
+    // Later phases register their keys in code and store a default only on the first change
+    // (see `set_checked`), so only Phase 1's keys are seeded by the migration.
+    let later: Vec<_> = buzz_core::ss::p3_settings::defs()
+        .iter()
+        .map(|d| d.key)
+        .collect();
+    let phase_one: Vec<_> = buzz_core::ss::settings::defs()
+        .iter()
+        .filter(|d| !later.contains(&d.key))
+        .collect();
+    for d in &phase_one {
         assert_eq!(
             settings::get(&t.app, d.key).await.unwrap(),
             d.default,
@@ -122,7 +132,7 @@ async fn migration_seeds_every_phase_one_default_as_version_one() {
         .fetch_one(&t.owner)
         .await
         .unwrap();
-    assert_eq!(seeded as usize, buzz_core::ss::settings::defs().len());
+    assert_eq!(seeded as usize, phase_one.len());
 }
 
 /// Guard: `set_in_tx` joins the caller's transaction, so a rolled back caller leaves neither a
@@ -575,7 +585,7 @@ async fn http_put_needs_the_permission_for_the_area() {
             )
             .await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{role:?} {uri}");
-            assert_eq!(body["code"], "forbidden");
+            assert_eq!(body["error"], "not_allowed");
         }
     }
 

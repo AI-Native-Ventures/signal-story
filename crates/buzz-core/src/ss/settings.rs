@@ -26,6 +26,11 @@ pub enum SettingKind {
     },
     /// An amount of money in cents: a whole number, zero or more.
     Cents,
+    /// Exactly one of a short list of words, for example `both` or `whatsapp_only`.
+    OneOf {
+        /// The allowed values, spelled exactly as they are stored.
+        options: &'static [&'static str],
+    },
 }
 
 impl SettingKind {
@@ -35,6 +40,7 @@ impl SettingKind {
             SettingKind::Int { .. } | SettingKind::Cents => "a whole number",
             SettingKind::Bool => "true or false",
             SettingKind::Text { .. } => "text",
+            SettingKind::OneOf { .. } => "one of the listed choices",
         }
     }
 }
@@ -98,6 +104,12 @@ impl SettingDef {
                     expected: self.kind.expected(),
                 }),
             },
+            SettingKind::OneOf { options } => match value {
+                Value::String(s) if options.contains(&s.as_str()) => Ok(()),
+                _ => Err(ValueError::TypeMismatch {
+                    expected: self.kind.expected(),
+                }),
+            },
             SettingKind::Text { max_len } => match value {
                 Value::String(s) => {
                     if s.chars().count() > max_len {
@@ -124,7 +136,7 @@ fn whole_number(value: &Value) -> Result<i64, ValueError> {
 }
 
 static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
-    vec![
+    let mut all = vec![
         SettingDef {
             key: "computers.takeover_minutes",
             kind: SettingKind::Int { min: 1, max: 120 },
@@ -150,10 +162,13 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
             kind: SettingKind::Int { min: 1, max: 10 },
             default: json!(2),
         },
-    ]
+    ];
+    // Each later phase appends its own keys here, one line per phase.
+    all.extend(super::p3_settings::defs().iter().cloned());
+    all
 });
 
-/// Every setting Phase 1 knows, in board order.
+/// Every setting the relay knows: Phase 1's, then each later phase's, in board order.
 pub fn defs() -> &'static [SettingDef] {
     &DEFS
 }
@@ -176,7 +191,10 @@ mod tests {
             ("connections.check_interval_minutes", 5, 60, 15),
             ("connections.failures_before_attention", 1, 10, 2),
         ];
-        assert_eq!(defs().len(), expect.len());
+        assert_eq!(
+            defs().len(),
+            expect.len() + crate::ss::p3_settings::defs().len()
+        );
         for (key, min, max, default) in expect {
             let d = def(key).unwrap_or_else(|| panic!("missing {key}"));
             assert_eq!(d.kind, SettingKind::Int { min, max }, "{key}");
@@ -276,5 +294,25 @@ mod tests {
             c.validate(&json!(1.5)),
             Err(ValueError::TypeMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn one_of_accepts_only_the_listed_words() {
+        let o = SettingDef {
+            key: "x.o",
+            kind: SettingKind::OneOf {
+                options: &["a", "b"],
+            },
+            default: json!("a"),
+        };
+        assert!(o.validate(&json!("a")).is_ok());
+        assert!(o.validate(&json!("b")).is_ok());
+        for bad in [json!("c"), json!("A"), json!(""), json!(1), json!(null)] {
+            assert!(
+                matches!(o.validate(&bad), Err(ValueError::TypeMismatch { .. })),
+                "{bad} should be refused"
+            );
+        }
+        assert_eq!(o.kind.expected(), "one of the listed choices");
     }
 }
