@@ -1344,6 +1344,7 @@ async fn the_app_role_cannot_write_the_rollup_but_its_events_update_it() {
         "DELETE FROM ss_stage_rollup",
         "TRUNCATE ss_stage_rollup",
         "SELECT ss_stage_rollup_rebuild()",
+        "SELECT ss_businesses_rebuild_wa_flags()",
     ] {
         let err = sqlx::query(sql)
             .execute(app)
@@ -1378,20 +1379,51 @@ async fn the_app_role_cannot_write_the_rollup_but_its_events_update_it() {
         totals,
         vec![("d".into(), 1, 0), ("t".into(), 1, 0), ("w".into(), 1, 0)]
     );
-    // The two functions are what the reconcile script asserts: definer, owned by the table
-    // owner, search_path pinned with pg_temp last.
-    let rows: Vec<(String, bool, bool, Vec<String>)> = sqlx::query_as(
-        "SELECT p.proname::text, p.prosecdef, p.proowner = c.relowner, p.proconfig \
-         FROM pg_proc p, pg_class c \
-         WHERE c.oid = 'ss_stage_rollup'::regclass \
-           AND p.proname IN ('ss_stage_rollup_add', 'ss_stage_rollup_rebuild') ORDER BY 1",
+    // The lead flags (migration 1110) follow the same rule: a message written as the app role
+    // still sets the flag of its business, while the rebuild is refused (checked above).
+    let thread: Uuid =
+        sqlx::query_scalar("INSERT INTO ss_threads (business_id) VALUES ($1) RETURNING id")
+            .bind(id)
+            .fetch_one(app)
+            .await
+            .expect("ss_app opens a thread");
+    sqlx::query(
+        "INSERT INTO ss_messages (thread_id, business_id, direction, channel, sender_kind, body) \
+         VALUES ($1, $2, 'in', 'whatsapp', 'entrepreneur', 'hello')",
+    )
+    .bind(thread)
+    .bind(id)
+    .execute(app)
+    .await
+    .expect("ss_app inserts a message");
+    let flags: (bool, bool) =
+        sqlx::query_as("SELECT wa_has_inbound, wa_has_outbound FROM ss_businesses WHERE id = $1")
+            .bind(id)
+            .fetch_one(app)
+            .await
+            .expect("flags");
+    assert_eq!(flags, (true, false));
+    // The four functions are what the reconcile script asserts: definer, owned by the owner of
+    // the table they keep, search_path pinned with pg_temp last, nobody but the owner may run
+    // them by hand.
+    let rows: Vec<(String, bool, bool, Vec<String>, bool)> = sqlx::query_as(
+        "SELECT p.proname::text, p.prosecdef, p.proowner = c.relowner, p.proconfig, \
+                has_function_privilege('ss_app', p.oid, 'EXECUTE') \
+         FROM pg_proc p \
+         JOIN pg_class c ON c.oid = CASE WHEN p.proname LIKE 'ss_stage_rollup%' \
+                                         THEN 'ss_stage_rollup'::regclass \
+                                         ELSE 'ss_businesses'::regclass END \
+         WHERE p.proname IN ('ss_stage_rollup_add', 'ss_stage_rollup_rebuild', \
+                             'ss_messages_set_wa_flags', 'ss_businesses_rebuild_wa_flags') \
+         ORDER BY 1",
     )
     .fetch_all(&t.app.db.owner)
     .await
     .expect("catalog");
-    assert_eq!(rows.len(), 2);
-    for (name, definer, owned, config) in rows {
+    assert_eq!(rows.len(), 4);
+    for (name, definer, owned, config, app_may_run) in rows {
         assert!(definer && owned, "{name}");
+        assert!(!app_may_run, "{name} must not be executable by ss_app");
         assert!(
             config
                 .iter()
@@ -1399,6 +1431,92 @@ async fn the_app_role_cannot_write_the_rollup_but_its_events_update_it() {
             "{name}: {config:?}"
         );
     }
+}
+
+/// A business that is still a prospect (accepted_at IS NULL) is counted by none of the three
+/// paths: the trigger, the rebuild and the per-business funnel (the board of one entrepreneur).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_prospect_is_counted_by_no_path() {
+    let t = T::new().await;
+    let entrepreneur = Uuid::new_v4();
+    let accepted = t.lead("said_build_it").await;
+    let prospect = t.lead("said_build_it").await;
+    for id in [accepted, prospect] {
+        sqlx::query("UPDATE ss_businesses SET entrepreneur_id = $1 WHERE id = $2")
+            .bind(entrepreneur)
+            .bind(id)
+            .execute(&t.app.db.owner)
+            .await
+            .expect("assign");
+    }
+    // The second one is a prospect when its events are written.
+    sqlx::query("UPDATE ss_businesses SET accepted_at = NULL WHERE id = $1")
+        .bind(prospect)
+        .execute(&t.app.db.owner)
+        .await
+        .expect("make a prospect");
+    for id in [accepted, prospect] {
+        event(&t, id, None, "offer_sent", Duration::days(3)).await;
+        event(&t, id, None, "said_build_it", Duration::days(2)).await;
+    }
+
+    // 1. the rollup the trigger kept: only the accepted business is in it.
+    let board = t.board("?period=all").await;
+    assert_eq!(board["totals"]["offersSent"], 1);
+    assert_eq!(board["totals"]["saidBuildIt"], 1);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 100);
+    // 2. the per-business path (the entrepreneur filter) agrees.
+    let board = t
+        .board(&format!("?period=all&entrepreneur={entrepreneur}"))
+        .await;
+    assert_eq!(board["totals"]["offersSent"], 1);
+    assert_eq!(board["totals"]["saidBuildIt"], 1);
+    // 3. a rebuild gives the rollup the trigger kept, the prospect still left out.
+    let kept = rollup_rows(&t).await;
+    assert!(!kept.is_empty());
+    sqlx::query("SELECT ss_stage_rollup_rebuild()")
+        .execute(&t.app.db.owner)
+        .await
+        .expect("rebuild");
+    assert_eq!(rollup_rows(&t).await, kept);
+    let total_entered: i64 = sqlx::query_scalar(
+        "SELECT sum(entered)::bigint FROM ss_stage_rollup WHERE grain = 't' AND stage = 'offer_sent'",
+    )
+    .fetch_one(&t.app.db.owner)
+    .await
+    .expect("sum");
+    assert_eq!(total_entered, 1);
+}
+
+/// `monthlyValueCents` is the plan price times the cards in the pipeline (Said Build it, Preview
+/// sent, Opened not paying), and the price is the setting's (`plans.plan1.price_cents`, 50,000
+/// by default).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn monthly_value_is_the_plan_price_times_the_cards_in_the_pipeline() {
+    let t = T::new().await;
+    for stage in [
+        "offer_sent",
+        "said_build_it",
+        "said_build_it",
+        "preview_sent",
+        "opened_not_paying",
+    ] {
+        t.lead(stage).await;
+    }
+    let board = t.board("").await;
+    assert_eq!(board["inPipeline"], 4);
+    assert_eq!(board["monthlyValueCents"], 4 * 50_000);
+    sqlx::query(
+        "INSERT INTO ss_settings (key, version, value) VALUES ('plans.plan1.price_cents', 1, $1)",
+    )
+    .bind(json!(60_000))
+    .execute(&t.app.db.owner)
+    .await
+    .expect("price setting");
+    let board = t.board("").await;
+    assert_eq!(board["monthlyValueCents"], 4 * 60_000);
 }
 
 #[tokio::test]

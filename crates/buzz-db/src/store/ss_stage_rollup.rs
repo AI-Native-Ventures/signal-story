@@ -1,5 +1,5 @@
 //! The board's funnel: how many businesses first entered each stage in a period, and how many of
-//! those went on to enter the next stage (`ss_stage_rollup`, migration 1116).
+//! those went on to enter the next stage (`ss_stage_rollup`, migration 1115).
 //!
 //! # Meaning (ruling R148)
 //!
@@ -266,6 +266,19 @@ mod tests {
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    /// The funnel's stage names are the board stages of `buzz_core`, in the same order (the SQL
+    /// side is compared with the same list by `sql_stage_order_equals_the_rust_order`).
+    #[test]
+    fn funnel_stages_are_the_board_stages_in_order() {
+        use buzz_core::ss::stage::Stage;
+        let board: Vec<&str> = Stage::ALL
+            .iter()
+            .filter(|s| **s != Stage::Lost)
+            .map(|s| s.as_str())
+            .collect();
+        assert_eq!(FUNNEL_STAGES.to_vec(), board);
     }
 
     #[test]

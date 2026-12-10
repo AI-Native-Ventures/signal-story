@@ -17,7 +17,7 @@
 //! * [`column_page`]: the same scan, `limit + 1` rows, keyset.
 //! * the funnel (`ss_stage_rollup`): see that module.
 //! * [`lock_card`], [`set_stage`], [`insert_event`]: one row lock (primary key), one update, one
-//!   insert (and the trigger's upserts, migration 1116).
+//!   insert (and the trigger's upserts, migration 1115).
 
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder};

@@ -21,6 +21,12 @@
 --    ss_businesses_rebuild_wa_flags() recomputes both flags from the messages (a repair, and
 --    what a bulk load that switched the trigger off runs afterwards).
 --
+-- WHO MAY RUN THEM. Like every trigger-kept derived column (ruling R166), the two functions are
+-- SECURITY DEFINER, owned by the table owner, with a pinned search_path (pg_catalog, public,
+-- pg_temp). Nobody but the owner may execute them by hand (the trigger needs no EXECUTE grant to
+-- fire), so the application role ss_app cannot run the rebuild; a message it inserts still sets
+-- the flags.
+--
 -- COST SHAPE. Indexes: one write per lead insert; a flag flips at most twice in a lead's life
 -- (the first message of each direction), an UPDATE that rewrites the lead row once. Trigger: one
 -- primary key probe per message, which finds the flag already set and writes nothing for every
@@ -54,6 +60,7 @@ CREATE INDEX ss_businesses_entrepreneur_activity_idx
 
 CREATE FUNCTION ss_messages_set_wa_flags() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
@@ -73,6 +80,7 @@ CREATE TRIGGER ss_messages_wa_flags
 -- Recompute both flags of every business from its messages. Returns the businesses changed.
 CREATE FUNCTION ss_businesses_rebuild_wa_flags() RETURNS BIGINT
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
@@ -94,5 +102,8 @@ BEGIN
     RETURN changed;
 END
 $$;
+
+REVOKE EXECUTE ON FUNCTION ss_messages_set_wa_flags() FROM PUBLIC, ss_app;
+REVOKE EXECUTE ON FUNCTION ss_businesses_rebuild_wa_flags() FROM PUBLIC, ss_app;
 
 SELECT ss_businesses_rebuild_wa_flags();

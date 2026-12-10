@@ -4143,6 +4143,7 @@ CREATE INDEX ss_messages_thread_idx ON ss_messages (thread_id, created_at DESC, 
 
 CREATE FUNCTION ss_messages_set_wa_flags() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
@@ -4162,6 +4163,7 @@ CREATE TRIGGER ss_messages_wa_flags
 -- Recompute both flags of every business from its messages. Returns the businesses changed.
 CREATE FUNCTION ss_businesses_rebuild_wa_flags() RETURNS BIGINT
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
@@ -4200,7 +4202,7 @@ CREATE TABLE ss_test_clock (
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_test_clock', 'Signal Story single community: per-business test clock offsets (dev and canary only)');
 
--- migrations 1115 and 1116
+-- migration 1115
 -- The board's stages in order: the one definition in SQL. A test compares it with
 -- buzz_core::ss::stage::Stage (the Rust order is the source).
 CREATE FUNCTION ss_board_stages() RETURNS TEXT[]
@@ -4253,8 +4255,11 @@ AS $$
 BEGIN
     -- One writer at a time into the rollup rows until its transaction ends, so two
     -- transactions that write events in opposite stage orders cannot deadlock on the same rows.
-    -- Card moves already serialize on the activity chain, so this adds nothing to them; it is
-    -- taken before any row lock, and nothing holding it waits for a card row.
+    -- Card moves already serialize on the activity chain, so this adds nothing to them. The lock
+    -- order of a move is: the card's row, then this lock (when the stage event is inserted),
+    -- then whatever the hooks lock, then the activity chain (see move_with in the relay).
+    -- A transaction that holds the activity chain lock or another card's row and then writes a
+    -- stage event takes the locks in the other order and can deadlock with a move.
     PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
     WITH n AS (
         SELECT e.id, e.business_id, e.to_stage AS stage, e.at, ss_stage_rank(e.to_stage) AS rank
@@ -4265,7 +4270,7 @@ BEGIN
         SELECT n.id, n.business_id, n.stage, n.rank, n.at,
                coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign
         FROM n
-        JOIN ss_businesses b ON b.id = n.business_id
+        JOIN ss_businesses b ON b.id = n.business_id AND b.accepted_at IS NOT NULL
         WHERE NOT EXISTS (SELECT 1 FROM ss_stage_events x
                           WHERE x.business_id = n.business_id AND x.to_stage = n.stage AND x.id < n.id)
     ),
@@ -4341,7 +4346,7 @@ BEGIN
                f.stage,
                (nx.business_id IS NOT NULL) AS moved
         FROM first_entry f
-        JOIN ss_businesses b ON b.id = f.business_id
+        JOIN ss_businesses b ON b.id = f.business_id AND b.accepted_at IS NOT NULL
         LEFT JOIN first_entry nx ON nx.business_id = f.business_id
                                 AND ss_stage_rank(nx.stage) = ss_stage_rank(f.stage) + 1
     ),

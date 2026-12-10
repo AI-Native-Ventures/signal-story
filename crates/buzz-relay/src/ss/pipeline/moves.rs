@@ -280,6 +280,20 @@ pub struct MoveOptions {
 /// It takes the transaction itself, not a connection: the card's row lock and the stale check
 /// only mean something while the caller's transaction is open, so a plain connection does not
 /// compile.
+///
+/// LOCK ORDER. A move takes its locks in this order, and anything that joins its transaction
+/// (a hook, a caller that does more work before or after) must keep to it, or two transactions
+/// can deadlock:
+///
+/// 1. the card's row (`lock_card`, `FOR UPDATE`);
+/// 2. the stage rollup's advisory lock, taken by the trigger when the stage event is inserted
+///    (`pg_advisory_xact_lock(hashtext('ss_stage_rollup'))`, held until the commit);
+/// 3. whatever the hooks lock (a Phase 3 hook may lock other rows);
+/// 4. the activity log's chain lock (`activity::record`, last, right before the commit).
+///
+/// So a transaction that already holds the activity chain lock, or the row of another card,
+/// must not write a stage event afterwards: it would take 2 after 4 (or after another card's
+/// row) while a move takes them the other way round.
 pub async fn move_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     mv: Move,
