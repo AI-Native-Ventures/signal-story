@@ -10,7 +10,7 @@ import {
   useChannelMembersQuery,
   useChannelsQuery,
 } from "@/features/channels/hooks";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import type { MentionSuggestion } from "@/features/messages/ui/MentionAutocomplete";
 import {
   filterCachedAgentSuggestions,
@@ -151,7 +151,7 @@ export function useMentions(
     : null;
   const membersQuery = useChannelMembersQuery(channelId);
   const members = externalMembers ?? membersQuery.data;
-  const isArchivedDiscovery = useIsArchivedPredicate();
+
   const managedAgentsQuery = useManagedAgentsQuery();
   const relayAgentsQuery = useRelayAgentsQuery();
   const teamMemberPubkeys = useCompanyAgentPubkeys(
@@ -313,7 +313,7 @@ export function useMentions(
         activePersonas,
         canSearchGlobalUsers,
         currentPubkey,
-        isArchived: isArchivedDiscovery,
+
         managedAgentDirectoryReady,
         managedAgentNamesByPubkey,
         managedAgentPersonaIds,
@@ -338,7 +338,7 @@ export function useMentions(
       userSearchResults,
       canSearchGlobalUsers,
       currentPubkey,
-      isArchivedDiscovery,
+
       managedAgentDirectoryReady,
       managedAgentNamesByPubkey,
       managedAgentPersonaIds,

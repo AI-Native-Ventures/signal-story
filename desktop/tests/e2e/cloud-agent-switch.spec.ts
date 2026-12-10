@@ -193,26 +193,6 @@ test("a stale flip shows where the agent really works", async ({ page }) => {
   );
 });
 
-test("out of AI credit shows one card with Top up and Move to This Mac", async ({
-  page,
-}) => {
-  await openScoutDm(page, {
-    placement: { home: "cloud", status: "outOfCredit" },
-  });
-  const card = page.getByTestId("agent-home-card");
-  await expect(card).toBeVisible();
-  await expect(card).toHaveAttribute("data-notice", "outOfCredit");
-  await expect(card.getByTestId("agent-home-card-message")).toHaveText(
-    "Out of AI credit.",
-  );
-  await expect(card.getByRole("button", { name: "Top up" })).toBeVisible();
-  await card.getByRole("button", { name: "Move to This Mac" }).click();
-  await expect(page.getByTestId("agent-home-trigger")).toHaveText(
-    "Working on: This Mac",
-  );
-  await expect(page.getByTestId("agent-home-card")).toHaveCount(0);
-});
-
 test("a cloud agent that could not start offers Try again", async ({
   page,
 }) => {

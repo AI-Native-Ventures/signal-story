@@ -140,7 +140,9 @@ test("every file in screens/ uses only the library and tokens (scripts/ss-screen
     const source = readFileSync(path.join(screensDir, file), "utf8");
     if (source.includes(String.fromCodePoint(0x2014)))
       problems.push(`${file}: no em-dash`);
-    for (const v of scanScreenSource(file, source)) {
+    for (const v of scanScreenSource(file, source, {
+      dir: screensDir,
+    })) {
       problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
     }
   }

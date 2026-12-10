@@ -10,7 +10,6 @@ import {
   getSharedChannelIds,
 } from "@/features/agents/lib/agentAutocompleteEligibility";
 import { useChannelsQuery } from "@/features/channels/hooks";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
 import {
   useFlattenedUserSearchResults,
   useInfiniteUserSearchQuery,
@@ -98,7 +97,6 @@ export function useNewMessageRecipients({
     limit: DIRECTORY_PAGE_SIZE,
   });
   const userSearchResults = useFlattenedUserSearchResults(userSearchQuery.data);
-  const isArchivedDiscovery = useIsArchivedPredicate();
 
   const searchResults = React.useMemo(() => {
     const candidatesByPubkey = new Map<string, NewMessageRecipientCandidate>();
@@ -130,7 +128,6 @@ export function useNewMessageRecipients({
       if (
         pubkey === currentPubkeyNormalized ||
         (!options.includeSelected && selectedPubkeys.has(pubkey)) ||
-        isArchivedDiscovery(pubkey) ||
         (candidate.isAgent && !eligibleAgentPubkeys.has(pubkey))
       ) {
         return;
@@ -222,7 +219,6 @@ export function useNewMessageRecipients({
     channelsQuery.data,
     currentPubkey,
     deferredSearchQuery,
-    isArchivedDiscovery,
     managedAgentsQuery.data,
     relayAgentsQuery.data,
     selectedPubkeys,

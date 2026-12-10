@@ -1,7 +1,6 @@
 import { Search } from "lucide-react";
 import * as React from "react";
 
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
 import {
   useFlattenedUserSearchResults,
   useInfiniteUserSearchQuery,
@@ -52,7 +51,7 @@ export function PersonaShareRecipients({
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const deferredSearchQuery = React.useDeferredValue(searchQuery.trim());
   const identityQuery = useIdentityQuery();
-  const isArchived = useIsArchivedPredicate();
+
   const selectedPubkeys = React.useMemo(
     () => new Set(selectedUsers.map((user) => normalizePubkey(user.pubkey))),
     [selectedUsers],
@@ -77,8 +76,7 @@ export function PersonaShareRecipients({
         !user.isAgent &&
         pubkey !== currentPubkey &&
         !excludedPubkeySet.has(pubkey) &&
-        !selectedPubkeys.has(pubkey) &&
-        !isArchived(pubkey)
+        !selectedPubkeys.has(pubkey)
       );
     });
 
@@ -93,7 +91,7 @@ export function PersonaShareRecipients({
     deferredSearchQuery,
     excludedPubkeySet,
     identityQuery.data?.pubkey,
-    isArchived,
+
     selectedPubkeys,
     userSearchResults,
   ]);

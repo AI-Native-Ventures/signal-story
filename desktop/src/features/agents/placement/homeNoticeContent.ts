@@ -17,6 +17,10 @@ export type HomeNoticeAction = {
 };
 
 /** The text and actions of one card, from the exact copy. */
+function topUpActions(topUp: (() => void) | undefined): HomeNoticeAction[] {
+  return topUp ? [{ label: TOP_UP_ACTION, onClick: topUp, primary: true }] : [];
+}
+
 export function homeNoticeContent(
   kind: HomeNoticeKind,
   name: string,
@@ -24,7 +28,8 @@ export function homeNoticeContent(
     moveToCloud: () => void;
     moveToMac: () => void;
     retry: () => void;
-    topUp: () => void;
+    /** Omitted when this build has no way to add credit; the action is then left out. */
+    topUp?: () => void;
   },
 ): { message: string; actions: HomeNoticeAction[] } {
   switch (kind) {
@@ -43,7 +48,7 @@ export function homeNoticeContent(
       return {
         message: OUT_OF_CREDIT_MESSAGE,
         actions: [
-          { label: TOP_UP_ACTION, onClick: handlers.topUp, primary: true },
+          ...topUpActions(handlers.topUp),
           { label: MOVE_TO_MAC_ACTION, onClick: handlers.moveToMac },
         ],
       };
@@ -51,7 +56,7 @@ export function homeNoticeContent(
       return {
         message: FREE_AI_BUSY_MESSAGE,
         actions: [
-          { label: TOP_UP_ACTION, onClick: handlers.topUp, primary: true },
+          ...topUpActions(handlers.topUp),
           { label: MOVE_TO_MAC_ACTION, onClick: handlers.moveToMac },
         ],
       };

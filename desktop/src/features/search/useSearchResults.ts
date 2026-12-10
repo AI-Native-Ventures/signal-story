@@ -4,7 +4,7 @@ import {
   useManagedAgentsQuery,
   useRelayAgentsQuery,
 } from "@/features/agents/hooks";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import {
   useUserSearchQuery,
   useUsersBatchQuery,
@@ -121,7 +121,7 @@ export function useSearchResults({
   const [query, setQuery] = React.useState("");
   const [debouncedQuery, setDebouncedQuery] = React.useState("");
   const [selectedIndex, setSelectedIndex] = React.useState(0);
-  const isArchivedDiscovery = useIsArchivedPredicate();
+
   const parsedQuery = React.useMemo(
     () => parseSearchOperators(debouncedQuery),
     [debouncedQuery],
@@ -347,10 +347,6 @@ export function useSearchResults({
     const addCandidate = (candidate: UserSearchResult) => {
       const pubkey = normalizePubkey(candidate.pubkey);
 
-      if (isArchivedDiscovery(pubkey)) {
-        return;
-      }
-
       const isKnownAgent =
         candidate.isAgent ||
         managedAgentPubkeys.has(pubkey) ||
@@ -431,8 +427,8 @@ export function useSearchResults({
     eligibleAgentPubkeys,
     fuzzyUserCandidatesQuery.data,
     ftsQuery,
-    isArchivedDiscovery,
     limit,
+
     managedAgentPubkeys,
     managedAgentsQuery.data,
     relayAgentPubkeys,

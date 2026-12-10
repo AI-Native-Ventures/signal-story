@@ -1,16 +1,11 @@
-import type { AddCommunityPrefillRequest } from "@/features/communities/addCommunityPrefill";
 import type { Community } from "@/features/communities/types";
-import type { LeaveCommunityResult } from "@/features/communities/leaveCommunity";
 import type { useSidebarRelayConnectionCard } from "@/features/sidebar/ui/useSidebarRelayConnectionCard";
 import type { SettingsSection } from "@/features/settings/ui/SettingsPanels";
-import type { UserStatusInput } from "@/features/user-status/types";
 import type {
   Channel,
   ChannelVisibility,
-  PresenceStatus,
   Profile,
   SearchHit,
-  UserStatus,
 } from "@/shared/api/types";
 
 export type CollapsibleSidebarGroup = "starred" | "channels" | "directMessages";
@@ -18,19 +13,15 @@ export type CollapsibleSidebarGroup = "starred" | "channels" | "directMessages";
 export type CreateChannelKind = "stream";
 
 export type AppSidebarProps = {
-  addCommunityPrefill?: AddCommunityPrefillRequest | null;
   activeCommunity: Community | null;
   channels: Channel[];
   currentPubkey?: string;
   fallbackDisplayName?: string;
   homeBadgeCount: number;
-  isAddCommunityOpen?: boolean;
-  workspaceDialogMode: "add-community" | "create" | "join";
   isLoading: boolean;
   isCreatingChannel: boolean;
   profile?: Profile;
   relayConnectionCard: ReturnType<typeof useSidebarRelayConnectionCard>;
-  selfPresenceStatus: PresenceStatus;
   showSidebarCollapseButton: boolean;
   errorMessage?: string;
   selectedChannelId: string | null;
@@ -43,23 +34,17 @@ export type AppSidebarProps = {
     | "clients"
     | "work"
     | "business"
-    | "team"
-    | "pins";
+    | "team";
   unreadChannelCounts: ReadonlyMap<string, number>;
   unreadChannelIds: ReadonlySet<string>;
   highPriorityUnreadChannelIds: ReadonlySet<string>;
   previewActivityChannelIds: ReadonlySet<string>;
-  communities: Community[];
-  onAddCommunity: (community: Community) => void;
-  onAddCommunityOpenChange?: (open: boolean) => void;
   onCreateChannel: (input: {
     name: string;
     description?: string;
     visibility: ChannelVisibility;
     ttlSeconds?: number;
   }) => Promise<void>;
-  onOpenWorkspaceDialog: (mode: "create" | "join") => void;
-  onOpenWorkspaceSettings: () => void;
   onSendFeedback?: () => void;
   onHideDm: (channelId: string) => void;
   onMarkChannelUnread: (channelId: string) => void;
@@ -81,13 +66,6 @@ export type AppSidebarProps = {
   searchChannels: Channel[];
   searchFocusRequests: readonly [global: number, channel: number];
   onSelectSettings: (section?: SettingsSection) => void;
-  onSetPresenceStatus?: (status: "online" | "away" | "offline") => void;
-  onSetUserStatus: (status: UserStatusInput) => void;
-  onClearUserStatus: () => void;
-  onSwitchCommunity: (id: string) => void;
-  onRemoveWorkspace: (id: string) => Promise<LeaveCommunityResult | undefined>;
-  selfUserStatus?: UserStatus;
-  isPresencePending?: boolean;
   onNewMessage: () => void;
   onBackgroundClick?: () => void;
   isCreateChannelOpen?: boolean;

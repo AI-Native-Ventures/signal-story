@@ -4,7 +4,7 @@ import { revealElectronWindow } from "./window-activation.mjs";
 
 /*
  * React call sites -> Tauri command or event (verified against @tauri-apps/api 2.11.1):
- * - app/useCloseWindowShortcut.ts:49, features/huddle/components/HuddleBar.tsx:348,525 -> plugin:window|close
+ * - app/useCloseWindowShortcut.ts:49 -> plugin:window|close
  * - app/useTauriWindowDrag.ts:22, shared/ui/StartupWindowDragRegion.tsx:38 -> plugin:window|start_dragging
  * - shared/lib/useIsFullscreen.ts:21,28 -> plugin:window|is_fullscreen and tauri://resize
  * - shared/theme/ThemeProvider.tsx:605-606 -> tauri://theme-changed
@@ -14,12 +14,11 @@ import { revealElectronWindow } from "./window-activation.mjs";
  * - features/settings/ui/SettingsView.tsx:165, hooks/useSendFeedback.ts:16 -> plugin:app|version
  * - features/onboarding/ui/KeyringLockedScreen.tsx:80, RecoveryScreen.tsx:35, settings/hooks/use-updater.ts:121 -> plugin:process|restart
  * - settings/hooks/use-updater.ts:159 -> plugin:updater|check; communities/communityStorage.ts:25,28 -> plugin:path|resolve_directory
- * - features/huddle/components/MicControls.tsx:304, messages/lib/useLinkEditor.tsx:231, shared/ui/markdown/ExternalLinkAnchor.tsx:74 -> plugin:opener|open_url
+ * - messages/lib/useLinkEditor.tsx:231, shared/ui/markdown/ExternalLinkAnchor.tsx:74 -> plugin:opener|open_url
  * - features/onboarding/ui/JoinPolicyNotice.tsx:80,94, SetupStep.tsx:312,896, profile/ui/NostrBindConsentDialog.tsx:127,138 -> plugin:opener|open_url
  * - features/agents/ui/AgentCardMintDialog.tsx:247, settings/SidebarUpdateCard.tsx:106, UpdateIndicator.tsx:88, UpdateChecker.tsx:97 -> plugin:opener|open_url
  * - features/settings/ui/HarnessCatalogDialog.tsx:512, HarnessesSettingsPanel.tsx:54, HarnessRow.tsx:139,146 -> plugin:opener|open_url
  * - features/notifications/lib/desktop.ts:158 -> plugin:notification|is_permission_granted; :181,186 -> window.Notification.requestPermission, no IPC command
- * - features/huddle/lib/huddleWindow.ts:14 reads the current window label from renderer metadata, with no invoke.
  * - plugin:app|name is supported for the Tauri app API but has no current desktop/src call site.
  */
 

@@ -58,7 +58,7 @@
 }
 
 @media (hover: hover) {
-  .ss-switch:not([aria-disabled="true"], [aria-busy="true"]):hover {
+  .ss-switch:not([aria-disabled="true"], [aria-busy="true"], [aria-readonly="true"]):hover {
     box-shadow: var(--ss-shadow-halo-4);
   }
 }
@@ -68,7 +68,7 @@
   transform: var(--ss-phone-button-primary-pressed-transform);
 }
 
-.ss-switch:not([aria-disabled="true"], [aria-busy="true"]):active {
+.ss-switch:not([aria-disabled="true"], [aria-busy="true"], [aria-readonly="true"]):active {
   box-shadow: var(--ss-shadow-halo-4);
   transform: var(--ss-phone-button-primary-pressed-transform);
 }

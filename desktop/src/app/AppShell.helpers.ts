@@ -11,8 +11,7 @@ export type AppView =
   | "clients"
   | "work"
   | "business"
-  | "team"
-  | "pins";
+  | "team";
 
 const WINDOW_DRAG_HANDLE_HEIGHT = 44;
 const TAURI_DRAG_REGION_ATTR = "data-tauri-drag-region";
@@ -221,13 +220,6 @@ export function deriveShellRoute(pathname: string): {
   selectedChannelId: string | null;
   selectedView: AppView;
 } {
-  if (pathname.startsWith("/channels/pins/")) {
-    return {
-      selectedChannelId: null,
-      selectedView: "pins",
-    };
-  }
-
   if (pathname.startsWith("/channels/")) {
     const [, , rawChannelId] = pathname.split("/");
     return {
@@ -268,11 +260,7 @@ export function deriveShellRoute(pathname: string): {
     };
   }
 
-  if (
-    pathname === "/team" ||
-    pathname.startsWith("/team/") ||
-    pathname.startsWith("/hire/")
-  ) {
+  if (pathname === "/team" || pathname.startsWith("/team/")) {
     return {
       selectedChannelId: null,
       selectedView: "team",

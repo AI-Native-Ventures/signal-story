@@ -1,0 +1,74 @@
+{
+  "needsCount": 5,
+  "tabs": {
+    "now": 3,
+    "approvals": 16
+  },
+  "signedIn": [
+    {
+      "id": "meta",
+      "label": "Meta Business Suite",
+      "usedBy": "Publisher",
+      "agentsMay": "prepare_you_approve",
+      "hourly": 20,
+      "signedInAs": "Signal Story",
+      "signIn": "good"
+    },
+    {
+      "id": "google-business",
+      "label": "Google Business Profile",
+      "usedBy": "Success",
+      "agentsMay": "prepare_you_approve",
+      "hourly": 10,
+      "signedInAs": "Signal Story",
+      "signIn": "good"
+    },
+    {
+      "id": "registrar",
+      "label": "Address registrar",
+      "usedBy": "Designer",
+      "agentsMay": "buy_from_balance",
+      "hourly": 5,
+      "signedInAs": "Signal Story",
+      "signIn": "good"
+    }
+  ],
+  "noSignIn": [
+    {
+      "id": "lead-pages",
+      "label": "A lead's website and public Facebook page",
+      "usedBy": "Scout, Designer",
+      "agentsMay": "read_only",
+      "hourly": 60
+    },
+    {
+      "id": "maps",
+      "label": "Google Maps",
+      "usedBy": "Scout",
+      "agentsMay": "read_only",
+      "hourly": 60
+    },
+    {
+      "id": "own-sites",
+      "label": "Our own previews and live websites",
+      "usedBy": "Designer",
+      "agentsMay": "read_only",
+      "hourly": null
+    }
+  ],
+  "clientPages": {
+    "facebookPages": 5,
+    "instagram": {
+      "have": 3,
+      "of": 4
+    },
+    "passwordsHeld": "none"
+  },
+  "earnTrust": {
+    "afterApprovals": 20,
+    "scope": "scheduling",
+    "oneMistakeTakesItBack": true
+  },
+  "signInsLive": "on_this_computer_locked",
+  "agentsCanReadPasswords": "never"
+}

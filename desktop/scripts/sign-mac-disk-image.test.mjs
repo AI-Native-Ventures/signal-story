@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 
 import {
   assertFeedOmitsDiskImage,
@@ -20,15 +18,8 @@ import {
 
 // The Mac disk image is the file people download from the website. The app
 // inside it was already signed and notarized, but the disk image itself was
-// not. These tests pin the step that signs, notarizes and staples it, and the
-// workflow wiring that runs that step on every signed Mac release.
-
-const packageWorkflowPath = fileURLToPath(
-  new URL("../../.github/workflows/electron-package.yml", import.meta.url),
-);
-const packageJsonPath = fileURLToPath(
-  new URL("../package.json", import.meta.url),
-);
+// not. These tests pin the step that signs, notarizes and staples it. The
+// workflow that ran the step was removed in the first cut.
 
 const DISK_IMAGE = "Colony-1.2.3-arm64-SIGNED.dmg";
 const ENVIRONMENT = {
@@ -323,40 +314,4 @@ test("an unreadable answer from Apple is an error, never a pass", () => {
     id: "x",
     status: "Accepted",
   });
-});
-
-test("every signed Mac release runs the disk image step while credentials exist", async () => {
-  const workflow = parse(await readFile(packageWorkflowPath, "utf8"));
-  const steps = workflow.jobs.package.steps;
-  const indexOf = (name) => {
-    const index = steps.findIndex((step) => step.name === name);
-    assert.notEqual(index, -1, `package job has a step named "${name}"`);
-    return index;
-  };
-  const sign = indexOf("Sign, notarize and staple the Mac disk image");
-  const step = steps[sign];
-
-  assert.equal(
-    step.if,
-    "env.COLONY_RELEASE_BUILD == 'true' && matrix.platform == 'darwin' && needs.resolve-signing.outputs.mac_signed == 'true'",
-  );
-  assert.match(step.run, /pnpm --dir desktop run electron:sign-disk-image/);
-  assert.ok(
-    sign > indexOf("Build release installer and updater metadata"),
-    "the disk image exists before it is signed",
-  );
-  assert.ok(
-    sign < indexOf("Remove temporary signing credentials"),
-    "the signing keychain and notary key still exist",
-  );
-  assert.ok(
-    sign < indexOf("Upload release installer artifacts"),
-    "only the stapled disk image is uploaded",
-  );
-
-  const scripts = JSON.parse(await readFile(packageJsonPath, "utf8")).scripts;
-  assert.equal(
-    scripts["electron:sign-disk-image"],
-    "node ./scripts/sign-mac-disk-image.mjs",
-  );
 });

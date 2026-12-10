@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Check your phone</title></head>
+<body>
+<form action="/verify" method="post">
+  <p>We sent a six digit code to your phone.</p>
+  <label for="c">Enter the code</label>
+  <input id="c" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+  <button type="submit">Verify</button>
+</form>
+</body></html>

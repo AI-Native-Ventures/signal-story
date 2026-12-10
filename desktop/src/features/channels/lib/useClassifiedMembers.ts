@@ -4,7 +4,7 @@ import {
   useManagedAgentsQuery,
   useRelayAgentsQuery,
 } from "@/features/agents/hooks";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import type { ChannelMember } from "@/shared/api/types";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 
@@ -16,7 +16,6 @@ export function useClassifiedMembers(
 ) {
   const managedAgentsQuery = useManagedAgentsQuery();
   const relayAgentsQuery = useRelayAgentsQuery();
-  const isArchived = useIsArchivedPredicate();
 
   const managedAgents = managedAgentsQuery.data ?? [];
   const relayAgents = relayAgentsQuery.data ?? [];
@@ -49,19 +48,11 @@ export function useClassifiedMembers(
     [managedAgentPubkeys],
   );
 
-  // Archived wins over bot: a zombie agent should fold into "Archived", not
-  // appear as an active "Bot". This is NIP-IA's headline use case. Peel
-  // archived FIRST, then split the remainder into people/bots.
-  const { people, bots, archived } = React.useMemo(() => {
+  const { people, bots } = React.useMemo(() => {
     const peopleList: ChannelMember[] = [];
     const botList: ChannelMember[] = [];
-    const archivedList: ChannelMember[] = [];
 
     for (const member of members) {
-      if (isArchived(member.pubkey)) {
-        archivedList.push(member);
-        continue;
-      }
       if (isBot(member)) {
         botList.push(member);
       } else {
@@ -77,17 +68,15 @@ export function useClassifiedMembers(
     return {
       people: sort(peopleList),
       bots: sort(botList),
-      archived: sort(archivedList),
     };
-  }, [currentPubkey, isArchived, isBot, members]);
+  }, [currentPubkey, isBot, members]);
 
   return {
     people,
     bots,
-    archived,
     peopleCount: people.length,
     botCount: bots.length,
-    archivedCount: archived.length,
+
     isBot,
     isMyBot,
     managedAgentsQuery,

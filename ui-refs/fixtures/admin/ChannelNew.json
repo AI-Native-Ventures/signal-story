@@ -1,0 +1,20 @@
+{
+  "needsCount": 5,
+  "name": "royal-funeral",
+  "purpose": "Everything about one big client",
+  "agents": {
+    "designer": true,
+    "publisher": true,
+    "success": true,
+    "bookkeeper": false,
+    "scout": false,
+    "messenger": false,
+    "support": false
+  },
+  "postWhen": {
+    "start": false,
+    "needsPerson": true,
+    "finished": true
+  },
+  "tellMe": "named"
+}
