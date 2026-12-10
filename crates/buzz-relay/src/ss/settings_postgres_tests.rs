@@ -252,11 +252,12 @@ const APPEND_ONLY_1002: [&str; 6] = [
 /// Append-only tables added by later migrations. Add a table here in the same change as the
 /// migration that revokes UPDATE, DELETE and TRUNCATE on it from `ss_app`; the tests below then
 /// prove the refusal for it, and the guard stops it being forgotten.
-const APPEND_ONLY_LATER: [&str; 4] = [
+const APPEND_ONLY_LATER: [&str; 5] = [
     "ss_subscription_events",
     "ss_mrr_snapshots",
     "ss_stage_events",
     "ss_job_steps",
+    "ss_agent_instructions",
 ];
 
 /// Listed tables that a later migration has dropped. `ss_activity_stub` moved here when migration

@@ -4995,3 +4995,39 @@ CREATE TABLE ss_message_gloss (
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_message_gloss', 'Signal Story single community: the English reading of a French message');
+
+-- Migration 1511: ss agent rules.
+CREATE TABLE ss_agent_instructions (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    version     INTEGER     NOT NULL CHECK (version >= 1),
+    items       JSONB       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(items) = 'array'),
+    note        TEXT        NOT NULL DEFAULT '' CHECK (char_length(note) <= 200),
+    changed_by  UUID,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (agent_slug, version)
+);
+
+CREATE TABLE ss_agent_permissions (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    action_key  TEXT        NOT NULL CHECK (action_key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    level       TEXT        NOT NULL CHECK (level IN ('alone', 'ask_first', 'never')),
+    PRIMARY KEY (agent_slug, action_key)
+);
+
+CREATE TABLE ss_agent_limits (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    key         TEXT        NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    value       JSONB       NOT NULL,
+    PRIMARY KEY (agent_slug, key)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_instructions', 'Signal Story single community: append-only versions of an agent''s instructions'),
+    ('ss_agent_permissions',  'Signal Story single community: what each agent may do alone, ask first or never'),
+    ('ss_agent_limits',       'Signal Story single community: the numbers each agent works within');

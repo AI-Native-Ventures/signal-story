@@ -1118,27 +1118,54 @@ BEGIN
     END IF;
 END $$;
 
--- Signal Story Phase 6, language (migration 1510): pgschema does not run seed DML and does not
--- carry grants or REVOKEs. This block states the end state the migration leaves, and is safe to
--- run again.
+-- Signal Story Phase 6, language and agent rules (migrations 1510 and 1511): pgschema does not run
+-- seed DML and does not carry grants or REVOKEs. This block states the end state the migrations
+-- leave, and is safe to run again. ss_agent_instructions is append only for the relay role (and
+-- is in APPEND_ONLY_LATER in crates/buzz-relay/src/ss/settings_postgres_tests.rs).
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
-    ('ss_message_gloss', 'Signal Story single community: the English reading of a French message')
+    ('ss_message_gloss',      'Signal Story single community: the English reading of a French message'),
+    ('ss_agent_instructions', 'Signal Story single community: append-only versions of an agent''s instructions'),
+    ('ss_agent_permissions',  'Signal Story single community: what each agent may do alone, ask first or never'),
+    ('ss_agent_limits',       'Signal Story single community: the numbers each agent works within')
 ON CONFLICT (table_name) DO NOTHING;
 
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
-        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ss_message_gloss TO ss_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+            ss_message_gloss, ss_agent_instructions, ss_agent_permissions, ss_agent_limits
+        TO ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_message_gloss FROM ss_app;
-        IF NOT has_table_privilege('ss_app', 'public.ss_message_gloss', 'SELECT')
-           OR NOT has_table_privilege('ss_app', 'public.ss_message_gloss', 'INSERT')
-           OR NOT has_table_privilege('ss_app', 'public.ss_message_gloss', 'UPDATE')
-           OR has_table_privilege('ss_app', 'public.ss_message_gloss', 'DELETE')
-           OR has_table_privilege('ss_app', 'public.ss_message_gloss', 'TRUNCATE') THEN
-            RAISE EXCEPTION 'ss_message_gloss must give ss_app select, insert and update only after pgschema apply';
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_agent_instructions FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_agent_permissions, ss_agent_limits FROM ss_app;
+    END IF;
+END $$;
+
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        FOREACH tbl IN ARRAY ARRAY['ss_message_gloss', 'ss_agent_permissions', 'ss_agent_limits'] LOOP
+            IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'SELECT')
+               OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'INSERT')
+               OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+               OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
+               OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
+                RAISE EXCEPTION '% must give ss_app select, insert and update only after pgschema apply', tbl;
+            END IF;
+        END LOOP;
+        IF NOT has_table_privilege('ss_app', 'public.ss_agent_instructions', 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.ss_agent_instructions', 'INSERT')
+           OR has_table_privilege('ss_app', 'public.ss_agent_instructions', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_instructions', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_instructions', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_agent_instructions must be append-only for ss_app after pgschema apply';
         END IF;
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM _operator_global_tables WHERE table_name = 'ss_message_gloss') THEN
-        RAISE EXCEPTION 'ss_message_gloss must be operator-global after pgschema apply';
+    IF (SELECT count(*) FROM _operator_global_tables
+         WHERE table_name IN ('ss_message_gloss', 'ss_agent_instructions', 'ss_agent_permissions',
+                              'ss_agent_limits')) <> 4 THEN
+        RAISE EXCEPTION 'the four Phase 6 language and agent rules tables must be operator-global after pgschema apply';
     END IF;
 END $$;
