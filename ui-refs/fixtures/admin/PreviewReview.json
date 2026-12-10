@@ -1,0 +1,26 @@
+{
+  "needsAPerson": 5,
+  "business": "Zodwa Hair Studio",
+  "state": "Held back",
+  "pages": ["Home", "Prices", "Gallery", "Contact"],
+  "activePage": "Home",
+  "shotUrl": null,
+  "photos": [
+    { "label": "Photo 1", "flagged": false },
+    { "label": "Photo 2", "flagged": true },
+    { "label": "Photo 3", "flagged": true }
+  ],
+  "posts": [1, 2, 3, 4, 5, 6, 7],
+  "checks": [
+    { "label": "Name, address and phone match", "state": "pass" },
+    { "label": "Prices come from their own page", "state": "pass" },
+    {
+      "label": "Photos show this business",
+      "state": "flag",
+      "note": "2 photos show a barber shop"
+    },
+    { "label": "Spelling", "state": "pass" },
+    { "label": "Works on a phone", "state": "pass" }
+  ],
+  "note": "Swap photos 2 and 3 for ones from her Facebook page."
+}

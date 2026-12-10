@@ -1633,5 +1633,24 @@
       "paidAfterOpening": "Paid after opening"
     },
     "title": "Previews"
+  },
+  "previewReview": {
+    "checks": "Checks",
+    "crumb": "Previews",
+    "failed": "That did not go. Try again.",
+    "flagged": "Needs a look",
+    "noteLabel": "Tell Designer what to fix",
+    "photoFlagged": "{label}, flagged",
+    "posts": "First {count} posts",
+    "send": "Send to the owner",
+    "sendBack": "Send back to Designer",
+    "shot": "{page} page, as the owner will see it",
+    "shotAlt": "{page} page, as the owner will see it",
+    "state": {
+      "heldBack": "Held back",
+      "ready": "Ready",
+      "sent": "Sent"
+    },
+    "website": "Website"
   }
 }
