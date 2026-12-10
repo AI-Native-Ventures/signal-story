@@ -83,6 +83,8 @@ pub mod ss_p6;
 pub mod ss_settings;
 /// Signal Story pipeline: stage history, card moves and the board's reads.
 pub mod ss_stage_events;
+/// The pipeline board funnel: the per-day, per-week and all-time rollup of stage events.
+pub mod ss_stage_rollup;
 /// Durable completed snapshots from the isolated media-storage worker.
 pub mod storage_accounting;
 /// Thread metadata persistence.

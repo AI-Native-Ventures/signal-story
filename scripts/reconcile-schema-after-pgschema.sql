@@ -748,6 +748,11 @@ BEGIN
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stage_events, ss_job_steps FROM ss_app;
         GRANT SELECT, INSERT ON TABLE ss_stage_events, ss_job_steps TO ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_stop_list FROM ss_app;
+        -- The rollup is derived data: ss_app reads it, the SECURITY DEFINER trigger writes it.
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ss_stage_rollup FROM ss_app;
+        GRANT SELECT ON TABLE ss_stage_rollup TO ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_stage_rollup_add() FROM PUBLIC, ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_stage_rollup_rebuild() FROM PUBLIC, ss_app;
     END IF;
 END $$;
 
@@ -815,7 +820,7 @@ DO $$
 DECLARE
     fn text;
 BEGIN
-    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through', 'ss_stage_rank', 'ss_stage_rollup_add'] LOOP
+    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through', 'ss_stage_rollup_add', 'ss_stage_rollup_rebuild'] LOOP
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc
             WHERE proname = fn
@@ -848,6 +853,46 @@ BEGIN
           AND prosrc LIKE '%whatsapp_contacts%' AND prosrc LIKE '%whatsapp_messages%'
     ) THEN
         RAISE EXCEPTION 'ss_stop_list write-through must mirror the Colony opt-out state after pgschema apply';
+    END IF;
+END $$;
+
+-- The rollup is written only by its SECURITY DEFINER trigger and rebuild (ruling R166): both are
+-- owned by the table owner and pin search_path with pg_temp last, and ss_app (when the role exists)
+-- reads the table, cannot write it and cannot run either function by hand.
+DO $$
+DECLARE
+    fn text;
+    table_owner oid;
+BEGIN
+    SELECT relowner INTO table_owner
+      FROM pg_class WHERE oid = to_regclass(format('%I.%I', current_schema(), 'ss_stage_rollup'));
+    IF table_owner IS NULL THEN
+        RAISE EXCEPTION 'ss_stage_rollup is missing after pgschema apply';
+    END IF;
+    FOREACH fn IN ARRAY ARRAY['ss_stage_rollup_add', 'ss_stage_rollup_rebuild'] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc
+            WHERE proname = fn
+              AND pronamespace = to_regnamespace(current_schema())
+              AND prosecdef
+              AND proowner = table_owner
+              AND 'search_path=pg_catalog, public, pg_temp' = ANY (proconfig)
+        ) THEN
+            RAISE EXCEPTION '% must be SECURITY DEFINER, owned by the ss_stage_rollup owner, with search_path = pg_catalog, public, pg_temp after pgschema apply', fn;
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app')
+           AND has_function_privilege('ss_app', format('%I.%I()', current_schema(), fn), 'EXECUTE') THEN
+            RAISE EXCEPTION '% must not be executable by ss_app after pgschema apply', fn;
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        IF NOT has_table_privilege('ss_app', 'public.ss_stage_rollup', 'SELECT')
+           OR has_table_privilege('ss_app', 'public.ss_stage_rollup', 'INSERT')
+           OR has_table_privilege('ss_app', 'public.ss_stage_rollup', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_stage_rollup', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_stage_rollup', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_stage_rollup must give ss_app select only after pgschema apply';
+        END IF;
     END IF;
 END $$;
 

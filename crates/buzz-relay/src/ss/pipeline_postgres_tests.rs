@@ -748,7 +748,10 @@ async fn the_period_limits_the_percent() {
     assert_eq!(board["period"], "30d");
     let board = t.board("?period=all").await;
     assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 50);
+    // 7 days ago is the 2nd of December; the last seven Johannesburg days start on the 3rd.
     let board = t.board("?period=7d").await;
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], Value::Null);
+    let board = t.board("?period=8d").await;
     assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 0);
     // Nobody entered a column in the period: no percent at all, not a made-up zero.
     let board = t.board("?period=1d").await;
@@ -930,10 +933,479 @@ async fn column_pages_never_repeat_and_follow_the_filter() {
     assert_eq!(column(&board, "said_build_it")["more"], false);
 }
 
+/// Insert one stage event at an absolute instant.
+async fn event_at(t: &T, id: Uuid, to: &str, at: DateTime<Utc>) {
+    sqlx::query(
+        "INSERT INTO ss_stage_events (business_id, from_stage, to_stage, at, actor_kind, evidence_kind) \
+         VALUES ($1, NULL, $2, $3, 'system', 'system')",
+    )
+    .bind(id)
+    .bind(to)
+    .bind(at)
+    .execute(&t.app.db.owner)
+    .await
+    .expect("event");
+}
+
+type RollupRow = (String, chrono::NaiveDate, Uuid, String, i64, i64);
+
+/// Every row of the rollup, in key order, to compare two states of the table.
+async fn rollup_rows(t: &T) -> Vec<RollupRow> {
+    sqlx::query_as(
+        "SELECT grain::text, bucket, campaign_key, stage, entered, moved_on FROM ss_stage_rollup \
+         ORDER BY grain, bucket, campaign_key, stage",
+    )
+    .fetch_all(&t.app.db.owner)
+    .await
+    .expect("rollup rows")
+}
+
+/// R148: the percent is of the businesses that FIRST entered the column in the period. A
+/// business that entered before the period and moved on inside it is in neither number.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn entered_before_the_period_and_moved_inside_does_not_count() {
+    let t = T::new().await;
+    let early = t.lead("said_build_it").await;
+    let recent = t.lead("offer_sent").await;
+    event(&t, early, None, "offer_sent", Duration::days(100)).await;
+    event(
+        &t,
+        early,
+        Some("offer_sent"),
+        "said_build_it",
+        Duration::days(5),
+    )
+    .await;
+    event(&t, recent, None, "offer_sent", Duration::days(5)).await;
+    let board = t.board("?period=30d").await;
+    // One business entered Offer sent in the period and has not moved on: 0 percent. (Counting
+    // the event of `early` would give 1 of 1 = 100.)
+    assert_eq!(board["totals"]["offersSent"], 1);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 0);
+    assert_eq!(board["totals"]["saidBuildIt"], 1);
+    // Over all time both entered and one moved on.
+    let board = t.board("?period=all").await;
+    assert_eq!(board["totals"]["offersSent"], 2);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 50);
+}
+
+/// A week nobody entered a column in shows no figure (zero entered), not 100 percent.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_paused_week_has_nobody_entered_and_no_percent() {
+    let t = T::new().await;
+    let a = t.lead("said_build_it").await;
+    event(&t, a, None, "offer_sent", Duration::days(20)).await;
+    event(
+        &t,
+        a,
+        Some("offer_sent"),
+        "said_build_it",
+        Duration::days(2),
+    )
+    .await;
+    let board = t.board("?period=7d").await;
+    assert_eq!(board["totals"]["offersSent"], 0);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], Value::Null);
+    assert_eq!(board["whereTheyStop"], json!([]));
+    assert_eq!(board["totals"]["saidBuildIt"], 1);
+    assert_eq!(column(&board, "said_build_it")["moveOnPercent"], 0);
+}
+
+/// A business that bounces through a stage counts once, and moved never exceeds entered.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_bouncing_business_counts_once() {
+    let t = T::new().await;
+    let a = t.lead("offer_sent").await;
+    for (stage, days) in [
+        ("offer_sent", 6),
+        ("said_build_it", 5),
+        ("offer_sent", 4),
+        ("said_build_it", 3),
+        ("offer_sent", 2),
+    ] {
+        event(&t, a, None, stage, Duration::days(days)).await;
+    }
+    let board = t.board("?period=30d").await;
+    assert_eq!(board["totals"]["offersSent"], 1);
+    assert_eq!(board["totals"]["saidBuildIt"], 1);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 100);
+    let over: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ss_stage_rollup WHERE moved_on > entered")
+            .fetch_one(&t.app.db.owner)
+            .await
+            .expect("over");
+    assert_eq!(over, 0, "moved never exceeds entered");
+}
+
+/// The percent does not depend on the order the events arrive in: a business whose Said Build it
+/// event was written before its Offer sent event moved on just the same.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_order_events_arrive_in_does_not_matter() {
+    let t = T::new().await;
+    let forward = t.lead("said_build_it").await;
+    let backward = t.lead("said_build_it").await;
+    event(&t, forward, None, "offer_sent", Duration::days(3)).await;
+    event(&t, forward, None, "said_build_it", Duration::days(2)).await;
+    event(&t, backward, None, "said_build_it", Duration::days(2)).await;
+    event(&t, backward, None, "offer_sent", Duration::days(3)).await;
+    let board = t.board("?period=30d").await;
+    assert_eq!(board["totals"]["offersSent"], 2);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 100);
+}
+
+/// R149: a day is a Johannesburg day. 23:30 and 00:30 local fall on different days, and the
+/// UTC day would put both on the same one.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn days_are_johannesburg_days() {
+    let t = T::new().await;
+    let before = t.lead("offer_sent").await;
+    let after = t.lead("offer_sent").await;
+    // The test clock is 2026-12-09 12:00 in Johannesburg. 23:30 on the 8th is 21:30 UTC, 00:30 on
+    // the 9th is 22:30 UTC.
+    event_at(
+        &t,
+        before,
+        "offer_sent",
+        Utc.with_ymd_and_hms(2026, 12, 8, 21, 30, 0).unwrap(),
+    )
+    .await;
+    event_at(
+        &t,
+        after,
+        "offer_sent",
+        Utc.with_ymd_and_hms(2026, 12, 8, 22, 30, 0).unwrap(),
+    )
+    .await;
+    let one = t.board("?period=1d").await;
+    assert_eq!(
+        one["totals"]["offersSent"], 1,
+        "only 00:30 on the 9th is today"
+    );
+    let two = t.board("?period=2d").await;
+    assert_eq!(two["totals"]["offersSent"], 2);
+    let days: Vec<String> = sqlx::query_scalar(
+        "SELECT bucket::text FROM ss_stage_rollup WHERE grain = 'd' AND stage = 'offer_sent' ORDER BY bucket",
+    )
+    .fetch_all(&t.app.db.owner)
+    .await
+    .expect("buckets");
+    assert_eq!(days, ["2026-12-08", "2026-12-09"]);
+}
+
+/// The SQL stage order is the Rust one (the Rust order is the source).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn sql_stage_order_equals_the_rust_order() {
+    let t = T::new().await;
+    let board: Vec<&str> = Stage::ALL
+        .iter()
+        .filter(|s| **s != Stage::Lost)
+        .map(|s| s.as_str())
+        .collect();
+    let sql: Vec<String> = sqlx::query_scalar("SELECT unnest(ss_board_stages())")
+        .fetch_all(&t.app.db.owner)
+        .await
+        .expect("stages");
+    assert_eq!(sql, board);
+    for (i, stage) in board.iter().enumerate() {
+        let rank: i32 = sqlx::query_scalar("SELECT ss_stage_rank($1)")
+            .bind(stage)
+            .fetch_one(&t.app.db.owner)
+            .await
+            .expect("rank");
+        assert_eq!(usize::try_from(rank).unwrap(), i + 1, "{stage}");
+    }
+    let lost: i32 = sqlx::query_scalar("SELECT ss_stage_rank('lost')")
+        .fetch_one(&t.app.db.owner)
+        .await
+        .expect("rank");
+    assert_eq!(lost, 0);
+    let checks: Vec<String> = sqlx::query_scalar(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint \
+         WHERE conrelid = 'ss_stage_rollup'::regclass AND contype = 'c' \
+           AND pg_get_constraintdef(oid) LIKE '%not_contacted%'",
+    )
+    .fetch_all(&t.app.db.owner)
+    .await
+    .expect("check");
+    assert_eq!(checks.len(), 1);
+    for stage in &board {
+        assert!(checks[0].contains(stage), "{stage} in the table's check");
+    }
+}
+
+/// A deterministic pseudo-random run of events (including Lost, repeats and any order), checked
+/// three ways: the rollup the trigger kept against a plain Rust oracle for several periods, the
+/// percent against the pure rule, and a rebuild against what the trigger kept.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn trigger_rollup_matches_the_pure_rule_and_a_rebuild() {
+    use buzz_core::ss::stage::{move_on_percent, Entry};
+    use buzz_db::ss_stage_rollup::{self, johannesburg_date, RollupWindow};
+    use std::collections::{HashMap, HashSet};
+
+    let t = T::new().await;
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let stages: Vec<&str> = Stage::ALL.iter().map(|s| s.as_str()).collect();
+    // (business, stage, instant) in the order written.
+    let mut written: Vec<(Uuid, &str, DateTime<Utc>)> = Vec::new();
+    let mut ids = Vec::new();
+    for _ in 0..60 {
+        ids.push(t.lead("offer_sent").await);
+    }
+    for _ in 0..260 {
+        let id = ids[usize::try_from(next(ids.len() as u64)).unwrap()];
+        let stage = stages[usize::try_from(next(stages.len() as u64)).unwrap()];
+        let at = t0() - Duration::minutes(i64::try_from(next(70 * 24 * 60)).unwrap());
+        event_at(&t, id, stage, at).await;
+        written.push((id, stage, at));
+    }
+
+    // The oracle: first entry (lowest id, which is write order) per business and board stage.
+    let board_stages = &stages[..6];
+    let mut first: HashMap<(Uuid, &str), DateTime<Utc>> = HashMap::new();
+    let mut any: HashSet<(Uuid, &str)> = HashSet::new();
+    for (id, stage, at) in &written {
+        any.insert((*id, stage));
+        first.entry((*id, stage)).or_insert(*at);
+    }
+    let today = johannesburg_date(t0());
+    let mut conn = t.app.db.owner.acquire().await.expect("connection");
+    for days in [
+        Some(1),
+        Some(7),
+        Some(30),
+        Some(45),
+        Some(90),
+        Some(200),
+        None,
+    ] {
+        let window = RollupWindow::ending(today, days);
+        let rows = ss_stage_rollup::funnel(&mut conn, Default::default(), &window)
+            .await
+            .expect("funnel");
+        let row = rows.first().copied().unwrap_or_default();
+        let got = [
+            (row.entered_not_contacted, row.moved_not_contacted),
+            (row.entered_offer_sent, row.moved_offer_sent),
+            (row.entered_said_build_it, row.moved_said_build_it),
+            (row.entered_preview_sent, row.moved_preview_sent),
+            (row.entered_opened_not_paying, row.moved_opened_not_paying),
+            (row.entered_paying, 0),
+        ];
+        for (n, stage) in board_stages.iter().enumerate() {
+            let cohort: Vec<Uuid> = ids
+                .iter()
+                .copied()
+                .filter(|id| {
+                    first.get(&(*id, *stage)).is_some_and(|at| {
+                        days.is_none_or(|d| johannesburg_date(*at) > today - Duration::days(d))
+                    })
+                })
+                .collect();
+            let moved: Vec<Uuid> = if n < 5 {
+                cohort
+                    .iter()
+                    .copied()
+                    .filter(|id| any.contains(&(*id, board_stages[n + 1])))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let want = (
+                i64::try_from(cohort.len()).unwrap(),
+                i64::try_from(moved.len()).unwrap(),
+            );
+            assert_eq!(got[n], want, "{stage}, period {days:?}");
+            if n < 5 {
+                // The pure rule takes this column's cohort and who of it entered the next one.
+                let mut entries: Vec<Entry> = cohort
+                    .iter()
+                    .map(|id| Entry {
+                        business: *id,
+                        stage: Stage::parse(stage).unwrap(),
+                    })
+                    .collect();
+                entries.extend(moved.iter().map(|id| Entry {
+                    business: *id,
+                    stage: Stage::parse(board_stages[n + 1]).unwrap(),
+                }));
+                let pure = move_on_percent(&entries, Stage::parse(board_stages[n + 1]).unwrap());
+                assert_eq!(
+                    super::pipeline::percent(want.1, want.0).unwrap_or(0),
+                    pure,
+                    "{stage}, period {days:?}"
+                );
+            }
+        }
+    }
+    drop(conn);
+
+    // A rebuild writes exactly what the trigger kept.
+    let kept = rollup_rows(&t).await;
+    assert!(!kept.is_empty());
+    let written_rows: i64 = sqlx::query_scalar("SELECT ss_stage_rollup_rebuild()")
+        .fetch_one(&t.app.db.owner)
+        .await
+        .expect("rebuild");
+    assert_eq!(usize::try_from(written_rows).unwrap(), kept.len());
+    assert_eq!(rollup_rows(&t).await, kept);
+    let over: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ss_stage_rollup WHERE moved_on > entered")
+            .fetch_one(&t.app.db.owner)
+            .await
+            .expect("over");
+    assert_eq!(over, 0);
+}
+
+/// Many writers at once, all booking into the same hot rows: no deadlock, and the table is what a
+/// rebuild would write.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn concurrent_moves_do_not_deadlock_and_equal_a_rebuild() {
+    let t = T::new().await;
+    let mut ids = Vec::new();
+    for _ in 0..40 {
+        ids.push(t.lead("offer_sent").await);
+    }
+    let mut tasks = Vec::new();
+    for chunk in ids.chunks(5) {
+        let pool = t.app.db.owner.clone();
+        let chunk = chunk.to_vec();
+        let at = t0();
+        tasks.push(tokio::spawn(async move {
+            for (i, id) in chunk.iter().enumerate() {
+                let mut tx = pool.begin().await.expect("begin");
+                // Alternate the order so some businesses write the later stage first.
+                let order: [&str; 3] = if i % 2 == 0 {
+                    ["offer_sent", "said_build_it", "preview_sent"]
+                } else {
+                    ["preview_sent", "said_build_it", "offer_sent"]
+                };
+                for stage in order {
+                    sqlx::query(
+                        "INSERT INTO ss_stage_events (business_id, to_stage, at, actor_kind, evidence_kind) \
+                         VALUES ($1, $2, $3, 'system', 'system')",
+                    )
+                    .bind(id)
+                    .bind(stage)
+                    .bind(at)
+                    .execute(&mut *tx)
+                    .await
+                    .expect("event");
+                }
+                tx.commit().await.expect("commit");
+            }
+        }));
+    }
+    for task in tasks {
+        task.await.expect("writer");
+    }
+    let kept = rollup_rows(&t).await;
+    sqlx::query("SELECT ss_stage_rollup_rebuild()")
+        .execute(&t.app.db.owner)
+        .await
+        .expect("rebuild");
+    assert_eq!(rollup_rows(&t).await, kept);
+    let board = t.board("?period=all").await;
+    assert_eq!(board["totals"]["offersSent"], 40);
+    assert_eq!(column(&board, "offer_sent")["moveOnPercent"], 100);
+}
+
+/// R166: the app role reads the rollup and cannot write it, yet its stage events still update it
+/// (the trigger runs as the table owner).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_app_role_cannot_write_the_rollup_but_its_events_update_it() {
+    let t = T::new().await;
+    let app = &t.app.db.app;
+    let denied = |e: sqlx::Error| {
+        e.as_database_error()
+            .and_then(|d| d.code().map(|c| c.to_string()))
+            .as_deref()
+            == Some("42501")
+    };
+    // Direct writes of every kind are refused with permission denied.
+    for sql in [
+        "INSERT INTO ss_stage_rollup (grain, bucket, campaign_key, stage, entered, moved_on) \
+         VALUES ('t', DATE '1970-01-01', gen_random_uuid(), 'offer_sent', 5, 0)",
+        "UPDATE ss_stage_rollup SET entered = entered + 1",
+        "DELETE FROM ss_stage_rollup",
+        "TRUNCATE ss_stage_rollup",
+        "SELECT ss_stage_rollup_rebuild()",
+    ] {
+        let err = sqlx::query(sql)
+            .execute(app)
+            .await
+            .expect_err("the app role must not write the rollup");
+        assert!(denied(err), "{sql}");
+    }
+    // It can read.
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_stage_rollup")
+        .fetch_one(app)
+        .await
+        .expect("ss_app reads the rollup");
+    assert_eq!(before, 0);
+    // A stage event written as the app role still updates the rollup.
+    let id = t.lead("offer_sent").await;
+    sqlx::query(
+        "INSERT INTO ss_stage_events (business_id, from_stage, to_stage, at, actor_kind, evidence_kind) \
+         VALUES ($1, NULL, 'offer_sent', $2, 'system', 'system')",
+    )
+    .bind(id)
+    .bind(t0())
+    .execute(app)
+    .await
+    .expect("ss_app inserts a stage event");
+    let totals: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT grain::text, entered, moved_on FROM ss_stage_rollup WHERE stage = 'offer_sent' ORDER BY grain",
+    )
+    .fetch_all(app)
+    .await
+    .expect("rows");
+    assert_eq!(
+        totals,
+        vec![("d".into(), 1, 0), ("t".into(), 1, 0), ("w".into(), 1, 0)]
+    );
+    // The two functions are what the reconcile script asserts: definer, owned by the table
+    // owner, search_path pinned with pg_temp last.
+    let rows: Vec<(String, bool, bool, Vec<String>)> = sqlx::query_as(
+        "SELECT p.proname::text, p.prosecdef, p.proowner = c.relowner, p.proconfig \
+         FROM pg_proc p, pg_class c \
+         WHERE c.oid = 'ss_stage_rollup'::regclass \
+           AND p.proname IN ('ss_stage_rollup_add', 'ss_stage_rollup_rebuild') ORDER BY 1",
+    )
+    .fetch_all(&t.app.db.owner)
+    .await
+    .expect("catalog");
+    assert_eq!(rows.len(), 2);
+    for (name, definer, owned, config) in rows {
+        assert!(definer && owned, "{name}");
+        assert!(
+            config
+                .iter()
+                .any(|c| c == "search_path=pg_catalog, public, pg_temp"),
+            "{name}: {config:?}"
+        );
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn board_explain_at_500k() {
     use buzz_db::ss_stage_events::{self, BoardFilter};
+    use buzz_db::ss_stage_rollup::{johannesburg_date, RollupWindow};
     let t = T::new().await;
     super::leads_postgres_tests::seed_at_ten_times_launch(&t.app.db).await;
     let campaign: Uuid = sqlx::query_scalar(
@@ -948,25 +1420,46 @@ async fn board_explain_at_500k() {
         campaign: Some(campaign),
         ..Default::default()
     };
-    for (label, filter, since) in [
+    let today = johannesburg_date(Utc::now());
+    let cases: Vec<(&str, BoardFilter, RollupWindow)> = vec![
+        (
+            "7d",
+            BoardFilter::default(),
+            RollupWindow::ending(today, Some(7)),
+        ),
         (
             "30d",
             BoardFilter::default(),
-            Some(Utc::now() - Duration::days(30)),
+            RollupWindow::ending(today, Some(30)),
         ),
-        ("all time", BoardFilter::default(), None),
+        (
+            "90d",
+            BoardFilter::default(),
+            RollupWindow::ending(today, Some(90)),
+        ),
+        (
+            "all time",
+            BoardFilter::default(),
+            RollupWindow::ending(today, None),
+        ),
         (
             "30d by campaign",
             by_campaign,
-            Some(Utc::now() - Duration::days(30)),
+            RollupWindow::ending(today, Some(30)),
         ),
-    ] {
+        (
+            "all by campaign",
+            by_campaign,
+            RollupWindow::ending(today, None),
+        ),
+    ];
+    for (label, filter, window) in cases {
         // Once to warm the cache, then the one that is reported.
         let _ = ss_stage_events::explain_board(
             &mut conn,
             filter,
             Utc::now() - Duration::hours(72),
-            since,
+            &window,
         )
         .await
         .expect("warm-up");
@@ -974,7 +1467,7 @@ async fn board_explain_at_500k() {
             &mut conn,
             filter,
             Utc::now() - Duration::hours(72),
-            since,
+            &window,
         )
         .await
         .expect("plans");
@@ -987,7 +1480,13 @@ async fn board_explain_at_500k() {
     }
     drop(conn);
     // The whole board, as the route answers it, timed from the outside (warm, then five runs).
-    for query in ["", "?period=all", &format!("?campaign={campaign}")] {
+    for query in [
+        "",
+        "?period=7d",
+        "?period=90d",
+        "?period=all",
+        &format!("?campaign={campaign}"),
+    ] {
         let _ = t.client.get(&format!("/api/ss/pipeline{query}")).await;
         let mut times = Vec::new();
         for _ in 0..5 {
@@ -996,6 +1495,18 @@ async fn board_explain_at_500k() {
             assert_eq!(r.status(), 200, "{}", r.text());
             times.push(started.elapsed().as_secs_f64() * 1000.0);
         }
+        let body = t
+            .client
+            .get(&format!("/api/ss/pipeline{query}"))
+            .await
+            .text();
+        eprintln!(
+            "route /api/ss/pipeline{query}: {} bytes, {} campaign rows",
+            body.len(),
+            serde_json::from_str::<Value>(&body).unwrap()["byCampaign"]
+                .as_array()
+                .map_or(0, Vec::len)
+        );
         times.sort_by(|a, b| a.partial_cmp(b).unwrap());
         eprintln!(
             "route /api/ss/pipeline{query}: median {:.1} ms, worst {:.1} ms",
@@ -1021,6 +1532,47 @@ async fn board_explain_at_500k() {
     }
     times.sort_by(|a, b| a.partial_cmp(b).unwrap());
     summary.push(("move, median of five (warm)".to_owned(), times[2]));
+    // The trigger on a bulk insert: 5,000 first entries (one stage event for each of 5,000
+    // different businesses) in one statement, then 5,000 more as the second entry of the same
+    // stage (which the trigger must skip), then the whole table rebuilt.
+    let started = std::time::Instant::now();
+    let rows = sqlx::query(
+        "INSERT INTO ss_stage_events (business_id, from_stage, to_stage, at, actor_kind, evidence_kind) \
+         SELECT id, NULL, 'preview_sent', now(), 'system', 'system' FROM ss_businesses \
+         WHERE accepted_at IS NOT NULL ORDER BY id LIMIT 5000",
+    )
+    .execute(&t.app.db.owner)
+    .await
+    .expect("bulk insert")
+    .rows_affected();
+    let bulk = started.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("bulk insert of {rows} stage events with the trigger: {bulk:.0} ms");
+    summary.push((
+        "bulk insert 5,000 events, trigger on (first entries)".to_owned(),
+        bulk,
+    ));
+    let started = std::time::Instant::now();
+    sqlx::query(
+        "INSERT INTO ss_stage_events (business_id, from_stage, to_stage, at, actor_kind, evidence_kind) \
+         SELECT id, NULL, 'preview_sent', now(), 'system', 'system' FROM ss_businesses \
+         WHERE accepted_at IS NOT NULL ORDER BY id LIMIT 5000",
+    )
+    .execute(&t.app.db.owner)
+    .await
+    .expect("bulk insert again");
+    let again = started.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("bulk insert of 5,000 repeat entries with the trigger: {again:.0} ms");
+    summary.push((
+        "bulk insert 5,000 events, trigger on (repeat entries)".to_owned(),
+        again,
+    ));
+    let started = std::time::Instant::now();
+    sqlx::query("SELECT ss_stage_rollup_rebuild()")
+        .execute(&t.app.db.owner)
+        .await
+        .expect("rebuild");
+    let rebuild = started.elapsed().as_secs_f64() * 1000.0;
+    summary.push(("rebuild the whole rollup".to_owned(), rebuild));
     eprintln!("\nSUMMARY (ms)");
     for (name, ms) in &summary {
         eprintln!("{ms:9.2}  {name}");

@@ -4137,67 +4137,167 @@ CREATE TABLE ss_test_clock (
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_test_clock', 'Signal Story single community: per-business test clock offsets (dev and canary only)');
 
--- migration 1115
-CREATE TABLE ss_stage_rollup (
-    day           DATE   NOT NULL,
-    campaign_key  UUID   NOT NULL,
-    stage         TEXT   NOT NULL CHECK (stage IN ('not_contacted', 'offer_sent', 'said_build_it',
-                                                   'preview_sent', 'opened_not_paying', 'paying')),
-    entered       BIGINT NOT NULL DEFAULT 0 CHECK (entered >= 0),
-    moved_on      BIGINT NOT NULL DEFAULT 0 CHECK (moved_on >= 0),
-    PRIMARY KEY (day, campaign_key, stage)
-);
-
-CREATE INDEX ss_stage_rollup_campaign_idx ON ss_stage_rollup (campaign_key, day);
-
--- The board order of a stage, 0 for anything that is not a board column (Lost).
-CREATE FUNCTION ss_stage_rank(stage TEXT) RETURNS integer
+-- migrations 1115 and 1116
+-- The board's stages in order: the one definition in SQL. A test compares it with
+-- buzz_core::ss::stage::Stage (the Rust order is the source).
+CREATE FUNCTION ss_board_stages() RETURNS TEXT[]
 LANGUAGE sql IMMUTABLE PARALLEL SAFE
-SET search_path = pg_catalog, pg_temp
 AS $$
-    SELECT CASE stage
-        WHEN 'not_contacted' THEN 1
-        WHEN 'offer_sent' THEN 2
-        WHEN 'said_build_it' THEN 3
-        WHEN 'preview_sent' THEN 4
-        WHEN 'opened_not_paying' THEN 5
-        WHEN 'paying' THEN 6
-        ELSE 0
-    END
+    SELECT ARRAY['not_contacted', 'offer_sent', 'said_build_it', 'preview_sent',
+                 'opened_not_paying', 'paying']::text[]
 $$;
 
+-- 1 to 6 for a board stage, 0 for anything else (Lost, NULL). No search_path pin: it names no
+-- table, and a pinned function cannot be inlined.
+CREATE FUNCTION ss_stage_rank(stage TEXT) RETURNS INTEGER
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+    SELECT coalesce(array_position(ss_board_stages(), stage), 0)
+$$;
+
+CREATE TABLE ss_stage_rollup (
+    grain         CHAR(1) NOT NULL CHECK (grain IN ('d', 'w', 't')),
+    bucket        DATE    NOT NULL,
+    campaign_key  UUID    NOT NULL,
+    stage         TEXT    NOT NULL CHECK (stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                                    'preview_sent', 'opened_not_paying', 'paying')),
+    entered       BIGINT  NOT NULL DEFAULT 0 CHECK (entered >= 0),
+    moved_on      BIGINT  NOT NULL DEFAULT 0 CHECK (moved_on >= 0),
+    CONSTRAINT ss_stage_rollup_total_bucket CHECK (grain <> 't' OR bucket = DATE '1970-01-01'),
+    PRIMARY KEY (grain, bucket, campaign_key, stage)
+);
+
+CREATE INDEX ss_stage_rollup_campaign_idx ON ss_stage_rollup (campaign_key, grain, bucket);
+
+-- Book the entries of one INSERT statement (any number of events) into the day, week and total
+-- rows, set-based. A statement-level trigger sees all its rows at once (the transition table),
+-- so 5,000 events cost one pass, not 5,000 trigger calls.
+--
+-- For each event that is the FIRST entry of its business into a board stage (no event of that
+-- business and stage with a lower id):
+--   entered:  one for its day.
+--   case (a): the business already has an event into the NEXT stage with a lower id: moved_on
+--             one for the same day (the move-on happened before this entry).
+--   case (b): the business has an earlier first entry into the PREVIOUS stage (lower id):
+--             moved_on one on that entry's day (this entry is the move-on).
+-- A pair of first entries is booked exactly once, by whichever of the two has the higher id, so
+-- the order the events arrive in does not matter.
 CREATE FUNCTION ss_stage_rollup_add() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
-DECLARE
-    campaign uuid;
-    event_day date := (NEW.at AT TIME ZONE 'UTC')::date;
 BEGIN
-    SELECT coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid)
-      INTO campaign
-      FROM ss_businesses b
-     WHERE b.id = NEW.business_id AND b.accepted_at IS NOT NULL;
-    IF NOT FOUND THEN
-        RETURN NULL;
-    END IF;
-    IF ss_stage_rank(NEW.to_stage) > 0 THEN
-        INSERT INTO ss_stage_rollup AS r (day, campaign_key, stage, entered)
-        VALUES (event_day, campaign, NEW.to_stage, 1)
-        ON CONFLICT (day, campaign_key, stage) DO UPDATE SET entered = r.entered + 1;
-        IF ss_stage_rank(NEW.from_stage) > 0 AND ss_stage_rank(NEW.to_stage) > ss_stage_rank(NEW.from_stage) THEN
-            INSERT INTO ss_stage_rollup AS r (day, campaign_key, stage, moved_on)
-            VALUES (event_day, campaign, NEW.from_stage, 1)
-            ON CONFLICT (day, campaign_key, stage) DO UPDATE SET moved_on = r.moved_on + 1;
-        END IF;
-    END IF;
+    -- One writer at a time into the rollup rows until its transaction ends, so two
+    -- transactions that write events in opposite stage orders cannot deadlock on the same rows.
+    -- Card moves already serialize on the activity chain, so this adds nothing to them; it is
+    -- taken before any row lock, and nothing holding it waits for a card row.
+    PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
+    WITH n AS (
+        SELECT e.id, e.business_id, e.to_stage AS stage, e.at, ss_stage_rank(e.to_stage) AS rank
+        FROM new_events e
+        WHERE ss_stage_rank(e.to_stage) > 0
+    ),
+    f AS (
+        SELECT n.id, n.business_id, n.stage, n.rank, n.at,
+               coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign
+        FROM n
+        JOIN ss_businesses b ON b.id = n.business_id
+        WHERE NOT EXISTS (SELECT 1 FROM ss_stage_events x
+                          WHERE x.business_id = n.business_id AND x.to_stage = n.stage AND x.id < n.id)
+    ),
+    lines AS (
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date AS day, f.campaign, f.stage,
+               1 AS entered, 0 AS moved
+        FROM f
+        UNION ALL
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date, f.campaign, f.stage, 0, 1
+        FROM f
+        WHERE f.rank < cardinality(ss_board_stages())
+          AND EXISTS (SELECT 1 FROM ss_stage_events x
+                      WHERE x.business_id = f.business_id
+                        AND x.to_stage = (ss_board_stages())[f.rank + 1] AND x.id < f.id)
+        UNION ALL
+        SELECT (p.at AT TIME ZONE 'Africa/Johannesburg')::date, f.campaign,
+               (ss_board_stages())[f.rank - 1], 0, 1
+        FROM f
+        CROSS JOIN LATERAL (SELECT x.at FROM ss_stage_events x
+                            WHERE x.business_id = f.business_id
+                              AND x.to_stage = (ss_board_stages())[f.rank - 1] AND x.id < f.id
+                            ORDER BY x.id LIMIT 1) p
+        WHERE f.rank > 1
+    ),
+    per_day AS (
+        SELECT day, campaign, stage, sum(entered) AS entered, sum(moved) AS moved
+        FROM lines GROUP BY day, campaign, stage
+    ),
+    grains AS (
+        SELECT 'd'::char(1) AS grain, day AS bucket, campaign, stage, entered, moved FROM per_day
+        UNION ALL
+        SELECT 'w', date_trunc('week', day::timestamp)::date, campaign, stage, sum(entered), sum(moved)
+        FROM per_day GROUP BY date_trunc('week', day::timestamp)::date, campaign, stage
+        UNION ALL
+        SELECT 't', DATE '1970-01-01', campaign, stage, sum(entered), sum(moved)
+        FROM per_day GROUP BY campaign, stage
+    )
+    INSERT INTO ss_stage_rollup AS r (grain, bucket, campaign_key, stage, entered, moved_on)
+    SELECT grain, bucket, campaign, stage, entered, moved FROM grains
+    ORDER BY grain, bucket, campaign, stage
+    ON CONFLICT (grain, bucket, campaign_key, stage)
+    DO UPDATE SET entered = r.entered + EXCLUDED.entered, moved_on = r.moved_on + EXCLUDED.moved_on;
     RETURN NULL;
 END
 $$;
 
 CREATE TRIGGER ss_stage_events_rollup
     AFTER INSERT ON ss_stage_events
-    FOR EACH ROW EXECUTE FUNCTION ss_stage_rollup_add();
+    REFERENCING NEW TABLE AS new_events
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_stage_rollup_add();
+
+-- Recompute every row from the stage events. Returns the number of rows written.
+CREATE FUNCTION ss_stage_rollup_rebuild() RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    written bigint;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
+    DELETE FROM ss_stage_rollup;
+    WITH first_entry AS (
+        SELECT DISTINCT ON (e.business_id, e.to_stage)
+               e.business_id, e.to_stage AS stage, e.at
+        FROM ss_stage_events e
+        WHERE ss_stage_rank(e.to_stage) > 0
+        ORDER BY e.business_id, e.to_stage, e.id
+    ),
+    cohort AS (
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date AS day,
+               coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign_key,
+               f.stage,
+               (nx.business_id IS NOT NULL) AS moved
+        FROM first_entry f
+        JOIN ss_businesses b ON b.id = f.business_id
+        LEFT JOIN first_entry nx ON nx.business_id = f.business_id
+                                AND ss_stage_rank(nx.stage) = ss_stage_rank(f.stage) + 1
+    ),
+    per_day AS (
+        SELECT day, campaign_key, stage, count(*) AS entered, count(*) FILTER (WHERE moved) AS moved_on
+        FROM cohort GROUP BY day, campaign_key, stage
+    )
+    INSERT INTO ss_stage_rollup (grain, bucket, campaign_key, stage, entered, moved_on)
+    SELECT 'd', day, campaign_key, stage, entered, moved_on FROM per_day
+    UNION ALL
+    SELECT 'w', date_trunc('week', day::timestamp)::date, campaign_key, stage, sum(entered), sum(moved_on)
+    FROM per_day GROUP BY date_trunc('week', day::timestamp)::date, campaign_key, stage
+    UNION ALL
+    SELECT 't', DATE '1970-01-01', campaign_key, stage, sum(entered), sum(moved_on)
+    FROM per_day GROUP BY campaign_key, stage;
+    GET DIAGNOSTICS written = ROW_COUNT;
+    RETURN written;
+END
+$$;
 
 CREATE INDEX ss_businesses_accepted_stage_changed_idx
     ON ss_businesses (stage, stage_changed_at DESC, id DESC)

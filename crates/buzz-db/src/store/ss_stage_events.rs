@@ -15,15 +15,15 @@
 //! * [`top_cards`]: seven branches, each an ordered index scan on the same index that stops at
 //!   five rows: 35 index entries.
 //! * [`column_page`]: the same scan, `limit + 1` rows, keyset.
-//! * [`funnel`]: the rows of `ss_stage_rollup` for the period (one row per day, campaign and
-//!   stage, kept by a trigger on `ss_stage_events`), summed per campaign. With an entrepreneur
-//!   filter: that entrepreneur's businesses (index) and their events (index on business and time).
+//! * the funnel (`ss_stage_rollup`): see that module.
 //! * [`lock_card`], [`set_stage`], [`insert_event`]: one row lock (primary key), one update, one
-//!   insert (and the trigger's two upserts).
+//!   insert (and the trigger's upserts, migration 1116).
 
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
+
+use super::ss_stage_rollup::{funnel_query, RollupWindow};
 
 /// One row of `ss_stage_events`.
 #[derive(Debug, Clone, FromRow)]
@@ -293,130 +293,13 @@ pub async fn column_page(
     q.build_query_as().fetch_all(&mut *conn).await
 }
 
-/// How many stage events of one campaign (or of none) entered each board stage in the period, and
-/// how many moved a business on from it to a later board stage.
-///
-/// Counted as events, not as distinct businesses: a business that went Offer sent, back to Not
-/// contacted and to Offer sent again counts twice (the rollup the board reads has no business id).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, FromRow)]
-pub struct FunnelRow {
-    /// The campaign, `None` for businesses no campaign found.
-    pub campaign_id: Option<Uuid>,
-    /// Entered Not contacted.
-    pub entered_not_contacted: i64,
-    /// Entered Offer sent.
-    pub entered_offer_sent: i64,
-    /// Entered Said Build it.
-    pub entered_said_build_it: i64,
-    /// Entered Preview sent.
-    pub entered_preview_sent: i64,
-    /// Entered Opened, not paying.
-    pub entered_opened_not_paying: i64,
-    /// Entered Paying.
-    pub entered_paying: i64,
-    /// Moved on from Not contacted.
-    pub moved_not_contacted: i64,
-    /// Moved on from Offer sent.
-    pub moved_offer_sent: i64,
-    /// Moved on from Said Build it.
-    pub moved_said_build_it: i64,
-    /// Moved on from Preview sent.
-    pub moved_preview_sent: i64,
-    /// Moved on from Opened, not paying.
-    pub moved_opened_not_paying: i64,
-}
-
-/// The funnel of the period, one row per campaign (and one for no campaign). The period starts at
-/// the beginning of the UTC day `since` falls in (`None`: all time).
-///
-/// With no entrepreneur filter it reads `ss_stage_rollup`; with one it reads that entrepreneur's
-/// businesses and their events (a few rows: the entrepreneur index, then the business index of
-/// `ss_stage_events`).
-pub async fn funnel(
-    conn: &mut PgConnection,
-    filter: BoardFilter,
-    since: Option<DateTime<Utc>>,
-) -> Result<Vec<FunnelRow>, sqlx::Error> {
-    funnel_query("", filter, since)
-        .build_query_as()
-        .fetch_all(&mut *conn)
-        .await
-}
-
-const FUNNEL_STAGES: [&str; 6] = [
-    "not_contacted",
-    "offer_sent",
-    "said_build_it",
-    "preview_sent",
-    "opened_not_paying",
-    "paying",
-];
-
-fn funnel_query(
-    prefix: &str,
-    filter: BoardFilter,
-    since: Option<DateTime<Utc>>,
-) -> QueryBuilder<Postgres> {
-    let mut q: QueryBuilder<Postgres> = QueryBuilder::new(prefix);
-    if filter.entrepreneur.is_some() {
-        q.push("SELECT b.campaign_id");
-        for stage in FUNNEL_STAGES {
-            q.push(format!(
-                ", count(*) FILTER (WHERE e.to_stage = '{stage}') AS entered_{stage}"
-            ));
-        }
-        for stage in &FUNNEL_STAGES[..5] {
-            q.push(format!(
-                ", count(*) FILTER (WHERE e.from_stage = '{stage}' \
-                   AND ss_stage_rank(e.to_stage) > ss_stage_rank(e.from_stage)) AS moved_{stage}"
-            ));
-        }
-        q.push(
-            " FROM ss_businesses b JOIN ss_stage_events e ON e.business_id = b.id \
-              WHERE b.accepted_at IS NOT NULL",
-        );
-        push_filter(&mut q, filter);
-        if let Some(since) = since {
-            q.push(" AND e.at >= (")
-                .push_bind(since)
-                .push(" AT TIME ZONE 'UTC')::date");
-        }
-        q.push(" GROUP BY b.campaign_id");
-    } else {
-        q.push(
-            "SELECT nullif(r.campaign_key, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign_id",
-        );
-        for stage in FUNNEL_STAGES {
-            q.push(format!(
-                ", coalesce(sum(r.entered) FILTER (WHERE r.stage = '{stage}'), 0)::bigint AS entered_{stage}"
-            ));
-        }
-        for stage in &FUNNEL_STAGES[..5] {
-            q.push(format!(
-                ", coalesce(sum(r.moved_on) FILTER (WHERE r.stage = '{stage}'), 0)::bigint AS moved_{stage}"
-            ));
-        }
-        q.push(" FROM ss_stage_rollup r WHERE true");
-        if let Some(campaign) = filter.campaign {
-            q.push(" AND r.campaign_key = ").push_bind(campaign);
-        }
-        if let Some(since) = since {
-            q.push(" AND r.day >= (")
-                .push_bind(since)
-                .push(" AT TIME ZONE 'UTC')::date");
-        }
-        q.push(" GROUP BY r.campaign_key");
-    }
-    q
-}
-
 /// The plans of the board's four reads (`EXPLAIN (ANALYZE, BUFFERS)`), each as its own list of
 /// lines, named. For the speed checks: they run the very statements the board runs.
 pub async fn explain_board(
     conn: &mut PgConnection,
     filter: BoardFilter,
     entered_before: DateTime<Utc>,
-    since: Option<DateTime<Utc>>,
+    window: &RollupWindow,
 ) -> Result<Vec<(&'static str, Vec<String>)>, sqlx::Error> {
     const EXPLAIN: &str = "EXPLAIN (ANALYZE, BUFFERS) ";
     let mut plans = Vec::new();
@@ -424,7 +307,7 @@ pub async fn explain_board(
         ("counts", column_counts_query(EXPLAIN, filter)),
         ("stuck", stuck_query(EXPLAIN, filter, entered_before)),
         ("cards", top_cards_query(EXPLAIN, filter, 5)),
-        ("funnel", funnel_query(EXPLAIN, filter, since)),
+        ("funnel", funnel_query(EXPLAIN, filter, window)),
     ] {
         let lines: Vec<String> = q.build_query_scalar().fetch_all(&mut *conn).await?;
         plans.push((name, lines));
