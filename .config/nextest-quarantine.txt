@@ -122,3 +122,10 @@ buzz-relay api::invites::postgres_tests::code_minted_for_one_community_fails_on_
 buzz-relay api::invites::postgres_tests::join_policy_gate_end_to_end
 buzz-relay api::invites::postgres_tests::mint_validates_max_uses_and_ttl_bounds
 buzz-relay api::invites::postgres_tests::owner_mints_and_new_pubkey_claims
+
+# buzz-db runtime::postgres_tests: 1 test
+# Cause: timing. The test cancels a pg_sleep(5) query, then gives recovery a 5 second window, the same length as the sleep, so a
+# busy runner can miss it ("cancelled in-flight query must return or replace its connection: Elapsed(())", tests.rs:315).
+# Passed in the full run on 130c458, failed in the full run on 1706286. Fix: make the window clearly longer than the sleep or
+# prove the cancel reaches the server, then delete the line.
+buzz-db runtime::postgres_tests::readiness_check_cancellation_balances_waiter_and_inflight_connection
