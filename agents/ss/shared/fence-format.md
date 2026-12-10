@@ -75,7 +75,7 @@ Each pack's header:
 
 | Pack | Header lines (placeholder fields) |
 | --- | --- |
-| Designer | `Job:`, `Preview:`, `Generation:`, `Tries left:` as JSON strings, the admin note as a JSON string, then `Findings from your last upload (codes only, trusted):` and the findings as `- {json}` lines or `none` |
+| Designer | `Job:` and `Preview:` as JSON strings, `Generation:` and `Tries left:` as bare numbers (`3`), `Note from the team (trusted):` and the admin note as a JSON string, then `Findings from your last upload (codes only, trusted):` and the findings as `- {json}` lines or `none`. The code is `agents/ss/designer/lib/get-job.mjs` |
 | Support | `jobId`, `threadId`, `messageId` as JSON strings, `generation` as a bare number, then `priceFacts:` and the price facts as `- {json}` lines or `none` |
 | Bookkeeper | `jobId` as a JSON string |
 
@@ -98,7 +98,7 @@ Each pack's header:
 
 The generic builder only sanitises, encodes and fences. These checks are the pack's own and must run before it calls the builder (a pack that skips them is wrong, not exempt). If one fails, the builder throws and the job fails with `bad_input`.
 
-1. The input matches the pack's schema (`job-input.schema.json`): every object is closed, so an unexpected property is refused at any depth, numbers have upper bounds, and a URL has no whitespace or control characters.
+1. The input matches the pack's schema (`job-input.schema.json`): every object is closed, so an unexpected property is refused at any depth, numbers have upper bounds, photos are local names only (`photoFiles`, R57), and the one URL, `listing.facebook.pageUrl`, is one of three exact Facebook shapes (R58).
 2. Designer only: no owner cell number is anywhere outside `facts.phone` and `facts.whatsapp`. The schema has a first pass regular expression; the code check below is the one that counts. This check is not in the shared code. It stays in the Designer pack.
 3. Support only: the reply guard (`agents/ss/support/lib/reply-lint.mjs`, mirrored by the server's `guard::check_reply`) runs on what the agent writes, not on the input.
 
@@ -113,7 +113,19 @@ Fail closed, on the sanitised copy. For every string in the input except `jobId`
 
 A chain of times with no word between them (for example `08:00-12:00, 13:00-17:00`) is long enough to look like a number and is refused. Write opening hours with words between the ranges, or as separate list items.
 
-URL fields (`photoUrls` and `listing.facebook.pageUrl`) are percent-decoded first and use a narrower rule, because image links carry long random digit strings that would otherwise be refused by chance. In a URL a run ends at a letter, a digit-free separator such as `/`, `_`, `.`, `?`, `&`, `=` or `:`, and the run is refused only when its digits, taken whole, are an SA mobile number: `0`, or `27`, or `0027`, with an optional `0`, then `[6-8]` and 8 digits, and nothing else. Separators inside a URL run are spaces, `-`, `(`, `)`, `+` and the other dash, space and invisible characters.
+The one URL field, `listing.facebook.pageUrl`, is not filtered with a list of separators (R58). It must be one of three exact shapes, and everything else is refused. A refused link is simply left off the site: the server drops it before it builds the input.
+
+First, on the sanitised copy: normalise with NFKC, then refuse the link when it holds a control character, also one that only appears after percent-decoding (`%00`, `%2500`). Then the link must match exactly one shape:
+
+| Shape | Pattern | Phone rule |
+|---|---|---|
+| (a) Vanity page | `^https://(www\.|m\.)?facebook\.com/[A-Za-z0-9.]{5,50}/?$` | Yes, on the name only, with the same function as the text fields (steps 1 to 4 above) |
+| (b) Profile id link | `^https://(www\.)?facebook\.com/profile\.php\?id=[0-9]{15,17}$` | No |
+| (c) New style page | `^https://(www\.)?facebook\.com/p/[A-Za-z0-9-]{1,80}-[0-9]{15,17}/?$` | No |
+
+Shapes (b) and (c) skip the phone rule because the digits are Facebook's own fixed id formats and are used only as a link target. Every visible phone number and every tel link on a page is checked against the job facts by the bundle checker, so an id cannot carry a number onto the site. A query string, a fragment, another host, `http`, a name with a comma, semicolon, star, at sign, exclamation mark, dollar sign, ampersand, equals sign, question mark or a combining mark, and an id of 14 or 18 digits are all refused. The job-input schema carries the same three patterns (`oneOf`); the phone rule on a vanity name is code only.
+
+Photos are never URLs (R57). The pack never carries an external photo link, because social network photo links expire and pages that hotlink them break. The server downloads the photos into the job working folder, and `photoFiles` lists only their local names, each matching `^photos/[0-9]{1,3}\.(jpg|jpeg|png|webp)$`. The URL phone rule does not apply to them; the schema pattern is the check, and a name outside it makes the input invalid.
 
 A real mobile number of the business inside a review or an About text will refuse the job. The server must remove such numbers before it builds the input, or pass the number only in `facts.phone` and `facts.whatsapp`.
 

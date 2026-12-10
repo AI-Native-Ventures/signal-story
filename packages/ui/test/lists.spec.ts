@@ -83,6 +83,18 @@ test.describe("table", () => {
     await expect(table.locator("tbody tr")).toHaveCount(3);
   });
 
+  test("a decorative row is hidden from the accessibility tree, the other rows are not", async ({ page }) => {
+    await open(page, "lists-live-table-decorative-row");
+    const table = page.getByRole("table", { name: "Tools by agent" });
+    await expect(table.locator("tbody tr")).toHaveCount(2);
+    await expect(table.locator("tbody tr").first()).toHaveAttribute("aria-hidden", "true");
+    await expect(table.locator("tbody tr").nth(1)).not.toHaveAttribute("aria-hidden");
+    // The tree holds the header row and the one real row: the names row is not a row, nor its words a row header.
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table.getByRole("rowheader")).toHaveCount(1);
+    await expect(table.getByRole("rowheader", { name: "Search Google Maps" })).toHaveCount(1);
+  });
+
   test("the table scrolls inside its own box instead of widening the page", async ({ page }) => {
     await open(page, "lists-live-table");
     const wrap = page.locator("[data-story] > *").first();

@@ -192,6 +192,28 @@ test.describe("status geometry matches the board element each pixel ref crops", 
   }
 });
 
+test.describe("inline badge", () => {
+  test("is part of its line: it adds no height, where a plain badge makes the line taller", async ({ page }) => {
+    const { root } = await open(page, "status-badge-inline");
+    await expect(root).toHaveAttribute("data-inline", "true");
+    await expect(root).toHaveText("Held back");
+    const heights = await page.evaluate(() => {
+      const badge = document.querySelector("[data-story] > *") as HTMLElement;
+      const line = document.createElement("div");
+      line.style.cssText = "font-size: 15px; width: 400px";
+      line.append("Result ", badge);
+      document.body.append(line);
+      const inline = line.getBoundingClientRect().height;
+      badge.removeAttribute("data-inline");
+      const box = line.getBoundingClientRect().height;
+      return { inline, box };
+    });
+    // A 15px line of text is under 21px; the plain badge is a 23px box on that line.
+    expect(heights.inline).toBeLessThan(21);
+    expect(heights.box).toBeGreaterThan(heights.inline);
+  });
+});
+
 test.describe("status looks with no pixel ref match the board's style", () => {
   test("Fits us now: small badge on white", async ({ page, browser }) => {
     const props = ["padding", "font-size", "font-weight", "border-radius", "background-color", "color"];
