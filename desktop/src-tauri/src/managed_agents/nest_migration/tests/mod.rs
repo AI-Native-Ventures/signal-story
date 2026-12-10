@@ -22,7 +22,7 @@ mod wipe;
 
 pub(super) const OLD: &str = ".buzz";
 pub(super) const NEW: &str = ".colony";
-pub(super) const INSTANCE: &str = "xyz.block.buzz.app";
+pub(super) const INSTANCE: &str = "za.co.signalstory.admin";
 pub(super) const DB_ROWS: i64 = 40;
 
 /// A throwaway home folder plus the app-data folder holding the journal.

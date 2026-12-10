@@ -479,8 +479,8 @@ export function DiscoveryCampaignDialog({
                 <>
                   <p className="c3mc-campaign-queue-hint">
                     {selectedCityCount <= 3
-                      ? "One campaign per city. Colony searches them at the same time, so you can close this and come back."
-                      : "One campaign per city. Colony searches 3 at a time, so you can close this and come back."}
+                      ? "One campaign per city. Signal Story searches them at the same time, so you can close this and come back."
+                      : "One campaign per city. Signal Story searches 3 at a time, so you can close this and come back."}
                   </p>
                   <div className="c3mc-campaign-target-row">
                     {targetField}
@@ -544,9 +544,9 @@ export function DiscoveryCampaignDialog({
                   After the search, look at each business's own website
                   <small id="c3d-qualification-hint">
                     Off by default. Switch it on to choose what to look for.
-                    Colony does this on your computer while it is open, with no
-                    AI and no cost. It notes simple facts you can filter on and
-                    Scout can mention.
+                    Signal Story does this on your computer while it is open,
+                    with no AI and no cost. It notes simple facts you can filter
+                    on and Scout can mention.
                   </small>
                 </span>
               </label>
@@ -638,9 +638,10 @@ export function DiscoveryCampaignDialog({
                   );
                 })}
                 <p className="c3d-qualification-note">
-                  Colony reads only each business&apos;s own public website, a
-                  few pages at most, and respects sites that ask not to be read.
-                  Anything it cannot check shows as <strong>Not checked</strong>
+                  Signal Story reads only each business&apos;s own public
+                  website, a few pages at most, and respects sites that ask not
+                  to be read. Anything it cannot check shows as{" "}
+                  <strong>Not checked</strong>
                   {", never as a problem."}
                 </p>
               </div>

@@ -315,7 +315,7 @@ export async function launchElectron(
   const nativeHost = process.env.COLONY_NATIVE_HOST;
   if (!nativeHost || !existsSync(nativeHost)) {
     throw new Error(
-      `COLONY_NATIVE_HOST must point to the built colony-native-host binary, got ${nativeHost ?? "unset"}`,
+      `COLONY_NATIVE_HOST must point to the built signal-story-host binary, got ${nativeHost ?? "unset"}`,
     );
   }
   if (!existsSync(path.join(desktopRoot, "dist", "index.html"))) {

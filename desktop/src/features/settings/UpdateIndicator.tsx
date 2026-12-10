@@ -45,7 +45,7 @@ const variants: Record<
   },
   "manual-required": {
     Icon: ExternalLink,
-    label: "Update available. Download the new version from colony.global.",
+    label: "Update available. Download the new version.",
     badgeColor: "bg-primary",
   },
   ready: {

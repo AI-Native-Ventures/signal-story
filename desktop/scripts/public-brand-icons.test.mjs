@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-test("public favicon is the committed Colony ant artwork", () => {
+test("public favicon is the committed Signal Story three-bar artwork", () => {
   const publicIcon = readFileSync(
-    new URL("../public/colony-icon.svg", import.meta.url),
+    new URL("../public/signal-story-icon.svg", import.meta.url),
     "utf8",
   );
   const nativeIcon = readFileSync(
-    new URL("../src-tauri/icons/colony-icon.svg", import.meta.url),
+    new URL("../src-tauri/icons/signal-story-icon.svg", import.meta.url),
     "utf8",
   );
   assert.equal(publicIcon.trim(), nativeIcon.trim());
   const entry = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(entry, /href="\/colony-icon\.svg"/);
+  assert.match(entry, /href="\/signal-story-icon\.svg"/);
   assert.equal(
     existsSync(new URL("../public/buzz.svg", import.meta.url)),
     false,

@@ -48,7 +48,9 @@ export function KeyRescueCard({
               {isMoving ? KEY_RESCUE_PENDING_LABEL : KEY_RESCUE_BUTTON_LABEL}
             </Button>
             {moveFailed ? (
-              <p role="alert">Colony could not start the move. Try again.</p>
+              <p role="alert">
+                Signal Story could not start the move. Try again.
+              </p>
             ) : null}
           </>
         ) : null}

@@ -225,15 +225,17 @@ test("findings carry the surface, the match and readable context", () => {
   assert.match(finding.context, /\.buzz\/gate-check\.md/u);
 });
 
-test("home verdict: a fresh install creates .colony and never .buzz", () => {
+test("home verdict: a fresh install creates .signal-story and never .buzz or .colony", () => {
   assert.equal(
-    homeVerdict({ before: ["Library"], after: ["Library", ".colony"] }).status,
+    homeVerdict({ before: ["Library"], after: ["Library", ".signal-story"] })
+      .status,
     "PASS",
   );
   assert.equal(
-    homeVerdict({ before: [], after: [".colony", ".buzz"] }).status,
+    homeVerdict({ before: [], after: [".signal-story", ".colony"] }).status,
     "FAIL",
   );
+  assert.equal(homeVerdict({ before: [], after: [".colony"] }).status, "FAIL");
   assert.equal(homeVerdict({ before: [], after: [".buzz"] }).status, "FAIL");
   assert.equal(
     homeVerdict({ before: [], after: ["Library"] }).status,
@@ -241,11 +243,16 @@ test("home verdict: a fresh install creates .colony and never .buzz", () => {
   );
   // A HOME that already had either folder proves nothing about a fresh install.
   assert.equal(
-    homeVerdict({ before: [".buzz"], after: [".buzz", ".colony"] }).status,
+    homeVerdict({ before: [".buzz"], after: [".buzz", ".signal-story"] })
+      .status,
     "BLOCKED",
   );
   assert.equal(
     homeVerdict({ before: [".colony"], after: [".colony"] }).status,
+    "BLOCKED",
+  );
+  assert.equal(
+    homeVerdict({ before: [".signal-story"], after: [".signal-story"] }).status,
     "BLOCKED",
   );
 });
@@ -266,13 +273,15 @@ test("prompt coverage: tool activity must have been seen before silence reads as
   );
 });
 
-test("nest folder log: a fresh HOME must choose .colony for reason fresh-install under that HOME", () => {
+test("nest folder log: a fresh HOME must choose .signal-story for reason build-scoped under that HOME", () => {
   const home = "/private/tmp/colony-fresh-home-abc";
   const line = (chosen, reason, folder) =>
     `noise\nbuzz-desktop: nest-folder: chosen=${chosen} reason=${reason} path=${folder}\nmore`;
   assert.equal(
-    nestFolderVerdict(line(".colony", "fresh-install", `${home}/.colony`), home)
-      .status,
+    nestFolderVerdict(
+      line(".signal-story", "build-scoped", `${home}/.signal-story`),
+      home,
+    ).status,
     "PASS",
   );
   assert.equal(
@@ -283,15 +292,13 @@ test("nest folder log: a fresh HOME must choose .colony for reason fresh-install
     "FAIL",
   );
   assert.equal(
-    nestFolderVerdict(
-      line(".colony", "colony-folder-only", `${home}/.colony`),
-      home,
-    ).status,
+    nestFolderVerdict(line(".colony", "build-scoped", `${home}/.colony`), home)
+      .status,
     "FAIL",
   );
   assert.equal(
     nestFolderVerdict(
-      line(".colony", "fresh-install", "/Users/real/.colony"),
+      line(".signal-story", "build-scoped", "/Users/real/.signal-story"),
       home,
     ).status,
     "FAIL",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-export const ELECTRON_BUNDLE_ID = "xyz.block.buzz.app.electron";
+export const ELECTRON_BUNDLE_ID = "za.co.signalstory.admin.electron";
 
 const SUPPORTED_PLATFORMS = new Set(["darwin", "win32"]);
 const SUPPORTED_ARCHITECTURES = new Set(["arm64", "x64"]);
@@ -68,7 +68,7 @@ export function electronPackagePaths({ desktop, platform, arch }) {
 
 export function nativeHostFilename(platform) {
   assertPlatform(platform);
-  return `colony-native-host${platform === "win32" ? ".exe" : ""}`;
+  return `signal-story-host${platform === "win32" ? ".exe" : ""}`;
 }
 
 export function sidecarFilenames(platform) {
@@ -149,7 +149,7 @@ export function ffmpegNoticeText({ bundle, configuration }) {
   return [
     `FFmpeg ${bundle.version}`,
     "",
-    "Colony includes FFmpeg, a separate program it runs to prepare voice notes,",
+    "Signal Story includes FFmpeg, a separate program it runs to prepare voice notes,",
     "videos and HEIC photos for upload. FFmpeg is licensed under the GNU Lesser",
     "General Public License, version 2.1 or later. The licence text is in",
     `${bundle.licenseFilename}, next to this file.`,
@@ -166,10 +166,10 @@ export function ffmpegNoticeText({ bundle, configuration }) {
     `  ${bundle.source.url}`,
     `  SHA-256 ${bundle.source.sha256}`,
     `  signed with the FFmpeg release key ${bundle.source.signingKeyFingerprint}`,
-    "The build script and its settings are in the Colony repository:",
+    "The build script and its settings are in the Signal Story repository:",
     "  desktop/ffmpeg-bundle/build.sh and manifest.json",
     "If you cannot get the source from those places, ask for a copy at",
-    "https://colony.global and it will be sent to you.",
+    "https://github.com/AI-Native-Ventures/signal-story/releases and it will be sent to you.",
     "",
     "Build configuration",
     "-------------------",

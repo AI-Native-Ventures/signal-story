@@ -107,11 +107,11 @@ export const _electron = {
       .find((a) => a.startsWith("--user-data-dir="))
       .split("=")[1];
     const home = options.env.HOME;
-    // What a fresh install does on a build with the new folder: create ~/.colony and log the choice.
-    await mkdir(path.join(home, ".colony"), { recursive: true });
+    // What a fresh install does on a build with the new folder: create ~/.signal-story and log the choice.
+    await mkdir(path.join(home, ".signal-story"), { recursive: true });
     await writeFile(
       options.env.COLONY_NATIVE_HOST_LOG,
-      `noise\nbuzz-desktop: nest-folder: chosen=.colony reason=fresh-install path=${home}/.colony\n`,
+      `noise\nbuzz-desktop: nest-folder: chosen=.signal-story reason=build-scoped path=${home}/.signal-story\n`,
     );
     const page = makePage(path.dirname(options.env.COLONY_NATIVE_HOST_LOG));
     return {

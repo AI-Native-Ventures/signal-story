@@ -1,6 +1,6 @@
 //! The Colony ant as a menu-bar glyph.
 //!
-//! The geometry is the mark in `icons/colony-icon.svg` (the app icon without
+//! The geometry is the mark in `icons/signal-story-icon.svg` (the app icon without
 //! its tile): three body circles and five quadratic limbs. It is rasterized
 //! here as a black mask whose alpha is the shape, which is what macOS needs
 //! for a template image that tints itself for light and dark menu bars. Kept

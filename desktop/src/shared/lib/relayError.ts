@@ -36,7 +36,7 @@ export function isRelayUnreachableError(error: unknown): boolean {
 }
 
 export const RELAY_GENERIC_ERROR_MESSAGE =
-  "Colony could not reach this community. Try again.";
+  "Signal Story could not reach this community. Try again.";
 
 /**
  * True when `error` is native-layer relay text a person should never read:

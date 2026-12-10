@@ -157,7 +157,7 @@ export function useVoiceNoteRecorder() {
                 sessionRef.current === session
               ) {
                 setError(
-                  "Colony could not prepare this voice note for upload.",
+                  "Signal Story could not prepare this voice note for upload.",
                 );
               }
             }
@@ -220,8 +220,8 @@ export function useVoiceNoteRecorder() {
         (cause.name === "NotAllowedError" || cause.name === "SecurityError");
       setError(
         denied
-          ? "Allow Colony to access your microphone to record a voice note."
-          : "Colony could not start the voice recorder.",
+          ? "Allow Signal Story to access your microphone to record a voice note."
+          : "Signal Story could not start the voice recorder.",
       );
     }
   }, [status]);

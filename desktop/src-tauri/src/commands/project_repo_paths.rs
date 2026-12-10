@@ -160,9 +160,8 @@ fn default_repos_root_candidates_for(
     let mut candidates = Vec::new();
     candidates.extend(nest.map(|path| path.join("REPOS")));
     if let (false, Some(home)) = (is_demo_build, home) {
-        // Whichever folder name this install chose, an installed production app
-        // may have cloned into the other one (a dev build, or an install that
-        // moved folders). Roots that do not exist are skipped by the caller.
+        // A dev build also finds the repositories the installed production app
+        // cloned. Roots that do not exist are skipped by the caller.
         for name in crate::build_identity::production_nest_names() {
             let path = home.join(name).join("REPOS");
             if !candidates.contains(&path) {
@@ -215,55 +214,45 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn production_keeps_the_legacy_repo_fallback() {
+    fn a_dev_build_also_searches_the_installed_apps_folder() {
         let home = PathBuf::from("/Users/example");
         assert_eq!(
             default_repos_root_candidates_for(
-                Some(home.join(".buzz-dev")),
+                Some(home.join(".signal-story-dev")),
                 Some(home.clone()),
                 false,
             ),
             vec![
-                home.join(".buzz-dev/REPOS"),
-                home.join(".colony/REPOS"),
-                home.join(".buzz/REPOS"),
+                home.join(".signal-story-dev/REPOS"),
+                home.join(".signal-story/REPOS"),
             ]
         );
     }
 
     #[test]
-    fn a_new_install_searches_its_own_folder_then_the_legacy_one() {
+    fn an_install_searches_only_its_own_folder_never_colony_or_buzz() {
+        // R126: `~/.colony` and `~/.buzz` belong to other products.
         let home = PathBuf::from("/Users/example");
         assert_eq!(
             default_repos_root_candidates_for(
-                Some(home.join(".colony")),
+                Some(home.join(".signal-story")),
                 Some(home.clone()),
                 false,
             ),
-            vec![home.join(".colony/REPOS"), home.join(".buzz/REPOS")]
-        );
-    }
-
-    #[test]
-    fn an_existing_install_searches_its_own_folder_then_the_new_one() {
-        let home = PathBuf::from("/Users/example");
-        assert_eq!(
-            default_repos_root_candidates_for(Some(home.join(".buzz")), Some(home.clone()), false),
-            vec![home.join(".buzz/REPOS"), home.join(".colony/REPOS")]
+            vec![home.join(".signal-story/REPOS")]
         );
     }
 
     #[test]
     fn candidates_never_repeat_a_root() {
         let home = PathBuf::from("/Users/example");
-        for nest in [".colony", ".buzz"] {
+        for nest in [".signal-story", ".signal-story-dev"] {
             let candidates =
                 default_repos_root_candidates_for(Some(home.join(nest)), Some(home.clone()), false);
             let mut unique = candidates.clone();
             unique.sort();
             unique.dedup();
             assert_eq!(unique.len(), candidates.len(), "{candidates:?}");
-            assert_eq!(candidates.len(), 2);
         }
     }
 

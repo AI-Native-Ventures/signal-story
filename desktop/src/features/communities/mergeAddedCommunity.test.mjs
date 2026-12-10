@@ -10,7 +10,7 @@ import { mergeAddedCommunity } from "./useCommunities.tsx";
 
 const SAVED = {
   id: "local-1",
-  name: "Colony",
+  name: "Signal Story",
   relayUrl: "wss://colony.example.com",
   businessCommunityId: "old-business",
   clientChannelId: "old-client",
@@ -43,7 +43,7 @@ test("mergeAddedCommunity_new_relay_appends_entry", () => {
 test("mergeAddedCommunity_saved_relay_takes_the_servers_business_id", () => {
   const [merged, other] = mergeAddedCommunity([SAVED, OTHER], {
     id: "local-new",
-    name: "Colony",
+    name: "Signal Story",
     relayUrl: SAVED.relayUrl,
     businessCommunityId: "new-business",
     pubkey: "pk-1",
@@ -60,7 +60,7 @@ test("mergeAddedCommunity_saved_relay_takes_the_servers_business_id", () => {
 test("mergeAddedCommunity_saved_relay_takes_the_new_client_channel", () => {
   const [merged] = mergeAddedCommunity([SAVED], {
     id: "local-new",
-    name: "Colony",
+    name: "Signal Story",
     relayUrl: SAVED.relayUrl,
     businessCommunityId: "old-business",
     clientChannelId: "new-client",
@@ -78,7 +78,7 @@ test("mergeAddedCommunity_saved_relay_without_business_keeps_saved_ids", () => {
     relayUrl: SAVED.relayUrl,
     addedAt: "2026-10-19T19:25:18.886Z",
   });
-  assert.equal(merged.name, "Colony");
+  assert.equal(merged.name, "Signal Story");
   assert.equal(merged.businessCommunityId, "old-business");
   assert.equal(merged.clientChannelId, "old-client");
   assert.equal(merged.pubkey, "pk-1");

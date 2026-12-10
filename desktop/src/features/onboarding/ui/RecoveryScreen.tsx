@@ -32,7 +32,7 @@ export function RecoveryScreen({
             size="small"
             type="button"
           >
-            Relaunch Colony
+            Relaunch Signal Story
           </FirstRunButton>
         ) : null
       }
@@ -50,8 +50,9 @@ export function RecoveryScreen({
           data-testid="identity-recovery-unsupported"
           role="status"
         >
-          Restoring your sign-in is not available in this version of Colony yet.
-          Open Colony on a supported desktop version and try again.
+          Restoring your sign-in is not available in this version of Signal
+          Story yet. Open Signal Story on a supported desktop version and try
+          again.
         </p>
       )}
     </StartupProblem>

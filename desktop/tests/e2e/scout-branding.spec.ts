@@ -45,7 +45,7 @@ for (const viewport of [
     await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
     await capture(page, `connected-${viewport.width}`);
     await page
-      .getByRole("button", { name: "Open my Colony", exact: true })
+      .getByRole("button", { name: "Open my Signal Story", exact: true })
       .click();
     await expect(page.getByTestId("app-sidebar")).toBeVisible();
     await expect.poll(async () => (await records(page))?.length).toBe(1);

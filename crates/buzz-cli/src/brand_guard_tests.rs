@@ -109,3 +109,8 @@ fn guard_corpus_covers_the_whole_command_tree() {
         root.text
     );
 }
+
+#[test]
+fn guarded_text_names_signal_story() {
+    brand_guard::assert_names_the_product(&surfaces());
+}

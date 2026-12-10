@@ -3,7 +3,7 @@ import test from "node:test";
 import { createBrowserSendRulesIpcHandler } from "./send-rules-ipc.mjs";
 
 function fixture() {
-  const frame = { url: "colony://app/" };
+  const frame = { url: "signalstory://app/" };
   const contents = { id: 42, mainFrame: frame };
   const windows = new Map([
     [42, { label: "main", window: { webContents: contents } }],
@@ -29,7 +29,7 @@ function fixture() {
   };
   const ipc = createBrowserSendRulesIpcHandler({
     windows,
-    trusted: (url) => url === "colony://app/",
+    trusted: (url) => url === "signalstory://app/",
     getHost: () => host,
     sendRules,
     onChange: (change) => changes.push(change),

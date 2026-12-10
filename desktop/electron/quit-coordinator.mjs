@@ -64,7 +64,7 @@ export function createQuitCoordinator({
       timer = setTimeoutImpl(() => {
         timer = null;
         logError(
-          `Colony quit cleanup did not finish in ${teardownTimeoutMs} ms; quitting anyway.`,
+          `Signal Story quit cleanup did not finish in ${teardownTimeoutMs} ms; quitting anyway.`,
         );
         resolve();
       }, teardownTimeoutMs);
@@ -75,7 +75,7 @@ export function createQuitCoordinator({
       // A cleanup that failed must not keep the app alive: there is nothing to retry once a
       // quit was asked for, and a stuck app is what this module exists to prevent.
       logError(
-        "Colony quit cleanup failed:",
+        "Signal Story quit cleanup failed:",
         error instanceof Error ? error.message : error,
       );
     } finally {
@@ -91,7 +91,7 @@ export function createQuitCoordinator({
     }
     graceTimer = setTimeoutImpl(() => {
       graceTimer = null;
-      logError("The updater did not quit Colony; quitting now.");
+      logError("The updater did not quit Signal Story; quitting now.");
       app.quit();
     }, updateQuitGraceMs);
   }

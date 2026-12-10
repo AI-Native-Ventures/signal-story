@@ -117,7 +117,7 @@ pub struct ChannelDeliveryState {
     /// Business profile revision this ACP session received, so a later turn
     /// carries the profile again only after the owner changed it.
     pub business_profile_revision: Option<u32>,
-    /// Buzz event IDs already delivered to this ACP session, either as trigger
+    /// Signal Story event IDs already delivered to this ACP session, either as trigger
     /// events or conversation context.
     pub delivered_event_ids: HashSet<String>,
     /// Canonical thread roots that have completed a successful context fetch in
@@ -3998,7 +3998,7 @@ fn conversation_context_event_ids(context: Option<&ConversationContext>) -> Hash
 
 /// Remove events already delivered to this live ACP session. Triggering events
 /// are also excluded because they are rendered separately in `[Event]`.
-/// IDs are compared in Buzz's canonical 64-character lowercase hex form: relay
+/// IDs are compared in Signal Story's canonical 64-character lowercase hex form: relay
 /// context JSON supplies the same form emitted by `EventId::to_hex()`. A
 /// non-canonical or missing ID deliberately fails open and may be re-sent.
 fn conversation_context_delta(
@@ -5005,7 +5005,7 @@ fn delivery_receipt_line(channel_id: Uuid, event_ids: &HashSet<String>) -> Strin
     let mut event_ids: Vec<&str> = event_ids.iter().map(String::as_str).collect();
     event_ids.sort_unstable();
     format!(
-        "turn delivered Buzz events for channel {channel_id}: {}",
+        "turn delivered Signal Story events for channel {channel_id}: {}",
         event_ids.join(",")
     )
 }
@@ -5715,7 +5715,7 @@ mod tests {
 
         assert_eq!(
             delivery_receipt_line(channel_id, &event_ids),
-            format!("turn delivered Buzz events for channel {channel_id}: alpha,beta")
+            format!("turn delivered Signal Story events for channel {channel_id}: alpha,beta")
         );
     }
 

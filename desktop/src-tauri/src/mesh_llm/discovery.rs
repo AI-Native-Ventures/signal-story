@@ -174,11 +174,13 @@ fn endpoint_binding_is_valid(event: &nostr::Event, content: &serde_json::Value) 
 
 pub fn availability_from_events(events: Vec<nostr::Event>) -> MeshAvailability {
     if events.is_empty() {
-        return MeshAvailability::unavailable("Colony shared compute status is not published yet");
+        return MeshAvailability::unavailable(
+            "Signal Story shared compute status is not published yet",
+        );
     }
     let Some(members) = latest_membership_list(&events) else {
         return MeshAvailability::unavailable(
-            "Colony shared compute is waiting for the current member roster",
+            "Signal Story shared compute is waiting for the current member roster",
         );
     };
 
@@ -258,7 +260,7 @@ pub fn availability_from_events(events: Vec<nostr::Event>) -> MeshAvailability {
     }
 
     if !saw_valid_status {
-        return MeshAvailability::unavailable("Colony shared compute status is malformed");
+        return MeshAvailability::unavailable("Signal Story shared compute status is malformed");
     }
 
     let serve_targets = dedupe_targets(all_targets);
@@ -268,7 +270,7 @@ pub fn availability_from_events(events: Vec<nostr::Event>) -> MeshAvailability {
         reason: if available {
             None
         } else {
-            Some("no Colony shared compute serving members are available".to_string())
+            Some("no Signal Story shared compute serving members are available".to_string())
         },
         models,
         serve_targets,

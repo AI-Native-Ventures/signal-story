@@ -71,7 +71,7 @@ describe("key rescue card", () => {
     });
     assert.equal(state.kind, "failed");
     assert.deepEqual(state.agentNames, ["Scout", "Nova"]);
-    assert.match(state.headline, /did not let Colony read/u);
+    assert.match(state.headline, /did not let Signal Story read/u);
     assert.match(
       state.guidance,
       /Delete each of these agents and add it again/u,

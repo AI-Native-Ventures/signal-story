@@ -134,7 +134,7 @@ function notifyStorageFull(): void {
     .then(({ toast }) => {
       toast.error("Local storage is full", {
         description:
-          "Colony could not save some local data , read positions may not persist across restarts.",
+          "Signal Story could not save some local data , read positions may not persist across restarts.",
       });
     })
     .catch(() => {});
