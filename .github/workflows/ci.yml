@@ -21,7 +21,10 @@ env:
 
 jobs:
   changes:
-    runs-on: macos-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     permissions:
       contents: read
@@ -112,7 +115,10 @@ jobs:
   ui:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: macos-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -317,7 +323,10 @@ jobs:
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
     needs: [changes, ui, ui-visual, tools, screens]
-    runs-on: macos-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     steps:
       - name: Fail when a needed job failed or was cancelled

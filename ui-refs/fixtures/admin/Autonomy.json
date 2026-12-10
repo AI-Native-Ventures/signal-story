@@ -1,0 +1,87 @@
+{
+  "needsCount": 5,
+  "week": {
+    "approvals": 61,
+    "changedByYou": 3,
+    "changedPercent": 5,
+    "readyToTrust": 3,
+    "minutesPerDay": 25
+  },
+  "rows": [
+    {
+      "key": "daily_list_send",
+      "agent": "messenger",
+      "label": "Sending the daily list of offers",
+      "record": "22 lists, 0 changed",
+      "ready": true,
+      "mode": "ask"
+    },
+    {
+      "key": "preview_send",
+      "agent": "designer",
+      "label": "Sending a preview to an owner",
+      "sub": "1 in 10 comes to you",
+      "record": "29 previews, 3 held back by itself",
+      "ready": false,
+      "mode": "spot_check"
+    },
+    {
+      "key": "posts_schedule",
+      "agent": "publisher",
+      "label": "Scheduling a week of posts",
+      "record": "60 posts, 2 edited",
+      "ready": false,
+      "mode": "ask"
+    },
+    {
+      "key": "review_reply",
+      "agent": "success",
+      "label": "Answering a Google review",
+      "record": "14 replies, 1 edited",
+      "ready": false,
+      "mode": "ask"
+    },
+    {
+      "key": "small_change",
+      "agent": "designer",
+      "label": "Small changes a client asked for",
+      "record": "31 changes, 0 undone",
+      "ready": false,
+      "mode": "trusted"
+    },
+    {
+      "key": "address_buy",
+      "agent": "designer",
+      "label": "Buying a website address",
+      "sub": "From the prepaid balance",
+      "record": "9 bought, all under R200",
+      "ready": false,
+      "mode": "trusted"
+    },
+    {
+      "key": "refund_small",
+      "agent": "bookkeeper",
+      "label": "Refunds under R500",
+      "record": "1 refund",
+      "ready": false,
+      "mode": "ask"
+    },
+    {
+      "key": "entrepreneur_accept",
+      "agent": "support",
+      "label": "Accepting an entrepreneur with a strong voice note",
+      "record": "6 applications, you agreed with all 6",
+      "ready": true,
+      "mode": "ask"
+    }
+  ],
+  "alwaysWithAdmin": [
+    "The monthly payout run",
+    "Refunds over R500",
+    "Prices, commission and billing rules",
+    "Removing an entrepreneur or a client",
+    "An agent's instructions and budget"
+  ],
+  "withdrawTo": "ask",
+  "withdrawOn": { "changed": true, "complaint": true }
+}

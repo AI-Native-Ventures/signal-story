@@ -1,0 +1,184 @@
+{
+  "needsCount": 5,
+  "agent": {
+    "id": "designer",
+    "name": "Designer",
+    "role": "Creative Director. Designs each website and first week of posts.",
+    "status": "needs-person",
+    "on": true
+  },
+  "heldBack": {
+    "text": "Held back Zodwa Hair Studio: the photos do not match the business.",
+    "jobId": "job-zodwa",
+    "business": "Zodwa Hair Studio"
+  },
+  "metrics": [
+    {
+      "label": "Previews, last 30 days",
+      "value": "112"
+    },
+    {
+      "label": "Passed its own checks",
+      "value": "94%"
+    },
+    {
+      "label": "Owners who paid after seeing one",
+      "value": "38%"
+    },
+    {
+      "label": "Time to build one",
+      "value": "4 hours"
+    },
+    {
+      "label": "Cost for one",
+      "value": "R8"
+    }
+  ],
+  "doingNow": [
+    {
+      "business": "Jozi Glass",
+      "place": "Tembisa",
+      "what": "Building, 40 min in"
+    },
+    {
+      "business": "Mpho Catering",
+      "place": "Soweto",
+      "what": "Checking its own work"
+    }
+  ],
+  "waiting": 3,
+  "perDayTitle": "Previews a day",
+  "perDayUnit": "previews",
+  "perDay": [
+    {
+      "day": "2026-11-26",
+      "count": 3
+    },
+    {
+      "day": "2026-11-27",
+      "count": 4
+    },
+    {
+      "day": "2026-11-28",
+      "count": 2
+    },
+    {
+      "day": "2026-11-29",
+      "count": 5
+    },
+    {
+      "day": "2026-11-30",
+      "count": 6
+    },
+    {
+      "day": "2026-12-01",
+      "count": 4
+    },
+    {
+      "day": "2026-12-02",
+      "count": 0
+    },
+    {
+      "day": "2026-12-03",
+      "count": 3
+    },
+    {
+      "day": "2026-12-04",
+      "count": 5
+    },
+    {
+      "day": "2026-12-05",
+      "count": 7
+    },
+    {
+      "day": "2026-12-06",
+      "count": 4
+    },
+    {
+      "day": "2026-12-07",
+      "count": 6
+    },
+    {
+      "day": "2026-12-08",
+      "count": 5
+    },
+    {
+      "day": "2026-12-09",
+      "count": 5
+    }
+  ],
+  "latest": [
+    {
+      "id": "l1",
+      "jobId": "job-zodwa",
+      "when": "09:31",
+      "business": "Zodwa Hair Studio",
+      "kind": "Hair salon, Vosloorus",
+      "result": "Held back",
+      "tone": "danger",
+      "took": "3 h 50",
+      "costCents": 900
+    },
+    {
+      "id": "l2",
+      "jobId": "job-royal",
+      "when": "08:10",
+      "business": "Royal Furniture Repair",
+      "kind": "Upholstery, Tembisa",
+      "result": "Sent to owner",
+      "tone": "success",
+      "took": "4 h 05",
+      "costCents": 800
+    },
+    {
+      "id": "l3",
+      "jobId": "job-bravo",
+      "when": "Yesterday",
+      "business": "Bravo Upholstery",
+      "kind": "Upholstery, Soweto",
+      "result": "Owner opened it",
+      "tone": "success",
+      "took": "3 h 40",
+      "costCents": 700
+    },
+    {
+      "id": "l4",
+      "jobId": "job-tembisa",
+      "when": "Yesterday",
+      "business": "Tembisa Spares",
+      "kind": "Car parts, Tembisa",
+      "result": "Owner paid",
+      "tone": "success",
+      "took": "4 h 20",
+      "costCents": 800
+    }
+  ],
+  "about": {
+    "started": "July 2026",
+    "instructionsVersion": 12,
+    "instructionsDate": "3 December",
+    "answersTo": "Ada",
+    "worksWith": [
+      {
+        "agent": "messenger",
+        "why": "Sends Designer every owner who taps Build it"
+      },
+      {
+        "agent": "messenger",
+        "why": "Gets the finished preview link to send"
+      },
+      {
+        "agent": "publisher",
+        "why": "Takes over the posts once the owner pays"
+      }
+    ],
+    "canUse": [
+      "Google listing and photos",
+      "The owner's Facebook page",
+      "Stock photos",
+      "Website hosting",
+      "The design canvas"
+    ],
+    "description": "A designer who gives every business its own look, built from that business's real photos and details. Careful before fast: it checks its own work and holds back anything it is not sure of."
+  }
+}
