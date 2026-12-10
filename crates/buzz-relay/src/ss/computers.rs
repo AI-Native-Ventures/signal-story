@@ -357,6 +357,8 @@ async fn heartbeat(
         .bind(ai.detail)
         .execute(&mut *tx)
         .await?;
+        // The first report from a home computer starts the AI account's checks.
+        super::connections::ai_account::wake(&mut tx).await?;
     }
     // The computer is back: its offline alert (if one is open) is cleared.
     clear_offline_alert(&mut tx, id).await?;

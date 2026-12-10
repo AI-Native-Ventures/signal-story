@@ -1581,3 +1581,85 @@ fn the_desktop_only_calls_computers_routes_the_relay_serves() {
         );
     }
 }
+
+// ---- the AI account (P1-T18) -----------------------------------------------------------------
+
+impl App {
+    /// A heartbeat that carries an AI result that passed.
+    async fn heartbeat_with_ai(&self, computer: &Computer) -> Reply {
+        let mut body = Self::heartbeat_body();
+        body["ai"] = json!({
+            "runner": "claude_code", "signedIn": true, "testOk": true,
+            "checkedAt": "2026-12-10T08:00:00Z", "detail": "ok",
+        });
+        self.post(
+            &computer.device,
+            &format!("/api/ss/computers/{}/heartbeat", computer.id),
+            body,
+        )
+        .await
+    }
+
+    async fn ai_account_status(&self) -> String {
+        sqlx::query_scalar("SELECT status FROM ss_connections WHERE kind = 'ai_account'")
+            .fetch_one(&self.db.owner)
+            .await
+            .expect("read the AI account")
+    }
+
+    async fn ai_account_started_lines(&self) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log \
+             WHERE action = 'connection.connected' AND target_id = 'ai_account'",
+        )
+        .fetch_one(&self.db.owner)
+        .await
+        .expect("count lines")
+    }
+}
+
+/// Guard: the heartbeat route calls `ai_account::wake`, and only a report from the agents' home
+/// computer starts the AI account's checks.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn only_the_home_computers_ai_report_starts_the_ai_account() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let laptop = t
+        .register_computer(&t.dev_laptop, "Ada's MacBook Pro")
+        .await;
+    assert_eq!(t.ai_account_status().await, "not_connected");
+    assert_eq!(t.set_home(&office).await.status(), 200);
+
+    // A laptop's report, and a home heartbeat with no report, start nothing.
+    assert_eq!(t.heartbeat_with_ai(&laptop).await.status(), 200);
+    assert_eq!(t.heartbeat(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "not_connected");
+
+    // The home computer's report does, once.
+    assert_eq!(t.heartbeat_with_ai(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "checking");
+    let due: bool = sqlx::query_scalar(
+        "SELECT last_checked_at IS NULL FROM ss_connections WHERE kind = 'ai_account'",
+    )
+    .fetch_one(&t.db.owner)
+    .await
+    .expect("read");
+    assert!(due, "the scheduler's next tick checks it");
+    assert_eq!(t.heartbeat_with_ai(&office).await.status(), 200);
+    assert_eq!(t.ai_account_started_lines().await, 1);
+}
+
+/// Guard: setting the home calls `ai_account::wake` too, for a computer that reported before it
+/// was given the agents.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn giving_a_reporting_computer_the_agents_starts_the_ai_account() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    assert_eq!(t.heartbeat_with_ai(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "not_connected");
+    assert_eq!(t.set_home(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "checking");
+    assert_eq!(t.ai_account_started_lines().await, 1);
+}
