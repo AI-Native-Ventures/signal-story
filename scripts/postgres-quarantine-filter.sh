@@ -3,9 +3,15 @@
 # (.config/nextest-quarantine.txt by default), or print nothing when the file names none.
 # One test per line: "<nextest binary id> <full test name>". Blank lines and # comments are ignored.
 # Anything else is an error, so a typo cannot silently widen or empty the quarantine.
+# With --entries as the first argument, print the validated "<binary id> <test name>" lines instead.
 # Plain bash 3.2 (macOS /bin/bash) is enough: no associative arrays.
 set -euo pipefail
 
+mode=filter
+if [[ "${1:-}" == "--entries" ]]; then
+  mode=entries
+  shift
+fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 file="${1:-$repo_root/.config/nextest-quarantine.txt}"
 [[ -f "$file" ]] || {
@@ -43,6 +49,8 @@ if [[ -n "$duplicates" ]]; then
   exit 1
 fi
 
-if [[ -n "$expression" ]]; then
+if [[ "$mode" == entries ]]; then
+  printf '%s' "$entries"
+elif [[ -n "$expression" ]]; then
   printf '%s\n' "$expression"
 fi

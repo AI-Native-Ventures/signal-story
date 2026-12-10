@@ -126,6 +126,20 @@ if [[ -n "$quarantine_filter" ]]; then
     printf '  %s\n' "$passed" >&2
     status=1
   fi
+  # Run 2 must also select every listed test of the binaries it ran: a test renamed or deleted without removing its
+  # line would otherwise drop out of the check unnoticed. A binary that run 2 did not touch at all (its package was
+  # not in this run) is skipped, as is the whole check when nothing was selected.
+  ran="$(sed -n -E 's/^[[:space:]]+[A-Z][A-Z-]+ +\[[^]]*\] +\( *[0-9]+\/[0-9]+\) +//p' "$quarantine_log" | sort -u)"
+  missing="$(
+    awk 'NR == FNR { seen[$0] = 1; binary[$1] = 1; next } ($1 in binary) && !($0 in seen)' \
+      <(printf '%s\n' "$ran") \
+      <("$repo_root/scripts/postgres-quarantine-filter.sh" --entries ${BUZZ_POSTGRES_QUARANTINE_FILE:+"$BUZZ_POSTGRES_QUARANTINE_FILE"})
+  )"
+  if [[ -n "$missing" ]]; then
+    echo "error: the quarantine run did not select these listed tests (renamed or deleted?). Fix or delete their lines in .config/nextest-quarantine.txt:" >&2
+    printf '  %s\n' "$missing" >&2
+    status=1
+  fi
   rm -f "$quarantine_log"
 fi
 

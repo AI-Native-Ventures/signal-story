@@ -105,6 +105,29 @@ if run_lane FAKE_MAIN_EXIT=0 FAKE_QUARANTINE_EXIT=101 "FAKE_QUARANTINE_OUT="; th
   fail "a broken quarantine run must fail the lane"
 fi
 
+# A listed test that run 2 did not select (renamed or deleted, its line left behind) fails the lane and is named.
+cat >"$fixture/two.txt" <<'EOF'
+buzz-relay api::a::postgres_tests::one
+buzz-relay api::a::postgres_tests::renamed_away
+buzz-db::postgres_x some_test
+EOF
+ONE_RAN='        FAIL [   2.0s] (1/2) buzz-relay api::a::postgres_tests::one\n        FAIL [   2.0s] (2/2) buzz-db::postgres_x some_test\n'
+if run_lane FAKE_MAIN_EXIT=0 FAKE_QUARANTINE_EXIT=100 "FAKE_QUARANTINE_OUT=$ONE_RAN" "BUZZ_POSTGRES_QUARANTINE_FILE=$fixture/two.txt"; then
+  fail "a listed test that run 2 did not select must fail the lane"
+fi
+grep -Fq 'buzz-relay api::a::postgres_tests::renamed_away' "$fixture/lane.out" || fail "the missing entry is not named"
+if grep -Fq 'some_test' <(sed -n '/did not select/,$p' "$fixture/lane.out"); then
+  fail "an entry that did run was named as missing"
+fi
+# All three listed tests selected: fine.
+THREE_RAN='        FAIL [   2.0s] (1/3) buzz-relay api::a::postgres_tests::one\n        FAIL [   2.0s] (2/3) buzz-relay api::a::postgres_tests::renamed_away\n        FAIL [   2.0s] (3/3) buzz-db::postgres_x some_test\n'
+run_lane FAKE_MAIN_EXIT=0 FAKE_QUARANTINE_EXIT=100 "FAKE_QUARANTINE_OUT=$THREE_RAN" "BUZZ_POSTGRES_QUARANTINE_FILE=$fixture/two.txt" ||
+  fail "a fully selected list must pass: $(cat "$fixture/lane.out")"
+# A package that was not in this run (no test of buzz-db selected) is not reported as missing.
+ONLY_RELAY='        FAIL [   2.0s] (1/2) buzz-relay api::a::postgres_tests::one\n        FAIL [   2.0s] (2/2) buzz-relay api::a::postgres_tests::renamed_away\n'
+run_lane FAKE_MAIN_EXIT=0 FAKE_QUARANTINE_EXIT=100 "FAKE_QUARANTINE_OUT=$ONLY_RELAY" "BUZZ_POSTGRES_QUARANTINE_FILE=$fixture/two.txt" ||
+  fail "a package outside this run must not count as missing: $(cat "$fixture/lane.out")"
+
 # No quarantined test selected (the package was not in this run): fine.
 run_lane FAKE_MAIN_EXIT=0 FAKE_QUARANTINE_EXIT=4 "FAKE_QUARANTINE_OUT=" ||
   fail "a quarantine that selects nothing must not fail the lane: $(cat "$fixture/lane.out")"
