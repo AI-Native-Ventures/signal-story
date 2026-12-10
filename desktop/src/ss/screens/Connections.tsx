@@ -142,9 +142,9 @@ export function ConnectionsScreen({
                 return {
                   id: row.kind,
                   cells: {
-                    account: <b>{row.name}</b>,
-                    usedFor: row.usedFor,
-                    usedBy: row.usedBy,
+                    account: <b>{t(`connections.kinds.${row.kind}.name`)}</b>,
+                    usedFor: t(`connections.kinds.${row.kind}.usedFor`),
+                    usedBy: t(`connections.kinds.${row.kind}.usedBy`),
                     status: <StatusCell row={row} />,
                     action: (
                       <Button

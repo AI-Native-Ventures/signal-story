@@ -1,5 +1,6 @@
-//! The 15 kinds of connection, in the order the Connections board draws them, with the words the
-//! board shows for each. The order and the words are code, not data: the table only holds state.
+//! The 15 kinds of connection, in the order the Connections board draws them. The order is code,
+//! not data: the table only holds state. The words the board shows for each account (name, used
+//! for, used by) are screen text and live in the i18n catalogue under `connections.kinds.<kind>`.
 
 use std::fmt;
 
@@ -114,27 +115,6 @@ impl ConnectionKind {
             .unwrap_or(usize::MAX)
     }
 
-    /// The account's name as the board writes it.
-    pub fn name(self) -> &'static str {
-        match self {
-            ConnectionKind::WhatsappBusiness => "WhatsApp Business",
-            ConnectionKind::EmailSending => "Email sending",
-            ConnectionKind::Payfast => "PayFast",
-            ConnectionKind::Outscraper => "Outscraper",
-            ConnectionKind::LogoDev => "Logo.dev",
-            ConnectionKind::AiAccount => "AI account",
-            ConnectionKind::Github => "GitHub",
-            ConnectionKind::Cloudflare => "Cloudflare",
-            ConnectionKind::AddressRegistrar => "Address registrar",
-            ConnectionKind::StockPhotos => "Pexels and Pixabay",
-            ConnectionKind::WebsiteForms => "Website forms",
-            ConnectionKind::FacebookInstagram => "Facebook and Instagram",
-            ConnectionKind::GoogleBusinessProfile => "Google Business Profile",
-            ConnectionKind::UptimeChecks => "Uptime checks",
-            ConnectionKind::FileStorage => "File storage",
-        }
-    }
-
     /// The group heading the board puts the account under.
     pub fn group(self) -> &'static str {
         match self {
@@ -151,46 +131,6 @@ impl ConnectionKind {
                 "posting_and_listings"
             }
             ConnectionKind::UptimeChecks | ConnectionKind::FileStorage => "keeping_watch",
-        }
-    }
-
-    /// "Used for", as the board writes it.
-    pub fn used_for(self) -> &'static str {
-        match self {
-            ConnectionKind::WhatsappBusiness => "Offers, notices, sign in codes",
-            ConnectionKind::EmailSending => "Sign in links, invoices",
-            ConnectionKind::Payfast => "Payments, debit orders, refunds",
-            ConnectionKind::Outscraper => "Searching Google Maps",
-            ConnectionKind::LogoDev => "Business logos in lists",
-            ConnectionKind::AiAccount => "The thinking behind every agent",
-            ConnectionKind::Github => "Each website, with its history",
-            ConnectionKind::Cloudflare => "Hosting, addresses, certificates",
-            ConnectionKind::AddressRegistrar => "Buying .co.za addresses",
-            ConnectionKind::StockPhotos => "Stock photos",
-            ConnectionKind::WebsiteForms => "Enquiries from client websites",
-            ConnectionKind::FacebookInstagram => "Posting for clients",
-            ConnectionKind::GoogleBusinessProfile => "Google care: reviews and listing",
-            ConnectionKind::UptimeChecks => "Tells us when a client website is down",
-            ConnectionKind::FileStorage => "Client photos, website backups",
-        }
-    }
-
-    /// "Used by", as the board writes it.
-    pub fn used_by(self) -> &'static str {
-        match self {
-            ConnectionKind::WhatsappBusiness => "Four agents",
-            ConnectionKind::EmailSending | ConnectionKind::Payfast => "Bookkeeper",
-            ConnectionKind::Outscraper | ConnectionKind::LogoDev => "Scout",
-            ConnectionKind::AiAccount => "All seven",
-            ConnectionKind::Github
-            | ConnectionKind::Cloudflare
-            | ConnectionKind::AddressRegistrar => "Designer",
-            ConnectionKind::StockPhotos => "Designer, Publisher",
-            ConnectionKind::WebsiteForms
-            | ConnectionKind::GoogleBusinessProfile
-            | ConnectionKind::UptimeChecks => "Success",
-            ConnectionKind::FacebookInstagram => "Publisher",
-            ConnectionKind::FileStorage => "All",
         }
     }
 

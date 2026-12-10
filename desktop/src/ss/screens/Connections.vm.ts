@@ -17,16 +17,13 @@ export type ConnectionGroupId =
   | "posting_and_listings"
   | "keeping_watch";
 
-/** One account row. `name`, `usedFor` and `usedBy` are the relay's words (the board's), shown as they come. */
+/** One account row. The account's name, "Used for" and "Used by" are screen text: the screen reads them from the catalogue under `connections.kinds.<kind>`. */
 export type ConnectionRow = {
   /** The stored kind, for example `cloudflare`. Passed back to `onOpen` and `onTopUp`. */
   kind: string;
-  name: string;
   group: ConnectionGroupId;
   mode: ConnectionMode;
   status: ConnectionStatus;
-  usedFor: string;
-  usedBy: string;
   /** The address registrar's balance in rand, when its last check reported one. */
   balanceRand?: number;
 };
@@ -46,12 +43,9 @@ export type ConnectionsVm = {
 /** One row of the relay's `GET /api/ss/connections`. Only the fields the screen uses are listed. */
 export type ConnectionApiRow = {
   kind: string;
-  name: string;
   group: ConnectionGroupId;
   mode: ConnectionMode;
   status: ConnectionStatus;
-  usedFor: string;
-  usedBy: string;
   detail?: { balanceRand?: unknown } | null;
 };
 
@@ -82,12 +76,9 @@ export function connectionsVmFromApi(
       const live = row.status !== "not_connected";
       return {
         kind: row.kind,
-        name: row.name,
         group: row.group,
         mode: row.mode,
         status: row.status,
-        usedFor: row.usedFor,
-        usedBy: row.usedBy,
         ...(live && typeof balance === "number" && balance >= 0
           ? { balanceRand: balance }
           : {}),

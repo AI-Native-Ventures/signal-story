@@ -6,138 +6,93 @@
   "rows": [
     {
       "kind": "whatsapp_business",
-      "name": "WhatsApp Business",
       "group": "talking_to_people",
       "mode": "key",
-      "status": "healthy",
-      "usedFor": "Offers, notices, sign in codes",
-      "usedBy": "Four agents"
+      "status": "healthy"
     },
     {
       "kind": "email_sending",
-      "name": "Email sending",
       "group": "talking_to_people",
       "mode": "key",
-      "status": "healthy",
-      "usedFor": "Sign in links, invoices",
-      "usedBy": "Bookkeeper"
+      "status": "healthy"
     },
     {
       "kind": "payfast",
-      "name": "PayFast",
       "group": "money",
       "mode": "shared_with_colony",
-      "status": "healthy",
-      "usedFor": "Payments, debit orders, refunds",
-      "usedBy": "Bookkeeper"
+      "status": "healthy"
     },
     {
       "kind": "outscraper",
-      "name": "Outscraper",
       "group": "finding_businesses",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Searching Google Maps",
-      "usedBy": "Scout"
+      "status": "not_connected"
     },
     {
       "kind": "logo_dev",
-      "name": "Logo.dev",
       "group": "finding_businesses",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Business logos in lists",
-      "usedBy": "Scout"
+      "status": "not_connected"
     },
     {
       "kind": "ai_account",
-      "name": "AI account",
       "group": "building_and_hosting",
       "mode": "key",
-      "status": "healthy",
-      "usedFor": "The thinking behind every agent",
-      "usedBy": "All seven"
+      "status": "healthy"
     },
     {
       "kind": "github",
-      "name": "GitHub",
       "group": "building_and_hosting",
       "mode": "key",
-      "status": "healthy",
-      "usedFor": "Each website, with its history",
-      "usedBy": "Designer"
+      "status": "healthy"
     },
     {
       "kind": "cloudflare",
-      "name": "Cloudflare",
       "group": "building_and_hosting",
       "mode": "key",
-      "status": "healthy",
-      "usedFor": "Hosting, addresses, certificates",
-      "usedBy": "Designer"
+      "status": "healthy"
     },
     {
       "kind": "address_registrar",
-      "name": "Address registrar",
       "group": "building_and_hosting",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Buying .co.za addresses",
-      "usedBy": "Designer"
+      "status": "not_connected"
     },
     {
       "kind": "stock_photos",
-      "name": "Pexels and Pixabay",
       "group": "building_and_hosting",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Stock photos",
-      "usedBy": "Designer, Publisher"
+      "status": "not_connected"
     },
     {
       "kind": "website_forms",
-      "name": "Website forms",
       "group": "building_and_hosting",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Enquiries from client websites",
-      "usedBy": "Success"
+      "status": "not_connected"
     },
     {
       "kind": "facebook_instagram",
-      "name": "Facebook and Instagram",
       "group": "posting_and_listings",
       "mode": "by_browser",
-      "status": "not_connected",
-      "usedFor": "Posting for clients",
-      "usedBy": "Publisher"
+      "status": "not_connected"
     },
     {
       "kind": "google_business_profile",
-      "name": "Google Business Profile",
       "group": "posting_and_listings",
       "mode": "by_browser",
-      "status": "not_connected",
-      "usedFor": "Google care: reviews and listing",
-      "usedBy": "Success"
+      "status": "not_connected"
     },
     {
       "kind": "uptime_checks",
-      "name": "Uptime checks",
       "group": "keeping_watch",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Tells us when a client website is down",
-      "usedBy": "Success"
+      "status": "not_connected"
     },
     {
       "kind": "file_storage",
-      "name": "File storage",
       "group": "keeping_watch",
       "mode": "key",
-      "status": "not_connected",
-      "usedFor": "Client photos, website backups",
-      "usedBy": "All"
+      "status": "not_connected"
     }
   ]
 }

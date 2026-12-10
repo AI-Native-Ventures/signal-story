@@ -183,33 +183,24 @@ test("the view model is built from the relay's answer: its counts, board order, 
     rows: [
       {
         kind: "address_registrar",
-        name: "Address registrar",
         group: "building_and_hosting",
         mode: "key",
         status: "healthy",
-        usedFor: "Buying .co.za addresses",
-        usedBy: "Designer",
         detail: { balanceRand: 1240 },
         secretLast4: "1234",
       },
       {
         kind: "github",
-        name: "GitHub",
         group: "building_and_hosting",
         mode: "key",
         status: "not_connected",
-        usedFor: "x",
-        usedBy: "y",
         detail: { balanceRand: 5 },
       },
       {
         kind: "cloudflare",
-        name: "Cloudflare",
         group: "building_and_hosting",
         mode: "key",
         status: "healthy",
-        usedFor: "x",
-        usedBy: "y",
         detail: { balanceRand: "lots" },
       },
     ],
@@ -227,5 +218,8 @@ test("the view model is built from the relay's answer: its counts, board order, 
   );
   // Nothing the relay sends beyond the fields the screen uses is carried along.
   assert.equal("secretLast4" in vm.rows[0], false);
+  // The words are the screen's (the catalogue), not the relay's.
+  for (const key of ["name", "usedFor", "usedBy"])
+    assert.equal(key in vm.rows[0], false);
   assert.equal("needsCount" in connectionsVmFromApi(api), false);
 });

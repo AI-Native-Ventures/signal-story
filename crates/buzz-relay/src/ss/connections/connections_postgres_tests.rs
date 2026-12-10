@@ -187,17 +187,24 @@ impl TestApp {
         t
     }
 
-    /// Save a key for `kind` straight away, without running its check.
+    /// Save a key for `kind` straight away, without running its check, and let it wait a while:
+    /// a save claims its own check (`last_checked_at = now()`), so the row is put back to "never
+    /// checked" for the tests that want the scheduler or a manual check to find it due.
     async fn connect(&self, kind: ConnectionKind) {
         save(
             &self.connections,
             self.owner_admin.id,
             kind,
             Some(&format!("test-key-for-{kind}")),
-            &json!({}),
+            None,
         )
         .await
         .expect("save a key");
+        sqlx::query("UPDATE ss_connections SET last_checked_at = NULL WHERE kind = $1")
+            .bind(kind.as_str())
+            .execute(&self.db.owner)
+            .await
+            .expect("let the account wait");
     }
 
     async fn connection(&self, kind: &str) -> ConnRow {
@@ -473,13 +480,10 @@ async fn without_the_secrets_key_nothing_is_saved() {
     assert_eq!(answer.status(), 503);
     assert_eq!(answer.json()["error"], "secrets_key_missing");
     assert_eq!(t.connection("cloudflare").await.status, "not_connected");
-    // A config-only save needs no key.
+    // An account that is not reached with a key (PayFast is shared with Colony) needs none.
     let answer = t
         .as_admin(&t.owner_admin)
-        .post(
-            "/api/ss/connections/website_forms",
-            json!({"config": {"a": 1}}),
-        )
+        .post("/api/ss/connections/payfast", json!({"config": {"a": 1}}))
         .await;
     assert_eq!(answer.status(), 200, "{}", answer.text());
 }
@@ -505,6 +509,245 @@ async fn a_short_key_is_kept_but_its_last_four_are_not_shown() {
         .clone();
     assert_eq!(row["secretLast4"], Value::Null);
     assert_eq!(t.open_secret("logo_dev").await, "abc1234");
+}
+
+// ---- saving -----------------------------------------------------------------------------------
+
+/// Guard: the save is its own claim (`last_checked_at = now()` in the save's update). Right after
+/// the save commits, a scheduler tick and a manual check find nothing to run, so the one check that
+/// follows the save is the only one and one bad key counts as one failure, not two.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_save_racing_a_scheduler_tick_counts_one_failure() {
+    let check = FakeCheck::failing("github", "bad_credentials");
+    let t = TestApp::with_checks(Checks::new().with(Arc::new(check.clone()))).await;
+    let claimed = save(
+        &t.connections,
+        t.owner_admin.id,
+        ConnectionKind::Github,
+        Some("a-github-key-0001"),
+        None,
+    )
+    .await
+    .unwrap();
+    // The milliseconds after the commit: the scheduler ticks, and someone asks for a check.
+    let report = t.scheduler_tick().await;
+    assert_eq!(
+        report.checked, 0,
+        "the scheduler must not claim a fresh save"
+    );
+    let manual = t
+        .as_admin(&t.owner_admin)
+        .post("/api/ss/connections/github/check", json!({}))
+        .await
+        .json();
+    assert_eq!(manual["skipped"], true);
+    assert_eq!(t.scheduler_tick().await.checked, 0);
+    // The save's own check runs once.
+    run_claimed(&t.connections, &claimed).await.unwrap();
+    assert_eq!(check.calls(), 1);
+    let row = t.connection("github").await;
+    assert_eq!((row.status.as_str(), row.failures), ("checking", 1));
+    assert!(t.alerts("github").await.is_empty());
+}
+
+/// The same through the route: save, then the scheduler and a manual check straight after.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn saving_through_the_route_runs_one_check_and_one_failure() {
+    let check = FakeCheck::failing("github", "bad_credentials");
+    let t = TestApp::with_checks(Checks::new().with(Arc::new(check.clone()))).await;
+    let answer = t
+        .as_admin(&t.owner_admin)
+        .post(
+            "/api/ss/connections/github",
+            json!({"secret": "a-github-key-0001"}),
+        )
+        .await;
+    assert_eq!(answer.status(), 200, "{}", answer.text());
+    assert_eq!(t.scheduler_tick().await.checked, 0);
+    let manual = t
+        .as_admin(&t.owner_admin)
+        .post("/api/ss/connections/github/check", json!({}))
+        .await
+        .json();
+    assert_eq!(manual["skipped"], true);
+    assert_eq!(check.calls(), 1);
+    assert_eq!(t.connection("github").await.failures, 1);
+}
+
+/// Guard: a first save of an account that is reached with a key needs the key. Nothing is stored,
+/// the account is not counted as connected, and no activity line is written.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_first_save_without_a_key_is_refused() {
+    let t = TestApp::new().await;
+    for body in [json!({}), json!({"config": {"zone": "signalstory.co.za"}})] {
+        let answer = t
+            .as_admin(&t.owner_admin)
+            .post("/api/ss/connections/cloudflare", body)
+            .await;
+        assert_eq!(answer.status(), 422, "{}", answer.text());
+        assert_eq!(answer.json()["error"], "key_required");
+    }
+    let row = t.connection("cloudflare").await;
+    assert_eq!(row.status, "not_connected");
+    assert_eq!(row.version, 0);
+    assert_eq!(t.lines("connection.connected").await, 0);
+    let list = t
+        .as_admin(&t.owner_admin)
+        .get("/api/ss/connections")
+        .await
+        .json();
+    assert_eq!(list["connected"], 0);
+    // An account that is not reached with a key still connects without one.
+    let answer = t
+        .as_admin(&t.owner_admin)
+        .post("/api/ss/connections/payfast", json!({}))
+        .await;
+    assert_eq!(answer.status(), 200, "{}", answer.text());
+    assert_eq!(t.connection("payfast").await.status, "checking");
+}
+
+/// Guard: a save of config only, on an account that already has its key, changes the config and
+/// nothing else: the key stays, and status, failure count and the open alert are not reset.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_config_only_save_leaves_the_status_the_key_and_the_alert_alone() {
+    let check = FakeCheck::failing("github", "bad_credentials");
+    let t = TestApp::with_check(check.clone()).await;
+    t.run_scheduler_tick_due_all().await;
+    t.run_scheduler_tick_due_all().await;
+    assert_eq!(t.connection("github").await.status, "needs_attention");
+    let answer = t
+        .as_admin(&t.owner_admin)
+        .post(
+            "/api/ss/connections/github",
+            json!({"config": {"org": "example-org"}}),
+        )
+        .await;
+    assert_eq!(answer.status(), 200, "{}", answer.text());
+    let row = t.connection("github").await;
+    // Its own check ran and failed again: counted on top of the two before, not from zero.
+    assert_eq!((row.status.as_str(), row.failures), ("needs_attention", 3));
+    let alerts = t.alerts("github").await;
+    assert_eq!(alerts.len(), 1);
+    assert!(alerts[0].cleared_at.is_none());
+    assert_eq!(t.lines("connection.needs_attention").await, 1);
+    assert_eq!(t.open_secret("github").await, "test-key-for-github");
+    let seen = check.seen.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(seen.0.as_deref(), Some("test-key-for-github"));
+    assert_eq!(seen.1, json!({"org": "example-org"}));
+}
+
+/// Guard: a save with no `config` keeps the config already saved.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_save_without_config_keeps_the_saved_config() {
+    let check = FakeCheck::passing("cloudflare");
+    let t = TestApp::with_checks(Checks::new().with(Arc::new(check.clone()))).await;
+    let post = |body: Value| {
+        let client = t.as_admin(&t.owner_admin);
+        async move { client.post("/api/ss/connections/cloudflare", body).await }
+    };
+    post(json!({"secret": "cf_first_key_value", "config": {"zone": "signalstory.co.za"}})).await;
+    post(json!({"secret": "cf_second_key_value"})).await;
+    let config: Value = sqlx::query_scalar("SELECT config FROM ss_connections WHERE kind = $1")
+        .bind("cloudflare")
+        .fetch_one(&t.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(config, json!({"zone": "signalstory.co.za"}));
+    assert_eq!(t.open_secret("cloudflare").await, "cf_second_key_value");
+    let seen = check.seen.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(seen.1, json!({"zone": "signalstory.co.za"}));
+}
+
+/// Guard: a new key clears the open alert, so the next failure run is a new alert and one new
+/// `connection.needs_attention` line (not a second line for the same open alert).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_new_key_clears_the_open_alert() {
+    let check = FakeCheck::failing("github", "bad_credentials");
+    let t = TestApp::with_check(check.clone()).await;
+    t.run_scheduler_tick_due_all().await;
+    t.run_scheduler_tick_due_all().await;
+    assert_eq!(t.connection("github").await.status, "needs_attention");
+    assert_eq!(t.lines("connection.needs_attention").await, 1);
+
+    let answer = t
+        .as_admin(&t.owner_admin)
+        .post(
+            "/api/ss/connections/github",
+            json!({"secret": "a-brand-new-github-key"}),
+        )
+        .await;
+    assert_eq!(answer.status(), 200, "{}", answer.text());
+    let alerts = t.alerts("github").await;
+    assert_eq!(alerts.len(), 1);
+    assert!(
+        alerts[0].cleared_at.is_some(),
+        "the alert about the old key is over"
+    );
+    let list = t
+        .as_admin(&t.owner_admin)
+        .get("/api/ss/connections")
+        .await
+        .json();
+    assert_eq!(list["needYou"], 0);
+
+    // The new key fails too: a new episode, one new alert, one new line.
+    t.run_scheduler_tick_due_all().await;
+    assert_eq!(t.connection("github").await.status, "needs_attention");
+    let alerts = t.alerts("github").await;
+    assert_eq!(alerts.len(), 2);
+    assert_eq!(alerts.iter().filter(|a| a.cleared_at.is_none()).count(), 1);
+    assert_eq!(t.lines("connection.needs_attention").await, 2);
+}
+
+/// The key is stored before its check runs. If the outcome cannot be recorded (here: a trigger refuses the alert
+/// the first failure raises), the route still answers with the saved
+/// account and says the check was not recorded, instead of a 500 over a key that is saved.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_check_that_cannot_be_recorded_after_a_save_is_not_a_server_error() {
+    let t = TestApp::with_checks(
+        Checks::new().with(Arc::new(FakeCheck::failing("github", "bad_credentials"))),
+    )
+    .await;
+    settings::set_in_tx(
+        &t.db.app,
+        "connections.failures_before_attention",
+        json!(1),
+        Actor::admin(t.owner_admin.id),
+    )
+    .await
+    .unwrap();
+    for statement in [
+        "CREATE FUNCTION refuse_alerts() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'alerts are out of reach'; END $$",
+        "CREATE TRIGGER refuse_alerts BEFORE INSERT ON ss_alerts \
+         FOR EACH ROW EXECUTE FUNCTION refuse_alerts()",
+    ] {
+        sqlx::query(statement).execute(&t.db.owner).await.unwrap();
+    }
+    let answer = t
+        .as_admin(&t.owner_admin)
+        .post(
+            "/api/ss/connections/github",
+            json!({"secret": "a-github-key-0001"}),
+        )
+        .await;
+    assert_eq!(answer.status(), 200, "{}", answer.text());
+    let json = answer.json();
+    assert_eq!(
+        json["check"],
+        json!({"ok": false, "code": "check_not_recorded"})
+    );
+    assert_eq!(json["status"], "checking");
+    assert_eq!(t.open_secret("github").await, "a-github-key-0001");
+    // Nothing half-recorded: the outcome's transaction rolled back whole.
+    assert_eq!(t.connection("github").await.failures, 0);
 }
 
 // ---- who may ----------------------------------------------------------------------------------
@@ -568,9 +811,13 @@ async fn list_has_fifteen_rows_in_board_order() {
     assert_eq!(kinds, want);
     assert_eq!(rows[2]["mode"], "shared_with_colony");
     assert_eq!(rows[11]["mode"], "by_browser");
-    assert_eq!(rows[7]["name"], "Cloudflare");
-    assert_eq!(rows[7]["usedFor"], "Hosting, addresses, certificates");
-    assert_eq!(rows[7]["usedBy"], "Designer");
+    // The relay sends the kind and the group; the words are the screen's (the i18n catalogue).
+    assert_eq!(rows[7]["group"], "building_and_hosting");
+    for row in rows {
+        for words in ["name", "usedFor", "usedBy"] {
+            assert!(row.get(words).is_none(), "{words} is screen text");
+        }
+    }
     assert_eq!(body["total"], 15);
     assert_eq!(body["connected"], 0);
     assert_eq!(body["needYou"], 0);
@@ -728,7 +975,7 @@ async fn an_old_keys_failure_does_not_count_against_a_new_key() {
         t.owner_admin.id,
         ConnectionKind::Github,
         Some("a-brand-new-github-key"),
-        &json!({}),
+        None,
     )
     .await
     .unwrap();

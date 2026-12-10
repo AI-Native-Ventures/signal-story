@@ -1,7 +1,7 @@
 //! Connections: the 15 outside accounts, their sealed keys and how each one is doing.
 //!
 //! * `GET /api/ss/connections`: the 15 rows in board order, with the header counts.
-//! * `POST /api/ss/connections/{kind}` `{ secret?, config }`: save a key (trimmed, sealed, only the
+//! * `POST /api/ss/connections/{kind}` `{ secret?, config? }`: save a key (trimmed, sealed, only the
 //!   last four characters kept in the clear) and run the account's check now.
 //! * `POST /api/ss/connections/{kind}/check`: run the check now, unless one ran in the last 60
 //!   seconds.
@@ -267,6 +267,9 @@ pub enum SaveError {
     /// The key could not be sealed.
     #[error(transparent)]
     Key(#[from] KeyError),
+    /// An account that is reached with a key was saved for the first time without one.
+    #[error("this account needs a key")]
+    KeyRequired,
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
@@ -275,17 +278,28 @@ pub enum SaveError {
     Activity(#[from] activity::ActivityError),
 }
 
-/// Save a key and config for `kind` and log `connection.connected`, in one transaction. `secret`
-/// must already be trimmed and non-empty; `None` keeps the key already saved. Resets the failure
-/// count and status to `checking` and bumps `settings_version`, so a check that started before
-/// this save cannot count against the new key. Does not run the check (see [`run_claimed`]).
+/// Save a key and/or config for `kind` and log `connection.connected`, in one transaction, and
+/// claim the check that follows it.
+///
+/// * `secret` must already be trimmed and non-empty. `None` keeps the key already saved, and for
+///   an account reached with a key and not yet keyed it is refused ([`SaveError::KeyRequired`]).
+/// * `config` `None` keeps the config already saved.
+/// * A new key (or the first save of an account that has no key to give) starts the account over:
+///   status `checking`, failure count 0, and an open "needs attention" alert is cleared. A save of
+///   config only on an account that already has its key leaves status, failures and alert alone.
+/// * Every save bumps `settings_version`, so a check that started before it cannot count against
+///   what was saved.
+/// * The save sets `last_checked_at = now()` in the same update, which makes it the claim: the
+///   scheduler (not due for its whole interval) and a manual check (skipped inside
+///   [`MANUAL_CHECK_GAP_SECONDS`]) cannot run the check a second time. The caller runs the
+///   returned [`Claimed`] with [`run_claimed`].
 pub async fn save(
     state: &ConnectionsState,
     admin: Uuid,
     kind: ConnectionKind,
     secret: Option<&str>,
-    config: &Value,
-) -> Result<(), SaveError> {
+    config: Option<&Value>,
+) -> Result<Claimed, SaveError> {
     let sealed = match secret {
         Some(secret) => {
             let kek = state.kek.as_deref().ok_or(KeyError::NoKek)?;
@@ -295,23 +309,38 @@ pub async fn save(
         None => None,
     };
     let mut tx = state.pool.begin().await?;
-    sqlx::query("SELECT 1 FROM ss_connections WHERE kind = $1 FOR UPDATE")
-        .bind(kind.as_str())
-        .fetch_one(&mut *tx)
-        .await?;
+    let current = sqlx::query(
+        "SELECT status, sealed_secret IS NOT NULL AS has_key FROM ss_connections \
+         WHERE kind = $1 FOR UPDATE",
+    )
+    .bind(kind.as_str())
+    .fetch_one(&mut *tx)
+    .await?;
+    let status: String = current.try_get("status")?;
+    let has_key: bool = current.try_get("has_key")?;
+    if secret.is_none() && !has_key && kind.mode() == Mode::Key {
+        return Err(SaveError::KeyRequired);
+    }
+    let restart = secret.is_some() || status == "not_connected";
     let (bytes, kek_id, tail) = match sealed {
         Some((b, k, t)) => (Some(b), Some(k), t),
         None => (None, None, None),
     };
-    sqlx::query(
+    let row = sqlx::query(
         "UPDATE ss_connections SET \
              sealed_secret = COALESCE($2, sealed_secret), \
              kek_id = COALESCE($3, kek_id), \
              secret_last4 = CASE WHEN $2 IS NOT NULL THEN $4 ELSE secret_last4 END, \
-             config = $5, status = 'checking', consecutive_failures = 0, \
-             last_error_code = NULL, detail = NULL, last_checked_at = NULL, \
-             settings_version = settings_version + 1, connected_by = $6 \
-         WHERE kind = $1",
+             config = COALESCE($5, config), \
+             status = CASE WHEN $7 THEN 'checking' ELSE status END, \
+             consecutive_failures = CASE WHEN $7 THEN 0 ELSE consecutive_failures END, \
+             last_error_code = CASE WHEN $7 THEN NULL ELSE last_error_code END, \
+             detail = CASE WHEN $7 THEN NULL ELSE detail END, \
+             connected_by = CASE WHEN $7 THEN $6 ELSE connected_by END, \
+             last_checked_at = now(), \
+             settings_version = settings_version + 1 \
+         WHERE kind = $1 \
+         RETURNING sealed_secret, kek_id, config, settings_version",
     )
     .bind(kind.as_str())
     .bind(bytes)
@@ -319,8 +348,19 @@ pub async fn save(
     .bind(tail)
     .bind(config)
     .bind(admin)
-    .execute(&mut *tx)
+    .bind(restart)
+    .fetch_one(&mut *tx)
     .await?;
+    if secret.is_some() {
+        // A new key is a new start: the alert about the old one is over.
+        sqlx::query(
+            "UPDATE ss_alerts SET cleared_at = now() \
+             WHERE kind = 'connection_needs_attention' AND target = $1 AND cleared_at IS NULL",
+        )
+        .bind(kind.as_str())
+        .execute(&mut *tx)
+        .await?;
+    }
     activity::record(
         &mut tx,
         Entry {
@@ -332,13 +372,19 @@ pub async fn save(
     )
     .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(Claimed {
+        kind,
+        sealed: row.try_get("sealed_secret")?,
+        kek_id: row.try_get("kek_id")?,
+        config: row.try_get("config")?,
+        version: row.try_get("settings_version")?,
+    })
 }
 
 // ---- checking ---------------------------------------------------------------------------------
 
-/// A connection whose check this machine has claimed.
-#[derive(Debug)]
+/// A connection whose check this machine has claimed. Holds the sealed key, so `Debug` is written
+/// by hand and leaves it out.
 pub struct Claimed {
     /// Which connection.
     pub kind: ConnectionKind,
@@ -346,6 +392,15 @@ pub struct Claimed {
     kek_id: Option<String>,
     config: Value,
     version: i64,
+}
+
+impl std::fmt::Debug for Claimed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Claimed")
+            .field("kind", &self.kind)
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
 }
 
 fn claimed_from(row: &sqlx::postgres::PgRow) -> Result<Option<Claimed>, sqlx::Error> {
@@ -663,7 +718,6 @@ fn row_json(row: &sqlx::postgres::PgRow, kind: ConnectionKind) -> Result<Value, 
     let error: Option<String> = row.try_get("last_error_code")?;
     Ok(json!({
         "kind": kind.as_str(),
-        "name": kind.name(),
         "group": kind.group(),
         "mode": kind.mode().as_str(),
         "status": status,
@@ -672,8 +726,6 @@ fn row_json(row: &sqlx::postgres::PgRow, kind: ConnectionKind) -> Result<Value, 
         "lastOkAt": ok.map(rfc3339),
         "lastErrorCode": error,
         "detail": detail,
-        "usedFor": kind.used_for(),
-        "usedBy": kind.used_by(),
     }))
 }
 
@@ -759,6 +811,11 @@ fn save_error(e: SaveError) -> ApiError {
             code: "secrets_key_missing",
             message: "Keys cannot be saved until the server has its secrets key.",
         },
+        SaveError::KeyRequired => ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: "key_required",
+            message: "This account needs its key. Paste the key to connect it.",
+        },
         other => db_error(other),
     }
 }
@@ -827,34 +884,41 @@ async fn save_route(
             Some(trimmed.to_owned())
         }
     };
-    let config = body.config.unwrap_or_else(|| json!({}));
-    if !config.is_object() || config.to_string().len() > MAX_CONFIG_BYTES {
-        return Err(ApiError::bad_request(
-            "bad_config",
-            "The settings must be a small JSON object.",
-        ));
+    // No config in the body keeps the config already saved.
+    let config = body.config;
+    if let Some(config) = &config {
+        if !config.is_object() || config.to_string().len() > MAX_CONFIG_BYTES {
+            return Err(ApiError::bad_request(
+                "bad_config",
+                "The settings must be a small JSON object.",
+            ));
+        }
     }
     let secret = secret.map(Zeroizing::new);
-    save(
+    let claimed = save(
         &state,
         me.id,
         kind,
         secret.as_ref().map(|s| s.as_str()),
-        &config,
+        config.as_ref(),
     )
     .await
     .map_err(save_error)?;
     drop(secret);
 
-    // Check straight away: the person is looking at the screen.
-    let claimed = claim(&state.pool, kind, 0.0).await.map_err(db_error)?;
-    let outcome = match claimed {
-        Some(claimed) => run_claimed(&state, &claimed).await.map_err(save_error)?,
-        None => None,
+    // The save is the claim, so this is the only check of what was just saved. Run it straight
+    // away: the person is looking at the screen. The key is stored by now, so a failure here is
+    // told in the answer, not turned into an error; the account is checked again on its next turn.
+    let check = match run_claimed(&state, &claimed).await {
+        Ok(outcome) => outcome.map(|(result, _)| check_json(&result)),
+        Err(e) => {
+            tracing::error!(error = %e, kind = kind.as_str(), "the check after a save could not be recorded");
+            Some(json!({"ok": false, "code": "check_not_recorded"}))
+        }
     };
     let mut row = one(&state.pool, kind).await.map_err(db_error)?;
-    if let (Some(map), Some((result, _))) = (row.as_object_mut(), &outcome) {
-        map.insert("check".to_owned(), check_json(result));
+    if let (Some(map), Some(check)) = (row.as_object_mut(), check) {
+        map.insert("check".to_owned(), check);
     }
     Ok(Json(row))
 }
@@ -948,6 +1012,24 @@ mod tests {
         assert_eq!(last4(""), None);
         // Characters, not bytes.
         assert_eq!(last4("clef-secrète-éééé").as_deref(), Some("éééé"));
+    }
+
+    /// Guard: `Debug` for a claimed check leaves out the sealed key and the key id.
+    #[test]
+    fn a_claimed_check_never_prints_the_sealed_key() {
+        let claimed = Claimed {
+            kind: ConnectionKind::Github,
+            sealed: Some(vec![0xAB; 40]),
+            kek_id: Some("kek-id-0123456789".to_owned()),
+            config: json!({"org": "example-org"}),
+            version: 3,
+        };
+        let shown = format!("{claimed:?} {claimed:#?}");
+        assert!(shown.contains("Github"), "{shown}");
+        assert!(!shown.contains("171"), "{shown}");
+        assert!(!shown.to_lowercase().contains("ab, ab"), "{shown}");
+        assert!(!shown.contains("kek-id-0123456789"), "{shown}");
+        assert!(!shown.contains("sealed"), "{shown}");
     }
 
     #[test]
