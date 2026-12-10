@@ -26,6 +26,13 @@ pub enum SettingKind {
     },
     /// An amount of money in cents: a whole number, zero or more.
     Cents,
+    /// One word out of a short fixed list: how a setting picks one rule over another.
+    Choice {
+        /// The words it accepts.
+        allowed: &'static [&'static str],
+        /// What a refusal says it wanted, for example "one of: anyone, invited".
+        expected: &'static str,
+    },
 }
 
 impl SettingKind {
@@ -35,6 +42,7 @@ impl SettingKind {
             SettingKind::Int { .. } | SettingKind::Cents => "a whole number",
             SettingKind::Bool => "true or false",
             SettingKind::Text { .. } => "text",
+            SettingKind::Choice { expected, .. } => expected,
         }
     }
 }
@@ -98,6 +106,12 @@ impl SettingDef {
                     expected: self.kind.expected(),
                 }),
             },
+            SettingKind::Choice { allowed, .. } => match value {
+                Value::String(s) if allowed.contains(&s.as_str()) => Ok(()),
+                _ => Err(ValueError::TypeMismatch {
+                    expected: self.kind.expected(),
+                }),
+            },
             SettingKind::Text { max_len } => match value {
                 Value::String(s) => {
                     if s.chars().count() > max_len {
@@ -124,6 +138,13 @@ fn whole_number(value: &Value) -> Result<i64, ValueError> {
 }
 
 static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
+    let mut all = phase_one_defs();
+    // One registry: each later phase adds its settings here with one chained line.
+    all.extend(super::settings_p5::defs());
+    all
+});
+
+fn phase_one_defs() -> Vec<SettingDef> {
     vec![
         SettingDef {
             key: "computers.takeover_minutes",
@@ -151,9 +172,9 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
             default: json!(2),
         },
     ]
-});
+}
 
-/// Every setting Phase 1 knows, in board order.
+/// Every setting the product knows, phase by phase in order.
 pub fn defs() -> &'static [SettingDef] {
     &DEFS
 }
@@ -176,7 +197,7 @@ mod tests {
             ("connections.check_interval_minutes", 5, 60, 15),
             ("connections.failures_before_attention", 1, 10, 2),
         ];
-        assert_eq!(defs().len(), expect.len());
+        assert_eq!(phase_one_defs().len(), expect.len());
         for (key, min, max, default) in expect {
             let d = def(key).unwrap_or_else(|| panic!("missing {key}"));
             assert_eq!(d.kind, SettingKind::Int { min, max }, "{key}");
@@ -276,5 +297,56 @@ mod tests {
             c.validate(&json!(1.5)),
             Err(ValueError::TypeMismatch { .. })
         ));
+    }
+
+    /// The first key that appears twice in a list of definitions, if any.
+    fn first_duplicate(defs: &[SettingDef]) -> Option<&'static str> {
+        let mut seen = std::collections::BTreeSet::new();
+        defs.iter().map(|d| d.key).find(|key| !seen.insert(*key))
+    }
+
+    /// Guard: one key, one definition, across every phase chained into the registry. A phase that
+    /// registers a key another phase already owns fails here, not at runtime.
+    #[test]
+    fn no_key_is_registered_by_two_phases() {
+        assert_eq!(first_duplicate(defs()), None);
+        // The check itself notices a duplicate.
+        let mut twice = phase_one_defs();
+        twice.extend(phase_one_defs());
+        assert_eq!(first_duplicate(&twice), Some("computers.takeover_minutes"));
+        // And no Phase 5 key is also a Phase 1 key.
+        let phase_one = phase_one_defs();
+        for own in super::super::settings_p5::defs() {
+            assert!(
+                !phase_one.iter().any(|d| d.key == own.key),
+                "{} is registered by Phase 1 and Phase 5",
+                own.key
+            );
+        }
+        assert_eq!(
+            defs().len(),
+            phase_one.len() + super::super::settings_p5::defs().len()
+        );
+    }
+
+    #[test]
+    fn a_choice_accepts_only_its_words() {
+        let d = SettingDef {
+            key: "x.c",
+            kind: SettingKind::Choice {
+                allowed: &["a", "b"],
+                expected: "one of: a, b",
+            },
+            default: json!("a"),
+        };
+        assert!(d.validate(&json!("b")).is_ok());
+        for bad in [json!("c"), json!(""), json!(1), json!(null)] {
+            assert_eq!(
+                d.validate(&bad),
+                Err(ValueError::TypeMismatch {
+                    expected: "one of: a, b"
+                })
+            );
+        }
     }
 }

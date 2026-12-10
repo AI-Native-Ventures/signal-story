@@ -8,7 +8,7 @@
 //!
 //! Order of refusal: not signed in (401), role without `ChangePricesCommission` (403
 //! `not_allowed`), body not understood (400), then the changes (422, or 409 for a stale version).
-//! Only keys of this phase under the prefixes in [`super::settings::BATCH_PREFIXES`] may be
+//! Only keys of this phase (see [`super::settings::batch_may_change`]) may be
 //! changed; any other key, including Phase 2 and 3 keys this phase only reads and
 //! `people.stand_in_after_minutes`, is `key_not_allowed`.
 //!
@@ -28,7 +28,7 @@ use buzz_core::ss::settings::{SettingDef, ValueError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::settings::{check_choice, def};
+use super::settings::def;
 use super::EntrepreneurState;
 use crate::ss::permission::{require, CurrentAdmin};
 use crate::ss::settings::{set_checked, SettingError};
@@ -126,14 +126,6 @@ fn check(change: &Change) -> Result<&'static SettingDef, Refusal> {
             format!("Use a value between {min} and {max}."),
         )
         .about(&change.key),
-    })?;
-    check_choice(def.key, &change.value).map_err(|expected| {
-        Refusal::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "wrong_type",
-            format!("This setting must be {expected}."),
-        )
-        .about(&change.key)
     })?;
     Ok(def)
 }

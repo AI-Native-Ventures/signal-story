@@ -1633,6 +1633,7 @@ impl BatchApp {
         let router = Router::new()
             .merge(super::router(state))
             .merge(activity::router(app.db.app.clone()))
+            .merge(settings::router(app.db.app.clone()))
             .layer(middleware::from_fn_with_state(app.db.app.clone(), sign_in));
         Self { app, router, fakes }
     }
@@ -1844,6 +1845,58 @@ async fn batch_is_atomic() {
     let (status, body) = t.batch(None, json!({"changes": []})).await;
     assert_eq!((status, &body["error"]), (401, &json!("not_signed_in")));
     let _ = &t.fakes;
+}
+
+/// Guard: `permission_for` in `ss::settings` has no permission for a Phase 5 area, so the
+/// single-key `PUT /api/ss/settings/{key}` is closed to every Phase 5 key (the batch route is the
+/// only way to change them), even for an Everything admin, while `GET` still reads them. A Phase 1
+/// key is the control: the same admin can change it through the same route.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_single_key_put_is_closed_to_phase_five_keys() {
+    let t = BatchApp::new().await;
+    let ada = t.app.owner_admin.clone();
+    let lines = t.setting_lines().await;
+    for def in defs() {
+        let uri = format!("/api/ss/settings/{}", def.key);
+        let (status, body) = t
+            .send(
+                Method::PUT,
+                &uri,
+                Some(&ada),
+                Some(json!({"value": def.default}).to_string()),
+            )
+            .await;
+        assert_eq!(
+            (status, &body["code"]),
+            (403, &json!("forbidden")),
+            "{}",
+            def.key
+        );
+        // Reading still works, at the default and version 1.
+        let (status, body) = t.send(Method::GET, &uri, Some(&ada), None).await;
+        assert_eq!(status, 200, "{}: {body}", def.key);
+        assert_eq!(body["version"], 1, "{}", def.key);
+        assert_eq!(body["value"], def.default, "{}", def.key);
+    }
+    assert_eq!(t.setting_lines().await, lines, "a refused PUT wrote a line");
+    let keys: Vec<String> = defs().iter().map(|d| d.key.to_owned()).collect();
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_settings WHERE key = ANY($1)")
+        .bind(&keys)
+        .fetch_one(&t.app.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(stored, 0, "a refused PUT stored a row");
+    // Control: the Phase 1 key can be changed by the same admin through the same route.
+    let (status, body) = t
+        .send(
+            Method::PUT,
+            "/api/ss/settings/computers.takeover_minutes",
+            Some(&ada),
+            Some(json!({"value": 12}).to_string()),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
 }
 
 /// Guard: the checks before the transaction and the transaction itself. A stale version on the

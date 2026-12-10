@@ -68,10 +68,7 @@ pub enum SettingError {
 }
 
 fn find(key: &str) -> Result<&'static SettingDef, SettingError> {
-    registry::def(key)
-        // Phase 5's settings are registered by that phase (see `entrepreneurs::settings`).
-        .or_else(|| super::entrepreneurs::settings::def(key))
-        .ok_or_else(|| SettingError::UnknownKey(key.to_owned()))
+    registry::def(key).ok_or_else(|| SettingError::UnknownKey(key.to_owned()))
 }
 
 fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
@@ -85,13 +82,6 @@ fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
             min,
             max,
         },
-    })?;
-    // A text setting that picks one rule accepts only that rule's words.
-    super::entrepreneurs::settings::check_choice(def.key, value).map_err(|expected| {
-        SettingError::TypeMismatch {
-            key: def.key.to_owned(),
-            expected,
-        }
     })
 }
 
@@ -374,9 +364,15 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry belongs to one of the two areas that have a permission.
+        // Every key in the registry belongs to an area that has a permission, except the Phase 5
+        // areas, which have none here on purpose: those keys are saved only through the batch
+        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
         for def in registry::defs() {
-            assert!(permission_for(def).is_some(), "{}", def.key);
+            if buzz_core::ss::settings_p5::AREAS.contains(&def.area()) {
+                assert_eq!(permission_for(def), None, "{}", def.key);
+            } else {
+                assert!(permission_for(def).is_some(), "{}", def.key);
+            }
         }
     }
 
