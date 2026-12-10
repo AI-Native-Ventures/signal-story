@@ -735,7 +735,8 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),
     ('ss_thread_participants', 'Signal Story single community: who may see a thread besides the admins'),
     ('ss_messages',            'Signal Story single community: messages in a conversation'),
-    ('ss_test_clock',          'Signal Story single community: per-business test clock offsets (dev and canary only)')
+    ('ss_test_clock',          'Signal Story single community: per-business test clock offsets (dev and canary only)'),
+    ('ss_stage_rollup',        'Signal Story single community: per day and campaign counts of stage events, for the pipeline board')
 ON CONFLICT (table_name) DO NOTHING;
 
 -- The restricted relay role, when it exists (a pgschema database that never ran the role
@@ -814,7 +815,7 @@ DO $$
 DECLARE
     fn text;
 BEGIN
-    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through'] LOOP
+    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through', 'ss_stage_rank', 'ss_stage_rollup_add'] LOOP
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc
             WHERE proname = fn

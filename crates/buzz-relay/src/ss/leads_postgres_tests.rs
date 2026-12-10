@@ -797,9 +797,32 @@ pub(super) async fn seed_at_ten_times_launch(db: &TestDb) {
     .execute(&db.owner)
     .await
     .expect("spread campaigns, places and entrepreneurs");
+    // The rollup trigger would run 2,000,000 times: switch it off for the load and run the
+    // migration's own backfill statement afterwards (which also checks that statement at scale).
+    sqlx::raw_sql("ALTER TABLE ss_stage_events DISABLE TRIGGER ss_stage_events_rollup")
+        .execute(&db.owner)
+        .await
+        .expect("trigger off");
     db.seed_stage_events(2_000_000).await;
+    let migration = include_str!("../../../../migrations/1115_ss_pipeline_rollup.sql");
+    let from = migration
+        .find("INSERT INTO ss_stage_rollup (day, campaign_key, stage, entered, moved_on)\nSELECT")
+        .expect("the backfill statement");
+    let to = migration[from..].find(";\n").expect("its end") + from + 1;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(migration[from..to].to_owned()))
+        .execute(&db.owner)
+        .await
+        .expect("backfill the rollup");
+    sqlx::raw_sql("ALTER TABLE ss_stage_events ENABLE TRIGGER ss_stage_events_rollup")
+        .execute(&db.owner)
+        .await
+        .expect("trigger on");
     db.seed_messages(200_000, 3_000_000).await;
     db.seed_stop_list(100_000).await;
+    sqlx::raw_sql("VACUUM (ANALYZE) ss_stage_rollup")
+        .execute(&db.owner)
+        .await
+        .expect("vacuum the rollup");
     sqlx::raw_sql("VACUUM (ANALYZE) ss_businesses")
         .execute(&db.owner)
         .await

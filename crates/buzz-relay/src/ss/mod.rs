@@ -33,6 +33,8 @@ pub mod p3;
 pub mod p6;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
+/// The Pipeline board: its data and every move of a card.
+pub mod pipeline;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
 /// code. The refusal every inherited Colony roster writer returns, and the startup check.
 pub mod roster;
@@ -65,6 +67,8 @@ mod p2_schema_postgres_tests;
 mod p2_seed;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
+#[cfg(test)]
+mod pipeline_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]

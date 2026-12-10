@@ -4137,6 +4137,80 @@ CREATE TABLE ss_test_clock (
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_test_clock', 'Signal Story single community: per-business test clock offsets (dev and canary only)');
 
+-- migration 1115
+CREATE TABLE ss_stage_rollup (
+    day           DATE   NOT NULL,
+    campaign_key  UUID   NOT NULL,
+    stage         TEXT   NOT NULL CHECK (stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                                   'preview_sent', 'opened_not_paying', 'paying')),
+    entered       BIGINT NOT NULL DEFAULT 0 CHECK (entered >= 0),
+    moved_on      BIGINT NOT NULL DEFAULT 0 CHECK (moved_on >= 0),
+    PRIMARY KEY (day, campaign_key, stage)
+);
+
+CREATE INDEX ss_stage_rollup_campaign_idx ON ss_stage_rollup (campaign_key, day);
+
+-- The board order of a stage, 0 for anything that is not a board column (Lost).
+CREATE FUNCTION ss_stage_rank(stage TEXT) RETURNS integer
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT CASE stage
+        WHEN 'not_contacted' THEN 1
+        WHEN 'offer_sent' THEN 2
+        WHEN 'said_build_it' THEN 3
+        WHEN 'preview_sent' THEN 4
+        WHEN 'opened_not_paying' THEN 5
+        WHEN 'paying' THEN 6
+        ELSE 0
+    END
+$$;
+
+CREATE FUNCTION ss_stage_rollup_add() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    campaign uuid;
+    event_day date := (NEW.at AT TIME ZONE 'UTC')::date;
+BEGIN
+    SELECT coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid)
+      INTO campaign
+      FROM ss_businesses b
+     WHERE b.id = NEW.business_id AND b.accepted_at IS NOT NULL;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF ss_stage_rank(NEW.to_stage) > 0 THEN
+        INSERT INTO ss_stage_rollup AS r (day, campaign_key, stage, entered)
+        VALUES (event_day, campaign, NEW.to_stage, 1)
+        ON CONFLICT (day, campaign_key, stage) DO UPDATE SET entered = r.entered + 1;
+        IF ss_stage_rank(NEW.from_stage) > 0 AND ss_stage_rank(NEW.to_stage) > ss_stage_rank(NEW.from_stage) THEN
+            INSERT INTO ss_stage_rollup AS r (day, campaign_key, stage, moved_on)
+            VALUES (event_day, campaign, NEW.from_stage, 1)
+            ON CONFLICT (day, campaign_key, stage) DO UPDATE SET moved_on = r.moved_on + 1;
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_stage_events_rollup
+    AFTER INSERT ON ss_stage_events
+    FOR EACH ROW EXECUTE FUNCTION ss_stage_rollup_add();
+
+CREATE INDEX ss_businesses_accepted_stage_changed_idx
+    ON ss_businesses (stage, stage_changed_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL;
+
+-- The board filtered to one entrepreneur's businesses, and the Leads tab of businesses that have
+-- one: about 3 in 100 rows have an entrepreneur, so this stays small.
+CREATE INDEX ss_businesses_entrepreneur_idx
+    ON ss_businesses (entrepreneur_id, id) WHERE entrepreneur_id IS NOT NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_stage_rollup', 'Signal Story single community: per day and campaign counts of stage events, for the pipeline board');
+
 -- Signal Story: the 15 outside accounts and the alerts raised for them (migration 1007).
 CREATE TABLE ss_connections (
     kind                 TEXT        PRIMARY KEY CHECK (kind IN (
