@@ -11,12 +11,7 @@ export function applyWindowAction(window, action, screen) {
     window.setBounds(screen.getDisplayMatching(window.getBounds()).workArea);
 }
 
-/** Window labels follow Tauri's: `main`, or `huddle-<channel uuid>`. */
+/** Window labels follow Tauri's: only `main` exists. */
 export function validWindowLabel(label) {
-  return (
-    label === "main" ||
-    /^huddle-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      label,
-    )
-  );
+  return label === "main";
 }

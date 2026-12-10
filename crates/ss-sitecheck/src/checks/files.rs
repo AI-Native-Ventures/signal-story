@@ -139,7 +139,15 @@ pub(crate) fn check_names(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> 
         exists.insert(composed.into_owned());
 
         let ext = Limits::extension_of(name);
-        if !limits.extension_allowed(&ext) {
+        if ext == "avif" {
+            // AVIF is not an allowed image type (ruling R94): its header does
+            // not give the decoded size.
+            sink.push(
+                Code::HtmlNotAllowed,
+                Some(name),
+                "avif is not an allowed image type, use webp, png, jpeg or gif",
+            );
+        } else if !limits.extension_allowed(&ext) {
             sink.push(
                 Code::BadExtension,
                 Some(name),
@@ -152,10 +160,21 @@ pub(crate) fn check_names(bundle: &Bundle, limits: &Limits, sink: &mut Sink) -> 
                 "json files are not allowed (only the root manifest.json, which the checker itself reads)",
             );
         }
-        if IMAGE_EXTENSIONS.contains(&ext.as_str()) && !name.starts_with("review/") {
+        if IMAGE_EXTENSIONS.contains(&ext.as_str()) {
             if let Some(bytes) = bundle.get(name) {
+                // An ISO base media file (avif, heic, mp4) under an image name.
+                if bytes.get(4..8) == Some(b"ftyp") {
+                    sink.push(
+                        Code::HtmlNotAllowed,
+                        Some(name),
+                        "the content is an ISO media file (avif, heic or mp4), not an allowed image type",
+                    );
+                }
                 let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-                if len > limits.large_image_bytes && len <= limits.max_file_bytes {
+                if !name.starts_with("review/")
+                    && len > limits.large_image_bytes
+                    && len <= limits.max_file_bytes
+                {
                     sink.push(
                         Code::LargeImage,
                         Some(name),

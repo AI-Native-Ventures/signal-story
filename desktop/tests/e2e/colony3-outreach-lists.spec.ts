@@ -145,7 +145,6 @@ const RESTAURANT_NO_PHONE_CONTACT_ROWS = [
 
 type ReferenceOptions = {
   colony3Sidebar?: boolean;
-  mapShell?: boolean;
   whatsappGuesthouses?: boolean;
   mockWhatsApp?: boolean;
   outreachBoard?: boolean;
@@ -465,9 +464,6 @@ async function openReference(
       },
     );
   }
-  const mapShellOptions = options.mapShell
-    ? { previewFeatureOverrides: { map_home: true } }
-    : undefined;
   const mockBridge = {
     referenceWorkspace: true,
     referenceWorkspaceBusinessName: "Horizon Labs",
@@ -590,7 +586,7 @@ async function openReference(
     relayMembers: [{ pubkey: "deadbeef".repeat(8), role: "owner" }],
     relaySelf: RELAY_SELF,
   };
-  await installMockBridge(page, mockBridge, mapShellOptions);
+  await installMockBridge(page, mockBridge);
   await page.goto(`/#${route}`);
   await page.reload();
   if (route.startsWith("/channels/")) {
@@ -1072,7 +1068,6 @@ test.describe("Outreach lists", () => {
 
     for (const state of proofStates) {
       await openReference(page, "/lists", state.width, state.theme, {
-        mapShell: true,
         mockWhatsApp: true,
         outreachBoard: true,
         outreachStatusBoard: true,
@@ -1083,12 +1078,7 @@ test.describe("Outreach lists", () => {
       });
       const suffix = `${state.theme}-${state.width}x${state.height}`;
       const lists = page.getByTestId("outreach-lists-page");
-      await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-      await expect(page.getByTestId("map-outreach-desk-header")).toBeVisible();
-      await expect(page.getByTestId("map-outreach-tab-lists")).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      await expect(lists).toBeVisible();
       const tableStatus = page.getByTestId(`outreach-status-${STATUS_LIST_ID}`);
       await tableStatus.click();
       await page
@@ -1180,7 +1170,6 @@ test.describe("Outreach lists", () => {
     });
     const leads = page.getByTestId("w10-leads-page");
     await expect(leads).toBeVisible();
-    await expect(page.getByTestId("mobile-workspace-header")).toHaveCount(0);
     await seedOutreachUnread(page);
     await capture(page, "OLSidebar", { x: 0, y: 0, width: 280, height: 1240 });
     const whatsappMenu = page.locator(".c3l-whatsapp-filter-menu");
@@ -1749,8 +1738,6 @@ test.describe("Outreach lists", () => {
     });
     const leads = page.getByTestId("w10-leads-page");
     await expect(leads).toBeVisible();
-    await expect(page.getByTestId("mobile-workspace-header")).toBeVisible();
-    await expect(page.getByTestId("mobile-open-navigation")).toBeVisible();
     await expect(page.getByTestId("leads-mobile-header")).toBeVisible();
     for (const name of [
       "Jacaranda Lane Guesthouse",
@@ -1816,8 +1803,6 @@ test.describe("Outreach lists", () => {
       .click();
     const mobileList = page.getByTestId("outreach-list-detail");
     await expect(mobileList).toBeVisible();
-    await expect(page.getByTestId("mobile-workspace-header")).toBeVisible();
-    await expect(page.getByTestId("mobile-open-navigation")).toBeVisible();
     await expect(page.getByTestId("list-mobile-header")).toBeVisible();
     await mobileList
       .getByLabel("Default WhatsApp template")

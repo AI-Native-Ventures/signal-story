@@ -73,8 +73,7 @@ export function readNip98(header, { method, url }) {
     return null;
   }
   if (
-    !event ||
-    event.kind !== 27235 ||
+    event?.kind !== 27235 ||
     !/^[0-9a-f]{64}$/.test(String(event.pubkey)) ||
     !Array.isArray(event.tags)
   ) {

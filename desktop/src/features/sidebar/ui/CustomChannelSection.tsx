@@ -49,7 +49,7 @@ import type { ChannelSection } from "@/features/sidebar/lib/useChannelSections";
 import type { Channel } from "@/shared/api/types";
 import { cn } from "@/shared/lib/cn";
 import { getPlatformKeysById } from "@/shared/lib/keyboard-shortcuts";
-import { StatusEmoji } from "@/features/user-status/ui/StatusEmoji";
+import { EmojiGlyph } from "@/shared/ui/EmojiGlyph";
 
 const SECTION_LABEL_BUTTON_CLASS =
   "group/section-label flex w-fit max-w-[calc(100%-3rem)] cursor-pointer appearance-none items-center gap-1 text-left transition-colors hover:text-sidebar-foreground focus-visible:text-sidebar-foreground";
@@ -643,7 +643,7 @@ export function CustomChannelSection({
                           className="flex h-4 w-4 shrink-0 items-center justify-center"
                           data-testid={`section-icon-${section.id}`}
                         >
-                          <StatusEmoji
+                          <EmojiGlyph
                             className="h-4 w-4"
                             value={section.icon}
                           />

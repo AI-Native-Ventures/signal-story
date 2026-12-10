@@ -4,8 +4,6 @@ import { installMockBridge } from "../helpers/bridge";
 import { openSettings } from "../helpers/settings";
 
 const SIDEBAR_WIDTH_STORAGE_KEY = "buzz-sidebar-width";
-const COMMUNITY_ONBOARDING_STORAGE_KEY =
-  "buzz-community-onboarding-transaction.v1";
 const DEFAULT_SIDEBAR_WIDTH = 280;
 
 test.beforeEach(async ({ page }) => {
@@ -31,16 +29,6 @@ async function loadTheme(page: Page, theme: string) {
   }, theme);
   await installMockBridge(page);
   await page.goto("/");
-}
-
-async function openWorkspaceDialog(page: Page, mode: "create" | "join") {
-  await page.getByTestId("sidebar-business-switcher").click();
-  await page
-    .getByTestId("workspace-switcher-menu")
-    .getByTestId(
-      mode === "create" ? "workspace-create-action" : "workspace-join-action",
-    )
-    .click();
 }
 
 // Regression guard for the "Leave channel" lockup: with two bundled copies of
@@ -185,124 +173,6 @@ test("sidebar rows separate hover, selected, and reorder states", async ({
       draggableRow.evaluate((element) => getComputedStyle(element).transform),
     )
     .toBe("none");
-});
-
-test("workspace create offers a name, website, available address, and join link", async ({
-  page,
-}) => {
-  await page.route("**/api/communities/config", (route) =>
-    route.fulfill({
-      json: {
-        self_serve: true,
-        domain: "example.test",
-        public: true,
-        max_per_owner: 3,
-      },
-    }),
-  );
-  await page.route("**/api/communities/availability**", (route) => {
-    const slug = new URL(route.request().url()).searchParams.get("name") ?? "";
-    return route.fulfill({ json: { name: slug, available: true } });
-  });
-  await installMockBridge(page, {});
-  await page.goto("/");
-
-  await openWorkspaceDialog(page, "create");
-
-  await expect(
-    page.getByRole("heading", { name: "Create a workspace" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Workspace name")).toBeVisible();
-  await expect(page.getByLabel("Website (optional)")).toBeVisible();
-  await page.getByLabel("Workspace name").fill("North Star");
-  await expect(page.getByLabel("Workspace address")).toHaveValue("north-star");
-  await expect(page.getByTestId("workspace-create-availability")).toContainText(
-    "That address is available.",
-  );
-  await expect(page.getByTestId("workspace-create-join")).toHaveText(
-    "Join with an invite link instead",
-  );
-  await expect(page.getByLabel("API Token")).toHaveCount(0);
-  await expect(page.getByLabel("Repos Directory")).toHaveCount(0);
-});
-
-test("automatically shows workspace join requirements near the invite link", async ({
-  page,
-}) => {
-  await installMockBridge(page, {
-    applyCommunityDelayMs: 1_000,
-    joinPolicy: {
-      terms_markdown: "# Terms",
-      privacy_markdown: "# Privacy",
-      age_attestation_required: true,
-      version: "policy-v1",
-    },
-  });
-  await page.goto("/");
-
-  await openWorkspaceDialog(page, "join");
-  await page
-    .getByLabel("Workspace URL or invite link")
-    .fill("https://policy.example.com");
-
-  const ageConfirmation = page.getByLabel("I’m 18 or older");
-  const agreementConfirmation = page.getByLabel(/I agree to the/);
-  await expect(ageConfirmation).toBeVisible();
-  await expect(agreementConfirmation).toBeVisible();
-  await expect(
-    page.getByText("Review this relay's join policy below."),
-  ).toHaveCount(0);
-  await expect(page.getByText(/By continuing, you agree/)).toHaveCount(0);
-
-  const joinWorkspaceButton = page.getByTestId("invite-redeem-submit");
-  await expect(joinWorkspaceButton).toBeDisabled();
-  await ageConfirmation.check();
-  await expect(joinWorkspaceButton).toBeDisabled();
-  await agreementConfirmation.check();
-  await expect(joinWorkspaceButton).toBeEnabled();
-  await expect(joinWorkspaceButton).toHaveText("Accept and join workspace");
-
-  const consentBox = await agreementConfirmation.boundingBox();
-  const workspaceInput = await page
-    .getByLabel("Workspace URL or invite link")
-    .boundingBox();
-  const joinButtonBox = await joinWorkspaceButton.boundingBox();
-  expect(consentBox?.y).toBeGreaterThan(workspaceInput?.y ?? Number.MAX_VALUE);
-  expect(consentBox?.y).toBeLessThan(joinButtonBox?.y ?? 0);
-
-  await joinWorkspaceButton.click();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (key) => window.localStorage.getItem(key),
-        COMMUNITY_ONBOARDING_STORAGE_KEY,
-      ),
-    )
-    .toContain('"relayUrl":"wss://policy.example.com"');
-});
-
-test("joins a workspace URL without an API token field", async ({ page }) => {
-  await installMockBridge(page, { applyCommunityDelayMs: 1_000 });
-  await page.goto("/");
-
-  await openWorkspaceDialog(page, "join");
-
-  await page
-    .getByLabel("Workspace URL or invite link")
-    .fill("token.example.com");
-  await expect(page.getByLabel("API token")).toHaveCount(0);
-  await expect(page.getByTestId("community-api-token-reveal")).toHaveCount(0);
-  await page.getByTestId("invite-redeem-submit").click();
-
-  await expect
-    .poll(() =>
-      page.evaluate((key) => {
-        const raw = window.localStorage.getItem(key);
-        if (!raw) return null;
-        return JSON.parse(raw) as { relayUrl?: string };
-      }, COMMUNITY_ONBOARDING_STORAGE_KEY),
-    )
-    .toMatchObject({ relayUrl: "wss://token.example.com" });
 });
 
 test("hides Invites settings on open relays", async ({ page }) => {

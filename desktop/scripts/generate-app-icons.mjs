@@ -133,7 +133,7 @@ async function main() {
     ]);
     await rm(iconset, { recursive: true, force: true });
 
-    // Linux and Tauri PNGs follow the macOS grid.
+    // Tauri PNGs follow the macOS grid.
     await write("icon.png", await draw.png(apple, 1024));
     await write("32x32.png", await draw.png(apple, 32));
     await write("64x64.png", await draw.png(apple, 64));

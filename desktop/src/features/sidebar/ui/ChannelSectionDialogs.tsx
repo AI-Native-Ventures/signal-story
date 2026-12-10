@@ -3,7 +3,7 @@ import * as React from "react";
 import { FolderIcon } from "@/shared/ui/colonyIcons";
 import { CloseIcon } from "@/shared/ui/colonyIcons";
 
-import { EmojiPicker } from "@/features/custom-emoji/ui/EmojiPicker";
+import { EmojiPicker } from "@/shared/ui/EmojiPicker";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog";
-import { StatusEmoji } from "@/features/user-status/ui/StatusEmoji";
+import { EmojiGlyph } from "@/shared/ui/EmojiGlyph";
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import type { Channel } from "@/shared/api/types";
@@ -126,7 +126,7 @@ function SectionNameDialog({
                     type="button"
                   >
                     {icon ? (
-                      <StatusEmoji className="h-5 w-5" value={icon} />
+                      <EmojiGlyph className="h-5 w-5" value={icon} />
                     ) : (
                       <FolderIcon size={20} />
                     )}

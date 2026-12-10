@@ -2,9 +2,11 @@
 //! finding. Names and sizes are judged first, so hostile input is bounded
 //! before any file content is touched.
 
+mod css;
 mod facts;
 mod files;
 mod html;
+mod images;
 mod urls;
 
 use std::collections::HashMap;

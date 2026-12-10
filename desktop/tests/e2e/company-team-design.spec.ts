@@ -152,7 +152,7 @@ for (const viewport of [
     ).toHaveText("Team");
     await expect(
       team.getByRole("button", { name: "Hire an agent" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     const row = page.getByTestId(`company-team-member-${employeePubkey}`);
     await expect(row).toContainText("Social Media Manager · AI employee");
     await expect(row).toHaveAttribute("aria-label", /Reports to You/);

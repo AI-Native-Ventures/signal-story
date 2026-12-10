@@ -76,47 +76,6 @@ test("ProfilePopover board: account menu", async ({ page }) => {
   );
 });
 
-test("ProfilePopover board: set a status", async ({ page }) => {
-  await openLerato(page, { route: "/#/" });
-  await waitForShell(page);
-  await openAccountMenu(page);
-  await page.getByTestId("profile-popover-set-status").click();
-  const dialog = page.getByTestId("set-status-dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Quick statuses")).toBeVisible();
-  await page.waitForTimeout(400);
-  await shot(
-    page,
-    {
-      name: "ProfilePopover-status",
-      board: "ProfilePopover",
-      refRect: [640, 110, 520, 617],
-      title: "Set a status",
-    },
-    dialog,
-  );
-});
-
-test("EditAvatar board: presence menu", async ({ page }) => {
-  await openLerato(page, { route: "/#/" });
-  await waitForShell(page);
-  await openAccountMenu(page);
-  await page.getByTestId("profile-popover-presence-trigger").click();
-  const presence = page.locator(".pm-presence");
-  await expect(presence).toBeVisible();
-  await page.waitForTimeout(400);
-  await shot(
-    page,
-    {
-      name: "EditAvatar-presence",
-      board: "EditAvatar",
-      refRect: [350, 500, 224, 140],
-      title: "Presence menu",
-    },
-    presence,
-  );
-});
-
 test("EditAvatar board: choose", async ({ page }) => {
   await openLerato(page, { route: "/#/" });
   await waitForShell(page);

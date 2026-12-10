@@ -1093,14 +1093,17 @@ fn shapes_under_the_caps_are_read_in_full_and_fast() {
     // Big but not over a cap: the whole 8 MiB is read.
     let bound = if cfg!(debug_assertions) { 30.0 } else { 1.0 };
     let shapes: Vec<(&str, String)> = vec![
-        ("one text run", big_page("", "word ")),
+        // Text over 100,000 visible bytes is capped (R90b); white space is not
+        // counted, so an 8 MiB run of it is read in full.
+        ("one white space run", big_page("", "        ")),
+        ("one text run under the cap", "word ".repeat(15_000)),
         (
             "one comment",
             format!("<!--{}-->", "x".repeat(8 * 1024 * 1024 - 10)),
         ),
         (
             "entity soup",
-            big_page("", "&aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            "&aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".repeat(2_000),
         ),
         (
             "raw script",
@@ -1135,17 +1138,29 @@ fn each_cap_has_its_own_plain_detail() {
         .findings
         .iter()
         .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("value")));
-    let (_, r) = check_one_page(&"<b></b>".repeat(200_000));
+    // Stray end tags are tokens but not elements (more than 5,000 elements is
+    // its own cap, see the b2 tests).
+    let (_, r) = check_one_page(&"</b>".repeat(400_000));
     assert!(r
         .findings
         .iter()
         .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("tokens")));
+    let (_, r) = check_one_page(&"<b></b>".repeat(5_001));
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("elements")));
+    let (_, r) = check_one_page(&"word ".repeat(25_001));
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.code == Code::HtmlTooComplex && f.detail.contains("visible text")));
 }
 
 #[test]
 fn the_token_budget_is_shared_by_the_whole_bundle() {
     let mut b = good();
-    let page = "<b></b>".repeat(20_000); // 40,000 tokens
+    let page = "</b>".repeat(40_000); // 40,000 tokens
     for i in 0..60 {
         b.insert(format!("extra/p{i}.html"), page.clone().into_bytes());
     }
@@ -1386,11 +1401,11 @@ fn maximum_bundle_of_pure_html_is_checked_quickly() {
          <meta name=\"viewport\" content=\"width=device-width\"><title>Sunrise Tyres</title>\
          </head><body>",
     );
-    while page.len() < 100_000 - chunk.len() {
+    while page.len() < 60_000 - chunk.len() {
         page.push_str(chunk);
     }
     page.push_str("</body></html>");
-    for i in 0..110 {
+    for i in 0..175 {
         b.insert(format!("p{i}.html"), page.clone().into_bytes());
     }
     let started = Clock::start();

@@ -4,7 +4,6 @@ import { CloseXIcon, LinkIcon } from "@/features/onboarding/ui/firstRunIcons";
 import "@/features/onboarding/ui/firstRun.css";
 
 import type { AddCommunityPrefillRequest } from "../addCommunityPrefill";
-import { SelfServeCommunityCreateFlow } from "./SelfServeCommunityCreateFlow";
 
 export type AddCommunityTarget = {
   relayUrl: string;
@@ -13,15 +12,13 @@ export type AddCommunityTarget = {
 };
 
 /**
- * "Add a community": create one (claim an address) or join one (a community
- * link or invite), side by side. The same card is the in-app dialog and the
- * first-run screen.
+ * "Add a community": join one with a community link or invite. The same card
+ * is the in-app dialog and the first-run screen.
  */
 export function AddCommunityPanel({
   prefill,
   joinError,
   onClose,
-  onCreated,
   onStart,
   titleId = "add-community-dialog-title",
   titleAs: TitleTag = "h1",
@@ -29,7 +26,6 @@ export function AddCommunityPanel({
   prefill?: AddCommunityPrefillRequest | null;
   joinError: string | null;
   onClose: () => void;
-  onCreated?: () => void;
   onStart: (target: AddCommunityTarget) => void;
   titleId?: string;
   /** The title element: a dialog passes its own title component so there is one heading. */
@@ -52,10 +48,6 @@ export function AddCommunityPanel({
         </button>
       </div>
       <div className="c3fr-add-panes">
-        <SelfServeCommunityCreateFlow
-          onBack={onClose}
-          onComplete={onCreated ?? onClose}
-        />
         <section
           aria-labelledby="add-community-join-title"
           className="c3fr-pane"

@@ -1,7 +1,7 @@
 /**
  * Regression test: a long inbox detail title must truncate instead of
  * running underneath the header controls (open-in-channel, members,
- * huddle, more menu) when the detail pane is narrow.
+ * more menu) when the detail pane is narrow.
  *
  * Run: pnpm build:e2e && pnpm exec playwright test --project=smoke \
  *        tests/e2e/inbox-title-overlap.spec.ts

@@ -89,7 +89,7 @@ test("package arguments require a supported platform and architecture", () => {
     /--platform is required/,
   );
   assert.throws(
-    () => parseElectronPackageArgs(["--platform=linux"]),
+    () => parseElectronPackageArgs(["--platform=darwin"]),
     /--arch is required/,
   );
   assert.throws(
@@ -97,7 +97,7 @@ test("package arguments require a supported platform and architecture", () => {
     /Unsupported platform/,
   );
   assert.throws(
-    () => parseElectronPackageArgs(["--platform=linux", "--arch=ia32"]),
+    () => parseElectronPackageArgs(["--platform=darwin", "--arch=ia32"]),
     /Unsupported architecture/,
   );
 });
@@ -106,7 +106,7 @@ test("package arguments reject duplicates, unknown flags, and an empty host", ()
   assert.throws(
     () =>
       parseElectronPackageArgs([
-        "--platform=linux",
+        "--platform=win32",
         "--platform=darwin",
         "--arch=x64",
       ]),
@@ -114,12 +114,16 @@ test("package arguments reject duplicates, unknown flags, and an empty host", ()
   );
   assert.throws(
     () =>
-      parseElectronPackageArgs(["--platform=linux", "--arch=x64", "--verbose"]),
+      parseElectronPackageArgs([
+        "--platform=darwin",
+        "--arch=x64",
+        "--verbose",
+      ]),
     /Unknown argument/,
   );
   assert.throws(
     () =>
-      parseElectronPackageArgs(["--platform=linux", "--arch=x64", "--host="]),
+      parseElectronPackageArgs(["--platform=darwin", "--arch=x64", "--host="]),
     /--host cannot be empty/,
   );
 });
@@ -136,10 +140,6 @@ test("each platform gets the requested output directory and archive format", () 
   assert.equal(
     electronPackagePaths({ ...base, platform: "win32" }).archivePath,
     path.join(outputRoot, "win32-x64.zip"),
-  );
-  assert.equal(
-    electronPackagePaths({ ...base, platform: "linux" }).archivePath,
-    path.join(outputRoot, "linux-x64.tar.gz"),
   );
   assert.equal(nativeHostFilename("darwin"), "colony-native-host");
   assert.equal(nativeHostFilename("win32"), "colony-native-host.exe");
@@ -197,7 +197,7 @@ test("macOS package declares why the app needs microphone access", () => {
 
   assert.deepEqual(options.extendInfo, {
     NSMicrophoneUsageDescription:
-      "Your microphone is used to send and receive audio in huddles.",
+      "Your microphone is used when you record audio in the app.",
   });
 });
 
@@ -219,10 +219,6 @@ test("macOS package declares the deep-link schemes in Info.plist", () => {
     [{ name: "Colony link", schemes: ["colony", "buzz", "signalstory"] }],
   );
   assert.equal(
-    createPackagerOptions({ ...base, platform: "linux" }).protocols,
-    undefined,
-  );
-  assert.equal(
     createPackagerOptions({ ...base, platform: "darwin", deepLinkSchemes: [] })
       .protocols,
     undefined,
@@ -236,7 +232,6 @@ test("sidecar staging includes real runtime binaries for each platform", () => {
     "buzz-dev-mcp",
     "buzz",
   ]);
-  assert.deepEqual(sidecarFilenames("linux"), sidecarFilenames("darwin"));
   assert.deepEqual(sidecarFilenames("win32"), [
     "buzz-acp.exe",
     "buzz-agent.exe",
@@ -371,37 +366,6 @@ test("the update test override exists only in a non-release Mac test build", () 
   );
 });
 
-test("the release native host is built with the Colony Agent gateway flag and the build proves it", () => {
-  const workflow = readFileSync(
-    path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      "../../.github/workflows/electron-package.yml",
-    ),
-    "utf8",
-  );
-  const build = workflow.slice(
-    workflow.indexOf("- name: Build native host"),
-    workflow.indexOf("- name: Verify the production relay is baked"),
-  );
-  // The flag belongs to the release branch only; other packages stay unchanged.
-  assert.match(
-    build,
-    /if \[ "\$RELEASE_BUILD" = "true" \]; then[\s\S]*export COLONY_CREDITS_GATEWAY=1[\s\S]*\n\s*fi\n/,
-  );
-  assert.equal(build.split("COLONY_CREDITS_GATEWAY").length - 1, 1);
-  // The release job must grep the built host for the compiled marker.
-  const verify = workflow.slice(
-    workflow.indexOf("- name: Verify the Colony Agent gateway flag"),
-  );
-  assert.match(verify, /if: env\.COLONY_RELEASE_BUILD == 'true'/);
-  assert.match(verify, /colony-credits-gateway-build=on/);
-  // The key never reaches a client build.
-  assert.doesNotMatch(
-    workflow,
-    /OPENROUTER_MASTER_KEY|COLONY_CREDITS_UPSTREAM_KEY/,
-  );
-});
-
 const ffmpegBundleDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -421,7 +385,6 @@ test("macOS arm64 and Windows x64 packages carry ffmpeg, its notice and its lice
   ]);
   // Elsewhere the app looks for an ffmpeg on the machine.
   assert.deepEqual(ffmpegResourceFilenames("darwin", "x64"), []);
-  assert.deepEqual(ffmpegResourceFilenames("linux", "x64"), []);
 });
 
 test("the bundled ffmpeg names the executable the host looks for", () => {

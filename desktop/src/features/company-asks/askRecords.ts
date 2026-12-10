@@ -600,6 +600,9 @@ export function decodeRelayAskHead(
 
   const head = parseAskHead(event.content, channelId);
   if (dTag !== `channel:${channelId}:ask:${head.askId}`) return null;
+  // Hiring is not part of this app, so a hire proposal ask is not shown in
+  // any thread, list or count instead of rendering a card nobody can answer.
+  if (head.ask.hireProposal) return null;
   return { channelId, event, head };
 }
 

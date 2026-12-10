@@ -1,0 +1,53 @@
+{
+  "needsCount": 5,
+  "id": "sbus-car-wash",
+  "name": "Sbu's Car Wash",
+  "payment": { "state": "paid" },
+  "trade": "Car wash",
+  "area": "Katlehong",
+  "since": "November",
+  "tiles": {
+    "paysCents": 100000,
+    "paidSoFarCents": 200000,
+    "postsMade": 21,
+    "openRequests": 1
+  },
+  "website": {
+    "liveAt": "sbu.signalstory.co.za",
+    "ownAddress": "sbuscarwash.co.za",
+    "lastChange": "3 December, new prices"
+  },
+  "posts": [
+    { "id": "full-valet-special", "title": "Full valet special", "detail": "R180 this week only", "goesOut": "Monday 10:00", "status": "posted" },
+    { "id": "before-and-after", "title": "Before and after", "detail": "A bakkie we did on Saturday", "goesOut": "Wednesday 12:00", "status": "clientOk" },
+    { "id": "open-on-sundays", "title": "Open on Sundays", "detail": "From 08:00 to 14:00", "goesOut": "Friday 10:00", "status": "waitingOk" }
+  ],
+  "requests": [
+    { "id": "wash-menu-prices", "asked": "3 Dec", "request": "Change the prices on the wash menu", "state": "done" },
+    { "id": "four-new-photos", "asked": "1 Dec", "request": "Sent 4 new photos", "state": "usedInPosts" },
+    { "id": "google-care", "asked": "Today", "request": "Asks about adding Google care", "state": "successAnswered" }
+  ],
+  "contact": {
+    "owner": "Sbu Mokoena",
+    "whatsapp": "083 555 0178",
+    "broughtIn": { "kind": "person", "name": "Lerato K." },
+    "joinedCents": 100000,
+    "earns": { "cents": 30000, "percent": 30 },
+    "lookedAfterBy": "Success"
+  },
+  "plan": {
+    "lines": [
+      { "id": "plan", "label": "Website and 3 posts a week", "cents": 50000 },
+      { "id": "we-post", "label": "We post for you", "cents": 50000 }
+    ],
+    "nextPayment": "25 December",
+    "payingWith": "Debit order"
+  },
+  "history": [
+    { "id": "h1", "when": "Today", "text": "Asked about Google care. Success answered." },
+    { "id": "h2", "when": "25 Nov", "text": "Paid R1,000." },
+    { "id": "h3", "when": "3 Dec", "text": "Prices changed on the website." },
+    { "id": "h4", "when": "14 Nov", "text": "Added We post for you." },
+    { "id": "h5", "when": "7 Nov", "text": "Joined on the R500 plan." }
+  ]
+}

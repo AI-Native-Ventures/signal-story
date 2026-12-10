@@ -14,11 +14,6 @@ import {
 } from "react";
 
 import { router } from "@/app/router";
-import {
-  completeCommunityViewTransition,
-  replaceCommunityDestinationRoute,
-} from "@/app/communityViewTransition";
-import { deriveShellRoute } from "@/app/AppShell.helpers";
 import { ThemeGrainientBackground } from "@/app/ThemeGrainientBackground";
 import { CommunityThemeController } from "@/shared/theme/CommunityThemeController";
 import { useReloadShortcut } from "@/app/useReloadShortcut";
@@ -26,7 +21,6 @@ import { useCloseWindowShortcut } from "@/app/useCloseWindowShortcut";
 import { KnownAgentPubkeysProvider } from "@/features/agents/useKnownAgentPubkeys";
 import { useAppOnboardingState } from "@/features/onboarding/hooks";
 import { useMachineOnboardingState } from "@/features/onboarding/machineOnboarding";
-import { AccountClaimPrompt } from "@/features/account/AccountClaimPrompt";
 import { getAccountAuthClient } from "@/features/onboarding/accountAuthAdapter";
 import { useCommunityOnboarding } from "@/features/onboarding/communityOnboarding";
 import { CommunityOnboardingFlow } from "@/features/onboarding/ui/CommunityOnboardingFlow";
@@ -44,11 +38,6 @@ import { useCommunityInit } from "@/features/communities/useCommunityInit";
 import { useNestNotifications } from "@/features/communities/useNestNotifications";
 import { useCommunities } from "@/features/communities/useCommunities";
 import {
-  loadCommunityDestination,
-  markPendingCommunityRestore,
-  saveCommunityDestination,
-} from "@/features/communities/communityNavigationStorage";
-import {
   onAddCommunityPrefillAvailable,
   requestAddCommunityPrefill,
 } from "@/features/communities/addCommunityPrefill";
@@ -59,7 +48,6 @@ import {
   subscribeMembershipDenial,
 } from "@/features/communities/membershipDenialGate";
 import { CommunityChangeOverlay } from "@/features/communities/ui/CommunityChangeOverlay";
-import { prepareCommunitySwitchFromFailure } from "@/app/prepareCommunitySwitch";
 import { setAvatarProfileSyncQueryClient } from "@/features/profile/avatarProfileSync";
 import { createBuzzQueryClient } from "@/shared/api/queryClient";
 import { hydrateChannelHeads } from "@/features/messages/lib/channelHeadCache";
@@ -276,8 +264,6 @@ function AppReady({
   isCommunitySwitch: boolean;
 }) {
   const onboarding = useAppOnboardingState(isSharedIdentity);
-  const authClient = getAccountAuthClient();
-
   if (onboarding.stage === "reset-failed") {
     return <ResetFailedScreen />;
   }
@@ -314,7 +300,6 @@ function AppReady({
   return (
     <KnownAgentPubkeysProvider>
       <RouterProvider router={router} />
-      <AccountClaimPrompt authClient={authClient} />
     </KnownAgentPubkeysProvider>
   );
 }
@@ -392,48 +377,13 @@ function CommunityApp({
     communities,
   );
 
-  const transitionCommunity = useCallback(
-    async (targetCommunityId: string) => {
-      const activeCommunityId = activeCommunity?.id;
-      if (targetCommunityId === activeCommunityId) return;
-      if (activeCommunityId) {
-        const route = deriveShellRoute(router.state.location.pathname);
-        saveCommunityDestination(
-          activeCommunityId,
-          route.selectedView === "channel" && route.selectedChannelId
-            ? { kind: "channel", channelId: route.selectedChannelId }
-            : { kind: "home" },
-        );
-        await router.navigate({ to: "/", replace: true });
-        markPendingCommunityRestore(targetCommunityId);
-        const destination = loadCommunityDestination(targetCommunityId);
-        if (destination?.kind === "channel") {
-          replaceCommunityDestinationRoute(
-            destination.channelId,
-            router.history,
-          );
-        }
-      }
-      switchCommunity(targetCommunityId);
-    },
-    [activeCommunity?.id, switchCommunity],
-  );
-
-  // The router is not mounted on failure screens, so leaving a failed
-  // community edits history directly instead of navigating.
-  const prepareLanding = useCallback(
-    (communityId: string) =>
-      prepareCommunitySwitchFromFailure(communityId, router.history),
-    [],
-  );
-
   const handleCommunityOnboardingConnect = useCallback(async () => {
     const transaction = communityOnboarding.transaction;
     if (transaction?.stage !== "connecting") return;
     if (connectingTransactionRef.current === transaction.id) return;
     connectingTransactionRef.current = transaction.id;
     if (transaction.communityId) {
-      await transitionCommunity(transaction.communityId);
+      switchCommunity(transaction.communityId);
       return;
     }
     const previousCommunityId = activeCommunity?.id;
@@ -457,7 +407,7 @@ function CommunityApp({
       addedCommunity: !relayAlreadyExists,
       error: undefined,
     });
-    await transitionCommunity(id);
+    switchCommunity(id);
     reconnectCommunity();
   }, [
     activeCommunity?.id,
@@ -466,7 +416,7 @@ function CommunityApp({
     communityOnboarding,
     currentPubkey,
     reconnectCommunity,
-    transitionCommunity,
+    switchCommunity,
   ]);
 
   const bootSplashPhase = useBootSplashHold();
@@ -558,7 +508,6 @@ function CommunityApp({
           <CommunityApplyErrorScreen
             error={failureError}
             onEditCommunity={() => setIsCommunityChangeOpen(true)}
-            onPrepareLanding={prepareLanding}
             onRetry={reconnectCommunity}
           />
           {isCommunityChangeOpen ? (
@@ -576,11 +525,6 @@ function CommunityApp({
   // Tauri backend is still configured for the previous one.
   const communityApplied =
     community.isReady && community.appliedKey === communityKey;
-  useLayoutEffect(() => {
-    if (communityApplied) {
-      completeCommunityViewTransition();
-    }
-  }, [communityApplied]);
   if (
     appContent === null &&
     (!transaction || isEnteringCurtain || isDeferredEntry)
@@ -628,10 +572,7 @@ function CommunityApp({
       {appContent}
       {isCommunityChangeOpen && transaction ? (
         <CommunityChangeOverlay
-          escape={{
-            onPrepareLanding: prepareLanding,
-            onEscaped: communityOnboarding.clear,
-          }}
+          escape={{ onEscaped: communityOnboarding.clear }}
           onClose={() => setIsCommunityChangeOpen(false)}
           onUpdated={(communityName, relayUrl) => {
             communityOnboarding.update({
