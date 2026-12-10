@@ -673,7 +673,7 @@ pub(crate) async fn resolve_save_target(
     let not_ready = || {
         CliError::NotFound(
             "The private Sales channel is not set up yet. An owner or admin sets it up by \
-             opening Leads in Colony once."
+             opening Leads in Signal Story once."
                 .into(),
         )
     };

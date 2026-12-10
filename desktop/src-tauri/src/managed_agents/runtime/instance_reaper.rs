@@ -3,7 +3,7 @@ use super::*;
 /// Binary names for the Buzz desktop/Tauri process. Used by dead-instance
 /// detection to confirm the owning desktop is still alive.
 const DESKTOP_BINARY_NAMES: &[&str] = &[
-    "Colony",
+    "Signal Story",
     "buzz-desktop",
     "buzz_desktop",
     // Linux limits /proc/<pid>/comm to 15 visible bytes, truncating the
@@ -13,7 +13,7 @@ const DESKTOP_BINARY_NAMES: &[&str] = &[
 
 /// The Electron app's native host. The Electron shell hands it only the
 /// sixteen hex characters of its profile (`COLONY_ELECTRON_PROFILE_ID`); the
-/// host builds the full `xyz.block.buzz.app.electron.<profile>` identifier
+/// host builds the full `za.co.signalstory.admin.electron.<profile>` identifier
 /// itself, so that string is in no process's args or environment.
 const ELECTRON_HOST_BINARY: &str = "colony-native-host";
 /// Environment entry the Electron shell sets on its native host.
@@ -64,10 +64,10 @@ pub(super) fn desktop_process_keeps_instance_alive(
 
 /// Check whether `buf` contains `id` as a complete identifier — not as a
 /// prefix of a longer dotted name. The identifier appears in the Tauri config
-/// JSON as `"identifier":"xyz.block.buzz.app.dev"` and in environment entries
+/// JSON as `"identifier":"za.co.signalstory.admin.dev"` and in environment entries
 /// as `KEY=...app.dev\0`, so a valid match is followed by a non-identifier byte
 /// (not `[A-Za-z0-9._-]`) or sits at the end of the buffer. This prevents
-/// `xyz.block.buzz.app` from matching inside `xyz.block.buzz.app.dev`.
+/// `za.co.signalstory.admin` from matching inside `za.co.signalstory.admin.dev`.
 pub(super) fn buffer_contains_identifier(buf: &[u8], id: &[u8]) -> bool {
     if id.is_empty() {
         return false;

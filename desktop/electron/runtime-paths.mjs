@@ -39,7 +39,7 @@ export function runtimePaths({
 export function userDataPath({ appData, packaged, env = process.env }) {
   return (
     env.COLONY_ELECTRON_USER_DATA ||
-    path.join(appData, packaged ? "Colony Electron" : "Colony Electron Dev")
+    path.join(appData, packaged ? "Signal Story" : "Signal Story Dev")
   );
 }
 

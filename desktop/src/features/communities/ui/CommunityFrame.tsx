@@ -73,7 +73,7 @@ export function CommunityFrame({
     <div className="c3fr-scroll" data-testid={testId}>
       <div className="c3fr-root">
         <section
-          aria-label="Colony"
+          aria-label="Signal Story"
           className="c3fr-brand"
           data-variant={variant}
         >

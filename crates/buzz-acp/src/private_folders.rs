@@ -20,7 +20,7 @@
 use serde_json::{json, Map, Value};
 
 /// Folders under the home directory that macOS protects (or that hold private
-/// data) and that no Colony feature needs. Paths are home-relative.
+/// data) and that no Signal Story feature needs. Paths are home-relative.
 pub(crate) const PRIVATE_HOME_FOLDERS: &[&str] = &[
     "Pictures",
     "Music",

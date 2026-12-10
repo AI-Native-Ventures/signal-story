@@ -104,15 +104,15 @@ const NEST_SKILL_VERSION: u32 = 30;
 
 /// Prefix of the line that opens the managed section of AGENTS.md. Agents read
 /// this line, so it carries the product name.
-const BEGIN_MARKER: &str = "<!-- BEGIN COLONY MANAGED";
+const BEGIN_MARKER: &str = "<!-- BEGIN SIGNAL STORY MANAGED";
 
 /// The full opening line [`upsert_managed_section`] writes, and the line the
 /// template carries.
 const BEGIN_LINE: &str =
-    "<!-- BEGIN COLONY MANAGED - regenerated automatically, do not edit below -->";
+    "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->";
 
 /// The line that closes the managed section.
-const END_MARKER: &str = "<!-- END COLONY MANAGED -->";
+const END_MARKER: &str = "<!-- END SIGNAL STORY MANAGED -->";
 
 /// Markers that builds before the rename wrote. They are match patterns only:
 /// files written by those builds still carry them, and the section is found by
@@ -156,7 +156,7 @@ static NEST_DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new
 /// `OnceLock` is set exactly once.
 ///
 /// `is_dev` should be `true` when the running binary is a dev build — i.e.
-/// when the Tauri app-data directory name starts with `"xyz.block.buzz.app.dev"`.
+/// when the Tauri app-data directory name starts with `"za.co.signalstory.admin.dev"`.
 /// Pass `false` for production (signed DMG) builds.
 ///
 /// Production builds pick `~/.colony` for a new install and keep an existing
@@ -471,7 +471,7 @@ fn read_version_file(path: &Path) -> u32 {
 
 /// Refresh AGENTS.md static content if the template version has changed.
 ///
-/// Preserves everything from the `<!-- BEGIN COLONY MANAGED` marker onward
+/// Preserves everything from the `<!-- BEGIN SIGNAL STORY MANAGED` marker onward
 /// (the dynamic section managed by `upsert_managed_section`). Replaces
 /// only the static template content above the marker.
 ///
@@ -688,7 +688,7 @@ pub fn render_dynamic_section(
         .filter(|a| !is_archived(a, archived))
         .collect();
     let active_agents = if live.is_empty() {
-        "## Active Agents\n\n*(No agents deployed yet. Add agents in the Colony desktop app.)*"
+        "## Active Agents\n\n*(No agents deployed yet. Add agents in the Signal Story desktop app.)*"
             .to_string()
     } else {
         let mut table =

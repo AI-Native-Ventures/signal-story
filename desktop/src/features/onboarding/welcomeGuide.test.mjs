@@ -179,7 +179,7 @@ test("all Welcome starters override a bundled persona with the chosen CLI harnes
   const buzzAgent = {
     ...claude,
     id: "buzz-agent",
-    label: "Buzz Agent",
+    label: "Signal Story Agent",
     command: "buzz-agent",
   };
 
@@ -319,7 +319,7 @@ const START_FREE_DESIRED = {
   parallelism: 1,
 };
 
-test("existing Start free Scout needs no update when it inherits Colony gateway defaults", () => {
+test("existing Start free Scout needs no update when it inherits Signal Story gateway defaults", () => {
   assert.equal(
     welcomeStarterRuntimeUpdate(startFreeScout(), START_FREE_DESIRED),
     null,

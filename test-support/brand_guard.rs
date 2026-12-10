@@ -1,7 +1,8 @@
-//! Brand guard: fails when text an agent can see says the old product name.
+//! Brand guard: fails when text a person or an agent can see says a Colony
+//! product name. The product is Signal Story.
 //!
-//! This file is shared test source, not a crate. Each crate that owns an
-//! agent-visible text surface includes it from a `#[cfg(test)]` module with
+//! This file is shared test source, not a crate. Each crate that owns a
+//! visible text surface includes it from a `#[cfg(test)]` module with
 //! `#[path = "..."]`, builds a corpus from its REAL production constants and
 //! rendered outputs, and calls the `assert_*` functions below. Sharing source
 //! (instead of a crate) keeps `Cargo.lock` untouched and lets every surface
@@ -11,6 +12,17 @@
 //!
 //! * Any case-insensitive `buzz` in a surface is a violation, unless the
 //!   occurrence sits inside a span matched by an [`Allow`] entry.
+//! * The whole word `Colony` (or `COLONY`) is a violation too. The lowercase
+//!   `colony` is the name of the agent command, an identifier, and stays legal.
+//!   Environment variable names such as `COLONY_RELAY_URL` are single tokens
+//!   and are not the whole word, so they are not flagged either.
+//! * App source (the desktop code a person sees) uses the stricter-on-names but
+//!   looser-on-identifiers whole-word mode: [`assert_clean_words`] flags only the
+//!   whole words `Colony`, `Buzz`, `COLONY` and `BUZZ`, so identifiers such as
+//!   `BuzzThemeSurfaces` or the `buzz-media:` scheme (internal names, see R114) are
+//!   not user-facing text and are not flagged.
+//! * [`assert_names_the_product`] requires the new name, `Signal Story`, to
+//!   appear in at least one surface, so an emptied corpus cannot pass.
 //! * An [`Allow`] entry is an exact, case-sensitive pattern with a written
 //!   reason. Entries are deliberately narrow: whole tokens or whole XML tag
 //!   names, never a bare `buzz`.
@@ -38,10 +50,13 @@ pub enum Match {
     Literal,
 }
 
-/// One narrow exception to the "no buzz" rule.
+/// The product name every guarded surface set must use somewhere.
+pub const PRODUCT_NAME: &str = "Signal Story";
+
+/// One narrow exception to the "no old name" rule.
 #[derive(Clone, Copy, Debug)]
 pub struct Allow {
-    /// Exact, case-sensitive pattern. Must contain `buzz` (any case).
+    /// Exact, case-sensitive pattern. Must contain `buzz` (any case) or `Colony`.
     pub text: &'static str,
     /// How the pattern is matched.
     pub kind: Match,
@@ -89,15 +104,31 @@ fn is_ident_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// Byte offsets of every case-insensitive `buzz` in `text`.
+/// Byte offsets of every case-insensitive `buzz`, and every whole-word
+/// `Colony` or `COLONY`, in `text`.
 fn find_buzz(text: &str) -> Vec<usize> {
     let bytes = text.as_bytes();
-    if bytes.len() < 4 {
-        return Vec::new();
+    let mut found = Vec::new();
+    if bytes.len() >= 4 {
+        found.extend(
+            (0..=bytes.len() - 4).filter(|&i| bytes[i..i + 4].eq_ignore_ascii_case(b"buzz")),
+        );
     }
-    (0..=bytes.len() - 4)
-        .filter(|&i| bytes[i..i + 4].eq_ignore_ascii_case(b"buzz"))
-        .collect()
+    if bytes.len() >= 6 {
+        for i in 0..=bytes.len() - 6 {
+            let word = &bytes[i..i + 6];
+            if word != b"Colony" && word != b"COLONY" {
+                continue;
+            }
+            let before_ok = i == 0 || !is_ident_byte(bytes[i - 1]);
+            let after_ok = i + 6 >= bytes.len() || !is_ident_byte(bytes[i + 6]);
+            if before_ok && after_ok {
+                found.push(i);
+            }
+        }
+    }
+    found.sort_unstable();
+    found
 }
 
 /// Byte spans `(start, end, entry_index)` of every accepted allow-list match.
@@ -171,6 +202,89 @@ pub fn violations(surface: &str, text: &str, allow: &[Allow]) -> Vec<Violation> 
         .collect()
 }
 
+/// Byte offsets of every whole-word `Colony`, `Buzz`, `COLONY` or `BUZZ`.
+fn find_whole_words(text: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    for word in ["Colony", "COLONY", "Buzz", "BUZZ"] {
+        let w = word.as_bytes();
+        if bytes.len() < w.len() {
+            continue;
+        }
+        for i in 0..=bytes.len() - w.len() {
+            if &bytes[i..i + w.len()] != w {
+                continue;
+            }
+            let before_ok = i == 0 || !is_ident_byte(bytes[i - 1]);
+            let after_ok = i + w.len() >= bytes.len() || !is_ident_byte(bytes[i + w.len()]);
+            if before_ok && after_ok {
+                found.push(i);
+            }
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// Whole-word violations in `text` that no allow-list entry covers.
+pub fn word_violations(surface: &str, text: &str, allow: &[Allow]) -> Vec<Violation> {
+    let spans = allowed_spans(text, allow);
+    find_whole_words(text)
+        .into_iter()
+        .filter(|&at| !spans.iter().any(|&(s, e, _)| s <= at && at < e))
+        .map(|at| Violation {
+            surface: surface.to_string(),
+            line: line_of(text, at),
+            excerpt: excerpt_of(text, at),
+        })
+        .collect()
+}
+
+/// Fail with a full report when any surface says a whole-word old name.
+pub fn assert_clean_words(surfaces: &[Surface], allow: &[Allow]) {
+    let found: Vec<Violation> = surfaces
+        .iter()
+        .flat_map(|s| word_violations(&s.name, &s.text, allow))
+        .collect();
+    assert!(
+        found.is_empty(),
+        "user-facing text still says Colony or Buzz in {} place(s) across {} surface(s):\n{}\n\
+         Say Signal Story instead. Only allow-list entries with a written reason may keep the \
+         old name.",
+        found.len(),
+        surfaces.len(),
+        found
+            .iter()
+            .map(|v| format!("  {v}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+}
+
+/// Whole-word twin of [`assert_guard_is_falsifiable`]: injected old names must
+/// be flagged on their own line in every real surface.
+pub fn assert_word_guard_is_falsifiable(surfaces: &[Surface], allow: &[Allow]) {
+    assert!(!surfaces.is_empty(), "no surfaces were checked");
+    for surface in surfaces {
+        let before = word_violations(&surface.name, &surface.text, allow);
+        for probe in [
+            "Open Colony settings.",
+            "Buzz could not start",
+            "COLONY",
+            "say \"Buzz\" here",
+        ] {
+            let injected = format!("{}\n{probe}\n", surface.text);
+            let probe_line = line_of(&injected, surface.text.len() + 1);
+            let after = word_violations(&surface.name, &injected, allow);
+            assert!(
+                after.len() > before.len() && after.iter().any(|v| v.line == probe_line),
+                "word guard did not flag injected `{probe}` in surface {}",
+                surface.name,
+            );
+        }
+    }
+}
+
 /// For each allow-list entry, whether it covers at least one `buzz` in `text`.
 pub fn entries_used(text: &str, allow: &[Allow]) -> Vec<bool> {
     let buzz = find_buzz(text);
@@ -192,9 +306,9 @@ pub fn assert_clean(surfaces: &[Surface], allow: &[Allow]) {
         .collect();
     assert!(
         found.is_empty(),
-        "agent-visible text still says buzz in {} place(s) across {} surface(s):\n{}\n\
-         Say Colony, or the colony command, instead. Only allow-list entries with a written \
-         reason may keep the old name.",
+        "visible text still says buzz or Colony in {} place(s) across {} surface(s):\n{}\n\
+         Say Signal Story, or use the colony command name, instead. Only allow-list entries \
+         with a written reason may keep the old name.",
         found.len(),
         surfaces.len(),
         found
@@ -202,6 +316,14 @@ pub fn assert_clean(surfaces: &[Surface], allow: &[Allow]) {
             .map(|v| format!("  {v}"))
             .collect::<Vec<_>>()
             .join("\n"),
+    );
+}
+
+/// Fail unless at least one surface names the product, `Signal Story`.
+pub fn assert_names_the_product(surfaces: &[Surface]) {
+    assert!(
+        surfaces.iter().any(|s| s.text.contains(PRODUCT_NAME)),
+        "no surface says {PRODUCT_NAME}: the guarded text must name the product, not only avoid the old name",
     );
 }
 
@@ -230,8 +352,8 @@ pub fn assert_no_stale_entries(surfaces: &[Surface], allow: &[Allow]) {
 pub fn assert_entries_justified(allow: &[Allow]) {
     for entry in allow {
         assert!(
-            entry.text.to_ascii_lowercase().contains("buzz"),
-            "allow-list entry `{}` does not contain the old name, so it allows nothing",
+            entry.text.to_ascii_lowercase().contains("buzz") || entry.text.contains("Colony"),
+            "allow-list entry `{}` does not contain an old name, so it allows nothing",
             entry.text,
         );
         assert!(
@@ -273,6 +395,8 @@ const FORBIDDEN_PROBES: &[&str] = &[
     "Open /Users/someone/.buzz/notes.md",
     "BUZZ",
     "bUzZ messages send",
+    "You are working inside Colony.",
+    "Open the Colony app, then COLONY.",
 ];
 
 /// Prove the guard fails on injected forbidden text, using the real surfaces.
@@ -317,6 +441,81 @@ pub fn assert_guard_is_falsifiable(surfaces: &[Surface], allow: &[Allow]) {
     }
 }
 
+/// Blank every line that is only a comment, keeping line numbers. People never
+/// see comments, so they are not part of a visible surface.
+pub fn blank_comment_lines(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let t = line.trim_start();
+            if t.starts_with("//")
+                || t.starts_with("/*")
+                || t.starts_with('*')
+                || t.starts_with('#')
+            {
+                ""
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Walk `dir` and make one surface per file whose extension is in `exts`,
+/// named by its path under `root`. Skips test files, test folders, build
+/// output and `node_modules`. Comment-only lines are blanked.
+pub fn source_surfaces(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    exts: &[&str],
+) -> Vec<Surface> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(read) = std::fs::read_dir(&current) else {
+            continue;
+        };
+        let mut entries: Vec<_> = read.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                if !matches!(
+                    name.as_str(),
+                    "node_modules" | "target" | "dist" | "tests" | "fixtures"
+                ) {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let wanted = exts.iter().any(|e| name.ends_with(&format!(".{e}")));
+            let is_test = name.contains(".test.")
+                || name.contains(".spec.")
+                || name.ends_with(".d.ts")
+                || name == "tests.rs"
+                || name.ends_with("_tests.rs")
+                || name.ends_with("_test.rs");
+            if !wanted || is_test {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(Surface::new(rel, blank_comment_lines(&text)));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod scanner_selftests {
     use super::*;
@@ -345,7 +544,13 @@ mod scanner_selftests {
 
     #[test]
     fn plain_prose_in_any_case_is_a_violation() {
-        assert_eq!(count("Colony is fine"), 0);
+        assert_eq!(count("Signal Story is fine"), 0);
+        assert_eq!(count("the colony command is fine"), 0);
+        assert_eq!(count("COLONY_RELAY_URL is one token"), 0);
+        assert_eq!(count("Colony is not fine"), 1);
+        assert_eq!(count("Colony's app and COLONY"), 2);
+        assert_eq!(count("(Colony)"), 1);
+        assert_eq!(count("ColonyOS"), 0);
         assert_eq!(count("buzz"), 1);
         assert_eq!(count("Buzz"), 1);
         assert_eq!(count("BUZZ"), 1);
@@ -353,6 +558,31 @@ mod scanner_selftests {
         assert_eq!(count("buzz and Buzz"), 2);
         assert_eq!(count("/Users/me/.buzz/x.md"), 1);
         assert_eq!(count("buzz-agent"), 1);
+    }
+
+    #[test]
+    fn word_mode_flags_names_but_not_identifiers() {
+        let n = |t: &str| word_violations("t", t, &[]).len();
+        assert_eq!(n("Colony could not start"), 1);
+        assert_eq!(n("Reload Buzz."), 1);
+        assert_eq!(n("COLONY and BUZZ"), 2);
+        assert_eq!(n("Signal Story"), 0);
+        assert_eq!(n("BuzzThemeSurfaces"), 0);
+        assert_eq!(n("buzz-media: and colony://"), 0);
+        assert_eq!(n("COLONY_RELAY_URL"), 0);
+        assert_eq!(n("relay::BuzzEvent"), 0);
+        assert_eq!(n("colony and buzz in lowercase are identifiers"), 0);
+        let blind = [Allow {
+            text: "Open Colony settings.",
+            kind: Match::Literal,
+            reason: "deliberately blind fixture used to prove the check can fail itself",
+        }];
+        let surfaces = [Surface::new("s", "fine text")];
+        assert!(
+            std::panic::catch_unwind(|| assert_word_guard_is_falsifiable(&surfaces, &blind))
+                .is_err()
+        );
+        assert_word_guard_is_falsifiable(&surfaces, &[]);
     }
 
     #[test]
@@ -432,6 +662,11 @@ mod scanner_selftests {
         assert!(result.is_err());
         let clean = [Surface::new("c", "run colony with BUZZ_RELAY_URL set")];
         assert_clean(&clean, ALLOW);
+        let old_name = [Surface::new("o", "Colony says hello")];
+        assert!(std::panic::catch_unwind(|| assert_clean(&old_name, ALLOW)).is_err());
+        let named = [Surface::new("n", "Signal Story says hello")];
+        assert_names_the_product(&named);
+        assert!(std::panic::catch_unwind(|| assert_names_the_product(&clean)).is_err());
     }
 
     #[test]
@@ -450,7 +685,7 @@ mod scanner_selftests {
         }];
         assert!(std::panic::catch_unwind(|| assert_entries_justified(&bare)).is_err());
         let off_topic = [Allow {
-            text: "COLONY_RELAY_URL",
+            text: "SIGNAL_RELAY_URL",
             kind: Match::Token,
             reason: "a sufficiently long reason that would otherwise pass the length check",
         }];

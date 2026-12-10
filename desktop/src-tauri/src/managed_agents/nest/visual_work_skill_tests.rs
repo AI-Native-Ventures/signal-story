@@ -15,11 +15,11 @@ fn visual_work_skill_makes_open_design_default_and_claude_design_optional() {
     let section = &section[..end];
     for line in [
         "crawl the relevant public pages in the built-in browser",
-        "Open Design is the default design engine for every Colony user and every runtime, including Start free through Colony's free AI gateway.",
-        "The owner reviews the preview and thumbnails in the Colony Work Area",
+        "Open Design is the default design engine for every Signal Story user and every runtime, including Start free through Signal Story's free AI gateway.",
+        "The owner reviews the preview and thumbnails in the Signal Story Work Area",
         "An approved design is the source for implementation and export.",
         "Claude Design is an optional extra only when the user's Claude account exposes it",
-        "It never replaces Open Design as Colony's default.",
+        "It never replaces Open Design as Signal Story's default.",
         "Keep Claude Design drafts private.",
         "Do not export until approval",
     ] {
@@ -27,8 +27,8 @@ fn visual_work_skill_makes_open_design_default_and_claude_design_optional() {
     }
     for stale in [
         "start with a Claude Design canvas",
-        "share its review link in the current Colony chat",
-        "use a Colony-managed OpenDesign board only when an isolated instance is provided",
+        "share its review link in the current Signal Story chat",
+        "use a Signal Story-managed OpenDesign board only when an isolated instance is provided",
     ] {
         assert!(
             !section.contains(stale),

@@ -145,11 +145,11 @@ test("each platform gets the requested output directory and archive format", () 
   assert.equal(nativeHostFilename("win32"), "colony-native-host.exe");
 });
 
-test("packager config keeps Buzz identity and places runtime files in asar", () => {
+test("packager config keeps Signal Story identity and places runtime files in asar", () => {
   const options = createPackagerOptions({
     dir: "/tmp/staged-app",
     out: "/checkout/desktop/dist-electron",
-    productName: "Buzz",
+    productName: "Signal Story",
     appVersion: "0.5.23",
     electronVersion: "44.4.3",
     platform: "darwin",
@@ -157,8 +157,8 @@ test("packager config keeps Buzz identity and places runtime files in asar", () 
     extraResource: ["/tmp/staged-app/colony-native-host"],
   });
 
-  assert.equal(options.name, "Buzz");
-  assert.equal(options.executableName, "Buzz");
+  assert.equal(options.name, "Signal Story");
+  assert.equal(options.executableName, "Signal Story");
   assert.equal(options.appBundleId, ELECTRON_BUNDLE_ID);
   assert.equal(options.asar, true);
   assert.equal(options.platform, "darwin");
@@ -172,7 +172,7 @@ test("Windows package metadata uses the configured product name", () => {
   const options = createPackagerOptions({
     dir: "/tmp/staged-app",
     out: "/checkout/desktop/dist-electron",
-    productName: "Buzz",
+    productName: "Signal Story",
     appVersion: "0.5.23",
     electronVersion: "44.4.3",
     platform: "win32",
@@ -180,14 +180,14 @@ test("Windows package metadata uses the configured product name", () => {
     extraResource: ["/tmp/staged-app/colony-native-host.exe"],
   });
 
-  assert.deepEqual(options.win32metadata, { CompanyName: "Buzz" });
+  assert.deepEqual(options.win32metadata, { CompanyName: "Signal Story" });
 });
 
 test("macOS package declares why the app needs microphone access", () => {
   const options = createPackagerOptions({
     dir: "/tmp/staged-app",
     out: "/checkout/desktop/dist-electron",
-    productName: "Buzz",
+    productName: "Signal Story",
     appVersion: "0.5.23",
     electronVersion: "44.4.3",
     platform: "darwin",
@@ -205,7 +205,7 @@ test("macOS package declares the deep-link schemes in Info.plist", () => {
   const base = {
     dir: "/tmp/staged-app",
     out: "/checkout/desktop/dist-electron",
-    productName: "Colony",
+    productName: "Signal Story",
     appVersion: "1.0.5",
     electronVersion: "44.4.3",
     arch: "arm64",
@@ -216,7 +216,7 @@ test("macOS package declares the deep-link schemes in Info.plist", () => {
   // macOS only routes a scheme to an app that declares it in Info.plist.
   assert.deepEqual(
     createPackagerOptions({ ...base, platform: "darwin" }).protocols,
-    [{ name: "Colony link", schemes: ["colony", "buzz"] }],
+    [{ name: "Signal Story link", schemes: ["colony", "buzz"] }],
   );
   assert.equal(
     createPackagerOptions({ ...base, platform: "darwin", deepLinkSchemes: [] })
@@ -241,11 +241,11 @@ test("sidecar staging includes real runtime binaries for each platform", () => {
   assert.throws(() => sidecarFilenames("freebsd"), /Unsupported platform/);
 });
 
-test("the packager is given the Colony icon so apps do not ship the Electron one", () => {
+test("the packager is given the Signal Story icon so apps do not ship the Electron one", () => {
   const options = createPackagerOptions({
     dir: "/tmp/staged-app",
     out: "/checkout/desktop/dist-electron",
-    productName: "Colony",
+    productName: "Signal Story",
     appVersion: "1.0.1",
     electronVersion: "44.4.3",
     platform: "darwin",
@@ -259,22 +259,22 @@ test("the packager is given the Colony icon so apps do not ship the Electron one
 });
 
 test("unsigned macOS bundles are re-signed ad hoc over the whole bundle and verified strictly", () => {
-  assert.deepEqual(adhocSignArguments("/out/Colony.app"), [
+  assert.deepEqual(adhocSignArguments("/out/Signal Story.app"), [
     "--force",
     "--deep",
     "--sign",
     "-",
-    "/out/Colony.app",
+    "/out/Signal Story.app",
   ]);
-  assert.deepEqual(verifySignatureArguments("/out/Colony.app"), [
+  assert.deepEqual(verifySignatureArguments("/out/Signal Story.app"), [
     "--verify",
     "--deep",
     "--strict",
-    "/out/Colony.app",
+    "/out/Signal Story.app",
   ]);
 });
 
-test("the committed app icons are the Colony icon set at usable sizes", () => {
+test("the committed app icons are the Signal Story icon set at usable sizes", () => {
   const icons = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "..",
@@ -293,11 +293,14 @@ test("the committed app icons are the Colony icon set at usable sizes", () => {
   const icns = readFileSync(path.join(icons, "icon.icns"));
   assert.equal(icns.subarray(0, 4).toString(), "icns");
 
-  const source = readFileSync(path.join(icons, "colony-icon.svg"), "utf8");
+  const source = readFileSync(
+    path.join(icons, "signal-story-icon.svg"),
+    "utf8",
+  );
   assert.match(
     source,
-    /#f4f2e8/,
-    "the committed source is the Colony ant mark",
+    /#F27B35[\s\S]*#29ABE2[\s\S]*#7AC943/,
+    "the committed source is the Signal Story three-bar mark",
   );
 });
 

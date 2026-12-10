@@ -46,14 +46,14 @@ fn demo_config_home_for(
     }
 }
 
-/// URL schemes this build answers. Production answers its own `colony` scheme
-/// and the legacy `buzz` scheme that links minted before `colony://` still use.
+/// URL schemes this build answers. Signal Story answers `signalstory` only:
+/// Colony's `colony` and `buzz` schemes are gone, so this app never claims them.
 /// A named demo build answers only its own scheme so it can never claim a
 /// production link.
 fn accepted_deep_link_schemes(demo_slug: Option<&str>) -> Vec<String> {
     match demo_slug {
         Some(slug) => vec![format!("buzz-demo-{slug}")],
-        None => vec!["buzz".to_string(), "colony".to_string()],
+        None => vec!["signalstory".to_string()],
     }
 }
 
@@ -75,10 +75,13 @@ fn is_deep_link_for_scheme(value: &str, scheme: &str) -> bool {
         .is_some_and(|suffix| suffix.starts_with("://"))
 }
 
+/// macOS Keychain service name. Signal Story has no installed users yet, so the
+/// old `buzz-desktop` and `buzz-desktop-dev` items are not migrated: a fresh
+/// install starts empty under `signal-story-admin` (dev: `signal-story-admin-dev`).
 pub(crate) fn keyring_service() -> Cow<'static, str> {
     demo_slug()
-        .map(|slug| Cow::Owned(format!("buzz-desktop-demo.{slug}")))
-        .unwrap_or(Cow::Borrowed("buzz-desktop"))
+        .map(|slug| Cow::Owned(format!("signal-story-admin-demo.{slug}")))
+        .unwrap_or(Cow::Borrowed("signal-story-admin"))
 }
 
 /// Folder name of the production agent home ("nest") that new installs create.
@@ -152,11 +155,8 @@ mod tests {
     #[test]
     fn ordinary_release_defaults_remain_production_identity() {
         if demo_slug().is_none() {
-            assert_eq!(
-                accepted_deep_link_schemes(demo_slug()),
-                vec!["buzz", "colony"]
-            );
-            assert_eq!(keyring_service(), "buzz-desktop");
+            assert_eq!(accepted_deep_link_schemes(demo_slug()), vec!["signalstory"]);
+            assert_eq!(keyring_service(), "signal-story-admin");
             assert_eq!(nest_name(false), ".colony");
             assert_eq!(legacy_nest_name(false), Some(".buzz"));
             assert_eq!(cli_name(false), "buzz");
@@ -202,24 +202,35 @@ mod tests {
 
     #[test]
     fn duplicate_instance_links_follow_the_build_scheme() {
-        assert!(is_deep_link_for_scheme("buzz://message?id=1", "buzz"));
+        assert!(is_deep_link_for_scheme(
+            "signalstory://message?id=1",
+            "signalstory"
+        ));
         assert!(!is_deep_link_for_scheme(
             "buzz-demo-board-1234567812345678://message?id=1",
-            "buzz"
+            "signalstory"
         ));
         assert!(is_deep_link_for_scheme(
             "buzz-demo-board-1234567812345678://message?id=1",
             "buzz-demo-board-1234567812345678"
         ));
         assert!(!is_deep_link_for_scheme(
-            "buzz://message?id=1",
+            "signalstory://message?id=1",
             "buzz-demo-board-1234567812345678"
         ));
     }
 
     #[test]
-    fn production_answers_colony_and_legacy_schemes_but_demos_only_their_own() {
-        assert_eq!(accepted_deep_link_schemes(None), vec!["buzz", "colony"]);
+    fn production_answers_signalstory_only_and_demos_only_their_own() {
+        assert_eq!(accepted_deep_link_schemes(None), vec!["signalstory"]);
+        assert!(!is_deep_link_for_scheme(
+            "colony://join?code=a",
+            "signalstory"
+        ));
+        assert!(!is_deep_link_for_scheme(
+            "buzz://message?id=1",
+            "signalstory"
+        ));
         assert_eq!(
             accepted_deep_link_schemes(Some("board-1234567812345678")),
             vec!["buzz-demo-board-1234567812345678"]

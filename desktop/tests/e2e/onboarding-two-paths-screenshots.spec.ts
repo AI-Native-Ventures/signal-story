@@ -14,7 +14,7 @@ for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
 ]) {
-  test(`Connect offers only Claude Code or Codex and Colony Agent at ${viewport.width}`, async ({
+  test(`Connect offers only Claude Code or Codex and Signal Story Agent at ${viewport.width}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -67,7 +67,7 @@ for (const viewport of [
 
     await mockOpenRouterUnlinked(page);
     await routes
-      .getByRole("radio", { name: "Colony Agent", exact: true })
+      .getByRole("radio", { name: "Signal Story Agent", exact: true })
       .click();
     const colonyAgent = page.getByTestId("onboarding-colony-agent");
     await expect(
@@ -77,7 +77,7 @@ for (const viewport of [
       }),
     ).toBeEnabled();
     // Colony credits stay out of onboarding until the launch flag is on.
-    await expect(colonyAgent).not.toContainText("Colony credits");
+    await expect(colonyAgent).not.toContainText("Signal Story credits");
     await expect(page.getByTestId("onboarding-provider-key")).toHaveCount(0);
     await routes.scrollIntoViewIfNeeded();
     await waitForAnimations(page);

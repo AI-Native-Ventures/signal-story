@@ -8,7 +8,7 @@ members = ["crates/buzz-terminal"]
 [package]
 name = "buzz-desktop"
 version = "3.0.96"
-description = "Buzz desktop app"
+description = "Signal Story admin app"
 authors = ["you"]
 edition = "2021"
 

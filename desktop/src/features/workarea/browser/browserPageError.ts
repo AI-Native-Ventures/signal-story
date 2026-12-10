@@ -52,7 +52,7 @@ const KNOWN: ReadonlyArray<{
   {
     test: /ERR_CERT_|ERR_SSL_|ERR_BAD_SSL/,
     title: "This site's security certificate is not trusted",
-    hint: "Colony did not open the page because the connection may not be private.",
+    hint: "Signal Story did not open the page because the connection may not be private.",
   },
   {
     test: /ERR_BLOCKED_BY|ERR_UNSAFE_PORT|ERR_ADDRESS_INVALID|ERR_INVALID_URL/,
@@ -62,7 +62,7 @@ const KNOWN: ReadonlyArray<{
   {
     test: /metadata addresses/,
     title: "This address can't be opened here",
-    hint: "Colony does not open link-local or cloud metadata addresses.",
+    hint: "Signal Story does not open link-local or cloud metadata addresses.",
   },
   {
     test: /Page process stopped/,
@@ -97,7 +97,7 @@ export function isBlockedNavigationError(error: string | null): boolean {
 }
 
 export const BLOCKED_ADDRESS_NOTICE =
-  "A page tried to open an address Colony does not open. Only web pages (http or https) open here.";
+  "A page tried to open an address Signal Story does not open. Only web pages (http or https) open here.";
 
 export function describeNavigationBlock(
   reason: BrowserNavigationBlockReason,
@@ -140,11 +140,11 @@ export function describeHostFailure(error: unknown): string {
   if (/tab limit/i.test(message))
     return "Too many browser tabs are open. Close one to open another.";
   if (/profile limit|session limit/i.test(message))
-    return "This browser has reached its limit of saved profiles. Restart Colony and try again.";
+    return "This browser has reached its limit of saved profiles. Restart Signal Story and try again.";
   if (/turned off/i.test(message))
-    return "The browser is turned off in this copy of Colony.";
+    return "The browser is turned off in this copy of Signal Story.";
   if (/metadata addresses/i.test(message))
-    return "Colony does not open link-local or cloud metadata addresses.";
+    return "Signal Story does not open link-local or cloud metadata addresses.";
   if (/unavailable|not available/i.test(message))
     return "The browser is not available in this window.";
   return "The browser could not do that. Try again.";

@@ -267,14 +267,14 @@ test("closing the primary tab revokes and removes refs at the production seam", 
 });
 
 test("broker IPC accepts only the registered main window main frame", async () => {
-  const frame = { url: "colony://app/" };
+  const frame = { url: "signalstory://app/" };
   const contents = { id: 1, mainFrame: frame };
   const windows = new Map([
     [1, { label: "main", window: { webContents: contents } }],
   ]);
   const ipc = createBrowserBrokerIpcHandler({
     windows,
-    trusted: (url) => url === "colony://app/",
+    trusted: (url) => url === "signalstory://app/",
     getHost: () => ({ enabled: true, handleRequest: async (_, __, id) => id }),
   });
   assert.deepEqual(
@@ -321,14 +321,14 @@ test("only the main confirmation path can remember a pending send origin", async
     confirmed.push(id);
     return true;
   };
-  const frame = { url: "colony://app/" };
+  const frame = { url: "signalstory://app/" };
   const contents = { id: f.sender.id, mainFrame: frame };
   const windows = new Map([
     [contents.id, { label: "main", window: { webContents: contents } }],
   ]);
   const brokerIpc = createBrowserBrokerIpcHandler({
     windows,
-    trusted: (url) => url === "colony://app/",
+    trusted: (url) => url === "signalstory://app/",
     getHost: () => f.host,
   });
 
@@ -380,7 +380,7 @@ test("after the host stops, the window's polling gets an empty answer, not an er
   // The 25 Oct run logged "The agent browser is stopped" four times at quit:
   // the window still refreshed its controls while the host was shutting down.
   const f = await fixture(t);
-  const frame = { url: "colony://app/" };
+  const frame = { url: "signalstory://app/" };
   const windows = new Map([
     [
       f.sender.id,

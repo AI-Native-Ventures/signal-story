@@ -63,7 +63,7 @@ export function scoutGuidance(
   else if (/subscription|openrouter|connect|funding/.test(scene))
     guidance = {
       title: "Choose how I think.",
-      copy: "I run on the AI you connect. Use an app you already have, or start with Colony Agent. You can switch at any time.",
+      copy: "I run on the AI you connect. Use an app you already have, or start with Signal Story Agent. You can switch at any time.",
       status: TURN,
       pose: "waiting",
     };

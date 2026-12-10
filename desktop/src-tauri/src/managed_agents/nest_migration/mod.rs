@@ -106,22 +106,22 @@ const GENERATED_SKILL_NAMES: [&str; 2] = ["buzz-cli", "colony-cli"];
 /// Canonical skill folder (relative to a nest) besides the per-harness ones.
 const CANONICAL_SKILLS_DIR: &str = ".agents/skills";
 
-const MSG_MIGRATED: &str = "Colony moved your agents' files to a new folder, ~/.colony. \
+const MSG_MIGRATED: &str = "Signal Story moved your agents' files to a new folder, ~/.colony. \
 Other files and tools in your old folder were left exactly as they were.";
-const MSG_MIGRATED_WITH_SKIPS: &str = "Colony moved your agents' files to ~/.colony. \
+const MSG_MIGRATED_WITH_SKIPS: &str = "Signal Story moved your agents' files to ~/.colony. \
 Some items stayed where they were because moving them was not safe. Everything keeps working.";
-const MSG_MIGRATED_REPOS_IN_PLACE: &str = "Colony moved your agents' files to ~/.colony. \
+const MSG_MIGRATED_REPOS_IN_PLACE: &str = "Signal Story moved your agents' files to ~/.colony. \
 Your repositories folder stayed in your old agents folder and agents still use it.";
 const MSG_MIGRATED_REPOS_IN_PLACE_WITH_SKIPS: &str =
-    "Colony moved your agents' files to ~/.colony. \
+    "Signal Story moved your agents' files to ~/.colony. \
 Your repositories folder stayed in your old agents folder and agents still use it. \
 Some other items stayed where they were because moving them was not safe.";
-const MSG_LEFT_IN_PLACE: &str = "Colony left some of your agents' files where they were \
+const MSG_LEFT_IN_PLACE: &str = "Signal Story left some of your agents' files where they were \
 because moving them was not safe. Everything keeps working.";
-const MSG_ABORTED: &str = "Colony could not move your agents' files to the new folder yet, \
+const MSG_ABORTED: &str = "Signal Story could not move your agents' files to the new folder yet, \
 so it is still using the existing folder. Nothing was changed and everything keeps working.";
-const MSG_FAILED: &str = "Colony could not finish moving your agents' files. \
-They are safe, and Colony will try again the next time it starts.";
+const MSG_FAILED: &str = "Signal Story could not finish moving your agents' files. \
+They are safe, and Signal Story will try again the next time it starts.";
 
 /// Whether the migration is enabled given the value of [`ENV_FLAG`], if set.
 pub(crate) fn migration_enabled(env_value: Option<&str>) -> bool {

@@ -345,3 +345,8 @@ fn guard_corpus_covers_the_production_seams() {
         "every plain turn prompt must carry its event tag"
     );
 }
+
+#[test]
+fn guarded_text_names_signal_story() {
+    brand_guard::assert_names_the_product(&surfaces());
+}

@@ -103,7 +103,7 @@ test("local fake release feed reaches ready and installs only after the user act
       "darwin-arm64": {
         signed: true,
         autoUpdate: true,
-        installer: "Colony-1.1.0-arm64-SIGNED.dmg",
+        installer: "Signal-Story-1.1.0-arm64-SIGNED.dmg",
       },
     },
     assets: [],
@@ -205,7 +205,7 @@ test("unsigned macOS builds expose manual download instead of auto-install", asy
           "darwin-arm64": {
             signed: true,
             autoUpdate: true,
-            installer: "Colony-1.1.0-arm64-SIGNED.dmg",
+            installer: "Signal-Story-1.1.0-arm64-SIGNED.dmg",
           },
         },
       }),
@@ -284,7 +284,7 @@ test("a card that already shows a manual update stays when the refresh fails", a
   }
 });
 
-test("the manual download link is the Colony download page, not GitHub", () => {
+test("the manual download link is the Signal Story download page, not GitHub", () => {
   assert.equal(UPDATE_DOWNLOAD_URL, "https://colony.global/#download");
 });
 
@@ -341,7 +341,7 @@ test("a card that already shows a manual update keeps naming the latest version"
 
 // --- Mac in-app update (unsigned, ad-hoc signed build) ---------------------
 
-const BUNDLE_ID = "xyz.block.buzz.app.electron";
+const BUNDLE_ID = "za.co.signalstory.admin.electron";
 
 function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -358,7 +358,7 @@ function archiveBytes({
       plist: {
         CFBundleIdentifier: bundleId,
         CFBundleShortVersionString: version,
-        CFBundleExecutable: "Colony",
+        CFBundleExecutable: "Signal Story",
       },
       padding,
     }),
@@ -371,15 +371,19 @@ function fakeCommands({ codesignFails = false } = {}) {
     calls.push([file, ...args]);
     if (file === "/usr/bin/ditto") {
       const archive = JSON.parse(await readFile(args[2], "utf8"));
-      const app = path.join(args[3], "Colony.app");
+      const app = path.join(args[3], "Signal Story.app");
       await mkdir(path.join(app, "Contents", "MacOS"), { recursive: true });
       await writeFile(
         path.join(app, "Contents", "Info.plist"),
         JSON.stringify(archive.plist),
       );
-      await writeFile(path.join(app, "Contents", "MacOS", "Colony"), "new", {
-        mode: 0o755,
-      });
+      await writeFile(
+        path.join(app, "Contents", "MacOS", "Signal Story"),
+        "new",
+        {
+          mode: 0o755,
+        },
+      );
       return { stdout: "" };
     }
     if (file === "/usr/bin/plutil") {
@@ -411,20 +415,24 @@ async function makeMacRig({
   quitFails = false,
 } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "colony-mac-rig-"));
-  const bundle = path.join(root, "Apps", "Colony.app");
+  const bundle = path.join(root, "Apps", "Signal Story.app");
   await mkdir(path.join(bundle, "Contents", "MacOS"), { recursive: true });
   await writeFile(
     path.join(bundle, "Contents", "Info.plist"),
     JSON.stringify({
       CFBundleIdentifier: BUNDLE_ID,
       CFBundleShortVersionString: "3.0.90",
-      CFBundleExecutable: "Colony",
+      CFBundleExecutable: "Signal Story",
     }),
   );
-  await writeFile(path.join(bundle, "Contents", "MacOS", "Colony"), "old", {
-    mode: 0o755,
-  });
-  const archiveName = "Colony-3.0.91-arm64-UNSIGNED.zip";
+  await writeFile(
+    path.join(bundle, "Contents", "MacOS", "Signal Story"),
+    "old",
+    {
+      mode: 0o755,
+    },
+  );
+  const archiveName = "Signal-Story-3.0.91-arm64-UNSIGNED.zip";
   const manifest = {
     schemaVersion: 1,
     version: "3.0.91",
@@ -432,7 +440,7 @@ async function makeMacRig({
     platforms: {
       "darwin-arm64": {
         ...signedFlags,
-        installer: "Colony-3.0.91-arm64-UNSIGNED.dmg",
+        installer: "Signal-Story-3.0.91-arm64-UNSIGNED.dmg",
         updateArchive: archiveName,
         updateMetadata: "latest-mac.yml",
       },
@@ -470,7 +478,7 @@ async function makeMacRig({
   const spawned = spawnCalls;
   const updater = createMacSelfUpdater({
     executablePath:
-      executableDir ?? path.join(bundle, "Contents", "MacOS", "Colony"),
+      executableDir ?? path.join(bundle, "Contents", "MacOS", "Signal Story"),
     userDataDir: path.join(root, "userData"),
     currentVersion: "3.0.90",
     requestQuit: async () => {
@@ -599,7 +607,7 @@ const refusals = [
   {
     name: "an app with a different bundle identifier",
     options: { archive: archiveBytes({ bundleId: "com.example.other" }) },
-    message: /is not Colony/,
+    message: /is not Signal Story/,
   },
   {
     name: "an app that fails the code signature check",
@@ -622,7 +630,7 @@ for (const { name, options, message } of refusals) {
       assert.equal(rig.quitCalls.length, 0);
       assert.equal(
         await readFile(
-          path.join(rig.bundle, "Contents", "MacOS", "Colony"),
+          path.join(rig.bundle, "Contents", "MacOS", "Signal Story"),
           "utf8",
         ),
         "old",
@@ -675,7 +683,7 @@ test("a check while the swap is being started does nothing", async () => {
 test("a translocated app falls back to the manual card without downloading", async () => {
   const rig = await makeMacRig({
     executableDir:
-      "/private/var/folders/ab/xyz/T/AppTranslocation/0F1E2D3C/d/Colony.app/Contents/MacOS/Colony",
+      "/private/var/folders/ab/xyz/T/AppTranslocation/0F1E2D3C/d/Signal Story.app/Contents/MacOS/Signal Story",
   });
   try {
     const status = await rig.service.check();
@@ -763,14 +771,14 @@ test("the staged app is checked again before the swap starts", async () => {
         path.dirname(rig.bundle),
         stage,
         "extracted",
-        "Colony.app",
+        "Signal Story.app",
         "Contents",
         "Info.plist",
       ),
       JSON.stringify({
         CFBundleIdentifier: BUNDLE_ID,
         CFBundleShortVersionString: "9.9.9",
-        CFBundleExecutable: "Colony",
+        CFBundleExecutable: "Signal Story",
       }),
     );
     assert.equal(await rig.service.installAndRelaunch(), false);

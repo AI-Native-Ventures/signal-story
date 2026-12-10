@@ -664,9 +664,9 @@ function MachineBootstrap({ sharedIdentity }: { sharedIdentity: boolean }) {
   if (machine.stage === "identity-error") {
     return (
       <NativeUnavailableScreen
-        body="Colony could not read the startup identity through its native bridge. Nothing was sent to the relay, and no fallback identity was created. Check the desktop host and try again."
+        body="Signal Story could not read the startup identity through its native bridge. Nothing was sent to the relay, and no fallback identity was created. Check the desktop host and try again."
         onRetry={() => window.location.reload()}
-        title="Colony could not start"
+        title="Signal Story could not start"
         testId="machine-identity-error"
         details={
           machine.identityError instanceof Error
@@ -756,9 +756,9 @@ export function App() {
   if (startupError !== null) {
     return (
       <NativeUnavailableScreen
-        body="Colony could not connect to the native startup bridge. Nothing was sent to the relay, and no fallback identity was created. Check the desktop host and try again."
+        body="Signal Story could not connect to the native startup bridge. Nothing was sent to the relay, and no fallback identity was created. Check the desktop host and try again."
         onRetry={() => window.location.reload()}
-        title="Colony could not start"
+        title="Signal Story could not start"
         testId="native-startup-error"
         details={startupError}
       />

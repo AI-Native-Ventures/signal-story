@@ -269,7 +269,7 @@ mod tests {
         );
         assert_eq!(
             known_acp_runtime_exact("buzz-agent")
-                .expect("Colony Agent runtime in catalog")
+                .expect("Signal Story Agent runtime in catalog")
                 .model_list_source(),
             ModelListSource::Acp
         );

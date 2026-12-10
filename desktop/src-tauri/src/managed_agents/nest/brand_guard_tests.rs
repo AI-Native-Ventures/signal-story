@@ -189,3 +189,8 @@ fn a_fresh_install_names_its_working_folder_colony() {
     assert_eq!(name, ".colony");
     assert_eq!(reason, NestFolderReason::FreshInstall);
 }
+
+#[test]
+fn guarded_text_names_signal_story() {
+    brand_guard::assert_names_the_product(&surfaces());
+}

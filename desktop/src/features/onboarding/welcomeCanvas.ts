@@ -1,6 +1,6 @@
 import { getCanvas, setCanvas } from "@/shared/api/tauri";
 
-export const WELCOME_CANVAS_CONTENT = `# Welcome to Colony
+export const WELCOME_CANVAS_CONTENT = `# Welcome to Signal Story
 
 This private channel is your home base for getting oriented. Scout can help you learn the app, troubleshoot setup, and work through something you are building.
 
@@ -16,7 +16,7 @@ Bring the team something you are building, or give them a quick challenge to see
 
 ## Get help
 
-Ask the team a question here, or read the [Colony user guide](https://github.com/AI-Native-Ventures/colony-ai#readme).
+Ask the team a question here, or read the [Signal Story user guide](https://github.com/AI-Native-Ventures/colony-ai#readme).
 `;
 
 type WelcomeCanvasClient = {

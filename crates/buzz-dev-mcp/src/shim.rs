@@ -10,7 +10,7 @@ use zeroize::Zeroize;
 /// scripts, and saved memory that still say `buzz` keep working.
 pub(crate) const MULTICALL_NAMES: [&str; 4] = ["rg", "tree", "buzz", "colony"];
 
-/// True when a multicall name selects the Colony CLI personality, under either
+/// True when a multicall name selects the Signal Story CLI personality, under either
 /// its current name (`colony`) or its legacy name (`buzz`).
 pub(crate) fn is_cli_name(name: &str) -> bool {
     matches!(name, "colony" | "buzz")
@@ -209,7 +209,7 @@ fn is_unicode_format(c: char) -> bool {
     )
 }
 
-/// Normalize a Buzz display name into a git author name, or `None` to fall
+/// Normalize a Signal Story display name into a git author name, or `None` to fall
 /// back to the npub.
 ///
 /// Strips control and Unicode format characters plus angle brackets, collapses

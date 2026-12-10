@@ -50,7 +50,7 @@ cannot install over it. `mac-self-update.mjs` does it instead, driven by
    bundle id, `CFBundleShortVersionString` equal to the manifest version, and
    pass `codesign --verify --deep --strict`.
 4. The card offers "Update now". One click starts `mac-update-helper.mjs`'s
-   detached `sh` script, which waits for Colony to quit, moves the old app into
+   detached `sh` script, which waits for Signal Story to quit, moves the old app into
    the stage folder, moves the new one in, clears `com.apple.quarantine`,
    re-verifies the signature, then reopens the app. Any failure puts the old
    app back, reopens it, and leaves a result the next launch reports.

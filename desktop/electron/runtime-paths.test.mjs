@@ -5,17 +5,19 @@ import { runtimePaths } from "./runtime-paths.mjs";
 test("packaged runtime paths resolve from app.asar and resources", () => {
   const paths = runtimePaths({
     packaged: true,
-    appPath: "/Applications/Buzz.app/Contents/Resources/app.asar",
-    resourcesPath: "/Applications/Buzz.app/Contents/Resources",
+    appPath: "/Applications/Signal Story.app/Contents/Resources/app.asar",
+    resourcesPath: "/Applications/Signal Story.app/Contents/Resources",
     env: { COLONY_ELECTRON_DEV_URL: "http://127.0.0.1:5173" },
     platform: "darwin",
   });
 
   assert.deepEqual(paths, {
-    nativeHost: "/Applications/Buzz.app/Contents/Resources/colony-native-host",
-    rendererRoot: "/Applications/Buzz.app/Contents/Resources/app.asar/dist",
+    nativeHost:
+      "/Applications/Signal Story.app/Contents/Resources/colony-native-host",
+    rendererRoot:
+      "/Applications/Signal Story.app/Contents/Resources/app.asar/dist",
     preload:
-      "/Applications/Buzz.app/Contents/Resources/app.asar/electron/preload.cjs",
+      "/Applications/Signal Story.app/Contents/Resources/app.asar/electron/preload.cjs",
     devUrl: undefined,
   });
 });
@@ -57,19 +59,19 @@ test("development defaults to the debug host under desktop/src-tauri", () => {
 test("Windows host paths include the executable suffix", () => {
   const paths = runtimePaths({
     packaged: true,
-    appPath: "C:\\Program Files\\Buzz\\resources\\app.asar",
-    resourcesPath: "C:\\Program Files\\Buzz\\resources",
+    appPath: "C:\\Program Files\\Signal Story\\resources\\app.asar",
+    resourcesPath: "C:\\Program Files\\Signal Story\\resources",
     env: {},
     platform: "win32",
   });
 
   assert.equal(
     paths.nativeHost,
-    "C:\\Program Files\\Buzz\\resources\\colony-native-host.exe",
+    "C:\\Program Files\\Signal Story\\resources\\colony-native-host.exe",
   );
   assert.equal(
     paths.rendererRoot,
-    "C:\\Program Files\\Buzz\\resources\\app.asar\\dist",
+    "C:\\Program Files\\Signal Story\\resources\\app.asar\\dist",
   );
 });
 

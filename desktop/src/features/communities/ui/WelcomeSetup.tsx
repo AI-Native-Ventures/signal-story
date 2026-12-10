@@ -293,7 +293,7 @@ export function WelcomeSetup({
             <span className="c3fr-gate-link-text">
               <span className="c3fr-gate-link-title">Create a community</span>
               <span className="c3fr-gate-link-desc">
-                Claim a Colony address for your team.
+                Claim a Signal Story address for your team.
               </span>
             </span>
             <ChevronRightIcon size={18} strokeWidth={2.4} />

@@ -617,9 +617,9 @@ fn parse_nostr_bind_deep_link(url: &Url) -> Result<NostrBindDeepLinkPayload, Str
     })
 }
 
-/// Handle an incoming `colony://` or legacy `buzz://` deep link URL.
+/// Handle an incoming `signalstory://` deep link URL.
 ///
-/// Currently supports (under either scheme):
+/// Currently supports:
 /// - `connect?relay=<ws(s)://...>` — emits `deep-link-connect` to the frontend
 /// - `join?relay=<ws(s)://...>&code=<invite>` — emits `deep-link-join` to the frontend
 /// - `repo|project|pr|issue?…` — emits `deep-link-entity` to the frontend

@@ -377,7 +377,7 @@ for (const theme of ["buzz", "github-light", "catppuccin-mocha"]) {
   });
 }
 
-test("keeps the sidebar search at its design offset from the channel title outside the Buzz theme", async ({
+test("keeps the sidebar search at its design offset from the channel title outside the Signal Story theme", async ({
   page,
 }) => {
   await loadTheme(page, "github-light");
@@ -717,7 +717,7 @@ test("shows a manual-required update card without starting installation", async 
 
   // Settings panel shows the manual-required state, not "ready".
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
-    "Colony can't update itself from here.",
+    "Signal Story can't update itself from here.",
   );
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
     "Download the new version from colony.global.",

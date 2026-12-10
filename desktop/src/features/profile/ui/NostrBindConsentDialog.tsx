@@ -20,9 +20,10 @@ import { StartupWindowDragRegion } from "@/shared/ui/StartupWindowDragRegion";
 import { writeTextToClipboard } from "@/shared/lib/clipboard";
 
 const COPY_SUCCESS_MESSAGE =
-  "Confirmation copied. Paste it into the Colony website.";
+  "Confirmation copied. Paste it into the Signal Story website.";
 const PREVIEW_COPY_SUCCESS_MESSAGE = "Preview response copied.";
-const COPY_FAILURE_MESSAGE = "Colony couldn't access the clipboard. Try again.";
+const COPY_FAILURE_MESSAGE =
+  "Signal Story couldn't access the clipboard. Try again.";
 const EXPIRED_LINK_MESSAGE =
   "This link has expired. Request a new one from the app that sent it.";
 const VERIFICATION_CODE_LENGTH = 6;
@@ -324,7 +325,7 @@ export function NostrBindConsentDialog() {
         .catch((error) => {
           console.warn("get_identity for nostr bind failed:", error);
           setIdentity(null);
-          setError("Could not load the current Colony identity.");
+          setError("Could not load the current Signal Story identity.");
         });
     });
 
@@ -678,7 +679,7 @@ export function NostrBindConsentDialog() {
             <StartupWindowDragRegion />
             <div className="m-auto flex w-full max-w-[500px] flex-col items-center text-center">
               <img
-                alt="Colony"
+                alt="Signal Story"
                 className="h-14 w-14 rounded-xl shadow-xs"
                 src="/app-icon@2x.png"
                 srcSet="/app-icon@2x.png 1x, /app-icon@3x.png 2x"
@@ -694,15 +695,15 @@ export function NostrBindConsentDialog() {
                   <DialogPrimitive.Title className="mt-6 text-3xl font-semibold tracking-tight">
                     {payload.returnMode === "browser_fragment_v1"
                       ? "Continue in your browser"
-                      : "Finish on the Colony website"}
+                      : "Finish on the Signal Story website"}
                   </DialogPrimitive.Title>
                   <DialogPrimitive.Description
                     className="mt-3 max-w-[440px] text-sm leading-6 text-muted-foreground"
                     id="nostr-bind-description"
                   >
                     {payload.returnMode === "browser_fragment_v1"
-                      ? "Colony opened your browser to finish verification."
-                      : "Copy the confirmation, then paste it into the Colony website to finish verification."}
+                      ? "Signal Story opened your browser to finish verification."
+                      : "Copy the confirmation, then paste it into the Signal Story website to finish verification."}
                   </DialogPrimitive.Description>
 
                   {error ? (

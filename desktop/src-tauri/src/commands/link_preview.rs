@@ -292,7 +292,7 @@ async fn send_pinned_request(url: &Url, accept: &str) -> Result<reqwest::Respons
     let request = client
         .get(url.as_str())
         .header(ACCEPT, accept)
-        .header(USER_AGENT, "Colony Desktop website reader");
+        .header(USER_AGENT, "Signal Story Desktop website reader");
 
     request
         .send()

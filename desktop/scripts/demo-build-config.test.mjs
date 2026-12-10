@@ -9,18 +9,18 @@ import {
 const expected = (name, slug) => ({
   name,
   slug,
-  productName: `Buzz ${name}`,
-  dmgVolumeName: `Buzz ${name}`,
-  dmgFileStem: `Buzz_${name.replace(/ /g, "_")}`,
-  identifier: `xyz.block.buzz.app.demo.${slug}`,
-  appDataIdentity: `xyz.block.buzz.app.demo.${slug}`,
+  productName: `Signal Story ${name}`,
+  dmgVolumeName: `Signal Story ${name}`,
+  dmgFileStem: `Signal_Story_${name.replace(/ /g, "_")}`,
+  identifier: `za.co.signalstory.admin.demo.${slug}`,
+  appDataIdentity: `za.co.signalstory.admin.demo.${slug}`,
   deepLinkScheme: `buzz-demo-${slug}`,
-  keyringService: `buzz-desktop-demo.${slug}`,
+  keyringService: `signal-story-admin-demo.${slug}`,
   nestName: `.buzz-demo-${slug}`,
   cliName: `buzz-demo-${slug}`,
   tauriConfig: {
-    productName: `Buzz ${name}`,
-    identifier: `xyz.block.buzz.app.demo.${slug}`,
+    productName: `Signal Story ${name}`,
+    identifier: `za.co.signalstory.admin.demo.${slug}`,
     plugins: { "deep-link": { desktop: { schemes: [`buzz-demo-${slug}`] } } },
     bundle: { targets: ["app"] },
   },
@@ -28,10 +28,10 @@ const expected = (name, slug) => ({
 
 test("production identity remains unchanged", () => {
   assert.deepEqual(productionBuildIdentity, {
-    productName: "Buzz",
-    identifier: "xyz.block.buzz.app",
+    productName: "Signal Story",
+    identifier: "za.co.signalstory.admin",
     deepLinkScheme: "buzz",
-    keyringService: "buzz-desktop",
+    keyringService: "signal-story-admin",
     nestName: ".buzz",
     cliName: "buzz",
   });

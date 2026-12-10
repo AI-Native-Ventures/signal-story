@@ -113,7 +113,7 @@ fn owner_shaped_home_moves_every_owned_entry_and_nothing_else() {
         assert_eq!(
             subtree(&after, name),
             subtree(&before, name),
-            "{name} is not Colony's and must not change"
+            "{name} is not Signal Story's and must not change"
         );
     }
     assert_eq!(env.journal().phase, Phase::Done);
@@ -326,7 +326,10 @@ fn the_allow_list_is_closed_and_the_markers_move_last() {
         ".venv-tts",
         ".venv-chatterbox",
     ] {
-        assert!(!names.contains(&never), "{never} is not Colony's to move");
+        assert!(
+            !names.contains(&never),
+            "{never} is not Signal Story's to move"
+        );
     }
     for (name, kind) in order {
         let expected = if name == "REPOS" || name == "models" {

@@ -152,7 +152,7 @@ fn ensure_bundled_application() -> Result<(), String> {
         Ok(())
     } else {
         Err(
-            "macOS notifications are unavailable when Colony is not running from an app bundle"
+            "macOS notifications are unavailable when Signal Story is not running from an app bundle"
                 .to_string(),
         )
     }
@@ -365,8 +365,8 @@ mod tests {
     #[test]
     fn requires_the_executable_to_use_the_app_bundle_layout() {
         assert!(is_application_bundle_layout(
-            Path::new("/Applications/Colony.app"),
-            Path::new("/Applications/Colony.app/Contents/MacOS/buzz-desktop"),
+            Path::new("/Applications/Signal Story.app"),
+            Path::new("/Applications/Signal Story.app/Contents/MacOS/buzz-desktop"),
         ));
         assert!(!is_application_bundle_layout(
             Path::new("/tmp/Fake.app"),
@@ -377,7 +377,7 @@ mod tests {
             Path::new("/Users/developer/buzz/desktop/src-tauri/target/debug/buzz-desktop"),
         ));
         assert!(!is_application_bundle_layout(
-            Path::new("/Applications/Colony.app"),
+            Path::new("/Applications/Signal Story.app"),
             Path::new("/Applications/Other.app/Contents/MacOS/buzz-desktop"),
         ));
     }

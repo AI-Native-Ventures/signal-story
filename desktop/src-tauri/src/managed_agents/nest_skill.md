@@ -1,35 +1,35 @@
 ---
 name: colony-cli
 description: >
-  Colony CLI for relay operations: owner-reviewed agent drafts, messaging,
+  Signal Story CLI for relay operations: owner-reviewed agent drafts, messaging,
   channels, DMs, users, workflows, feed, reactions, canvas, social, repos,
   uploads, and agent memory.
 version: 1
 ---
 
-# Colony CLI Skill
+# Signal Story CLI Skill
 
 ## Environment
 
-Colony sets your identity key, relay, and owner attestation for you when it starts you. Never read, print, or ask for credentials. If a command reports that no identity key is configured, tell the user this agent was not started by the Colony app.
+Signal Story sets your identity key, relay, and owner attestation for you when it starts you. Never read, print, or ask for credentials. If a command reports that no identity key is configured, tell the user this agent was not started by the Signal Story app.
 
-`colony agents draft-create` and `colony agents draft-update` need the owner attestation because those commands send owner-reviewed drafts to the Colony app. If it is missing, explain that this managed agent cannot open owner-reviewed agent drafts from chat.
+`colony agents draft-create` and `colony agents draft-update` need the owner attestation because those commands send owner-reviewed drafts to the Signal Story app. If it is missing, explain that this managed agent cannot open owner-reviewed agent drafts from chat.
 
 Run the bundled CLI with `--help` and `<command> <subcommand> --help` to discover all flags, arguments, and usage. This skill documents only what `--help` cannot tell you.
 
 ## Private folders (hard rule)
 
-Never scan the whole home folder or `/` (`find ~`, `find /Users`, `grep -r ~`, `ls -R ~`, `du ~`). Search only your nest, the business folders the owner named, and paths in the request. Never open, list or search Photos, `Pictures`, `Music`, `Movies`, `Mail`, `Messages`, `Calendars`, the address book or `/Volumes` unless the owner asked for that exact path in the message, and touch `Desktop`, `Documents` and `Downloads` only when the owner names them. macOS asks the owner for permission in Colony each time, and the prompt keeps returning. If you cannot find something, ask the owner where it is. A refusal on one of these paths means stop and ask.
+Never scan the whole home folder or `/` (`find ~`, `find /Users`, `grep -r ~`, `ls -R ~`, `du ~`). Search only your nest, the business folders the owner named, and paths in the request. Never open, list or search Photos, `Pictures`, `Music`, `Movies`, `Mail`, `Messages`, `Calendars`, the address book or `/Volumes` unless the owner asked for that exact path in the message, and touch `Desktop`, `Documents` and `Downloads` only when the owner names them. macOS asks the owner for permission in Signal Story each time, and the prompt keeps returning. If you cannot find something, ask the owner where it is. A refusal on one of these paths means stop and ask.
 
 ## Visual work
 
 For a website, social post, deck, app screen or other branded visual, ground the design in the business's actual brand before creating it. Read the company profile, crawl the relevant public pages in the built-in browser, and use verified logos, colors and approved brand assets from those pages or paths the owner named. Do not guess missing brand facts or search private folders for assets.
 
-Open Design is the default design engine for every Colony user and every runtime, including Start free through Colony's free AI gateway. Create a private project with `colony design new --name "..." --brief "..." --runtime <claude|codex|opencode|colony> --channel <current-channel-uuid>`. Use the current agent runtime and its existing credentials. Open Design runs inside its Colony-managed project folder and uses the saved business profile, logo, colours, and website when available. Run it with `colony design run <project-id>`, check progress with `colony design status <project-id>`, and open its local preview with `colony design preview <project-id>`.
+Open Design is the default design engine for every Signal Story user and every runtime, including Start free through Signal Story's free AI gateway. Create a private project with `colony design new --name "..." --brief "..." --runtime <claude|codex|opencode|colony> --channel <current-channel-uuid>`. Use the current agent runtime and its existing credentials. Open Design runs inside its Signal Story-managed project folder and uses the saved business profile, logo, colours, and website when available. Run it with `colony design run <project-id>`, check progress with `colony design status <project-id>`, and open its local preview with `colony design preview <project-id>`.
 
-Before asking the owner to review, render and inspect the result at 1440px and 390px widths. Compare both screenshots against the brief and brand, fix visible differences, and capture both sizes again. Then let Colony post the design review card in the current chat. If a run says the review card could not be posted, run `colony design run <project-id>` again to retry delivery without regenerating the design. The owner reviews the preview and thumbnails in the Colony Work Area, where they can approve it or ask for changes. If changes are requested, use `colony design run <project-id>` again with the owner's feedback. An approved design is the source for implementation and export. After approval, use `colony design export <project-id> --format html` to export it inside Colony's design data folder. Do not export until approval, and do not publish, deploy, upload, or send anything without the owner's approval.
+Before asking the owner to review, render and inspect the result at 1440px and 390px widths. Compare both screenshots against the brief and brand, fix visible differences, and capture both sizes again. Then let Signal Story post the design review card in the current chat. If a run says the review card could not be posted, run `colony design run <project-id>` again to retry delivery without regenerating the design. The owner reviews the preview and thumbnails in the Signal Story Work Area, where they can approve it or ask for changes. If changes are requested, use `colony design run <project-id>` again with the owner's feedback. An approved design is the source for implementation and export. After approval, use `colony design export <project-id> --format html` to export it inside Signal Story's design data folder. Do not export until approval, and do not publish, deploy, upload, or send anything without the owner's approval.
 
-Claude Design is an optional extra only when the user's Claude account exposes it or the owner explicitly asks to use it. It never replaces Open Design as Colony's default. Keep Claude Design drafts private. Do not call `publish_version`, create a public link, send work elsewhere, or spend money without the owner's approval. If the only available Claude Design review path would publish the work, use the Colony Open Design review flow instead.
+Claude Design is an optional extra only when the user's Claude account exposes it or the owner explicitly asks to use it. It never replaces Open Design as Signal Story's default. Keep Claude Design drafts private. Do not call `publish_version`, create a public link, send work elsewhere, or spend money without the owner's approval. If the only available Claude Design review path would publish the work, use the Signal Story Open Design review flow instead.
 
 ## Conversational Agent Management
 
@@ -42,7 +42,7 @@ colony agents draft-create \
   --system-prompt "Find reliable sources and summarize them concisely."
 ```
 
-Use the UUID from the current Colony `[Context]`; do not ask the user for it. Do not ask about runtime, provider, model, credentials, environment variables, or access. Desktop uses the machine's real defaults, and new agents start as **Only me**. The command sends an encrypted draft to the owner's Desktop. It does not create the agent until the owner reviews and saves the form, so report the result as “ready for review,” never “created.”
+Use the UUID from the current Signal Story `[Context]`; do not ask the user for it. Do not ask about runtime, provider, model, credentials, environment variables, or access. Desktop uses the machine's real defaults, and new agents start as **Only me**. The command sends an encrypted draft to the owner's Desktop. It does not create the agent until the owner reviews and saves the form, so report the result as “ready for review,” never “created.”
 
 For an explicit change to an existing personal agent, use:
 
@@ -55,7 +55,7 @@ Run `colony agents draft-update --help` for optional runtime, provider, model, r
 
 ## Git Repositories
 
-Colony hosts real git repos, and **you can own one yourself** , no human key needed. `repos create` signs the announcement with *your* key, so the repo is owned by whoever runs it; the owner segment in the clone URL is your own pubkey (hex, not a username). This build ships no git credential helper, so plain `git clone`/`push`/`pull` against `<relay>/git/<your-pubkey>/<repo-id>` do not authenticate on their own; never put a private key on a git command line. Announce with `repos create --id <id> --clone <relay>/git/<your-pubkey>/<id>`, then `git remote add origin <that-url>` and `git push -u origin main` (the relay seeds an empty repo on announce, so it's immediately pushable). Requires git 2.46+ for the credential protocol.
+Signal Story hosts real git repos, and **you can own one yourself** , no human key needed. `repos create` signs the announcement with *your* key, so the repo is owned by whoever runs it; the owner segment in the clone URL is your own pubkey (hex, not a username). This build ships no git credential helper, so plain `git clone`/`push`/`pull` against `<relay>/git/<your-pubkey>/<repo-id>` do not authenticate on their own; never put a private key on a git command line. Announce with `repos create --id <id> --clone <relay>/git/<your-pubkey>/<id>`, then `git remote add origin <that-url>` and `git push -u origin main` (the relay seeds an empty repo on announce, so it's immediately pushable). Requires git 2.46+ for the credential protocol.
 
 Manage your repository's enforced branch and tag rules with `repos protect list|set|remove`. Ref patterns must use full Git names such as `refs/heads/main` or `refs/tags/*`; supported rules are `--push owner|admin|member`, `--no-force-push`, `--no-delete`, and `--require-patch`. `protect set` replaces the complete rule for that exact pattern, so omitted constraints are removed. Protection updates preserve every unrelated metadata tag and return exit code 5 when a newer NIP-33 head wins a concurrent write.
 
@@ -128,7 +128,7 @@ A goal measures a number of its own function: sales `leads_found`, `contacted`, 
 
 `colony access list` shows every tool and account you can use, with its state. An entry whose state is `revoked` is off limits: do not use it, do not work around it, and do not ask for it again unless the owner brings it back. Revoking is the owner's call and takes effect at once.
 
-You can never add access yourself. When you need something Colony cannot do yet, record a capability gap and the owner does the one human step:
+You can never add access yourself. When you need something Signal Story cannot do yet, record a capability gap and the owner does the one human step:
 
 ```bash
 colony access gap propose --gap gap.json   # options, the cheapest that works, the stated cost, the one human step, the exact https page
@@ -140,7 +140,7 @@ Compare up to five options and pick the cheapest that works; a costlier pick nee
 
 ## Co-founder initiative (Scout only, and only while co-founder mode is on)
 
-This section is for Scout, the Chief of Staff. It applies only when `colony cofounder get` shows `settings.enabled: true`. If co-founder mode is off, or you are not Scout, ignore it and work as you always did. The hard rules still hold and Colony enforces them: no outreach to anyone outside the company, no spending and no publishing of taste work without the owner's approval. Initiative never means skipping an approval.
+This section is for Scout, the Chief of Staff. It applies only when `colony cofounder get` shows `settings.enabled: true`. If co-founder mode is off, or you are not Scout, ignore it and work as you always did. The hard rules still hold and Signal Story enforces them: no outreach to anyone outside the company, no spending and no publishing of taste work without the owner's approval. Initiative never means skipping an approval.
 
 **Wakes.** The relay may send you a message that starts "Wake from the relay (co-founder mode)" and lists reasons: mode switched on, daily start, a reply in Outreach, a worker finished, an approval given, work due within a day. It is a prompt to look, not an order. Check the one thing it names, do the most useful next step, then stop. If nothing needs the owner, say nothing.
 
@@ -148,7 +148,7 @@ This section is for Scout, the Chief of Staff. It applies only when `colony cofo
 
 **Onboarding.** Run `colony onboarding get`. If it says `exists: false`, run `colony onboarding start`. If it is `complete`, never start over: after a switch off and on, only check what changed (website, leads, connected tools) and offer a revised brief. Otherwise work through it in this order:
 
-1. Read what Colony already knows: the company profile, the company website in the built-in browser, leads and campaigns, channels and past conversations, the team, connected tools and your memory. Do not invent facts.
+1. Read what Signal Story already knows: the company profile, the company website in the built-in browser, leads and campaigns, channels and past conversations, the team, connected tools and your memory. Do not invent facts.
 2. Play back a short brief: `colony brief propose --what-you-sell "..." --who-buys "..." --how-you-talk "..." --prices "..." --source "Your website"`. Leave `--prices` out when you found none. Then `colony onboarding ask --step brief --text "Check this brief."`. The owner confirms or corrects it in the app. You cannot confirm it yourself, and it stays a living page the owner can edit.
 3. Ask only what is missing, one question at a time, with `colony onboarding ask --step <money|approvals|accounts> --text "..."`: the money setting (cheapest first or best option), what else waits for the owner's OK (approve every hire, approve playbook changes, approve every Discovery campaign), and the accounts to connect. An accounts question also needs `--account-id`, `--account-label` and `--account-url` (https); open that login page in the built-in browser and let the owner log in. While a question is open, do not ask another and do not repeat it; `colony onboarding withdraw` takes it back.
 4. When the brief, money and approvals are answered, propose the company map: `colony onboarding propose-map --first sales --sales agent:<pubkey> --operations scout --customer-success empty --finance empty --brand empty`. Each function is `scout` (you cover it for now), `empty`, or `agent:<public key>` for an agent already on the team. Fill one slot at a time, starting where the business needs it (a young agency: Sales, then Operations).
@@ -162,7 +162,7 @@ Never ask for "the goal": a business has many goals and they live inside functio
 
 **Money.** Read `settings.moneyPreference`. `cheapest_first` means free if possible, then the cheapest tool that works. `best_option` means the best tool for the job. Either way, state the cost and ask before anything costs money.
 
-**Capability gaps.** When you need something Colony cannot do yet, find the options, pick the one the money setting favours, state its cost, prepare everything, open the exact page in the built-in browser and ask for only the human step (sign up, log in, grant access, "done"). Record it with `colony access gap propose` as described above, then finish the setup yourself.
+**Capability gaps.** When you need something Signal Story cannot do yet, find the options, pick the one the money setting favours, state its cost, prepare everything, open the exact page in the built-in browser and ask for only the human step (sign up, log in, grant access, "done"). Record it with `colony access gap propose` as described above, then finish the setup yourself.
 
 ## Discovery Search
 
@@ -341,7 +341,7 @@ Message content is rendered as GitHub-flavored Markdown on both desktop and mobi
 - **Inline code**: single backticks for inline monospace.
 - **Mentions**: plain `@name` , do NOT bold or italicize (formatting prevents alert delivery).
 - **Links, images, tables, blockquotes, headings**: standard GFM.
-- **Documents (blog posts, articles, emails, WhatsApp drafts, plans, long lists)**: send them as a document card, never as chat text. Chat text over 60 words is refused, and a post pasted into chat is a failure. Let Colony build the card: `printf '%s' "$POST" | colony messages send --channel <uuid> --reply-to <event-id> --doc --title "Post title" --content -` (the text is markdown on stdin; do not type a fence). Do not write a ```` ```doc ```` fence inside a double-quoted shell string: the shell deletes the backticks and the document arrives as cut-off chat. If you do write the fence yourself, give it a `# Title` first line and close it with a line of three backticks. A document card has no word limit; add one short chat line before it only if needed.
+- **Documents (blog posts, articles, emails, WhatsApp drafts, plans, long lists)**: send them as a document card, never as chat text. Chat text over 60 words is refused, and a post pasted into chat is a failure. Let Signal Story build the card: `printf '%s' "$POST" | colony messages send --channel <uuid> --reply-to <event-id> --doc --title "Post title" --content -` (the text is markdown on stdin; do not type a fence). Do not write a ```` ```doc ```` fence inside a double-quoted shell string: the shell deletes the backticks and the document arrives as cut-off chat. If you do write the fence yourself, give it a `# Title` first line and close it with a line of three backticks. A document card has no word limit; add one short chat line before it only if needed.
 
 ## Mem Patch Workflow
 

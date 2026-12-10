@@ -306,7 +306,7 @@ test("C3 dark-mode follow-up screens", async ({ page }) => {
   expect(fieldPreviewAvatarRing).not.toBe("none");
 });
 
-test("Colony 3.0 Activity list and selected rows use dark surfaces", async ({
+test("Signal Story 3.0 Activity list and selected rows use dark surfaces", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -341,7 +341,7 @@ test("Colony 3.0 Activity list and selected rows use dark surfaces", async ({
   expect({ filterSurface, selectedSurface }).toBeTruthy();
 });
 
-test("Colony 3.0 dark thread, composer and browser chrome use the shared palette", async ({
+test("Signal Story 3.0 dark thread, composer and browser chrome use the shared palette", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 960 });

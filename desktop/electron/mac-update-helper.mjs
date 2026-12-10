@@ -13,7 +13,7 @@ export const HELPER_WAIT_SECONDS = 60;
 
 export const HELPER_MESSAGES = Object.freeze({
   didNotQuit:
-    "Colony did not quit in time, so the update was not installed. The current version is unchanged.",
+    "Signal Story did not quit in time, so the update was not installed. The current version is unchanged.",
   missingUpdate:
     "The prepared update was missing, so it was not installed. The current version is unchanged.",
   moveAside:
@@ -21,7 +21,7 @@ export const HELPER_MESSAGES = Object.freeze({
   moveIn:
     "The new version could not be put in place, so the update was not installed. The current version was restored.",
   restoreFailed:
-    "The new version could not be put in place and the current version could not be restored. Download Colony again to repair it.",
+    "The new version could not be put in place and the current version could not be restored. Download Signal Story again to repair it.",
   badSignature:
     "The new version failed its signature check after it was put in place, so the current version was restored.",
 });
