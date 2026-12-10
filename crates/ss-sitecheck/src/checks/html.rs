@@ -819,6 +819,8 @@ struct Page<'p, 'c> {
     mask_depth: usize,
     /// `url(#id)` references seen on the page, in every svg.
     svg_references: usize,
+    /// `<link rel=stylesheet>` elements seen.
+    stylesheet_links: usize,
     /// Open mask, clipPath, pattern, marker and filter elements.
     container_depth: usize,
     /// Elements seen inside those, on the whole page.
@@ -1183,10 +1185,26 @@ impl Page<'_, '_> {
         match attr("href") {
             Some(href) => {
                 self.ctx.resource(href, kind, "link", false);
-                if rel.as_deref() == Some("stylesheet") && !names_a_css_file(href) {
-                    self.violation(|| {
-                        format!("a stylesheet link may only name a .css file, not {href}")
-                    });
+                if rel.as_deref() == Some("stylesheet") {
+                    if !names_a_css_file(href) {
+                        self.violation(|| {
+                            format!("a stylesheet link may only name a .css file, not {href}")
+                        });
+                    }
+                    if href.contains(['?', '#']) {
+                        self.violation(|| {
+                            format!("a stylesheet link may not carry a query string or fragment: {href}")
+                        });
+                    }
+                    self.stylesheet_links += 1;
+                    if self.stylesheet_links == allow::PAGE_STYLESHEET_LINKS + 1 {
+                        self.ctx.too_complex(|| {
+                            format!(
+                                "a page may link at most {} stylesheets",
+                                allow::PAGE_STYLESHEET_LINKS
+                            )
+                        });
+                    }
                 }
             }
             None => self.violation(|| "a <link> needs a local href".to_string()),
@@ -1575,6 +1593,7 @@ fn scan_page(ctx: &mut Ctx<'_>, bytes: &[u8], job: &Job<'_>, summary: &mut Summa
         svg_elements: 0,
         mask_depth: 0,
         svg_references: 0,
+        stylesheet_links: 0,
         container_depth: 0,
         container_children: 0,
         started: false,

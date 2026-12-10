@@ -1971,13 +1971,7 @@ fn b4_a_stylesheet_link_names_a_css_file() {
             )
         });
     };
-    for href in [
-        "assets/style.css",
-        "assets/two.css",
-        "assets/Other.CSS",
-        "assets/style.css?v=2",
-        "assets/style.css#a",
-    ] {
+    for href in ["assets/style.css", "assets/two.css", "assets/Other.CSS"] {
         let mut b = good();
         b.insert("assets/two.css", css.clone());
         b.insert("assets/Other.CSS", css.clone());
@@ -1990,6 +1984,8 @@ fn b4_a_stylesheet_link_names_a_css_file() {
         ("notes.txt", "notes.txt"),
         ("assets/style.css.txt", "assets/style.css.txt"),
         ("assets/style.css.png", "assets/style.css.png"),
+        ("assets/style.css", "assets/style.css?v=2"),
+        ("assets/style.css", "assets/style.css#a"),
         ("notes.txt", "notes.txt?x.css"),
         ("notes.txt", "notes.txt#x.css"),
         ("assets/logo.png", "assets/logo.png"),
@@ -3668,15 +3664,6 @@ fn r93_6_css_is_capped_per_page_and_the_checker_reads_at_most_1_mib() {
         format!("{s}{}", " ".repeat(125_000))
     });
     assert_too_complex(&b, "attributes and file over", "bytes of css");
-    // A stylesheet linked twice counts once.
-    let mut b = with_css_file(&" ".repeat(room));
-    edit(&mut b, "index.html", |s| {
-        s.replace(
-            "</head>",
-            "<link rel=\"stylesheet\" href=\"assets/style.css\"></head>",
-        )
-    });
-    assert_clean(&b, "the same file linked twice");
     // The ordinary site: 8 pages, 20 KB of inline css on every one.
     let rule = "section p.note>a:hover{color:#2a2a30;margin:0 auto;padding:4px 8px}\n";
     let style = rule.repeat(20_000 / rule.len());
@@ -3705,4 +3692,318 @@ fn r93_6_css_is_capped_per_page_and_the_checker_reads_at_most_1_mib() {
         "20000 selector rules",
         "bytes of css",
     );
+}
+
+// ===========================================================================
+// P3-T04b fix round 3 (last round under R93)
+// ===========================================================================
+
+// ---------- N6: family names are counted by their exact spelling ----------
+
+#[test]
+fn r93_n6_family_spelling_variants_each_count() {
+    // The review's (a): one name with 1 to 100 inner spaces.
+    let spaced: String = (1..=20)
+        .map(|n| format!("p{{font-family:\"F0{}Z\"}}", " ".repeat(n)))
+        .collect();
+    assert_too_complex(
+        &with_css_file(&spaced),
+        "20 space variants",
+        "font families",
+    );
+    // The review's (b): case variants of one name.
+    let cased: String = (0..20)
+        .map(|n| {
+            let mut name: Vec<char> = "abcdefghijk".chars().collect();
+            name[n % 11] = name[n % 11].to_ascii_uppercase();
+            if n >= 11 {
+                name[(n + 3) % 11] = name[(n + 3) % 11].to_ascii_uppercase();
+            }
+            format!("p{{font-family:{}}}", name.into_iter().collect::<String>())
+        })
+        .collect();
+    assert_too_complex(&with_css_file(&cased), "20 case variants", "font families");
+    // The same through the shorthand and unquoted.
+    let short: String = (1..=20)
+        .map(|n| format!("p{{font:12px \"F0{}Z\"}}", " ".repeat(n)))
+        .collect();
+    assert_too_complex(
+        &with_css_file(&short),
+        "shorthand variants",
+        "font families",
+    );
+    // At the limit: 16 spellings of one name are 16 families, the 17th is over.
+    let sixteen: String = (1..=16)
+        .map(|n| format!("p{{font-family:\"A{}B\"}}", " ".repeat(n)))
+        .collect();
+    assert_clean(&with_css_file(&sixteen), "16 spellings");
+    assert_too_complex(
+        &with_css_file(&format!("{sixteen}p{{font-family:a}}")),
+        "17 spellings",
+        "font families",
+    );
+    // Quotes are not part of the name: the same spelling counts once.
+    let quoted = "p{font-family:Open Sans}p{font-family:\"Open Sans\"}p{font-family:'Open Sans'}";
+    assert_clean(
+        &with_css_file(&format!(
+            "{quoted}{}",
+            (0..15)
+                .map(|i| format!("q{{font-family:n{i}}}"))
+                .collect::<String>()
+        )),
+        "one spelling, 3 quotings, plus 15 others",
+    );
+    // Generic keywords are free only in their plain form.
+    let plain = "p{font-family:serif,sans-serif,monospace,system-ui,cursive,fantasy}";
+    let others = |n: usize| {
+        (0..n)
+            .map(|i| format!("q{{font-family:n{i}}}"))
+            .collect::<String>()
+    };
+    assert_clean(
+        &with_css_file(&format!("{plain}{}", others(16))),
+        "plain generics are free",
+    );
+    for variant in [
+        "Serif",
+        "SERIF",
+        "\"serif\"",
+        "'serif'",
+        "Sans-Serif",
+        "\"sans-serif\"",
+    ] {
+        assert_too_complex(
+            &with_css_file(&format!("p{{font-family:{variant}}}{}", others(16))),
+            variant,
+            "font families",
+        );
+    }
+}
+
+// ---------- N7: stylesheet links ----------
+
+fn link_n_times(hrefs: &[String]) -> Bundle {
+    let mut b = good();
+    let links: String = hrefs
+        .iter()
+        .map(|h| format!("<link rel=\"stylesheet\" href=\"{h}\">"))
+        .collect();
+    edit(&mut b, "index.html", |s| {
+        s.replace("</head>", &format!("{links}</head>"))
+    });
+    b
+}
+
+#[test]
+fn r93_n7_stylesheet_links_carry_no_query_and_are_counted_per_link() {
+    // The review's shape: 300 links with distinct query strings.
+    let hrefs: Vec<String> = (0..300).map(|i| format!("assets/style.css?{i}")).collect();
+    let r = assert_blocked(&link_n_times(&hrefs), "300 query links");
+    assert!(
+        r.has(Code::HtmlNotAllowed) && r.has(Code::HtmlTooComplex),
+        "{:#?}",
+        &r.findings[..3]
+    );
+    for href in [
+        "assets/style.css?v=2",
+        "assets/style.css?",
+        "assets/style.css#a",
+        "assets/style.css?a=1#b",
+    ] {
+        let r = assert_blocked(&link_n_times(&[href.to_string()]), href);
+        assert!(r.has(Code::HtmlNotAllowed), "{href}: {:#?}", r.findings);
+    }
+    // At most 8 links per page, 9 is html_too_complex (the good page already
+    // links style.css once).
+    let mut b = good();
+    for i in 0..9 {
+        b.insert(format!("assets/s{i}.css"), b"a{color:red}".to_vec());
+    }
+    let eight: Vec<String> = (0..7).map(|i| format!("assets/s{i}.css")).collect();
+    assert_clean(&link_n_times_in(&mut b.clone(), &eight), "8 links");
+    let nine: Vec<String> = (0..8).map(|i| format!("assets/s{i}.css")).collect();
+    assert_too_complex(
+        &link_n_times_in(&mut b, &nine),
+        "9 links",
+        "at most 8 stylesheets",
+    );
+    // The same file linked 3,000 times without a query: over the link cap.
+    let same: Vec<String> = (0..3_000).map(|_| "assets/style.css".to_string()).collect();
+    assert_too_complex(
+        &link_n_times(&same),
+        "3,000 links to one file",
+        "at most 8 stylesheets",
+    );
+    // Each link counts its file's bytes: the good page links style.css once
+    // already, one more link to it counts the file twice.
+    let original = good().get("assets/style.css").unwrap().len();
+    let half = 100_000 - original - 2;
+    let again = "<link rel=\"stylesheet\" href=\"assets/style.css\">";
+    let mut b = with_css_file(&" ".repeat(half));
+    assert_clean(&b, "one link at 100,000");
+    edit(&mut b, "index.html", |s| {
+        s.replace("</head>", &format!("{again}</head>"))
+    });
+    assert_clean(&b, "two links, 200,000 together");
+    edit(&mut b, "assets/style.css", |s| format!("{s} "));
+    assert_too_complex(&b, "two links, one byte over", "bytes of css");
+    // 8 links to one 25 KB file are 200 KB.
+    let mut b = with_css_file(&" ".repeat(25_000 - original - 2));
+    let eight_same: Vec<String> = (0..7).map(|_| "assets/style.css".to_string()).collect();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</head>",
+            &format!(
+                "{}</head>",
+                eight_same
+                    .iter()
+                    .map(|h| format!("<link rel=\"stylesheet\" href=\"{h}\">"))
+                    .collect::<String>()
+            ),
+        )
+    });
+    assert_clean(&b, "8 links of 25 KB are 200 KB");
+    edit(&mut b, "assets/style.css", |s| format!("{s} "));
+    assert_too_complex(&b, "8 links of 25 KB and one byte more", "bytes of css");
+    // Icons are not stylesheets: a query on an icon link keeps its old rule.
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</head>",
+            "<link rel=\"icon\" href=\"assets/logo.png?v=2\"></head>",
+        )
+    });
+    assert_clean(&b, "icon with a query");
+}
+
+fn link_n_times_in(b: &mut Bundle, hrefs: &[String]) -> Bundle {
+    let links: String = hrefs
+        .iter()
+        .map(|h| format!("<link rel=\"stylesheet\" href=\"{h}\">"))
+        .collect();
+    edit(b, "index.html", |s| {
+        s.replace("</head>", &format!("{links}</head>"))
+    });
+    b.clone()
+}
+
+// ---------- N8: avif boxes ----------
+
+fn avif_boxed(kind: &[u8; 4], body: Vec<u8>) -> Vec<u8> {
+    let mut v = u32::try_from(body.len() + 8)
+        .unwrap()
+        .to_be_bytes()
+        .to_vec();
+    v.extend_from_slice(kind);
+    v.extend(body);
+    v
+}
+
+/// ftyp, `before` bytes of free box, then meta > iprp > ipco > one ispe per size.
+fn avif_with(before: usize, sizes: &[(u32, u32)]) -> Vec<u8> {
+    let mut ipco_body = Vec::new();
+    for (w, h) in sizes {
+        let mut ispe = vec![0, 0, 0, 0];
+        ispe.extend_from_slice(&w.to_be_bytes());
+        ispe.extend_from_slice(&h.to_be_bytes());
+        ipco_body.extend(avif_boxed(b"ispe", ispe));
+    }
+    let mut meta = vec![0, 0, 0, 0];
+    meta.extend(avif_boxed(b"iprp", avif_boxed(b"ipco", ipco_body)));
+    let mut v = avif_boxed(b"ftyp", b"avif\0\0\0\0avifmif1".to_vec());
+    if before > 0 {
+        v.extend(avif_boxed(b"free", vec![0; before]));
+    }
+    v.extend(avif_boxed(b"meta", meta));
+    v
+}
+
+#[test]
+fn r93_n8_avif_boxes_are_walked_and_the_meta_box_must_be_in_sight() {
+    let page_with = |bytes: Vec<u8>, uses: usize| {
+        let mut b = with_body(&imgs("assets/a.avif", uses));
+        b.insert("assets/a.avif", bytes);
+        b
+    };
+    assert_clean(&page_with(avif_with(0, &[(4096, 4096)]), 1), "16 MP");
+    assert_too_complex(
+        &page_with(avif_with(0, &[(4096, 4097)]), 1),
+        "one row over",
+        "megapixels",
+    );
+    // The review's decoy: 70 KB of free box in front of the real meta.
+    let r = assert_blocked(
+        &page_with(avif_with(70_000, &[(6000, 6000)]), 1),
+        "decoy 70 KB",
+    );
+    assert!(r.has(Code::HtmlNotAllowed), "{:#?}", r.findings);
+    assert_not_allowed(
+        &page_with(avif_with(70_000, &[(6000, 6000)]), 6),
+        "decoy, six uses",
+    );
+    assert_not_allowed(
+        &page_with(avif_with(65_536, &[(1, 1)]), 1),
+        "meta at 64 KiB",
+    );
+    assert_clean(
+        &page_with(avif_with(60_000, &[(10, 10)]), 1),
+        "meta inside 64 KiB",
+    );
+    // The largest of several ispe counts.
+    assert_too_complex(
+        &page_with(avif_with(0, &[(1, 1), (4097, 4096), (2, 2)]), 1),
+        "largest ispe",
+        "megapixels",
+    );
+    // A decoy ispe in a free box in front does not hide the real one.
+    let mut decoy_first = avif_boxed(b"ftyp", b"avif\0\0\0\0avifmif1".to_vec());
+    let mut ispe = vec![0, 0, 0, 0];
+    ispe.extend_from_slice(&1u32.to_be_bytes());
+    ispe.extend_from_slice(&1u32.to_be_bytes());
+    decoy_first.extend(avif_boxed(b"free", avif_boxed(b"ispe", ispe)));
+    decoy_first.extend_from_slice(&avif_with(0, &[(4097, 4096)])[24..]);
+    assert_too_complex(
+        &page_with(decoy_first, 1),
+        "real ispe after a decoy",
+        "megapixels",
+    );
+    // Everything that cannot be parsed this way is refused.
+    let mut two_metas = avif_with(0, &[(1, 1)]);
+    two_metas.extend_from_slice(&avif_with(0, &[(9000, 9000)])[24..]);
+    assert_not_allowed(&page_with(two_metas, 1), "two meta boxes");
+    let mut cut = avif_with(0, &[(100, 100)]);
+    cut.truncate(cut.len() - 4);
+    assert_not_allowed(&page_with(cut, 1), "a box past the end");
+    let mut tiny = avif_with(0, &[(100, 100)]);
+    tiny.extend_from_slice(&[0, 0, 0, 3, b'f', b'r', b'e', b'e']);
+    assert_not_allowed(&page_with(tiny, 1), "a box smaller than its header");
+    assert_not_allowed(&page_with(avif_with(0, &[]), 1), "no ispe");
+    assert_not_allowed(
+        &page_with(b"\0\0\0\x10ftypavif\0\0\0\0avif".to_vec(), 1),
+        "no meta",
+    );
+    assert_not_allowed(&page_with(vec![0; 40], 1), "no ftyp");
+}
+
+// ---------- the ordinary salon site and the good bundle ----------
+
+#[test]
+fn r93_round3_ordinary_sites_still_pass() {
+    // 8 pages with a 20 KB style element each, plus a linked stylesheet and
+    // the usual families (some quoted, some generic).
+    let rule = "section p.note>a:hover{color:#2a2a30;margin:0 auto;padding:4px 8px}\n";
+    let style = format!(
+        "{}body{{font-family:\"DM Sans\",system-ui,sans-serif}}h1{{font:600 2rem/1.2 \"DM Sans\",serif}}",
+        rule.repeat(20_000 / rule.len())
+    );
+    assert_clean(&site_with_pages(4, &style), "8 pages with 20 KB inline css");
+    let mut b = good();
+    edit(&mut b, "index.html", |s| {
+        s.replace(
+            "</head>",
+            "<link rel=\"stylesheet\" href=\"assets/style.css\"></head>",
+        )
+    });
+    assert_clean(&b, "a stylesheet linked once more");
+    assert_clean(&good(), "the good bundle");
 }

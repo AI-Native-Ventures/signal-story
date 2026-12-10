@@ -163,22 +163,23 @@ fn is_space(c: u8) -> bool {
     c == b' ' || c == b'\n'
 }
 
-/// A family name as the browser compares it: no quotes, lower case, single
-/// spaces.
+/// A family name as it is counted: its exact spelling without the surrounding
+/// quotes. Case and inner spaces are kept, so spelling variants each count
+/// (a browser keeps them apart in its font cache).
 fn family_key(name: &str) -> String {
     let t = trim_css(name);
-    let t = match t.as_bytes() {
-        [q @ (b'"' | b'\''), .., last] if q == last && t.len() >= 2 => &t[1..t.len() - 1],
-        _ => t,
-    };
-    let mut out = String::with_capacity(t.len());
-    for word in t.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
+    match t.as_bytes() {
+        [q @ (b'"' | b'\''), .., last] if q == last && t.len() >= 2 => {
+            t[1..t.len() - 1].to_string()
         }
-        out.push_str(&word.to_ascii_lowercase());
+        _ => t.to_string(),
     }
-    out
+}
+
+/// Is the name a generic keyword in its plain form: unquoted and lower case?
+/// Only then is it free.
+fn is_plain_generic(name: &str) -> bool {
+    GENERIC_FAMILIES.contains(&trim_css(name))
 }
 
 /// Is the token the size of a `font` shorthand: a length or percentage (an
@@ -606,17 +607,19 @@ impl Ctx<'_> {
             return;
         }
         for (n, name) in names.iter().enumerate() {
-            let key = if shorthand && n == 0 {
-                family_key(&shorthand_family(name))
+            let spelled = if shorthand && n == 0 {
+                shorthand_family(name)
             } else {
-                family_key(name)
+                (*name).to_string()
             };
-            self.add_family(key);
+            if !is_plain_generic(&spelled) {
+                self.add_family(family_key(&spelled));
+            }
         }
     }
 
     fn add_family(&mut self, key: String) {
-        if key.is_empty() || GENERIC_FAMILIES.contains(&key.as_str()) {
+        if key.is_empty() {
             return;
         }
         let limit = allow::CSS_FAMILIES_PER_BUNDLE;
@@ -806,6 +809,12 @@ mod tests {
         ] {
             assert!(!names_head_element(no), "{no}");
         }
-        assert_eq!(family_key("  \"Open   Sans\" "), "open sans");
+        assert_eq!(family_key("  \"Open   Sans\" "), "Open   Sans");
+        assert_eq!(family_key("'Open Sans'"), "Open Sans");
+        assert_eq!(family_key("Open Sans"), "Open Sans");
+        assert!(is_plain_generic(" serif "));
+        assert!(!is_plain_generic("\"serif\""));
+        assert!(!is_plain_generic("Serif"));
+        assert!(!is_plain_generic("SANS-SERIF"));
     }
 }

@@ -593,6 +593,8 @@ pub const CSS_FAMILIES_PER_BUNDLE: usize = 16;
 pub const CSS_FONT_FACES_PER_BUNDLE: usize = 16;
 /// Longest `content` value, in bytes.
 pub const CSS_CONTENT_BYTES: usize = 64;
+/// Most `<link rel=stylesheet>` elements on one page.
+pub const PAGE_STYLESHEET_LINKS: usize = 8;
 /// Most css text one page may use, in bytes: its own style elements and style
 /// attributes, plus every css file it links, each counted once.
 pub const CSS_PAGE_BYTES: usize = 200_000;
