@@ -2,8 +2,7 @@
 //!
 //! All of these are `#[ignore = "requires Postgres"]`: the Postgres lane runs them with
 //! `--run-ignored ignored-only`. Run locally with `BUZZ_TEST_DATABASE_URL` set and
-//! `--run-ignored all`. `threads_explain_at_scale` seeds a small database by default and the
-//! full ten-times size (300,000 threads, 3,000,000 messages) when `SS_SCALE=full`.
+//! `--run-ignored all`. The speed proofs are in `threads_scale_postgres_tests.rs`.
 
 use std::sync::Arc;
 
@@ -29,7 +28,7 @@ use super::threads::{
 // ---- helpers -------------------------------------------------------------------------------
 
 /// A business with a number, as the pipeline would hold it.
-async fn business(pool: &PgPool, name: &str, wa_id: Option<&str>) -> Uuid {
+pub(super) async fn business(pool: &PgPool, name: &str, wa_id: Option<&str>) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO ss_businesses (name, contact_name, wa_id, dedupe_key, source) \
          VALUES ($1, 'Ma Dlamini', $2, $3, 'manual') RETURNING id",
@@ -42,7 +41,7 @@ async fn business(pool: &PgPool, name: &str, wa_id: Option<&str>) -> Uuid {
     .expect("insert a business")
 }
 
-fn inbound(business: Uuid, body: &str) -> IndexMsg {
+pub(super) fn inbound(business: Uuid, body: &str) -> IndexMsg {
     IndexMsg {
         business,
         direction: Direction::In,
@@ -55,7 +54,7 @@ fn inbound(business: Uuid, body: &str) -> IndexMsg {
     }
 }
 
-fn outbound(business: Uuid, kind: SenderKind, body: &str) -> IndexMsg {
+pub(super) fn outbound(business: Uuid, kind: SenderKind, body: &str) -> IndexMsg {
     IndexMsg {
         business,
         direction: Direction::Out,
@@ -68,7 +67,7 @@ fn outbound(business: Uuid, kind: SenderKind, body: &str) -> IndexMsg {
     }
 }
 
-async fn index(pool: &PgPool, msg: IndexMsg) -> super::messages_index::Indexed {
+pub(super) async fn index(pool: &PgPool, msg: IndexMsg) -> super::messages_index::Indexed {
     let mut tx = pool.begin().await.expect("begin");
     let done = index_in_tx(&mut tx, msg).await.expect("index the message");
     tx.commit().await.expect("commit");
@@ -106,28 +105,28 @@ fn router(db: &TestDb, clock: Arc<dyn Clock>) -> Router {
     )
 }
 
-struct Harness {
-    app: TestApp,
-    admin: TestClient,
+pub(super) struct Harness {
+    pub(super) app: TestApp,
+    pub(super) admin: TestClient,
 }
 
 impl Harness {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::with_clock(Arc::new(SystemClock)).await
     }
 
-    async fn with_clock(clock: Arc<dyn Clock>) -> Self {
+    pub(super) async fn with_clock(clock: Arc<dyn Clock>) -> Self {
         let app = TestApp::new().await;
         let extra = router(&app.db, clock);
         let admin = app.as_admin_with(&app.owner_admin, extra);
         Self { app, admin }
     }
 
-    fn pool(&self) -> &PgPool {
+    pub(super) fn pool(&self) -> &PgPool {
         &self.app.db.app
     }
 
-    async fn as_entrepreneur(
+    pub(super) async fn as_entrepreneur(
         &self,
         entrepreneur: Uuid,
         business: Uuid,
@@ -139,14 +138,14 @@ impl Harness {
             .await
     }
 
-    async fn tab(&self, tab: &str) -> Value {
+    pub(super) async fn tab(&self, tab: &str) -> Value {
         let r = self.admin.get(&format!("/api/ss/threads?tab={tab}")).await;
         assert_eq!(r.status(), 200, "{}", r.text());
         r.json()
     }
 }
 
-fn ids(page: &Value) -> Vec<String> {
+pub(super) fn ids(page: &Value) -> Vec<String> {
     page["rows"]
         .as_array()
         .expect("rows")
@@ -436,92 +435,6 @@ async fn index_refuses_what_does_not_fit_together() {
     ));
 }
 
-#[tokio::test]
-#[ignore = "requires Postgres"]
-async fn the_with_entrepreneur_flag_follows_the_participant_rows() {
-    let t = Harness::new().await;
-    let biz = business(t.pool(), "Flag", None).await;
-    let (a, b) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
-    let flag = || async {
-        sqlx::query_scalar::<_, bool>(
-            "SELECT with_entrepreneur FROM ss_threads WHERE business_id = $1",
-        )
-        .bind(biz)
-        .fetch_one(t.pool())
-        .await
-        .unwrap()
-    };
-    let mut tx = t.pool().begin().await.unwrap();
-    // The thread is made by the first participant.
-    assert!(
-        add_participant(&mut tx, biz, ParticipantKind::Agent, "messenger", None)
-            .await
-            .unwrap()
-    );
-    tx.commit().await.unwrap();
-    assert!(!flag().await, "an agent is not an entrepreneur");
-    let mut tx = t.pool().begin().await.unwrap();
-    assert!(add_participant(
-        &mut tx,
-        biz,
-        ParticipantKind::Entrepreneur,
-        &a,
-        Some("an admin")
-    )
-    .await
-    .unwrap());
-    assert!(
-        !add_participant(&mut tx, biz, ParticipantKind::Entrepreneur, &a, None)
-            .await
-            .unwrap(),
-        "adding an active participant again changes nothing"
-    );
-    add_participant(&mut tx, biz, ParticipantKind::Entrepreneur, &b, None)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    assert!(flag().await);
-    let mut tx = t.pool().begin().await.unwrap();
-    remove_participant(&mut tx, biz, ParticipantKind::Entrepreneur, &a)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    assert!(flag().await, "the other entrepreneur is still on it");
-    let mut tx = t.pool().begin().await.unwrap();
-    assert!(
-        remove_participant(&mut tx, biz, ParticipantKind::Entrepreneur, &b)
-            .await
-            .unwrap()
-    );
-    assert!(
-        !remove_participant(&mut tx, biz, ParticipantKind::Entrepreneur, &b)
-            .await
-            .unwrap(),
-        "removing twice removes once"
-    );
-    tx.commit().await.unwrap();
-    assert!(!flag().await);
-    // A bad id and an unknown business are refused.
-    let mut tx = t.pool().begin().await.unwrap();
-    assert!(matches!(
-        add_participant(&mut tx, biz, ParticipantKind::Agent, "", None).await,
-        Err(threads::ThreadError::BadParticipant)
-    ));
-    drop(tx);
-    let mut tx = t.pool().begin().await.unwrap();
-    assert!(matches!(
-        add_participant(
-            &mut tx,
-            Uuid::new_v4(),
-            ParticipantKind::Agent,
-            "scout",
-            None
-        )
-        .await,
-        Err(threads::ThreadError::UnknownBusiness)
-    ));
-}
-
 // ---- the tabs ------------------------------------------------------------------------------
 
 #[tokio::test]
@@ -662,12 +575,43 @@ async fn quiet_counts_from_the_owners_last_word_not_our_last_message() {
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
-async fn the_quiet_hours_come_from_the_setting_when_it_exists() {
-    let t = Harness::new().await;
-    // Until the settings registry holds the key (P2-T30) the default is used; when it does, a
-    // stored value wins. Either way a number of hours comes back.
-    let hours = threads::quiet_after_hours(t.pool()).await.unwrap();
-    assert!((1..=720).contains(&hours), "{hours}");
+async fn outreach_ignored_hours_drives_the_quiet_tab() {
+    let allowed = TestClockAllowed::check(Some("dev"), Some("1"))
+        .expect("allowed on dev")
+        .expect("requested");
+    // The clock is 30 hours ahead: the owner's last word is 30 hours old.
+    let t = Harness::with_clock(Arc::new(OffsetClock::new(allowed, 30 * 3600))).await;
+    let biz = business(t.pool(), "Thirty hours", Some("27825550133")).await;
+    index(t.pool(), inbound(biz, "Hello")).await;
+    // The registry's own value is 72 hours: not quiet yet, and the setting is read.
+    assert_eq!(threads::quiet_after_hours(t.pool()).await.unwrap(), 72);
+    assert!(ids(&t.tab("quiet").await).is_empty());
+    assert_eq!(ids(&t.tab("agents").await), vec![biz.to_string()]);
+    // The admin lowers it to 24 hours: the same thread is Quiet now, with no other change.
+    super::settings::set_in_tx(
+        t.pool(),
+        "outreach.ignored_hours",
+        json!(24),
+        super::activity::Actor::admin(t.app.owner_admin.id),
+    )
+    .await
+    .unwrap();
+    assert_eq!(threads::quiet_after_hours(t.pool()).await.unwrap(), 24);
+    let page = t.tab("quiet").await;
+    assert_eq!(ids(&page), vec![biz.to_string()], "{page}");
+    assert_eq!(page["counts"]["quiet"], 1);
+    assert_eq!(page["counts"]["agents"], 0);
+    // And raising it to 48 hours puts it back with the agents.
+    super::settings::set_in_tx(
+        t.pool(),
+        "outreach.ignored_hours",
+        json!(48),
+        super::activity::Actor::admin(t.app.owner_admin.id),
+    )
+    .await
+    .unwrap();
+    assert!(ids(&t.tab("quiet").await).is_empty());
+    assert_eq!(ids(&t.tab("agents").await), vec![biz.to_string()]);
 }
 
 #[tokio::test]
@@ -868,223 +812,4 @@ async fn only_roles_that_see_the_pipeline_read_threads() {
     for url in &urls {
         assert_eq!(stranger.get(url).await.status(), 401, "{url}");
     }
-}
-
-// ---- cost ----------------------------------------------------------------------------------
-
-fn execution_ms(plan: &str) -> f64 {
-    plan.lines()
-        .find_map(|line| line.trim().strip_prefix("Execution Time: "))
-        .and_then(|rest| rest.trim_end_matches(" ms").parse::<f64>().ok())
-        .unwrap_or_else(|| panic!("no execution time in plan:\n{plan}"))
-}
-
-/// EXPLAIN (ANALYZE, BUFFERS) a statement three times (cache warm) and return the last time.
-async fn explain(pool: &PgPool, name: &str, statement: &str, limit_ms: f64) -> f64 {
-    let mut plan = String::new();
-    for _ in 0..3 {
-        let lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "EXPLAIN (ANALYZE, BUFFERS) {statement}"
-        )))
-        .fetch_all(pool)
-        .await
-        .expect("explain");
-        plan = lines.join("\n");
-    }
-    eprintln!("---- {name}\n{plan}\n");
-    let ms = execution_ms(&plan);
-    assert!(ms < limit_ms, "{name} took {ms} ms:\n{plan}");
-    ms
-}
-
-/// Best of three wall-clock timings of an async call, in milliseconds.
-macro_rules! best_of_three_ms {
-    ($call:expr) => {{
-        let mut best = f64::MAX;
-        for _ in 0..3 {
-            let started = std::time::Instant::now();
-            let _ = $call.await;
-            best = best.min(started.elapsed().as_secs_f64() * 1000.0);
-        }
-        best
-    }};
-}
-
-/// (threads, messages): ten times launch with `SS_SCALE=full`, a small database otherwise.
-fn scale() -> (i64, i64) {
-    if std::env::var("SS_SCALE").as_deref() == Ok("full") {
-        (300_000, 3_000_000)
-    } else {
-        (3_000, 30_000)
-    }
-}
-
-#[tokio::test]
-#[ignore = "requires Postgres"]
-async fn threads_explain_at_scale() {
-    let db = TestDb::new().await;
-    let (n_threads, n_messages) = scale();
-    let leads = db.seed_leads(n_threads).await;
-    let seeded = db.seed_messages(n_threads, n_messages).await;
-    eprintln!(
-        "seeded {} businesses in {:?}, {} messages in {:?}",
-        leads.rows, leads.elapsed, seeded.rows, seeded.elapsed
-    );
-    // The seeder leaves every thread "heard now" and none with an entrepreneur: spread them like
-    // a working inbox (about half quiet, 2% with an entrepreneur).
-    sqlx::query(
-        "UPDATE ss_threads SET \
-             last_heard_at = last_message_at - (abs(hashtext(id::text)) % 200) * interval '1 hour', \
-             with_entrepreneur = abs(hashtext(id::text)) % 50 = 1",
-    )
-    .execute(&db.owner)
-    .await
-    .unwrap();
-    sqlx::query("ANALYZE ss_threads")
-        .execute(&db.owner)
-        .await
-        .unwrap();
-
-    let cutoff = chrono::Utc::now() - chrono::Duration::hours(72);
-    let pool = &db.app;
-    let mut list_ms = Vec::new();
-    for tab in threads::Tab::ALL {
-        let ms = best_of_three_ms!(threads::list_tab(pool, tab, cutoff, None, None, 50));
-        eprintln!("list first page, tab {}: {ms:.2} ms", tab.as_str());
-        list_ms.push(ms);
-    }
-    let counts_ms = best_of_three_ms!(threads::tab_counts(pool, cutoff, None));
-    let counts = threads::tab_counts(pool, cutoff, None).await.unwrap();
-    eprintln!("tab counts {counts:?}: {counts_ms:.2} ms");
-    assert_eq!(
-        counts.iter().sum::<i64>(),
-        n_threads,
-        "the tabs partition the threads"
-    );
-
-    // A deep page: the cursor of the 50th row.
-    let (_, next) = threads::list_tab(pool, threads::Tab::Agents, cutoff, None, None, 50)
-        .await
-        .unwrap();
-    let deep_ms = best_of_three_ms!(threads::list_tab(
-        pool,
-        threads::Tab::Agents,
-        cutoff,
-        None,
-        next,
-        50
-    ));
-    eprintln!("list second page: {deep_ms:.2} ms");
-
-    // One thread, newest page, as an admin reads it.
-    let thread_id: Uuid =
-        sqlx::query_scalar("SELECT id FROM ss_threads ORDER BY last_message_at DESC LIMIT 1")
-            .fetch_one(&db.owner)
-            .await
-            .unwrap();
-    let page_ms = best_of_three_ms!(threads::view_thread(
-        pool,
-        &Viewer::Admin,
-        ThreadKey::Id(thread_id),
-        None,
-        None
-    ));
-    eprintln!("thread page (admin): {page_ms:.2} ms");
-    {
-        let mut conn = pool.acquire().await.unwrap();
-        let loaded_ms =
-            best_of_three_ms!(threads::load_thread(&mut conn, ThreadKey::Id(thread_id)));
-        let messages_ms = best_of_three_ms!(threads::load_messages(&mut conn, thread_id, None, 30));
-        let acquire_ms = best_of_three_ms!(pool.acquire());
-        eprintln!(
-            "thread page parts: load_thread {loaded_ms:.2} ms, load_messages {messages_ms:.2} ms, acquire {acquire_ms:.2} ms"
-        );
-    }
-    explain(
-        pool,
-        "thread header",
-        &format!(
-            "SELECT t.id, b.name, c.name FROM ss_threads t JOIN ss_businesses b ON b.id = t.business_id \
-             LEFT JOIN ss_campaigns c ON c.id = b.campaign_id WHERE t.id = '{thread_id}'"
-        ),
-        30.0,
-    )
-    .await;
-    explain(
-        pool,
-        "thread participants",
-        &format!("SELECT participant_kind, participant_id FROM ss_thread_participants WHERE thread_id = '{thread_id}'"),
-        30.0,
-    )
-    .await;
-    explain(
-        pool,
-        "list second page, Agents",
-        "SELECT t.id, b.name, m.body FROM ss_threads t JOIN ss_businesses b ON b.id = t.business_id \
-         LEFT JOIN LATERAL (SELECT body FROM ss_messages WHERE thread_id = t.id \
-                            ORDER BY created_at DESC, id DESC LIMIT 1) m ON true \
-         WHERE NOT t.needs_you AND NOT t.with_entrepreneur \
-           AND t.last_heard_at > now() - interval '72 hours' \
-           AND (t.last_message_at, t.id) < (now() - interval '2 days', '00000000-0000-0000-0000-000000000000') \
-         ORDER BY t.last_message_at DESC, t.id DESC LIMIT 51",
-        100.0,
-    )
-    .await;
-
-    // The plans behind those numbers.
-    explain(
-        pool,
-        "thread page messages",
-        &format!(
-            "SELECT id, direction, body, created_at FROM ss_messages WHERE thread_id = '{thread_id}' \
-             ORDER BY created_at DESC, id DESC LIMIT 31"
-        ),
-        30.0,
-    )
-    .await;
-    explain(
-        pool,
-        "list first page, Needs you",
-        "SELECT t.id, b.name, m.body FROM ss_threads t JOIN ss_businesses b ON b.id = t.business_id \
-         LEFT JOIN LATERAL (SELECT body FROM ss_messages WHERE thread_id = t.id \
-                            ORDER BY created_at DESC, id DESC LIMIT 1) m ON true \
-         WHERE t.needs_you ORDER BY t.last_message_at DESC, t.id DESC LIMIT 51",
-        100.0,
-    )
-    .await;
-    explain(
-        pool,
-        "list first page, Agents",
-        "SELECT t.id, b.name, m.body FROM ss_threads t JOIN ss_businesses b ON b.id = t.business_id \
-         LEFT JOIN LATERAL (SELECT body FROM ss_messages WHERE thread_id = t.id \
-                            ORDER BY created_at DESC, id DESC LIMIT 1) m ON true \
-         WHERE NOT t.needs_you AND NOT t.with_entrepreneur \
-           AND t.last_heard_at > now() - interval '72 hours' \
-         ORDER BY t.last_message_at DESC, t.id DESC LIMIT 51",
-        100.0,
-    )
-    .await;
-    explain(
-        pool,
-        "tab counts, one grouped query",
-        "SELECT count(*) FILTER (WHERE needs_you), \
-                count(*) FILTER (WHERE NOT needs_you AND with_entrepreneur), \
-                count(*) FILTER (WHERE NOT needs_you AND NOT with_entrepreneur \
-                                 AND last_heard_at <= now() - interval '72 hours'), \
-                count(*) FILTER (WHERE NOT needs_you AND NOT with_entrepreneur \
-                                 AND last_heard_at > now() - interval '72 hours') \
-         FROM ss_threads",
-        200.0,
-    )
-    .await;
-
-    eprintln!(
-        "TIMES at {n_threads} threads / {n_messages} messages: list {list_ms:.1?} ms, \
-         second page {deep_ms:.2} ms, counts {counts_ms:.2} ms, thread page {page_ms:.2} ms"
-    );
-    for ms in &list_ms {
-        assert!(*ms < 100.0, "a list page took {ms} ms");
-    }
-    assert!(page_ms < 30.0, "the thread page took {page_ms} ms");
-    assert!(counts_ms < 200.0, "the counts took {counts_ms} ms");
 }

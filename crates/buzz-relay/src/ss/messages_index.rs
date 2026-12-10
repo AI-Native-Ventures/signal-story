@@ -10,11 +10,17 @@
 //! * a reply from an admin also takes the thread out of Needs you (a person has stepped in);
 //! * a notice or a system message answers nothing.
 //!
+//! An agent that sends a message is recorded as a participant of the thread the first time it
+//! works there (`ON CONFLICT DO NOTHING`, so a participant who was taken off stays off). An
+//! entrepreneur is never added here: a participant row grants an entrepreneur access to the
+//! thread, so only [`super::threads::add_participant`] (Phase 5's assignment) makes that row.
+//!
 //! A message that was indexed before (same WhatsApp message id or same Nostr event id) is not
 //! indexed again and changes nothing: a retried send or a replayed webhook is safe.
 //!
 //! Cost shape: one probe of `ss_threads_business_unique` (plus one insert the first time), one
-//! insert into `ss_messages` (two partial unique index probes), one update of the thread row.
+//! insert into `ss_messages` (two partial unique index probes), one update of the thread row and,
+//! for an agent's message, one insert into `ss_thread_participants` (a primary key probe).
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -23,6 +29,9 @@ use super::threads::{ensure_thread, ThreadError};
 
 /// The longest body that is indexed, in characters (WhatsApp's own limit is 4,096).
 pub const MAX_BODY_CHARS: usize = 20_000;
+
+/// The longest participant id the table takes (the same limit [`super::threads::add_participant`] keeps).
+const MAX_PARTICIPANT_CHARS: usize = 100;
 
 /// Which way a message went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +253,25 @@ pub async fn index_in_tx(tx: &mut PgConnection, msg: IndexMsg) -> Result<Indexed
     .bind(admin_steps_in)
     .execute(&mut *tx)
     .await?;
+    // Agents get a participant row on first work. Never an entrepreneur: that row grants access.
+    if msg.sender_kind == SenderKind::Agent {
+        if let Some(slug) = msg
+            .sender_id
+            .as_deref()
+            .filter(|s| !s.is_empty() && s.chars().count() <= MAX_PARTICIPANT_CHARS)
+        {
+            sqlx::query(
+                "INSERT INTO ss_thread_participants \
+                     (thread_id, participant_kind, participant_id, added_by) \
+                 VALUES ($1, 'agent', $2, 'system') \
+                 ON CONFLICT (thread_id, participant_kind, participant_id) DO NOTHING",
+            )
+            .bind(thread_id)
+            .bind(slug)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
     Ok(Indexed {
         thread_id,
         message_id,

@@ -27,6 +27,9 @@ pub mod entrepreneurs;
 pub mod invites;
 /// The messages index: every message the sender sends and the inbound adapter receives, once.
 pub mod messages_index;
+/// The contract name of [`messages_index`]: the sender and the inbound adapter call
+/// `messages::index_in_tx` (tasks T27 and T28).
+pub use messages_index as messages;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
 pub mod p3;
 /// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
@@ -84,4 +87,8 @@ mod stop_list_scale_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]
+mod threads_participants_postgres_tests;
+#[cfg(test)]
 mod threads_postgres_tests;
+#[cfg(test)]
+mod threads_scale_postgres_tests;

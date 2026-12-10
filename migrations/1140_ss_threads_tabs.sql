@@ -31,6 +31,23 @@ ALTER TABLE ss_threads
     ADD COLUMN last_heard_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     ADD COLUMN with_entrepreneur BOOLEAN     NOT NULL DEFAULT false;
 
+-- Threads that exist already (dev and canary): the owner's last word is their latest incoming
+-- message, or the start of the thread when they never wrote; the flag follows the active
+-- entrepreneur participants. One pass over the messages and one over the participants, joined by
+-- thread id (set based, no per-thread subquery).
+UPDATE ss_threads SET last_heard_at = created_at;
+
+UPDATE ss_threads t
+   SET last_heard_at = m.last_in
+  FROM (SELECT thread_id, max(created_at) AS last_in
+          FROM ss_messages WHERE direction = 'in' GROUP BY thread_id) m
+ WHERE m.thread_id = t.id;
+
+UPDATE ss_threads
+   SET with_entrepreneur = true
+ WHERE id IN (SELECT thread_id FROM ss_thread_participants
+               WHERE participant_kind = 'entrepreneur' AND removed_at IS NULL);
+
 CREATE INDEX ss_threads_with_entrepreneur_idx
     ON ss_threads (last_message_at DESC, id DESC) WHERE with_entrepreneur AND NOT needs_you;
 CREATE INDEX ss_threads_open_idx
