@@ -473,3 +473,16 @@ test.describe("chat message column with a time", () => {
     expect((me?.timeTop ?? 0) - (me?.bubbleBottom ?? 0)).toBeCloseTo(2, 0);
   });
 });
+
+test.describe("tick list semantics", () => {
+  test("a real list with one item per line, and the tick is not read out", async ({ page }) => {
+    const blocked = await open(page, "lists-tick-list-terms");
+    const list = page.getByRole("list");
+    await expect(list).toHaveCount(1);
+    await expect(list.getByRole("listitem")).toHaveCount(9);
+    await expect(list.getByRole("listitem").first()).toHaveText("You pay R500 a month, on the 25th. There is no setup fee.");
+    // The ticks are decoration: aria-hidden, so a screen reader hears the sentences only.
+    await expect(list.locator("svg[aria-hidden='true']")).toHaveCount(9);
+    expect(blocked).toEqual([]);
+  });
+});

@@ -1,0 +1,31 @@
+/* TickList (inventory 2.15 BulletList and ListItem on client/Terms, Plans, Buy): a tick, then a line, 4 apart. */
+
+.ss-tick-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ss-space-4);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-tick-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ss-space-8);
+  font-size: var(--ss-type-phone-body-sm-size);
+  line-height: var(--ss-type-phone-body-sm-line-height);
+}
+
+.ss-tick-list__tick {
+  flex: none;
+  display: flex;
+  color: var(--ss-color-success);
+}
+
+.ss-tick-list__text {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,0 +1,16 @@
+{
+  "title": "The terms, in plain words",
+  "intro": "The full legal version is below.",
+  "points": {
+    "price": "You pay {price} a month, on the {day}. There is no setup fee.",
+    "messages": "We message you in the app. WhatsApp only tells you there is something new.",
+    "firstPayment": "Your first payment only covers the days left until the {day}.",
+    "live": "Your website goes live after your first payment.",
+    "cancel": "You can cancel any time. There is no contract period.",
+    "buyOut": "If you cancel, your website comes down. Or you can buy it for {buyOutPrice}.",
+    "address": "Your website address always belongs to you.",
+    "posts": "You get 3 posts a week, ready for you to post.",
+    "details": "We only use your details to run your website and posts."
+  },
+  "back": "Back to payment"
+}

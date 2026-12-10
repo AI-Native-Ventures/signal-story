@@ -29,7 +29,7 @@ import type {
 // admin/Outreach: the day's sending desk. Everything is a library component except three arrangements only this
 // board draws: the header row, the figures inside the dark "Today" card, and the wrapping rows of numbers and lanes.
 // They are built from tokens and the board's literal layout sizes.
-// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// Scanned by tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type OutreachScreenProps = {
   vm: OutreachVm;

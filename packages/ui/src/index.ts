@@ -72,6 +72,7 @@ export { ListRow, type ListRowProps } from "./lists/ListRow.tsx";
 export { PageTitle, type PageTitleProps } from "./lists/PageTitle.tsx";
 export { SectionTitle, type SectionTitleProps } from "./lists/SectionTitle.tsx";
 export { Table, type TableColumn, type TableProps, type TableRow } from "./lists/Table.tsx";
+export { TickList, type TickListProps } from "./lists/TickList.tsx";
 export { VisuallyHidden, type VisuallyHiddenProps } from "./lists/VisuallyHidden.tsx";
 // Shells (Task 16)
 export { AdminNav, type AdminNavId, type AdminNavProps } from "./shells/AdminNav.tsx";
