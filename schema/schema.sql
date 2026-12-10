@@ -4083,6 +4083,8 @@ CREATE TABLE ss_threads (
     needs_you             BOOLEAN     NOT NULL DEFAULT false,
     flagged_by_stop       BOOLEAN     NOT NULL DEFAULT false,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_heard_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    with_entrepreneur     BOOLEAN     NOT NULL DEFAULT false,
     -- One thread per business.
     CONSTRAINT ss_threads_business_unique UNIQUE (business_id)
 );
@@ -4120,6 +4122,19 @@ CREATE TABLE ss_messages (
 );
 
 CREATE INDEX ss_messages_thread_idx ON ss_messages (thread_id, created_at DESC, id DESC);
+
+-- migration 1140
+CREATE INDEX ss_threads_with_entrepreneur_idx
+    ON ss_threads (last_message_at DESC, id DESC) WHERE with_entrepreneur AND NOT needs_you;
+CREATE INDEX ss_threads_open_idx
+    ON ss_threads (last_message_at DESC, id DESC, last_heard_at)
+    WHERE NOT needs_you AND NOT with_entrepreneur;
+CREATE UNIQUE INDEX ss_messages_whatsapp_message_idx
+    ON ss_messages (whatsapp_message_id) WHERE whatsapp_message_id IS NOT NULL;
+CREATE UNIQUE INDEX ss_messages_nostr_event_idx
+    ON ss_messages (nostr_event_id) WHERE nostr_event_id IS NOT NULL;
+CREATE INDEX ss_thread_participants_active_idx
+    ON ss_thread_participants (participant_kind, participant_id) WHERE removed_at IS NULL;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),

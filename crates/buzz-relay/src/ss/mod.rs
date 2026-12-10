@@ -25,6 +25,8 @@ pub mod email;
 pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
+/// The messages index: every message the sender sends and the inbound adapter receives, once.
+pub mod messages_index;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
 pub mod p3;
 /// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
@@ -42,6 +44,8 @@ pub mod settings;
 pub mod socket_guard;
 /// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
 pub mod test_endpoints;
+/// Threads and the Messages API: one conversation per business, who may see it, and the four tabs.
+pub mod threads;
 
 #[cfg(test)]
 mod activity_postgres_tests;
@@ -65,3 +69,5 @@ mod p4_schema_postgres_tests;
 mod settings_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod threads_postgres_tests;
