@@ -81,7 +81,7 @@ pub fn save_colony_design_brand_profile(
     let canonical_root = fs::canonicalize(&root).map_err(|error| error.to_string())?;
     let canonical_directory = fs::canonicalize(&directory).map_err(|error| error.to_string())?;
     if !canonical_directory.starts_with(&canonical_root) {
-        return Err("The business brand profile path is outside Colony data.".into());
+        return Err("The business brand profile path is outside Signal Story data.".into());
     }
     let relay_url = relay_url.trim().trim_end_matches('/').to_lowercase();
     let payload = json!({ "relayUrl": relay_url, "profile": profile });
@@ -174,12 +174,12 @@ fn project_paths(project_id: &str) -> Result<(PathBuf, PathBuf, PathBuf), String
     let canonical_root =
         fs::canonicalize(&projects).map_err(|_| "Design project was not found.")?;
     if !canonical_root.starts_with(&canonical_data) {
-        return Err("Design projects path is outside Colony data.".into());
+        return Err("Design projects path is outside Signal Story data.".into());
     }
     let project =
         fs::canonicalize(canonical_root.join(&id)).map_err(|_| "Design project was not found.")?;
     if project.parent() != Some(canonical_root.as_path()) {
-        return Err("Design project path is outside Colony data.".into());
+        return Err("Design project path is outside Signal Story data.".into());
     }
     let manifest = safe_path(&project, &project.join("colony-design.json"))?;
     Ok((canonical_root, project, manifest))
@@ -194,8 +194,8 @@ fn safe_uuid(value: &str) -> Result<String, String> {
 }
 
 fn design_root() -> Result<PathBuf, String> {
-    let data = dirs::data_dir().ok_or("Colony data directory is unavailable.")?;
-    Ok(data.join("Colony").join("design"))
+    let data = dirs::data_dir().ok_or("Signal Story data directory is unavailable.")?;
+    Ok(data.join("Signal Story").join("design"))
 }
 
 fn ensure_private_dir(directory: &Path) -> Result<(), String> {
@@ -225,7 +225,7 @@ fn safe_project_file(
 ) -> Result<Vec<u8>, String> {
     let canonical = safe_path(project, file)?;
     if !canonical.starts_with(root) {
-        return Err("Design file path is outside Colony data.".into());
+        return Err("Design file path is outside Signal Story data.".into());
     }
     read_bounded(&canonical, max_bytes)
 }

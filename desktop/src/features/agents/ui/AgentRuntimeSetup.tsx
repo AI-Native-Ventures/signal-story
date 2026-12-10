@@ -128,7 +128,7 @@ export function useAgentRuntimeSetup({
         if (runtime && runtime.availability !== "available") {
           if (!runtime.canAutoInstall) {
             throw new Error(
-              "Colony cannot set up this harness on this platform. Choose an available harness.",
+              "Signal Story cannot set up this harness on this platform. Choose an available harness.",
             );
           }
           setState((current) => ({
@@ -160,7 +160,7 @@ export function useAgentRuntimeSetup({
           ) {
             const availability = installedRuntime?.availability ?? "unknown";
             throw new Error(
-              `${runtime.label} setup finished, but Colony still reports it as ${availability}. Retry setup or choose another harness.`,
+              `${runtime.label} setup finished, but Signal Story still reports it as ${availability}. Retry setup or choose another harness.`,
             );
           }
           if (!inheritHarness) {
@@ -246,7 +246,7 @@ export function useAgentRuntimeSetup({
               ));
       if (!method) {
         throw new Error(
-          `${runtime.label} did not offer a sign-in method. Restart Colony and try again.`,
+          `${runtime.label} did not offer a sign-in method. Restart Signal Story and try again.`,
         );
       }
       setWaitingForReturn(true);
@@ -256,7 +256,7 @@ export function useAgentRuntimeSetup({
       });
       setState((current) => ({
         ...current,
-        authMessage: `Complete the ${runtime.label} sign-in prompt, then return to Colony. Colony checks again when you return.`,
+        authMessage: `Complete the ${runtime.label} sign-in prompt, then return to Signal Story. Signal Story checks again when you return.`,
       }));
       await refreshAcpRuntimes(queryClient);
     } catch (error) {
@@ -314,7 +314,7 @@ export function AgentRuntimeSetupPanel({
           data-testid="runtime-setup-progress"
           role="status"
         >
-          Colony is setting up {runtime?.label ?? "the harness"}.
+          Signal Story is setting up {runtime?.label ?? "the harness"}.
         </p>
       ) : null}
       {message ? (

@@ -110,7 +110,7 @@ test("connection choices preserve keyboard and pointer radio behavior", async ({
     exact: true,
   });
   const colonyAgent = group.getByRole("radio", {
-    name: "Colony Agent",
+    name: "Signal Story Agent",
     exact: true,
   });
   await expect(subscriptions).toBeChecked();
@@ -173,7 +173,7 @@ for (const viewport of [
       path: `${SHOT_DIR}/runtime-connected-${viewport.width}.png`,
     });
     await page
-      .getByRole("button", { name: "Open my Colony", exact: true })
+      .getByRole("button", { name: "Open my Signal Story", exact: true })
       .click();
     await appReady(page);
     await expect(page.getByTestId("community-onboarding-flow")).toHaveCount(0);
@@ -194,7 +194,7 @@ for (const viewport of [
   { width: 1728, height: 1117 },
   { width: 1440, height: 900 },
 ]) {
-  test(`Colony Agent offers OpenRouter only at ${viewport.width}`, async ({
+  test(`Signal Story Agent offers OpenRouter only at ${viewport.width}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -210,7 +210,7 @@ for (const viewport of [
     });
     await mockOpenRouterUnlinked(page);
     await page
-      .getByRole("radio", { name: "Colony Agent", exact: true })
+      .getByRole("radio", { name: "Signal Story Agent", exact: true })
       .click();
     const colonyAgent = page.getByTestId("onboarding-colony-agent");
     await expect(
@@ -227,7 +227,7 @@ for (const viewport of [
     // Colony credits are gone: only the OpenRouter route is offered here.
     await expect(
       page.getByTestId("onboarding-colony-agent-card"),
-    ).not.toContainText("Colony credits");
+    ).not.toContainText("Signal Story credits");
     await expect(
       page.getByRole("button", { name: "Skip for now", exact: true }),
     ).toHaveCount(0);

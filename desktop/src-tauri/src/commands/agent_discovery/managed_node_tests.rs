@@ -4,7 +4,7 @@ use super::*;
 fn test_npm_eacces_hint_guidance_mentions_colony_private_dir() {
     let hint = npm_eacces_hint("EACCES: permission denied", "npm install -g foo").unwrap();
     assert!(
-        hint.contains("Colony's private Node tools directory"),
+        hint.contains("Signal Story's private Node tools directory"),
         "hint: {hint}"
     );
 }
@@ -12,8 +12,11 @@ fn test_npm_eacces_hint_guidance_mentions_colony_private_dir() {
 #[test]
 fn test_rewrite_npm_install_uses_private_prefix() {
     assert_eq!(
-        rewrite_npm_global_install("npm install -g @example/harness-acp", "'/tmp/Buzz Node'"),
-        "npm install --global --prefix '/tmp/Buzz Node' @example/harness-acp"
+        rewrite_npm_global_install(
+            "npm install -g @example/harness-acp",
+            "'/tmp/Signal Story Node'"
+        ),
+        "npm install --global --prefix '/tmp/Signal Story Node' @example/harness-acp"
     );
 }
 
@@ -44,8 +47,8 @@ fn test_rewrite_ignores_non_global_command() {
 #[test]
 fn test_shell_quote_escapes_single_quotes() {
     assert_eq!(
-        shell_quote(std::path::Path::new("/tmp/Buzz's Node")),
-        "'/tmp/Buzz'\\''s Node'"
+        shell_quote(std::path::Path::new("/tmp/Signal Story's Node")),
+        "'/tmp/Signal Story'\\''s Node'"
     );
 }
 
@@ -479,7 +482,7 @@ fn test_managed_node_runtime_ready_returns_false_when_binary_absent() {
 
 #[test]
 fn codex_managed_node_repair_only_targets_orphaned_app_owned_shims() {
-    let managed_bin = std::path::Path::new("/app-data/Colony/runtimes/codex/.bin");
+    let managed_bin = std::path::Path::new("/app-data/Signal Story/runtimes/codex/.bin");
     let managed_shim = managed_bin.join("codex-acp");
     let external_shim = std::path::Path::new("/usr/local/bin/codex-acp");
 

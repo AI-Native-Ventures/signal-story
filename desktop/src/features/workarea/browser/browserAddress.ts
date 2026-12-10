@@ -23,7 +23,7 @@ const LOCAL_HOST =
 const NOT_AN_ADDRESS =
   "That does not look like a web address. Try something like example.com.";
 const ONLY_WEB =
-  "Colony only opens web pages (http or https), so that address was not opened.";
+  "Signal Story only opens web pages (http or https), so that address was not opened.";
 
 /** The scheme to name in the refusal, only when it is short and plain. */
 function refusedScheme(scheme: string): string {

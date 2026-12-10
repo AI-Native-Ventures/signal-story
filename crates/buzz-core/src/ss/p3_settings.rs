@@ -150,6 +150,34 @@ mod tests {
     use super::super::settings::{self, SettingKind, ValueError};
     use super::*;
 
+    /// Each choice key's hand-written `expected` text is the words it accepts, in order, so the 422
+    /// message cannot go stale when a word is added to `CONFIRM_METHODS` or `LIVE_HOST_MODES`.
+    #[test]
+    fn a_choice_keys_expected_text_names_exactly_its_allowed_words() {
+        let mut seen = 0;
+        for d in defs() {
+            if let SettingKind::Choice { allowed, expected } = d.kind {
+                assert_eq!(
+                    expected,
+                    format!("one of: {}", allowed.join(", ")),
+                    "{}",
+                    d.key
+                );
+                // The text a refusal carries is that same string.
+                assert_eq!(
+                    d.validate(&json!("not-a-word")),
+                    Err(ValueError::TypeMismatch { expected }),
+                    "{}",
+                    d.key
+                );
+                // Case matters: a word in the wrong case is refused.
+                assert!(d.validate(&json!(allowed[0].to_uppercase())).is_err());
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 2, "the two Phase 3 choice keys");
+    }
+
     /// One row of the catalogue as the plan states it.
     enum Expect {
         Int(i64, i64, i64),

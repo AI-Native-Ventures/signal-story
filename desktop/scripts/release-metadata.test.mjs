@@ -13,8 +13,8 @@ async function makeAssets(directory, names) {
     await writeFile(path.join(directory, name), `asset:${name}`);
   }
   const feeds = {
-    "latest-mac.yml": "Colony-1.2.3-arm64-UNSIGNED.zip",
-    "latest.yml": "Colony-1.2.3-x64-UNSIGNED.exe",
+    "latest-mac.yml": "Signal-Story-1.2.3-arm64-UNSIGNED.zip",
+    "latest.yml": "Signal-Story-1.2.3-x64-UNSIGNED.exe",
   };
   for (const [feedName, artifactName] of Object.entries(feeds)) {
     const artifact = await readFile(path.join(directory, artifactName));
@@ -27,9 +27,9 @@ async function makeAssets(directory, names) {
 }
 
 const validAssets = [
-  "Colony-1.2.3-arm64-UNSIGNED.dmg",
-  "Colony-1.2.3-arm64-UNSIGNED.zip",
-  "Colony-1.2.3-x64-UNSIGNED.exe",
+  "Signal-Story-1.2.3-arm64-UNSIGNED.dmg",
+  "Signal-Story-1.2.3-arm64-UNSIGNED.zip",
+  "Signal-Story-1.2.3-x64-UNSIGNED.exe",
   "latest-mac.yml",
   "latest.yml",
 ];
@@ -53,14 +53,14 @@ test("release metadata records all installers, update feeds and SHA-256 checksum
       signed: false,
       autoUpdate: false,
       selfUpdate: true,
-      installer: "Colony-1.2.3-arm64-UNSIGNED.dmg",
-      updateArchive: "Colony-1.2.3-arm64-UNSIGNED.zip",
+      installer: "Signal-Story-1.2.3-arm64-UNSIGNED.dmg",
+      updateArchive: "Signal-Story-1.2.3-arm64-UNSIGNED.zip",
       updateMetadata: "latest-mac.yml",
     });
     assert.deepEqual(metadata.platforms["win32-x64"], {
       signed: false,
       autoUpdate: true,
-      installer: "Colony-1.2.3-x64-UNSIGNED.exe",
+      installer: "Signal-Story-1.2.3-x64-UNSIGNED.exe",
       updateMetadata: "latest.yml",
     });
     // Colony ships for Mac and Windows only.
@@ -70,12 +70,12 @@ test("release metadata records all installers, update feeds and SHA-256 checksum
     ]);
 
     const installer = metadata.assets.find(
-      (asset) => asset.name === "Colony-1.2.3-x64-UNSIGNED.exe",
+      (asset) => asset.name === "Signal-Story-1.2.3-x64-UNSIGNED.exe",
     );
     assert.equal(
       installer.sha256,
       createHash("sha256")
-        .update("asset:Colony-1.2.3-x64-UNSIGNED.exe")
+        .update("asset:Signal-Story-1.2.3-x64-UNSIGNED.exe")
         .digest("hex"),
     );
     const checksums = await readFile(
@@ -126,7 +126,7 @@ test("release metadata rejects updater feeds with mismatched installer hashes", 
     await makeAssets(temporaryDirectory, validAssets);
     await writeFile(
       path.join(temporaryDirectory, "latest.yml"),
-      "version: 1.2.3\nfiles:\n  - url: Colony-1.2.3-x64-UNSIGNED.exe\n    sha512: bad-checksum\n    size: 1\n",
+      "version: 1.2.3\nfiles:\n  - url: Signal-Story-1.2.3-x64-UNSIGNED.exe\n    sha512: bad-checksum\n    size: 1\n",
     );
     await assert.rejects(
       writeReleaseMetadata({
@@ -165,11 +165,11 @@ test("an unsigned Mac release lists the update archive for in-app self-update an
       (asset) => asset.name === mac.updateArchive,
     );
     assert.deepEqual(archive, {
-      name: "Colony-1.2.3-arm64-UNSIGNED.zip",
+      name: "Signal-Story-1.2.3-arm64-UNSIGNED.zip",
       platform: "darwin-arm64",
-      size: Buffer.byteLength("asset:Colony-1.2.3-arm64-UNSIGNED.zip"),
+      size: Buffer.byteLength("asset:Signal-Story-1.2.3-arm64-UNSIGNED.zip"),
       sha256: createHash("sha256")
-        .update("asset:Colony-1.2.3-arm64-UNSIGNED.zip")
+        .update("asset:Signal-Story-1.2.3-arm64-UNSIGNED.zip")
         .digest("hex"),
       signed: false,
     });
@@ -191,9 +191,9 @@ test("a signed Mac release keeps electron-updater and does not offer self-update
   );
   try {
     const names = [
-      "Colony-1.2.3-arm64-SIGNED.dmg",
-      "Colony-1.2.3-arm64-SIGNED.zip",
-      "Colony-1.2.3-x64-UNSIGNED.exe",
+      "Signal-Story-1.2.3-arm64-SIGNED.dmg",
+      "Signal-Story-1.2.3-arm64-SIGNED.zip",
+      "Signal-Story-1.2.3-x64-UNSIGNED.exe",
       "latest-mac.yml",
       "latest.yml",
     ];
@@ -203,8 +203,8 @@ test("a signed Mac release keeps electron-updater and does not offer self-update
       }
     }
     for (const [feed, artifact] of [
-      ["latest-mac.yml", "Colony-1.2.3-arm64-SIGNED.zip"],
-      ["latest.yml", "Colony-1.2.3-x64-UNSIGNED.exe"],
+      ["latest-mac.yml", "Signal-Story-1.2.3-arm64-SIGNED.zip"],
+      ["latest.yml", "Signal-Story-1.2.3-x64-UNSIGNED.exe"],
     ]) {
       const bytes = await readFile(path.join(temporaryDirectory, artifact));
       await writeFile(

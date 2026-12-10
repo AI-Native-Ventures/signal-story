@@ -104,7 +104,7 @@ const evidence = new Evidence(output, {
     "Unchanged artifact and native IPC, real relay and disposable account. Process sandbox denies keychain access and existing home agent/application data. Normal storage and signed-in provider authentication remain unproven.",
   artifact: {
     asarSha256: await digest(path.join(resources, "app.asar")),
-    nativeHostSha256: await digest(path.join(resources, "colony-native-host")),
+    nativeHostSha256: await digest(path.join(resources, "signal-story-host")),
   },
   chromiumSandbox:
     "Disabled because macOS rejects nested sandbox initialization. Mandatory outer process policy remains inherited by children.",

@@ -89,7 +89,7 @@ test("parseSupportedLinkPreview ignores unsupported GitHub URLs", () => {
 const BUZZ_OWNER =
   "71d67180ba17e749ee825fc8819c9c6ee7003617e1c126504f9b658070ab9224";
 
-test("parseSupportedLinkPreview parses Buzz relay git clone URLs", () => {
+test("parseSupportedLinkPreview parses Signal Story relay git clone URLs", () => {
   // Must pass the active relay origin for host validation.
   assert.deepEqual(
     parseSupportedLinkPreview(
@@ -99,7 +99,7 @@ test("parseSupportedLinkPreview parses Buzz relay git clone URLs", () => {
     {
       kind: "buzz-repository",
       href: `buzz://repo?owner=${BUZZ_OWNER}&d=buzz-world-galaxy`,
-      provider: "Colony",
+      provider: "Signal Story",
       title: "buzz-world-galaxy",
       typeLabel: "repo",
     },
@@ -122,14 +122,14 @@ test("parseSupportedLinkPreview strips .git suffix from clone URLs", () => {
     {
       kind: "buzz-repository",
       href: `buzz://repo?owner=${BUZZ_OWNER}&d=buzz-world`,
-      provider: "Colony",
+      provider: "Signal Story",
       title: "buzz-world",
       typeLabel: "repo",
     },
   );
 });
 
-test("parseSupportedLinkPreview rejects malformed Buzz git URLs", () => {
+test("parseSupportedLinkPreview rejects malformed Signal Story git URLs", () => {
   for (const href of [
     // Owner segment must be a 64-char lowercase hex pubkey.
     "https://relay.example/git/not-a-pubkey/repo",
@@ -188,7 +188,7 @@ test("parseSupportedLinkPreview parses buzz:// PR and issue deep links", () => {
     {
       kind: "buzz-pull-request",
       href: `buzz://pr?id=${BUZZ_EVENT_ID}&owner=${BUZZ_OWNER}&d=buzz-world`,
-      provider: "Colony",
+      provider: "Signal Story",
       title: "buzz-world #c3b589fa",
       typeLabel: "Review",
     },
@@ -204,7 +204,7 @@ test("parseSupportedLinkPreview parses buzz:// PR and issue deep links", () => {
     {
       kind: "buzz-repository",
       href: `buzz://repo?owner=${BUZZ_OWNER}&d=buzz-world`,
-      provider: "Colony",
+      provider: "Signal Story",
       title: "buzz-world",
       typeLabel: "repo",
     },
@@ -219,7 +219,7 @@ test("parseSupportedLinkPreview parses buzz:// project deep links", () => {
     {
       kind: "buzz-project",
       href: `buzz://project?owner=${BUZZ_OWNER}&d=buzz-world`,
-      provider: "Colony",
+      provider: "Signal Story",
       title: "buzz-world",
       typeLabel: "project",
     },
@@ -240,7 +240,7 @@ test("parseSupportedLinkPreview rejects malformed buzz:// entity links", () => {
   }
 });
 
-test("extractSupportedLinkPreviews excludes Buzz entity links while keeping external links", () => {
+test("extractSupportedLinkPreviews excludes Signal Story entity links while keeping external links", () => {
   const entityLinks = [
     `buzz://project?owner=${BUZZ_OWNER}&d=buzz-world`,
     `buzz://repo?owner=${BUZZ_OWNER}&d=buzz-world`,
@@ -258,7 +258,7 @@ test("extractSupportedLinkPreviews excludes Buzz entity links while keeping exte
   );
 });
 
-test("extractSupportedLinkPreviews excludes markdown-labeled Buzz entity links", () => {
+test("extractSupportedLinkPreviews excludes markdown-labeled Signal Story entity links", () => {
   assert.deepEqual(
     extractSupportedLinkPreviews(
       `[Project](buzz://project?owner=${BUZZ_OWNER}&d=buzz-world)`,
@@ -328,7 +328,7 @@ test("extractSupportedLinkPreviews returns unique supported links in order", () 
   );
 });
 
-test("extractSupportedLinkPreviews excludes same-relay Buzz clone URLs", () => {
+test("extractSupportedLinkPreviews excludes same-relay Signal Story clone URLs", () => {
   assert.deepEqual(
     extractSupportedLinkPreviews(
       `master pushed; clone: https://buzz.block.builderlab.xyz/git/${BUZZ_OWNER}/buzz-world-galaxy and review please.`,
@@ -345,10 +345,10 @@ test("extractSupportedLinkPreviews excludes same-relay Buzz clone URLs", () => {
   );
 });
 
-test("extractSupportedLinkPreviews excludes markdown-labeled Buzz clone URLs", () => {
+test("extractSupportedLinkPreviews excludes markdown-labeled Signal Story clone URLs", () => {
   assert.deepEqual(
     extractSupportedLinkPreviews(
-      `[Buzz World](https://relay.example/git/${BUZZ_OWNER}/buzz-world-galaxy)`,
+      `[Signal Story World](https://relay.example/git/${BUZZ_OWNER}/buzz-world-galaxy)`,
       "https://relay.example",
     ),
     [],

@@ -483,7 +483,7 @@ fn refresh_agents_md_upgrades_attribution_and_preserves_owned_content() {
     let agents_md = root.join("AGENTS.md");
     fs::write(
         &agents_md,
-        "# Colony Nest\n\n## Git Commit Identity\n\n\
+        "# Signal Story Nest\n\n## Git Commit Identity\n\n\
          - **Human sign-off (required):** every commit MUST include a `Signed-off-by`.\n\n\
          <!-- BEGIN BUZZ MANAGED — regenerated automatically, do not edit below -->\n\
          ## Active Agents\n\n| Name | Persona | How to address |\n\
@@ -535,7 +535,7 @@ fn refresh_agents_md_preserves_managed_section() {
     let content = fs::read_to_string(&agents_md).unwrap();
     // Static content should be refreshed (from template).
     assert!(
-        content.starts_with("# Colony Nest"),
+        content.starts_with("# Signal Story Nest"),
         "template header must be present"
     );
     // Managed section should be preserved.
@@ -669,7 +669,7 @@ fn skill_written_before_the_document_rule_is_regenerated_with_it() {
         "the skill tells agents to send long writing with --doc"
     );
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What 3.0.12 left on disk: the skill at version 10, without the rule.

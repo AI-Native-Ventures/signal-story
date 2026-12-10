@@ -221,10 +221,10 @@ export function buildWelcomeKickoffOpener(
     const teammatePhrase = teammateNames
       ? ` I'm here with ${teammateNames}.`
       : "";
-    return `${greeting} Welcome to Colony.${teammatePhrase} ${WELCOME_KICKOFF_CTA}`;
+    return `${greeting} Welcome to Signal Story.${teammatePhrase} ${WELCOME_KICKOFF_CTA}`;
   }
 
-  return `${greeting} Welcome to Colony. This is your private home base, and we're here to help you get oriented or work through something you're building.\n\n${introNames}, introduce ${introTeammates.length === 1 ? "yourself" : "yourselves"} in a sentence or two, share what you're good at and when to bring you in. Don't start any work yet.`;
+  return `${greeting} Welcome to Signal Story. This is your private home base, and we're here to help you get oriented or work through something you're building.\n\n${introNames}, introduce ${introTeammates.length === 1 ? "yourself" : "yourselves"} in a sentence or two, share what you're good at and when to bring you in. Don't start any work yet.`;
 }
 
 export function onlineWelcomeTeammates(

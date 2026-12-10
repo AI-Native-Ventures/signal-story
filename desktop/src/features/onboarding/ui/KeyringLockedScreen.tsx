@@ -51,7 +51,7 @@ export function KeyringLockedScreen() {
                 size="small"
                 type="button"
               >
-                Relaunch Colony
+                Relaunch Signal Story
               </FirstRunButton>
             ) : null}
             {canImport ? (
@@ -66,7 +66,7 @@ export function KeyringLockedScreen() {
           </>
         )
       }
-      body="Your account is safe on this device, but Colony can’t open it right now. Unlock your device or sign into your desktop account, then restart Colony."
+      body="Your account is safe on this device, but Signal Story can’t open it right now. Unlock your device or sign into your desktop account, then restart Signal Story."
       icon={<LockIcon size={22} />}
       testId="keyring-locked"
       title="Your sign-in is locked"
@@ -78,8 +78,8 @@ export function KeyringLockedScreen() {
           data-testid="identity-recovery-unsupported"
           role="status"
         >
-          This version of Colony can’t restore your sign-in yet. Open Colony on
-          a supported desktop version, then try again.
+          This version of Signal Story can’t restore your sign-in yet. Open
+          Signal Story on a supported desktop version, then try again.
         </p>
       ) : showImport && canImport ? (
         <NostrKeyImportForm

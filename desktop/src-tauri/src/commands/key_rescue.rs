@@ -3,7 +3,8 @@
 //! Unsigned Mac builds keep their secrets in owner-only files (see
 //! `app_state::resolve_identity_from_file`) and never read the Keychain. Agents
 //! an older build created have their keys only in the Keychain, in one JSON
-//! blob (service `buzz-desktop`, account `secrets`). This module moves them out
+//! blob (this build's own Keychain service, `signal-story-admin`, account
+//! `secrets`; it never reads the old `buzz-desktop` service). This module moves them out
 //! exactly once, and only when the owner clicks "Move my agents' keys":
 //!
 //! - nothing here runs at boot; [`get_key_rescue_status`] never reads the

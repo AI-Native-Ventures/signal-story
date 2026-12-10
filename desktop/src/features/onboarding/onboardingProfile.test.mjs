@@ -208,7 +208,7 @@ test("about and job title travel with the profile", async () => {
       [FIRST]: {
         ...ada,
         avatarUrl: null,
-        about: "Builds Colony",
+        about: "Builds Signal Story",
         jobTitle: "Founder",
       },
     },
@@ -217,7 +217,7 @@ test("about and job title travel with the profile", async () => {
   assert.deepEqual(s.writes, [
     {
       displayName: "Ada Mokoena",
-      about: "Builds Colony",
+      about: "Builds Signal Story",
       jobTitle: "Founder",
     },
   ]);

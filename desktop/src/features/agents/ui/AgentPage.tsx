@@ -760,7 +760,7 @@ function RemoveManagedEmployeeDialog({
 }) {
   const providerWarning =
     agent.backend.type === "provider" && agent.backendAgentId
-      ? "Colony requests shutdown first. If the remote deployment may still run, the existing safety confirmation explains the outcome before deletion."
+      ? "Signal Story requests shutdown first. If the remote deployment may still run, the existing safety confirmation explains the outcome before deletion."
       : "This removes the managed agent from this device and removes it from every channel.";
 
   return (

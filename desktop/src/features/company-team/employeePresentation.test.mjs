@@ -157,7 +157,7 @@ test("funding reports authentication without inventing a plan or a balance", () 
   );
   const keyed = {
     id: "buzz-agent",
-    label: "Colony Agent",
+    label: "Signal Story Agent",
     availability: "available",
     authStatus: { status: "not_applicable" },
   };

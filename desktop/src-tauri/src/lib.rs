@@ -261,9 +261,8 @@ pub fn run() {
                     .and_then(|n| n.to_str())
                     .map(crate::migration::is_dev_data_dir_name)
                     .unwrap_or(false);
-                // Move an existing ~/.buzz to ~/.colony (behind a kill switch,
-                // off by default) before the nest folder is chosen and before
-                // anything reads or creates it. Never fails the launch.
+                // The old ~/.buzz to ~/.colony move. It has nothing to do for
+                // Signal Story (no legacy nest name, R126) and returns at once.
                 crate::managed_agents::nest_migration::run_at_boot(
                     &app_handle,
                     &data_dir,
@@ -369,8 +368,8 @@ pub fn run() {
                     .store(port, std::sync::atomic::Ordering::Relaxed);
             });
 
-            // Create the nest (~/.colony for a new install, the existing ~/.buzz
-            // for older installs, ~/.buzz-dev for dev builds) before agents are
+            // Create the nest (~/.signal-story, or ~/.signal-story-dev for dev
+            // builds) before agents are
             // restored, so default_agent_workdir() resolves to the nest
             // directory. Non-fatal: agents fall back to $HOME if nest
             // creation fails.
@@ -413,23 +412,21 @@ pub fn run() {
             // the now-inert ~/.sprout; the frontend dedupes the toast.
             // Suppressed when a reset completed this boot: the nest was wiped and
             // a fresh ~/.sprout-less state is exactly what we want.
-            if !crate::build_identity::is_demo_build()
+            if migration::legacy_nest_imports_enabled()
+                && !crate::build_identity::is_demo_build()
                 && !reset_outcome.completed
                 && migration::migrate_legacy_nest()
             {
                 let _ = app_handle.emit("legacy-nest-migrated", ());
             }
 
-            // One-time migration for dev builds: copy accumulated knowledge
-            // from the shared ~/.buzz nest into the new dedicated ~/.buzz-dev
-            // nest so no work is lost when the nest is first namespaced.
-            // Runs only when nest_dir() resolved to ~/.buzz-dev (dev instance).
-            // Suppressed after a reset so re-importing ~/.buzz into ~/.buzz-dev
-            // doesn't re-populate what was just wiped.
+            // Dev builds used to copy the shared ~/.buzz nest into ~/.buzz-dev.
+            // Signal Story never imports another product's folder (R126), so the
+            // copy is off; `is_dev_nest` still tells the CLI link which build runs.
             let is_dev_nest = managed_agents::nest_dir()
                 .and_then(|p| p.file_name().map(|n| n.to_os_string()))
-                .is_some_and(|n| n == ".buzz-dev");
-            if !reset_outcome.completed && is_dev_nest {
+                .is_some_and(|n| n == crate::build_identity::dev_nest_name());
+            if migration::legacy_nest_imports_enabled() && !reset_outcome.completed && is_dev_nest {
                 migration::migrate_dev_nest();
             }
 

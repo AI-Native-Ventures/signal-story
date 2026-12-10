@@ -167,8 +167,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let link_dir = tmp.path().join("bin");
         fs::create_dir_all(&link_dir).unwrap();
-        std::os::unix::fs::symlink("/nonexistent/Colony.app/buzz", link_dir.join("colony"))
-            .unwrap();
+        std::os::unix::fs::symlink(
+            "/nonexistent/Signal Story.app/buzz",
+            link_dir.join("colony"),
+        )
+        .unwrap();
         let exe_parent = sidecar_dir(tmp.path(), "MacOS");
 
         link_agent_command(&exe_parent, &link_dir).unwrap();

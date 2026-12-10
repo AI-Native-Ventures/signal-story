@@ -177,7 +177,7 @@ async fn probe_turn(
             &crate::current_working_directory()?,
             vec![],
             None,
-            Some("Colony connection test"),
+            Some("Signal Story connection test"),
         )
         .await?;
     let session_ms = session_started.elapsed().as_millis();
@@ -213,7 +213,7 @@ async fn probe_turn(
         .map(|raw| crate::business_context::context(&raw))
         .transpose()?;
     let prompt = if let Some(context) = context {
-        format!("You are Scout, Colony's Chief of Staff. This is your first message to the owner, and it will also appear in their private Welcome channel. Do not use tools or read files. Write one or two short sentences: say hi, welcome them to their business by name, and end with one question asking what they want to work on first. No lists, no headings, nothing else.{}", context)
+        format!("You are Scout, Signal Story's Chief of Staff. This is your first message to the owner, and it will also appear in their private Welcome channel. Do not use tools or read files. Write one or two short sentences: say hi, welcome them to their business by name, and end with one question asking what they want to work on first. No lists, no headings, nothing else.{}", context)
     } else {
         PROMPT.to_owned()
     };

@@ -126,7 +126,32 @@ test("this computer has a computer row on a signed-in board, and no session on a
     const computer = await response.json();
     assert.equal(typeof computer.id, "string");
     assert.equal(typeof computer.name, "string");
+    // The relay's list row shape for this computer, and it is flagged as this computer.
+    assert.equal(computer.thisComputer, true);
+    for (const key of [
+      "platform",
+      "appVersion",
+      "buildsFolder",
+      "buildsFolderBytes",
+      "lastHeartbeatAt",
+      "linkedAt",
+      "online",
+      "role",
+      "agents",
+      "ai",
+      "jobsWaiting",
+    ]) {
+      assert.ok(key in computer, key);
+    }
     assert.equal((await fetch(`${url}${target}`)).status, 401);
+  });
+  // A device with no row gets the relay's 404 not_found, which the desktop gate reads as "first run".
+  await withServer("admin/FirstRun", async (url) => {
+    const response = await fetch(`${url}${target}`, {
+      headers: { authorization: header("GET", target) },
+    });
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error, "not_found");
   });
   await withServer("admin/SignIn", async (url) => {
     const response = await fetch(`${url}${target}`, {
