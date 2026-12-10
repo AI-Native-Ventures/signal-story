@@ -22,6 +22,9 @@ use sqlx::PgPool;
 use super::session::SsAuth;
 use crate::state::AppState;
 
+/// The owner portal: its host, static app and live events.
+pub mod portal;
+
 /// Why a worker tick failed. Plain text: the scheduler logs it and tries again next tick.
 pub type WorkerError = String;
 
@@ -60,8 +63,17 @@ impl std::fmt::Debug for Worker {
 /// [`super::session::sign_in_layer`] (the state is `auth`); the owner portal groups use their own
 /// session extractor. Nothing here is wrapped for the caller, so a route is never signed-in by
 /// accident. `state` carries the configuration (hosts, Redis) and the shared pools.
-pub fn routes(_state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
-    Router::new()
+pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
+    let mut routes = Router::new();
+    // Owner portal live events, only when the portal host is on. The identity source is the
+    // closed default until the sessions task registers its own here (one line).
+    if state.config.ss.portal_host.is_some() {
+        routes = routes.merge(portal::sse::router(portal::sse::SseState::new(
+            Arc::new(portal::sse::NoIdentity),
+            Some(state.config.redis_url.clone()),
+        )));
+    }
+    routes
 }
 
 /// Every Phase 3 background job. Each task adds one line.

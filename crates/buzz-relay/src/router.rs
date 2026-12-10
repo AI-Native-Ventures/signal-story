@@ -291,6 +291,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         merged = merged.fallback_service(spa_fallback);
     }
 
+    // The owner portal host answers only its own allow list; every other host is untouched.
+    let merged = crate::ss::p3::portal::host::guard(merged, &state.config.ss);
+
     merged
         .layer(middleware::from_fn(track_metrics))
         .layer(http_trace_layer())
