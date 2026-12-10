@@ -100,8 +100,8 @@ test("the workflow polls the public /_readiness path, and Fly's own check uses i
   assert.match(workflow, /CANARY_BASE_URL: https:\/\/api\.canary\.signalstory\.co\.za$/m);
   assert.doesNotMatch(workflow, /readyz/);
   assert.match(toml, /^path = "\/_readiness"$/m);
-  assert.match(toml, /^primary_region = "iad"$/m);
-  assert.match(toml, /PLACEHOLDER: set to the database region during owner setup/);
+  assert.match(toml, /^primary_region = "ams"$/m);
+  assert.match(toml, /signal-story-pg-canary\) and Redis app \(signal-story-redis-canary\) run in ams too/);
 });
 
 test("the workflow never mentions production or main", () => {
