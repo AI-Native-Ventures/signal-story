@@ -4983,3 +4983,67 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1502: ss trust.
+CREATE TABLE ss_approval_types (
+    key           TEXT    PRIMARY KEY CHECK (key ~ '^[a-z_]{3,40}$'),
+    label         TEXT    NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+    always_admin  BOOLEAN NOT NULL,
+    position      INTEGER NOT NULL UNIQUE CHECK (position >= 1),
+    agent_slug    TEXT    CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support', 'success',
+                                                'publisher', 'bookkeeper')),
+    UNIQUE (key, always_admin)
+);
+
+CREATE TABLE ss_trust (
+    approval_type  TEXT        PRIMARY KEY,
+    always_admin   BOOLEAN     NOT NULL DEFAULT false CHECK (always_admin = false),
+    mode           TEXT        NOT NULL CHECK (mode IN ('ask', 'spot_check', 'trusted')),
+    since          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    changed_by     UUID        REFERENCES ss_admins (id),
+    FOREIGN KEY (approval_type, always_admin) REFERENCES ss_approval_types (key, always_admin)
+);
+
+CREATE TABLE ss_trust_ledger (
+    id             BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    approval_type  TEXT        NOT NULL REFERENCES ss_approval_types (key),
+    approval_id    UUID,
+    outcome        TEXT        NOT NULL CHECK (outcome IN ('approved_unchanged', 'approved_edited', 'rejected',
+                                                           'undone', 'complaint', 'auto_approved',
+                                                           'spot_checked')),
+    actor_kind     TEXT        NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
+    actor_id       TEXT,
+    seen_at        TIMESTAMPTZ,
+    decided_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    reverses_id    BIGINT      REFERENCES ss_trust_ledger (id)
+);
+
+CREATE INDEX ss_trust_ledger_type_time_idx
+    ON ss_trust_ledger (approval_type, decided_at DESC);
+
+CREATE UNIQUE INDEX ss_trust_ledger_resolved_once_idx
+    ON ss_trust_ledger (approval_id)
+    WHERE approval_id IS NOT NULL AND reverses_id IS NULL
+      AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected', 'auto_approved');
+
+CREATE INDEX ss_trust_ledger_reverses_idx
+    ON ss_trust_ledger (reverses_id) WHERE reverses_id IS NOT NULL;
+
+CREATE TRIGGER ss_trust_ledger_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_trust_ledger
+    FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
+CREATE TRIGGER ss_trust_ledger_append_only_truncate
+    BEFORE TRUNCATE ON ss_trust_ledger
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
+
+CREATE TABLE ss_approval_seen (
+    approval_id  UUID        PRIMARY KEY,
+    seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    seen_by      UUID        REFERENCES ss_admins (id)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_types',  'Signal Story single community: the 13 kinds of ask and which can be trusted'),
+    ('ss_trust',           'Signal Story single community: how much each trustable kind of ask comes to an admin'),
+    ('ss_trust_ledger',    'Signal Story single community: append-only record of how each approval went'),
+    ('ss_approval_seen',   'Signal Story single community: when an admin first opened an approval');

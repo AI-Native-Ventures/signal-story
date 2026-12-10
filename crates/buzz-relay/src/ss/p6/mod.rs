@@ -37,3 +37,5 @@ pub use routes::routes;
 mod scaffold_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
+#[cfg(test)]
+mod trust_postgres_tests;

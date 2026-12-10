@@ -1117,3 +1117,66 @@ BEGIN
         RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story Phase 6 trust (migration 1502): pgschema does not run seed
+-- DML, grants or REVOKEs, so state them here (idempotent), then assert the end state.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_types',    'Signal Story single community: the 13 kinds of ask and which can be trusted'),
+    ('ss_trust',             'Signal Story single community: how much each trustable kind of ask comes to an admin'),
+    ('ss_trust_ledger',      'Signal Story single community: append-only record of how each approval went'),
+    ('ss_approval_seen',     'Signal Story single community: when an admin first opened an approval')
+ON CONFLICT (table_name) DO NOTHING;
+
+INSERT INTO ss_approval_types (key, label, always_admin, position, agent_slug) VALUES
+    ('daily_list_send',           'Sending the daily list of offers',                         false,  1, 'messenger'),
+    ('preview_send',              'Sending a preview to an owner',                            false,  2, 'designer'),
+    ('posts_schedule',            'Scheduling a week of posts',                               false,  3, 'publisher'),
+    ('review_reply',              'Answering a Google review',                                false,  4, 'success'),
+    ('small_change',              'Small changes a client asked for',                         false,  5, 'designer'),
+    ('address_buy',               'Buying a website address',                                 false,  6, 'designer'),
+    ('refund_small',              'Refunds under R500',                                       false,  7, 'bookkeeper'),
+    ('entrepreneur_accept',       'Accepting an entrepreneur with a strong voice note',       false,  8, 'support'),
+    ('payout_run',                'The monthly payout run',                                   true,   9, 'bookkeeper'),
+    ('refund_large',              'Refunds over R500',                                        true,  10, 'bookkeeper'),
+    ('price_commission_change',   'Prices, commission and billing rules',                     true,  11, NULL),
+    ('remove_person',             'Removing an entrepreneur or a client',                     true,  12, NULL),
+    ('agent_instructions_budget', 'An agent''s instructions and budget',                      true,  13, NULL)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO ss_trust (approval_type, mode) VALUES
+    ('daily_list_send',     'ask'),
+    ('preview_send',        'spot_check'),
+    ('posts_schedule',      'ask'),
+    ('review_reply',        'ask'),
+    ('small_change',        'ask'),
+    ('address_buy',         'trusted'),
+    ('refund_small',        'ask'),
+    ('entrepreneur_accept', 'ask')
+ON CONFLICT (approval_type) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen
+        TO ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_ledger FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_approval_types, ss_trust FROM ss_app;
+        REVOKE UPDATE ON TABLE ss_approval_types FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_approval_seen FROM ss_app;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM ss_approval_types) < 13
+       OR (SELECT count(*) FROM ss_approval_types WHERE always_admin) <> 5
+       OR (SELECT count(*) FROM ss_trust) < 8 THEN
+        RAISE EXCEPTION 'the 13 approval types (5 always admin) and 8 trust rows must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_trigger
+        WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_trust_ledger'))
+          AND tgname IN ('ss_trust_ledger_append_only_rows', 'ss_trust_ledger_append_only_truncate')) <> 2 THEN
+        RAISE EXCEPTION 'the trust ledger must refuse UPDATE, DELETE and TRUNCATE after pgschema apply';
+    END IF;
+END $$;
