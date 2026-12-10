@@ -1,0 +1,70 @@
+{
+  "needsCount": 5,
+  "can": {
+    "approve": true
+  },
+  "run": {
+    "id": "run-2026-12",
+    "monthLabel": "December",
+    "payDate": "31 December",
+    "state": "ready",
+    "totalCents": 220000,
+    "commissionCents": 180000,
+    "supportCents": 40000,
+    "missingBankCount": 0
+  },
+  "lines": [
+    {
+      "id": "line-thabo",
+      "name": "Thabo M.",
+      "commissionCents": 80000,
+      "supportCents": 20000,
+      "totalCents": 100000,
+      "bank": {
+        "name": "Capitec",
+        "last4": "4410"
+      },
+      "state": "ready"
+    },
+    {
+      "id": "line-lerato",
+      "name": "Lerato K.",
+      "commissionCents": 60000,
+      "supportCents": 20000,
+      "totalCents": 80000,
+      "bank": {
+        "name": "FNB",
+        "last4": "0921"
+      },
+      "state": "ready"
+    },
+    {
+      "id": "line-sipho",
+      "name": "Sipho N.",
+      "commissionCents": 40000,
+      "supportCents": 0,
+      "totalCents": 40000,
+      "bank": {
+        "name": "Capitec",
+        "last4": "7730"
+      },
+      "state": "ready"
+    }
+  ],
+  "earlier": [
+    {
+      "id": "run-2026-11",
+      "monthLabel": "November",
+      "people": 3,
+      "totalCents": 160000,
+      "paidOn": "30 Nov"
+    },
+    {
+      "id": "run-2026-10",
+      "monthLabel": "October",
+      "people": 2,
+      "totalCents": 70000,
+      "paidOn": "31 Oct"
+    }
+  ]
+}
