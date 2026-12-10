@@ -25,12 +25,16 @@ pub mod email;
 pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
+/// Leads: the list, one lead and adding one by hand.
+pub mod leads;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
 pub mod p3;
 /// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
 pub mod p6;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
+/// The Pipeline board: its data and every move of a card.
+pub mod pipeline;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
 /// code. The refusal every inherited Colony roster writer returns, and the startup check.
 pub mod roster;
@@ -56,11 +60,15 @@ mod explain_postgres_tests;
 #[cfg(test)]
 mod invites_postgres_tests;
 #[cfg(test)]
+mod leads_postgres_tests;
+#[cfg(test)]
 mod p2_schema_postgres_tests;
 #[cfg(test)]
 mod p2_seed;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
+#[cfg(test)]
+mod pipeline_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]

@@ -3746,6 +3746,8 @@ CREATE TABLE ss_businesses (
     entrepreneur_id     UUID,
     language            TEXT        NOT NULL DEFAULT 'en' CHECK (char_length(language) BETWEEN 2 AND 12),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    wa_has_inbound      BOOLEAN     NOT NULL DEFAULT false,
+    wa_has_outbound     BOOLEAN     NOT NULL DEFAULT false,
     -- Someone who accepted a prospect did it at some time. (The system can accept with no admin.)
     CONSTRAINT ss_businesses_accepted_by_needs_time CHECK (accepted_by IS NULL OR accepted_at IS NOT NULL)
 );
@@ -3764,6 +3766,24 @@ CREATE INDEX ss_businesses_next_to_offer_idx
     WHERE stage = 'not_contacted' AND accepted_at IS NOT NULL;
 CREATE INDEX ss_businesses_accepted_stage_idx ON ss_businesses (stage) WHERE accepted_at IS NOT NULL;
 CREATE INDEX ss_businesses_campaign_idx ON ss_businesses (campaign_id) WHERE campaign_id IS NOT NULL;
+CREATE INDEX ss_businesses_accepted_counts_idx
+    ON ss_businesses (stage)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NULL;
+CREATE INDEX ss_businesses_accepted_counts_entrepreneur_idx
+    ON ss_businesses (stage)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NOT NULL;
+CREATE INDEX ss_businesses_location_activity_idx
+    ON ss_businesses (lower(location), last_activity_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL;
+CREATE INDEX ss_businesses_replied_idx
+    ON ss_businesses (stage, entrepreneur_id, wa_id)
+    WHERE accepted_at IS NOT NULL AND wa_has_inbound;
+CREATE INDEX ss_businesses_sent_idx
+    ON ss_businesses (stage, entrepreneur_id, wa_id, id)
+    WHERE accepted_at IS NOT NULL AND wa_has_outbound AND NOT wa_has_inbound;
+CREATE INDEX ss_businesses_entrepreneur_activity_idx
+    ON ss_businesses (last_activity_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NOT NULL;
 
 CREATE TABLE ss_prospect_scores (
     business_id      UUID        NOT NULL REFERENCES ss_businesses (id),
@@ -4121,6 +4141,51 @@ CREATE TABLE ss_messages (
 
 CREATE INDEX ss_messages_thread_idx ON ss_messages (thread_id, created_at DESC, id DESC);
 
+CREATE FUNCTION ss_messages_set_wa_flags() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    IF NEW.direction = 'in' THEN
+        UPDATE ss_businesses SET wa_has_inbound = true WHERE id = NEW.business_id AND NOT wa_has_inbound;
+    ELSE
+        UPDATE ss_businesses SET wa_has_outbound = true WHERE id = NEW.business_id AND NOT wa_has_outbound;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_messages_wa_flags
+    AFTER INSERT ON ss_messages
+    FOR EACH ROW EXECUTE FUNCTION ss_messages_set_wa_flags();
+
+-- Recompute both flags of every business from its messages. Returns the businesses changed.
+CREATE FUNCTION ss_businesses_rebuild_wa_flags() RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    changed bigint;
+BEGIN
+    UPDATE ss_businesses b
+       SET wa_has_inbound = x.has_in, wa_has_outbound = x.has_out
+      FROM (SELECT b2.id,
+                   coalesce(m.has_in, false) AS has_in,
+                   coalesce(m.has_out, false) AS has_out
+            FROM ss_businesses b2
+            LEFT JOIN (SELECT business_id,
+                              bool_or(direction = 'in') AS has_in,
+                              bool_or(direction = 'out') AS has_out
+                       FROM ss_messages GROUP BY business_id) m ON m.business_id = b2.id) x
+     WHERE x.id = b.id
+       AND (b.wa_has_inbound, b.wa_has_outbound) IS DISTINCT FROM (x.has_in, x.has_out);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),
     ('ss_thread_participants', 'Signal Story single community: who may see a thread besides the admins'),
@@ -4136,6 +4201,183 @@ CREATE TABLE ss_test_clock (
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_test_clock', 'Signal Story single community: per-business test clock offsets (dev and canary only)');
+
+-- migration 1115
+-- The board's stages in order: the one definition in SQL. A test compares it with
+-- buzz_core::ss::stage::Stage (the Rust order is the source).
+CREATE FUNCTION ss_board_stages() RETURNS TEXT[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+    SELECT ARRAY['not_contacted', 'offer_sent', 'said_build_it', 'preview_sent',
+                 'opened_not_paying', 'paying']::text[]
+$$;
+
+-- 1 to 6 for a board stage, 0 for anything else (Lost, NULL). No search_path pin: it names no
+-- table, and a pinned function cannot be inlined.
+CREATE FUNCTION ss_stage_rank(stage TEXT) RETURNS INTEGER
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+    SELECT coalesce(array_position(ss_board_stages(), stage), 0)
+$$;
+
+CREATE TABLE ss_stage_rollup (
+    grain         CHAR(1) NOT NULL CHECK (grain IN ('d', 'w', 't')),
+    bucket        DATE    NOT NULL,
+    campaign_key  UUID    NOT NULL,
+    stage         TEXT    NOT NULL CHECK (stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                                    'preview_sent', 'opened_not_paying', 'paying')),
+    entered       BIGINT  NOT NULL DEFAULT 0 CHECK (entered >= 0),
+    moved_on      BIGINT  NOT NULL DEFAULT 0 CHECK (moved_on >= 0),
+    CONSTRAINT ss_stage_rollup_total_bucket CHECK (grain <> 't' OR bucket = DATE '1970-01-01'),
+    PRIMARY KEY (grain, bucket, campaign_key, stage)
+);
+
+CREATE INDEX ss_stage_rollup_campaign_idx ON ss_stage_rollup (campaign_key, grain, bucket);
+
+-- Book the entries of one INSERT statement (any number of events) into the day, week and total
+-- rows, set-based. A statement-level trigger sees all its rows at once (the transition table),
+-- so 5,000 events cost one pass, not 5,000 trigger calls.
+--
+-- For each event that is the FIRST entry of its business into a board stage (no event of that
+-- business and stage with a lower id):
+--   entered:  one for its day.
+--   case (a): the business already has an event into the NEXT stage with a lower id: moved_on
+--             one for the same day (the move-on happened before this entry).
+--   case (b): the business has an earlier first entry into the PREVIOUS stage (lower id):
+--             moved_on one on that entry's day (this entry is the move-on).
+-- A pair of first entries is booked exactly once, by whichever of the two has the higher id, so
+-- the order the events arrive in does not matter.
+CREATE FUNCTION ss_stage_rollup_add() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    -- One writer at a time into the rollup rows until its transaction ends, so two
+    -- transactions that write events in opposite stage orders cannot deadlock on the same rows.
+    -- Card moves already serialize on the activity chain, so this adds nothing to them. The lock
+    -- order of a move is: the card's row, then this lock (when the stage event is inserted),
+    -- then whatever the hooks lock, then the activity chain (see move_with in the relay).
+    -- A transaction that holds the activity chain lock or another card's row and then writes a
+    -- stage event takes the locks in the other order and can deadlock with a move.
+    PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
+    WITH n AS (
+        SELECT e.id, e.business_id, e.to_stage AS stage, e.at, ss_stage_rank(e.to_stage) AS rank
+        FROM new_events e
+        WHERE ss_stage_rank(e.to_stage) > 0
+    ),
+    f AS (
+        SELECT n.id, n.business_id, n.stage, n.rank, n.at,
+               coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign
+        FROM n
+        JOIN ss_businesses b ON b.id = n.business_id AND b.accepted_at IS NOT NULL
+        WHERE NOT EXISTS (SELECT 1 FROM ss_stage_events x
+                          WHERE x.business_id = n.business_id AND x.to_stage = n.stage AND x.id < n.id)
+    ),
+    lines AS (
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date AS day, f.campaign, f.stage,
+               1 AS entered, 0 AS moved
+        FROM f
+        UNION ALL
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date, f.campaign, f.stage, 0, 1
+        FROM f
+        WHERE f.rank < cardinality(ss_board_stages())
+          AND EXISTS (SELECT 1 FROM ss_stage_events x
+                      WHERE x.business_id = f.business_id
+                        AND x.to_stage = (ss_board_stages())[f.rank + 1] AND x.id < f.id)
+        UNION ALL
+        SELECT (p.at AT TIME ZONE 'Africa/Johannesburg')::date, f.campaign,
+               (ss_board_stages())[f.rank - 1], 0, 1
+        FROM f
+        CROSS JOIN LATERAL (SELECT x.at FROM ss_stage_events x
+                            WHERE x.business_id = f.business_id
+                              AND x.to_stage = (ss_board_stages())[f.rank - 1] AND x.id < f.id
+                            ORDER BY x.id LIMIT 1) p
+        WHERE f.rank > 1
+    ),
+    per_day AS (
+        SELECT day, campaign, stage, sum(entered) AS entered, sum(moved) AS moved
+        FROM lines GROUP BY day, campaign, stage
+    ),
+    grains AS (
+        SELECT 'd'::char(1) AS grain, day AS bucket, campaign, stage, entered, moved FROM per_day
+        UNION ALL
+        SELECT 'w', date_trunc('week', day::timestamp)::date, campaign, stage, sum(entered), sum(moved)
+        FROM per_day GROUP BY date_trunc('week', day::timestamp)::date, campaign, stage
+        UNION ALL
+        SELECT 't', DATE '1970-01-01', campaign, stage, sum(entered), sum(moved)
+        FROM per_day GROUP BY campaign, stage
+    )
+    INSERT INTO ss_stage_rollup AS r (grain, bucket, campaign_key, stage, entered, moved_on)
+    SELECT grain, bucket, campaign, stage, entered, moved FROM grains
+    ORDER BY grain, bucket, campaign, stage
+    ON CONFLICT (grain, bucket, campaign_key, stage)
+    DO UPDATE SET entered = r.entered + EXCLUDED.entered, moved_on = r.moved_on + EXCLUDED.moved_on;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_stage_events_rollup
+    AFTER INSERT ON ss_stage_events
+    REFERENCING NEW TABLE AS new_events
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_stage_rollup_add();
+
+-- Recompute every row from the stage events. Returns the number of rows written.
+CREATE FUNCTION ss_stage_rollup_rebuild() RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    written bigint;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
+    DELETE FROM ss_stage_rollup;
+    WITH first_entry AS (
+        SELECT DISTINCT ON (e.business_id, e.to_stage)
+               e.business_id, e.to_stage AS stage, e.at
+        FROM ss_stage_events e
+        WHERE ss_stage_rank(e.to_stage) > 0
+        ORDER BY e.business_id, e.to_stage, e.id
+    ),
+    cohort AS (
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date AS day,
+               coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign_key,
+               f.stage,
+               (nx.business_id IS NOT NULL) AS moved
+        FROM first_entry f
+        JOIN ss_businesses b ON b.id = f.business_id AND b.accepted_at IS NOT NULL
+        LEFT JOIN first_entry nx ON nx.business_id = f.business_id
+                                AND ss_stage_rank(nx.stage) = ss_stage_rank(f.stage) + 1
+    ),
+    per_day AS (
+        SELECT day, campaign_key, stage, count(*) AS entered, count(*) FILTER (WHERE moved) AS moved_on
+        FROM cohort GROUP BY day, campaign_key, stage
+    )
+    INSERT INTO ss_stage_rollup (grain, bucket, campaign_key, stage, entered, moved_on)
+    SELECT 'd', day, campaign_key, stage, entered, moved_on FROM per_day
+    UNION ALL
+    SELECT 'w', date_trunc('week', day::timestamp)::date, campaign_key, stage, sum(entered), sum(moved_on)
+    FROM per_day GROUP BY date_trunc('week', day::timestamp)::date, campaign_key, stage
+    UNION ALL
+    SELECT 't', DATE '1970-01-01', campaign_key, stage, sum(entered), sum(moved_on)
+    FROM per_day GROUP BY campaign_key, stage;
+    GET DIAGNOSTICS written = ROW_COUNT;
+    RETURN written;
+END
+$$;
+
+CREATE INDEX ss_businesses_accepted_stage_changed_idx
+    ON ss_businesses (stage, stage_changed_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL;
+
+-- The board filtered to one entrepreneur's businesses, and the Leads tab of businesses that have
+-- one: about 3 in 100 rows have an entrepreneur, so this stays small.
+CREATE INDEX ss_businesses_entrepreneur_idx
+    ON ss_businesses (entrepreneur_id, id) WHERE entrepreneur_id IS NOT NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_stage_rollup', 'Signal Story single community: per day and campaign counts of stage events, for the pipeline board');
 
 -- Signal Story: the 15 outside accounts and the alerts raised for them (migration 1007).
 CREATE TABLE ss_connections (

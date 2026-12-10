@@ -457,6 +457,11 @@ impl TestApp {
             .merge(super::activity::router(db.app.clone()))
             .merge(super::connections::router(Arc::clone(&connections)))
             .merge(super::p6::routes(db.app.clone()))
+            .merge(super::leads::routes(db.app.clone()))
+            .merge(super::pipeline::routes(
+                db.app.clone(),
+                Arc::new(buzz_core::ss::clock::SystemClock),
+            ))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {
@@ -502,6 +507,18 @@ impl TestApp {
     pub fn as_admin(&self, admin: &TestAdmin) -> TestClient {
         TestClient {
             router: self.router.clone(),
+            device: Some(admin.device.clone()),
+        }
+    }
+
+    /// A client for `routes` (the routes of the module under test, built by the test with its own
+    /// state) behind the same test sign-in, signed in as `admin`.
+    pub fn client_for(&self, routes: Router, admin: &TestAdmin) -> TestClient {
+        TestClient {
+            router: routes.layer(middleware::from_fn_with_state(
+                self.db.app.clone(),
+                test_sign_in,
+            )),
             device: Some(admin.device.clone()),
         }
     }
