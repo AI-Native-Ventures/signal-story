@@ -864,6 +864,37 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         info!("Signal Story offline check started");
     }
 
+    // Signal Story Phase 3 background jobs (laptop takeover and every later Phase 3 worker): each
+    // relay machine ticks each worker on its own period. A worker takes its own advisory lock, so
+    // only one machine does the work. Adding a worker is one line in `ss::p3::workers()`, with no
+    // change here. Only on a Signal Story deployment, like the connection check scheduler.
+    if state.config.ss.env != buzz_relay::config::SsEnv::Unset {
+        for worker in buzz_relay::ss::p3::workers() {
+            let pool = state.db.ss_writer_pool().clone();
+            let cancel = state.community_revalidator_cancel.clone();
+            let name = worker.name;
+            let tick = Arc::clone(&worker.tick);
+            tokio::spawn(run_periodic_until_cancelled(
+                worker.every,
+                cancel,
+                move || {
+                    let pool = pool.clone();
+                    let tick = Arc::clone(&tick);
+                    async move {
+                        if let Err(error) = tick(pool).await {
+                            tracing::error!(
+                                worker = name,
+                                error = %error,
+                                "a Signal Story worker tick failed; it runs again next tick"
+                            );
+                        }
+                    }
+                },
+            ));
+            info!(worker = name, "Signal Story Phase 3 worker started");
+        }
+    }
+
     // Cloud agents: durable journal of Fly operations (idle without a host).
     buzz_relay::cloud_agents::ops::spawn_ops_worker(Arc::clone(&state));
     buzz_relay::cloud_agents::reconcile::spawn_reconciler(Arc::clone(&state));
