@@ -37,6 +37,12 @@ SS_ENV = "canary"
 BUZZ_REQUIRE_AUTH_TOKEN = "true"
 BUZZ_REQUIRE_RELAY_MEMBERSHIP = "true"
 SS_PUBLIC_BASE_URL = "https://api.canary.signalstory.co.za"
+# The address the apps, e-mailed links and the WhatsApp webhook address are built from. It is also the
+# origin every signed admin request must be signed for.
+SS_PUBLIC_ORIGIN = "https://api.canary.signalstory.co.za"
+# The canary only ever talks to the PayFast sandbox. This is pinned here, not left to the default, and a
+# test fails if it is removed or changed; the relay also refuses to start on canary with it off.
+COLONY_PAYMENTS_SANDBOX = "true"
 BUZZ_BIND_ADDR = "0.0.0.0:3000"
 BUZZ_HEALTH_PORT = "8080"
 BUZZ_METRICS_PORT = "9102"

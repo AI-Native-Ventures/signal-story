@@ -194,6 +194,22 @@ test("the guard fails when the relay would start open", () => {
   }
 });
 
+test("the guard fails when the canary could reach a live PayFast merchant or builds links from another origin", () => {
+  assert.match(toml, /^COLONY_PAYMENTS_SANDBOX = "true"$/m);
+  assert.match(toml, /^SS_PUBLIC_ORIGIN = "https:\/\/api\.canary\.signalstory\.co\.za"$/m);
+  const missing = toml.replace(/^COLONY_PAYMENTS_SANDBOX = "true"\n/m, "");
+  assert.notEqual(missing, toml);
+  assert.ok(checkCanaryTarget({ ...good, toml: missing }).some((p) => p.includes("COLONY_PAYMENTS_SANDBOX")));
+  for (const value of ["false", "0", "", "TRUE"]) {
+    const wrong = toml.replace('COLONY_PAYMENTS_SANDBOX = "true"', `COLONY_PAYMENTS_SANDBOX = "${value}"`);
+    assert.ok(checkCanaryTarget({ ...good, toml: wrong }).some((p) => p.includes("COLONY_PAYMENTS_SANDBOX")), `sandbox=${value} is refused`);
+  }
+  const noOrigin = toml.replace(/^SS_PUBLIC_ORIGIN = .*\n/m, "");
+  assert.ok(checkCanaryTarget({ ...good, toml: noOrigin }).some((p) => p.includes("SS_PUBLIC_ORIGIN")));
+  const other = toml.replace(/^(SS_PUBLIC_ORIGIN = ").*"$/m, '$1https://api.example.test"');
+  assert.ok(checkCanaryTarget({ ...good, toml: other }).some((p) => p.includes("SS_PUBLIC_ORIGIN")));
+});
+
 test("migrations are a release command run as the owner role, never at relay start", () => {
   assert.doesNotMatch(toml, /^\s*BUZZ_AUTO_MIGRATE\s*=/m);
   assert.ok(checkCanaryTarget({ ...good, toml: `${toml}\nBUZZ_AUTO_MIGRATE = "true"\n` }).some((p) => p.includes("BUZZ_AUTO_MIGRATE")));

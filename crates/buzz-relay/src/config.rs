@@ -1469,6 +1469,24 @@ fn ss_sign_in_needs_account_key(
     Ok(())
 }
 
+/// `SS_ENV=canary` with PayFast out of sandbox mode (`COLONY_PAYMENTS_SANDBOX` off) is a live
+/// merchant on the test server. The setting defaults to sandbox, so this only fires when someone
+/// turned it off. Refused at startup; the PayFast connection check also refuses it
+/// (`live_merchant_on_canary`), so a missed deploy file cannot reach a live account either way.
+fn ss_canary_refuses_live_merchant(
+    ss: &SsConfig,
+    payments: &PaymentsConfig,
+) -> Result<(), ConfigError> {
+    if ss.env == SsEnv::Canary && !payments.payfast_sandbox() {
+        return Err(ConfigError::InvalidValue(
+            "SS_ENV is canary but COLONY_PAYMENTS_SANDBOX is off: the canary must never use a live \
+             PayFast merchant; refusing to start"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// `SS_MAIL_FROM`: `Name <address>` or a bare `address`, on one line. The address needs one `@`,
 /// a local part and a dotted domain with no spaces; the name may not hold `<`, `>` or quotes.
 fn parse_mail_from(raw: &str) -> Result<String, ConfigError> {
@@ -2141,6 +2159,9 @@ impl Config {
         // Without it sign-in would be silently off, so refuse to start instead.
         ss_sign_in_needs_account_key(&ss, &accounts)?;
         let payments = payments_config_from_lookup(|name| std::env::var(name).ok())?;
+        // The canary never touches a live PayFast merchant: refuse to start rather than rely on the
+        // connection check alone.
+        ss_canary_refuses_live_merchant(&ss, &payments)?;
         let cloud_agents = crate::cloud_agents::config::CloudAgentsConfig::from_env(|name| {
             std::env::var(name).ok()
         })?;
@@ -3505,6 +3526,45 @@ mod tests {
         assert!(err.contains("COLONY_ACCOUNT_KEK") && err.contains("SS_PUBLIC_ORIGIN"));
         assert!(ss_sign_in_needs_account_key(&on, &with_key).is_ok());
         assert!(ss_sign_in_needs_account_key(&off, &without_key).is_ok());
+    }
+
+    /// Guard: the canary refuses to start with a live PayFast merchant. Built from the shipped
+    /// parsers (`SsConfig::from_lookup`, `payments_config_from_lookup`) so removing the call or the
+    /// comparison fails this. Dev and prod may run live (prod is not decided here), and the default
+    /// (setting not present) is sandbox.
+    #[test]
+    fn canary_refuses_a_live_merchant_and_only_canary() {
+        let payments = |sandbox: Option<&str>| {
+            let values: Vec<(String, String)> = sandbox
+                .map(|v| vec![("COLONY_PAYMENTS_SANDBOX".to_owned(), v.to_owned())])
+                .unwrap_or_default();
+            payments_config_from_lookup(move |name| {
+                values
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone())
+            })
+            .unwrap()
+        };
+        let canary = SsConfig::from_lookup(lookup(&[("SS_ENV", "canary")])).unwrap();
+        let dev = SsConfig::from_lookup(lookup(&[("SS_ENV", "dev")])).unwrap();
+        let unset = SsConfig::from_lookup(lookup(&[])).unwrap();
+        for live in ["false", "0"] {
+            let err = ss_canary_refuses_live_merchant(&canary, &payments(Some(live)))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("canary") && err.contains("COLONY_PAYMENTS_SANDBOX"),
+                "{live}: {err}"
+            );
+            assert!(ss_canary_refuses_live_merchant(&dev, &payments(Some(live))).is_ok());
+            assert!(ss_canary_refuses_live_merchant(&unset, &payments(Some(live))).is_ok());
+        }
+        assert!(ss_canary_refuses_live_merchant(&canary, &payments(Some("true"))).is_ok());
+        assert!(
+            ss_canary_refuses_live_merchant(&canary, &payments(None)).is_ok(),
+            "unset means sandbox"
+        );
     }
 
     #[test]
