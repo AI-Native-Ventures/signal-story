@@ -3241,3 +3241,18 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admins',        'Signal Story is a single community; the people who run it'),
     ('ss_admin_devices', 'Signal Story is a single community; admin device keys'),
     ('ss_agents',        'Signal Story is a single community; the seven agents');
+
+-- Signal Story: invitations to become an admin (migration 1005).
+CREATE TABLE ss_admin_invites (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    email        TEXT        NOT NULL UNIQUE CHECK (email = lower(email) AND char_length(email) <= 254),
+    role         TEXT        NOT NULL CHECK (role IN ('everything', 'run_the_day', 'see_money')),
+    token_hash   BYTEA       NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    invited_by   UUID        NOT NULL REFERENCES ss_admins(id),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    accepted_at  TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin');

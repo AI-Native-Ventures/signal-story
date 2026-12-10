@@ -1,0 +1,122 @@
+{
+  "needsAPerson": 5,
+  "stats": {
+    "built": 29,
+    "opened": "83%",
+    "paidAfterOpening": "38%",
+    "heldBack": 1
+  },
+  "groups": [
+    {
+      "key": "building",
+      "count": 2,
+      "rows": [
+        {
+          "id": "preview-mpho-catering",
+          "name": "Mpho Catering",
+          "sub": "Catering, Soweto",
+          "note": "Started 09:14"
+        },
+        {
+          "id": "preview-jozi-glass",
+          "name": "Jozi Glass",
+          "sub": "Glass fitting, Tembisa",
+          "note": "Started 09:40"
+        }
+      ]
+    },
+    {
+      "key": "held_back",
+      "count": 1,
+      "rows": [
+        {
+          "id": "preview-zodwa-hair-studio",
+          "name": "Zodwa Hair Studio",
+          "sub": "Hair salon, Vosloorus",
+          "note": "1 hour",
+          "badge": { "tone": "danger", "label": "Photos" }
+        }
+      ]
+    },
+    {
+      "key": "sent_not_opened",
+      "count": 5,
+      "rows": [
+        {
+          "id": "preview-dlamini-electrical",
+          "name": "Dlamini Electrical",
+          "sub": "Electrician, Soweto",
+          "note": "Sent 6 hours ago"
+        },
+        {
+          "id": "preview-happy-feet-creche",
+          "name": "Happy Feet Creche",
+          "sub": "Day care, Tembisa",
+          "note": "Sent yesterday"
+        },
+        {
+          "id": "preview-mabena-welding",
+          "name": "Mabena Welding",
+          "sub": "Welding, Katlehong",
+          "note": "Sent 2 days ago",
+          "badge": { "tone": "attention", "label": "72 hours soon" }
+        }
+      ]
+    },
+    {
+      "key": "opened",
+      "count": 8,
+      "rows": [
+        {
+          "id": "preview-kasi-coals",
+          "name": "Kasi Coals",
+          "sub": "Shisa nyama, Tembisa",
+          "note": "Opened 3 times",
+          "badge": { "tone": "info", "label": "In chat" }
+        },
+        {
+          "id": "preview-bravo-upholstery",
+          "name": "Bravo Upholstery",
+          "sub": "Upholstery, Soweto",
+          "note": "Opened 20 min ago"
+        },
+        {
+          "id": "preview-nandi-florist",
+          "name": "Nandi Florist",
+          "sub": "Florist, Vosloorus",
+          "note": "Opened yesterday"
+        }
+      ]
+    },
+    {
+      "key": "change_asked",
+      "count": 1,
+      "rows": [
+        {
+          "id": "preview-sizwe-auto-trim",
+          "name": "Sizwe Auto Trim",
+          "sub": "Auto trimmer, Soweto",
+          "note": "Wants own photos"
+        }
+      ]
+    },
+    {
+      "key": "with_entrepreneur",
+      "count": 7,
+      "rows": [
+        {
+          "id": "preview-sunrise-locksmith",
+          "name": "Sunrise Locksmith",
+          "sub": "Locksmith, Katlehong",
+          "note": "Sipho N. called once"
+        },
+        {
+          "id": "preview-corner-bakery",
+          "name": "Corner Bakery",
+          "sub": "Bakery, Tembisa",
+          "note": "Thabo M. calls today"
+        }
+      ]
+    }
+  ]
+}

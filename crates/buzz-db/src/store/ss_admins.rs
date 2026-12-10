@@ -259,3 +259,160 @@ pub async fn insert_agent(
         .await?;
     Ok(())
 }
+
+// ---- sign-in: admin by email, device keys ------------------------------------------------------
+
+/// The active admin with this email, in any letter case. One lookup on the unique index.
+/// Callers must run it for every well-formed address, known or not, so the cost does not tell
+/// the two apart.
+pub async fn active_by_email(
+    conn: &mut PgConnection,
+    email: &str,
+) -> Result<Option<AdminRow>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {ADMIN_COLUMNS} FROM ss_admins WHERE email = lower($1) AND status = 'active'"
+    )))
+    .bind(email)
+    .fetch_optional(&mut *conn)
+    .await
+}
+
+/// What the table says about one device key.
+#[derive(Debug, Clone, FromRow)]
+pub struct DeviceState {
+    /// The admin the key was registered to.
+    pub admin_id: Uuid,
+    /// That admin's role right now.
+    pub role: String,
+    /// `active` or `removed`.
+    pub admin_status: String,
+    /// Whether the device was signed out.
+    pub revoked: bool,
+}
+
+/// The state of a device key, signed out or not. Two primary key lookups. `None` when the key
+/// was never registered.
+pub async fn device_state(
+    conn: &mut PgConnection,
+    device_pubkey: &str,
+) -> Result<Option<DeviceState>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT a.id AS admin_id, a.role, a.status AS admin_status, \
+                d.revoked_at IS NOT NULL AS revoked \
+         FROM ss_admin_devices d JOIN ss_admins a ON a.id = d.admin_id \
+         WHERE d.pubkey = $1",
+    )
+    .bind(device_pubkey)
+    .fetch_optional(&mut *conn)
+    .await
+}
+
+/// Register a device key for an admin, or bring a signed-out key of the same admin back.
+/// Returns `false` (and changes nothing) when the key already belongs to another admin.
+pub async fn register_device(
+    conn: &mut PgConnection,
+    pubkey: &str,
+    admin_id: Uuid,
+    name: &str,
+    platform: &str,
+    city: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let row: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO ss_admin_devices (pubkey, admin_id, name, platform, last_city) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (pubkey) DO UPDATE \
+            SET name = EXCLUDED.name, platform = EXCLUDED.platform, last_seen_at = now(), \
+                last_city = EXCLUDED.last_city, revoked_at = NULL \
+            WHERE ss_admin_devices.admin_id = EXCLUDED.admin_id \
+         RETURNING admin_id",
+    )
+    .bind(pubkey)
+    .bind(admin_id)
+    .bind(name)
+    .bind(platform)
+    .bind(city)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// Note that a live device was just used. Writes at most once a minute per device, so the cost of
+/// a busy app is one primary key probe that finds nothing to change.
+pub async fn touch_device(
+    conn: &mut PgConnection,
+    pubkey: &str,
+    city: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE ss_admin_devices \
+         SET last_seen_at = now(), last_city = COALESCE($2, last_city) \
+         WHERE pubkey = $1 AND revoked_at IS NULL AND last_seen_at < now() - interval '60 seconds'",
+    )
+    .bind(pubkey)
+    .bind(city)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// One live device of an admin.
+#[derive(Debug, Clone, FromRow)]
+pub struct DeviceRow {
+    /// The device key (64 hex characters).
+    pub pubkey: String,
+    /// What the person called this computer.
+    pub name: String,
+    /// `macos` or `windows`.
+    pub platform: String,
+    /// When it last made a request.
+    pub last_seen_at: DateTime<Utc>,
+    /// Where it last was, when the edge told us.
+    pub last_city: Option<String>,
+}
+
+/// The admin's devices that are still signed in, newest use first. Uses the
+/// `ss_admin_devices_admin_live` partial index.
+pub async fn live_devices(
+    conn: &mut PgConnection,
+    admin_id: Uuid,
+) -> Result<Vec<DeviceRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT pubkey, name, platform, last_seen_at, last_city \
+         FROM ss_admin_devices WHERE admin_id = $1 AND revoked_at IS NULL \
+         ORDER BY last_seen_at DESC, pubkey",
+    )
+    .bind(admin_id)
+    .fetch_all(&mut *conn)
+    .await
+}
+
+/// Sign out one of the admin's own devices. `false` when the admin has no such live device.
+pub async fn revoke_device(
+    conn: &mut PgConnection,
+    admin_id: Uuid,
+    pubkey: &str,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "UPDATE ss_admin_devices SET revoked_at = now() \
+         WHERE pubkey = $1 AND admin_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(pubkey)
+    .bind(admin_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Sign out every live device of the admin and return their keys.
+pub async fn revoke_all_devices(
+    conn: &mut PgConnection,
+    admin_id: Uuid,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "UPDATE ss_admin_devices SET revoked_at = now() \
+         WHERE admin_id = $1 AND revoked_at IS NULL RETURNING pubkey",
+    )
+    .bind(admin_id)
+    .fetch_all(&mut *conn)
+    .await
+}

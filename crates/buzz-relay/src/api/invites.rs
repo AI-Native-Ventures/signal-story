@@ -288,6 +288,11 @@ pub async fn mint_invite(
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let (tenant, pubkey) = authenticate(&state, &headers, "/api/invites", &body).await?;
 
+    // Signal Story's roster is written only by Signal Story code (ruling R91): no invites.
+    if crate::ss::roster::is_closed(tenant.community()) {
+        return Err(crate::ss::roster::refusal());
+    }
+
     // Authz mirrors kind:9030 (add member): owner or admin only.
     let sender_hex = pubkey.to_hex();
     let member = state
@@ -364,6 +369,12 @@ pub async fn claim_invite(
     body: axum::body::Bytes,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let (tenant, pubkey) = authenticate(&state, &headers, "/api/invites/claim", &body).await?;
+
+    // Signal Story's roster is written only by Signal Story code (ruling R91): a code, however
+    // it was minted, joins nobody. Refused before the rate limit, the code or the receipt is read.
+    if crate::ss::roster::is_closed(tenant.community()) {
+        return Err(crate::ss::roster::refusal());
+    }
 
     if claim_rate_limited(&state, tenant.community(), &pubkey) {
         return Err(api_error(
@@ -550,8 +561,7 @@ mod postgres_tests {
         body::{to_bytes, Body},
         http::{header, Request, StatusCode},
     };
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    use hmac::{Hmac, KeyInit, Mac};
+    use base64::Engine;
     use nostr::{EventBuilder, EventId, Keys, Kind, Tag};
     use serde_json::Value;
     use sha2::{Digest, Sha256};
@@ -559,7 +569,7 @@ mod postgres_tests {
     use tower::ServiceExt;
     use uuid::Uuid;
 
-    use crate::invite_token::{derive_invite_key, InvitePayload, MAX_INVITE_TTL_SECS};
+    use crate::invite_token::MAX_INVITE_TTL_SECS;
 
     use crate::router::build_router;
     use crate::state::AppState;
@@ -909,6 +919,50 @@ mod postgres_tests {
         }
     }
 
+    /// Ruling R91: the Signal Story roster is written only by Signal Story code, so neither
+    /// minting nor claiming an invite works there, even for a key that holds an owner row (what a
+    /// `RELAY_OWNER_PUBKEY` bootstrap would have left). 403 `roster_closed`, `{error, message}`.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_signal_story_roster_refuses_invites() {
+        let host = format!("invites-roster-{}.example", Uuid::new_v4().simple());
+        let owner = Keys::generate();
+        let joiner = Keys::generate();
+        let state = invite_test_state(&host)
+            .await
+            .expect("requires reachable Postgres and relay test state");
+        let ss = buzz_core::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID);
+        state
+            .db
+            .add_relay_member(ss, &owner.public_key().to_hex(), "owner", None)
+            .await
+            .expect("seed an owner row in the Signal Story roster");
+
+        for (path, keys, body) in [
+            ("/api/invites", &owner, serde_json::json!({})),
+            (
+                "/api/invites/claim",
+                &joiner,
+                serde_json::json!({ "code": "v2.anything" }),
+            ),
+        ] {
+            let response = post_json(state.clone(), &host, path, keys, body.to_string()).await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+            let json = read_json(response).await;
+            assert_eq!(json["error"], "roster_closed", "{path}: {json}");
+            assert_eq!(json.as_object().map(|o| o.len()), Some(2), "{path}: {json}");
+        }
+        assert!(
+            state
+                .db
+                .get_relay_member(ss, &joiner.public_key().to_hex())
+                .await
+                .expect("roster read")
+                .is_none(),
+            "nobody joined"
+        );
+    }
+
     #[test]
     fn mint_fence_errors_map_to_temporary_unavailability() {
         let (status, body) = super::map_mint_error(buzz_db::DbError::AccessDenied(
@@ -920,41 +974,6 @@ mod postgres_tests {
             body.0.get("error").and_then(Value::as_str),
             Some("community writes are temporarily unavailable")
         );
-    }
-
-    #[tokio::test]
-    #[ignore = "requires Postgres"]
-    async fn malformed_and_unknown_v2_codes_are_forbidden_without_v1_fallback() {
-        let host = format!("invites-v2-invalid-{}.example", Uuid::new_v4().simple());
-        let joiner = Keys::generate();
-        let state = invite_test_state(&host)
-            .await
-            .expect("requires reachable Postgres and relay test state");
-        let unknown = format!("v2.{}", URL_SAFE_NO_PAD.encode([9_u8; 32]));
-
-        for code in [
-            "v2.".to_string(),
-            "v2.not-base64!".to_string(),
-            format!("v2.{}", URL_SAFE_NO_PAD.encode([9_u8; 31])),
-            unknown,
-        ] {
-            let response = post_json(
-                state.clone(),
-                &host,
-                "/api/invites/claim",
-                &joiner,
-                serde_json::json!({ "code": code }).to_string(),
-            )
-            .await;
-            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{code}");
-            assert_eq!(
-                read_json(response)
-                    .await
-                    .get("error")
-                    .and_then(Value::as_str),
-                Some("invite_invalid")
-            );
-        }
     }
 
     #[tokio::test]
@@ -1414,38 +1433,6 @@ mod postgres_tests {
 
     #[tokio::test]
     #[ignore = "requires Postgres"]
-    async fn claim_rejects_invalid_code() {
-        let host = format!("invites-{}.example", Uuid::new_v4().simple());
-        let joiner = Keys::generate();
-        let Some(state) = invite_test_state(&host).await else {
-            return;
-        };
-
-        let body = serde_json::json!({ "code": "garbage.code" }).to_string();
-        let response = post_json(state.clone(), &host, "/api/invites/claim", &joiner, body).await;
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        let json = read_json(response).await;
-        assert_eq!(
-            json.get("error").and_then(Value::as_str),
-            Some("invite_invalid")
-        );
-
-        let community = state
-            .db
-            .lookup_community_by_host(&host)
-            .await
-            .expect("lookup")
-            .expect("community exists");
-        let is_member = state
-            .db
-            .is_relay_member(community.id, &joiner.public_key().to_hex())
-            .await
-            .expect("member check");
-        assert!(!is_member, "invalid code must not admit anyone");
-    }
-
-    #[tokio::test]
-    #[ignore = "requires Postgres"]
     async fn code_minted_for_one_community_fails_on_another() {
         let host_a = format!("invites-a-{}.example", Uuid::new_v4().simple());
         let host_b = format!("invites-b-{}.example", Uuid::new_v4().simple());
@@ -1487,78 +1474,6 @@ mod postgres_tests {
         let body = serde_json::json!({ "code": code }).to_string();
         let response = post_json(state, &host_b, "/api/invites/claim", &joiner, body).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    }
-
-    /// Forge an already-expired invite payload signed with the relay's derived
-    /// invite key. `mint_invite` clamps ttl to 60s minimum, so the only way to
-    /// produce an expired code is to build the payload by hand at the token
-    /// layer.
-    fn forge_expired_invite_code(
-        state: &AppState,
-        community: buzz_core::CommunityId,
-        seconds_ago: u64,
-    ) -> String {
-        let key = derive_invite_key(&state.relay_keypair);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_secs();
-        let payload = InvitePayload {
-            c: community.as_uuid().to_string(),
-            r: "member".to_string(),
-            e: now.saturating_sub(seconds_ago),
-            n: "test-nonce".to_string(),
-        };
-        let payload_bytes = serde_json::to_vec(&payload).expect("payload serializes");
-        let mut mac =
-            <Hmac<Sha256> as KeyInit>::new_from_slice(&key).expect("HMAC accepts any key size");
-        mac.update(&payload_bytes);
-        let mac_bytes = mac.finalize().into_bytes();
-        format!(
-            "{}.{}",
-            URL_SAFE_NO_PAD.encode(&payload_bytes),
-            URL_SAFE_NO_PAD.encode(mac_bytes),
-        )
-    }
-
-    /// Endpoint-level proof that expired codes (with a valid MAC) are
-    /// rejected by `/api/invites/claim` with the distinguishable
-    /// `invite_expired` body, and do not admit the caller.
-    #[tokio::test]
-    #[ignore = "requires Postgres"]
-    async fn claim_rejects_expired_code() {
-        let host = format!("invites-{}.example", Uuid::new_v4().simple());
-        let joiner = Keys::generate();
-        let state = invite_test_state(&host)
-            .await
-            .expect("requires reachable Postgres and relay test state");
-        let community = state
-            .db
-            .lookup_community_by_host(&host)
-            .await
-            .expect("lookup")
-            .expect("community exists");
-        let code = forge_expired_invite_code(&state, community.id, 10);
-
-        let body = serde_json::json!({ "code": code }).to_string();
-        let response = post_json(state.clone(), &host, "/api/invites/claim", &joiner, body).await;
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        let json = read_json(response).await;
-        // The expired branch is deliberately distinguishable from the generic
-        // `invite_invalid` so the UX can prompt the user for a fresh link
-        // without becoming a MAC oracle.
-        assert_eq!(
-            json.get("error").and_then(Value::as_str),
-            Some("invite_expired"),
-            "expired branch must be distinguishable from generic invalid",
-        );
-
-        let is_member = state
-            .db
-            .is_relay_member(community.id, &joiner.public_key().to_hex())
-            .await
-            .expect("member check");
-        assert!(!is_member, "expired code must not admit anyone");
     }
 
     /// NIP-98 replay guard that returns `Ok(true)` the first time a given
@@ -1671,63 +1586,6 @@ mod postgres_tests {
         assert_eq!(
             json.get("error").and_then(Value::as_str),
             Some("NIP-98: replay detected"),
-        );
-    }
-
-    /// Endpoint-level proof that `/api/invites/claim` enforces the per-pubkey
-    /// fixed-window rate limit — the same joiner probing the endpoint hits
-    /// 429 on the `CLAIM_RATE_LIMIT + 1`th attempt inside the window.
-    ///
-    /// We use invalid codes throughout so no membership state can change; the
-    /// limiter runs before code verification, so the transition from
-    /// `invite_invalid` (403) to `too many invite claim attempts` (429) proves
-    /// the limiter guard is on the request path and fires on repeat pubkey.
-    #[tokio::test]
-    #[ignore = "requires Postgres"]
-    async fn claim_rate_limit_fires_on_repeat_pubkey() {
-        let host = format!("invites-{}.example", Uuid::new_v4().simple());
-        let joiner = Keys::generate();
-        let state_arc = invite_test_state(&host)
-            .await
-            .expect("requires reachable Postgres and relay test state");
-        // Fresh limiter with the production limit so the assertion pins the
-        // in-endpoint threshold, not a test-only budget.
-        let mut state_owned =
-            Arc::try_unwrap(state_arc).unwrap_or_else(|_| panic!("sole owner of AppState"));
-        state_owned.invite_claim_rate_limiter = Arc::new(claim_cache(
-            super::CLAIM_RATE_CACHE_CAPACITY,
-            super::CLAIM_RATE_WINDOW,
-        ));
-        let state = Arc::new(state_owned);
-
-        let body = serde_json::json!({ "code": "garbage.code" }).to_string();
-        for _ in 0..CLAIM_RATE_LIMIT {
-            let response = post_json(
-                state.clone(),
-                &host,
-                "/api/invites/claim",
-                &joiner,
-                body.clone(),
-            )
-            .await;
-            assert_eq!(
-                response.status(),
-                StatusCode::FORBIDDEN,
-                "attempts up to the limit should reach code verification and be rejected as invalid",
-            );
-            let json = read_json(response).await;
-            assert_eq!(
-                json.get("error").and_then(Value::as_str),
-                Some("invite_invalid"),
-            );
-        }
-
-        let over_limit = post_json(state, &host, "/api/invites/claim", &joiner, body).await;
-        assert_eq!(over_limit.status(), StatusCode::TOO_MANY_REQUESTS);
-        let json = read_json(over_limit).await;
-        assert_eq!(
-            json.get("error").and_then(Value::as_str),
-            Some("too many invite claim attempts, slow down"),
         );
     }
 

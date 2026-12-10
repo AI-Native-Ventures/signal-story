@@ -1,14 +1,14 @@
 // The sections of Rules and timers. The frame (RulesFrame.tsx) knows nothing about any one section: it takes a list of
 // `RulesSection`s and draws them in board order under one unsaved bar. Each section is made by a hook (it holds its own
-// draft). One Save press asks every dirty section for its patch, joins them and writes once (all or nothing). Phase 4
-// adds "When a payment fails" and "Posts we put up for clients" by replacing the two board crops below with its own hooks,
-// one line each.
+// draft). One Save press asks every dirty section for its patch, joins them and writes once (all or nothing). "When a
+// payment fails" and "Posts we put up for clients" are Phase 4's (settings/sections/, P4-T17): one line each below.
 import type { ReactNode } from "react";
 import { useFreePreviewsSection } from "./FreePreviewsSection.tsx";
-import { usePaymentFailsCrop, usePostsCrop } from "./BoardCrops.tsx";
 import { useQuietSection } from "./QuietSection.tsx";
 import type { RulesPatch, RulesTimersVm } from "./RulesTimersScreen.vm.ts";
 import { useSendingSection } from "./SendingSection.tsx";
+import { usePaymentFailureSection } from "../sections/PaymentFailureSection.tsx";
+import { usePostsPolicySection } from "../sections/PostsPolicySection.tsx";
 
 export type RulesSection = {
   /** quiet, payment_fails, posts, sending, free_previews. */
@@ -35,14 +35,11 @@ export type RulesSectionContext = { vm: RulesTimersVm };
 
 export type RulesSectionHook = (context: RulesSectionContext) => RulesSection;
 
-/**
- * The sections the screen draws. A fixed list, so the hooks run in the same order every render. Phase 4 swaps the two crops
- * for its own hooks here.
- */
+/** The sections the screen draws. A fixed list, so the hooks run in the same order every render. */
 export const RULES_SECTION_HOOKS: readonly RulesSectionHook[] = [
   useQuietSection,
-  usePaymentFailsCrop,
-  usePostsCrop,
+  usePaymentFailureSection,
+  usePostsPolicySection,
   useSendingSection,
   useFreePreviewsSection,
 ];

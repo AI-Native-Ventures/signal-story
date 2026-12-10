@@ -378,6 +378,7 @@ fn map_relay_admin_error(error: super::relay_admin::RelayAdminError) -> IngestEr
         }
         RelayAdminError::Rejected(reason) => IngestError::Rejected(format!("invalid: {reason}")),
         RelayAdminError::Internal(reason) => IngestError::Internal(format!("error: {reason}")),
+        RelayAdminError::RosterClosed => IngestError::Rejected(crate::ss::roster::nostr_refusal()),
     }
 }
 
@@ -3357,6 +3358,21 @@ mod postgres_tests {
                 );
             }
             other => panic!("validation failure must map to Rejected, got {other:?}"),
+        }
+    }
+
+    /// Ruling R91: a roster command refused for the Signal Story community reaches the client as
+    /// `OK false` with `roster_closed: ...`, not as a generic `invalid:` rejection.
+    #[test]
+    fn a_closed_roster_command_is_answered_with_the_roster_closed_code() {
+        let mapped =
+            map_relay_admin_error(super::super::relay_admin::RelayAdminError::RosterClosed);
+        match mapped {
+            IngestError::Rejected(msg) => {
+                assert!(msg.starts_with("roster_closed: "), "{msg}");
+                assert!(!msg.contains("invalid"), "{msg}");
+            }
+            other => panic!("a closed roster must map to Rejected, got {other:?}"),
         }
     }
 

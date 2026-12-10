@@ -1,0 +1,38 @@
+{
+  "needsCount": 5,
+  "tiles": {
+    "payingClients": 2,
+    "openQuestions": 1,
+    "slowestAnswer": "3 hours"
+  },
+  "money": {
+    "paysCents": 100000,
+    "payoutCents": 40000,
+    "perClientCents": 20000
+  },
+  "rows": [
+    {
+      "id": "support-1",
+      "client": "Nomsa Beauty",
+      "supporterId": "thabo",
+      "supporter": "Thabo M.",
+      "since": "2026-12-05",
+      "openQuestions": 1,
+      "answersIn": { "text": "3 hours", "slow": true }
+    },
+    {
+      "id": "support-2",
+      "client": "Royal Funeral Services",
+      "supporterId": "lerato",
+      "supporter": "Lerato K.",
+      "since": "2026-11-20",
+      "openQuestions": 0,
+      "answersIn": { "text": "40 min", "slow": false }
+    }
+  ],
+  "room": [
+    { "id": "thabo", "name": "Thabo M.", "taking": 1, "max": 5 },
+    { "id": "lerato", "name": "Lerato K.", "taking": 1, "max": 5 },
+    { "id": "sipho", "name": "Sipho N.", "taking": 0, "max": 5 }
+  ]
+}

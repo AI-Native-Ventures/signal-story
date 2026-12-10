@@ -214,8 +214,11 @@ nak req -k 1059 --tag "p=<your-hex-pubkey>" \
 ## Relay Membership (NIP-43)
 
 When `BUZZ_REQUIRE_RELAY_MEMBERSHIP=true`, every authenticated connection is checked against the
-`relay_members` table. In today's single-community deployment this is the relay-wide member list; in multi-community mode the same rule is scoped to the host-derived community. Only pubkeys with a row for that community may use that community. The relay owner
-is bootstrapped automatically from `RELAY_OWNER_PUBKEY` on startup.
+`relay_members` table. In today's single-community deployment this is the relay-wide member list; in multi-community mode the same rule is scoped to the host-derived community. Only pubkeys with a row for that community may use that community. In Colony the relay owner
+is bootstrapped automatically from `RELAY_OWNER_PUBKEY` on startup. Signal Story (ruling R91) has no
+roster owner: setting `RELAY_OWNER_PUBKEY` stops the relay at startup, and the member list is written
+only by Signal Story code. Its first admin is made with
+`buzz-relay ss-bootstrap-admin --email <email> --name <name>` and signs in by e-mailed link.
 
 ### CLI: Managing Members
 
@@ -252,7 +255,7 @@ docker compose exec relay buzz-admin list-members
 | 0 | Success |
 | 1 | Validation error (bad pubkey, bad role, usage error) |
 | 2 | Not found (remove: member does not exist) |
-| 3 | Cannot remove relay owner (use `RELAY_OWNER_PUBKEY` to change owner) |
+| 3 | Cannot remove relay owner (Colony: use `RELAY_OWNER_PUBKEY` to change owner; Signal Story has no roster owner and refuses to start when it is set, R91) |
 | 4 | Role mismatch (`--role` check failed) |
 | 5 | DB/Redis/internal error |
 
