@@ -123,6 +123,29 @@ where
     set_checked(db, key, value, actor, None).await
 }
 
+/// Take the key locks of every key in `keys`, in one fixed order (sorted by key, each once), inside
+/// the caller's transaction. The locks last until that transaction ends, and [`set_checked`] takes
+/// the same lock again for its key without waiting when the session already holds it.
+///
+/// This is the only way code outside this file takes a setting key lock: `ss_settings` has one
+/// writer path (this file), which validates, locks, versions and logs, and the source guard
+/// `only_set_checked_appends_to_ss_settings` keeps `buzz_db::ss_settings::lock_key` out of every
+/// other file. A caller that has to read two settings and then write them under one decision (a
+/// sending window, whose start must stay before its end) locks them all here first, so two such
+/// callers queue in the same order and cannot deadlock or read each other's half.
+pub(crate) async fn lock_keys(
+    conn: &mut sqlx::PgConnection,
+    keys: &[&str],
+) -> Result<(), sqlx::Error> {
+    let mut keys: Vec<&str> = keys.to_vec();
+    keys.sort_unstable();
+    keys.dedup();
+    for key in keys {
+        buzz_db::ss_settings::lock_key(conn, key).await?;
+    }
+    Ok(())
+}
+
 /// [`set_in_tx`] with an optional compare-and-set: when `expected_version` is given and is not the
 /// version in force once this change holds the key's lock, nothing is stored and the result is
 /// [`SettingError::Stale`] with the version and value now in force. Two admins who both loaded

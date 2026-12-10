@@ -872,11 +872,9 @@ async fn rules_settings_two_batches_on_the_two_window_ends_never_leave_start_aft
 
     // Hold both window keys, in sorted order, in a transaction of our own.
     let mut hold = rig.app.db.app.begin().await.expect("begin");
-    for key in [end, start] {
-        buzz_db::ss_settings::lock_key(&mut hold, key)
-            .await
-            .expect("hold the window locks");
-    }
+    crate::ss::settings::lock_keys(&mut hold, &[end, start])
+        .await
+        .expect("hold the window locks");
     let only_start = rig.batch(json!([{"key": start, "value": "16:00", "expectedVersion": 2}]));
     let only_end = rig.batch(json!([{"key": end, "value": "15:00", "expectedVersion": 2}]));
     let release = async {

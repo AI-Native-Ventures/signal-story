@@ -269,13 +269,10 @@ async fn post_batch(State(state): State<RulesState>, me: CurrentAdmin, body: Byt
             window_keys.push(window.end);
         }
     }
-    window_keys.sort_unstable();
-    window_keys.dedup();
-    for key in window_keys {
-        if let Err(e) = buzz_db::ss_settings::lock_key(&mut tx, key).await {
-            tracing::error!(error = %e, key, "rules settings window lock failed");
-            return internal();
-        }
+    // `lock_keys` sorts and dedupes, so every batch takes the same locks in the same order.
+    if let Err(e) = crate::ss::settings::lock_keys(&mut tx, &window_keys).await {
+        tracing::error!(error = %e, "rules settings window lock failed");
+        return internal();
     }
     // The two ends of a window must be in order, against the other end's value now if it is not
     // part of this batch.
