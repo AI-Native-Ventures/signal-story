@@ -295,6 +295,95 @@
       "when": "When"
     }
   },
+  "p5": {
+    "entrepreneurs": {
+      "oneIn": "1 in {n}",
+      "payout": {
+        "commission": "Commission",
+        "due": "Due {day}",
+        "past": "Past payouts",
+        "review": "Review and pay",
+        "supportMany": "Support pay, {count} clients",
+        "supportOne": "Support pay, {count} client",
+        "title": "{month} payout"
+      },
+      "people": {
+        "chips": {
+          "active": "Active",
+          "everyone": "Everyone",
+          "joining": "Joining",
+          "label": "Show people",
+          "paused": "Paused"
+        },
+        "invite": "Invite",
+        "monthLabel": "Month",
+        "shareOutCalls": "Share out calls",
+        "shareOutFailed": "The calls were not shared out. Try again.",
+        "sort": {
+          "by": {
+            "callsWaiting": "calls waiting",
+            "clients": "clients",
+            "closedThisMonth": "closed this month",
+            "earns": "earns",
+            "name": "name"
+          },
+          "label": "Sort: {by}"
+        },
+        "table": {
+          "bringsIn": "Brings in a month",
+          "clients": "Clients",
+          "closed": "Closed this month",
+          "closes": "Closes",
+          "earns": "Earns a month",
+          "label": "People",
+          "last": "Last active",
+          "person": "Entrepreneur",
+          "status": "Status",
+          "supports": "Supports",
+          "waiting": "Calls waiting",
+          "week": "Calls this week"
+        },
+        "waitingBar": "{name}: {waiting} of {max} calls waiting"
+      },
+      "queue": {
+        "askedForPerson": "Asked for a person",
+        "calledNoAnswer": "Called 3 times, no answer",
+        "commissionQueries": "Commission queries",
+        "needsYou": "Needs you",
+        "notGiven": "Not given to anyone yet",
+        "offerIgnored": "Offer ignored 72 hours",
+        "open": "Open queue",
+        "previewUnopened": "Preview unopened 72 hours",
+        "shareOut": "Share out",
+        "title": "Call queue"
+      },
+      "tabs": {
+        "applications": "Applications",
+        "commission": "Commission",
+        "label": "Entrepreneurs pages",
+        "payouts": "Payouts",
+        "people": "People",
+        "support": "Support",
+        "trial": "Trial calls"
+      },
+      "tiles": {
+        "aMonth": "A month",
+        "active": "Active",
+        "bringIn": "They bring in",
+        "callsWaiting": "Calls waiting",
+        "closed": "Clients they closed",
+        "closedShare": "{percent}% of all clients",
+        "closes": "Calls that close",
+        "closesDown": "Down from 1 in {n}",
+        "closesUp": "Up from 1 in {n}",
+        "joiningMore": "{count} more joining",
+        "oldest": "Oldest: {age}",
+        "owed": "Owed for {month}",
+        "paidOn": "Paid on {day}"
+      },
+      "title": "Entrepreneurs"
+    }
+  },
   "p6": {
     "agentFrame": {
       "agents": "Agents",
