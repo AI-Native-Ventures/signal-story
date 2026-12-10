@@ -75,7 +75,7 @@ test("every block reason has a plain sentence, none show internals", () => {
     describeHostFailure(
       new Error("Link-local and cloud metadata addresses cannot be opened"),
     ),
-    "Colony does not open link-local or cloud metadata addresses.",
+    "Signal Story does not open link-local or cloud metadata addresses.",
   );
   assert.deepEqual(
     describePageError(
@@ -85,7 +85,7 @@ test("every block reason has a plain sentence, none show internals", () => {
     ),
     {
       title: "This address can't be opened here",
-      hint: "Colony does not open link-local or cloud metadata addresses.",
+      hint: "Signal Story does not open link-local or cloud metadata addresses.",
       detail: null,
     },
   );

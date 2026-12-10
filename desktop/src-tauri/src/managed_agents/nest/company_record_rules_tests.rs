@@ -20,7 +20,7 @@ const GUIDELINE: &str = "**Company records are commands, not files**";
 #[test]
 fn managed_agents_md_section_carries_the_company_record_rules_once() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
     let agents_md = root.join("AGENTS.md");
 
@@ -40,7 +40,7 @@ fn managed_agents_md_section_carries_the_company_record_rules_once() {
 #[test]
 fn fresh_agents_md_no_longer_presents_the_folders_as_the_home_of_company_records() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     let written = fs::read_to_string(root.join("AGENTS.md")).unwrap();
@@ -55,7 +55,7 @@ fn fresh_agents_md_no_longer_presents_the_folders_as_the_home_of_company_records
 #[test]
 fn agents_md_written_by_the_previous_release_gets_the_guideline_and_keeps_its_notes() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
     let agents_md = root.join("AGENTS.md");
 
@@ -108,7 +108,7 @@ fn cli_skill_teaches_goals_and_the_weekly_review() {
 #[test]
 fn skill_written_by_the_previous_release_is_regenerated_with_goals_and_reviews() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What 3.0.29 left on disk: the skill without them, at version 22.

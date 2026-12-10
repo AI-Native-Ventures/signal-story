@@ -241,7 +241,7 @@ pub struct AuthenticateArgs {
 #[derive(Debug, Parser)]
 #[command(
     name = "buzz-acp",
-    about = "ACP harness that bridges Buzz events to AI agents"
+    about = "ACP harness that bridges Signal Story events to AI agents"
 )]
 pub struct CliArgs {
     #[arg(long, env = "BUZZ_RELAY_URL", default_value = "ws://localhost:3000")]
@@ -295,11 +295,11 @@ pub struct CliArgs {
     )]
     pub system_prompt_file: Option<PathBuf>,
 
-    /// Owner-supplied business context for a Colony managed agent.
+    /// Owner-supplied business context for a Signal Story managed agent.
     #[arg(long, env = "COLONY_BUSINESS_PROFILE", hide = true)]
     pub business_profile: Option<String>,
 
-    /// Role facts for a hired Colony employee (title, job, always-ask list,
+    /// Role facts for a hired Signal Story employee (title, job, always-ask list,
     /// manager, home channel, goal, on-hire sources, plan length) as JSON from
     /// the host. Rendered as a `<colony-role>` block after the business profile.
     #[arg(long, env = "COLONY_ROLE_CONTEXT", hide = true)]
@@ -435,7 +435,7 @@ pub struct CliArgs {
     pub no_memory: bool,
 
     /// Disable the `<base>` platform-context section prepended to every prompt.
-    /// When set, agents receive only the persona `<agent-instructions>` prompt with no Buzz orientation.
+    /// When set, agents receive only the persona `<agent-instructions>` prompt with no Signal Story orientation.
     #[arg(long, env = "BUZZ_ACP_NO_BASE_PROMPT")]
     pub no_base_prompt: bool,
 
@@ -524,7 +524,7 @@ pub struct CliArgs {
     pub exit_after_inactivity: u64,
 
     /// Where this harness runs: `mac` (default) or `cloud`. Set by the cloud
-    /// boot response on a Colony cloud machine; never set on the Mac.
+    /// boot response on a Signal Story cloud machine; never set on the Mac.
     #[arg(long, env = "COLONY_HOME", default_value = "mac", hide = true)]
     pub colony_home: String,
 
@@ -566,7 +566,7 @@ pub struct CliArgs {
     #[arg(long, env = "BUZZ_ACP_REPLAY_FLOOR")]
     pub replay_floor: Option<u64>,
 
-    /// Wake ledger file for a Colony employee: where it records the wake events
+    /// Wake ledger file for a Signal Story employee: where it records the wake events
     /// it handled, so a restart processes mentions and routine wakes that
     /// arrived while it was offline, each once. Unset: subscriptions start at
     /// the startup watermark, as before.
@@ -699,7 +699,7 @@ const SESSION_TITLE_MAX_CHARS: usize = 80;
 /// space, and the result is trimmed and capped at
 /// [`SESSION_TITLE_MAX_CHARS`]. Returns `None` when nothing printable is left.
 ///
-/// Buzz is the only guard here: Codex's own `normalize_thread_name` merely
+/// Signal Story is the only guard here: Codex's own `normalize_thread_name` merely
 /// trims, so an unbounded display name would be persisted verbatim into its
 /// thread store.
 fn sanitize_session_title(raw: &str) -> Option<String> {
@@ -855,7 +855,7 @@ fn default_agent_args(command: &str) -> Option<Vec<String>> {
     }
 }
 
-/// Per-runtime environment defaults applied when Buzz owns the agent process.
+/// Per-runtime environment defaults applied when Signal Story owns the agent process.
 ///
 /// Mirrors [`default_agent_args`]: keyed on the normalized command identity,
 /// with the merge (in `AcpClient::spawn`) giving explicit persona env and

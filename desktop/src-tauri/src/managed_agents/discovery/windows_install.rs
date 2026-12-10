@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(
             runtime_ids,
             vec!["claude", "goose"],
-            "Goose and Claude use vendor Windows installers; Colony provisions Codex privately"
+            "Goose and Claude use vendor Windows installers; Signal Story provisions Codex privately"
         );
         for (id, command) in commands {
             assert!(

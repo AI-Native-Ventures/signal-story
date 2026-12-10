@@ -43,7 +43,7 @@ async fn cmd_add_channel_draft(
 ) -> Result<(), CliError> {
     let owner_hex = client.auth_tag_owner_hex().ok_or_else(|| {
         CliError::Auth(
-            "project channel requests need the owner attestation Colony gives managed agents"
+            "project channel requests need the owner attestation Signal Story gives managed agents"
                 .into(),
         )
     })?;
@@ -70,7 +70,7 @@ async fn cmd_add_channel_draft(
         object.insert("saved".into(), false.into());
         object.insert(
             "message".into(),
-            "Project channel draft sent to Colony for owner review. The channel is not created until the owner approves it."
+            "Project channel draft sent to Signal Story for owner review. The channel is not created until the owner approves it."
                 .into(),
         );
     }
@@ -80,7 +80,7 @@ async fn cmd_add_channel_draft(
 
 // ── Buzz repo-ID grammar (bare --repo shorthand) ─────────────────────────────
 
-/// Pattern for a Buzz-hosted repo identifier (bare `--repo` shorthand).
+/// Pattern for a Signal Story-hosted repo identifier (bare `--repo` shorthand).
 /// `[a-zA-Z0-9._-]{1,64}` — no colons, so guaranteed collision-free with
 /// `30617:<owner>:<d>` full coordinates.
 fn is_bare_repo_id(s: &str) -> bool {
@@ -302,7 +302,7 @@ fn make_tag(parts: &[&str]) -> Result<Tag, CliError> {
 ///
 /// `link_slug` carries the project's d-tag on creates whose slug fits the
 /// `buzz://` link charset; the response then also carries a `link` field,
-/// which renders as a rich preview card in Colony when included in a
+/// which renders as a rich preview card in Signal Story when included in a
 /// chat message — agents announce projects with it (see base_prompt.md).
 async fn submit_project(
     client: &BuzzClient,
@@ -775,7 +775,7 @@ pub(crate) fn verify_default_repo_write(
 // ── Validation helpers ────────────────────────────────────────────────────────
 
 /// Validate a project slug: non-empty, ≤1024 bytes, verbatim.
-/// Does NOT impose the Buzz repo-ID grammar — project slugs are more permissive.
+/// Does NOT impose the Signal Story repo-ID grammar - project slugs are more permissive.
 fn validate_project_slug(slug: &str) -> Result<(), CliError> {
     if slug.is_empty() {
         return Err(CliError::Usage("project slug must not be empty".into()));

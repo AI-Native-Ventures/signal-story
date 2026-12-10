@@ -277,7 +277,7 @@ mod tests {
         run_git(
             &[
                 "-c",
-                "user.name=Colony Test",
+                "user.name=Signal Story Test",
                 "-c",
                 "user.email=test@example.com",
                 "commit",

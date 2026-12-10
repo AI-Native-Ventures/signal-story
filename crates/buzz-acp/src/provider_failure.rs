@@ -241,7 +241,7 @@ pub(crate) fn free_model_ended_notice(error: &AcpError) -> Option<String> {
 
 /// Recovery copy for an interrupted paid turn whose outcome is ambiguous.
 pub(crate) fn credits_interrupted_notice() -> &'static str {
-    "⚠️ This Colony credits turn stopped before its result was confirmed. Usage may be recovering automatically. Automatic replay was stopped; check your balance before starting a new turn."
+    "⚠️ This Signal Story credits turn stopped before its result was confirmed. Usage may be recovering automatically. Automatic replay was stopped; check your balance before starting a new turn."
 }
 
 /// Plain copy of the tagged credit notice a cloud agent posts. The desktop
@@ -252,13 +252,14 @@ pub(crate) const OUT_OF_CREDIT_COPY: &str = "Out of AI credit.";
 pub(crate) const NOTICE_TAG_NAME: &str = "colony_notice";
 
 /// The gateway words for "balance cannot fund the request" (`CreditRefusal::OutOfCredits`).
-const OUT_OF_CREDITS_MESSAGE: &str = "Out of credits. Top up to keep your Colony Agent working.";
+const OUT_OF_CREDITS_MESSAGE: &str =
+    "Out of credits. Top up to keep your Signal Story Agent working.";
 /// The gateway words for an account or session at its concurrency limit
 /// (`CreditRefusal::Busy`), which is also how a pool of rate-limited free
 /// models reaches the agent (HTTP 429).
-const BUSY_MESSAGE: &str = "Your Colony Agents are busy. Try again shortly.";
+const BUSY_MESSAGE: &str = "Your Signal Story Agents are busy. Try again shortly.";
 /// The gateway words for the deployment-wide daily ceiling (`CreditRefusal::DailyLimit`).
-const DAILY_LIMIT_MESSAGE: &str = "Colony AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents.";
+const DAILY_LIMIT_MESSAGE: &str = "Signal Story AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents.";
 
 /// Which credit refusal a tagged notice reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,15 +348,15 @@ pub(crate) fn credit_notice(
 
 fn credits_notice(message: &str) -> &'static str {
     match message {
-        "Out of credits. Top up to keep your Colony Agent working." => "Out of credits. Top up to keep your Colony Agent working.",
-        "Your Colony Agents are busy. Try again shortly." => "Your Colony Agents are busy. Try again shortly.",
+        "Out of credits. Top up to keep your Signal Story Agent working." => "Out of credits. Top up to keep your Signal Story Agent working.",
+        "Your Signal Story Agents are busy. Try again shortly." => "Your Signal Story Agents are busy. Try again shortly.",
         "Usage is being recovered automatically. This turn was stopped; do not resend it automatically." => "Usage is being recovered automatically. This turn was stopped; do not resend it automatically.",
         "This request was already charged. Its response could not be recovered. Start a new conversation turn." => "This request was already charged. Its response could not be recovered. Start a new conversation turn.",
-        "Managed session expired or unauthorized. Restart your Colony Agent." => "Managed session expired or unauthorized. Restart your Colony Agent.",
-        "Colony AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents." => "Colony AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents.",
-        "Colony credits are unavailable. Try again later." => "Colony credits are unavailable. Try again later.",
-        "Colony credits currently support bounded text and function tools. This input cannot be sent." => "Colony credits currently support bounded text and function tools. This input cannot be sent.",
-        _ => "Colony credits could not complete this turn. Automatic replay was stopped. Check your balance and restart your Colony Agent if needed.",
+        "Managed session expired or unauthorized. Restart your Signal Story Agent." => "Managed session expired or unauthorized. Restart your Signal Story Agent.",
+        "Signal Story AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents." => "Signal Story AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents.",
+        "Signal Story credits are unavailable. Try again later." => "Signal Story credits are unavailable. Try again later.",
+        "Signal Story credits currently support bounded text and function tools. This input cannot be sent." => "Signal Story credits currently support bounded text and function tools. This input cannot be sent.",
+        _ => "Signal Story credits could not complete this turn. Automatic replay was stopped. Check your balance and restart your Signal Story Agent if needed.",
     }
 }
 
@@ -593,11 +594,12 @@ mod credit_notice_tests {
 
     #[test]
     fn out_of_credit_posts_one_notice() {
-        let legacy = "⚠️ Out of credits. Top up to keep your Colony Agent working.".to_owned();
+        let legacy =
+            "⚠️ Out of credits. Top up to keep your Signal Story Agent working.".to_owned();
 
         // On a cloud machine: the short card copy, tagged outOfCredit.
         let (content, kind) = credit_notice(
-            &gateway_error("Out of credits. Top up to keep your Colony Agent working."),
+            &gateway_error("Out of credits. Top up to keep your Signal Story Agent working."),
             true,
             legacy.clone(),
         );
@@ -616,7 +618,7 @@ mod credit_notice_tests {
 
         // On the Mac the words are unchanged; only the tag is added.
         let (content, kind) = credit_notice(
-            &gateway_error("Out of credits. Top up to keep your Colony Agent working."),
+            &gateway_error("Out of credits. Top up to keep your Signal Story Agent working."),
             false,
             legacy.clone(),
         );
@@ -625,11 +627,11 @@ mod credit_notice_tests {
 
         // Other credits refusals and other failures keep their plain notice, no tag.
         for error in [
-            gateway_error("Your Colony Agents are busy. Try again shortly."),
+            gateway_error("Your Signal Story Agents are busy. Try again shortly."),
             gateway_error("anything else"),
             AcpError::AgentError {
                 code: -32001,
-                message: "Out of credits. Top up to keep your Colony Agent working.".into(),
+                message: "Out of credits. Top up to keep your Signal Story Agent working.".into(),
             },
         ] {
             let (content, kind) = credit_notice(&error, true, "plain".to_owned());

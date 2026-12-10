@@ -145,7 +145,7 @@ export const BUILTIN_ACCESS: Record<string, AccessEntry> = {
     cost: "Covered by subscription",
   },
   credits: {
-    name: "Colony credits",
+    name: "Signal Story credits",
     category: "credits",
     usedFor: "AI work for agents",
     agents: [],

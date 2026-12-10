@@ -106,7 +106,7 @@ fn unsupported_pc_step_says_so_plainly_and_points_to_git_for_windows() {
     assert_eq!(step.step, MANAGED_GIT_UNSUPPORTED_STEP);
     assert_eq!(
         step.stderr,
-        "Colony cannot set up its shell tools on this PC yet."
+        "Signal Story cannot set up its shell tools on this PC yet."
     );
     let hint = step.hint.unwrap();
     assert!(hint.contains("https://git-scm.com/download/win"), "{hint}");
@@ -175,7 +175,7 @@ fn gits_license_files_stay_and_a_notice_is_added() {
         .join("curl")
         .join("LICENSE")
         .is_file());
-    let notice = std::fs::read_to_string(final_dir.join("COLONY-NOTICE.txt")).unwrap();
+    let notice = std::fs::read_to_string(final_dir.join("SIGNAL-STORY-NOTICE.txt")).unwrap();
     assert!(notice.contains("MinGit 2.56.0.4"), "{notice}");
     assert!(notice.contains("GNU General Public License"), "{notice}");
     assert!(notice.contains("LICENSE.txt"), "{notice}");

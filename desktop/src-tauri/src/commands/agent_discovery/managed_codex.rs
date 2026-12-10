@@ -22,13 +22,13 @@ fn install_lock() -> &'static Mutex<()> {
 fn failed_step(stderr: String) -> Box<InstallStepResult> {
     Box::new(InstallStepResult {
         step: "codex".to_string(),
-        command: format!("Colony Codex runtime {MANAGED_CODEX_RUNTIME_VERSION}"),
+        command: format!("Signal Story Codex runtime {MANAGED_CODEX_RUNTIME_VERSION}"),
         success: false,
         stdout: String::new(),
         stderr,
         exit_code: None,
         hint: Some(
-            "Colony could not set up Codex. Check your connection and app-data permissions, then retry.".to_string(),
+            "Signal Story could not set up Codex. Check your connection and app-data permissions, then retry.".to_string(),
         ),
     })
 }
@@ -36,16 +36,16 @@ fn failed_step(stderr: String) -> Box<InstallStepResult> {
 fn unsupported_step() -> Box<InstallStepResult> {
     Box::new(InstallStepResult {
         step: "codex-unsupported".to_string(),
-        command: format!("Colony Codex runtime {MANAGED_CODEX_RUNTIME_VERSION}"),
+        command: format!("Signal Story Codex runtime {MANAGED_CODEX_RUNTIME_VERSION}"),
         success: false,
         stdout: String::new(),
         stderr: format!(
-            "Colony does not provide Codex for {}-{} yet",
+            "Signal Story does not provide Codex for {}-{} yet",
             std::env::consts::OS,
             std::env::consts::ARCH
         ),
         exit_code: None,
-        hint: Some("Choose an installed harness that Colony can start.".to_string()),
+        hint: Some("Choose an installed harness that Signal Story can start.".to_string()),
     })
 }
 
@@ -199,7 +199,7 @@ fn validate_runtime_tree(dir: &Path) -> Result<(), String> {
         return Err(format!("Codex CLI must be version {CODEX_CLI_VERSION}"));
     }
     let platform = crate::managed_agents::managed_codex_platform()
-        .ok_or_else(|| "Colony does not provide Codex for this platform".to_string())?;
+        .ok_or_else(|| "Signal Story does not provide Codex for this platform".to_string())?;
     let platform_cli = dir.join(format!(
         "node_modules/@openai/codex-{platform}/package.json"
     ));

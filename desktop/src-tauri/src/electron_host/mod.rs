@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn profiles_have_distinct_native_namespaces() {
-        let base = "xyz.block.buzz.app";
+        let base = "za.co.signalstory.admin";
         assert_ne!(
             profile_identifier(base, "1111111111111111"),
             profile_identifier(base, "2222222222222222")
@@ -134,7 +134,7 @@ mod tests {
         );
         assert_eq!(
             profile_identifier(base, "1234567890abcdef"),
-            "xyz.block.buzz.app.electron.1234567890abcdef"
+            "za.co.signalstory.admin.electron.1234567890abcdef"
         );
         assert_ne!(profile_identifier(base, ""), base);
     }

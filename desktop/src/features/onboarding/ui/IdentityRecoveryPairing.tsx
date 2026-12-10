@@ -180,8 +180,8 @@ export function IdentityRecoveryPairing({
             {sas.slice(0, 3)} {sas.slice(3)}
           </p>
           <p className="c3fr-note">
-            This gives this desktop permanent access to your Colony identity.
-            Only continue if you trust it.
+            This gives this desktop permanent access to your Signal Story
+            identity. Only continue if you trust it.
           </p>
           <div className="c3fr-actions">
             <FirstRunButton
@@ -277,7 +277,7 @@ export function IdentityRecoveryPairing({
               : "Waiting for your phone to scan…"}
           </div>
           <ol className="c3fr-pairing-steps">
-            <li>Open Colony on your phone.</li>
+            <li>Open Signal Story on your phone.</li>
             <li>Go to Settings, then pair a device.</li>
             <li>Scan the code and check the codes match.</li>
           </ol>

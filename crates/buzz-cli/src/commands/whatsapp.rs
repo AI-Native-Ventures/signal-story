@@ -1247,7 +1247,7 @@ fn template_text<'a>(template: &'a Value, key: &str) -> Option<&'a str> {
     template.get(key).and_then(Value::as_str)
 }
 
-/// Find the one template a reference points at. A reference is the Meta name or the Colony
+/// Find the one template a reference points at. A reference is the Meta name or the Signal Story
 /// title in any case (a link carries the Meta name and may carry a language). It never reads a
 /// number: templates are named, not numbered.
 pub(crate) fn resolve_template(
@@ -1502,7 +1502,7 @@ fn list_batch_output(
     Value::Object(output).to_string()
 }
 
-/// Templates for people: the Colony title first, the Meta name second (it is the send key
+/// Templates for people: the Signal Story title first, the Meta name second (it is the send key
 /// and only needed in details). The key order is fixed by hand because JSON maps sort keys.
 pub(crate) fn render_templates(raw: &str) -> Result<String, CliError> {
     let value: Value = serde_json::from_str(raw)

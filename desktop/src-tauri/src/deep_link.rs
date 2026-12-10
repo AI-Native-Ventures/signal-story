@@ -617,9 +617,9 @@ fn parse_nostr_bind_deep_link(url: &Url) -> Result<NostrBindDeepLinkPayload, Str
     })
 }
 
-/// Handle an incoming `colony://` or legacy `buzz://` deep link URL.
+/// Handle an incoming `signalstory://` deep link URL.
 ///
-/// Currently supports (under either scheme):
+/// Currently supports:
 /// - `connect?relay=<ws(s)://...>` — emits `deep-link-connect` to the frontend
 /// - `join?relay=<ws(s)://...>&code=<invite>` — emits `deep-link-join` to the frontend
 /// - `repo|project|pr|issue?…` — emits `deep-link-entity` to the frontend
@@ -634,6 +634,12 @@ pub(crate) fn handle_deep_link_url(app: &tauri::AppHandle, url_str: &str) {
 
     if !crate::build_identity::is_deep_link_scheme_for_build(url.scheme()) {
         eprintln!("buzz-desktop: ignoring unsupported deep link scheme: {url_str}");
+        return;
+    }
+
+    // `signalstory://app/` is the renderer's own content origin, never a link.
+    if crate::build_identity::is_internal_app_origin(url_str) {
+        eprintln!("buzz-desktop: ignoring the internal app origin as a deep link: {url_str}");
         return;
     }
 

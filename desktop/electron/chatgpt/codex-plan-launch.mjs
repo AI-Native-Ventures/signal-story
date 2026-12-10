@@ -82,7 +82,11 @@ export async function prepareCodexPlanLaunch({
     if (codexPath) childEnv.CODEX_PATH = codexPath;
     return {
       env: childEnv,
-      clientInfo: { name: "Colony", title: "Colony", version: appVersion },
+      clientInfo: {
+        name: "Signal Story",
+        title: "Signal Story",
+        version: appVersion,
+      },
       config,
       dispose: grant.revoke,
     };

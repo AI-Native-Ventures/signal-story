@@ -150,8 +150,8 @@ export function getBuzzToolInfo(title: string): BuzzToolInfo | null {
     return {
       icon: Workflow,
       label: isRead
-        ? "Reads workflow state from Colony."
-        : "Updates workflow state in Colony.",
+        ? "Reads workflow state from Signal Story."
+        : "Updates workflow state in Signal Story.",
       tone: isWrite ? "write" : "read",
     };
   }
@@ -163,8 +163,8 @@ export function getBuzzToolInfo(title: string): BuzzToolInfo | null {
     return {
       icon: Hash,
       label: isRead
-        ? "Reads channel context from the Colony relay."
-        : "Changes channel state in the Colony relay.",
+        ? "Reads channel context from the Signal Story relay."
+        : "Changes channel state in the Signal Story relay.",
       tone: isWrite ? "write" : "read",
     };
   }
@@ -176,15 +176,15 @@ export function getBuzzToolInfo(title: string): BuzzToolInfo | null {
     return {
       icon: Users,
       label: isRead
-        ? "Reads Colony identity or presence data."
-        : "Updates Colony identity or membership data.",
+        ? "Reads Signal Story identity or presence data."
+        : "Updates Signal Story identity or membership data.",
       tone: isWrite ? "write" : "admin",
     };
   }
   if (name.includes("search") || name === "get_feed") {
     return {
       icon: Search,
-      label: "Searches relay-visible Colony history.",
+      label: "Searches relay-visible Signal Story history.",
       tone: "read",
     };
   }
@@ -195,14 +195,14 @@ export function getBuzzToolInfo(title: string): BuzzToolInfo | null {
   ) {
     return {
       icon: Send,
-      label: "Publishes relay-visible Colony activity.",
+      label: "Publishes relay-visible Signal Story activity.",
       tone: "write",
     };
   }
 
   return {
     icon: MessageSquare,
-    label: isRead ? "Reads from Colony." : "Writes to Colony.",
+    label: isRead ? "Reads from Signal Story." : "Writes to Signal Story.",
     tone: isWrite ? "write" : "read",
   };
 }

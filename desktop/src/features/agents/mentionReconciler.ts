@@ -179,7 +179,7 @@ function stoppedAgentNote(agent: ManagedAgent) {
   const detail = agent.lastError?.replace(/\s+/g, " ").trim().slice(0, 240);
   return detail
     ? `${agent.name} could not answer: ${detail}`
-    : `${agent.name} stopped before answering, and Colony did not receive an error detail.`;
+    : `${agent.name} stopped before answering, and Signal Story did not receive an error detail.`;
 }
 
 export function createMentionReconciler(
@@ -271,7 +271,7 @@ export function createMentionReconciler(
   async function restartForMentions(pubkey: string, floorUnix: number) {
     const scope = deps.getScope();
     if (!scope) {
-      throw new Error("Colony is still connecting to this community.");
+      throw new Error("Signal Story is still connecting to this community.");
     }
     await deps.exclusive(pubkey, "mention restart", async () => {
       const agents = await deps.loadAgents();
@@ -296,7 +296,7 @@ export function createMentionReconciler(
   async function retryAgent(pubkey: string, floorUnix: number) {
     const scope = deps.getScope();
     if (!scope) {
-      throw new Error("Colony is still connecting to this community.");
+      throw new Error("Signal Story is still connecting to this community.");
     }
     await deps.exclusive(pubkey, "try again", async () => {
       const agents = await deps.loadAgents();
@@ -359,7 +359,7 @@ export function createMentionReconciler(
       deps.warn(`[mentionReconciler] could not check ${pubkey}`, error);
       if (run.retries >= RETRY_DELAYS_MS.length) {
         deps.report(
-          "Colony could not confirm that your agent got your message. Check your connection, then mention it again.",
+          "Signal Story could not confirm that your agent got your message. Check your connection, then mention it again.",
         );
         return;
       }
@@ -469,7 +469,7 @@ export function createMentionReconciler(
           deps.warn("[mentionReconciler] could not list agents", error);
           if (attempt >= RETRY_DELAYS_MS.length) {
             deps.report(
-              "Colony could not check your agents. Restart Colony if your agent does not answer.",
+              "Signal Story could not check your agents. Restart Signal Story if your agent does not answer.",
             );
             return;
           }

@@ -173,7 +173,7 @@ fn worker_state_dir(parent_pubkey: &str) -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| {
             let home = dirs::home_dir()?;
-            [".colony", ".buzz"]
+            [".signal-story"]
                 .iter()
                 .map(|name| home.join(name))
                 .find(|path| path.is_dir())

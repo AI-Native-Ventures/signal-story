@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const PRODUCTION_IDENTIFIER = "xyz.block.buzz.app";
+const PRODUCTION_IDENTIFIER = "za.co.signalstory.admin";
 // The build ID suffix is 17 characters including its separator, and the Rust
 // build contract caps the complete demo slug at 48 ASCII bytes.
 const MAX_DEMO_SLUG_LENGTH = 48;
@@ -10,14 +10,13 @@ const DEMO_BUILD_ID_SUFFIX_LENGTH = 17;
 const MAX_DEMO_NAME_LENGTH = MAX_DEMO_SLUG_LENGTH - DEMO_BUILD_ID_SUFFIX_LENGTH;
 
 export const productionBuildIdentity = Object.freeze({
-  productName: "Buzz",
+  productName: "Signal Story",
   identifier: PRODUCTION_IDENTIFIER,
-  deepLinkScheme: "buzz",
-  keyringService: "buzz-desktop",
-  // The legacy production nest folder. New production installs use `.colony`
-  // and installs that already have `.buzz` keep it; the native build chooses at
-  // boot (see managed_agents/nest_folder.rs). Nothing reads this field.
-  nestName: ".buzz",
+  deepLinkScheme: "signalstory",
+  keyringService: "signal-story-admin",
+  // The production nest folder (R126). Signal Story never adopts `.colony` or
+  // `.buzz`; see build_identity.rs. Nothing reads this field.
+  nestName: ".signal-story",
   cliName: "buzz",
 });
 
@@ -50,7 +49,7 @@ export function demoBuildConfig(
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const slug = `${readableSlug}-${buildId}`;
-  const productName = `Buzz ${name}`;
+  const productName = `Signal Story ${name}`;
   return {
     name,
     slug,
@@ -60,7 +59,7 @@ export function demoBuildConfig(
     identifier: `${PRODUCTION_IDENTIFIER}.demo.${slug}`,
     appDataIdentity: `${PRODUCTION_IDENTIFIER}.demo.${slug}`,
     deepLinkScheme: `buzz-demo-${slug}`,
-    keyringService: `buzz-desktop-demo.${slug}`,
+    keyringService: `signal-story-admin-demo.${slug}`,
     nestName: `.buzz-demo-${slug}`,
     cliName: `buzz-demo-${slug}`,
     tauriConfig: {

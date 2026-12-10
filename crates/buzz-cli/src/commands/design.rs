@@ -80,7 +80,7 @@ pub async fn dispatch_authenticated(
     let channel = result
         .get("channel")
         .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| CliError::Usage("Create the design with --channel <current-channel-uuid> so Colony can post its owner review card.".into()))?;
+        .ok_or_else(|| CliError::Usage("Create the design with --channel <current-channel-uuid> so Signal Story can post its owner review card.".into()))?;
     let channel_id = uuid::Uuid::parse_str(channel)
         .map_err(|_| CliError::Usage("The design review channel id is invalid.".into()))?;
     let title = result
@@ -114,7 +114,7 @@ pub async fn dispatch_authenticated(
     let event_id = event.id.to_hex();
     client.submit_event(event).await.map_err(|error| {
         CliError::Other(format!(
-            "The design is ready, but Colony could not post its review card. Run `buzz design run {project_id}` again to retry delivery: {error}"
+            "The design is ready, but Signal Story could not post its review card. Run `buzz design run {project_id}` again to retry delivery: {error}"
         ))
     })?;
     if let Some(object) = result.as_object_mut() {
@@ -127,8 +127,8 @@ pub async fn dispatch_authenticated(
 
 fn invoke_helper(command: &DesignCmd) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), CliError> {
     let app_root = dirs::data_dir()
-        .ok_or_else(|| CliError::Other("Colony app data directory is unavailable".into()))?
-        .join("Colony");
+        .ok_or_else(|| CliError::Other("Signal Story app data directory is unavailable".into()))?
+        .join("Signal Story");
     let design_root = app_root.join("design");
     std::fs::create_dir_all(&design_root).map_err(|error| {
         CliError::Other(format!("could not create design data directory: {error}"))
@@ -276,7 +276,7 @@ fn ensure_node(app_root: &Path) -> Result<PathBuf, CliError> {
     managed_node_path(app_root)
         .filter(|path| node_is_pinned(path))
         .ok_or_else(|| {
-            CliError::Other("Colony could not verify its managed Node.js runtime".into())
+            CliError::Other("Signal Story could not verify its managed Node.js runtime".into())
         })
 }
 
@@ -354,7 +354,7 @@ fn install_node_with_curl(
     let (status, _, stderr) = run_bounded(&mut curl, NODE_RUNTIME_TIMEOUT)?;
     if !status.success() {
         return Err(CliError::Other(format!(
-            "Colony could not download Node.js: {}",
+            "Signal Story could not download Node.js: {}",
             tail(&stderr)
         )));
     }
@@ -363,7 +363,7 @@ fn install_node_with_curl(
         let _ = std::fs::remove_file(&archive);
         let _ = std::fs::remove_dir_all(&staging);
         return Err(CliError::Other(
-            "Colony Node.js archive checksum did not match".into(),
+            "Signal Story Node.js archive checksum did not match".into(),
         ));
     }
     let mut tar = Command::new("tar");
@@ -372,14 +372,14 @@ fn install_node_with_curl(
     let _ = std::fs::remove_file(&archive);
     if !status.success() {
         return Err(CliError::Other(format!(
-            "Colony could not extract Node.js: {}",
+            "Signal Story could not extract Node.js: {}",
             tail(&stderr)
         )));
     }
     let extracted = staging.join(artifact.filename.trim_end_matches(".tar.gz"));
     if !extracted.join("bin/node").is_file() || !extracted.join("bin/corepack").is_file() {
         return Err(CliError::Other(
-            "Colony Node.js archive was missing node or corepack".into(),
+            "Signal Story Node.js archive was missing node or corepack".into(),
         ));
     }
     let final_dir = runtime_root.join(NODE_VERSION).join(artifact.platform);

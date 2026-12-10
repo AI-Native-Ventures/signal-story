@@ -61,7 +61,7 @@ fn only_live_receipts_of_this_install_count() {
     let dir = TempDir::new().unwrap();
     write_receipt(dir.path(), 1, 7, INSTANCE); // running, ours
     write_receipt(dir.path(), 2, 8, INSTANCE); // not running
-    write_receipt(dir.path(), 3, 9, "xyz.block.buzz.app.dev"); // another install
+    write_receipt(dir.path(), 3, 9, "za.co.signalstory.admin.dev"); // another install
     write(&dir.path().join("junk.json"), b"{ not a receipt");
     write(&dir.path().join("old.pid"), b"7\n"); // the same agent, older file
     write(&dir.path().join("reused.pid"), b"10\n"); // pid reused by something else
@@ -252,7 +252,7 @@ fn an_alive_agent_whose_environment_cannot_be_read_blocks_the_move() {
 fn an_alive_process_with_a_readable_foreign_marker_is_a_reused_pid_and_is_ignored() {
     assert!(!blocks_when(true, || Ok(environ_of(&[
         "PATH=/usr/bin",
-        "BUZZ_MANAGED_AGENT=xyz.block.buzz.app.dev",
+        "BUZZ_MANAGED_AGENT=za.co.signalstory.admin.dev",
     ]))));
     assert!(!blocks_when(true, || Ok(environ_of(&["PATH=/usr/bin"]))));
 }
@@ -260,14 +260,14 @@ fn an_alive_process_with_a_readable_foreign_marker_is_a_reused_pid_and_is_ignore
 #[test]
 fn an_alive_agent_with_this_installs_marker_blocks_the_move() {
     assert!(blocks_when(true, || Ok(environ_of(&[
-        "BUZZ_MANAGED_AGENT=xyz.block.buzz.app"
+        "BUZZ_MANAGED_AGENT=za.co.signalstory.admin"
     ]))));
 }
 
 #[test]
 fn a_dead_pid_is_ignored_whatever_its_environment_says() {
     assert!(!blocks_when(false, || Ok(environ_of(&[
-        "BUZZ_MANAGED_AGENT=xyz.block.buzz.app"
+        "BUZZ_MANAGED_AGENT=za.co.signalstory.admin"
     ]))));
     assert!(!blocks_when(false, || Ok(Vec::new())));
     assert!(!blocks_when(false, || Err(

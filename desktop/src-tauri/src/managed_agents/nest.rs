@@ -1,5 +1,5 @@
-//! Colony nest: persistent agent workspace at `~/.colony` for new installs
-//! (existing installs keep `~/.buzz`, see [`super::nest_folder`]).
+//! Signal Story nest: persistent agent workspace at `~/.signal-story`
+//! (`~/.signal-story-dev` for dev builds). It never adopts `~/.colony` or `~/.buzz`.
 //!
 //! Creates a shared knowledge directory on first launch so every
 //! Buzz-spawned agent starts with orientation (AGENTS.md) and a
@@ -99,31 +99,39 @@ const NEST_AGENTS_VERSION: u32 = 8;
 /// <number> ready_to_call`, `colony whatsapp closers`): only a person gets a call.
 /// Version 29 adds the Website design section (`colony whatsapp design next`, `host-next`).
 /// Version 30 puts the whole design and hosting workflow in it (self-check, research, real
-/// photos, one fluid page, static site from the canvas, `~/.colony/site-host.json`).
+/// photos, one fluid page, static site from the canvas, `~/.signal-story/site-host.json`).
 const NEST_SKILL_VERSION: u32 = 30;
 
 /// Prefix of the line that opens the managed section of AGENTS.md. Agents read
 /// this line, so it carries the product name.
-const BEGIN_MARKER: &str = "<!-- BEGIN COLONY MANAGED";
+const BEGIN_MARKER: &str = "<!-- BEGIN SIGNAL STORY MANAGED";
 
 /// The full opening line [`upsert_managed_section`] writes, and the line the
 /// template carries.
 const BEGIN_LINE: &str =
-    "<!-- BEGIN COLONY MANAGED - regenerated automatically, do not edit below -->";
+    "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->";
 
 /// The line that closes the managed section.
-const END_MARKER: &str = "<!-- END COLONY MANAGED -->";
+const END_MARKER: &str = "<!-- END SIGNAL STORY MANAGED -->";
 
-/// Markers that builds before the rename wrote. They are match patterns only:
-/// files written by those builds still carry them, and the section is found by
-/// them so its owner's notes survive. Nothing writes them any more, and the
-/// first refresh or upsert of a file replaces them with the markers above.
+/// Markers that builds before the rename wrote, in two generations: Colony
+/// builds wrote `COLONY MANAGED`, and the builds before them wrote `BUZZ MANAGED`.
+/// They are match patterns only: files written by those builds still carry them,
+/// and the section is found by them so its owner's notes survive and no second
+/// roster is appended. Nothing writes them any more, and the first refresh or
+/// upsert of a file replaces them with the markers above.
+const COLONY_BEGIN_MARKER: &str = "<!-- BEGIN COLONY MANAGED";
+const COLONY_END_MARKER: &str = "<!-- END COLONY MANAGED -->";
 const LEGACY_BEGIN_MARKER: &str = "<!-- BEGIN BUZZ MANAGED";
 const LEGACY_END_MARKER: &str = "<!-- END BUZZ MANAGED -->";
 
-/// Opening and closing markers of either generation, current one first.
-const BEGIN_MARKERS: [&str; 2] = [BEGIN_MARKER, LEGACY_BEGIN_MARKER];
-const END_MARKERS: [&str; 2] = [END_MARKER, LEGACY_END_MARKER];
+/// Every marker an earlier generation wrote.
+const LEGACY_BEGIN_MARKERS: [&str; 2] = [COLONY_BEGIN_MARKER, LEGACY_BEGIN_MARKER];
+const LEGACY_END_MARKERS: [&str; 2] = [COLONY_END_MARKER, LEGACY_END_MARKER];
+
+/// Opening and closing markers of every generation, current one first.
+const BEGIN_MARKERS: [&str; 3] = [BEGIN_MARKER, COLONY_BEGIN_MARKER, LEGACY_BEGIN_MARKER];
+const END_MARKERS: [&str; 3] = [END_MARKER, COLONY_END_MARKER, LEGACY_END_MARKER];
 
 /// Directory name of the generated CLI skill, under the canonical skills
 /// directory and under every harness-specific skills directory.
@@ -156,12 +164,11 @@ static NEST_DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new
 /// `OnceLock` is set exactly once.
 ///
 /// `is_dev` should be `true` when the running binary is a dev build — i.e.
-/// when the Tauri app-data directory name starts with `"xyz.block.buzz.app.dev"`.
+/// when the Tauri app-data directory name starts with `"za.co.signalstory.admin.dev"`.
 /// Pass `false` for production (signed DMG) builds.
 ///
-/// Production builds pick `~/.colony` for a new install and keep an existing
-/// `~/.buzz` (see [`nest_folder`]). The choice only reads the filesystem and
-/// is logged once, on the call that sets it.
+/// Production builds use `~/.signal-story` and dev builds `~/.signal-story-dev`
+/// (see [`nest_folder`]). The choice is logged once, on the call that sets it.
 pub fn init_nest_dir(is_dev: bool) {
     let Some(home) = dirs::home_dir() else {
         let _ = NEST_DIR.set(None);
@@ -176,8 +183,8 @@ pub fn init_nest_dir(is_dev: bool) {
     }
 }
 
-/// Returns the nest root path (`~/.colony` for a new production install,
-/// `~/.buzz` for an existing one, `~/.buzz-dev` for dev), or `None` if the
+/// Returns the nest root path (`~/.signal-story` for production,
+/// `~/.signal-story-dev` for dev), or `None` if the
 /// home directory cannot be resolved.
 ///
 /// If [`init_nest_dir`] has not been called yet (e.g. in unit tests), falls
@@ -401,7 +408,7 @@ fn ensure_skill_symlinks(_root: &Path) -> Result<(), String> {
 ///
 /// Dev builds (`is_dev = true`) use `"buzz-dev"` so that a running DMG and a
 /// concurrent dev build each own a separate link and never clobber each other —
-/// the same isolation that separates `~/.buzz` (prod) from `~/.buzz-dev` (dev).
+/// the same isolation that separates `~/.signal-story` (prod) from `~/.signal-story-dev` (dev).
 pub fn cli_link_name(is_dev: bool) -> String {
     crate::build_identity::cli_name(is_dev)
 }
@@ -412,7 +419,7 @@ pub fn cli_link_name(is_dev: bool) -> String {
 /// The link name is split by `is_dev` so that an installed DMG and a
 /// concurrently running dev build each maintain their own symlink and never
 /// overwrite each other's target — the same isolation that separates the
-/// `~/.buzz` and `~/.buzz-dev` nests (see [`NEST_DIR_DEV`]).
+/// `~/.signal-story` and `~/.signal-story-dev` nests.
 ///
 /// On every boot: replaces any existing symlink unconditionally (the `buzz` /
 /// `buzz-dev` name is our namespace), creates a new one if absent, and leaves
@@ -471,7 +478,7 @@ fn read_version_file(path: &Path) -> u32 {
 
 /// Refresh AGENTS.md static content if the template version has changed.
 ///
-/// Preserves everything from the `<!-- BEGIN COLONY MANAGED` marker onward
+/// Preserves everything from the `<!-- BEGIN SIGNAL STORY MANAGED` marker onward
 /// (the dynamic section managed by `upsert_managed_section`). Replaces
 /// only the static template content above the marker.
 ///
@@ -688,7 +695,7 @@ pub fn render_dynamic_section(
         .filter(|a| !is_archived(a, archived))
         .collect();
     let active_agents = if live.is_empty() {
-        "## Active Agents\n\n*(No agents deployed yet. Add agents in the Colony desktop app.)*"
+        "## Active Agents\n\n*(No agents deployed yet. Add agents in the Signal Story desktop app.)*"
             .to_string()
     } else {
         let mut table =
@@ -791,7 +798,10 @@ fn drop_legacy_marker_lines(content: &str) -> String {
     content
         .split_inclusive('\n')
         .filter(|line| {
-            !line.starts_with(LEGACY_BEGIN_MARKER) && !line.starts_with(LEGACY_END_MARKER)
+            !LEGACY_BEGIN_MARKERS
+                .iter()
+                .chain(LEGACY_END_MARKERS.iter())
+                .any(|marker| line.starts_with(marker))
         })
         .collect()
 }
@@ -805,7 +815,10 @@ fn drop_legacy_marker_lines(content: &str) -> String {
 fn migrate_legacy_markers(content: &str) -> String {
     let mut edits: Vec<(usize, usize, &str)> = Vec::new();
     if let Some((begin_pos, _)) = find_any_marker_at_line_start(content, &BEGIN_MARKERS) {
-        if content[begin_pos..].starts_with(LEGACY_BEGIN_MARKER) {
+        if LEGACY_BEGIN_MARKERS
+            .iter()
+            .any(|marker| content[begin_pos..].starts_with(marker))
+        {
             let line_end = content[begin_pos..]
                 .find('\n')
                 .map_or(content.len(), |p| begin_pos + p);
@@ -815,7 +828,10 @@ fn migrate_legacy_markers(content: &str) -> String {
             find_any_marker_at_line_start(&content[begin_pos..], &END_MARKERS)
         {
             let end_pos = begin_pos + end_rel;
-            if content[end_pos..].starts_with(LEGACY_END_MARKER) {
+            if LEGACY_END_MARKERS
+                .iter()
+                .any(|marker| content[end_pos..].starts_with(marker))
+            {
                 edits.push((end_pos, end_pos + end_len, END_MARKER));
             }
         }

@@ -287,7 +287,7 @@ test("settings shortcut returns without opening search dialog", async ({
   await expect(page.getByTestId("search-results")).not.toBeVisible();
 });
 
-test("mixed Buzz permalinks render as chips in the composer", async ({
+test("mixed Signal Story permalinks render as chips in the composer", async ({
   page,
 }) => {
   await page.goto("/");

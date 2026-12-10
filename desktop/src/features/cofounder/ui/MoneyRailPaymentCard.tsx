@@ -260,7 +260,7 @@ export function MoneyRailPaymentCard({ card }: { card: MoneyLinkCard }) {
               ? `Confirmed by ${card.provider.name}`
               : card.state === "payment_reported"
                 ? "Payment reported, check"
-                : `${card.provider.name} tells Colony when the customer pays`}
+                : `${card.provider.name} tells Signal Story when the customer pays`}
           </dd>
         </div>
       </dl>
