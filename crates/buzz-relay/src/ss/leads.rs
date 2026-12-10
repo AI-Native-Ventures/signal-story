@@ -1,7 +1,8 @@
 //! Leads: the list, one lead and adding one by hand.
 //!
 //! * `GET /api/ss/leads?stage=&whatsapp=&campaign=&location=&cursor=&limit=50`: one page of leads,
-//!   newest activity first, the tab counts and a `next` cursor. `stage` is a tab (`all`,
+//!   newest activity first, the tab counts (first page only: a request with a `cursor` answers
+//!   `counts: null`) and a `next` cursor. `stage` is a tab (`all`,
 //!   `notContacted`, `offerSent`, `saidBuildIt`, `previewSent`, `withEntrepreneur`, `paying`,
 //!   `lost`); the seven tabs add up to `all`. Needs `SeeHomePipelineNeeds`.
 //! * `GET /api/ss/leads/{id}`: one lead and its stage history. Needs `SeeHomePipelineNeeds`.
@@ -181,15 +182,22 @@ async fn list_leads(
         whatsapp,
     };
 
-    // The page and the counts do not depend on each other: two connections, run together.
+    // The page and the counts do not depend on each other: two connections, run together. Only
+    // the first page counts: a next page is asked for with a cursor and answers `counts: null`
+    // (the client keeps the counts of the first page), so paging never re-counts the table.
     let (page, counts) = tokio::try_join!(
         async {
             let mut conn = pool.acquire().await?;
             ss_businesses::list_leads(&mut conn, tab, &filter, after, limit).await
         },
         async {
+            if after.is_some() {
+                return Ok(None);
+            }
             let mut conn = pool.acquire().await?;
-            ss_businesses::lead_counts(&mut conn, &filter).await
+            ss_businesses::lead_counts(&mut conn, &filter)
+                .await
+                .map(Some)
         },
     )?;
     let mut rows = page;
@@ -216,7 +224,7 @@ async fn list_leads(
         .collect();
     Ok(Json(json!({
         "rows": views,
-        "counts": counts_view(&counts),
+        "counts": counts.as_ref().map(counts_view),
         "next": next,
     })))
 }

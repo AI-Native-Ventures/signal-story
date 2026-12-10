@@ -255,7 +255,8 @@ pub async fn upsert_prospect(
 }
 
 /// Turn an existing prospect into a lead: set `accepted_at` and `accepted_by` and fill the fields
-/// it has none of from `input`. Returns `false` when the business is already a lead (or gone).
+/// it has none of from `input`. The lead's last activity is now, so a lead just added by hand is
+/// at the top of the list, which sorts by newest activity. Returns `false` when the business is already a lead (or gone).
 /// A number that another business already holds fails with a unique violation on `wa_id`.
 pub async fn accept_prospect(
     conn: &mut PgConnection,
@@ -264,7 +265,7 @@ pub async fn accept_prospect(
     input: &ProspectIn,
 ) -> Result<bool, sqlx::Error> {
     let done = sqlx::query(
-        "UPDATE ss_businesses SET accepted_at = now(), accepted_by = $2, \
+        "UPDATE ss_businesses SET accepted_at = now(), accepted_by = $2, last_activity_at = now(), \
              contact_name = coalesce(contact_name, $3), email = coalesce(email, $4), \
              website = coalesce(website, $5), industry_id = coalesce(industry_id, $6), \
              location = coalesce(location, $7), wa_id = coalesce(wa_id, $8) \
@@ -430,12 +431,10 @@ const STOPPED: &str =
     "EXISTS (SELECT 1 FROM ss_stop_list s WHERE s.wa_id = b.wa_id AND s.removed_at IS NULL)";
 const STOPPED_SET: &str =
     "b.wa_id = ANY (ARRAY(SELECT s.wa_id FROM ss_stop_list s WHERE s.removed_at IS NULL))";
-const HAS_REPLY: &str =
-    "EXISTS (SELECT 1 FROM ss_threads t JOIN ss_messages m ON m.thread_id = t.id \
-     WHERE t.business_id = b.id AND m.direction = 'in')";
-const HAS_SENT: &str =
-    "EXISTS (SELECT 1 FROM ss_threads t JOIN ss_messages m ON m.thread_id = t.id \
-     WHERE t.business_id = b.id AND m.direction = 'out')";
+// The lead's message flags are kept by a trigger on ss_messages (migration 1110): a list or a
+// count never reads the messages.
+const HAS_REPLY: &str = "b.wa_has_inbound";
+const HAS_SENT: &str = "b.wa_has_outbound";
 const IN_BATCH: &str =
     "EXISTS (SELECT 1 FROM ss_daily_list_items i JOIN ss_daily_lists l ON l.id = i.list_id \
      WHERE i.business_id = b.id AND i.state IN ('candidate', 'kept', 'queued') \
@@ -677,18 +676,29 @@ pub async fn explain_lead_counts(
         .await
 }
 
+/// The counts as two grouped branches, the leads with no entrepreneur and the leads with one, so
+/// each branch is an index only scan of its own small partial index (migration 1110).
 fn counts_query(prefix: &str, filter: &LeadFilter) -> QueryBuilder<Postgres> {
     let mut q: QueryBuilder<Postgres> = QueryBuilder::new(prefix);
-    q.push(
-        "SELECT b.stage, b.entrepreneur_id IS NOT NULL AS has_entrepreneur, count(*) AS n \
-         FROM ss_businesses b WHERE b.accepted_at IS NOT NULL",
-    );
-    push_filters(&mut q, filter);
-    q.push(" GROUP BY b.stage, (b.entrepreneur_id IS NOT NULL)");
+    for (n, (has_entrepreneur, test)) in [(false, "IS NULL"), (true, "IS NOT NULL")]
+        .into_iter()
+        .enumerate()
+    {
+        if n > 0 {
+            q.push(" UNION ALL ");
+        }
+        q.push(format!(
+            "SELECT b.stage, {has_entrepreneur} AS has_entrepreneur, count(*) AS n \
+             FROM ss_businesses b \
+             WHERE b.accepted_at IS NOT NULL AND b.entrepreneur_id {test}"
+        ));
+        push_filters(&mut q, filter);
+        q.push(" GROUP BY b.stage");
+    }
     q
 }
 
-/// The WhatsApp status of each business in `ids` that has one. Three set queries over the ids (a
+/// The WhatsApp status of each business in `ids` that has one: one set query over the ids (a
 /// page), whatever the table sizes.
 pub async fn whatsapp_status(
     conn: &mut PgConnection,
@@ -698,14 +708,10 @@ pub async fn whatsapp_status(
         return Ok(Vec::new());
     }
     let rows: Vec<(Uuid, bool, bool, bool, bool)> = sqlx::query_as(
-        "WITH pick AS (SELECT id, wa_id FROM ss_businesses WHERE id = ANY($1)), \
+        "WITH pick AS (SELECT id, wa_id, wa_has_inbound, wa_has_outbound FROM ss_businesses \
+                       WHERE id = ANY($1)), \
               stopped AS (SELECT DISTINCT p.id FROM pick p \
                           JOIN ss_stop_list s ON s.wa_id = p.wa_id AND s.removed_at IS NULL), \
-              talked AS (SELECT t.business_id AS id, \
-                                bool_or(m.direction = 'in') AS replied, \
-                                bool_or(m.direction = 'out') AS sent \
-                         FROM ss_threads t JOIN ss_messages m ON m.thread_id = t.id \
-                         WHERE t.business_id = ANY($1) GROUP BY t.business_id), \
               batched AS (SELECT DISTINCT i.business_id AS id \
                           FROM ss_daily_list_items i JOIN ss_daily_lists l ON l.id = i.list_id \
                           WHERE i.business_id = ANY($1) \
@@ -713,12 +719,11 @@ pub async fn whatsapp_status(
                             AND l.status IN ('drafting', 'needs_ok', 'approved', 'held', 'sending')) \
          SELECT p.id, \
                 s.id IS NOT NULL, \
-                coalesce(k.replied, false), \
+                p.wa_has_inbound, \
                 bt.id IS NOT NULL, \
-                coalesce(k.sent, false) \
+                p.wa_has_outbound \
          FROM pick p \
          LEFT JOIN stopped s ON s.id = p.id \
-         LEFT JOIN talked k ON k.id = p.id \
          LEFT JOIN batched bt ON bt.id = p.id",
     )
     .bind(ids)

@@ -3746,6 +3746,8 @@ CREATE TABLE ss_businesses (
     entrepreneur_id     UUID,
     language            TEXT        NOT NULL DEFAULT 'en' CHECK (char_length(language) BETWEEN 2 AND 12),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    wa_has_inbound      BOOLEAN     NOT NULL DEFAULT false,
+    wa_has_outbound     BOOLEAN     NOT NULL DEFAULT false,
     -- Someone who accepted a prospect did it at some time. (The system can accept with no admin.)
     CONSTRAINT ss_businesses_accepted_by_needs_time CHECK (accepted_by IS NULL OR accepted_at IS NOT NULL)
 );
@@ -3764,6 +3766,24 @@ CREATE INDEX ss_businesses_next_to_offer_idx
     WHERE stage = 'not_contacted' AND accepted_at IS NOT NULL;
 CREATE INDEX ss_businesses_accepted_stage_idx ON ss_businesses (stage) WHERE accepted_at IS NOT NULL;
 CREATE INDEX ss_businesses_campaign_idx ON ss_businesses (campaign_id) WHERE campaign_id IS NOT NULL;
+CREATE INDEX ss_businesses_accepted_counts_idx
+    ON ss_businesses (stage)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NULL;
+CREATE INDEX ss_businesses_accepted_counts_entrepreneur_idx
+    ON ss_businesses (stage)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NOT NULL;
+CREATE INDEX ss_businesses_location_activity_idx
+    ON ss_businesses (lower(location), last_activity_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL;
+CREATE INDEX ss_businesses_replied_idx
+    ON ss_businesses (stage, entrepreneur_id, wa_id)
+    WHERE accepted_at IS NOT NULL AND wa_has_inbound;
+CREATE INDEX ss_businesses_sent_idx
+    ON ss_businesses (stage, entrepreneur_id, wa_id, id)
+    WHERE accepted_at IS NOT NULL AND wa_has_outbound AND NOT wa_has_inbound;
+CREATE INDEX ss_businesses_entrepreneur_activity_idx
+    ON ss_businesses (last_activity_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NOT NULL;
 
 CREATE TABLE ss_prospect_scores (
     business_id      UUID        NOT NULL REFERENCES ss_businesses (id),
@@ -4120,6 +4140,49 @@ CREATE TABLE ss_messages (
 );
 
 CREATE INDEX ss_messages_thread_idx ON ss_messages (thread_id, created_at DESC, id DESC);
+
+CREATE FUNCTION ss_messages_set_wa_flags() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    IF NEW.direction = 'in' THEN
+        UPDATE ss_businesses SET wa_has_inbound = true WHERE id = NEW.business_id AND NOT wa_has_inbound;
+    ELSE
+        UPDATE ss_businesses SET wa_has_outbound = true WHERE id = NEW.business_id AND NOT wa_has_outbound;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_messages_wa_flags
+    AFTER INSERT ON ss_messages
+    FOR EACH ROW EXECUTE FUNCTION ss_messages_set_wa_flags();
+
+-- Recompute both flags of every business from its messages. Returns the businesses changed.
+CREATE FUNCTION ss_businesses_rebuild_wa_flags() RETURNS BIGINT
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    changed bigint;
+BEGIN
+    UPDATE ss_businesses b
+       SET wa_has_inbound = x.has_in, wa_has_outbound = x.has_out
+      FROM (SELECT b2.id,
+                   coalesce(m.has_in, false) AS has_in,
+                   coalesce(m.has_out, false) AS has_out
+            FROM ss_businesses b2
+            LEFT JOIN (SELECT business_id,
+                              bool_or(direction = 'in') AS has_in,
+                              bool_or(direction = 'out') AS has_out
+                       FROM ss_messages GROUP BY business_id) m ON m.business_id = b2.id) x
+     WHERE x.id = b.id
+       AND (b.wa_has_inbound, b.wa_has_outbound) IS DISTINCT FROM (x.has_in, x.has_out);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),

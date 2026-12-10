@@ -50,18 +50,27 @@ struct Counts {
 
 struct Page {
     rows: Vec<Value>,
+    /// All zero when the answer carried no counts (a page after the first).
     counts: Counts,
+    /// Whether the answer carried counts at all: the first page does, a page asked for with a
+    /// cursor does not.
+    counted: bool,
     next: Option<String>,
 }
 
 impl Page {
     fn parse(body: &Value) -> Page {
         let c = &body["counts"];
+        let counted = !c.is_null();
         let n = |k: &str| {
+            if !counted {
+                return 0;
+            }
             c[k].as_i64()
                 .unwrap_or_else(|| panic!("count {k} in {body}"))
         };
         Page {
+            counted,
             rows: body["rows"].as_array().expect("rows").clone(),
             counts: Counts {
                 all: n("all"),
@@ -187,19 +196,21 @@ async fn tabs_partition_all() {
         ("all", 1120),
     ] {
         let mut total = 0;
+        let mut by_stage: std::collections::BTreeMap<String, i64> = Default::default();
         let mut cursor = String::new();
         loop {
             let page = t
                 .page(&format!("?stage={tab}&limit=200&cursor={cursor}"))
                 .await;
+            // Only the first page counts; the pages after it carry no counts.
+            assert_eq!(page.counted, cursor.is_empty(), "{tab}");
             total += page.rows.len();
             for row in &page.rows {
-                let expected = if tab == "all" {
-                    row["stage"].as_str().unwrap()
-                } else {
-                    tab
-                };
-                assert_eq!(row["stage"], expected, "{tab}: {row}");
+                let stage = row["stage"].as_str().unwrap().to_owned();
+                if tab != "all" {
+                    assert_eq!(stage, tab, "{row}");
+                }
+                *by_stage.entry(stage).or_default() += 1;
             }
             match page.next {
                 Some(next) => cursor = next,
@@ -207,6 +218,22 @@ async fn tabs_partition_all() {
             }
         }
         assert_eq!(total, want, "{tab} lists as many as it counts");
+        if tab == "all" {
+            // The all tab holds each lead once, under the tab it counts in.
+            let want_by_stage: std::collections::BTreeMap<String, i64> = [
+                ("notContacted", 32),
+                ("offerSent", 890),
+                ("saidBuildIt", 31),
+                ("previewSent", 53),
+                ("withEntrepreneur", 14),
+                ("paying", 42),
+                ("lost", 58),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+            assert_eq!(by_stage, want_by_stage);
+        }
     }
 }
 
@@ -366,9 +393,9 @@ async fn prospects_hidden() {
     assert_eq!(page.counts.all, 3);
     assert_eq!(page.counts.not_contacted, 3);
     assert_eq!(page.counts.with_entrepreneur, 0);
-    for tab in ["notContacted", "withEntrepreneur", "all"] {
+    for (tab, want) in [("notContacted", 3), ("withEntrepreneur", 0), ("all", 3)] {
         let page = t.page(&format!("?stage={tab}")).await;
-        assert!(page.rows.len() <= 3, "{tab}");
+        assert_eq!(page.rows.len(), want, "{tab}");
     }
     // By id a prospect is not found either.
     let prospect: Uuid =
@@ -459,6 +486,114 @@ async fn adding_a_lead_that_is_still_a_prospect_accepts_it() {
         (409, Some("lead_exists"))
     );
     assert_eq!(t.app.db.last_activity().await.details["promoted"], true);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_promoted_prospect_is_at_the_top_of_the_list() {
+    let t = T::new().await;
+    // A lead with activity a minute ago, and a prospect found a month ago.
+    sqlx::query(
+        "INSERT INTO ss_businesses (name, dedupe_key, area_key, source, location, accepted_at, last_activity_at) \
+         VALUES ('Recent lead', 'recent lead|soweto', 'soweto', 'scout', 'Soweto', now(), now() - interval '1 minute')",
+    )
+    .execute(&t.app.db.owner)
+    .await
+    .expect("a recent lead");
+    sqlx::query(
+        "INSERT INTO ss_businesses (name, dedupe_key, area_key, source, location, last_activity_at) \
+         VALUES ('Old prospect', 'old prospect|soweto', 'soweto', 'scout', 'Soweto', now() - interval '30 days')",
+    )
+    .execute(&t.app.db.owner)
+    .await
+    .expect("an old prospect");
+    let lead = t.add_lead("Old prospect", "071 555 0188").await;
+    let page = t.leads().await;
+    assert_eq!(
+        page.rows[0]["id"], lead["id"],
+        "the lead just taken on is first"
+    );
+    assert_eq!(page.rows.len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn business_flags_follow_the_messages_and_a_rebuild_agrees() {
+    let t = T::new().await;
+    let db = &t.app.db;
+    seed(db, "offer_sent", 4, false, true).await;
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM ss_businesses ORDER BY wa_id")
+        .fetch_all(&db.owner)
+        .await
+        .expect("ids");
+    // 0: out only, 1: in only, 2: both, 3: a thread with no message (and no flag).
+    let mut threads = Vec::new();
+    for id in &ids {
+        let thread: Uuid =
+            sqlx::query_scalar("INSERT INTO ss_threads (business_id) VALUES ($1) RETURNING id")
+                .bind(id)
+                .fetch_one(&db.owner)
+                .await
+                .expect("thread");
+        threads.push(thread);
+    }
+    for (i, directions) in [
+        (0, vec!["out"]),
+        (1, vec!["in"]),
+        (2, vec!["out", "in", "out"]),
+    ] {
+        for d in directions {
+            sqlx::query(
+                "INSERT INTO ss_messages (thread_id, business_id, direction, channel, sender_kind, body) \
+                 VALUES ($1, $2, $3, 'whatsapp', 'agent', 'hi')",
+            )
+            .bind(threads[i])
+            .bind(ids[i])
+            .bind(d)
+            .execute(&db.owner)
+            .await
+            .expect("message");
+        }
+    }
+    let flags = || async {
+        sqlx::query_as::<_, (Uuid, bool, bool)>(
+            "SELECT id, wa_has_inbound, wa_has_outbound FROM ss_businesses \
+             WHERE id = ANY($1) ORDER BY id",
+        )
+        .bind(&ids)
+        .fetch_all(&db.owner)
+        .await
+        .expect("flags")
+    };
+    let mut want: Vec<(Uuid, bool, bool)> = ids
+        .iter()
+        .copied()
+        .zip([(false, true), (true, false), (true, true), (false, false)])
+        .map(|(id, (i, o))| (id, i, o))
+        .collect();
+    want.sort_by_key(|(id, _, _)| *id);
+    assert_eq!(flags().await, want);
+    // A rebuild from the messages changes nothing ...
+    let changed: i64 = sqlx::query_scalar("SELECT ss_businesses_rebuild_wa_flags()")
+        .fetch_one(&db.owner)
+        .await
+        .expect("rebuild");
+    assert_eq!(changed, 0);
+    // ... and repairs flags that were cleared by hand.
+    sqlx::query("UPDATE ss_businesses SET wa_has_inbound = false, wa_has_outbound = false")
+        .execute(&db.owner)
+        .await
+        .expect("clear");
+    let changed: i64 = sqlx::query_scalar("SELECT ss_businesses_rebuild_wa_flags()")
+        .fetch_one(&db.owner)
+        .await
+        .expect("rebuild");
+    assert_eq!(changed, 3);
+    assert_eq!(flags().await, want);
+    // The filter reads the flags: replied is the two with an inbound message; sent is the one
+    // that was written to and never answered (replied wins over sent).
+    assert_eq!(t.page("?whatsapp=replied").await.rows.len(), 2);
+    assert_eq!(t.page("?whatsapp=sent").await.rows.len(), 1);
 }
 
 #[tokio::test]
@@ -797,27 +932,39 @@ pub(super) async fn seed_at_ten_times_launch(db: &TestDb) {
     .execute(&db.owner)
     .await
     .expect("spread campaigns, places and entrepreneurs");
-    // The rollup trigger would run 2,000,000 times: switch it off for the load and run the
-    // migration's own backfill statement afterwards (which also checks that statement at scale).
-    sqlx::raw_sql("ALTER TABLE ss_stage_events DISABLE TRIGGER ss_stage_events_rollup")
-        .execute(&db.owner)
-        .await
-        .expect("trigger off");
+    // The triggers would run 2,000,000 and 3,000,000 times: switch them off for the load and run
+    // the rebuild functions afterwards (which also measures them at scale).
+    sqlx::raw_sql(
+        "ALTER TABLE ss_stage_events DISABLE TRIGGER ss_stage_events_rollup; \
+         ALTER TABLE ss_messages DISABLE TRIGGER ss_messages_wa_flags",
+    )
+    .execute(&db.owner)
+    .await
+    .expect("triggers off");
     db.seed_stage_events(2_000_000).await;
-    let migration = include_str!("../../../../migrations/1115_ss_pipeline_rollup.sql");
-    let from = migration
-        .find("INSERT INTO ss_stage_rollup (day, campaign_key, stage, entered, moved_on)\nSELECT")
-        .expect("the backfill statement");
-    let to = migration[from..].find(";\n").expect("its end") + from + 1;
-    sqlx::raw_sql(sqlx::AssertSqlSafe(migration[from..to].to_owned()))
-        .execute(&db.owner)
-        .await
-        .expect("backfill the rollup");
-    sqlx::raw_sql("ALTER TABLE ss_stage_events ENABLE TRIGGER ss_stage_events_rollup")
-        .execute(&db.owner)
-        .await
-        .expect("trigger on");
     db.seed_messages(200_000, 3_000_000).await;
+    let t = std::time::Instant::now();
+    sqlx::query("SELECT ss_stage_rollup_rebuild()")
+        .execute(&db.owner)
+        .await
+        .expect("rebuild the rollup");
+    eprintln!("rollup rebuilt from 2,000,000 events in {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    sqlx::query("SELECT ss_businesses_rebuild_wa_flags()")
+        .execute(&db.owner)
+        .await
+        .expect("rebuild the thread flags");
+    eprintln!(
+        "thread flags rebuilt from 3,000,000 messages in {:?}",
+        t.elapsed()
+    );
+    sqlx::raw_sql(
+        "ALTER TABLE ss_stage_events ENABLE TRIGGER ss_stage_events_rollup; \
+         ALTER TABLE ss_messages ENABLE TRIGGER ss_messages_wa_flags",
+    )
+    .execute(&db.owner)
+    .await
+    .expect("triggers on");
     db.seed_stop_list(100_000).await;
     sqlx::raw_sql("VACUUM (ANALYZE) ss_stage_rollup")
         .execute(&db.owner)
@@ -916,10 +1063,50 @@ async fn leads_explain_at_500k() {
             .expect("explain");
         summary.push((name.to_owned(), report(name, lines)));
     }
+    // The second page of a list: the cursor is the last row of the first page.
+    for (name, tab, filter) in [
+        ("page 2 all, unfiltered", Tab::All, none.clone()),
+        ("page 2 offerSent", Tab::OfferSent, none.clone()),
+        ("page 2 all, by location", Tab::All, by_place.clone()),
+        (
+            "page 2 all, whatsapp replied",
+            Tab::All,
+            whatsapp(Whatsapp::Replied),
+        ),
+        (
+            "page 2 all, whatsapp inBatch",
+            Tab::All,
+            whatsapp(Whatsapp::InBatch),
+        ),
+    ] {
+        let first = ss_businesses::list_leads(&mut conn, tab, &filter, None, 50)
+            .await
+            .expect("first page");
+        let Some(last) = first.get(49) else {
+            eprintln!(
+                "---- {name}: the first page holds only {} rows, no second page",
+                first.len()
+            );
+            continue;
+        };
+        let after = || ss_businesses::After {
+            last_activity_at: last.last_activity_at,
+            id: last.id,
+        };
+        let _ = ss_businesses::explain_list_leads(&mut conn, tab, &filter, Some(after()), 50).await;
+        let lines = ss_businesses::explain_list_leads(&mut conn, tab, &filter, Some(after()), 50)
+            .await
+            .expect("explain");
+        summary.push((name.to_owned(), report(name, lines)));
+    }
     for (name, filter) in [
         ("counts, unfiltered", none.clone()),
         ("counts, by campaign", by_campaign.clone()),
         ("counts, by location", by_place.clone()),
+        ("counts, whatsapp replied", whatsapp(Whatsapp::Replied)),
+        ("counts, whatsapp inBatch", whatsapp(Whatsapp::InBatch)),
+        ("counts, whatsapp sent", whatsapp(Whatsapp::Sent)),
+        ("counts, whatsapp optedOut", whatsapp(Whatsapp::OptedOut)),
     ] {
         let _ = ss_businesses::explain_lead_counts(&mut conn, &filter).await;
         let lines = ss_businesses::explain_lead_counts(&mut conn, &filter)
