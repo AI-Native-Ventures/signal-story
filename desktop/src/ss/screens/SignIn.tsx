@@ -8,8 +8,9 @@ import {
   TextLink,
   Eyebrow,
 } from "@signal-story/ui";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import type { CSSProperties, FormEvent, MouseEvent, ReactNode } from "react";
 import type { SignInVm } from "./SignIn.vm.ts";
+import { useSyncedState } from "./useSyncedState.ts";
 
 // admin/SignIn, SignInSent and SignInExpired: a centred card on the page colour. The page layout and the "while waiting"
 // box (no library component matches: Panel outlined is 14 16 with radius 12, Card section 20 with radius 16, the board
@@ -60,31 +61,60 @@ function Page({
   children,
   aside,
   plain = false,
+  onSubmit,
 }: {
   children: ReactNode;
   aside?: ReactNode;
   plain?: boolean;
+  /** Makes the card a form (the email card), so Enter in the field and the button both submit it. */
+  onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   return (
     <div style={plain ? { ...ROOT, boxSizing: "content-box" } : ROOT}>
       <main style={plain ? { ...PAGE, boxSizing: "content-box" } : PAGE}>
-        <div style={CARD}>
-          <Card variant="auth">{children}</Card>
-        </div>
+        {onSubmit ? (
+          <form style={CARD} onSubmit={onSubmit} noValidate>
+            <Card variant="auth">{children}</Card>
+          </form>
+        ) : (
+          <div style={CARD}>
+            <Card variant="auth">{children}</Card>
+          </div>
+        )}
         {aside}
       </main>
     </div>
   );
 }
 
+/** A link-looking control that does something here instead of going somewhere: keep the click, drop the navigation. */
+function act(callback?: () => void) {
+  return (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    callback?.();
+  };
+}
+
 function Heading({ children }: { children: ReactNode }) {
   return <PageTitle surface="admin">{children}</PageTitle>;
 }
 
-function EmailForm({ vm }: { vm: SignInVm }) {
-  const [email, setEmail] = useState(vm.email);
+function EmailForm({
+  vm,
+  onSubmit,
+}: {
+  vm: SignInVm;
+  onSubmit?: (email: string) => void;
+}) {
+  const [email, setEmail] = useSyncedState(vm.email);
   return (
-    <Page plain>
+    <Page
+      plain
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (vm.state !== "sending") onSubmit?.(email.trim());
+      }}
+    >
       <Brand />
       <Heading>{t("signIn.title")}</Heading>
       <TextField
@@ -104,7 +134,15 @@ function EmailForm({ vm }: { vm: SignInVm }) {
   );
 }
 
-function Sent({ vm }: { vm: SignInVm }) {
+function Sent({
+  vm,
+  onResend,
+  onDifferentEmail,
+}: {
+  vm: SignInVm;
+  onResend?: () => void;
+  onDifferentEmail?: () => void;
+}) {
   const waiting =
     vm.resendInSeconds === undefined ? undefined : (
       <div
@@ -149,23 +187,30 @@ function Sent({ vm }: { vm: SignInVm }) {
           gap: "var(--ss-space-16)",
         }}
       >
-        <Button size="admin-34" variant="secondary" href="#again">
+        <Button
+          size="admin-34"
+          variant="secondary"
+          href="#again"
+          onClick={act(onResend)}
+        >
           {t("signIn.sent.again")}
         </Button>
-        <TextLink href="#other">{t("signIn.sent.differentEmail")}</TextLink>
+        <TextLink href="#other" onClick={act(onDifferentEmail)}>
+          {t("signIn.sent.differentEmail")}
+        </TextLink>
       </div>
     </Page>
   );
 }
 
-function Expired() {
+function Expired({ onNewLink }: { onNewLink?: () => void }) {
   return (
     <Page>
       <Brand />
       <Heading>{t("signIn.expired.title")}</Heading>
       <p style={BODY}>{t("signIn.expired.body")}</p>
       <div style={{ display: "flex" }}>
-        <Button size="admin-40" href="#new">
+        <Button size="admin-40" href="#new" onClick={act(onNewLink)}>
           {t("signIn.expired.action")}
         </Button>
       </div>
@@ -173,9 +218,30 @@ function Expired() {
   );
 }
 
+export type SignInScreenProps = {
+  vm: SignInVm;
+  /** The email card was submitted: the trimmed address. Not called while the card is sending. */
+  onSubmit?: (email: string) => void;
+  /** "Send again" on the sent card. */
+  onResend?: () => void;
+  /** "Use a different email" on the sent card. */
+  onDifferentEmail?: () => void;
+  /** "Send a new link" on the expired card. */
+  onNewLink?: () => void;
+};
+
 /** The admin sign-in card for each state of the view model. */
-export function SignInScreen({ vm }: { vm: SignInVm }) {
-  if (vm.state === "sent") return <Sent vm={vm} />;
-  if (vm.state === "expired") return <Expired />;
-  return <EmailForm vm={vm} />;
+export function SignInScreen({
+  vm,
+  onSubmit,
+  onResend,
+  onDifferentEmail,
+  onNewLink,
+}: SignInScreenProps) {
+  if (vm.state === "sent")
+    return (
+      <Sent vm={vm} onResend={onResend} onDifferentEmail={onDifferentEmail} />
+    );
+  if (vm.state === "expired") return <Expired onNewLink={onNewLink} />;
+  return <EmailForm vm={vm} onSubmit={onSubmit} />;
 }

@@ -7,6 +7,7 @@
 import { Route as rootRouteImport } from "./routes/root";
 import { Route as todayRouteImport } from "./routes/today";
 import { Route as teamRouteImport } from "./routes/team";
+import { Route as signinRouteImport } from "./routes/signin";
 import { Route as settingsRouteImport } from "./routes/settings";
 import { Route as powerRouteImport } from "./routes/power";
 import { Route as pipelineRouteImport } from "./routes/pipeline";
@@ -58,6 +59,11 @@ const todayRoute = todayRouteImport.update({
 const teamRoute = teamRouteImport.update({
   id: "/team",
   path: "/team",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const signinRoute = signinRouteImport.update({
+  id: "/signin",
+  path: "/signin",
   getParentRoute: () => rootRouteImport,
 } as any);
 const settingsRoute = settingsRouteImport.update({
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   "/pipeline": typeof pipelineRoute;
   "/power": typeof powerRoute;
   "/settings": typeof settingsRoute;
+  "/signin": typeof signinRoute;
   "/team": typeof teamRoute;
   "/today": typeof todayRoute;
   "/asks/new": typeof asksDotnewRoute;
@@ -344,6 +351,7 @@ export interface FileRoutesByTo {
   "/pipeline": typeof pipelineRoute;
   "/power": typeof powerRoute;
   "/settings": typeof settingsRoute;
+  "/signin": typeof signinRoute;
   "/team": typeof teamRoute;
   "/today": typeof todayRoute;
   "/asks/new": typeof asksDotnewRoute;
@@ -391,6 +399,7 @@ export interface FileRoutesById {
   "/pipeline": typeof pipelineRoute;
   "/power": typeof powerRoute;
   "/settings": typeof settingsRoute;
+  "/signin": typeof signinRoute;
   "/team": typeof teamRoute;
   "/today": typeof todayRoute;
   "/asks/new": typeof asksDotnewRoute;
@@ -439,6 +448,7 @@ export interface FileRouteTypes {
     | "/pipeline"
     | "/power"
     | "/settings"
+    | "/signin"
     | "/team"
     | "/today"
     | "/asks/new"
@@ -485,6 +495,7 @@ export interface FileRouteTypes {
     | "/pipeline"
     | "/power"
     | "/settings"
+    | "/signin"
     | "/team"
     | "/today"
     | "/asks/new"
@@ -531,6 +542,7 @@ export interface FileRouteTypes {
     | "/pipeline"
     | "/power"
     | "/settings"
+    | "/signin"
     | "/team"
     | "/today"
     | "/asks/new"
@@ -578,6 +590,7 @@ export interface RootRouteChildren {
   pipelineRoute: typeof pipelineRoute;
   powerRoute: typeof powerRoute;
   settingsRoute: typeof settingsRoute;
+  signinRoute: typeof signinRoute;
   teamRoute: typeof teamRoute;
   todayRoute: typeof todayRoute;
   asksDotnewRoute: typeof asksDotnewRoute;
@@ -624,6 +637,13 @@ declare module "@tanstack/react-router" {
       path: "/team";
       fullPath: "/team";
       preLoaderRoute: typeof teamRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/signin": {
+      id: "/signin";
+      path: "/signin";
+      fullPath: "/signin";
+      preLoaderRoute: typeof signinRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings": {
@@ -938,6 +958,7 @@ const rootRouteChildren: RootRouteChildren = {
   pipelineRoute: pipelineRoute,
   powerRoute: powerRoute,
   settingsRoute: settingsRoute,
+  signinRoute: signinRoute,
   teamRoute: teamRoute,
   todayRoute: todayRoute,
   asksDotnewRoute: asksDotnewRoute,

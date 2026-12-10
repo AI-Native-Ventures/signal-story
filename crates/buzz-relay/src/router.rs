@@ -219,7 +219,19 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .with_state(state.clone());
 
-    let ss_auth = crate::ss::session::SsAuth::from_state(&state);
+    // `SS_TEST_ENDPOINTS=1` (config allows it only with `SS_ENV=dev`): sign-in mail goes to an in-memory
+    // mailbox the test route reads, and no real mail is sent.
+    let test_mailbox = state
+        .config
+        .ss
+        .test_endpoints
+        .then(|| Arc::new(crate::ss::test_endpoints::TestMailbox::default()));
+    let ss_auth = crate::ss::session::SsAuth::from_state_with_mailer(
+        &state,
+        test_mailbox
+            .clone()
+            .map(|mailbox| mailbox as Arc<dyn crate::ss::email::EmailSender>),
+    );
 
     // Merge — each sub-router carries its own body limit.
     // Metrics → Trace → CORS applied once over the combined router.
@@ -236,6 +248,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(media_router)
         .merge(git_router)
         .merge(git_policy_router);
+    if let Some(mailbox) = test_mailbox {
+        merged = merged.merge(crate::ss::test_endpoints::router(mailbox));
+    }
     if let Some(admin_router) = admin_router {
         merged = merged.merge(admin_router);
     }

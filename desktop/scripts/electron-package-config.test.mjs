@@ -210,13 +210,13 @@ test("macOS package declares the deep-link schemes in Info.plist", () => {
     electronVersion: "44.4.3",
     arch: "arm64",
     extraResource: ["/tmp/staged-app/colony-native-host"],
-    deepLinkSchemes: ["colony", "buzz"],
+    deepLinkSchemes: ["colony", "buzz", "signalstory"],
   };
 
   // macOS only routes a scheme to an app that declares it in Info.plist.
   assert.deepEqual(
     createPackagerOptions({ ...base, platform: "darwin" }).protocols,
-    [{ name: "Colony link", schemes: ["colony", "buzz"] }],
+    [{ name: "Colony link", schemes: ["colony", "buzz", "signalstory"] }],
   );
   assert.equal(
     createPackagerOptions({ ...base, platform: "darwin", deepLinkSchemes: [] })
