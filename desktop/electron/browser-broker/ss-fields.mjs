@@ -905,10 +905,12 @@ function attribute(element, name) {
   return value;
 }
 
-/** A short raw attribute for enumeration: never throws, never long. */
+/** An attribute that is absent (null) or read whole: over the limit is a read limit. */
 function rawAttribute(element, name) {
   const value = element.getAttribute(name);
-  return value === null ? null : value.slice(0, 200);
+  if (value === null) return null;
+  if (value.length > MAX_ATTR) throw new ReadLimit(name);
+  return value;
 }
 
 const asciiLower = (text) => text.replace(/[A-Z]/gu, (c) => c.toLowerCase());
@@ -964,8 +966,21 @@ function isKeyWidget(element) {
   return true;
 }
 
-/** True for anything a person or an agent can type into or choose in. */
+/**
+ * True for anything a person or an agent can type into or choose in. A field
+ * whose attributes are too long to read counts as typable, so it is judged
+ * (and handed over) rather than skipped.
+ */
 export function isTypable(element) {
+  try {
+    return isTypableStrict(element);
+  } catch (error) {
+    if (error instanceof ReadLimit) return true;
+    throw error;
+  }
+}
+
+function isTypableStrict(element) {
   const tag = tagOf(element);
   if (tag === "input") return !SKIP_TYPES.has(inputType(element));
   if (tag === "textarea" || tag === "select") return true;
@@ -1063,7 +1078,8 @@ function readLabels(element) {
   try {
     own = [...(element.labels ?? [])];
   } catch {
-    own = [];
+    // A page that breaks its own labels is not read as having none.
+    throw new ReadLimit("labels");
   }
   if (own.length > MAX_LABELS) throw new ReadLimit("labels");
   for (const label of own) {
@@ -1128,6 +1144,27 @@ function surroundingRaws(node, withText, ctx) {
   return raws;
 }
 
+/**
+ * What surrounds a field: its parent element, or for a field that sits
+ * directly in a shadow root, the text of that root, the attributes of its
+ * host and the text around the host. A field with no parent at all is not read, so it is a veto.
+ */
+function parentRaws(element, ctx) {
+  const parent = element.parentElement;
+  if (parent) return surroundingRaws(parent, true, ctx);
+  const node = element.parentNode;
+  if (!node) throw new Veto("unclassified_field");
+  const raws = [...surroundingRaws(node, true, ctx)];
+  if (node.host) {
+    // References do not cross a shadow boundary, but people read across it:
+    // the text around the host counts too.
+    raws.push(...surroundingRaws(node.host, false, ctx));
+    if (node.host.parentElement)
+      raws.push(...surroundingRaws(node.host.parentElement, true, ctx));
+  }
+  return raws;
+}
+
 /** Per scan scratch space: parent text is read once per parent, not per field. */
 function newContext() {
   return { surrounding: new Map() };
@@ -1187,7 +1224,7 @@ export function classifyField(element, ctx = newContext()) {
     const acTokens = autocomplete.toLowerCase().split(/\s+/u);
     if (acTokens.includes("one-time-code")) return unsafe("otp_input");
     if (acTokens.some((t) => t.startsWith("cc-"))) return unsafe("card_form");
-    if (!isTypable(element)) return safe("not_a_field");
+    if (!isTypableStrict(element)) return safe("not_a_field");
 
     const type = tagOf(element) === "input" ? inputType(element) : "text";
     const { visible, extras } = readLabels(element);
@@ -1213,7 +1250,7 @@ export function classifyField(element, ctx = newContext()) {
     const valueKind = secretKind([attribute(element, "value")], true);
     if (valueKind) return unsafe(valueKind);
     const around = [
-      ...surroundingRaws(element.parentElement, true, ctx),
+      ...parentRaws(element, ctx),
       ...surroundingRaws(element.form, false, ctx),
     ];
     const aroundKind = secretKind(around, true);
@@ -1279,7 +1316,12 @@ export function collectFields(root, acc, depth = 0) {
       return;
     }
     const tag = tagOf(el);
-    if (tag === "iframe" || tag === "frame") {
+    if (
+      tag === "iframe" ||
+      tag === "frame" ||
+      tag === "object" ||
+      tag === "embed"
+    ) {
       acc.frames.push(el);
       continue;
     }

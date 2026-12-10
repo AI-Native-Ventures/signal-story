@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { FRESH_FIXTURES } from "./ss-fresh-fixtures.fixture.mjs";
+import { classifyField } from "./ss-fields.mjs";
 import { ORDINARY_FORMS } from "./ss-ordinary-forms.fixture.mjs";
 import { SECRET_FIXTURES } from "./ss-secret-fixtures.fixture.mjs";
 import { detect, detectReason, fieldReport, HandOver } from "./ss-handover.mjs";
@@ -1798,4 +1799,152 @@ test("what a frame holds now is read as well as what it was given", () => {
   given.querySelector("iframe").contentDocument.body.innerHTML =
     '<input type="password">';
   assert.equal(detectReason(given).reason, "password_input");
+});
+
+// ---- fix round 5: four fail-open paths -------------------------------------------
+
+const fill = (frame, html) => {
+  frame.contentDocument.body.innerHTML = html;
+};
+
+test("same-origin frames with a normal src, objects and embeds are read", () => {
+  const doc = page('<iframe src="/login"></iframe>');
+  fill(doc.querySelector("iframe"), '<input type="password">');
+  assert.equal(detectReason(doc).reason, "password_input");
+  // The same for a frame whose own page has an unlabelled field.
+  const open = page('<iframe src="account.html"></iframe>');
+  fill(open.querySelector("iframe"), '<input name="q">');
+  assert.equal(detectReason(open).reason, "unclassified_field");
+  // Objects and embeds are collected too; a readable document is read.
+  for (const html of [
+    '<object data="/login"></object>',
+    '<embed src="/login">',
+  ]) {
+    const d = page(html);
+    const el = d.querySelector("object, embed");
+    Object.defineProperty(el, "contentDocument", {
+      get: () => new JSDOM('<input type="password">').window.document,
+    });
+    assert.equal(detectReason(d).reason, "password_input", html);
+  }
+  // An unreadable same-origin frame hands over; another origin is the host's.
+  const dom = new JSDOM(
+    '<body><iframe id="a" src="/x"></iframe><iframe id="b" src="https://app.example.test/y"></iframe></body>',
+    { url: "https://app.example.test/" },
+  );
+  const cross = new JSDOM(
+    '<body><iframe src="https://other.example.test/x"></iframe></body>',
+    { url: "https://app.example.test/" },
+  ).window.document;
+  const nope = {
+    get() {
+      return null;
+    },
+  };
+  Object.defineProperty(cross.querySelector("iframe"), "contentDocument", nope);
+  assert.equal(detectReason(cross).handOver, false, "cross-origin: the host");
+  for (const id of ["a", "b"]) {
+    const d = new JSDOM(dom.serialize(), { url: "https://app.example.test/" })
+      .window.document;
+    Object.defineProperty(d.getElementById(id), "contentDocument", nope);
+    assert.equal(detectReason(d).reason, "unreadable_frame", id);
+  }
+  // A frame with no address is a page script can fill: it is read.
+  const blank = page("<iframe></iframe>");
+  fill(blank.querySelector("iframe"), '<input type="password">');
+  assert.equal(detectReason(blank).reason, "password_input");
+  // An object or embed with no address holds nothing to read.
+  assert.equal(detectReason(page("<object></object><embed>")).handOver, false);
+});
+
+test("frame addresses are cleaned the way the URL parser does before the scheme is read", () => {
+  for (const src of [
+    "java&#10;script:alert(1)",
+    "java&#9;script:alert(1)",
+    "java&#13;script:alert(1)",
+    "&#1;javascript:alert(1)",
+    "&#32;javascript:alert(1)",
+    "da&#10;ta:text/html,x",
+    "bl&#9;ob:x",
+    "abo&#10;ut:blank",
+  ]) {
+    const doc = page(`<iframe src="${src}"></iframe>`);
+    const frame = doc.querySelector("iframe");
+    Object.defineProperty(frame, "contentDocument", {
+      get: () => new JSDOM('<input type="password">').window.document,
+    });
+    assert.equal(detectReason(doc).reason, "password_input", src);
+  }
+  // The known remote frames are named after cleaning too.
+  assert.equal(
+    detectReason(page('<iframe src="https://js.str&#10;ipe.com/v3"></iframe>'))
+      .reason,
+    "card_form",
+  );
+});
+
+test("a field directly in a shadow root is read with its shadow host as the parent", () => {
+  const withText = page("<x-a></x-a>");
+  withText.querySelector("x-a").attachShadow({ mode: "open" }).innerHTML =
+    '<p>Enter your SMS code</p><input autocomplete="email">';
+  assert.equal(detectReason(withText).handOver, true);
+  const withAttr = page('<x-a data-note="verification code"></x-a>');
+  withAttr.querySelector("x-a").attachShadow({ mode: "open" }).innerHTML =
+    '<input autocomplete="email">';
+  assert.equal(detectReason(withAttr).handOver, true);
+  // Text around the host, outside the shadow boundary, is read too.
+  const around = page(
+    '<div><label for="a">Verification code</label><x-a></x-a></div>',
+  );
+  around.querySelector("x-a").attachShadow({ mode: "open" }).innerHTML =
+    '<input id="a" autocomplete="email">';
+  assert.equal(detectReason(around).handOver, true);
+  // The same field with nothing around it is fine.
+  const clean = page("<x-a></x-a>");
+  clean.querySelector("x-a").attachShadow({ mode: "open" }).innerHTML =
+    '<input autocomplete="email">';
+  assert.equal(detectReason(clean).handOver, false);
+  // A field with no parent at all is not read, so it is not safe.
+  const lone = page("").createElement("input");
+  lone.setAttribute("autocomplete", "email");
+  assert.equal(classifyField(lone).safe, false);
+});
+
+test("an attribute is never silently cut: too long hands over, role included", () => {
+  const junk = "x ".repeat(300);
+  for (const html of [
+    `<div role="${junk}textbox"></div>`,
+    `<div role="${" ".repeat(600)}textbox"></div>`,
+    `<div contenteditable="${" ".repeat(600)}"></div>`,
+    `<div tabindex="${" ".repeat(600)}0"></div>`,
+    `<input type="${" ".repeat(600)}hidden">`,
+  ])
+    assert.equal(
+      detectReason(page(html)).reason,
+      "read_limit",
+      html.slice(0, 40),
+    );
+  // A reasonable role value is still read.
+  assert.equal(
+    detectReason(page('<div role="x x x textbox" tabindex="0"></div>'))
+      .handOver,
+    true,
+  );
+});
+
+test("a labels getter that throws hands over instead of reading no labels", () => {
+  const doc = page(
+    '<div><label for="a">Verification code</label></div><div><input id="a" autocomplete="email"></div>',
+  );
+  assert.equal(detectReason(doc).handOver, true, "control: the label is read");
+  const quiet = page(
+    '<div><label for="a">Name</label></div><div><input id="a" autocomplete="email"></div>',
+  );
+  assert.equal(detectReason(quiet).handOver, false);
+  Object.defineProperty(quiet.getElementById("a"), "labels", {
+    get() {
+      throw new Error("page broke it");
+    },
+  });
+  assert.equal(detectReason(quiet).reason, "read_limit");
 });

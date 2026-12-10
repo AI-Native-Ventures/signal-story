@@ -96,11 +96,60 @@ export function fieldReport(doc) {
 const MAX_FRAME_DEPTH = 3;
 const FRAME_NEEDS_READING = /^(?:about:|javascript:|data:|blob:)/iu;
 
-/** A frame whose page the broker must read itself, or hand over. */
-function mustReadFrame(frame) {
+/**
+ * A URL attribute as the URL parser reads it: tabs and newlines removed
+ * everywhere, leading and trailing control characters and spaces trimmed. So
+ * "java\nscript:" is "javascript:".
+ */
+function cleanUrl(text) {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (code !== 9 && code !== 10 && code !== 13) out += ch;
+  }
+  let start = 0;
+  let end = out.length;
+  while (start < end && out.charCodeAt(start) <= 0x20) start += 1;
+  while (end > start && out.charCodeAt(end - 1) <= 0x20) end -= 1;
+  return out.slice(start, end);
+}
+
+const isEmbed = (frame) => {
+  const tag = String(frame.tagName ?? "").toLowerCase();
+  return tag === "object" || tag === "embed";
+};
+
+/** The address a frame, object or embed loads, cleaned. */
+function frameSource(frame) {
+  const name =
+    String(frame.tagName ?? "").toLowerCase() === "object" ? "data" : "src";
+  return cleanUrl(frame.getAttribute(name) ?? "");
+}
+
+/** True when the address is on the page's own origin, or cannot be told apart. */
+function sameOriginOrUnknown(src, frame, origin) {
+  try {
+    const base = frame.baseURI || frame.ownerDocument?.baseURI || undefined;
+    const url = new URL(src, base);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return true;
+    if (!origin || origin === "null") return true;
+    return url.origin === origin;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * A frame whose page the broker must read itself, or hand over: everything
+ * that is not plainly another origin. Objects and embeds with no address hold
+ * nothing to read.
+ */
+function mustReadFrame(frame, origin) {
   if (frame.hasAttribute("srcdoc")) return true;
-  const src = (frame.getAttribute("src") ?? "").trim();
-  return src === "" || FRAME_NEEDS_READING.test(src);
+  const src = frameSource(frame);
+  if (src === "") return !isEmbed(frame);
+  if (FRAME_NEEDS_READING.test(src)) return true;
+  return sameOriginOrUnknown(src, frame, origin);
 }
 
 /** The document inside a frame, or null when it is cross-origin or closed. */
@@ -148,6 +197,7 @@ function scanDocument(doc, acc, depth) {
   if (doc.querySelector(CAPTCHA_CONTAINERS)) return verdict("robot_check");
 
   acc.parser ??= doc.defaultView?.DOMParser;
+  acc.origin ??= doc.defaultView?.location?.origin ?? null;
   const before = acc.frames.length;
   collectFields(doc, acc);
   if (acc.tooLarge) return verdict("page_too_large");
@@ -155,11 +205,11 @@ function scanDocument(doc, acc, depth) {
   const frames = acc.frames.slice(before);
   if (acc.frames.length > MAX_FRAMES) return verdict("page_too_large");
   for (const frame of frames) {
-    const kind = frameKind(frame.getAttribute("src") ?? "");
+    const kind = frameKind(frameSource(frame));
     if (kind) return verdict(kind);
   }
   for (const frame of frames) {
-    if (!mustReadFrame(frame)) continue;
+    if (!mustReadFrame(frame, acc.origin)) continue;
     if (depth >= MAX_FRAME_DEPTH) return verdict("unreadable_frame");
     // The page the frame holds now, and the markup it was given: both are read.
     const inner = frameDocument(frame);
