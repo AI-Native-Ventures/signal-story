@@ -51,7 +51,7 @@ pub const AGENT_SEED: [(&str, i32); 7] = [
 /// Write one admin activity line inside the caller's transaction: `actor` did `action` to the
 /// admin `target` (target kind `admin`, target id the admin's id). Every admin change goes
 /// through here, so the change and its line commit or roll back together.
-async fn log_admin_event(
+pub(crate) async fn log_admin_event(
     conn: &mut PgConnection,
     actor: Uuid,
     target: Uuid,
