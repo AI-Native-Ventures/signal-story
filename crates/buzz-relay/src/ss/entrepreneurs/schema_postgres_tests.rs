@@ -1847,7 +1847,8 @@ async fn batch_is_atomic() {
     let _ = &t.fakes;
 }
 
-/// Guard: `permission_for` in `ss::settings` has no permission for a Phase 5 area, so the
+/// Guard: `permission_for` in `ss::settings` returns no permission for a Phase 5 key (it goes by key, not
+/// area: `support` also holds a Phase 3 key), so the
 /// single-key `PUT /api/ss/settings/{key}` is closed to every Phase 5 key (the batch route is the
 /// only way to change them), even for an Everything admin, while `GET` still reads them. A Phase 1
 /// key is the control: the same admin can change it through the same route.
