@@ -21,6 +21,7 @@ import {
   OPEN_DESIGN_ARCHIVE_SHA256,
   applyColonyPatches,
   colonySandboxProfile,
+  getSandboxedPort,
   inspectRenderProof,
   runChild,
   verifyArchiveDigest,
@@ -73,6 +74,69 @@ function makePng(width) {
 test("Open Design packaging pins the expected source archive checksum", () => {
   assert.equal(verifyArchiveDigest(OPEN_DESIGN_ARCHIVE_SHA256), true);
   assert.equal(verifyArchiveDigest("0".repeat(64)), false);
+});
+
+test("the daemon port is one the sandbox lets the daemon listen on", {
+  skip: process.platform !== "darwin" && "requires the macOS managed sandbox",
+  timeout: 120_000,
+}, async (t) => {
+  // Seatbelt does not honour the per-port "localhost:<port>" rule for some ports (50207 on one
+  // macOS 26 Mac): listen() inside the sandbox fails with EPERM and the Open Design daemon exits
+  // during startup. Find such a port with the real profile, then make sure it is never handed out.
+  const dir = await mkdtemp(path.join(tempBase, "colony-design-ports-"));
+  try {
+    const profileFile = path.join(dir, "profile.sb");
+    const listens = (port) =>
+      new Promise((resolve) => {
+        const script =
+          'const s=require("net").createServer();s.on("error",()=>process.exit(1));' +
+          `s.listen(${port},"127.0.0.1",()=>s.close(()=>process.exit(0)))`;
+        const child = spawn(
+          "/usr/bin/sandbox-exec",
+          ["-f", profileFile, process.execPath, "-e", script],
+          {
+            stdio: "ignore",
+          },
+        );
+        child.once("close", (code) => resolve(code === 0));
+      });
+    let badPort = null;
+    let goodPort = null;
+    for (
+      let port = 50176;
+      port < 50900 && (badPort === null || goodPort === null);
+      port++
+    ) {
+      await writeFile(
+        profileFile,
+        colonySandboxProfile(
+          os.homedir(),
+          path.join(dir, "src"),
+          path.dirname(process.execPath),
+          dir,
+          "codex",
+          [port],
+        ),
+      );
+      if (await listens(port)) goodPort ??= port;
+      else badPort ??= port;
+    }
+    assert.ok(goodPort, "no port in the scan range worked at all");
+    if (badPort === null) {
+      t.skip(
+        "this macOS accepted every port in the scan range, so there is no refused port to offer",
+      );
+      return;
+    }
+    const offered = [badPort, goodPort];
+    const chosen = await getSandboxedPort(dir, "codex", async () =>
+      offered.shift(),
+    );
+    assert.equal(chosen, goodPort);
+    assert.deepEqual(offered, []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("the managed sandbox fences home scans, private folders, and sibling projects", () => {
