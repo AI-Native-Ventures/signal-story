@@ -61,7 +61,7 @@ fn visual_work_skill_teaches_both_viewports_for_every_runtime() {
 #[test]
 fn previous_nest_skill_is_refreshed_with_the_visual_workflow() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     let skill_dir = root.join(CANONICAL_SKILL_DIR);

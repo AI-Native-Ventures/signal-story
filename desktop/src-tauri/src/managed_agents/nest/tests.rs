@@ -669,7 +669,7 @@ fn skill_written_before_the_document_rule_is_regenerated_with_it() {
         "the skill tells agents to send long writing with --doc"
     );
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What 3.0.12 left on disk: the skill at version 10, without the rule.

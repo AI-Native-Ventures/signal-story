@@ -73,6 +73,24 @@ fn is_deep_link_for_scheme(value: &str, scheme: &str) -> bool {
     value
         .strip_prefix(scheme)
         .is_some_and(|suffix| suffix.starts_with("://"))
+        && !is_internal_app_origin(value)
+}
+
+/// The scheme the Electron renderer loads its own pages from, and the host
+/// (`signalstory://app/`) that serves them. It is a content origin, not a link
+/// an operating system or another app may hand over, so it is never a deep link.
+const INTERNAL_APP_SCHEME: &str = "signalstory";
+const INTERNAL_APP_HOST: &str = "app";
+
+/// True for `signalstory://app`, with or without a path, query or fragment, in
+/// any letter case.
+pub(crate) fn is_internal_app_origin(value: &str) -> bool {
+    let lower = value.trim().to_ascii_lowercase();
+    lower
+        .strip_prefix(INTERNAL_APP_SCHEME)
+        .and_then(|rest| rest.strip_prefix("://"))
+        .and_then(|rest| rest.strip_prefix(INTERNAL_APP_HOST))
+        .is_some_and(|rest| matches!(rest.chars().next(), None | Some('/' | '?' | '#' | ':')))
 }
 
 /// macOS Keychain service name. Signal Story has no installed users yet, so the
@@ -84,19 +102,20 @@ pub(crate) fn keyring_service() -> Cow<'static, str> {
         .unwrap_or(Cow::Borrowed("signal-story-admin"))
 }
 
-/// Folder name of the production agent home ("nest") that new installs create.
-const PRODUCTION_NEST_NAME: &str = ".colony";
-
-/// Folder name production installs used before the Colony name. An install that
-/// already has it keeps using it until a separate, gated migration moves it.
-const LEGACY_PRODUCTION_NEST_NAME: &str = ".buzz";
-
-/// Preferred nest folder name for this build, the name a fresh install gets.
+/// Folder name of the production agent home ("nest").
 ///
-/// Production is `.colony`; dev builds keep `.buzz-dev` and demo builds keep
-/// `.buzz-demo-<slug>`. A production install that already has a legacy folder
-/// is steered by [`legacy_nest_name`] through
-/// `managed_agents::nest_folder::choose_nest_folder`, not by this function.
+/// R126: Signal Story has its own folder, so an install on a Mac that also runs
+/// Colony or Buzz never shares `~/.colony` or `~/.buzz` with them. There are no
+/// Signal Story users yet, so nothing is migrated from either old folder.
+const PRODUCTION_NEST_NAME: &str = ".signal-story";
+
+/// Folder name of the dev agent home, the dev pattern of [`PRODUCTION_NEST_NAME`].
+const DEV_NEST_NAME: &str = ".signal-story-dev";
+
+/// Nest folder name for this build.
+///
+/// Production is `.signal-story`, dev builds are `.signal-story-dev`, and demo
+/// builds are `.buzz-demo-<slug>`.
 pub(crate) fn nest_name(is_dev: bool) -> Cow<'static, str> {
     nest_name_for(demo_slug(), is_dev)
 }
@@ -105,29 +124,29 @@ fn nest_name_for(demo_slug: Option<&str>, is_dev: bool) -> Cow<'_, str> {
     if let Some(slug) = demo_slug {
         Cow::Owned(format!(".buzz-demo-{slug}"))
     } else if is_dev {
-        Cow::Borrowed(".buzz-dev")
+        Cow::Borrowed(DEV_NEST_NAME)
     } else {
         Cow::Borrowed(PRODUCTION_NEST_NAME)
     }
 }
 
-/// The earlier nest folder name this build may still find on disk and must keep
-/// using when it exists. Only production builds ever used `.buzz` as their
-/// nest: dev and demo builds were always namespaced, so they return `None`.
-pub(crate) fn legacy_nest_name(is_dev: bool) -> Option<&'static str> {
-    legacy_nest_name_for(demo_slug(), is_dev)
+/// Dev nest folder name, for code that must recognise a dev nest on disk.
+pub(crate) fn dev_nest_name() -> &'static str {
+    DEV_NEST_NAME
 }
 
-fn legacy_nest_name_for(demo_slug: Option<&str>, is_dev: bool) -> Option<&'static str> {
-    (demo_slug.is_none() && !is_dev).then_some(LEGACY_PRODUCTION_NEST_NAME)
+/// An earlier nest folder this build must keep using when it exists. There is
+/// none: Signal Story never adopts `~/.buzz` or `~/.colony` (R126), so every
+/// build is namespaced and the folder choice is never probed.
+pub(crate) fn legacy_nest_name(_is_dev: bool) -> Option<&'static str> {
+    None
 }
 
-/// Every folder name a production install can have used as its nest, newest
-/// first. Read-only lookups that must work for any production install, such as
-/// a dev build finding the repositories the installed app cloned, search all of
-/// them.
-pub(crate) fn production_nest_names() -> [&'static str; 2] {
-    [PRODUCTION_NEST_NAME, LEGACY_PRODUCTION_NEST_NAME]
+/// Every folder name a production install can have used as its nest. Read-only
+/// lookups that must work for any production install, such as a dev build
+/// finding the repositories the installed app cloned, search all of them.
+pub(crate) fn production_nest_names() -> [&'static str; 1] {
+    [PRODUCTION_NEST_NAME]
 }
 
 pub(crate) fn cli_name(is_dev: bool) -> String {
@@ -157,8 +176,8 @@ mod tests {
         if demo_slug().is_none() {
             assert_eq!(accepted_deep_link_schemes(demo_slug()), vec!["signalstory"]);
             assert_eq!(keyring_service(), "signal-story-admin");
-            assert_eq!(nest_name(false), ".colony");
-            assert_eq!(legacy_nest_name(false), Some(".buzz"));
+            assert_eq!(nest_name(false), ".signal-story");
+            assert_eq!(legacy_nest_name(false), None);
             assert_eq!(cli_name(false), "buzz");
         }
     }
@@ -221,6 +240,33 @@ mod tests {
     }
 
     #[test]
+    fn the_internal_app_origin_is_never_a_deep_link() {
+        // `signalstory://app/` is the Electron renderer's content origin (R125 brief).
+        for value in [
+            "signalstory://app/",
+            "signalstory://app",
+            "signalstory://app/index.html",
+            "signalstory://app?x=1",
+            "signalstory://app#frag",
+            "SignalStory://APP/",
+            " signalstory://app/ ",
+        ] {
+            assert!(is_internal_app_origin(value), "{value}");
+            assert!(!is_deep_link_for_scheme(value, "signalstory"), "{value}");
+        }
+        // Real links, including hosts that merely start with `app`, still pass.
+        for value in [
+            "signalstory://connect?relay=wss://relay.example.test",
+            "signalstory://join?code=abc",
+            "signalstory://application?x=1",
+            "signalstory://app-link/",
+        ] {
+            assert!(!is_internal_app_origin(value), "{value}");
+            assert!(is_deep_link_for_scheme(value, "signalstory"), "{value}");
+        }
+    }
+
+    #[test]
     fn production_answers_signalstory_only_and_demos_only_their_own() {
         assert_eq!(accepted_deep_link_schemes(None), vec!["signalstory"]);
         assert!(!is_deep_link_for_scheme(
@@ -239,8 +285,8 @@ mod tests {
 
     #[test]
     fn production_and_named_demo_nests_are_distinct() {
-        assert_eq!(nest_name_for(None, false), ".colony");
-        assert_eq!(nest_name_for(None, true), ".buzz-dev");
+        assert_eq!(nest_name_for(None, false), ".signal-story");
+        assert_eq!(nest_name_for(None, true), ".signal-story-dev");
         assert_eq!(
             nest_name_for(Some("workstream-board"), false),
             ".buzz-demo-workstream-board"
@@ -252,15 +298,14 @@ mod tests {
     }
 
     #[test]
-    fn only_production_has_a_legacy_nest_name() {
-        assert_eq!(legacy_nest_name_for(None, false), Some(".buzz"));
-        assert_eq!(legacy_nest_name_for(None, true), None);
-        assert_eq!(legacy_nest_name_for(Some("workstream-board"), false), None);
-        assert_eq!(legacy_nest_name_for(Some("workstream-board"), true), None);
+    fn no_build_adopts_an_old_nest_folder() {
+        // R126: never `.buzz` or `.colony`, in any build.
+        assert_eq!(legacy_nest_name(false), None);
+        assert_eq!(legacy_nest_name(true), None);
     }
 
     #[test]
-    fn production_nest_names_list_new_name_first() {
-        assert_eq!(production_nest_names(), [".colony", ".buzz"]);
+    fn production_nest_names_hold_only_the_signal_story_folder() {
+        assert_eq!(production_nest_names(), [".signal-story"]);
     }
 }

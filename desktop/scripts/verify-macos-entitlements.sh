@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fail a macOS release if the signing service dropped Buzz's entitlements.
+# Fail a macOS release if the signing service dropped Signal Story's entitlements.
 
 set -euo pipefail
 

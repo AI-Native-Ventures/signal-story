@@ -23,7 +23,7 @@ function fakeHost() {
 }
 
 test("reads and validates the app URL schemes from the Tauri config", () => {
-  // signalstory:// is what the web invite page mints; signalstory:// stays for old links.
+  // signalstory:// is the only scheme the app answers. colony:// and buzz:// are gone.
   assert.deepEqual(schemes, ["signalstory"]);
   assert.deepEqual(
     deepLinkSchemesFromConfig({

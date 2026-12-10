@@ -10,12 +10,18 @@ fn appimage_binary_matches_truncated_linux_comm_name() {
     assert!(super::is_desktop_binary("buzz-desktop.bi"));
 }
 
+#[test]
+fn the_packaged_executable_name_is_a_desktop_binary() {
+    // `mainBinaryName` in tauri.conf.json (R125).
+    assert!(super::is_desktop_binary("signal-story"));
+}
+
 // ── a second desktop must not treat an Electron desktop as dead ─────────
 
 /// What the Electron native host carries: the profile id, never the full
 /// `za.co.signalstory.admin.electron.<profile>` identifier it builds from it.
 fn electron_host_args(profile: &str) -> Vec<u8> {
-    let mut buf = b"/Applications/Signal Story.app/Contents/Resources/colony-native-host".to_vec();
+    let mut buf = b"/Applications/Signal Story.app/Contents/Resources/signal-story-host".to_vec();
     buf.push(0);
     for entry in [
         "PATH=/usr/bin:/bin".to_owned(),
@@ -36,7 +42,7 @@ fn electron_native_host_keeps_its_own_instance_alive() {
     // GATE-309-R2: the sweep of a second Colony reaped Scout every minute
     // because no process carried the full identifier.
     assert!(super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("dfd1a6cdc8c8c71e"),
         ELECTRON_INSTANCE,
     ));
@@ -45,26 +51,26 @@ fn electron_native_host_keeps_its_own_instance_alive() {
 #[test]
 fn electron_native_host_name_survives_the_os_truncating_it() {
     // macOS p_comm keeps 16 bytes, Linux comm 15.
-    for name in ["colony-native-ho", "colony-native-h"] {
+    for name in ["signal-story-hos", "signal-story-ho"] {
         assert!(super::desktop_process_keeps_instance_alive(
             name,
             &electron_host_args("dfd1a6cdc8c8c71e"),
             ELECTRON_INSTANCE,
         ));
     }
-    assert!(!super::is_desktop_binary("colony-native"));
+    assert!(!super::is_desktop_binary("signal-story-h"));
 }
 
 #[test]
 fn electron_native_host_of_another_profile_does_not_keep_an_instance_alive() {
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("0000000000000000"),
         ELECTRON_INSTANCE,
     ));
     // A longer value that merely starts with the profile is another profile.
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("dfd1a6cdc8c8c71e0"),
         ELECTRON_INSTANCE,
     ));
@@ -84,13 +90,13 @@ fn only_a_desktop_process_keeps_an_instance_alive() {
 fn a_profile_id_only_stands_for_an_electron_identifier() {
     // `za.co.signalstory.admin` is the Tauri desktop: matched by its own args only.
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("dfd1a6cdc8c8c71e"),
         "za.co.signalstory.admin",
     ));
     // A malformed profile never matches anything.
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("short"),
         "za.co.signalstory.admin.electron.short",
     ));

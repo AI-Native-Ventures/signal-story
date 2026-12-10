@@ -14,13 +14,13 @@ export function runtimePaths({
   const nativeHost = env.COLONY_NATIVE_HOST
     ? env.COLONY_NATIVE_HOST
     : packaged
-      ? pathApi.join(resourcesPath, `colony-native-host${executableSuffix}`)
+      ? pathApi.join(resourcesPath, `signal-story-host${executableSuffix}`)
       : pathApi.join(
           appPath,
           "src-tauri",
           "target",
           "debug",
-          `colony-native-host${executableSuffix}`,
+          `signal-story-host${executableSuffix}`,
         );
 
   return {

@@ -259,7 +259,7 @@ mod tests {
         ] {
             let base = policy.append_session_model(DEFAULT_BASE_PROMPT);
             let framed = crate::pool::framed_system_prompt(
-                "/Users/test/.colony",
+                "/Users/test/.signal-story",
                 Some(&base),
                 Some("You are Scout."),
             )
@@ -310,7 +310,7 @@ mod tests {
             let base = policy.append_session_model(DEFAULT_BASE_PROMPT);
             // Modern agents get the standing context in `session/new`.
             let session_new = crate::pool::framed_system_prompt(
-                "/Users/test/.colony",
+                "/Users/test/.signal-story",
                 Some(&base),
                 Some("You are Scout."),
             )
@@ -487,7 +487,7 @@ mod tests {
         ] {
             let base = policy.append_session_model(DEFAULT_BASE_PROMPT);
             let session_new = crate::pool::framed_system_prompt(
-                "/Users/test/.colony",
+                "/Users/test/.signal-story",
                 Some(&base),
                 Some("You are Scout."),
             )

@@ -147,23 +147,16 @@ fn run_boot_migrations_inner(app: &tauri::AppHandle, reset_completed: bool) {
     // resolve_repos_at_boot() reads it. Skip-if-dest-exists so it is idempotent
     // and never clobbers a value the dev nest already set explicitly.
     // The composed helper keeps gate + migration on the tested code path.
-    if let (Some(home), Some(dev_nest)) = (dirs::home_dir(), crate::managed_agents::nest_dir()) {
-        maybe_migrate_dev_repos_dir(is_dev, reset_completed, &home, &dev_nest);
+    if legacy_nest_imports_enabled() {
+        if let (Some(home), Some(dev_nest)) = (dirs::home_dir(), crate::managed_agents::nest_dir())
+        {
+            maybe_migrate_dev_repos_dir(is_dev, reset_completed, &home, &dev_nest);
+        }
     }
 
     if !crate::build_identity::is_demo_build() {
         migrate_legacy_app_data_dir(app);
         sync_shared_agent_data(app);
-    }
-    // Dev-build-only: copy any agent keys that exist in the production
-    // keyring ("signal-story-admin") into the dev service ("signal-story-admin-dev")
-    // so existing agents don't lose their keys after the service-name split.
-    // Must run after sync_shared_agent_data (JSON symlinked) and before
-    // any load_managed_agents call (which runs hydrate_keys against the
-    // dev service and would log "has no key" for un-migrated entries).
-    #[cfg(debug_assertions)]
-    if is_dev {
-        crate::managed_agents::migrate_agent_keys_to_dev_service(app);
     }
     migrate_persona_provider_to_runtime(app);
     reconcile_legacy_command_names(app);
@@ -247,6 +240,14 @@ const LEGACY_NEST_KNOWLEDGE: &[&str] = &[
     ".scratch",
 ];
 
+/// Whether boot imports an older product's nest (`~/.sprout`, `~/.buzz`) into
+/// this one. Off: Signal Story has no users to carry over, and a Mac that also
+/// runs Colony or Buzz must never have their agents copied into Signal Story
+/// (R126). The import code stays for now and is covered by its own tests.
+pub(crate) fn legacy_nest_imports_enabled() -> bool {
+    false
+}
+
 /// Migrate the legacy agent nest (`~/.sprout`) into the current nest.
 ///
 /// PR #960 renamed the nest directory but shipped no migration, stranding the
@@ -290,7 +291,9 @@ fn migrate_legacy_nest_at(legacy: &Path, current: &Path) -> bool {
     // A deliberate dev reset pre-creates this marker to opt out of every
     // production/legacy nest import. Normal first-run migration still copies
     // `.sprout` before `migrate_dev_nest()` writes the marker later in boot.
-    if current.file_name().is_some_and(|name| name == ".buzz-dev")
+    if current
+        .file_name()
+        .is_some_and(|name| name == ".buzz-dev" || name == crate::build_identity::dev_nest_name())
         && current.join(DEV_NEST_MIGRATED_SENTINEL).exists()
     {
         return false;
@@ -419,7 +422,7 @@ pub(crate) fn maybe_migrate_dev_repos_dir(
 /// contents were copied (useful for a one-time log message, not required).
 ///
 /// The source is the literal legacy `~/.buzz` on purpose: it is the shared
-/// pre-namespacing nest, which a `~/.colony` install never had.
+/// pre-namespacing nest, which a `~/.signal-story` install never had.
 pub fn migrate_dev_nest() -> bool {
     let Some(home) = dirs::home_dir() else {
         eprintln!("buzz-desktop: dev-nest-migration: cannot resolve home directory");

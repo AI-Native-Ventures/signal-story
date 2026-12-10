@@ -720,7 +720,7 @@ test("shows a manual-required update card without starting installation", async 
     "Signal Story can't update itself from here.",
   );
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
-    "Download the new version from colony.global.",
+    "Download the new version.",
   );
 
   await page.getByTestId("settings-back-to-app").click();
@@ -728,12 +728,10 @@ test("shows a manual-required update card without starting installation", async 
   // Sidebar card shows the manual update card.
   const updateCard = page.getByTestId("sidebar-update-card-manual");
   await expect(updateCard).toBeVisible();
-  await expect(updateCard).toContainText(
-    "Download the new version from colony.global.",
-  );
+  await expect(updateCard).toContainText("Download the new version.");
   await expect(
     page.getByTestId("sidebar-update-download"),
-  ).toHaveAccessibleName("Download update from colony.global");
+  ).toHaveAccessibleName("Download the new version");
 
   // In-app download and install must NEVER have been called.
   const commands = await page.evaluate(

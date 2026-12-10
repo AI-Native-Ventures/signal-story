@@ -352,7 +352,8 @@ pub fn assert_no_stale_entries(surfaces: &[Surface], allow: &[Allow]) {
 pub fn assert_entries_justified(allow: &[Allow]) {
     for entry in allow {
         assert!(
-            entry.text.to_ascii_lowercase().contains("buzz") || entry.text.contains("Colony"),
+            entry.text.to_ascii_lowercase().contains("buzz")
+                || entry.text.to_ascii_lowercase().contains("colony"),
             "allow-list entry `{}` does not contain an old name, so it allows nothing",
             entry.text,
         );
@@ -443,32 +444,54 @@ pub fn assert_guard_is_falsifiable(surfaces: &[Surface], allow: &[Allow]) {
 
 /// Blank every line that is only a comment, keeping line numbers. People never
 /// see comments, so they are not part of a visible surface.
+///
+/// For code files only (Rust, TypeScript, JavaScript): a line that starts with
+/// `//`, and the lines of a `/* ... */` block. A `#` or a leading `*` is NOT a
+/// comment here: in a Rust attribute, a markdown heading or a markdown bullet it
+/// is text, and skipping those lines hid text a person reads.
 pub fn blank_comment_lines(text: &str) -> String {
+    let mut in_block = false;
     text.lines()
         .map(|line| {
             let t = line.trim_start();
-            if t.starts_with("//")
-                || t.starts_with("/*")
-                || t.starts_with('*')
-                || t.starts_with('#')
-            {
-                ""
-            } else {
-                line
+            if in_block {
+                if t.contains("*/") {
+                    in_block = false;
+                }
+                return "";
             }
+            if t.starts_with("//") {
+                return "";
+            }
+            if t.starts_with("/*") {
+                if !t.contains("*/") {
+                    in_block = true;
+                }
+                return "";
+            }
+            line
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// Walk `dir` and make one surface per file whose extension is in `exts`,
-/// named by its path under `root`. Skips test files, test folders, build
-/// output and `node_modules`. Comment-only lines are blanked.
-pub fn source_surfaces(
+/// Extensions whose comment-only lines are blanked. Markdown, HTML, JSON, plist
+/// and the like are shown whole: nothing in them is a code comment.
+fn is_code_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "rs" | "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "css"
+    )
+}
+
+/// Every source file under `dir` with an extension in `exts`, as
+/// `(path under root, extension, text)`. Skips test files, test-only folders
+/// (never shipped), build output and `node_modules`.
+fn walk_source_files(
     root: &std::path::Path,
     dir: &std::path::Path,
     exts: &[&str],
-) -> Vec<Surface> {
+) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(current) = stack.pop() {
@@ -486,20 +509,22 @@ pub fn source_surfaces(
             if kind.is_dir() {
                 if !matches!(
                     name.as_str(),
-                    "node_modules" | "target" | "dist" | "tests" | "fixtures"
+                    "node_modules" | "target" | "dist" | "tests" | "fixtures" | "testing"
                 ) {
                     stack.push(path);
                 }
                 continue;
             }
-            let wanted = exts.iter().any(|e| name.ends_with(&format!(".{e}")));
+            let Some(ext) = exts.iter().find(|e| name.ends_with(&format!(".{e}"))) else {
+                continue;
+            };
             let is_test = name.contains(".test.")
                 || name.contains(".spec.")
                 || name.ends_with(".d.ts")
                 || name == "tests.rs"
                 || name.ends_with("_tests.rs")
                 || name.ends_with("_test.rs");
-            if !wanted || is_test {
+            if is_test {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(&path) else {
@@ -510,10 +535,492 @@ pub fn source_surfaces(
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            out.push(Surface::new(rel, blank_comment_lines(&text)));
+            out.push((rel, (*ext).to_string(), text));
         }
     }
     out
+}
+
+/// Walk `dir` and make one surface per file whose extension is in `exts`,
+/// named by its path under `root`. Skips test files, test folders, build
+/// output and `node_modules`. Comment-only lines of code files are blanked.
+pub fn source_surfaces(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    exts: &[&str],
+) -> Vec<Surface> {
+    walk_source_files(root, dir, exts)
+        .into_iter()
+        .map(|(rel, ext, text)| {
+            let text = if ext == "rs" {
+                blank_comment_lines(cut_rust_tests(&text))
+            } else if is_code_ext(&ext) {
+                blank_comment_lines(&text)
+            } else {
+                text
+            };
+            Surface::new(rel, text)
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Prose mode: lowercase names, domains and folder names in what a person reads
+// ---------------------------------------------------------------------------
+//
+// Whole-word mode (above) only sees `Colony` and `Buzz` with a capital. A person
+// also reads "Download the new version from colony.global", "create a colony",
+// "yourteam.colony.example" and "~/.colony", and none of those has a capital.
+// Prose mode looks at the text a person can read, not at code: the contents of
+// string literals and JSX text in source files, and whole lines of markdown,
+// HTML, JSON, CSS, plist and shell packaging files. It matches case-insensitively.
+//
+// What it flags, in a piece of prose:
+//
+// * a domain that carries the old name: `colony.global`, `yourteam.colony.example`,
+//   `buzz.xyz`, or a repository name such as `colony-ai`;
+// * a folder named for the old product: `~/.colony`, `.buzz`;
+// * the free word `colony` or `buzz` ("a colony", "Reload colony") in any piece
+//   of prose that has a space in it.
+//
+// What it leaves alone: identifiers and class names (`colonyIcons`, `colony-border`,
+// `--colony-px`, `BUZZ_RELAY_URL`), paths and URL schemes (`colony://`), and a lone
+// word with no space around it (the `colony` command name on its own).
+
+const NAME_TLDS: &[&str] = &[
+    "global", "ainative", "example", "com", "io", "ai", "app", "dev", "org", "net", "xyz",
+    "ventures",
+];
+
+/// Byte offsets of every old name in one piece of prose. See the section notes.
+pub fn find_prose_names(line: &str) -> Vec<usize> {
+    let bytes = line.as_bytes();
+    let lower = line.to_ascii_lowercase();
+    let has_space = line.chars().any(char::is_whitespace);
+    let mut found = Vec::new();
+    for name in ["colony", "buzz"] {
+        let mut from = 0;
+        while let Some(rel) = lower[from..].find(name) {
+            let at = from + rel;
+            let end = at + name.len();
+            from = end;
+            let prev = at.checked_sub(1).map(|i| bytes[i]);
+            let next = bytes.get(end).copied();
+            if prev.is_some_and(is_ident_byte) || next.is_some_and(is_ident_byte) {
+                continue;
+            }
+            let rest = &lower[end..];
+            if rest.starts_with("://") {
+                continue;
+            }
+            let domain_after = NAME_TLDS.iter().any(|tld| {
+                rest.strip_prefix('.')
+                    .and_then(|r| r.strip_prefix(tld))
+                    .is_some_and(|r| !r.bytes().next().is_some_and(is_ident_byte))
+            });
+            let repo_name = rest
+                .strip_prefix("-ai")
+                .is_some_and(|r| !r.bytes().next().is_some_and(is_ident_byte));
+            let dot_folder = prev == Some(b'.')
+                && next != Some(b'-')
+                && has_space
+                && (at == 1
+                    || matches!(bytes[at - 2], b'~' | b'/' | b'"' | b'\'' | b'`')
+                    || bytes[at - 2].is_ascii_whitespace());
+            if domain_after || repo_name || dot_folder {
+                found.push(at);
+                continue;
+            }
+            if matches!(prev, Some(b'-' | b'/' | b'.' | b'@' | b':' | b'$')) || next == Some(b'-') {
+                continue;
+            }
+            if has_space {
+                found.push(at);
+            }
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// Prose violations in `text`, one piece of prose per line, that no allow-list
+/// entry covers.
+pub fn prose_violations(surface: &str, text: &str, allow: &[Allow]) -> Vec<Violation> {
+    let spans = allowed_spans(text, allow);
+    let mut found = Vec::new();
+    let mut line_start = 0;
+    for (index, line) in text.split('\n').enumerate() {
+        for at in find_prose_names(line) {
+            let abs = line_start + at;
+            if !spans.iter().any(|&(s, e, _)| s <= abs && abs < e) {
+                found.push(Violation {
+                    surface: surface.to_string(),
+                    line: index + 1,
+                    excerpt: excerpt_of(text, abs),
+                });
+            }
+        }
+        line_start += line.len() + 1;
+    }
+    found
+}
+
+/// Fail with a full report when any prose surface says an old name.
+pub fn assert_clean_prose(surfaces: &[Surface], allow: &[Allow]) {
+    let found: Vec<Violation> = surfaces
+        .iter()
+        .flat_map(|s| prose_violations(&s.name, &s.text, allow))
+        .collect();
+    assert!(
+        found.is_empty(),
+        "text a person reads still says colony or buzz (any case) in {} place(s) across {} \
+         surface(s):\n{}\nSay Signal Story, or point at the Signal Story releases page. Only \
+         allow-list entries with a written reason may keep the old name.",
+        found.len(),
+        surfaces.len(),
+        found
+            .iter()
+            .map(|v| format!("  {v}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+}
+
+/// Prose that must always be flagged. The first three are the leaks the whole-word
+/// guard could not see: an update dialog, a welcome line and a placeholder host.
+const PROSE_PROBES: &[&str] = &[
+    "Download the new version from colony.global.",
+    "Welcome. Let's create a colony.",
+    "yourteam.colony.example",
+    "Your agents live in ~/.colony",
+    "Open buzz settings and try again",
+    "See https://github.com/AI-Native-Ventures/colony-ai",
+];
+
+/// Prose twin of [`assert_word_guard_is_falsifiable`]: every probe, appended to
+/// every real prose surface as its own piece of prose, must be flagged.
+pub fn assert_prose_guard_is_falsifiable(surfaces: &[Surface], allow: &[Allow]) {
+    assert!(!surfaces.is_empty(), "no surfaces were checked");
+    for surface in surfaces {
+        let before = prose_violations(&surface.name, &surface.text, allow);
+        for probe in PROSE_PROBES {
+            let injected = format!("{}\n{probe}\n", surface.text);
+            let probe_line = line_of(&injected, surface.text.len() + 1);
+            let after = prose_violations(&surface.name, &injected, allow);
+            assert!(
+                after.len() > before.len() && after.iter().any(|v| v.line == probe_line),
+                "prose guard did not flag injected `{probe}` in surface {}",
+                surface.name,
+            );
+        }
+    }
+}
+
+/// For each allow-list entry, whether it covers at least one name that either
+/// the whole-word or the prose scanner found in `text`.
+pub fn entries_used_any(text: &str, allow: &[Allow]) -> Vec<bool> {
+    let mut hits = find_whole_words(text);
+    let mut line_start = 0;
+    for line in text.split('\n') {
+        hits.extend(find_prose_names(line).into_iter().map(|at| line_start + at));
+        line_start += line.len() + 1;
+    }
+    let spans = allowed_spans(text, allow);
+    (0..allow.len())
+        .map(|index| {
+            spans
+                .iter()
+                .any(|&(s, e, i)| i == index && hits.iter().any(|&at| s <= at && at < e))
+        })
+        .collect()
+}
+
+/// Stale check over several corpora at once: an entry is used when any surface
+/// of any corpus needs it.
+pub fn assert_no_stale_entries_in(corpora: &[&[Surface]], allow: &[Allow]) {
+    let mut used = vec![false; allow.len()];
+    for surface in corpora.iter().flat_map(|c| c.iter()) {
+        for (slot, hit) in used.iter_mut().zip(entries_used_any(&surface.text, allow)) {
+            *slot |= hit;
+        }
+    }
+    let stale: Vec<String> = allow
+        .iter()
+        .zip(&used)
+        .filter(|(_, &hit)| !hit)
+        .map(|(entry, _)| format!("  `{}` ({:?}): {}", entry.text, entry.kind, entry.reason))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "stale brand allow-list entries (no surface uses them any more, delete them):\n{}",
+        stale.join("\n"),
+    );
+}
+
+// ---- reducing a source file to the text a person can read ------------------
+
+/// Cut a Rust file where its test module starts. Test code is never shown.
+fn cut_rust_tests(text: &str) -> &str {
+    let mut offset = 0;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    for (i, line) in lines.iter().enumerate() {
+        let attr = line.trim();
+        if attr == "#[cfg(test)]" || (attr.starts_with("#[cfg(all(test") && attr.ends_with(")]")) {
+            let next = lines[i + 1..]
+                .iter()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !l.starts_with("#["));
+            if next.is_some_and(|l| l.starts_with("mod ") || l.starts_with("pub mod ")) {
+                return &text[..offset];
+            }
+        }
+        offset += line.len();
+    }
+    text
+}
+
+/// True when a single quote at this point opens a string rather than being an
+/// apostrophe in JSX text such as `Let's`.
+fn single_quote_opens_string(bytes: &[u8], at: usize) -> bool {
+    let mut j = at;
+    while j > 0 && (bytes[j - 1] == b' ' || bytes[j - 1] == b'\t') {
+        j -= 1;
+    }
+    if j == 0 || bytes[j - 1] == b'\n' {
+        return true;
+    }
+    let prev = bytes[j - 1];
+    if b"([{,:=?&|+!<>;".contains(&prev) {
+        return true;
+    }
+    let mut k = j;
+    while k > 0 && is_ident_byte(bytes[k - 1]) {
+        k -= 1;
+    }
+    matches!(
+        &bytes[k..j],
+        b"return"
+            | b"from"
+            | b"in"
+            | b"of"
+            | b"case"
+            | b"default"
+            | b"typeof"
+            | b"await"
+            | b"throw"
+    )
+}
+
+/// String literals of a source file, comments skipped, each on its own line.
+fn extract_string_literals(text: &str, rust: bool) -> Vec<String> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                i += 1;
+            }
+            i += 2;
+            continue;
+        }
+        if rust && c == b'\'' {
+            // A char literal such as '"' or '\n' must not open a string.
+            if b.get(i + 1) == Some(&b'\\') {
+                i += 2;
+                while i < b.len() && b[i] != b'\'' {
+                    i += 1;
+                }
+            } else if b.get(i + 2) == Some(&b'\'') {
+                i += 2;
+            }
+            i += 1;
+            continue;
+        }
+        if rust && c == b'r' && (i == 0 || !is_ident_byte(b[i - 1])) {
+            let mut j = i + 1;
+            while b.get(j) == Some(&b'#') {
+                j += 1;
+            }
+            if b.get(j) == Some(&b'"') {
+                let hashes = j - i - 1;
+                let close = format!("\"{}", "#".repeat(hashes));
+                let body = j + 1;
+                if let Some(rel) = text[body..].find(&close) {
+                    out.push(text[body..body + rel].replace('\n', " "));
+                    i = body + rel + close.len();
+                    continue;
+                }
+            }
+        }
+        let opens = c == b'"'
+            || (!rust && c == b'`')
+            || (!rust && c == b'\'' && single_quote_opens_string(b, i));
+        if !opens {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && b[j] != c {
+            if b[j] == b'\\' {
+                j += 1;
+            } else if b[j] == b'\n' && !rust && c != b'`' {
+                break;
+            }
+            j += 1;
+        }
+        let end = j.min(b.len());
+        out.push(text[i + 1..end].replace('\n', " "));
+        i = end + 1;
+    }
+    out
+}
+
+/// The text with `//` and `/* */` comments removed, strings left whole.
+fn strip_js_comments(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    let mut keep_from = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            out.push_str(&text[keep_from..i]);
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+            keep_from = i;
+            continue;
+        }
+        if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            out.push_str(&text[keep_from..i]);
+            i += 2;
+            while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                if b[i] == b'\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i += 2;
+            keep_from = i.min(b.len());
+            continue;
+        }
+        if c == b'"' || c == b'`' || (c == b'\'' && single_quote_opens_string(b, i)) {
+            let mut j = i + 1;
+            while j < b.len() && b[j] != c {
+                if b[j] == b'\\' {
+                    j += 1;
+                } else if b[j] == b'\n' && c != b'`' {
+                    break;
+                }
+                j += 1;
+            }
+            i = (j + 1).min(b.len());
+            continue;
+        }
+        i += 1;
+    }
+    out.push_str(&text[keep_from..]);
+    out
+}
+
+/// JSX text: what sits between a tag's `>` and the next `<` or `{`.
+fn extract_jsx_text(text: &str) -> Vec<String> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'>' && i > 0 && !matches!(b[i - 1], b'=' | b'-') {
+            let mut j = i + 1;
+            while j < b.len() && !matches!(b[j], b'<' | b'{' | b'>' | b'}' | b'(' | b')' | b';') {
+                j += 1;
+            }
+            let piece = text[i + 1..j].replace('\n', " ");
+            if piece.chars().any(char::is_alphabetic) {
+                // Padded so a lone word between two tags still counts as prose.
+                out.push(format!(" {piece} "));
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Markdown with its fenced blocks and inline code spans blanked, keeping lines.
+fn without_code(text: &str) -> String {
+    let mut in_fence = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            out.push(String::new());
+            continue;
+        }
+        if in_fence {
+            out.push(String::new());
+            continue;
+        }
+        let mut kept = String::new();
+        let mut in_span = false;
+        for ch in line.chars() {
+            if ch == '`' {
+                in_span = !in_span;
+                kept.push(' ');
+            } else if in_span {
+                kept.push(' ');
+            } else {
+                kept.push(ch);
+            }
+        }
+        out.push(kept);
+    }
+    out.join("\n")
+}
+
+/// Reduce a file to the text a person can read, one piece per line. Source
+/// files give their string literals and JSX text; other files give every line.
+pub fn prose_text(ext: &str, text: &str) -> String {
+    match ext {
+        "rs" => extract_string_literals(cut_rust_tests(text), true).join("\n"),
+        "ts" | "js" | "mjs" | "cjs" => extract_string_literals(text, false).join("\n"),
+        "tsx" | "jsx" => {
+            let mut all = extract_string_literals(text, false);
+            all.extend(extract_jsx_text(&strip_js_comments(text)));
+            all.join("\n")
+        }
+        // Markdown and text templates: code spans and fenced blocks are commands
+        // (the `colony` command name is renamed in a follow-up), the rest is prose.
+        "md" | "txt" => without_code(text),
+        "sh" => text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => text.to_string(),
+    }
+}
+
+/// Like [`source_surfaces`], but each surface holds only the text a person can
+/// read (see [`prose_text`]).
+pub fn prose_surfaces(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    exts: &[&str],
+) -> Vec<Surface> {
+    walk_source_files(root, dir, exts)
+        .into_iter()
+        .map(|(rel, ext, text)| Surface::new(rel, prose_text(&ext, &text)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -707,5 +1214,105 @@ mod scanner_selftests {
             result.is_err(),
             "a blind allow-list must fail falsifiability"
         );
+    }
+
+    #[test]
+    fn prose_mode_flags_the_leaks_the_whole_word_guard_missed() {
+        for leak in [
+            "Download the new version from colony.global.",
+            "Welcome. Let's create a colony.",
+            "yourteam.colony.example",
+            "Your files are in ~/.colony",
+            "https://github.com/AI-Native-Ventures/colony-ai#readme",
+            "Open buzz settings",
+            "Reload COLONY now",
+        ] {
+            assert!(
+                !find_prose_names(leak).is_empty(),
+                "prose mode missed `{leak}`"
+            );
+        }
+        // The whole-word guard is blind to the lowercase ones, which is the point.
+        assert!(find_whole_words("Download the new version from colony.global.").is_empty());
+        assert!(find_whole_words("Welcome. Let's create a colony.").is_empty());
+    }
+
+    #[test]
+    fn prose_mode_leaves_identifiers_classes_schemes_and_lone_words_alone() {
+        for fine in [
+            "bg-colony-border text-colony-fg flex",
+            "--colony-px",
+            "colonyIcons",
+            "BUZZ_RELAY_URL is set",
+            "colony://join?code=1",
+            "buzz://message?id=1",
+            "colony",
+            "buzz-desktop: failed to start",
+            "Signal Story is ready",
+            "https://github.com/AI-Native-Ventures/signal-story/releases",
+        ] {
+            assert!(
+                find_prose_names(fine).is_empty(),
+                "prose mode flagged `{fine}`"
+            );
+        }
+    }
+
+    #[test]
+    fn prose_text_takes_strings_and_jsx_text_and_ignores_code_and_comments() {
+        let ts = "const a = colonyIcons; // a colony here\nconst b = \"Welcome to a colony\";\nconst c = 'bg-colony-fg';\n";
+        let got = prose_text("ts", ts);
+        assert!(got.contains("Welcome to a colony"));
+        assert!(!got.contains("here"));
+        assert!(!find_prose_names(&got).is_empty());
+        let clean = "const a = colonyIcons; // a colony here\nconst c = 'bg-colony-fg';\n";
+        assert!(find_prose_names(&prose_text("ts", clean)).is_empty());
+
+        let tsx =
+            "const A = () => <p>Don't create a colony</p>;\nconst B = () => <p>Don't panic</p>;";
+        let got = prose_text("tsx", tsx);
+        assert!(got.contains("create a colony"), "{got:?}");
+        assert!(
+            find_prose_names(&prose_text("tsx", "const B = () => <p>Don't panic</p>;")).is_empty()
+        );
+
+        let rs = "fn f() {\n    let _ = 'x';\n    let q = '\"';\n    msg(\"Reload a colony\");\n}\n#[cfg(test)]\nmod tests {\n    fn t() { msg(\"a colony in a test\"); }\n}\n";
+        let got = prose_text("rs", rs);
+        assert!(got.contains("Reload a colony"));
+        assert!(
+            !got.contains("in a test"),
+            "test module must be cut: {got:?}"
+        );
+    }
+
+    #[test]
+    fn markdown_headings_and_bullets_are_not_skipped() {
+        let md = "# Welcome to a colony\n* Join the Colony today\n- plain\n";
+        let surface = Surface::new("t.md", md);
+        // Comment blanking is for code only: a markdown file is shown whole.
+        assert!(!prose_violations("t.md", &surface.text, &[]).is_empty());
+        assert!(!word_violations("t.md", &surface.text, &[]).is_empty());
+        // The old blanking dropped `#` and `*` lines in any file. For code it now
+        // keeps them unless they are really inside a block comment.
+        let code = "#[derive(Debug)]\n/*\n * Colony in a block comment\n */\nlet x = 1;\n";
+        let blanked = blank_comment_lines(code);
+        assert!(blanked.contains("#[derive(Debug)]"));
+        assert!(!blanked.contains("Colony"));
+        assert_eq!(blanked.lines().count(), code.lines().count());
+    }
+
+    #[test]
+    fn prose_allow_entries_cover_only_their_span_and_count_as_used() {
+        let allow = [Allow {
+            text: "feral cat colony management",
+            kind: Match::Literal,
+            reason: "A real business tag, an English phrase and not the product name.",
+        }];
+        let text = "feral cat colony management\nand a colony here";
+        let v = prose_violations("s", text, &allow);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].line, 2);
+        assert_eq!(entries_used_any(text, &allow), vec![true]);
+        assert_eq!(entries_used_any("nothing", &allow), vec![false]);
     }
 }

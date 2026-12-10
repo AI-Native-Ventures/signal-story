@@ -366,11 +366,11 @@ mod tests {
     fn requires_the_executable_to_use_the_app_bundle_layout() {
         assert!(is_application_bundle_layout(
             Path::new("/Applications/Signal Story.app"),
-            Path::new("/Applications/Signal Story.app/Contents/MacOS/buzz-desktop"),
+            Path::new("/Applications/Signal Story.app/Contents/MacOS/signal-story"),
         ));
         assert!(!is_application_bundle_layout(
             Path::new("/tmp/Fake.app"),
-            Path::new("/tmp/Fake.app/buzz-desktop"),
+            Path::new("/tmp/Fake.app/signal-story"),
         ));
         assert!(!is_application_bundle_layout(
             Path::new("/Users/developer/buzz/desktop/src-tauri/target/debug"),
@@ -378,7 +378,7 @@ mod tests {
         ));
         assert!(!is_application_bundle_layout(
             Path::new("/Applications/Signal Story.app"),
-            Path::new("/Applications/Other.app/Contents/MacOS/buzz-desktop"),
+            Path::new("/Applications/Other.app/Contents/MacOS/signal-story"),
         ));
     }
 

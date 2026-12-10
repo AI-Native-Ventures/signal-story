@@ -47,7 +47,7 @@ export function scoutGuidance(
 ): ScoutGuidance {
   if (override) return override;
   let guidance: ScoutGuidance = {
-    title: "Welcome. Let’s create a colony.",
+    title: "Welcome. Let’s set up your workspace.",
     copy: "I’m Scout, your Chief of Staff. I’ll help you get set up.",
     status: HELP,
     pose: "hello",

@@ -229,7 +229,7 @@ test("unsigned macOS builds expose manual download instead of auto-install", asy
     assert.deepEqual(status, {
       state: "manual-required",
       version: "1.1.0",
-      releaseUrl: "https://colony.global/#download",
+      releaseUrl: "https://github.com/AI-Native-Ventures/signal-story/releases",
     });
     assert.equal(updater.checkCount, 0);
     assert.deepEqual(updater.installCalls, []);
@@ -284,8 +284,11 @@ test("a card that already shows a manual update stays when the refresh fails", a
   }
 });
 
-test("the manual download link is the Signal Story download page, not GitHub", () => {
-  assert.equal(UPDATE_DOWNLOAD_URL, "https://colony.global/#download");
+test("the manual download link is the Signal Story releases page (no website yet, R124)", () => {
+  assert.equal(
+    UPDATE_DOWNLOAD_URL,
+    "https://github.com/AI-Native-Ventures/signal-story/releases",
+  );
 });
 
 test("a card that already shows a manual update keeps naming the latest version", async () => {
@@ -623,7 +626,10 @@ for (const { name, options, message } of refusals) {
       const status = await rig.service.check();
       assert.equal(status.state, "error");
       assert.match(status.message, message);
-      assert.equal(status.releaseUrl, "https://colony.global/#download");
+      assert.equal(
+        status.releaseUrl,
+        "https://github.com/AI-Native-Ventures/signal-story/releases",
+      );
       assert.deepEqual(await rig.stageFolders(), [], "nothing is left on disk");
       assert.equal(await rig.service.installAndRelaunch(), false);
       assert.equal(rig.spawned.length, 0);
@@ -651,7 +657,10 @@ test("background checks do not keep re-downloading an update that was refused", 
     for (let index = 0; index < 4; index += 1) {
       const status = await rig.service.check({ background: true });
       assert.equal(status.state, "error");
-      assert.equal(status.releaseUrl, "https://colony.global/#download");
+      assert.equal(
+        status.releaseUrl,
+        "https://github.com/AI-Native-Ventures/signal-story/releases",
+      );
     }
     // One manual try and one background try, then the background stops.
     assert.equal(archiveRequests(), 2);
@@ -690,7 +699,7 @@ test("a translocated app falls back to the manual card without downloading", asy
     assert.deepEqual(status, {
       state: "manual-required",
       version: "3.0.91",
-      releaseUrl: "https://colony.global/#download",
+      releaseUrl: "https://github.com/AI-Native-Ventures/signal-story/releases",
     });
     assert.deepEqual(rig.requests, ["/update-metadata.json"]);
   } finally {
@@ -713,7 +722,10 @@ test("an app in a folder it cannot write to falls back to the manual card", asyn
   try {
     const status = await rig.service.check();
     assert.equal(status.state, "manual-required");
-    assert.equal(status.releaseUrl, "https://colony.global/#download");
+    assert.equal(
+      status.releaseUrl,
+      "https://github.com/AI-Native-Ventures/signal-story/releases",
+    );
     assert.deepEqual(rig.requests, ["/update-metadata.json"]);
   } finally {
     await rig.cleanup();
@@ -752,7 +764,7 @@ test("a failed swap reported by the helper shows an error with the manual link a
     assert.deepEqual(rig.service.snapshot(), {
       state: "error",
       message: "The new version could not be put in place.",
-      releaseUrl: "https://colony.global/#download",
+      releaseUrl: "https://github.com/AI-Native-Ventures/signal-story/releases",
     });
     // Read once: a later start does not repeat it.
     assert.equal(await rig.updater.takeLastResult(), null);
@@ -833,7 +845,7 @@ test("if the app cannot be asked to quit, the waiting helper is stopped", async 
     assert.equal(rig.service.snapshot().state, "error");
     assert.equal(
       rig.service.snapshot().releaseUrl,
-      "https://colony.global/#download",
+      "https://github.com/AI-Native-Ventures/signal-story/releases",
     );
     assert.equal(rig.spawned.length, 1);
     assert.equal(rig.spawned[0].child.killed, true);

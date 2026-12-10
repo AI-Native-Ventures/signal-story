@@ -141,8 +141,8 @@ test("each platform gets the requested output directory and archive format", () 
     electronPackagePaths({ ...base, platform: "win32" }).archivePath,
     path.join(outputRoot, "win32-x64.zip"),
   );
-  assert.equal(nativeHostFilename("darwin"), "colony-native-host");
-  assert.equal(nativeHostFilename("win32"), "colony-native-host.exe");
+  assert.equal(nativeHostFilename("darwin"), "signal-story-host");
+  assert.equal(nativeHostFilename("win32"), "signal-story-host.exe");
 });
 
 test("packager config keeps Signal Story identity and places runtime files in asar", () => {
@@ -154,7 +154,7 @@ test("packager config keeps Signal Story identity and places runtime files in as
     electronVersion: "44.4.3",
     platform: "darwin",
     arch: "arm64",
-    extraResource: ["/tmp/staged-app/colony-native-host"],
+    extraResource: ["/tmp/staged-app/signal-story-host"],
   });
 
   assert.equal(options.name, "Signal Story");
@@ -164,7 +164,7 @@ test("packager config keeps Signal Story identity and places runtime files in as
   assert.equal(options.platform, "darwin");
   assert.equal(options.arch, "arm64");
   assert.deepEqual(options.extraResource, [
-    "/tmp/staged-app/colony-native-host",
+    "/tmp/staged-app/signal-story-host",
   ]);
 });
 
@@ -177,7 +177,7 @@ test("Windows package metadata uses the configured product name", () => {
     electronVersion: "44.4.3",
     platform: "win32",
     arch: "x64",
-    extraResource: ["/tmp/staged-app/colony-native-host.exe"],
+    extraResource: ["/tmp/staged-app/signal-story-host.exe"],
   });
 
   assert.deepEqual(options.win32metadata, { CompanyName: "Signal Story" });
@@ -192,7 +192,7 @@ test("macOS package declares why the app needs microphone access", () => {
     electronVersion: "44.4.3",
     platform: "darwin",
     arch: "arm64",
-    extraResource: ["/tmp/staged-app/colony-native-host"],
+    extraResource: ["/tmp/staged-app/signal-story-host"],
   });
 
   assert.deepEqual(options.extendInfo, {
@@ -209,14 +209,14 @@ test("macOS package declares the deep-link schemes in Info.plist", () => {
     appVersion: "1.0.5",
     electronVersion: "44.4.3",
     arch: "arm64",
-    extraResource: ["/tmp/staged-app/colony-native-host"],
-    deepLinkSchemes: ["colony", "buzz"],
+    extraResource: ["/tmp/staged-app/signal-story-host"],
+    deepLinkSchemes: ["signalstory"],
   };
 
   // macOS only routes a scheme to an app that declares it in Info.plist.
   assert.deepEqual(
     createPackagerOptions({ ...base, platform: "darwin" }).protocols,
-    [{ name: "Signal Story link", schemes: ["colony", "buzz"] }],
+    [{ name: "Signal Story link", schemes: ["signalstory"] }],
   );
   assert.equal(
     createPackagerOptions({ ...base, platform: "darwin", deepLinkSchemes: [] })

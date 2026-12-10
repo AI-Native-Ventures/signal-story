@@ -80,7 +80,7 @@ fn fresh_install_folder() -> Option<(String, NestFolderReason)> {
 
 fn surfaces() -> Vec<Surface> {
     let tmp = tempfile::tempdir().expect("temp dir");
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).expect("a fresh nest is written");
 
     // Fill the managed section the way the app does after boot, so the
@@ -186,7 +186,7 @@ fn a_fresh_install_names_its_working_folder_colony() {
     let Some((name, reason)) = fresh_install_folder() else {
         return;
     };
-    assert_eq!(name, ".colony");
+    assert_eq!(name, ".signal-story");
     assert_eq!(reason, NestFolderReason::FreshInstall);
 }
 

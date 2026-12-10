@@ -51,7 +51,7 @@ export function UpdateChecker() {
         "Automatic updates aren't available on this build. Download the latest release manually.";
       break;
     case "manual-required":
-      line = `Update available · v${status.version}. Signal Story can't update itself from here. Download the new version from colony.global.`;
+      line = `Update available · v${status.version}. Signal Story can't update itself from here. Download the new version.`;
       action = {
         label: "Download update",
         onClick: () => void openUrl(status.releaseUrl),

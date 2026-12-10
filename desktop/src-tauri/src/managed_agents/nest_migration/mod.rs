@@ -1,6 +1,6 @@
-//! Moves an existing install's agent home from `~/.buzz` to `~/.colony`.
+//! Moves an existing install's agent home from `~/.buzz` to `~/.signal-story`.
 //!
-//! New installs start on `~/.colony` (see [`super::nest_folder`]). An install
+//! New installs start on `~/.signal-story` (see [`super::nest_folder`]). An install
 //! that already has `~/.buzz` keeps using it until this module moves it. The
 //! old folder also holds things Colony never wrote (other tools' virtual
 //! environments, scratch folders, loose notes), so this is not a folder rename:
@@ -15,9 +15,9 @@
 //! * **Journal first.** Before each rename the intent is written durably (see
 //!   [`journal`]). A run that stops anywhere resumes from the real folders, or
 //!   is rolled back by renaming entries home again.
-//! * **Stage, then publish.** Entries are renamed into `~/.colony.staging`
+//! * **Stage, then publish.** Entries are renamed into `~/.signal-story.staging`
 //!   first. When all of them are there, the staging folder is renamed to
-//!   `~/.colony` in one step. If `~/.colony` already exists, staged entries are
+//!   `~/.signal-story` in one step. If `~/.signal-story` already exists, staged entries are
 //!   renamed into it one at a time, and the two files that mark a nest
 //!   (`AGENTS.md`, `.nest-agents-version`) go last.
 //! * **All or nothing for the small, stateful set** (history, knowledge,
@@ -25,7 +25,7 @@
 //!   the nest for this launch. **Best effort for the big set** (`REPOS`,
 //!   `models`): a failure leaves just that entry in the old folder.
 //! * **Never overwrite.** When the destination already holds an entry, the
-//!   destination wins and the source stays. When `~/.colony` does not hold a
+//!   destination wins and the source stays. When `~/.signal-story` does not hold a
 //!   nest yet and a small-set entry would collide, nothing moves at all: moving
 //!   the rest would split history from the data it belongs to.
 //! * **Links keep their meaning.** An entry that holds a link or pointer that
@@ -106,14 +106,16 @@ const GENERATED_SKILL_NAMES: [&str; 2] = ["buzz-cli", "colony-cli"];
 /// Canonical skill folder (relative to a nest) besides the per-harness ones.
 const CANONICAL_SKILLS_DIR: &str = ".agents/skills";
 
-const MSG_MIGRATED: &str = "Signal Story moved your agents' files to a new folder, ~/.colony. \
+const MSG_MIGRATED: &str =
+    "Signal Story moved your agents' files to a new folder, ~/.signal-story. \
 Other files and tools in your old folder were left exactly as they were.";
-const MSG_MIGRATED_WITH_SKIPS: &str = "Signal Story moved your agents' files to ~/.colony. \
+const MSG_MIGRATED_WITH_SKIPS: &str = "Signal Story moved your agents' files to ~/.signal-story. \
 Some items stayed where they were because moving them was not safe. Everything keeps working.";
-const MSG_MIGRATED_REPOS_IN_PLACE: &str = "Signal Story moved your agents' files to ~/.colony. \
+const MSG_MIGRATED_REPOS_IN_PLACE: &str =
+    "Signal Story moved your agents' files to ~/.signal-story. \
 Your repositories folder stayed in your old agents folder and agents still use it.";
 const MSG_MIGRATED_REPOS_IN_PLACE_WITH_SKIPS: &str =
-    "Signal Story moved your agents' files to ~/.colony. \
+    "Signal Story moved your agents' files to ~/.signal-story. \
 Your repositories folder stayed in your old agents folder and agents still use it. \
 Some other items stayed where they were because moving them was not safe.";
 const MSG_LEFT_IN_PLACE: &str = "Signal Story left some of your agents' files where they were \

@@ -217,7 +217,7 @@ fn cheap_path_resolves_workspace_sidecar_without_cache() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Electron packages `colony-native-host` and its sidecars beside each other
+/// Electron packages `signal-story-host` and its sidecars beside each other
 /// in `Contents/Resources`. A bare configured command must therefore resolve
 /// from the running host's executable directory without relying on PATH.
 #[cfg(unix)]

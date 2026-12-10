@@ -51,7 +51,7 @@ const ALLOW: &[Allow] = &[
 const CHANNEL_ID: &str = "11111111-1111-4111-8111-111111111111";
 const THREAD_ROOT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 /// What a fresh install gets as the working folder.
-const FRESH_CWD: &str = "/Users/test/.colony";
+const FRESH_CWD: &str = "/Users/test/.signal-story";
 
 /// A complete role context, as the host sends it for a hired employee.
 const ROLE_CONTEXT: &str = r#"{"title":"Social Media Manager","job":"Show up well on social media every week.","owns":"Showing up well on social media every week","askBefore":["anything public","customer photos or names","prices"],"managerName":"Maya","homeChannelId":"11111111-1111-4111-8111-111111111111","goalId":"22222222-2222-4222-8222-222222222222","onHireSources":["the business profile","the Instagram profile"],"planHorizonDays":14}"#;

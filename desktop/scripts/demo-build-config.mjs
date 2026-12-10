@@ -12,12 +12,11 @@ const MAX_DEMO_NAME_LENGTH = MAX_DEMO_SLUG_LENGTH - DEMO_BUILD_ID_SUFFIX_LENGTH;
 export const productionBuildIdentity = Object.freeze({
   productName: "Signal Story",
   identifier: PRODUCTION_IDENTIFIER,
-  deepLinkScheme: "buzz",
+  deepLinkScheme: "signalstory",
   keyringService: "signal-story-admin",
-  // The legacy production nest folder. New production installs use `.colony`
-  // and installs that already have `.buzz` keep it; the native build chooses at
-  // boot (see managed_agents/nest_folder.rs). Nothing reads this field.
-  nestName: ".buzz",
+  // The production nest folder (R126). Signal Story never adopts `.colony` or
+  // `.buzz`; see build_identity.rs. Nothing reads this field.
+  nestName: ".signal-story",
   cliName: "buzz",
 });
 

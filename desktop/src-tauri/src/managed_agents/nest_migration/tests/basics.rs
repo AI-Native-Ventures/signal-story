@@ -125,18 +125,17 @@ fn owner_shaped_home_moves_every_owned_entry_and_nothing_else() {
 }
 
 #[test]
-fn after_the_move_the_new_folder_is_the_nest() {
+fn after_the_move_this_build_still_uses_its_own_folder() {
     if crate::build_identity::is_demo_build() {
         return;
     }
     let env = Env::owner_shaped();
     assert_eq!(env.run().outcome, Outcome::Migrated);
+    // R126: this build has no legacy folder, so it never reads the folder the
+    // move filled. It keeps its own.
     let choice = nest_folder::choose_nest_folder(&env.home, false);
-    assert_eq!(choice.name, NEW);
-    assert_eq!(
-        choice.reason,
-        nest_folder::NestFolderReason::BothColonyHasNest
-    );
+    assert_eq!(choice.name, ".signal-story");
+    assert_eq!(choice.reason, nest_folder::NestFolderReason::BuildScoped);
 }
 
 #[test]

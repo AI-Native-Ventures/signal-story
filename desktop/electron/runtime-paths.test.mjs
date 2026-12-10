@@ -13,7 +13,7 @@ test("packaged runtime paths resolve from app.asar and resources", () => {
 
   assert.deepEqual(paths, {
     nativeHost:
-      "/Applications/Signal Story.app/Contents/Resources/colony-native-host",
+      "/Applications/Signal Story.app/Contents/Resources/signal-story-host",
     rendererRoot:
       "/Applications/Signal Story.app/Contents/Resources/app.asar/dist",
     preload:
@@ -27,14 +27,14 @@ test("development paths honor the host and Vite URL overrides", () => {
     packaged: false,
     appPath: "/checkout/desktop",
     env: {
-      COLONY_NATIVE_HOST: "/tmp/colony-native-host-dev",
+      COLONY_NATIVE_HOST: "/tmp/signal-story-host-dev",
       COLONY_ELECTRON_DEV_URL: "http://127.0.0.1:5173",
     },
     platform: "darwin",
   });
 
   assert.deepEqual(paths, {
-    nativeHost: "/tmp/colony-native-host-dev",
+    nativeHost: "/tmp/signal-story-host-dev",
     rendererRoot: "/checkout/desktop/dist",
     preload: "/checkout/desktop/electron/preload.cjs",
     devUrl: "http://127.0.0.1:5173",
@@ -51,7 +51,7 @@ test("development defaults to the debug host under desktop/src-tauri", () => {
 
   assert.equal(
     paths.nativeHost,
-    "/checkout/desktop/src-tauri/target/debug/colony-native-host",
+    "/checkout/desktop/src-tauri/target/debug/signal-story-host",
   );
   assert.equal(paths.devUrl, undefined);
 });
@@ -67,7 +67,7 @@ test("Windows host paths include the executable suffix", () => {
 
   assert.equal(
     paths.nativeHost,
-    "C:\\Program Files\\Signal Story\\resources\\colony-native-host.exe",
+    "C:\\Program Files\\Signal Story\\resources\\signal-story-host.exe",
   );
   assert.equal(
     paths.rendererRoot,

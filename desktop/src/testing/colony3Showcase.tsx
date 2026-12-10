@@ -308,8 +308,8 @@ function NoticesBoard() {
           </Floating>
           <Floating>
             <SidebarCompactActionCard
-              actionAriaLabel="Download update from colony.global"
-              description="v[VERSION] available. Download the new version from colony.global."
+              actionAriaLabel="Download the new version"
+              description="v[VERSION] available. Download the new version."
               icon={<UpdateAvailableIcon size={20} />}
               onAction={noop}
               testId="notice-update-available"

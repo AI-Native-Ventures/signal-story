@@ -36,7 +36,7 @@ pub(crate) const PRIVATE_ABSOLUTE_FOLDERS: &[&str] = &["/Volumes"];
 
 /// Whole-home scan shapes. Each entry is a command prefix; Claude Code matches
 /// `Bash(<prefix>:*)` on a word boundary, so `find ~` matches `find ~ -name x`
-/// and `find ~/ -name x` but never `find ~/.colony/RESEARCH`.
+/// and `find ~/ -name x` but never `find ~/.signal-story/RESEARCH`.
 const HOME_SCAN_PREFIXES: &[&str] = &[
     "find ~",
     "find ~/",
@@ -244,10 +244,10 @@ mod tests {
 
     #[test]
     fn claude_rules_do_not_block_the_nest() {
-        // Prefix rules match on a word boundary: `find ~/.colony/...` is not
+        // Prefix rules match on a word boundary: `find ~/.signal-story/...` is not
         // `find ~` followed by a space, so the nest stays searchable.
         let rules = claude_disallowed_tools(Some("/Users/example"));
-        assert!(!rules.iter().any(|r| r.contains(".colony")));
+        assert!(!rules.iter().any(|r| r.contains(".signal-story")));
         assert!(!rules.iter().any(|r| r == "Bash(find:*)"));
         assert!(!rules.iter().any(|r| r.starts_with("Read(~/**")));
     }

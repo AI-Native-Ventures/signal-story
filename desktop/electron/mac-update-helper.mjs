@@ -84,7 +84,7 @@ export function renderSwapHelper({
   const polls = Math.max(1, Math.round(waitSeconds * 5));
   const envArguments = relaunchArguments(relaunchEnv);
   return `#!/bin/sh
-# Colony update helper: waits for Colony to quit, swaps the app, relaunches.
+# Signal Story update helper: waits for Signal Story to quit, swaps the app, relaunches.
 PID=${pid}
 BUNDLE=${shellQuote(bundlePath)}
 STAGED=${shellQuote(stagedPath)}

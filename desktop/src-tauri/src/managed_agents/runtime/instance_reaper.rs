@@ -4,6 +4,9 @@ use super::*;
 /// detection to confirm the owning desktop is still alive.
 const DESKTOP_BINARY_NAMES: &[&str] = &[
     "Signal Story",
+    // The packaged executable (`mainBinaryName` in tauri.conf.json, R125).
+    "signal-story",
+    // The cargo artifact name, which `tauri dev` still runs.
     "buzz-desktop",
     "buzz_desktop",
     // Linux limits /proc/<pid>/comm to 15 visible bytes, truncating the
@@ -15,7 +18,7 @@ const DESKTOP_BINARY_NAMES: &[&str] = &[
 /// sixteen hex characters of its profile (`COLONY_ELECTRON_PROFILE_ID`); the
 /// host builds the full `za.co.signalstory.admin.electron.<profile>` identifier
 /// itself, so that string is in no process's args or environment.
-const ELECTRON_HOST_BINARY: &str = "colony-native-host";
+const ELECTRON_HOST_BINARY: &str = "signal-story-host";
 /// Environment entry the Electron shell sets on its native host.
 const ELECTRON_PROFILE_ENV: &str = "COLONY_ELECTRON_PROFILE_ID";
 const ELECTRON_IDENTIFIER_INFIX: &str = ".electron.";

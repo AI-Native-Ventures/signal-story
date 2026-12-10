@@ -637,6 +637,12 @@ pub(crate) fn handle_deep_link_url(app: &tauri::AppHandle, url_str: &str) {
         return;
     }
 
+    // `signalstory://app/` is the renderer's own content origin, never a link.
+    if crate::build_identity::is_internal_app_origin(url_str) {
+        eprintln!("buzz-desktop: ignoring the internal app origin as a deep link: {url_str}");
+        return;
+    }
+
     match url.host_str() {
         Some("connect") => {
             let Some(relay_url) = parse_websocket_relay_param(&url) else {

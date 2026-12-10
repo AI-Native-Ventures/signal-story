@@ -26,13 +26,13 @@ const expected = (name, slug) => ({
   },
 });
 
-test("production identity remains unchanged", () => {
+test("production identity is the Signal Story identity", () => {
   assert.deepEqual(productionBuildIdentity, {
     productName: "Signal Story",
     identifier: "za.co.signalstory.admin",
-    deepLinkScheme: "buzz",
+    deepLinkScheme: "signalstory",
     keyringService: "signal-story-admin",
-    nestName: ".buzz",
+    nestName: ".signal-story",
     cliName: "buzz",
   });
 });

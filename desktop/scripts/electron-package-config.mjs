@@ -68,7 +68,7 @@ export function electronPackagePaths({ desktop, platform, arch }) {
 
 export function nativeHostFilename(platform) {
   assertPlatform(platform);
-  return `colony-native-host${platform === "win32" ? ".exe" : ""}`;
+  return `signal-story-host${platform === "win32" ? ".exe" : ""}`;
 }
 
 export function sidecarFilenames(platform) {
@@ -169,7 +169,7 @@ export function ffmpegNoticeText({ bundle, configuration }) {
     "The build script and its settings are in the Signal Story repository:",
     "  desktop/ffmpeg-bundle/build.sh and manifest.json",
     "If you cannot get the source from those places, ask for a copy at",
-    "https://colony.global and it will be sent to you.",
+    "https://github.com/AI-Native-Ventures/signal-story/releases and it will be sent to you.",
     "",
     "Build configuration",
     "-------------------",
