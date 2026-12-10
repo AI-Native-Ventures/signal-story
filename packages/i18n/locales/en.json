@@ -1962,8 +1962,8 @@
       },
       "midMonth": {
         "title": "Adding one in the middle of a month",
-        "firstCharge": "First charge covers only the days left to the 25th",
-        "fullPrice": "Full price from the next 25th"
+        "firstCharge": "First charge covers only the days left to the {day}",
+        "fullPrice": "Full price from the next {day}"
       },
       "errors": {
         "price": "Use rand, like R500"

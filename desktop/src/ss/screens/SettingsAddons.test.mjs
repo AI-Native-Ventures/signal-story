@@ -57,13 +57,9 @@ const click = (el) =>
     rtl.fireEvent.click(el);
   });
 const price = (view, name) => view.getByLabelText(`Price of ${name}`);
-const MID = [
-  "First charge covers only the days left to the 25th",
-  "Full price from the next 25th",
-];
 const toggle = (view, name) =>
   view.getByRole("switch", {
-    name: MID.includes(name) ? name : `${name} on or off`,
+    name: /^(First charge|Full price)/.test(name) ? name : `${name} on or off`,
   });
 const absent = (found, message) =>
   assert.ok(found === null, message ?? "expected no element");
@@ -133,6 +129,46 @@ test("mid_month_card: its title and two switches, both on", () => {
     "Full price from the next 25th",
   ])
     assert.equal(toggle(view, name).getAttribute("aria-checked"), "true", name);
+});
+
+test("the mid-month words name the billing day from the view model, with its ordinal", () => {
+  const cases = [
+    [1, "1st"],
+    [2, "2nd"],
+    [3, "3rd"],
+    [4, "4th"],
+    [11, "11th"],
+    [12, "12th"],
+    [13, "13th"],
+    [21, "21st"],
+    [22, "22nd"],
+    [23, "23rd"],
+    [25, "25th"],
+    [28, "28th"],
+  ];
+  for (const [day, word] of cases) {
+    const next = quiet();
+    next.cycleDay = day;
+    const view = rtl.render(
+      React.createElement(SettingsAddonsScreen, { vm: next }),
+    );
+    assert.ok(
+      view.getByText(`First charge covers only the days left to the ${word}`),
+      word,
+    );
+    assert.ok(view.getByText(`Full price from the next ${word}`), word);
+    view.unmount();
+  }
+});
+
+test("a billing day changed elsewhere moves the words on a screen already open", () => {
+  const view = show();
+  assert.ok(view.getByText("Full price from the next 25th"));
+  const next = quiet();
+  next.cycleDay = 22;
+  view.rerender(React.createElement(SettingsAddonsScreen, { vm: next }));
+  assert.ok(view.getByText("Full price from the next 22nd"));
+  absent(view.queryByText("Full price from the next 25th"));
 });
 
 test("save_sends_one_PUT_per_changed_key: 550 on We post for you is one write of 55_000, and the bar shows only after a change", async () => {

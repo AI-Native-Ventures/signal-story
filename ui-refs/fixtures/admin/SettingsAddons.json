@@ -10,6 +10,7 @@
     { "id": "ads", "priceCents": 75000, "on": false }
   ],
   "entrepreneurEarnsCents": 20000,
+  "cycleDay": 25,
   "midMonth": {
     "firstChargeCoversDaysLeft": true,
     "fullPriceFromNextCycle": true

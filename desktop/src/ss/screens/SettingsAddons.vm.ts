@@ -36,6 +36,8 @@ export type SettingsAddonsVm = {
   addOns: AddOnVm[];
   /** What the entrepreneur earns each month from "A person for support", in cents (the row's note says so). */
   entrepreneurEarnsCents: number;
+  /** billing.cycle_day: the day of the month everyone pays (1 to 28). The mid-month card's words name it ("the 25th"). */
+  cycleDay: number;
   midMonth: {
     /** The first charge covers only the days left to the cycle day. */
     firstChargeCoversDaysLeft: boolean;

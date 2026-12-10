@@ -2,6 +2,7 @@ import { t } from "@signal-story/i18n";
 import { NumberField, SettingRow, Switch, WithUnit } from "@signal-story/ui";
 import { useId } from "react";
 import type { SettingWrite } from "../../screens/SettingsAddons.vm.ts";
+import { ordinalDay } from "../../screens/ordinalDay.ts";
 import { countError } from "../rules/rulesFields.tsx";
 import { SectionInvalid, useSectionDraft } from "../rules/useSectionDraft.ts";
 import type { SettingsSection } from "./SettingsSection.ts";
@@ -73,17 +74,6 @@ export function parsePayDay(text: string): number | undefined {
   return n >= 1 && n <= MAX_CYCLE_DAY ? n : undefined;
 }
 
-/** 26 as "26th", 22 as "22nd", 11 as "11th". The English words of the board's note. */
-function ordinal(n: number): string {
-  const lastTwo = n % 100;
-  const suffix =
-    lastTwo >= 11 && lastTwo <= 13
-      ? "th"
-      : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ??
-        "th");
-  return `${n}${suffix}`;
-}
-
 export function useBillingSection({
   vm,
 }: BillingSectionContext): SettingsSection<BillingPatch> {
@@ -127,8 +117,8 @@ export function useBillingSection({
         <SettingRow
           label={t("p4.billing.payOn")}
           note={t("p4.billing.cycleNote", {
-            from: ordinal(cycle + 1),
-            to: ordinal(cycle),
+            from: ordinalDay(cycle + 1),
+            to: ordinalDay(cycle),
           })}
         >
           <WithUnit unit={t("p4.billing.ofTheMonth")}>

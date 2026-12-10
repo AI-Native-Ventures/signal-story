@@ -19,6 +19,7 @@ import {
   priceKey,
 } from "./SettingsAddons.vm.ts";
 import { UnsavedBar } from "./UnsavedBar.tsx";
+import { ordinalDay } from "./ordinalDay.ts";
 import { formatRand } from "./randFormat.ts";
 import { useSettingsDraft } from "./useSettingsDraft.ts";
 
@@ -124,7 +125,9 @@ export function SettingsAddonsScreen({
   const midRows = [
     {
       id: "first",
-      text: t("p4.addons.midMonth.firstCharge"),
+      text: t("p4.addons.midMonth.firstCharge", {
+        day: ordinalDay(vm.cycleDay),
+      }),
       checked: draft.firstChargeCoversDaysLeft,
       key: MID_MONTH_KEYS.firstChargeCoversDaysLeft,
       set: (d: Draft, checked: boolean): Draft => ({
@@ -134,7 +137,7 @@ export function SettingsAddonsScreen({
     },
     {
       id: "full",
-      text: t("p4.addons.midMonth.fullPrice"),
+      text: t("p4.addons.midMonth.fullPrice", { day: ordinalDay(vm.cycleDay) }),
       checked: draft.fullPriceFromNextCycle,
       key: MID_MONTH_KEYS.fullPriceFromNextCycle,
       set: (d: Draft, checked: boolean): Draft => ({
