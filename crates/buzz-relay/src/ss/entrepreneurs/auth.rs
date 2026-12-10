@@ -46,8 +46,10 @@
 //!   over; sending goes on (blocking would lock everyone out during an attack).
 //!
 //! They count every well-formed request alike, known number or not, so a limit answer reveals
-//! nothing. A code that could not be delivered is forgotten, but the 30 second gap stays, whether
-//! the number is on file or not, so a failed send is not a sign that a number is on file.
+//! nothing. A code that could not be delivered is left as it is, like the decoy code of a number
+//! nobody holds: it expires on its own after 10 minutes, its wrong tries count toward the 24 hour
+//! cap, and the 30 second gap stays. So a failed send (a provider outage, a number that is not on
+//! WhatsApp) changes nothing a caller can see, and is not a sign that a number is on file.
 //!
 //! ## The session
 //!
@@ -231,18 +233,6 @@ redis.call('PEXPIRE', KEYS[3], tonumber(ARGV[3]) * 1000)
 return 0
 ";
 
-/// Forget a code that could not be delivered, but only that code: `KEYS[1]` the code, `KEYS[2]`
-/// its try counter, `ARGV[1]` the hash that was issued. A newer code (another hash) is left alone,
-/// with its tries. The resend gap is never touched: a number nobody holds keeps its gap whatever
-/// happens, so a gap that is gone would be a sign that a send failed to a number on file.
-const RELEASE_SCRIPT: &str = "\
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-  redis.call('DEL', KEYS[1], KEYS[2])
-  return 1
-end
-return 0
-";
-
 /// Count one more in a fixed window: `INCR`, and start the window on the first one. Returns the
 /// count and the seconds left in the window.
 const COUNT_SCRIPT: &str = "\
@@ -281,12 +271,10 @@ impl std::fmt::Debug for TeamAuth {
 /// What [`TeamAuth::issue_code`] did.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Issued {
-    /// A code was made and kept; this is the code and the hash Redis keeps of it.
+    /// A code was made and kept (as a keyed hash); this is the code, to be sent.
     Code {
         /// The code, to be sent.
         code: String,
-        /// The hash Redis keeps (`release` removes only this one).
-        hash: String,
     },
     /// The number already has its codes of the window: nothing was made.
     CappedCodes,
@@ -480,32 +468,10 @@ impl TeamAuth {
             .await
             .map_err(|_| ())?;
         Ok(match outcome {
-            0 => Issued::Code { code, hash },
+            0 => Issued::Code { code },
             1 => Issued::CappedCodes,
             _ => Issued::CappedWrongTries,
         })
-    }
-
-    /// Forget the code `hash` for `cell` (a code that could not be delivered is of no use), but
-    /// only if `hash` is still the code that is kept: a newer code is never removed by an older
-    /// delivery's failure. The resend gap stays.
-    pub(crate) async fn release(&self, cell: &str, hash: &str) {
-        let released: Result<i64, ()> = async {
-            let mut conn = self.redis.get().await.map_err(|_| ())?;
-            redis::cmd("EVAL")
-                .arg(RELEASE_SCRIPT)
-                .arg(2)
-                .arg(self.code_key(cell))
-                .arg(self.tries_key(cell))
-                .arg(hash)
-                .query_async(&mut *conn)
-                .await
-                .map_err(|_| ())
-        }
-        .await;
-        if released.is_err() {
-            tracing::warn!("team sign-in: could not release an undelivered code");
-        }
     }
 
     /// Count one more in the window at `key`: `(count, seconds left)`.
@@ -610,20 +576,22 @@ fn nonce() -> String {
 
 /// Raise `kind` for `target` unless one is already open: the partial unique index
 /// `ss_alerts_one_open` makes a second raise a no-op.
+/// `created_at` is stamped from the injected clock (the clearing job reads the same clock).
 async fn raise_alert(
-    pool: &PgPool,
+    state: &EntrepreneurState,
     kind: &str,
     target: &str,
     detail: Value,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO ss_alerts (kind, target, detail) VALUES ($1, $2, $3) \
+        "INSERT INTO ss_alerts (kind, target, detail, created_at) VALUES ($1, $2, $3, $4) \
          ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
     )
     .bind(kind)
     .bind(target)
     .bind(detail)
-    .execute(pool)
+    .bind(state.clock.now())
+    .execute(&state.pool)
     .await
     .map(|_| ())
 }
@@ -689,9 +657,10 @@ async fn note_capped(
         cap,
         "team sign-in: a number hit its cap, no new code until the window passes"
     );
-    let day = state.clock.now().format("%Y-%m-%d");
+    // The Johannesburg day: South Africa has no daylight saving, so a fixed +2 hours is exact.
+    let day = (state.clock.now() + chrono::Duration::hours(2)).format("%Y-%m-%d");
     if let Err(error) = raise_alert(
-        &state.pool,
+        &state,
         ALERT_CAPPED,
         &format!("{tag}:{day}"),
         json!({"cap": cap, "windowSeconds": team.limits.window_secs}),
@@ -729,7 +698,7 @@ async fn count_send(state: &EntrepreneurState, team: &TeamAuth) {
         "team sign-in: codes sent in an hour reached the surge line"
     );
     if let Err(error) = raise_alert(
-        &state.pool,
+        state,
         ALERT_SURGE,
         &format!("hour:{hour}"),
         json!({"sentThisHour": count, "line": team.limits.sends_per_hour_surge}),
@@ -1162,8 +1131,8 @@ async fn request_code(
             return unavailable();
         }
     };
-    let (code, hash) = match team.issue_code(&cell).await {
-        Ok(Issued::Code { code, hash }) => (code, hash),
+    let code = match team.issue_code(&cell).await {
+        Ok(Issued::Code { code }) => code,
         Ok(capped @ (Issued::CappedCodes | Issued::CappedWrongTries)) => {
             // The honest refusal, the same for a number nobody holds. The note (and the alert,
             // for a number on file only) is made after the answer.
@@ -1198,10 +1167,8 @@ async fn request_code(
                 // The code is a secret; whatever the adapter put in its error, it is not logged.
                 let text = error.to_string().replace(&code, "******");
                 tracing::warn!(error = %text, "team sign-in: the code was not delivered");
-                // A code that never left is of no use. Only this code is removed (a newer one is
-                // left alone), and the gap stays, so the answer to a second request is the same
-                // for a number on file and one that is not.
-                team.release(&cell, &hash).await;
+                // Nothing else happens: the code stays, as the decoy code of a number nobody
+                // holds does, so a failed send tells a caller nothing.
             }
         }
     };
@@ -1623,11 +1590,14 @@ const CLEAR_EVERY: Duration = Duration::from_secs(600);
 /// how many were cleared.
 pub async fn clear_ended_alerts(state: &EntrepreneurState) -> Result<u64, sqlx::Error> {
     let now = state.clock.now();
+    // The window each capped alert was raised with is in its detail (`windowSeconds`, the
+    // configured one); an alert without it gets the default.
     let window = TeamLimits::default().window_secs as f64;
     let cleared = sqlx::query(
         "UPDATE ss_alerts SET cleared_at = $1 \
          WHERE cleared_at IS NULL AND ( \
-               (kind = $2 AND created_at <= $1 - $4::float8 * interval '1 second') \
+               (kind = $2 AND created_at <= $1 - \
+                    coalesce((detail->>'windowSeconds')::float8, $4::float8) * interval '1 second') \
             OR (kind = $3 AND created_at < date_trunc('hour', $1)))",
     )
     .bind(now)
@@ -1659,8 +1629,8 @@ pub fn jobs() -> Vec<Job> {
 /// Unlock a capped number (Ruling R158): the admin needs [`UNLOCK_PERMISSION`]. Clears every
 /// Redis key this module keeps for the number (the 24 hour windows, the hourly count, the gap, the
 /// code), ends the number's open capped alert and writes one activity line naming the person by id
-/// (never the number), in one transaction with the Redis clearing before the commit: if Redis
-/// fails nothing is recorded as done, if the commit fails the request is repeated safely.
+/// (never the number). The database part commits first, then Redis is cleared: if the commit
+/// fails nothing is unlocked, and if Redis fails the request is repeated safely.
 async fn unlock_sign_in(
     State(state): State<EntrepreneurState>,
     Team(team): Team,
@@ -1685,7 +1655,11 @@ async fn unlock_sign_in(
     let Some(cell) = cell else {
         return error_response(StatusCode::NOT_FOUND, "not_found", "No such person.");
     };
-    let result: Result<u64, ()> = async {
+    // The database part first (the alert, the activity line), in one transaction. If it does not
+    // commit, nothing is unlocked and the admin is told. Only then Redis is cleared, so a number is
+    // never unlocked without its line. If Redis fails after the commit the admin repeats the
+    // request, which is safe (a second line is written).
+    let committed: Result<u64, ()> = async {
         let mut tx = state.pool.begin().await.map_err(|_| ())?;
         let cleared = sqlx::query(
             "UPDATE ss_alerts SET cleared_at = $1 \
@@ -1713,11 +1687,16 @@ async fn unlock_sign_in(
         .map_err(
             |error| tracing::error!(error = %error, "team sign-in unlock: no activity line"),
         )?;
-        team.clear_number(&cell).await?;
-        tx.commit().await.map_err(|_| ())?;
+        tx.commit().await.map_err(
+            |error| tracing::error!(error = %error, "team sign-in unlock: commit failed"),
+        )?;
         Ok(cleared)
     }
     .await;
+    let result = match committed {
+        Ok(cleared) => team.clear_number(&cell).await.map(|()| cleared),
+        Err(()) => Err(()),
+    };
     match result {
         Ok(cleared) => Json(json!({"unlocked": true, "clearedAlerts": cleared})).into_response(),
         Err(()) => unavailable(),

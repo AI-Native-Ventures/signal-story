@@ -52,6 +52,10 @@ impl TestClock {
         let mut now = self.0.lock().expect("clock");
         *now += by;
     }
+
+    fn set(&self, at: DateTime<Utc>) {
+        *self.0.lock().expect("clock") = at;
+    }
 }
 
 impl Clock for TestClock {
@@ -560,11 +564,12 @@ async fn team_auth_sixth_code_in_an_hour_from_an_address_is_refused() {
     assert_eq!(h.codes_sent(), 5);
 }
 
-/// Guard: a code that could not be delivered is forgotten, and the 30 second gap stays (so a failed
-/// send is no sign that a number is on file); the error text never carries the code.
+/// Guard: a code that could not be delivered is left as it is (like the decoy code of a number
+/// nobody holds) and the 30 second gap stays, so a failed send is no sign that a number is on
+/// file; the error text never carries the code.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
-async fn team_auth_undelivered_code_is_released_and_never_logged() {
+async fn team_auth_undelivered_code_stays_like_a_decoy_and_is_never_logged() {
     #[derive(Debug)]
     struct Echo(Mutex<Vec<String>>);
     #[async_trait::async_trait]
@@ -621,14 +626,72 @@ async fn team_auth_undelivered_code_is_released_and_never_logged() {
     for code in codes {
         assert!(!text.contains(&code), "a code reached the log: {text}");
     }
-    // The undelivered code is gone: it cannot be used.
+    // The undelivered code is still held, as a stranger's decoy code is: the newest one works.
     let used = h
         .post(
             "/api/ss/team/auth/verify",
-            json!({"cell": THABO, "code": echo.0.lock().expect("lock")[0]}),
+            json!({"cell": THABO, "code": echo.0.lock().expect("lock")[1]}),
         )
         .await;
-    assert_eq!(used.status, 401);
+    assert_eq!(used.status, 200, "{:?}", used.body);
+}
+
+/// Guard (finding 5): a number on file whose send fails behaves exactly like a number nobody
+/// holds, step for step: the same status and body for each of 4 code requests and the wrong tries
+/// (15 counted, then the 16th), both capped at the same step. Nothing is released, so the wrong
+/// tries keep counting toward the 24 hour cap.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_a_failed_send_leaves_a_known_number_like_a_stranger() {
+    #[derive(Debug, Default)]
+    struct Down(Mutex<Vec<String>>);
+    #[async_trait::async_trait]
+    impl NoticesPort for Down {
+        async fn send_code(&self, _cell: &str, code: &str, _language: &str) -> PortResult<()> {
+            self.0.lock().expect("lock").push(code.to_owned());
+            Err(PortError::Failed("provider down".to_owned()))
+        }
+        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &str) -> PortResult<()> {
+            Ok(())
+        }
+        async fn send_invite(&self, _: &str, _: &str, _: &str) -> PortResult<()> {
+            Ok(())
+        }
+    }
+    let down = Arc::new(Down::default());
+    let h = Harness::with_ports(Some(down.clone())).await;
+    h.person("Thabo M.", THABO, "active").await;
+    let stranger = "+27735550177";
+    let mut traces: Vec<Vec<(u16, Value)>> = Vec::new();
+    for (i, cell) in [THABO, stranger].into_iter().enumerate() {
+        let mut trace = Vec::new();
+        for n in 0..3 {
+            let asked = h.ask(cell, i * 10 + n).await;
+            trace.push((asked.status, asked.body));
+            // 111111 is wrong unless it is the code that was (not) delivered (one in a million).
+            let guess = match down.0.lock().expect("lock").last().map(String::as_str) {
+                Some("111111") if cell == THABO => "222222",
+                _ => "111111",
+            };
+            for _ in 0..5 {
+                let tried = h.verify_from_afar(cell, guess).await;
+                trace.push((tried.status, tried.body));
+            }
+        }
+        let fourth = h.ask(cell, i * 10 + 5).await;
+        trace.push((fourth.status, fourth.body));
+        let sixteenth = h.verify_from_afar(cell, "111111").await;
+        trace.push((sixteenth.status, sixteenth.body));
+        traces.push(trace);
+    }
+    assert_eq!(traces[0].len(), 3 * 6 + 2);
+    assert_eq!(traces[0], traces[1], "a failed send told the numbers apart");
+    let (fourth_status, fourth_body) = &traces[0][3 * 6];
+    assert_eq!(*fourth_status, 429, "{fourth_body:?}");
+    assert_eq!(fourth_body["error"], CAPPED_CODE);
+    assert_eq!(traces[0][3 * 6 + 1].0, 429);
+    // All three sends to the number on file failed.
+    assert_eq!(down.0.lock().expect("lock").len(), 3);
 }
 
 // ---- the session ----------------------------------------------------------------------------
@@ -1193,7 +1256,7 @@ async fn team_auth_after_fifteen_wrong_tries_there_is_no_new_code_and_no_sixteen
     assert_eq!(h.codes_sent(), 3);
     let alerts = h.alerts(ALERT_CAPPED).await;
     assert_eq!(alerts.len(), 1, "one alert for the window: {alerts:?}");
-    let day = h.clock.now().format("%Y-%m-%d");
+    let day = (h.clock.now() + Duration::hours(2)).format("%Y-%m-%d");
     assert_eq!(alerts[0].0, format!("{}:{day}", h.team.cell_tag(THABO)));
     assert_eq!(alerts[0].1["cap"], "wrong_tries");
     assert!(
@@ -1361,62 +1424,6 @@ async fn team_auth_surge_alert_survives_a_failed_write() {
     assert_eq!(h.codes_sent(), 8);
 }
 
-/// Guard: `release` is compare-and-delete. An older delivery's failure leaves a newer code (and
-/// its gap) alone, and removes the code it was made for.
-#[tokio::test]
-#[ignore = "requires Postgres and Redis"]
-async fn team_auth_release_never_removes_a_newer_code() {
-    let h = Harness::new().await;
-    h.person("Thabo M.", THABO, "active").await;
-    let older = match h.team.issue_code(THABO).await.expect("redis") {
-        Issued::Code { hash, .. } => hash,
-        other => panic!("{other:?}"),
-    };
-    let (newer_code, newer_hash) = match h.team.issue_code(THABO).await.expect("redis") {
-        Issued::Code { code, hash } => (code, hash),
-        other => panic!("{other:?}"),
-    };
-    // Mark a gap, as a request would have.
-    let mut conn = h.redis.get().await.expect("redis");
-    let _: () = redis::cmd("SET")
-        .arg(h.team.gap_key_for(THABO))
-        .arg("1")
-        .arg("EX")
-        .arg(30)
-        .query_async(&mut *conn)
-        .await
-        .expect("set");
-    h.team.release(THABO, &older).await;
-    let gap: i64 = redis::cmd("EXISTS")
-        .arg(h.team.gap_key_for(THABO))
-        .query_async(&mut *conn)
-        .await
-        .expect("exists");
-    assert_eq!(gap, 1, "release touched the gap");
-    let ok = h
-        .post(
-            "/api/ss/team/auth/verify",
-            json!({"cell": THABO, "code": newer_code}),
-        )
-        .await;
-    assert_eq!(ok.status, 200, "the newer code was removed: {:?}", ok.body);
-
-    // And the one it belongs to is removed.
-    let (code, hash) = match h.team.issue_code(THABO).await.expect("redis") {
-        Issued::Code { code, hash } => (code, hash),
-        other => panic!("{other:?}"),
-    };
-    assert_ne!(hash, newer_hash);
-    h.team.release(THABO, &hash).await;
-    let used = h
-        .post(
-            "/api/ss/team/auth/verify",
-            json!({"cell": THABO, "code": code}),
-        )
-        .await;
-    assert_eq!(used.status, 401);
-}
-
 /// Guard: a number nobody holds does the same Redis work as one on file (a code is made and kept
 /// under the same keys), and nothing is sent.
 #[tokio::test]
@@ -1513,7 +1520,7 @@ async fn team_auth_redis_holds_no_code_and_no_number_in_clear() {
 }
 
 /// Guard: in production mode (`Delivery::Background`) the answer does not wait for the send, the
-/// code still arrives, and a failed send still releases the code.
+/// code still arrives, and a failed send leaves the code and the gap as they are.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
 async fn team_auth_background_delivery_answers_first_and_still_delivers() {
@@ -1521,12 +1528,15 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
     struct Slow {
         sent: Mutex<Vec<String>>,
         fail: std::sync::atomic::AtomicBool,
+        failed: std::sync::atomic::AtomicUsize,
     }
     #[async_trait::async_trait]
     impl NoticesPort for Slow {
         async fn send_code(&self, _cell: &str, code: &str, _language: &str) -> PortResult<()> {
             tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
             if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
+                self.failed
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 return Err(PortError::Failed("down".to_owned()));
             }
             self.sent.lock().expect("lock").push(code.to_owned());
@@ -1587,7 +1597,7 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
         .await;
     assert_eq!(ok.status, 200, "{:?}", ok.body);
 
-    // A failing send releases the code (not the gap), in the background too.
+    // A failing send changes nothing, in the background too: the code and the gap stay.
     slow.fail.store(true, std::sync::atomic::Ordering::SeqCst);
     h.clear_gap(THABO).await;
     assert_eq!(
@@ -1596,21 +1606,25 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
             .status,
         202
     );
-    let mut conn = h.redis.get().await.expect("redis");
-    let mut released = false;
     for _ in 0..60 {
-        let held: i64 = redis::cmd("EXISTS")
-            .arg(&h.team.keys_for(THABO)[0])
-            .query_async(&mut *conn)
-            .await
-            .expect("exists");
-        if held == 0 {
-            released = true;
+        if slow.failed.load(std::sync::atomic::Ordering::SeqCst) > 0 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(released, "the undelivered code was not released");
+    assert_eq!(slow.failed.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // Give anything the failure might have done a moment to happen.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let mut conn = h.redis.get().await.expect("redis");
+    let keys = h.team.keys_for(THABO);
+    for (name, key) in [("code", &keys[0]), ("gap", &keys[2])] {
+        let held: i64 = redis::cmd("EXISTS")
+            .arg(key)
+            .query_async(&mut *conn)
+            .await
+            .expect("exists");
+        assert_eq!(held, 1, "the failed send removed the {name}");
+    }
 }
 
 /// Guard: the answer to a sign-in is worked out before the session is committed. When the
@@ -1816,6 +1830,84 @@ async fn team_auth_ended_alerts_are_cleared() {
     assert_eq!(history, 2, "cleared, not deleted");
 }
 
+/// Guards (one time source): the alert stamps come from the injected clock, the capped alert's
+/// day is the Johannesburg day, and the clearing job compares against the same clock, so a clock
+/// moved far from the database's own time neither mis-clears nor strands an alert.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_alerts_use_the_injected_clock_and_the_johannesburg_day() {
+    let h = Harness::new().await;
+    h.person("Thabo M.", THABO, "active").await;
+    // 23:30 UTC on 10 December is already 11 December in Johannesburg, and 400 days from now.
+    let at = chrono::TimeZone::with_ymd_and_hms(&Utc, 2028, 1, 10, 23, 30, 0)
+        .single()
+        .expect("time");
+    h.clock.set(at);
+    // Redis counts its windows by its own time, not the clock's.
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    assert_eq!(h.ask(THABO, 0).await.status, 429);
+    let alerts = h.alerts(ALERT_CAPPED).await;
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert_eq!(
+        alerts[0].0,
+        format!("{}:2028-01-11", h.team.cell_tag(THABO)),
+        "the target is not the Johannesburg day"
+    );
+    let stamped: DateTime<Utc> =
+        sqlx::query_scalar("SELECT created_at FROM ss_alerts WHERE kind = $1")
+            .bind(ALERT_CAPPED)
+            .fetch_one(&h.db.owner)
+            .await
+            .expect("created_at");
+    assert_eq!(
+        stamped.timestamp_millis(),
+        at.timestamp_millis(),
+        "created_at is not the clock's time"
+    );
+
+    let job = auth::jobs().into_iter().next().expect("the clearing job");
+    let state = EntrepreneurState::new(h.db.app.clone(), Ports::fakes().0, h.clock.clone());
+    job.run(&state).await.expect("job");
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1, "cleared too early");
+    h.clock.advance(Duration::hours(25));
+    job.run(&state).await.expect("job");
+    assert!(h.alerts(ALERT_CAPPED).await.is_empty(), "never cleared");
+    let cleared: DateTime<Utc> =
+        sqlx::query_scalar("SELECT cleared_at FROM ss_alerts WHERE kind = $1")
+            .bind(ALERT_CAPPED)
+            .fetch_one(&h.db.owner)
+            .await
+            .expect("cleared_at");
+    assert_eq!(cleared.timestamp_millis(), h.clock.now().timestamp_millis());
+}
+
+/// Guard (configured window): the clearing job clears a capped alert after the window the
+/// deployment configured (an hour here), not a hard-coded 24 hours.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_the_clear_job_uses_the_configured_window() {
+    let h = Harness::with_limits(TeamLimits {
+        window_secs: 3600,
+        ..TeamLimits::default()
+    })
+    .await;
+    h.person("Thabo M.", THABO, "active").await;
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    assert_eq!(h.ask(THABO, 0).await.status, 429);
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1);
+    let job = auth::jobs().into_iter().next().expect("the clearing job");
+    let state = EntrepreneurState::new(h.db.app.clone(), Ports::fakes().0, h.clock.clone());
+    h.clock.advance(Duration::minutes(30));
+    job.run(&state).await.expect("job");
+    assert_eq!(h.alerts(ALERT_CAPPED).await.len(), 1, "cleared too early");
+    h.clock.advance(Duration::minutes(31));
+    job.run(&state).await.expect("job");
+    assert!(
+        h.alerts(ALERT_CAPPED).await.is_empty(),
+        "the configured window was not used"
+    );
+}
+
 const UNLOCK: &str = "/api/ss/entrepreneurs/people";
 
 /// Guards: an admin who may approve entrepreneurs unlocks a capped number: the owner can ask for
@@ -1863,6 +1955,43 @@ async fn team_auth_unlock_lets_a_capped_owner_back_in() {
     assert_eq!(lines[0].3, id.to_string());
     assert!(!lines[0].4.contains("7355501"), "{}", lines[0].4);
     assert!(!format!("{lines:?}").contains("7355501"));
+}
+
+/// Guard (unlock order): the database part commits first. When it cannot (the activity table is
+/// gone for the moment), nothing is unlocked: the route says so, the alert stays open and the
+/// number is still capped. A repeat once the table is back unlocks it.
+#[tokio::test]
+#[ignore = "requires Postgres and Redis"]
+async fn team_auth_unlock_changes_nothing_when_its_record_cannot_be_committed() {
+    let h = Harness::new().await;
+    let id = h.person("Thabo M.", THABO, "active").await;
+    fill_window(&h, &h.team.keys_for(THABO)[4], 10, 1_000).await;
+    assert_eq!(h.ask(THABO, 0).await.status, 429);
+    let url = format!("{UNLOCK}/{id}/unlock-sign-in");
+
+    sqlx::query("ALTER TABLE audit_log RENAME TO audit_log_gone")
+        .execute(&h.db.owner)
+        .await
+        .expect("rename");
+    let failed = h.post_as_admin(&url, Some(Role::RunTheDay)).await;
+    sqlx::query("ALTER TABLE audit_log_gone RENAME TO audit_log")
+        .execute(&h.db.owner)
+        .await
+        .expect("rename back");
+    assert_eq!(failed.status, 503, "{:?}", failed.body);
+    assert_eq!(
+        h.alerts(ALERT_CAPPED).await.len(),
+        1,
+        "the alert was cleared"
+    );
+    let still = h.ask(THABO, 1).await;
+    assert_eq!(still.status, 429, "unlocked without its record");
+    assert_eq!(still.error(), CAPPED_CODE);
+
+    let done = h.post_as_admin(&url, Some(Role::RunTheDay)).await;
+    assert_eq!(done.status, 200, "{:?}", done.body);
+    assert!(h.alerts(ALERT_CAPPED).await.is_empty());
+    assert_eq!(h.ask(THABO, 2).await.status, 202);
 }
 
 /// Guard: a wrong-try cap is lifted the same way.
