@@ -1137,3 +1137,48 @@ async fn agent_rules_a_setting_behind_a_limit_is_saved_only_if_the_setting_allow
             .unwrap();
     assert_eq!((version, value), (2, json!(7)));
 }
+
+/// Guard: the production wiring of the agent rules save. A role that does not hold the route's
+/// permission (RunTheDay) is refused on the production router and nothing is saved; the owner's
+/// save of `tries_before_hold` goes through it. No real role holds the route's permission without
+/// the setting's (only the owner holds ChangeAgentInstructions, and every setting-backed limit
+/// asks it, see `registry.rs`), so a looser answer cannot be seen through the router; the state
+/// production builds is checked by pointer instead: the setting answer is
+/// `ss::settings::permission_for`, nothing looser.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn agent_rules_production_router_and_state_use_the_one_registry() {
+    let t = TestApp::new().await;
+    let run_the_day = t.admin(Role::RunTheDay).await;
+    let r = t
+        .as_admin(&run_the_day)
+        .put(
+            "/api/ss/agents/designer/rules",
+            json!({"baseVersion": 0, "limits": {"tries_before_hold": 7}}),
+        )
+        .await;
+    assert_eq!(r.status(), 403, "{}", r.text());
+    assert_eq!(
+        crate::ss::settings::get(&t.db.app, "designer.tries_before_hold")
+            .await
+            .unwrap(),
+        json!(3)
+    );
+    let r = put(
+        &t,
+        "designer",
+        json!({"baseVersion": 0, "limits": {"tries_before_hold": 7}}),
+    )
+    .await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+
+    let state = agent_rules::api::RulesState::production(
+        t.db.app.clone(),
+        std::sync::Arc::new(buzz_core::ss::clock::SystemClock),
+    );
+    assert!(std::ptr::fn_addr_eq(
+        state.setting_permission,
+        crate::ss::settings::permission_for
+            as fn(&buzz_core::ss::settings::SettingDef) -> Option<buzz_core::ss::roles::Permission>
+    ));
+}

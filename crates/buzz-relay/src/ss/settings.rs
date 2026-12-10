@@ -212,13 +212,19 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
     }
 }
 
-/// The permission a key asks for when it is saved in a batch: the one answer for the batch routes.
+/// The permission a key asks for when it is saved in a batch that mixes keys of several phases:
+/// the one answer for such a batch.
 ///
 /// This is [`permission_for`], else, for a Phase 5 key (which has no single-key permission, because
 /// Phase 5 saves its keys only through its own batch route), that route's permission,
 /// `entrepreneurs::settings_batch::PERMISSION`. `None` still means closed to everyone, the owner
-/// included. Every batch route (the Rules and timers batch included) asks this and nothing else, so
-/// no route keeps a key-to-permission rule of its own.
+/// included.
+///
+/// Callers: the Rules and timers batch (`p6::rules_settings`, wired in its `RulesState::production`),
+/// which takes keys of any phase and asks this for each key. The Phase 5 batch route
+/// (`entrepreneurs::settings_batch`) does not call it: it takes only Phase 5 keys and requires its
+/// own single `PERMISSION` for the whole request. A route that needs a per-key rule asks this
+/// function instead of keeping a key-to-permission table of its own.
 pub(crate) fn batch_permission_for(def: &SettingDef) -> Option<Permission> {
     permission_for(def).or_else(|| {
         super::entrepreneurs::settings::def(def.key)

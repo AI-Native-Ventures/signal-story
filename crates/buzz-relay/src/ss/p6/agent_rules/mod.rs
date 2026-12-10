@@ -510,11 +510,10 @@ pub async fn append_item(
 
 /// The routes of this area.
 pub fn routes(pool: PgPool) -> Router {
-    api::router(api::RulesState {
+    api::router(api::RulesState::production(
         pool,
-        clock: std::sync::Arc::new(buzz_core::ss::clock::SystemClock),
-        setting_permission: crate::ss::settings::permission_for,
-    })
+        std::sync::Arc::new(buzz_core::ss::clock::SystemClock),
+    ))
 }
 
 #[cfg(test)]

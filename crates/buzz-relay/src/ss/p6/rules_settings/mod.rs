@@ -50,12 +50,21 @@ pub struct RulesState {
         fn(&buzz_core::ss::settings::SettingDef) -> Option<buzz_core::ss::roles::Permission>,
 }
 
+impl RulesState {
+    /// The state production uses: the standard registry, the batch permission of [`api::PERMISSION`]
+    /// and the one registry's per-key answer (`ss::settings::batch_permission_for`). `routes` builds
+    /// its state only here, and the production-router tests check what this holds.
+    pub fn production(pool: PgPool) -> Self {
+        Self {
+            pool,
+            registry: Arc::new(RulesRegistry::standard()),
+            batch_permission: api::PERMISSION,
+            key_permission: crate::ss::settings::batch_permission_for,
+        }
+    }
+}
+
 /// The routes of this area.
 pub fn routes(pool: PgPool) -> Router {
-    api::router(RulesState {
-        pool,
-        registry: Arc::new(RulesRegistry::standard()),
-        batch_permission: api::PERMISSION,
-        key_permission: crate::ss::settings::batch_permission_for,
-    })
+    api::router(RulesState::production(pool))
 }

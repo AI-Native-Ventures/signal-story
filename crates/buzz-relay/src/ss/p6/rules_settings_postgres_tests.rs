@@ -627,6 +627,60 @@ async fn rules_settings_each_key_asks_what_the_one_registry_says() {
     }
 }
 
+/// Guard: the production wiring of the Rules batch, through the production router (`TestApp`'s
+/// `p6::routes`, not a `Rig`). The owner saves `calls.max_tries` (a Phase 5 key: no single-key
+/// answer, ChangePricesCommission through `batch_permission_for`) and gets 200; wiring
+/// `permission_for` as the key answer instead refuses it. `RunTheDay` is refused by the route's own
+/// permission (the `key` is not in the body), so the older `batch_permission` field is still
+/// ChangeAgentInstructions: lowered, that role would pass the route and be refused on the key
+/// instead (a body with the `key`). The state's fields are also checked by pointer: the key answer
+/// is `batch_permission_for` and nothing looser. No real role or registered key shows a key
+/// with no answer through the production router (every registered key has one), so that case is
+/// proved with a swapped answer in the test above.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn rules_settings_production_router_asks_the_one_registry_per_key() {
+    let t = TestApp::new().await;
+    let owner = t.as_admin(&t.owner_admin);
+    let r = owner
+        .post(
+            "/api/ss/rules/settings/batch",
+            json!({"changes": [{"key": "calls.max_tries", "value": 5, "expectedVersion": 1}]}),
+        )
+        .await;
+    assert_eq!(r.status(), 200, "{}", r.text());
+    assert_eq!(
+        settings::get(&t.db.app, "calls.max_tries").await.unwrap(),
+        json!(5)
+    );
+
+    // A role without the batch's own permission is refused at the route, before any key.
+    let run_the_day = t.admin(Role::RunTheDay).await;
+    let r = t
+        .as_admin(&run_the_day)
+        .post(
+            "/api/ss/rules/settings/batch",
+            json!({"changes": [{"key": "calls.max_tries", "value": 6, "expectedVersion": 2}]}),
+        )
+        .await;
+    assert_eq!(r.status(), 403, "{}", r.text());
+    assert!(r.json()["key"].is_null(), "{}", r.text());
+    assert_eq!(
+        settings::get(&t.db.app, "calls.max_tries").await.unwrap(),
+        json!(5)
+    );
+
+    // What the production state holds.
+    let state = RulesState::production(t.db.app.clone());
+    assert!(std::ptr::fn_addr_eq(
+        state.key_permission,
+        crate::ss::settings::batch_permission_for
+            as fn(&buzz_core::ss::settings::SettingDef) -> Option<Permission>
+    ));
+    assert_eq!(state.batch_permission, api::PERMISSION);
+    assert_eq!(api::PERMISSION, Permission::ChangeAgentInstructions);
+}
+
 /// What a key with no answer in the one registry looks like: nothing for `calls.max_tries`.
 fn no_answer(_: &buzz_core::ss::settings::SettingDef) -> Option<Permission> {
     None
@@ -912,7 +966,7 @@ async fn plan_of(db: &sqlx::PgPool, statement: &str) -> String {
 /// to print the plans and times.
 #[tokio::test]
 #[ignore = "requires Postgres"]
-async fn rules_settings_read_and_a_forty_key_batch_at_ten_thousand_times_the_size() {
+async fn rules_settings_read_and_a_forty_key_batch_at_hundreds_of_times_the_size() {
     let changes = forty_changes();
     assert_eq!(
         changes.len(),

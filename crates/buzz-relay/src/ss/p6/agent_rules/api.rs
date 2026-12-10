@@ -40,6 +40,19 @@ pub struct RulesState {
     pub setting_permission: fn(&SettingDef) -> Option<Permission>,
 }
 
+impl RulesState {
+    /// The state production uses: the real clock (`clock`) and the one registry's answer for a
+    /// setting behind a limit (`ss::settings::permission_for`). `routes` builds its state only
+    /// here, and the production-router tests check what this holds.
+    pub fn production(pool: PgPool, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            pool,
+            clock,
+            setting_permission: crate::ss::settings::permission_for,
+        }
+    }
+}
+
 fn refuse(status: StatusCode, code: &str, message: &str, extra: Value) -> Response {
     let mut body = json!({"error": code, "message": message});
     if let (Some(map), Value::Object(extra)) = (body.as_object_mut(), extra) {
