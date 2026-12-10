@@ -1553,11 +1553,15 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
         .post("/api/ss/team/auth/code", json!({"cell": THABO}))
         .await;
     assert_eq!(answer.status, 202);
-    assert!(
-        started.elapsed() < std::time::Duration::from_millis(1000),
-        "the answer waited for the send: {:?}",
-        started.elapsed()
-    );
+    // Ruling R142: the wall clock is checked only on a quiet machine. Whatever the machine, the
+    // answer came before the send (which takes 1.5 s) finished: nothing was sent yet.
+    if strict_speed() {
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(300),
+            "the answer waited for the send: {:?}",
+            started.elapsed()
+        );
+    }
     assert!(
         slow.sent.lock().expect("lock").is_empty(),
         "sent before the answer"
