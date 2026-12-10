@@ -2,7 +2,6 @@ import { t } from "@signal-story/i18n";
 import {
   AdminNav,
   AdminShell,
-  Avatar,
   Badge,
   type BadgeTone,
   Breadcrumb,
@@ -12,16 +11,21 @@ import {
   isPlainLeftClick,
   Modal,
   Notice,
-  PageTitle,
   StatTile,
   Table,
   type TableColumn,
   VisuallyHidden,
 } from "@signal-story/ui";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
-import { day, initials, monthName, rand } from "./entrepreneursFormat.ts";
-import { PairRows, Pager, TwoLines } from "./EntrepreneursParts.tsx";
+import { day, monthName, rand } from "./entrepreneursFormat.ts";
+import {
+  PairRows,
+  Pager,
+  PersonHeader,
+  TileRow,
+  TwoLines,
+} from "./EntrepreneursParts.tsx";
 import {
   CALLS_VIEWS,
   type CallReason,
@@ -61,41 +65,6 @@ export type EntrepreneurScreenProps = {
   onViewAgreement?: () => void;
 };
 
-const TOP: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "var(--ss-space-16)",
-};
-const WHO: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: "var(--ss-space-12)",
-};
-const NAME: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "var(--ss-space-14)",
-};
-const ACTIONS: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "flex-start",
-  gap: "var(--ss-space-10)",
-};
-const TILE_ROW: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "var(--ss-space-16)",
-};
-const TILE_SLOT: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr)",
-  flex: "1 1 200px",
-  minWidth: 0,
-};
 const COLUMNS: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -154,10 +123,6 @@ const ROLE_KEY: Record<PartRole, string> = {
   yesAndPayment: "p5.entrepreneur.clients.part.yesAndPayment",
   payment: "p5.entrepreneur.clients.part.payment",
 };
-
-function Slot({ children }: { children: ReactNode }) {
-  return <div style={TILE_SLOT}>{children}</div>;
-}
 
 function partOf(money: NonNullable<ClientRow["money"]>) {
   const first =
@@ -254,117 +219,98 @@ export function EntrepreneurScreen({
           },
         ]}
       />
-      <div style={TOP}>
-        <div style={WHO}>
-          <PageTitle surface="admin">
-            <span style={NAME}>
-              <span aria-hidden="true" style={{ display: "contents" }}>
-                <Avatar
-                  initials={initials(person.name)}
-                  size={36}
-                  shape="square"
-                  tone="person"
-                />
-              </span>
-              {person.name}
-            </span>
-          </PageTitle>
+      <PersonHeader
+        name={person.name}
+        size={36}
+        badge={
           <Badge tone={STATE_TONE[person.state]}>{person.stateText}</Badge>
-        </div>
-        <div style={ACTIONS}>
-          {given === null ? null : (
-            <Badge tone={given > 0 ? "success" : "neutral"}>
-              {t(
-                given === 1
-                  ? "p5.entrepreneur.give.givenOne"
-                  : "p5.entrepreneur.give.givenMany",
-                { count: given },
-              )}
-            </Badge>
-          )}
-          <Button
-            size="admin-34"
-            variant="secondary"
-            href={messageUrl}
-            onClick={(event) => {
-              if (!onMessage || !isPlainLeftClick(event)) return;
-              event.preventDefault();
-              onMessage(messageUrl);
-            }}
-          >
-            {t("p5.entrepreneur.message")}
-          </Button>
-          <Button
-            size="admin-34"
-            variant="secondary"
-            disabled={person.state !== "active"}
-            onClick={() => setAsking(true)}
-          >
-            {t("p5.entrepreneur.pause")}
-          </Button>
-          <Button
-            size="admin-40"
-            disabled={person.state !== "active"}
-            loading={give.pending}
-            onClick={() => give.run()}
-          >
-            {t("p5.entrepreneur.give.button")}
-          </Button>
-        </div>
-      </div>
+        }
+        actions={
+          <>
+            {given === null ? null : (
+              <Badge tone={given > 0 ? "success" : "neutral"}>
+                {t(
+                  given === 1
+                    ? "p5.entrepreneur.give.givenOne"
+                    : "p5.entrepreneur.give.givenMany",
+                  { count: given },
+                )}
+              </Badge>
+            )}
+            <Button
+              size="admin-34"
+              variant="secondary"
+              href={messageUrl}
+              onClick={(event) => {
+                if (!onMessage || !isPlainLeftClick(event)) return;
+                event.preventDefault();
+                onMessage(messageUrl);
+              }}
+            >
+              {t("p5.entrepreneur.message")}
+            </Button>
+            <Button
+              size="admin-34"
+              variant="secondary"
+              disabled={person.state !== "active"}
+              onClick={() => setAsking(true)}
+            >
+              {t("p5.entrepreneur.pause")}
+            </Button>
+            <Button
+              size="admin-40"
+              disabled={person.state !== "active"}
+              loading={give.pending}
+              onClick={() => give.run()}
+            >
+              {t("p5.entrepreneur.give.button")}
+            </Button>
+          </>
+        }
+      />
       {give.failed ? (
         <Notice surface="admin" tone="danger">
           {t("p5.entrepreneur.give.failed")}
         </Notice>
       ) : null}
-      <div style={TILE_ROW}>
-        <Slot>
-          <StatTile
-            label={t("p5.entrepreneur.tiles.clients")}
-            value={tiles.clients}
-          />
-        </Slot>
+      <TileRow>
+        <StatTile
+          label={t("p5.entrepreneur.tiles.clients")}
+          value={tiles.clients}
+        />
         {money ? (
           <>
-            <Slot>
-              <StatTile
-                label={t("p5.entrepreneur.tiles.bringsIn")}
-                value={rand(money.bringsInCents)}
-                caption={t("p5.entrepreneur.tiles.aMonth")}
-              />
-            </Slot>
-            <Slot>
-              <StatTile
-                label={t("p5.entrepreneur.tiles.earns")}
-                value={rand(earnsCents(money))}
-                caption={t("p5.entrepreneur.tiles.earnsSplit", {
-                  commission: rand(money.commissionCents),
-                  support: rand(money.supportCents),
-                })}
-              />
-            </Slot>
+            <StatTile
+              label={t("p5.entrepreneur.tiles.bringsIn")}
+              value={rand(money.bringsInCents)}
+              caption={t("p5.entrepreneur.tiles.aMonth")}
+            />
+            <StatTile
+              label={t("p5.entrepreneur.tiles.earns")}
+              value={rand(earnsCents(money))}
+              caption={t("p5.entrepreneur.tiles.earnsSplit", {
+                commission: rand(money.commissionCents),
+                support: rand(money.supportCents),
+              })}
+            />
           </>
         ) : null}
-        <Slot>
-          <StatTile
-            label={t("p5.entrepreneur.tiles.closes")}
-            value={
-              tiles.closesOneIn === null
-                ? t("p5.entrepreneur.tiles.noCloses")
-                : t("p5.entrepreneurs.oneIn", { n: tiles.closesOneIn })
-            }
-          />
-        </Slot>
-        <Slot>
-          <StatTile
-            label={t("p5.entrepreneur.tiles.waiting")}
-            value={tiles.waiting}
-            caption={t("p5.entrepreneur.tiles.oldest", {
-              age: tiles.oldestWaiting,
-            })}
-          />
-        </Slot>
-      </div>
+        <StatTile
+          label={t("p5.entrepreneur.tiles.closes")}
+          value={
+            tiles.closesOneIn === null
+              ? t("p5.entrepreneur.tiles.noCloses")
+              : t("p5.entrepreneurs.oneIn", { n: tiles.closesOneIn })
+          }
+        />
+        <StatTile
+          label={t("p5.entrepreneur.tiles.waiting")}
+          value={tiles.waiting}
+          caption={t("p5.entrepreneur.tiles.oldest", {
+            age: tiles.oldestWaiting,
+          })}
+        />
+      </TileRow>
       <div style={COLUMNS}>
         <div style={LEFT}>
           <Card

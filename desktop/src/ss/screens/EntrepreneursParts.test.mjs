@@ -98,6 +98,62 @@ test("PersonCell without an area shows the name alone", async () => {
   assert.equal(document.body.textContent, "NBNomsa Beauty");
 });
 
+test("TileRow gives each figure its own slot, in order, looking through fragments and dropping empty children", async () => {
+  const { createElement, Fragment } = await import("react");
+  const { TileRow } = await import("./EntrepreneursParts.tsx");
+  const t = await render(
+    createElement(
+      TileRow,
+      null,
+      createElement("b", null, "one"),
+      false,
+      null,
+      createElement(
+        Fragment,
+        null,
+        createElement("b", null, "two"),
+        createElement("b", null, "three"),
+      ),
+      createElement("b", null, "four"),
+    ),
+  );
+  const row = t.container.firstElementChild;
+  assert.deepEqual(
+    [...row.children].map((slot) => slot.textContent),
+    ["one", "two", "three", "four"],
+  );
+  // Every slot holds exactly one figure.
+  assert.ok([...row.children].every((slot) => slot.children.length === 1));
+});
+
+test("PersonHeader: one heading with the name, the badge beside it and the actions at the right", async () => {
+  const { createElement } = await import("react");
+  const { PersonHeader } = await import("./EntrepreneursParts.tsx");
+  const log = [];
+  const t = await render(
+    createElement(PersonHeader, {
+      name: "Nandi P.",
+      size: 52,
+      tone: "info",
+      badge: createElement("i", null, "New"),
+      actions: createElement(
+        "button",
+        { type: "button", onClick: () => log.push("go") },
+        "Go",
+      ),
+    }),
+  );
+  const heading = t.screen.getByRole("heading", { level: 1 });
+  assert.equal(heading.textContent, "NPNandi P.");
+  const avatar = heading.querySelector(".ss-avatar");
+  assert.equal(avatar.getAttribute("data-size"), "52");
+  assert.equal(avatar.getAttribute("data-tone"), "info");
+  assert.equal(avatar.getAttribute("data-shape"), "square");
+  assert.ok(document.body.textContent.includes("New"));
+  t.fireEvent.click(t.screen.getByRole("button", { name: "Go" }));
+  assert.deepEqual(log, ["go"]);
+});
+
 test("PersonCell draws the picture at 36 unless a size is given", async () => {
   const { createElement } = await import("react");
   const { PersonCell } = await import("./EntrepreneursParts.tsx");

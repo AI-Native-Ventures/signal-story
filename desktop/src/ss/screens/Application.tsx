@@ -3,19 +3,17 @@ import {
   AdminNav,
   AdminShell,
   AudioPlayer,
-  Avatar,
   Badge,
   Breadcrumb,
   Button,
   Card,
   Notice,
-  PageTitle,
   StepMarker,
 } from "@signal-story/ui";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
-import { rand, initials } from "./entrepreneursFormat.ts";
-import { PairRows } from "./EntrepreneursParts.tsx";
+import { rand } from "./entrepreneursFormat.ts";
+import { PairRows, PersonHeader } from "./EntrepreneursParts.tsx";
 import type { ApplicationStep, ApplicationVm } from "./Application.vm.ts";
 import { RatingBadge, sourceText } from "./ApplicationsParts.tsx";
 
@@ -36,30 +34,6 @@ export type ApplicationScreenProps = {
   onApprove?: () => Promise<ApproveResult> | ApproveResult;
 };
 
-const TOP: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "var(--ss-space-16)",
-};
-const WHO: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: "var(--ss-space-12)",
-};
-const NAME: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "var(--ss-space-14)",
-};
-const ACTIONS: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "flex-start",
-  gap: "var(--ss-space-10)",
-};
 const COLUMNS: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -264,54 +238,44 @@ export function ApplicationScreen({
           },
         ]}
       />
-      <div style={TOP}>
-        <div style={WHO}>
-          <PageTitle surface="admin">
-            <span style={NAME}>
-              <span aria-hidden="true" style={{ display: "contents" }}>
-                <Avatar
-                  initials={initials(applicant.name)}
-                  size={52}
-                  shape="square"
-                  tone="info"
-                />
-              </span>
-              {applicant.name}
-            </span>
-          </PageTitle>
-          <Badge tone="info">{applicant.stateText}</Badge>
-        </div>
-        <div style={ACTIONS}>
-          <Button
-            size="admin-34"
-            variant="secondary"
-            loading={decline.pending}
-            disabled={busy && !decline.pending}
-            onClick={() => decline.run()}
-          >
-            {t("p5.application.decline")}
-          </Button>
-          <Button
-            size="admin-34"
-            variant="secondary"
-            loading={waiting.pending}
-            disabled={busy && !waiting.pending}
-            onClick={() => waiting.run()}
-          >
-            {t("p5.application.waitingList")}
-          </Button>
-          {vm.canApprove ? (
+      <PersonHeader
+        name={applicant.name}
+        size={52}
+        tone="info"
+        badge={<Badge tone="info">{applicant.stateText}</Badge>}
+        actions={
+          <>
             <Button
-              size="admin-40"
-              loading={approve.pending}
-              disabled={busy && !approve.pending}
-              onClick={() => approve.run()}
+              size="admin-34"
+              variant="secondary"
+              loading={decline.pending}
+              disabled={busy && !decline.pending}
+              onClick={() => decline.run()}
             >
-              {t("p5.application.approve")}
+              {t("p5.application.decline")}
             </Button>
-          ) : null}
-        </div>
-      </div>
+            <Button
+              size="admin-34"
+              variant="secondary"
+              loading={waiting.pending}
+              disabled={busy && !waiting.pending}
+              onClick={() => waiting.run()}
+            >
+              {t("p5.application.waitingList")}
+            </Button>
+            {vm.canApprove ? (
+              <Button
+                size="admin-40"
+                loading={approve.pending}
+                disabled={busy && !approve.pending}
+                onClick={() => approve.run()}
+              >
+                {t("p5.application.approve")}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       {full ? (
         <Notice surface="admin" tone="attention">
           {t("p5.application.full")}

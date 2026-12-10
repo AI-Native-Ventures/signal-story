@@ -8,19 +8,14 @@ import {
   type TableColumn,
   VisuallyHidden,
 } from "@signal-story/ui";
-import {
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-  useState,
-} from "react";
+import { type CSSProperties, type MouseEvent, useState } from "react";
 import { day, rand } from "./entrepreneursFormat.ts";
 import { ChangePersonModal } from "./ChangePersonModal.tsx";
 import {
   EntrepreneursLayout,
   type EntrepreneursTab,
 } from "./EntrepreneursLayout.tsx";
-import { PairRows, PersonCell } from "./EntrepreneursParts.tsx";
+import { PairRows, PersonCell, TileRow } from "./EntrepreneursParts.tsx";
 import { candidatesFor, type SupportVm } from "./Support.vm.ts";
 
 // admin/Support: who looks after whom. Four figures, a row for each client with the person looking after them and a Change
@@ -36,17 +31,6 @@ export type SupportScreenProps = {
   onChangePerson?: (clientId: string, personId: string) => Promise<void> | void;
 };
 
-const TILE_ROW: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "var(--ss-space-16)",
-};
-const TILE_SLOT: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr)",
-  flex: "1 1 200px",
-  minWidth: 0,
-};
 const COLUMNS: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -67,10 +51,6 @@ const RIGHT: CSSProperties = {
   flexDirection: "column",
   gap: "var(--ss-space-16)",
 };
-
-function Slot({ children }: { children: ReactNode }) {
-  return <div style={TILE_SLOT}>{children}</div>;
-}
 
 /** The Support page of Entrepreneurs. */
 export function SupportScreen({
@@ -107,44 +87,36 @@ export function SupportScreen({
       needsCount={vm.needsCount}
       onTab={onTab}
     >
-      <div style={TILE_ROW}>
-        <Slot>
-          <StatTile
-            label={t("p5.support.tiles.paying")}
-            value={vm.tiles.payingClients}
-            caption={
-              vm.money
-                ? t("p5.support.tiles.payingMonth", {
-                    amount: rand(vm.money.paysCents),
-                  })
-                : undefined
-            }
-          />
-        </Slot>
+      <TileRow>
+        <StatTile
+          label={t("p5.support.tiles.paying")}
+          value={vm.tiles.payingClients}
+          caption={
+            vm.money
+              ? t("p5.support.tiles.payingMonth", {
+                  amount: rand(vm.money.paysCents),
+                })
+              : undefined
+          }
+        />
         {vm.money ? (
-          <Slot>
-            <StatTile
-              label={t("p5.support.tiles.payOut")}
-              value={rand(vm.money.payoutCents)}
-              caption={t("p5.support.tiles.perClient", {
-                amount: rand(vm.money.perClientCents),
-              })}
-            />
-          </Slot>
+          <StatTile
+            label={t("p5.support.tiles.payOut")}
+            value={rand(vm.money.payoutCents)}
+            caption={t("p5.support.tiles.perClient", {
+              amount: rand(vm.money.perClientCents),
+            })}
+          />
         ) : null}
-        <Slot>
-          <StatTile
-            label={t("p5.support.tiles.questions")}
-            value={vm.tiles.openQuestions}
-          />
-        </Slot>
-        <Slot>
-          <StatTile
-            label={t("p5.support.tiles.slowest")}
-            value={vm.tiles.slowestAnswer}
-          />
-        </Slot>
-      </div>
+        <StatTile
+          label={t("p5.support.tiles.questions")}
+          value={vm.tiles.openQuestions}
+        />
+        <StatTile
+          label={t("p5.support.tiles.slowest")}
+          value={vm.tiles.slowestAnswer}
+        />
+      </TileRow>
       <div style={COLUMNS}>
         <div style={LEFT}>
           <Card title={t("p5.support.whoTitle")}>

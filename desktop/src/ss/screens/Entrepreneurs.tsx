@@ -14,7 +14,7 @@ import {
   Table,
   type TableColumn,
 } from "@signal-story/ui";
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
 import { useSyncedState } from "../shared/useSyncedState.ts";
 import { day, monthName, monthYear, rand } from "./entrepreneursFormat.ts";
@@ -22,7 +22,7 @@ import {
   EntrepreneursLayout,
   type EntrepreneursTab,
 } from "./EntrepreneursLayout.tsx";
-import { PairRows, PersonCell } from "./EntrepreneursParts.tsx";
+import { PairRows, PersonCell, TileRow } from "./EntrepreneursParts.tsx";
 import {
   closeTrend,
   type EntrepreneursVm,
@@ -65,17 +65,6 @@ export type EntrepreneursScreenProps = {
 /** The three reasons a call is in the queue. */
 export type QueueReason = "offerIgnored" | "previewUnopened" | "askedForPerson";
 
-const WRAP: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "var(--ss-space-16)",
-};
-const TILE_SLOT: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr)",
-  flex: "1 1 200px",
-  minWidth: 0,
-};
 const CHIP_ROW: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -156,10 +145,6 @@ const STATUS_TONE: Record<PersonStatus, BadgeTone> = {
   joining: "attention",
   paused: "neutral",
 };
-
-function Slot({ children }: { children: ReactNode }) {
-  return <div style={TILE_SLOT}>{children}</div>;
-}
 
 function columns(withMoney: boolean): TableColumn[] {
   return [
@@ -364,75 +349,63 @@ export function EntrepreneursScreen({
           {t("p5.entrepreneurs.people.shareOutFailed")}
         </Notice>
       ) : null}
-      <div style={WRAP}>
-        <Slot>
-          <StatTile
-            label={t("p5.entrepreneurs.tiles.active")}
-            value={tiles.active}
-            caption={t("p5.entrepreneurs.tiles.joiningMore", {
-              count: tiles.joining,
-            })}
-          />
-        </Slot>
+      <TileRow>
+        <StatTile
+          label={t("p5.entrepreneurs.tiles.active")}
+          value={tiles.active}
+          caption={t("p5.entrepreneurs.tiles.joiningMore", {
+            count: tiles.joining,
+          })}
+        />
         {money ? (
           <>
-            <Slot>
-              <StatTile
-                label={t("p5.entrepreneurs.tiles.closed")}
-                value={money.closed.count}
-                caption={t("p5.entrepreneurs.tiles.closedShare", {
-                  percent: money.closed.percentOfClients,
-                })}
-              />
-            </Slot>
-            <Slot>
-              <StatTile
-                label={t("p5.entrepreneurs.tiles.bringIn")}
-                value={rand(money.bringsInCents)}
-                caption={t("p5.entrepreneurs.tiles.aMonth")}
-              />
-            </Slot>
-          </>
-        ) : null}
-        <Slot>
-          <StatTile
-            label={t("p5.entrepreneurs.tiles.callsWaiting")}
-            value={tiles.callsWaiting}
-            caption={t("p5.entrepreneurs.tiles.oldest", {
-              age: tiles.oldestWaiting,
-            })}
-          />
-        </Slot>
-        <Slot>
-          <StatTile
-            label={t("p5.entrepreneurs.tiles.closes")}
-            value={t("p5.entrepreneurs.oneIn", { n: tiles.closesOneIn })}
-            caption={
-              trend === null ? undefined : (
-                <span style={trend.direction === "up" ? GOOD : BAD}>
-                  {t(
-                    trend.direction === "up"
-                      ? "p5.entrepreneurs.tiles.closesUp"
-                      : "p5.entrepreneurs.tiles.closesDown",
-                    { n: trend.previous },
-                  )}
-                </span>
-              )
-            }
-          />
-        </Slot>
-        {money ? (
-          <Slot>
             <StatTile
-              label={t("p5.entrepreneurs.tiles.owed", { month: monthLabel })}
-              value={rand(money.payout.owedCents)}
-              caption={t("p5.entrepreneurs.tiles.paidOn", {
-                day: day(money.payout.payDate),
+              label={t("p5.entrepreneurs.tiles.closed")}
+              value={money.closed.count}
+              caption={t("p5.entrepreneurs.tiles.closedShare", {
+                percent: money.closed.percentOfClients,
               })}
             />
-          </Slot>
+            <StatTile
+              label={t("p5.entrepreneurs.tiles.bringIn")}
+              value={rand(money.bringsInCents)}
+              caption={t("p5.entrepreneurs.tiles.aMonth")}
+            />
+          </>
         ) : null}
-      </div>
+        <StatTile
+          label={t("p5.entrepreneurs.tiles.callsWaiting")}
+          value={tiles.callsWaiting}
+          caption={t("p5.entrepreneurs.tiles.oldest", {
+            age: tiles.oldestWaiting,
+          })}
+        />
+        <StatTile
+          label={t("p5.entrepreneurs.tiles.closes")}
+          value={t("p5.entrepreneurs.oneIn", { n: tiles.closesOneIn })}
+          caption={
+            trend === null ? undefined : (
+              <span style={trend.direction === "up" ? GOOD : BAD}>
+                {t(
+                  trend.direction === "up"
+                    ? "p5.entrepreneurs.tiles.closesUp"
+                    : "p5.entrepreneurs.tiles.closesDown",
+                  { n: trend.previous },
+                )}
+              </span>
+            )
+          }
+        />
+        {money ? (
+          <StatTile
+            label={t("p5.entrepreneurs.tiles.owed", { month: monthLabel })}
+            value={rand(money.payout.owedCents)}
+            caption={t("p5.entrepreneurs.tiles.paidOn", {
+              day: day(money.payout.payDate),
+            })}
+          />
+        ) : null}
+      </TileRow>
       <Card>
         <div style={CHIP_ROW}>
           {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings a border and legend the board does not draw */}

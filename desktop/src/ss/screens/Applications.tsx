@@ -24,7 +24,7 @@ import {
   EntrepreneursLayout,
   type EntrepreneursTab,
 } from "./EntrepreneursLayout.tsx";
-import { PersonCell } from "./EntrepreneursParts.tsx";
+import { PersonCell, TileRow } from "./EntrepreneursParts.tsx";
 import {
   APPLICATIONS_FILTERS,
   type ApplicantRow,
@@ -59,17 +59,6 @@ export type ApplicationsScreenProps = {
   onReviewCalls?: (id: string) => void;
 };
 
-const WRAP: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "var(--ss-space-16)",
-};
-const TILE_SLOT: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr)",
-  flex: "1 1 200px",
-  minWidth: 0,
-};
 const CHIPS: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -80,10 +69,6 @@ const EMPTY: CSSProperties = {
   margin: 0,
   color: "var(--ss-color-muted)",
 };
-
-function Slot({ children }: { children: ReactNode }) {
-  return <div style={TILE_SLOT}>{children}</div>;
-}
 
 /** One step of joining: a tick, a bold count, a badge for an agreement that went out, or "Not yet". */
 function stepCell(step: JoiningStep, countKey: string): ReactNode {
@@ -291,50 +276,42 @@ export function ApplicationsScreen({
           {t("p5.applications.joining.nudgeFailed")}
         </Notice>
       ) : null}
-      <div style={WRAP}>
-        <Slot>
-          <StatTile
-            label={t("p5.applications.tiles.new")}
-            value={tiles.new}
-            caption={t("p5.applications.tiles.oldest", {
-              age: tiles.oldestNew,
-            })}
-          />
-        </Slot>
-        <Slot>
-          <StatTile
-            label={t("p5.applications.tiles.joining")}
-            value={tiles.joining}
-            caption={
-              tiles.onTrialCalls > 0
-                ? t("p5.applications.tiles.onTrial", {
-                    count: tiles.onTrialCalls,
-                  })
-                : undefined
-            }
-          />
-        </Slot>
-        <Slot>
-          <StatTile
-            label={t("p5.applications.tiles.active")}
-            value={t("p5.applications.tiles.activeOf", {
-              active: tiles.active,
-              max: tiles.maxActive,
-            })}
-            caption={
-              room > 0
-                ? t("p5.applications.tiles.room", { count: room })
-                : t("p5.applications.tiles.full")
-            }
-          />
-        </Slot>
-        <Slot>
-          <StatTile
-            label={t("p5.applications.tiles.waiting")}
-            value={tiles.waitingList}
-          />
-        </Slot>
-      </div>
+      <TileRow>
+        <StatTile
+          label={t("p5.applications.tiles.new")}
+          value={tiles.new}
+          caption={t("p5.applications.tiles.oldest", {
+            age: tiles.oldestNew,
+          })}
+        />
+        <StatTile
+          label={t("p5.applications.tiles.joining")}
+          value={tiles.joining}
+          caption={
+            tiles.onTrialCalls > 0
+              ? t("p5.applications.tiles.onTrial", {
+                  count: tiles.onTrialCalls,
+                })
+              : undefined
+          }
+        />
+        <StatTile
+          label={t("p5.applications.tiles.active")}
+          value={t("p5.applications.tiles.activeOf", {
+            active: tiles.active,
+            max: tiles.maxActive,
+          })}
+          caption={
+            room > 0
+              ? t("p5.applications.tiles.room", { count: room })
+              : t("p5.applications.tiles.full")
+          }
+        />
+        <StatTile
+          label={t("p5.applications.tiles.waiting")}
+          value={tiles.waitingList}
+        />
+      </TileRow>
       <Card>
         {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings a border and legend the board does not draw */}
         <div
