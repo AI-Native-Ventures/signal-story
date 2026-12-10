@@ -1615,5 +1615,56 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "payment": {
+    "breadcrumb": {
+      "revenue": "Revenue"
+    },
+    "details": {
+      "days": "Worked out as",
+      "daysValue": "{charged} of {of} days",
+      "for": "For",
+      "invoice": "Invoice",
+      "method": {
+        "card": "Card ending {last4}",
+        "debitOrder": "Debit order ending {last4}"
+      },
+      "paidWith": "Paid with",
+      "plan": "Plan",
+      "planValue": "{amount} a month",
+      "reference": "PayFast reference",
+      "title": "Payment"
+    },
+    "history": {
+      "title": "History"
+    },
+    "refund": {
+      "alsoStopPlan": "Also stop the plan",
+      "amount": "Amount",
+      "button": "Refund",
+      "errors": {
+        "over": "Only {max} can still be refunded.",
+        "shape": "Write an amount above R0, for example R300."
+      },
+      "failed": "Refund failed. Press Refund to try again. It will not be sent twice.",
+      "takeBackCommission": "Take back commission on it",
+      "title": "Refund",
+      "why": "Why",
+      "whyPlaceholder": "Shown on the credit note"
+    },
+    "resend": "Send the invoice again",
+    "resendFailed": "The invoice was not sent. Try again.",
+    "split": {
+      "commission": "{name}, {percent}%",
+      "fee": "PayFast fee",
+      "keeps": "Signal Story keeps",
+      "title": "What it paid"
+    },
+    "status": {
+      "paid": "Paid",
+      "partRefunded": "Part refunded",
+      "refunded": "Refunded"
+    },
+    "title": "{amount} from {business}"
   }
 }
