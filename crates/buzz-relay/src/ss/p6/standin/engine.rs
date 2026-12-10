@@ -34,8 +34,10 @@
 //! port call and one set-based update. Before a deadline, and after a day has its run, the tick does
 //! not call the port for the list or the posts at all.
 //!
-//! The loop backs off a tick that keeps failing (1, 2, 4, 8 then 16 minutes) and raises one
-//! `standin.failing` activity line after [`ALERT_AFTER`] failures in a row, not one error a minute.
+//! The loop backs off a tick that keeps failing (1, 2, 4, 8 then 16 minutes) and keeps one open
+//! `ss_alerts` row (with one `standin.failing` activity line) from [`ALERT_AFTER`] failures in a row
+//! on, not one error a minute. The database holds one open alert whatever the number of machines,
+//! and the first success closes it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -63,10 +65,14 @@ pub const TICK: Duration = Duration::from_secs(60);
 /// The reason recorded on every approval a rule makes.
 pub const REASON: &str = "stand_in_rule";
 
-/// Failures in a row before the one alert line.
+/// Failures in a row before the alert is opened.
 pub const ALERT_AFTER: u32 = 3;
 /// The longest the loop waits after repeated failures, in doublings of [`TICK`] (2^4 = 16 minutes).
 const MAX_BACKOFF_DOUBLINGS: u32 = 4;
+/// The `ss_alerts` kind and target of the one open alert for a tick that keeps failing.
+pub const ALERT_KIND: &str = "standin_failing";
+/// See [`ALERT_KIND`].
+pub const ALERT_TARGET: &str = "tick";
 /// How many handed-over approvals a tick checks against the owning phase.
 pub const SWEEP_LIMIT: i64 = 1_000;
 
@@ -554,11 +560,16 @@ async fn settle(
     Ok(())
 }
 
-/// How the loop paces itself: a tick that keeps failing is retried less and less often, and one alert
-/// line is raised when it has failed [`ALERT_AFTER`] times in a row. A success starts over.
+/// How the loop paces itself: a tick that keeps failing is retried less and less often (the backoff
+/// lives in memory, per machine). From [`ALERT_AFTER`] failures in a row it keeps one alert open in
+/// `ss_alerts`; the database allows one open alert per kind and target, so any number of machines
+/// raise one alert. A success starts over and closes the alert.
 #[derive(Debug, Default)]
 pub struct Streak {
     failures: u32,
+    /// True once a success has checked for an alert left open by an earlier run of this loop (a
+    /// restart forgets the streak, not the alert).
+    synced: bool,
 }
 
 /// What the loop does after a tick.
@@ -566,8 +577,12 @@ pub struct Streak {
 pub struct Next {
     /// How long to wait before the next tick.
     pub wait: Duration,
-    /// Raise the alert line now (once per run of failures).
+    /// Make sure the alert is open (from the [`ALERT_AFTER`]th failure in a row on; raising it again
+    /// is a no-op).
     pub alert: bool,
+    /// Close the alert: the tick worked after a run of failures, or it is the first success of this
+    /// loop.
+    pub clear: bool,
 }
 
 impl Streak {
@@ -579,43 +594,75 @@ impl Streak {
     /// Note how a tick ended and say what to do next.
     pub fn record(&mut self, ok: bool) -> Next {
         if ok {
+            let clear = self.failures >= ALERT_AFTER || !self.synced;
             self.failures = 0;
+            self.synced = true;
             return Next {
                 wait: TICK,
                 alert: false,
+                clear,
             };
         }
         self.failures = self.failures.saturating_add(1);
         let doublings = (self.failures - 1).min(MAX_BACKOFF_DOUBLINGS);
         Next {
             wait: TICK * 2_u32.pow(doublings),
-            alert: self.failures == ALERT_AFTER,
+            alert: self.failures >= ALERT_AFTER,
+            clear: false,
         }
     }
 }
 
-/// Write the one alert line for a tick that keeps failing. A failure to write it is logged; the
-/// next tick still runs.
+/// Keep the one open alert for a tick that keeps failing. The insert is guarded by the partial unique
+/// index on `ss_alerts`, so only the machine that opens the alert writes the activity line. A
+/// failure to write it is logged; the next tick still runs.
 async fn raise_alert(pool: &PgPool, failures: u32, first: &str) {
     let first: String = first.chars().take(300).collect();
     let result: Result<(), TickError> = async {
         let mut tx = pool.begin().await?;
-        activity::record(
-            &mut tx,
-            Entry {
-                actor: Actor::system(),
-                action: ACTION_FAILING,
-                target: Target::new("standin", "tick"),
-                details: json!({"failures": failures, "first": first}),
-            },
+        let opened = sqlx::query(
+            "INSERT INTO ss_alerts (kind, target, detail) VALUES ($1, $2, $3) \
+             ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
         )
-        .await?;
+        .bind(ALERT_KIND)
+        .bind(ALERT_TARGET)
+        .bind(json!({"failures": failures, "first": first}))
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if opened == 1 {
+            activity::record(
+                &mut tx,
+                Entry {
+                    actor: Actor::system(),
+                    action: ACTION_FAILING,
+                    target: Target::new("standin", "tick"),
+                    details: json!({"failures": failures, "first": first}),
+                },
+            )
+            .await?;
+        }
         tx.commit().await?;
         Ok(())
     }
     .await;
     if let Err(error) = result {
         tracing::error!(%error, "could not record that the stand-in keeps failing");
+    }
+}
+
+/// Close the open alert, if there is one: one probe of `ss_alerts_one_open`.
+async fn clear_alert(pool: &PgPool) {
+    let result = sqlx::query(
+        "UPDATE ss_alerts SET cleared_at = now() \
+         WHERE kind = $1 AND target = $2 AND cleared_at IS NULL",
+    )
+    .bind(ALERT_KIND)
+    .bind(ALERT_TARGET)
+    .execute(pool)
+    .await;
+    if let Err(error) = result {
+        tracing::error!(%error, "could not close the stand-in alert");
     }
 }
 
@@ -627,7 +674,13 @@ pub async fn step(
     streak: &mut Streak,
 ) -> Duration {
     match tick(pool, port, clock).await {
-        Ok(_) => streak.record(true).wait,
+        Ok(_) => {
+            let next = streak.record(true);
+            if next.clear {
+                clear_alert(pool).await;
+            }
+            next.wait
+        }
         Err(error) => {
             let next = streak.record(false);
             if streak.failures() == 1 {

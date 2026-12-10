@@ -1014,8 +1014,19 @@ async fn old_handed_over_approvals_cannot_stall_the_hand_over() {
     assert!(old.iter().all(|id| handed.contains(id)));
 }
 
-/// Guard: a tick that keeps failing backs off, raises one alert line after three in a row, and starts
-/// over after a success.
+/// How many alerts for the failing tick are open, and how many there are in all.
+async fn failing_alerts(t: &S) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE cleared_at IS NULL), count(*) FROM ss_alerts \
+         WHERE kind = 'standin_failing' AND target = 'tick'",
+    )
+    .fetch_one(&t.app.db.owner)
+    .await
+    .unwrap()
+}
+
+/// Guard: a tick that keeps failing backs off, opens one alert after three in a row, and a success
+/// closes it and starts over.
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn a_tick_that_keeps_failing_backs_off_and_alerts_once() {
@@ -1033,27 +1044,85 @@ async fn a_tick_that_keeps_failing_backs_off_and_alerts_once() {
     let minutes: Vec<u64> = waits.iter().map(|w| w.as_secs() / 60).collect();
     assert_eq!(minutes, [1, 2, 4, 8, 16]);
     let lines = t.app.db.activity_count().await - before;
-    assert_eq!(lines, 1, "one alert for the whole run of failures");
+    assert_eq!(lines, 1, "one activity line for the whole run of failures");
     let line = t.app.db.last_activity().await;
     assert_eq!(line.action, "standin.failing");
     assert_eq!(line.actor_kind, "system");
     assert_eq!(line.details["failures"], 3);
-    // A success starts it over; a later run of failures alerts again.
+    assert_eq!(
+        failing_alerts(&t).await,
+        (1, 1),
+        "one open alert, not one per failure"
+    );
+    // A success closes the alert and starts over; a later run of failures alerts again.
     t.port.fail_open(false);
     assert_eq!(
         step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut streak).await,
         std::time::Duration::from_secs(60)
     );
     assert_eq!(streak.failures(), 0);
+    assert_eq!(
+        failing_alerts(&t).await,
+        (0, 1),
+        "the alert closes when the tick works again"
+    );
+    t.port.fail_open(true);
+    for _ in 0..3 {
+        step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut streak).await;
+    }
+    assert_eq!(failing_alerts(&t).await, (1, 2));
 }
 
-/// The pacing rule on its own: 1, 2, 4, 8, 16, 16 minutes, one alert at the third failure.
+/// Guard: several machines that all see the failure raise one alert (the database allows one open
+/// alert), and the activity line is written only by the one that opened it.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn many_machines_failing_raise_one_alert() {
+    let (t, _naledi) = S::with_clock("2026-12-10T03:00:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    t.port.fail_open(true);
+    let (mut a, mut b, mut c) = (Streak::default(), Streak::default(), Streak::default());
+    let before = t.app.db.activity_count().await;
+    for _ in 0..4 {
+        step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut a).await;
+        step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut b).await;
+        step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut c).await;
+    }
+    assert_eq!(
+        failing_alerts(&t).await,
+        (1, 1),
+        "three machines, one alert"
+    );
+    assert_eq!(t.app.db.activity_count().await - before, 1);
+    // One machine recovers and closes the alert; the two still failing open it again.
+    t.port.fail_open(false);
+    step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut a).await;
+    assert_eq!(failing_alerts(&t).await, (0, 1));
+    t.port.fail_open(true);
+    step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut b).await;
+    step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut c).await;
+    assert_eq!(
+        failing_alerts(&t).await,
+        (1, 2),
+        "a machine still failing keeps an alert open"
+    );
+    // A restarted machine knows nothing of the streak: its first success still closes an alert.
+    t.port.fail_open(false);
+    let mut restarted = Streak::default();
+    step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut restarted).await;
+    assert_eq!(failing_alerts(&t).await, (0, 2));
+}
+
+/// The pacing rule on its own: 1, 2, 4, 8, 16, 16 minutes, the alert from the third failure on.
 #[test]
-fn the_streak_backs_off_to_sixteen_minutes_and_alerts_at_the_third_failure() {
+fn the_streak_backs_off_to_sixteen_minutes_and_alerts_from_the_third_failure() {
     let mut streak = Streak::default();
     let seen: Vec<(u64, bool)> = (0..7)
         .map(|_| {
-            let Next { wait, alert } = streak.record(false);
+            let Next { wait, alert, clear } = streak.record(false);
+            assert!(!clear, "a failure never closes the alert");
             (wait.as_secs() / 60, alert)
         })
         .collect();
@@ -1063,13 +1132,18 @@ fn the_streak_backs_off_to_sixteen_minutes_and_alerts_at_the_third_failure() {
             (1, false),
             (2, false),
             (4, true),
-            (8, false),
-            (16, false),
-            (16, false),
-            (16, false)
+            (8, true),
+            (16, true),
+            (16, true),
+            (16, true)
         ]
     );
     let ok = streak.record(true);
-    assert_eq!((ok.wait.as_secs(), ok.alert), (60, false));
+    assert_eq!((ok.wait.as_secs(), ok.alert, ok.clear), (60, false, true));
     assert_eq!(streak.failures(), 0);
+    // After that, plain successes close nothing; a short run of failures (under three) closes nothing.
+    assert!(!streak.record(true).clear);
+    streak.record(false);
+    streak.record(false);
+    assert!(!streak.record(true).clear);
 }
