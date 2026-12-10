@@ -19,26 +19,41 @@
 //! Six digits, 10 minutes. Redis holds only a keyed hash of it (`ss:team:code:<hash of cell>`),
 //! with a try counter beside it. [`CHECK_SCRIPT`] checks and spends it in one atomic step: a right
 //! code is removed with `GETDEL` (of two checks at once exactly one wins), the fifth wrong try
-//! removes the code, and a code that is gone answers like a wrong one. A number nobody holds a
-//! code for takes the same road, so the answer says nothing about who is on file.
+//! removes the code, and a code that is gone answers like a wrong one. Every well-formed number,
+//! on file or not, goes through the same Redis work ([`ISSUE_SCRIPT`]); only a person on file who
+//! has not left is then sent the code, so the answer and its timing say nothing about who is on
+//! file.
 //!
-//! Limits, all keyed by hashes so Redis never holds a number or an address: 30 seconds between two
-//! codes for one number, 5 codes an hour per number and 5 an hour per address (the IPv4 address,
-//! or the /64 of an IPv6 one), 30 checks a minute per address. They count every well-formed
-//! request alike, known number or not, so a limit answer reveals nothing.
+//! Limits, all keyed by hashes so Redis never holds a number or an address:
+//!
+//! * per code: 5 wrong tries;
+//! * 30 seconds between two codes for one number, 5 codes an hour per number and 5 an hour per
+//!   address (the IPv4 address, or the /64 of an IPv6 one; only requests that get past the gap
+//!   count), 30 checks a minute per address;
+//! * Ruling R141, per number over a rolling 24 hours ([`TeamLimits`]): 10 codes issued and 15 wrong
+//!   tries across all codes. Past either, the number gets no new code (the same neutral `202`) and
+//!   no more tries are checked until the window passes. That is logged once per window and raised
+//!   once as the alert [`ALERT_CAPPED`] (target: a keyed hash of the number, never the number);
+//! * a global count of codes sent an hour: past 300 one alert [`ALERT_SURGE`] is raised, and sending
+//!   goes on (blocking would lock everyone out during an attack).
+//!
+//! They count every well-formed request alike, known number or not, so a limit answer reveals
+//! nothing.
 //!
 //! ## The session
 //!
-//! A random 32 byte token in an `HttpOnly; Secure; SameSite=Lax` cookie, 30 days. Only its SHA-256
-//! is stored (`ss_team_sessions.token_hash`). A session slides: when it was last seen over an hour
-//! ago, the next request moves `expires_at` 30 days on, and `GET /me` (the portal's first call)
-//! sends the cookie again so the browser's copy slides too. A person keeps at most
+//! A random 32 byte token in an `HttpOnly; Secure; SameSite=Lax` cookie. Only its SHA-256 is
+//! stored (`ss_team_sessions.token_hash`). A session has an absolute lifetime of
+//! [`ABSOLUTE_LIFETIME_DAYS`] from the moment it was made, whatever the activity, and an idle
+//! window of [`SESSION_DAYS`] that slides: when it was last seen over an hour ago, the next request
+//! moves `expires_at` on, never past the absolute end, and `GET /me` (the portal's first call)
+//! sends the cookie again with the time that is left. A person keeps at most
 //! [`MAX_LIVE_SESSIONS`] live sessions; the oldest are ended when an 11th is made.
 //!
 //! The code and the token are never logged, never put in an error and never stored in clear.
 //! Time comes from the [`Clock`](buzz_core::ss::clock::Clock) in the state, so the test clock
-//! moves session expiry. Redis time-to-lives (the 10 minutes, the 30 seconds, the hour) run in real
-//! time.
+//! moves session expiry. Redis time-to-lives and the 24 hour windows (Redis's own clock) run in
+//! real time.
 //!
 //! ## Cost shapes
 //!
@@ -73,7 +88,7 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::jobs::Job;
@@ -85,8 +100,10 @@ use crate::ss::session::{error_response, keyed_hash, Delivery};
 
 /// The cookie that carries the session token.
 pub const COOKIE_NAME: &str = "ss_team";
-/// How long a session lives, counted from the last time it slid.
+/// How long an idle session lives, counted from the last time it slid.
 pub const SESSION_DAYS: i64 = 30;
+/// The longest a session lives from the moment it was made, whatever the activity.
+pub const ABSOLUTE_LIFETIME_DAYS: i64 = 30;
 /// A session slides when it was last seen more than this long ago (bounds writes to one an hour).
 pub const SLIDE_AFTER: Duration = Duration::from_secs(3600);
 /// Live sessions one person may hold; making another ends the oldest.
@@ -111,30 +128,95 @@ const MAX_BODY_BYTES: usize = 16 * 1024;
 /// Tips one person may have marked seen.
 const MAX_TIPS: i32 = 100;
 
+/// Ruling R141: the caps across codes. The four numbers live here and nowhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TeamLimits {
+    /// Codes issued to one number in a rolling window; past it the number gets no new code.
+    pub codes_per_number_window: u64,
+    /// Wrong tries across all codes of one number in a rolling window; past it the number gets
+    /// no new code and no more tries are checked.
+    pub wrong_tries_per_number_window: u64,
+    /// The rolling window of the two caps above, in seconds (24 hours).
+    pub window_secs: u64,
+    /// Codes sent in an hour, all numbers together, past which one surge alert is raised.
+    pub sends_per_hour_surge: u64,
+}
+
+impl Default for TeamLimits {
+    fn default() -> Self {
+        Self {
+            codes_per_number_window: 10,
+            wrong_tries_per_number_window: 15,
+            window_secs: 24 * 3600,
+            sends_per_hour_surge: 300,
+        }
+    }
+}
+
+/// The alert raised once per window for a number that hit a cap of [`TeamLimits`].
+pub const ALERT_CAPPED: &str = "team_sign_in_capped";
+/// The alert raised once per hour when more than `sends_per_hour_surge` codes were sent.
+pub const ALERT_SURGE: &str = "team_sign_in_send_surge";
+
 const LABEL_CELL: &[u8] = b"signalstory-team-cell-v1\0";
 const LABEL_CODE: &[u8] = b"signalstory-team-code-v1\0";
 const LABEL_IP: &[u8] = b"signalstory-team-ip-v1\0";
 
 /// Check and spend a code in one atomic step. `KEYS[1]` the code, `KEYS[2]` its try counter,
-/// `ARGV[1]` the hash of what was typed, `ARGV[2]` the wrong tries allowed. Returns `1` for the
-/// right code (removed with `GETDEL`), `0` for a wrong one, `-1` when there is no live code or
-/// this try was over the allowance.
+/// `KEYS[3]` the number's wrong tries of the last window (a sorted set of times), `ARGV[1]` the
+/// hash of what was typed, `ARGV[2]` the wrong tries a code allows, `ARGV[3]` the window in
+/// seconds, `ARGV[4]` the wrong tries the window allows, `ARGV[5]` a nonce. Returns `1` for the
+/// right code (removed with `GETDEL`), `0` for a wrong one, `-1` when there is no live code and
+/// `-2` when the number is over its wrong tries of the window (nothing is checked then).
 const CHECK_SCRIPT: &str = "\
+local t = redis.call('TIME')
+local now = t[1] * 1000000 + t[2]
+redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now - tonumber(ARGV[3]) * 1000000)
+if redis.call('ZCARD', KEYS[3]) >= tonumber(ARGV[4]) then return -2 end
 local stored = redis.call('GET', KEYS[1])
 if not stored then return -1 end
 local tries = redis.call('INCR', KEYS[2])
-local allowed = tonumber(ARGV[2])
-if tries > allowed then
-  redis.call('DEL', KEYS[1], KEYS[2])
-  return -1
-end
 if stored == ARGV[1] then
   redis.call('GETDEL', KEYS[1])
   redis.call('DEL', KEYS[2])
   return 1
 end
-if tries >= allowed then
+redis.call('ZADD', KEYS[3], now, now .. ':' .. ARGV[5])
+redis.call('PEXPIRE', KEYS[3], tonumber(ARGV[3]) * 1000)
+if tries >= tonumber(ARGV[2]) then
   redis.call('DEL', KEYS[1], KEYS[2])
+end
+return 0
+";
+
+/// Make a code for a number, with the caps of the window. `KEYS[1]` the code, `KEYS[2]` its try
+/// counter, `KEYS[3]` the codes issued in the window and `KEYS[4]` the wrong tries in the window
+/// (both sorted sets of times), `ARGV[1]` the hash to keep, `ARGV[2]` its lifetime in seconds,
+/// `ARGV[3]` the window in seconds, `ARGV[4]` the codes the window allows, `ARGV[5]` the wrong tries
+/// it allows, `ARGV[6]` a nonce. Returns `0` when issued, `1` when over the codes of the window and
+/// `2` when over the wrong tries of the window.
+const ISSUE_SCRIPT: &str = "\
+local t = redis.call('TIME')
+local now = t[1] * 1000000 + t[2]
+local cutoff = now - tonumber(ARGV[3]) * 1000000
+redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', cutoff)
+redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', cutoff)
+if redis.call('ZCARD', KEYS[3]) >= tonumber(ARGV[4]) then return 1 end
+if redis.call('ZCARD', KEYS[4]) >= tonumber(ARGV[5]) then return 2 end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+redis.call('SET', KEYS[2], 0, 'EX', ARGV[2])
+redis.call('ZADD', KEYS[3], now, now .. ':' .. ARGV[6])
+redis.call('PEXPIRE', KEYS[3], tonumber(ARGV[3]) * 1000)
+return 0
+";
+
+/// Forget a code that could not be delivered, but only that code: `KEYS[1]` the code, `KEYS[2]`
+/// its try counter, `KEYS[3]` the resend gap, `ARGV[1]` the hash that was issued. A newer code
+/// (another hash) is left alone, with its tries and its gap.
+const RELEASE_SCRIPT: &str = "\
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+  return 1
 end
 return 0
 ";
@@ -160,6 +242,7 @@ pub struct TeamAuth {
     hash_key: [u8; 32],
     origins: Vec<String>,
     delivery: Delivery,
+    limits: TeamLimits,
 }
 
 impl std::fmt::Debug for TeamAuth {
@@ -168,8 +251,36 @@ impl std::fmt::Debug for TeamAuth {
         f.debug_struct("TeamAuth")
             .field("origins", &self.origins)
             .field("delivery", &self.delivery)
+            .field("limits", &self.limits)
             .finish_non_exhaustive()
     }
+}
+
+/// What [`TeamAuth::issue_code`] did.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Issued {
+    /// A code was made and kept; this is the code and the hash Redis keeps of it.
+    Code {
+        /// The code, to be sent.
+        code: String,
+        /// The hash Redis keeps (`release` removes only this one).
+        hash: String,
+    },
+    /// The number already has its codes of the window: nothing was made.
+    CappedCodes,
+    /// The number already has its wrong tries of the window: nothing was made.
+    CappedWrongTries,
+}
+
+/// What [`TeamAuth::check_code`] found.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Checked {
+    /// The right code, now spent.
+    Right,
+    /// A wrong code, or no live code.
+    Wrong,
+    /// The number is over its wrong tries of the window; nothing was checked.
+    Capped,
 }
 
 impl TeamAuth {
@@ -194,6 +305,7 @@ impl TeamAuth {
             hash_key,
             origins,
             delivery: Delivery::Background,
+            limits: TeamLimits::default(),
         }
     }
 
@@ -204,24 +316,56 @@ impl TeamAuth {
         self
     }
 
+    /// Other caps than [`TeamLimits::default`] (tests lower the surge threshold).
+    #[must_use]
+    pub fn with_limits(mut self, limits: TeamLimits) -> Self {
+        self.limits = limits;
+        self
+    }
+
     fn cell_hash(&self, cell: &str) -> [u8; 32] {
         keyed_hash(&self.hash_key, LABEL_CELL, &[cell.as_bytes()])
     }
 
+    fn cell_key(&self, kind: &str, cell: &str) -> String {
+        format!("ss:team:{kind}:{}", hex::encode(self.cell_hash(cell)))
+    }
+
     fn code_key(&self, cell: &str) -> String {
-        format!("ss:team:code:{}", hex::encode(self.cell_hash(cell)))
+        self.cell_key("code", cell)
     }
 
     fn tries_key(&self, cell: &str) -> String {
-        format!("ss:team:tries:{}", hex::encode(self.cell_hash(cell)))
+        self.cell_key("tries", cell)
     }
 
     fn gap_key(&self, cell: &str) -> String {
-        format!("ss:team:gap:{}", hex::encode(self.cell_hash(cell)))
+        self.cell_key("gap", cell)
     }
 
     fn cell_hour_key(&self, cell: &str) -> String {
-        format!("ss:team:hour:{}", hex::encode(self.cell_hash(cell)))
+        self.cell_key("hour", cell)
+    }
+
+    /// The codes issued to this number in the window (a sorted set of times).
+    fn codes_window_key(&self, cell: &str) -> String {
+        self.cell_key("daycodes", cell)
+    }
+
+    /// The wrong tries on this number in the window (a sorted set of times).
+    fn wrong_window_key(&self, cell: &str) -> String {
+        self.cell_key("daywrong", cell)
+    }
+
+    /// Set while the cap of this number is already logged and raised in this window.
+    fn capped_note_key(&self, cell: &str) -> String {
+        self.cell_key("capnote", cell)
+    }
+
+    /// The count of codes sent this hour, all numbers together.
+    fn sends_key(&self) -> String {
+        let hash = keyed_hash(&self.hash_key, LABEL_CELL, &[b"sends"]);
+        format!("ss:team:sends:{}", hex::encode(hash))
     }
 
     fn ip_hour_key(&self, ip: std::net::IpAddr) -> String {
@@ -236,7 +380,7 @@ impl TeamAuth {
 
     /// The hash Redis keeps for `code` typed for `cell`. Bound to the number, so a code for one
     /// number is never a hash of another's.
-    fn code_hash(&self, cell: &str, code: &str) -> String {
+    pub(crate) fn code_hash(&self, cell: &str, code: &str) -> String {
         hex::encode(keyed_hash(
             &self.hash_key,
             LABEL_CODE,
@@ -250,6 +394,32 @@ impl TeamAuth {
         self.gap_key(cell)
     }
 
+    /// Every Redis key this module keeps for `cell` (tests read them to prove none holds the code
+    /// or the number in clear).
+    #[cfg(test)]
+    pub(crate) fn keys_for(&self, cell: &str) -> Vec<String> {
+        vec![
+            self.code_key(cell),
+            self.tries_key(cell),
+            self.gap_key(cell),
+            self.cell_hour_key(cell),
+            self.codes_window_key(cell),
+            self.wrong_window_key(cell),
+            self.capped_note_key(cell),
+        ]
+    }
+
+    /// The wrong tries window key, for tests that fill it.
+    #[cfg(test)]
+    pub(crate) fn wrong_window_key_for(&self, cell: &str) -> String {
+        self.wrong_window_key(cell)
+    }
+
+    /// The keyed hash of `cell` as hex: what an alert names instead of the number.
+    pub(crate) fn cell_tag(&self, cell: &str) -> String {
+        hex::encode(self.cell_hash(cell))
+    }
+
     /// Whether `headers` carry the team site's `Origin`.
     fn origin_ok(&self, headers: &HeaderMap) -> bool {
         headers
@@ -259,40 +429,49 @@ impl TeamAuth {
     }
 
     /// Make a code for `cell`, keep its hash for 10 minutes (with a fresh try counter) and return
-    /// it. A new code replaces the old one.
-    pub(crate) async fn issue_code(&self, cell: &str) -> Result<String, ()> {
+    /// it, unless the number is over a cap of the window. A new code replaces the old one. The same
+    /// Redis work is done for a number nobody holds, so timing says nothing about who is on file.
+    pub(crate) async fn issue_code(&self, cell: &str) -> Result<Issued, ()> {
         let code = random_code();
+        let hash = self.code_hash(cell, &code);
         let mut conn = self.redis.get().await.map_err(|_| ())?;
-        redis::pipe()
-            .atomic()
-            .cmd("SET")
+        let outcome: i64 = redis::cmd("EVAL")
+            .arg(ISSUE_SCRIPT)
+            .arg(4)
             .arg(self.code_key(cell))
-            .arg(self.code_hash(cell, &code))
-            .arg("EX")
-            .arg(CODE_TTL_SECS)
-            .ignore()
-            .cmd("SET")
             .arg(self.tries_key(cell))
-            .arg(0)
-            .arg("EX")
+            .arg(self.codes_window_key(cell))
+            .arg(self.wrong_window_key(cell))
+            .arg(&hash)
             .arg(CODE_TTL_SECS)
-            .ignore()
-            .query_async::<()>(&mut *conn)
+            .arg(self.limits.window_secs)
+            .arg(self.limits.codes_per_number_window)
+            .arg(self.limits.wrong_tries_per_number_window)
+            .arg(nonce())
+            .query_async(&mut *conn)
             .await
             .map_err(|_| ())?;
-        Ok(code)
+        Ok(match outcome {
+            0 => Issued::Code { code, hash },
+            1 => Issued::CappedCodes,
+            _ => Issued::CappedWrongTries,
+        })
     }
 
-    /// Forget the code and the gap for `cell` (a code that could not be delivered must not hold
-    /// the person back).
-    async fn release(&self, cell: &str) {
-        let released: Result<(), ()> = async {
+    /// Forget the code `hash` and the gap for `cell` (a code that could not be delivered must not
+    /// hold the person back), but only if `hash` is still the code that is kept: a newer code is
+    /// never removed by an older delivery's failure.
+    pub(crate) async fn release(&self, cell: &str, hash: &str) {
+        let released: Result<i64, ()> = async {
             let mut conn = self.redis.get().await.map_err(|_| ())?;
-            redis::cmd("DEL")
+            redis::cmd("EVAL")
+                .arg(RELEASE_SCRIPT)
+                .arg(3)
                 .arg(self.code_key(cell))
                 .arg(self.tries_key(cell))
                 .arg(self.gap_key(cell))
-                .query_async::<()>(&mut *conn)
+                .arg(hash)
+                .query_async(&mut *conn)
                 .await
                 .map_err(|_| ())
         }
@@ -316,20 +495,154 @@ impl TeamAuth {
         Ok((count, u64::try_from(left).unwrap_or(window_secs).max(1)))
     }
 
-    /// Check `code` for `cell` and spend it when right. `Ok(true)` only for the right code.
-    async fn check_code(&self, cell: &str, code: &str) -> Result<bool, ()> {
+    /// The count at `key` without adding to it, and the seconds left in its window (0 and the
+    /// whole window when there is none).
+    async fn peek(&self, key: &str, window_secs: u64) -> Result<(u64, u64), ()> {
         let mut conn = self.redis.get().await.map_err(|_| ())?;
-        let outcome: i64 = redis::cmd("EVAL")
-            .arg(CHECK_SCRIPT)
-            .arg(2)
-            .arg(self.code_key(cell))
-            .arg(self.tries_key(cell))
-            .arg(self.code_hash(cell, code))
-            .arg(MAX_WRONG_TRIES)
+        let (count, left): (Option<u64>, i64) = redis::pipe()
+            .cmd("GET")
+            .arg(key)
+            .cmd("TTL")
+            .arg(key)
             .query_async(&mut *conn)
             .await
             .map_err(|_| ())?;
-        Ok(outcome == 1)
+        Ok((
+            count.unwrap_or(0),
+            u64::try_from(left).unwrap_or(window_secs).max(1),
+        ))
+    }
+
+    /// Check `code` for `cell` and spend it when right.
+    async fn check_code(&self, cell: &str, code: &str) -> Result<Checked, ()> {
+        let mut conn = self.redis.get().await.map_err(|_| ())?;
+        let outcome: i64 = redis::cmd("EVAL")
+            .arg(CHECK_SCRIPT)
+            .arg(3)
+            .arg(self.code_key(cell))
+            .arg(self.tries_key(cell))
+            .arg(self.wrong_window_key(cell))
+            .arg(self.code_hash(cell, code))
+            .arg(MAX_WRONG_TRIES)
+            .arg(self.limits.window_secs)
+            .arg(self.limits.wrong_tries_per_number_window)
+            .arg(nonce())
+            .query_async(&mut *conn)
+            .await
+            .map_err(|_| ())?;
+        Ok(match outcome {
+            1 => Checked::Right,
+            -2 => Checked::Capped,
+            _ => Checked::Wrong,
+        })
+    }
+
+    /// `SET key 1 NX EX secs`: true only for the call that set it.
+    async fn set_once(&self, key: &str, secs: u64) -> Result<bool, ()> {
+        let mut conn = self.redis.get().await.map_err(|_| ())?;
+        let set: Option<String> = redis::cmd("SET")
+            .arg(key)
+            .arg("1")
+            .arg("NX")
+            .arg("EX")
+            .arg(secs)
+            .query_async(&mut *conn)
+            .await
+            .map_err(|_| ())?;
+        Ok(set.is_some())
+    }
+
+    async fn forget(&self, key: &str) {
+        if let Ok(mut conn) = self.redis.get().await {
+            let _ = redis::cmd("DEL")
+                .arg(key)
+                .query_async::<()>(&mut *conn)
+                .await;
+        }
+    }
+}
+
+/// A random value that makes two sorted set members of the same microsecond different.
+fn nonce() -> String {
+    format!("{:016x}", rand::random::<u64>())
+}
+
+/// Raise `kind` for `target` unless one is already open: the partial unique index
+/// `ss_alerts_one_open` makes a second raise a no-op.
+async fn raise_alert(
+    pool: &PgPool,
+    kind: &str,
+    target: &str,
+    detail: Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO ss_alerts (kind, target, detail) VALUES ($1, $2, $3) \
+         ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
+    )
+    .bind(kind)
+    .bind(target)
+    .bind(detail)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+/// A number hit a cap of the window: log it once per window (by a short keyed tag, never the
+/// number) and raise [`ALERT_CAPPED`] once. If the alert cannot be written the once-per-window flag
+/// is dropped, so the next refusal tries again.
+async fn note_capped(state: &EntrepreneurState, team: &TeamAuth, cell: &str, cap: &'static str) {
+    let key = team.capped_note_key(cell);
+    match team.set_once(&key, team.limits.window_secs).await {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(()) => {
+            tracing::warn!("team sign-in: could not note a capped number");
+            return;
+        }
+    }
+    let tag = team.cell_tag(cell);
+    tracing::warn!(
+        who = %&tag[..12],
+        cap,
+        "team sign-in: a number hit its cap, no new code until the window passes"
+    );
+    if let Err(error) = raise_alert(
+        &state.pool,
+        ALERT_CAPPED,
+        &tag,
+        json!({"cap": cap, "windowSeconds": team.limits.window_secs}),
+    )
+    .await
+    {
+        tracing::error!(error = %error, "team sign-in: could not raise the capped alert");
+        team.forget(&key).await;
+    }
+}
+
+/// One more code is being sent: count it, and raise [`ALERT_SURGE`] once when the hour's count
+/// crosses the surge line. Never blocks the send.
+async fn count_send(state: &EntrepreneurState, team: &TeamAuth) {
+    let Ok((count, _)) = team.count(&team.sends_key(), 3600).await else {
+        tracing::warn!("team sign-in: could not count a send");
+        return;
+    };
+    if count != team.limits.sends_per_hour_surge + 1 {
+        return;
+    }
+    let hour = state.clock.now().format("%Y-%m-%dT%H").to_string();
+    tracing::warn!(
+        count,
+        "team sign-in: codes sent in an hour crossed the surge line"
+    );
+    if let Err(error) = raise_alert(
+        &state.pool,
+        ALERT_SURGE,
+        &format!("hour:{hour}"),
+        json!({"sentThisHour": count, "line": team.limits.sends_per_hour_surge}),
+    )
+    .await
+    {
+        tracing::error!(error = %error, "team sign-in: could not raise the surge alert");
     }
 }
 
@@ -438,6 +751,7 @@ pub struct CurrentEntrepreneur {
     pub status: Status,
     session_id: Uuid,
     refreshed: bool,
+    ends_at: DateTime<Utc>,
 }
 
 impl CurrentEntrepreneur {
@@ -488,6 +802,7 @@ impl FromRequestParts<EntrepreneurState> for CurrentEntrepreneur {
             status: session.status,
             session_id: session.id,
             refreshed,
+            ends_at: session.absolute_end(),
         })
     }
 }
@@ -519,6 +834,14 @@ struct FoundSession {
     entrepreneur_id: Uuid,
     status: Status,
     last_seen_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+}
+
+impl FoundSession {
+    /// The end of the session's absolute lifetime, whatever the activity.
+    fn absolute_end(&self) -> DateTime<Utc> {
+        self.created_at + chrono::Duration::days(ABSOLUTE_LIFETIME_DAYS)
+    }
 }
 
 /// The token in the request's `Cookie` header(s), when it has the shape of one.
@@ -538,6 +861,9 @@ fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
+/// A session row: id, person, last seen, made at, and the person's status.
+type SessionRow = (Uuid, Uuid, DateTime<Utc>, DateTime<Utc>, String);
+
 /// The live session for the cookie in `headers`. `Ok(None)` for no cookie, an unknown token, an
 /// ended session or an expired one.
 async fn find_session(
@@ -547,28 +873,34 @@ async fn find_session(
     let Some(token) = cookie_token(headers) else {
         return Ok(None);
     };
-    let row: Option<(Uuid, Uuid, DateTime<Utc>, String)> = sqlx::query_as(
-        "SELECT s.id, s.entrepreneur_id, s.last_seen_at, e.status \
+    let now = state.clock.now();
+    let row: Option<SessionRow> = sqlx::query_as(
+        "SELECT s.id, s.entrepreneur_id, s.last_seen_at, s.created_at, e.status \
          FROM ss_team_sessions s \
          JOIN ss_entrepreneurs e ON e.id = s.entrepreneur_id \
-         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2",
+         WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 \
+           AND s.created_at > $3",
     )
     .bind(token_hash(&token))
-    .bind(state.clock.now())
+    .bind(now)
+    .bind(now - chrono::Duration::days(ABSOLUTE_LIFETIME_DAYS))
     .fetch_optional(&state.pool)
     .await
     .map_err(|error| {
         tracing::error!(error = %error, "team session lookup failed");
         TeamError::Unavailable
     })?;
-    Ok(row.and_then(|(id, entrepreneur_id, last_seen_at, status)| {
-        Some(FoundSession {
-            id,
-            entrepreneur_id,
-            status: Status::parse(&status)?,
-            last_seen_at,
-        })
-    }))
+    Ok(
+        row.and_then(|(id, entrepreneur_id, last_seen_at, created_at, status)| {
+            Some(FoundSession {
+                id,
+                entrepreneur_id,
+                status: Status::parse(&status)?,
+                last_seen_at,
+                created_at,
+            })
+        }),
+    )
 }
 
 /// Move a session's expiry on when it was last seen over [`SLIDE_AFTER`] ago. Returns whether it
@@ -586,7 +918,7 @@ async fn slide(state: &EntrepreneurState, session: &FoundSession) -> bool {
     )
     .bind(session.id)
     .bind(now)
-    .bind(now + chrono::Duration::days(SESSION_DAYS))
+    .bind((now + chrono::Duration::days(SESSION_DAYS)).min(session.absolute_end()))
     .execute(&state.pool)
     .await;
     match moved {
@@ -600,8 +932,9 @@ async fn slide(state: &EntrepreneurState, session: &FoundSession) -> bool {
 
 // ---- cookies and answers --------------------------------------------------------------------
 
-fn session_cookie(token: &str) -> HeaderValue {
-    let max_age = SESSION_DAYS * 24 * 3600;
+/// The session cookie, good for `max_age_secs` (the time the session has left).
+fn session_cookie(token: &str, max_age_secs: i64) -> HeaderValue {
+    let max_age = max_age_secs.max(0);
     cookie_value(&format!(
         "{COOKIE_NAME}={token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age={max_age}"
     ))
@@ -685,29 +1018,18 @@ async fn request_code(
         .clone()
         .unwrap_or_else(|| raw.trim().chars().take(64).collect());
 
-    // 1. The address limit first, so a flood of different numbers cannot fill Redis.
-    match team.count(&team.ip_hour_key(ip), 3600).await {
-        Ok((count, _)) if count <= CODES_PER_IP_HOUR => {}
-        Ok((_, left)) => return limited(left),
+    // 1. Look at the address limit first (without counting), so a flood of different numbers
+    //    cannot fill Redis with gap keys.
+    match team.peek(&team.ip_hour_key(ip), 3600).await {
+        Ok((count, left)) if count >= CODES_PER_IP_HOUR => return limited(left),
+        Ok(_) => {}
         Err(()) => return unavailable(),
     }
-    // 2. One code per number per 30 seconds: SET NX on a short key.
-    let first: Result<Option<String>, ()> = async {
-        let mut conn = team.redis.get().await.map_err(|_| ())?;
-        redis::cmd("SET")
-            .arg(team.gap_key(&cell))
-            .arg("1")
-            .arg("NX")
-            .arg("EX")
-            .arg(RESEND_GAP_SECS)
-            .query_async(&mut *conn)
-            .await
-            .map_err(|_| ())
-    }
-    .await;
-    match first {
-        Ok(Some(_)) => {}
-        Ok(None) => {
+    // 2. One code per number per 30 seconds: SET NX on a short key. A refused request is not a
+    //    code, so it does not count against the address.
+    match team.set_once(&team.gap_key(&cell), RESEND_GAP_SECS).await {
+        Ok(true) => {}
+        Ok(false) => {
             return too_many(
                 "too_soon",
                 "A code was just sent. Try again in 30 seconds.",
@@ -722,9 +1044,15 @@ async fn request_code(
         Ok((_, left)) => return limited(left),
         Err(()) => return unavailable(),
     }
+    // 4. Now it is a code: count it against the address.
+    match team.count(&team.ip_hour_key(ip), 3600).await {
+        Ok((count, _)) if count <= CODES_PER_IP_HOUR => {}
+        Ok((_, left)) => return limited(left),
+        Err(()) => return unavailable(),
+    }
 
-    // Every well-formed number costs the same lookup; only a person on file who has not left
-    // gets a code.
+    // Every well-formed number costs the same lookup and the same Redis work; only a person on
+    // file who has not left is then sent the code.
     let probe = normalized.as_deref().unwrap_or("+0");
     let person: Result<Option<(Uuid, String)>, sqlx::Error> = sqlx::query_as(
         "SELECT id, language FROM ss_entrepreneurs WHERE cell = $1 AND status <> 'left'",
@@ -739,26 +1067,39 @@ async fn request_code(
             return unavailable();
         }
     };
+    let (code, hash) = match team.issue_code(&cell).await {
+        Ok(Issued::Code { code, hash }) => (code, hash),
+        Ok(Issued::CappedCodes) => {
+            // The same neutral answer: the number is over its codes of the window.
+            note_capped(&state, &team, &cell, "codes").await;
+            return code_accepted();
+        }
+        Ok(Issued::CappedWrongTries) => {
+            note_capped(&state, &team, &cell, "wrong_tries").await;
+            return code_accepted();
+        }
+        Err(()) => return unavailable(),
+    };
     let Some((_, language)) = person else {
+        // A number nobody holds got the same Redis work and nothing is sent.
         tracing::info!("team sign-in: number is not on file, nothing sent");
         return code_accepted();
-    };
-
-    let Ok(code) = team.issue_code(&cell).await else {
-        return unavailable();
     };
     let notices = Arc::clone(&state.ports.notices);
     let delivery = {
         let team = Arc::clone(&team);
+        let state = state.clone();
         let cell = cell.clone();
         async move {
+            count_send(&state, &team).await;
             if let Err(error) = notices.send_code(&cell, &code, &language).await {
                 // The code is a secret; whatever the adapter put in its error, it is not logged.
                 let text = error.to_string().replace(&code, "******");
                 tracing::warn!(error = %text, "team sign-in: the code was not delivered");
                 // A code that never left must not hold the person back (the hourly count
-                // stays spent, so this cannot be used to ask for more than 5 an hour).
-                team.release(&cell).await;
+                // stays spent, so this cannot be used to ask for more than 5 an hour). Only this
+                // code is removed: a newer one is left alone.
+                team.release(&cell, &hash).await;
             }
         }
     };
@@ -811,11 +1152,15 @@ async fn verify_code(
     if !code_shape_ok(code) {
         return wrong_code();
     }
-    // The check runs for every well-formed number, known or not: a stranger's answer is the
-    // answer of a number with no live code.
+    // The check runs for every well-formed number, known or not: a stranger's number holds a
+    // code that was never sent, so it answers the way a person's does.
     match team.check_code(&cell, code).await {
-        Ok(true) => {}
-        Ok(false) => return wrong_code(),
+        Ok(Checked::Right) => {}
+        Ok(Checked::Wrong) => return wrong_code(),
+        Ok(Checked::Capped) => {
+            note_capped(&state, &team, &cell, "wrong_tries").await;
+            return wrong_code();
+        }
         Err(()) => return unavailable(),
     }
     match sign_in(&state, &cell).await {
@@ -825,9 +1170,10 @@ async fn verify_code(
                 "nextStep": done.next_step,
             }))
             .into_response();
-            response
-                .headers_mut()
-                .insert(header::SET_COOKIE, session_cookie(&done.token));
+            response.headers_mut().insert(
+                header::SET_COOKIE,
+                session_cookie(&done.token, ABSOLUTE_LIFETIME_DAYS * 24 * 3600),
+            );
             response
         }
         // Spent a code for a number that has since left: nothing to sign in to.
@@ -863,13 +1209,17 @@ async fn sign_in(state: &EntrepreneurState, cell: &str) -> Result<Option<SignedI
     let token = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     let mut tx = state.pool.begin().await?;
     sqlx::query(
-        "INSERT INTO ss_team_sessions (entrepreneur_id, token_hash, last_seen_at, expires_at) \
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO ss_team_sessions \
+             (entrepreneur_id, token_hash, last_seen_at, expires_at, created_at) \
+         VALUES ($1, $2, $3, $4, $3)",
     )
     .bind(id)
     .bind(token_hash(&token))
     .bind(now)
-    .bind(now + chrono::Duration::days(SESSION_DAYS))
+    .bind(
+        (now + chrono::Duration::days(SESSION_DAYS))
+            .min(now + chrono::Duration::days(ABSOLUTE_LIFETIME_DAYS)),
+    )
     .execute(&mut *tx)
     .await?;
     // The code proves they hold the number.
@@ -894,8 +1244,9 @@ async fn sign_in(state: &EntrepreneurState, cell: &str) -> Result<Option<SignedI
     .bind(MAX_LIVE_SESSIONS)
     .execute(&mut *tx)
     .await?;
+    // Asked before the commit: a session that is committed always has its answer to return.
+    let needs_signature = needs_signature(&mut tx, id, status).await?;
     tx.commit().await?;
-    let needs_signature = needs_signature(&state.pool, id, status).await?;
     Ok(Some(SignedIn {
         token,
         status,
@@ -904,27 +1255,31 @@ async fn sign_in(state: &EntrepreneurState, cell: &str) -> Result<Option<SignedI
 }
 
 /// Whether the newest agreement version is one this person has not signed (or they signed none).
-async fn signature_missing(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
+async fn signature_missing(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
     let (latest, signed): (Option<i32>, Option<i32>) = sqlx::query_as(
         "SELECT (SELECT max(version) FROM ss_agreement_versions), \
                 (SELECT max(version) FROM ss_agreement_signatures WHERE entrepreneur_id = $1)",
     )
     .bind(id)
-    .fetch_one(pool)
+    .fetch_one(conn)
     .await?;
     Ok(latest.is_some_and(|latest| signed.is_none_or(|signed| signed < latest)))
 }
 
 /// [`signature_missing`], skipped for people who are not asked to sign (applied, waiting, declined
 /// and left), so their requests cost no extra statement.
-async fn needs_signature(pool: &PgPool, id: Uuid, status: Status) -> Result<bool, sqlx::Error> {
+async fn needs_signature(
+    conn: &mut PgConnection,
+    id: Uuid,
+    status: Status,
+) -> Result<bool, sqlx::Error> {
     if matches!(
         status,
         Status::Applied | Status::Waiting | Status::Declined | Status::Left
     ) {
         return Ok(false);
     }
-    signature_missing(pool, id).await
+    signature_missing(conn, id).await
 }
 
 // ---- POST /auth/signout ---------------------------------------------------------------------
@@ -978,7 +1333,8 @@ async fn me_view(
         .bind(me.id)
         .fetch_one(&state.pool)
         .await?;
-    let needs = needs_signature(&state.pool, me.id, me.status).await?;
+    let mut conn = state.pool.acquire().await?;
+    let needs = needs_signature(&mut conn, me.id, me.status).await?;
     Ok(json!({
         "id": me.id,
         "name": name,
@@ -1007,12 +1363,14 @@ async fn get_me(
     headers: HeaderMap,
 ) -> Response {
     let mut response = me_response(me_view(&state, &me).await);
-    // The session slid: send the cookie again so the browser's copy slides with it.
+    // The session slid: send the cookie again, for the time the session has left, so the
+    // browser's copy slides with it (never past the session's absolute end).
     if me.refreshed && response.status() == StatusCode::OK {
         if let Some(token) = cookie_token(&headers) {
+            let left = (me.ends_at - state.clock.now()).num_seconds();
             response
                 .headers_mut()
-                .insert(header::SET_COOKIE, session_cookie(&token));
+                .insert(header::SET_COOKIE, session_cookie(&token, left));
         }
     }
     response
@@ -1132,17 +1490,22 @@ pub fn routes() -> Router<EntrepreneurState> {
         .route("/api/ss/team/tips/seen", post(tip_seen))
         // Anyone on the internet can post here: the cap is checked while the body is read.
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(map_response(no_store))
+}
+
+/// Put `team` in every request of `router` and `Cache-Control: no-store` on every answer. The one
+/// place that does both: [`team_router`] and the tests use it.
+pub(crate) fn with_team(
+    router: Router<EntrepreneurState>,
+    team: Arc<TeamAuth>,
+) -> Router<EntrepreneurState> {
+    router.layer(Extension(team)).layer(map_response(no_store))
 }
 
 /// Mount the whole phase for the team site: every route of the phase, with `team` in each
 /// request (the sign-in routes and [`CurrentEntrepreneur`] read it) and `Cache-Control: no-store`
 /// on every answer. The relay builds this once; tests build it over fakes.
 pub fn team_router(state: EntrepreneurState, team: Arc<TeamAuth>) -> Router {
-    super::routes()
-        .layer(Extension(team))
-        .layer(map_response(no_store))
-        .with_state(state)
+    with_team(super::routes(), team).with_state(state)
 }
 
 /// The scheduled jobs of this module. None: an ended or expired session is a row of a few bytes,
