@@ -143,68 +143,6 @@ export function useAppNavigation() {
     [commitNavigation],
   );
 
-  const goCompanyMap = React.useCallback(
-    (behavior?: NavigationBehavior) =>
-      commitNavigation({ to: "/company/map" }, behavior),
-    [commitNavigation],
-  );
-
-  /** The map with the hire chooser open: pick the part of the company to hire for. */
-  const goHireChooser = React.useCallback(
-    (behavior?: NavigationBehavior) =>
-      commitNavigation({ to: "/company/map", search: { hire: "1" } }, behavior),
-    [commitNavigation],
-  );
-
-  const goHireConfigure = React.useCallback(
-    (
-      personaId: string,
-      hireId: string,
-      source?: { channelId?: string; askId?: string; nameTaken?: boolean },
-      behavior?: NavigationBehavior,
-    ) =>
-      commitNavigation(
-        {
-          to: "/hire/configure",
-          search: {
-            personaId,
-            hireId,
-            channelId: source?.channelId,
-            askId: source?.askId,
-            nameTaken: source?.nameTaken ? "true" : undefined,
-          },
-        },
-        behavior,
-      ),
-    [commitNavigation],
-  );
-
-  const goHireReview = React.useCallback(
-    (
-      hireId: string,
-      source?: { channelId?: string; askId?: string },
-      behavior?: NavigationBehavior,
-    ) =>
-      commitNavigation(
-        {
-          to: "/hire/review",
-          search: {
-            hireId,
-            channelId: source?.channelId,
-            askId: source?.askId,
-          },
-        },
-        behavior,
-      ),
-    [commitNavigation],
-  );
-
-  const goHireSuccess = React.useCallback(
-    (hireId: string, behavior?: NavigationBehavior) =>
-      commitNavigation({ to: "/hire/success", search: { hireId } }, behavior),
-    [commitNavigation],
-  );
-
   const goClients = React.useCallback(
     (behavior?: NavigationBehavior) =>
       commitNavigation({ to: "/clients" }, behavior),
@@ -399,11 +337,6 @@ export function useAppNavigation() {
     goTeamEdit,
     goTeamPause,
     goTeamArchive,
-    goCompanyMap,
-    goHireChooser,
-    goHireConfigure,
-    goHireReview,
-    goHireSuccess,
     goNewMessage,
     goProfile,
     goSettings,

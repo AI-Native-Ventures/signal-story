@@ -524,11 +524,6 @@ test.describe("visual comparison captures", () => {
             "DiscussionWorkKnowledgeCanvasFiles",
           );
           await expect(channelTabs).toHaveCSS("height", "45px");
-          const huddleButton = appPage.getByTestId(
-            "channel-start-huddle-trigger",
-          );
-          await expect(huddleButton).toHaveText("Huddle");
-          await expect(huddleButton.locator("svg")).toHaveCount(0);
           const activeTabUnderline = await channelTabs
             .locator('[aria-current="page"]')
             .evaluate(
@@ -926,7 +921,7 @@ async function waitForCaptureReady(
     const backgroundUrls = new Set(
       Array.from(
         document.querySelectorAll<HTMLElement>(
-          ".app-frame, .buzz-huddle-shell, .buzz-theme-gradient-underlay, .buzz-theme-gradient-layer-light, .buzz-theme-gradient-layer-dark",
+          ".app-frame, .buzz-app-shell, .buzz-theme-gradient-underlay, .buzz-theme-gradient-layer-light, .buzz-theme-gradient-layer-dark",
         ),
       ).flatMap((element) => {
         const backgroundImage = getComputedStyle(element).backgroundImage;
@@ -1185,7 +1180,6 @@ async function inspectPageGeometry(
         ".colony-channel-header-actions",
         ".colony-channel-header-actions > button",
         ".colony-channel-header-actions [data-testid=channel-pins-trigger]",
-        ".colony-channel-header-actions [data-testid=channel-start-huddle-trigger]",
         ".colony-channel-header-actions [data-testid=channel-management-trigger]",
         ".channel-pane",
         ".thread-pane",

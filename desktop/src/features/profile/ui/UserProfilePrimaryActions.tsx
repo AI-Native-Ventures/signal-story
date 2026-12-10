@@ -8,7 +8,7 @@ import { Spinner } from "@/shared/ui/spinner";
 /**
  * The row of actions under the profile hero (`ProfilePanel.dc.html`): Message
  * leads in the accent colour, the agent controls follow as outlined buttons.
- * Follow and Huddle are not part of Colony 3.0.
+ * Follow is not part of Colony 3.0.
  */
 export function ProfilePrimaryActions({
   actionGroupRef,

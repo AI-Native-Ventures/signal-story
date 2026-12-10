@@ -829,23 +829,7 @@ test("records from the composer and renders an inline waveform card", async ({
   });
 });
 
-test("keeps emoji available but blocks GIFs beside a queued voice note", async ({
-  page,
-}) => {
-  await page.route("http://localhost:3000/info", (route) =>
-    route.fulfill({
-      body: JSON.stringify({
-        gif: {
-          provider: "klipy",
-          search: "/gifs/search",
-          share: "/gifs/share",
-        },
-        supported_extensions: ["buzz-gif"],
-      }),
-      contentType: "application/nostr+json",
-    }),
-  );
-
+test("keeps emoji available beside a queued voice note", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("channel-general").click();
   await page.getByRole("button", { name: "Record voice note" }).click();
@@ -855,10 +839,9 @@ test("keeps emoji available but blocks GIFs beside a queued voice note", async (
 
   const pickerButton = page.getByTestId("composer-emoji-button");
   await expect(pickerButton).toBeEnabled();
-  await expect(pickerButton).toHaveAccessibleName("Insert emoji or GIF");
+  await expect(pickerButton).toHaveAccessibleName("Insert emoji");
   await pickerButton.click();
-  await expect(page.getByRole("tab", { name: "Emoji" })).toBeEnabled();
-  await expect(page.getByRole("tab", { name: "GIFs" })).toBeDisabled();
+  await expect(page.getByRole("tab", { name: "GIFs" })).toHaveCount(0);
 });
 
 test("starting a duplicate voice-note player pauses the other instance", async ({

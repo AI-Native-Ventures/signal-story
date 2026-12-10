@@ -138,7 +138,6 @@ async function openLists(
   page: Page,
   options: {
     contactMode?: ContactMode;
-    mapShell?: boolean;
     viewport?: { height: number; width: number };
   } = {},
 ) {
@@ -150,34 +149,28 @@ async function openLists(
   });
   await page.emulateMedia({ colorScheme: "light" });
   await installWhatsAppFixture(page, contactMode);
-  await installMockBridge(
-    page,
-    {
-      companyMemberRelayPrivateKeyHex: bytesToHex(RELAY_SECRET),
-      cofounderSettings: {
-        enabled: true,
-        moneyPreference: "cheapest_first",
-        approvalSwitches: {
-          approveEveryDiscoveryCampaign: false,
-          approveEveryHire: false,
-          approvePlaybookChanges: false,
-        },
+  await installMockBridge(page, {
+    companyMemberRelayPrivateKeyHex: bytesToHex(RELAY_SECRET),
+    cofounderSettings: {
+      enabled: true,
+      moneyPreference: "cheapest_first",
+      approvalSwitches: {
+        approveEveryDiscoveryCampaign: false,
+        approveEveryHire: false,
+        approvePlaybookChanges: false,
       },
-      referenceWorkspace: true,
-      referenceWorkspaceBusinessName: "Horizon Labs",
-      referenceWorkspaceListMessaged: true,
-      referenceWorkspaceOutreachBoard: true,
-      referenceWorkspaceOutreachReady: true,
-      referenceWorkspaceOutreachSidebar: true,
-      relayMembers: [{ pubkey: "deadbeef".repeat(8), role: "owner" }],
-      relayRequiresMembership: true,
-      relayRole: "owner",
-      relaySelf: RELAY_SELF,
     },
-    options.mapShell
-      ? { previewFeatureOverrides: { map_home: true } }
-      : undefined,
-  );
+    referenceWorkspace: true,
+    referenceWorkspaceBusinessName: "Horizon Labs",
+    referenceWorkspaceListMessaged: true,
+    referenceWorkspaceOutreachBoard: true,
+    referenceWorkspaceOutreachReady: true,
+    referenceWorkspaceOutreachSidebar: true,
+    relayMembers: [{ pubkey: "deadbeef".repeat(8), role: "owner" }],
+    relayRequiresMembership: true,
+    relayRole: "owner",
+    relaySelf: RELAY_SELF,
+  });
   await page.setViewportSize(viewport);
   await page.goto("/#/lists");
   await page.reload();
@@ -271,21 +264,6 @@ test.describe("Lists messaged count", () => {
     await expect(
       table.getByRole("link", { name: "Partly messaged" }),
     ).toHaveCount(0);
-  });
-
-  test("shows the same derived count and status in the map shell", async ({
-    page,
-  }) => {
-    await openLists(page, { mapShell: true });
-
-    await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-    await expect(page.getByTestId("map-outreach-desk-header")).toBeVisible();
-    await expect(
-      messagedCount(page, REFERENCE_LIST_MESSAGED_IDS.partlyMessaged),
-    ).toContainText("1 of 2");
-    await expect(
-      outreachStatus(page, REFERENCE_LIST_MESSAGED_IDS.partlyMessaged),
-    ).toContainText("In progress");
   });
 
   test("shows loading instead of a false zero until contacts arrive", async ({

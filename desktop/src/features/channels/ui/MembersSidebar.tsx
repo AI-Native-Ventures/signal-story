@@ -13,7 +13,7 @@ import {
   getSharedChannelIds,
   isAgentIdentityInAllowedList,
 } from "@/features/agents/lib/agentAutocompleteEligibility";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import { useClassifiedMembers } from "@/features/channels/lib/useClassifiedMembers";
 import {
   compareMemberNames,
@@ -63,7 +63,7 @@ import { useFeedbackToasts } from "@/shared/hooks/useToastEffect";
 import { cn } from "@/shared/lib/cn";
 import { normalizePubkey } from "@/shared/lib/pubkey";
 import { ChannelAddAgentsDialog } from "./ChannelAddAgentsDialog";
-import { ChevronRightGlyph, SearchGlyph } from "./dialogIcons";
+import { SearchGlyph } from "./dialogIcons";
 import {
   AddMemberSearchResultRow,
   formatAddCandidateName,
@@ -76,7 +76,6 @@ import {
 } from "@/features/agents/managedAgentRuntimeStatus";
 import { EditRespondToDialog } from "./EditRespondToDialog";
 import { useMembersSidebarActions } from "./useMembersSidebarActions";
-import { useMembersSidebarModeration } from "./useMembersSidebarModeration";
 const MEMBER_ADD_RESULT_LIMIT = 50;
 const MEMBER_SEARCH_MIN_QUERY_LENGTH = 2;
 const MEMBER_ROW_ESTIMATE_PX = 60;
@@ -186,15 +185,8 @@ export function MembersSidebar({
   const rawMembers = membersQuery.data ?? [];
   const selfMember =
     rawMembers.find((member) => member.pubkey === currentPubkey) ?? null;
-  const {
-    people,
-    bots,
-    archived,
-    isBot,
-    isMyBot,
-    managedAgentsQuery,
-    relayAgentsQuery,
-  } = useClassifiedMembers(rawMembers, currentPubkey);
+  const { people, bots, isBot, isMyBot, managedAgentsQuery, relayAgentsQuery } =
+    useClassifiedMembers(rawMembers, currentPubkey);
   const activeMembers = React.useMemo(
     () =>
       [...people, ...bots].sort((left, right) =>
@@ -274,7 +266,7 @@ export function MembersSidebar({
     limit: MEMBER_ADD_RESULT_LIMIT,
   });
   const userSearchResults = useFlattenedUserSearchResults(userSearchQuery.data);
-  const isArchivedDiscovery = useIsArchivedPredicate();
+
   const addSearchResults = React.useMemo(() => {
     if (!canAddMembers || normalizedDeferredSearchQuery.length === 0) {
       return [];
@@ -300,7 +292,6 @@ export function MembersSidebar({
       const pubkey = normalizePubkey(candidate.pubkey);
       if (
         memberPubkeys.has(pubkey) ||
-        isArchivedDiscovery(pubkey) ||
         !isAgentIdentityInAllowedList(candidate, allowedAgentPubkeys)
       ) {
         return;
@@ -381,7 +372,6 @@ export function MembersSidebar({
   }, [
     canAddMembers,
     channelsQuery.data,
-    isArchivedDiscovery,
     currentPubkey,
     managedAgentsQuery.data,
     memberPubkeys,
@@ -422,50 +412,8 @@ export function MembersSidebar({
     },
   );
 
-  const filteredArchivedMembers = React.useMemo(() => {
-    if (!normalizedSearchQuery) {
-      return archived;
-    }
-
-    const profiles = memberProfilesQuery.data?.profiles ?? {};
-
-    return archived.filter((member) => {
-      const normalizedPubkey = normalizePubkey(member.pubkey);
-      const profile = profiles[normalizedPubkey] ?? null;
-      const memberIsBot = isBot(member);
-      const labels = [
-        formatMemberName(member, currentPubkey),
-        member.displayName ?? "",
-        profile?.displayName ?? "",
-        memberIsBot ? "agent" : "",
-        member.role,
-        normalizedPubkey,
-      ];
-
-      return labels.some((label) =>
-        label.toLowerCase().includes(normalizedSearchQuery),
-      );
-    });
-  }, [
-    archived,
-    currentPubkey,
-    isBot,
-    memberProfilesQuery.data?.profiles,
-    normalizedSearchQuery,
-  ]);
-
   const canManageMembers =
     selfMember?.role === "owner" || selfMember?.role === "admin";
-
-  const {
-    canModerate,
-    isModerationPending,
-    moderationStateByPubkey,
-    onBan,
-    onUnban,
-    onTimeout,
-    onUntimeout,
-  } = useMembersSidebarModeration(open);
 
   const isArchived =
     channel?.archivedAt !== null && channel?.archivedAt !== undefined;
@@ -481,12 +429,12 @@ export function MembersSidebar({
   );
   const hasLocalManagedMember = React.useMemo(
     () =>
-      [...bots, ...archived].some(
+      bots.some(
         (member) =>
           managedAgentByPubkey.get(normalizePubkey(member.pubkey))?.backend
             .type === "local",
       ),
-    [archived, bots, managedAgentByPubkey],
+    [bots, managedAgentByPubkey],
   );
   const managedAgentRuntimesQuery = useManagedAgentRuntimesQuery({
     enabled: open && Boolean(relayUrl) && hasLocalManagedMember,
@@ -645,11 +593,8 @@ export function MembersSidebar({
     return (
       <MembersSidebarMemberCard
         canChangeRole={canManageMembers && member.pubkey !== currentPubkey}
-        canModerate={canModerate && member.pubkey !== currentPubkey}
         canRemoveMember={canRemoveMember(member)}
-        isActionPending={
-          isActionPending || changeRoleMutation.isPending || isModerationPending
-        }
+        isActionPending={isActionPending || changeRoleMutation.isPending}
         isArchived={isArchived}
         managedAgent={managedAgent}
         managedAgentRuntime={managedAgentRuntime}
@@ -657,10 +602,6 @@ export function MembersSidebar({
         memberIsBot={memberIsBot}
         memberAvatarLabel={formatMemberName(member, currentPubkey)}
         memberLabel={formatMemberName(member, currentPubkey)}
-        moderationState={moderationStateByPubkey.get(
-          normalizePubkey(member.pubkey),
-        )}
-        onBan={onBan}
         onChangeRole={(m, role) => {
           void changeRoleMutation.mutateAsync({ pubkey: m.pubkey, role });
         }}
@@ -670,9 +611,6 @@ export function MembersSidebar({
         }}
         onOpenProfile={handleOpenProfile}
         onRemoveMember={handleRemoveMember}
-        onTimeout={onTimeout}
-        onUnban={onUnban}
-        onUntimeout={onUntimeout}
         pairAction={pairAction}
         presenceStatus={getAvailability(member.pubkey)}
         profileAvatarUrl={memberProfile?.avatarUrl ?? null}
@@ -877,37 +815,6 @@ export function MembersSidebar({
                 )}
               </div>
             </section>
-
-            {archived.length > 0 ? (
-              <section>
-                <details
-                  className="group/archived"
-                  data-testid="members-sidebar-archived"
-                >
-                  <summary className="flex h-12 cursor-pointer list-none items-center gap-2 text-chip font-extrabold text-colony-fg-secondary [&::-webkit-details-marker]:hidden">
-                    <ChevronRightGlyph
-                      className="shrink-0 transition-transform group-open/archived:rotate-90"
-                      size={15}
-                      strokeWidth={2.4}
-                    />
-                    <span>Archived</span>
-                    <span data-testid="members-sidebar-archived-count">
-                      ({archived.length})
-                    </span>
-                  </summary>
-                  <div data-testid="members-sidebar-archived-list">
-                    {filteredArchivedMembers.map((member) =>
-                      renderDeferredMemberCard(member, isBot(member)),
-                    )}
-                    {filteredArchivedMembers.length === 0 ? (
-                      <p className="py-2 text-xs font-medium text-colony-muted">
-                        No archived members match your search.
-                      </p>
-                    ) : null}
-                  </div>
-                </details>
-              </section>
-            ) : null}
 
             {changeRoleError ? (
               <p

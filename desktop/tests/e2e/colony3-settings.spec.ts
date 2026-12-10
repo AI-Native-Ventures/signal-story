@@ -105,9 +105,7 @@ test.describe("Colony 3.0 Settings", () => {
     await expect(page.locator("html")).not.toHaveAttribute("data-typeface");
   });
 
-  test("Account saves a time zone and opens the status dialog", async ({
-    page,
-  }) => {
+  test("Account saves a time zone", async ({ page }) => {
     await installMockBridge(page, OWNER);
     await page.goto("/#/settings?section=profile");
 
@@ -118,9 +116,6 @@ test.describe("Colony 3.0 Settings", () => {
     await expect(page.getByTestId("account-profile-timezone")).toHaveValue(
       "Europe/London",
     );
-
-    await page.getByTestId("account-profile-status").click();
-    await expect(page.getByTestId("set-status-dialog")).toBeVisible();
   });
 
   test("Preferences picks a sound per kind of message, or none", async ({

@@ -1651,5 +1651,308 @@
     "title": "{name} invited you to run Signal Story",
     "upload": "Upload a photo",
     "youCan": "You can"
+  },
+  "keeping": {
+    "actionFailed": "That did not work. Try again.",
+    "addOns": {
+      "googleCare": "Google care",
+      "menuOrders": "Menu and WhatsApp orders",
+      "personSupport": "A person for support",
+      "wePost": "We post for you"
+    },
+    "age": {
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "hours": {
+        "one": "{count} hour",
+        "other": "{count} hours"
+      },
+      "minutes": "{count} min"
+    },
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "payment": {
+      "cancelling": "Cancelling",
+      "dueTomorrow": "Due tomorrow",
+      "failed": {
+        "one": "Failed once",
+        "other": "Failed {count} times",
+        "two": "Failed twice"
+      },
+      "paid": "Paid",
+      "paused": "Paused",
+      "takenDown": "Taken down"
+    },
+    "sources": {
+      "friend": "Friend of a client",
+      "offer": "Offer",
+      "website": "Website"
+    }
+  },
+  "clients": {
+    "columns": {
+      "addOns": "Add-ons",
+      "broughtIn": "Brought in by",
+      "client": "Client",
+      "joined": "Joined",
+      "payment": "Payment",
+      "plan": "Plan",
+      "pays": "Pays a month"
+    },
+    "dropdowns": {
+      "area": "Area",
+      "broughtIn": "Brought in by",
+      "trade": "Trade"
+    },
+    "export": "Export",
+    "filters": {
+      "addOn": "Has an add-on",
+      "all": "All",
+      "cancelling": "Cancelling",
+      "label": "Show clients",
+      "paymentProblem": "Payment problem",
+      "plan1500": "R1,500 plan",
+      "plan500": "R500 plan"
+    },
+    "place": "{trade}, {area}",
+    "search": {
+      "label": "Search clients",
+      "placeholder": "Client name or number"
+    },
+    "table": {
+      "label": "Clients"
+    },
+    "title": "Clients"
+  },
+  "client": {
+    "back": "Clients",
+    "contact": {
+      "broughtIn": "Brought in by",
+      "earns": "She earns",
+      "earnsValue": "{amount} a month, {percent}%",
+      "joinedOn": "Joined on",
+      "lookedAfterBy": "Looked after by",
+      "owner": "Owner",
+      "perMonth": "{amount} a month",
+      "title": "Contact",
+      "whatsapp": "WhatsApp"
+    },
+    "history": {
+      "title": "History"
+    },
+    "message": "Message",
+    "openPortal": "Open their portal",
+    "plan": {
+      "nextPayment": "Next payment",
+      "payingWith": "Paying with",
+      "title": "Plan"
+    },
+    "posts": {
+      "columns": {
+        "goesOut": "Goes out",
+        "post": "Post",
+        "status": "Status"
+      },
+      "status": {
+        "clientOk": "Client said OK",
+        "posted": "Posted",
+        "waitingOk": "Waiting for OK"
+      },
+      "table": "Posts this week",
+      "title": "Posts this week",
+      "weCreate": "We post for them"
+    },
+    "requests": {
+      "columns": {
+        "asked": "Asked",
+        "request": "Request",
+        "status": "Status"
+      },
+      "state": {
+        "beingDone": "Being done",
+        "done": "Done",
+        "needsYou": "Needs you",
+        "successAnswered": "Success answered",
+        "usedInPosts": "Used in posts"
+      },
+      "table": "Requests",
+      "title": "Requests"
+    },
+    "summary": "{trade}, {area}. Client since {since}.",
+    "tiles": {
+      "paidSoFar": "Paid so far",
+      "pays": "Pays a month",
+      "posts": "Posts made",
+      "requests": "Open requests"
+    },
+    "website": {
+      "lastChange": "Last change",
+      "liveAt": "Live at",
+      "open": "Open website",
+      "ownAddress": "Own address",
+      "title": "Website"
+    }
+  },
+  "requests": {
+    "allClients": "All clients",
+    "cameIn": {
+      "addMore": "Add more",
+      "askChange": "Ask for a change",
+      "brand": "Brand",
+      "passedOn": {
+        "afterCall": "{person}, after a call",
+        "inChat": "{person}, in chat"
+      },
+      "photos": "Photos tab",
+      "talkToUs": "Talk to us"
+    },
+    "columns": {
+      "age": "Age",
+      "asks": "Asks for",
+      "cameIn": "Came in through",
+      "client": "From",
+      "open": "Open",
+      "state": "State",
+      "with": "With"
+    },
+    "filters": {
+      "all": "All",
+      "brand": "Brand",
+      "changes": "Changes",
+      "label": "Show requests",
+      "passedOn": "Passed on from a chat",
+      "photos": "Photos"
+    },
+    "open": "Open",
+    "state": {
+      "answered": "Answered",
+      "beingDone": "Being done",
+      "needsYou": "Needs you"
+    },
+    "table": {
+      "label": "Requests"
+    },
+    "tiles": {
+      "done": "Done by agents this week",
+      "oldest": "Oldest: {age}",
+      "open": "Open",
+      "usual": "Usual time to done",
+      "waiting": "Waiting for you"
+    },
+    "title": "Requests",
+    "with": {
+      "you": "You"
+    }
+  },
+  "setup": {
+    "accounts": {
+      "columns": {
+        "action": "Action",
+        "client": "Client",
+        "facebook": "Facebook page",
+        "google": "Google profile",
+        "instagram": "Instagram",
+        "website": "Website address"
+      },
+      "states": {
+        "claiming": "Claiming",
+        "have": "We have it",
+        "missing": "Missing",
+        "mustLogIn": "He must log in",
+        "notNeeded": "Not needed",
+        "pointing": "Pointing",
+        "waitingForLogin": "Waiting for login"
+      },
+      "table": {
+        "label": "Client accounts"
+      },
+      "tiles": {
+        "blocks": "Blocks posting",
+        "google": "Google care clients",
+        "missing": "Access missing",
+        "postedFor": "Clients we post for"
+      }
+    },
+    "actions": {
+      "help": "Help him",
+      "nudge": "Nudge",
+      "open": "Open"
+    },
+    "addOns": {
+      "columns": {
+        "action": "Action",
+        "addOn": "Add-on",
+        "client": "Client",
+        "since": "Since",
+        "step": "Step",
+        "with": "With"
+      },
+      "steps": {
+        "claimingGoogle": "Claiming his Google profile",
+        "instagramMissing": "Instagram access missing",
+        "introduced": "{name} introduced",
+        "waitingMenu": "Waiting for her menu"
+      },
+      "table": {
+        "label": "Add-ons"
+      },
+      "tiles": {
+        "beingSetUp": "Being set up",
+        "running": "Running",
+        "waiting": "Waiting for the client"
+      },
+      "withClient": "Client"
+    },
+    "goingLive": {
+      "columns": {
+        "action": "Action",
+        "address": "Website address",
+        "client": "Client",
+        "since": "Since",
+        "source": "Where the address comes from",
+        "step": "Step"
+      },
+      "filters": {
+        "label": "Show clients",
+        "live": "Live",
+        "renewals": "Renewals",
+        "todo": "To do"
+      },
+      "source": {
+        "hasOneHe": "He has one",
+        "hasOneThey": "They have one",
+        "newBuy": "New, we buy it"
+      },
+      "steps": {
+        "buyingAddress": "Buying the address",
+        "cannotLogIn": "Cannot log in to the old one",
+        "checksBeforeLive": "Checks before live",
+        "pointing": "Pointing to the website",
+        "waitingForLogin": "Waiting for their login"
+      },
+      "table": {
+        "label": "Going live"
+      },
+      "tiles": {
+        "addresses": "Addresses to connect",
+        "goingLive": "Going live",
+        "paidNotLive": "Paid, not live yet",
+        "renewals": "Renewals in 30 days",
+        "stuck": "Stuck",
+        "stuckLine": "{business}, {age}"
+      }
+    },
+    "tabs": {
+      "accounts": "Client accounts",
+      "addOns": "Add-ons",
+      "goingLive": "Going live",
+      "label": "Setup sections"
+    },
+    "title": "Setup"
   }
 }

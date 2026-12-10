@@ -3,8 +3,6 @@ import { expect, test } from "@playwright/test";
 import { installRelayBridge, TEST_IDENTITIES } from "../helpers/bridge";
 
 const LIVE_ENABLED = process.env.BUZZ_E2E_COMPANY_TEAM_LIVE === "1";
-const COMMUNITY_A_ID = "company-team-live-a";
-const COMMUNITY_B_ID = "company-team-live-b";
 
 function required(name: string, value: string | undefined): string {
   if (!value) throw new Error(`${name} is required for the live Team gate`);
@@ -37,21 +35,15 @@ test.describe("company Team live relay journey", () => {
     "set BUZZ_E2E_COMPANY_TEAM_LIVE=1 for the isolated live relay gate",
   );
 
-  test("keeps the human profile position across reload and community switching", async ({
-    page,
-  }) => {
+  test("keeps the human profile position across reload", async ({ page }) => {
     test.setTimeout(120_000);
     const relayA = required(
       "BUZZ_E2E_COMPANY_TEAM_RELAY_A",
       process.env.BUZZ_E2E_COMPANY_TEAM_RELAY_A,
     );
-    const relayB = required(
-      "BUZZ_E2E_COMPANY_TEAM_RELAY_B",
-      process.env.BUZZ_E2E_COMPANY_TEAM_RELAY_B,
-    );
     const relaySelf = await relaySelfPubkey(relayA);
     await page.addInitScript(
-      ({ relayA, relayB, pubkey }) => {
+      ({ relayA, pubkey }) => {
         window.localStorage.setItem(
           "buzz-communities",
           JSON.stringify([
@@ -62,13 +54,6 @@ test.describe("company Team live relay journey", () => {
               pubkey,
               addedAt: "2026-01-01T00:00:00.000Z",
             },
-            {
-              id: "company-team-live-b",
-              name: "Team Relay B",
-              relayUrl: relayB,
-              pubkey,
-              addedAt: "2026-01-02T00:00:00.000Z",
-            },
           ]),
         );
         window.localStorage.setItem(
@@ -78,7 +63,6 @@ test.describe("company Team live relay journey", () => {
       },
       {
         relayA: websocketUrl(relayA),
-        relayB: websocketUrl(relayB),
         pubkey: TEST_IDENTITIES.tyler.pubkey,
       },
     );
@@ -112,26 +96,8 @@ test.describe("company Team live relay journey", () => {
     await expect(role).toHaveText(positionBeforeReload);
 
     await page.goto("/#/team");
-    await page.getByTestId(`community-rail-button-${COMMUNITY_B_ID}`).click();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.localStorage.getItem("buzz-active-community-id"),
-        ),
-      )
-      .toBe(COMMUNITY_B_ID);
     await expect(page.getByTestId("company-team-screen")).toBeVisible();
     await expect(page.getByTestId("company-team-list")).toBeVisible();
-
-    await page.getByTestId(`community-rail-button-${COMMUNITY_A_ID}`).click();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.localStorage.getItem("buzz-active-community-id"),
-        ),
-      )
-      .toBe(COMMUNITY_A_ID);
-    await expect(page.getByTestId("company-team-screen")).toBeVisible();
     await ownerRow.waitFor({ state: "visible" });
     await ownerRow.click();
     await expect(profile).toBeVisible();

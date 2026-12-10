@@ -1,10 +1,9 @@
-import { ChevronDown, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { isMacPlatform } from "@/shared/lib/platform";
 import { useIsFullscreen } from "@/shared/lib/useIsFullscreen";
 import { TopbarSearch } from "@/features/search/ui/TopbarSearch";
 import type { Channel, SearchHit } from "@/shared/api/types";
 import type { Community } from "@/features/communities/types";
-import type { LeaveCommunityResult } from "@/features/communities/leaveCommunity";
 import {
   SidebarHeader,
   SidebarMenu,
@@ -21,7 +20,6 @@ import {
   ExpandSidebarIcon,
 } from "@/shared/ui/colonyIcons";
 import { WorkspaceMark } from "@/features/communities/ui/WorkspaceMark";
-import { WorkspaceSwitcherMenu } from "@/features/communities/ui/WorkspaceSwitcherMenu";
 
 type SidebarSelectedView =
   | "today"
@@ -32,28 +30,19 @@ type SidebarSelectedView =
   | "clients"
   | "work"
   | "business"
-  | "team"
-  | "pins";
+  | "team";
 
 type AppSidebarPinnedHeaderProps = {
   activeWorkspace: Community | null;
-  workspaces: Community[];
   channelLabels: Record<string, string>;
   currentChannelId?: string | null;
   currentPubkey?: string;
   onBrowseChannels?: () => void;
-  onCopyWorkspaceLink: () => void;
-  onCreateWorkspace: () => void;
   onCreateAgent: () => void;
   onCreateChannel: () => void;
   onOpenDm: (input: { pubkeys: string[] }) => Promise<void>;
   onOpenSearchResult: (hit: SearchHit, query: string) => void;
-  onInvitePeople: () => void;
-  onJoinWorkspace: () => void;
-  onOpenWorkspaceSettings: () => void;
-  onRemoveWorkspace: (id: string) => Promise<LeaveCommunityResult | undefined>;
   onSelectChannel: (channelId: string) => void;
-  onSwitchWorkspace: (id: string) => void;
   searchChannels: Channel[];
   searchFocusRequest: number;
   showSidebarCollapseButton: boolean;
@@ -72,23 +61,15 @@ type AppSidebarPrimaryMenuProps = {
 
 export function AppSidebarPinnedHeader({
   activeWorkspace,
-  workspaces,
   channelLabels,
   currentChannelId,
   currentPubkey,
   onBrowseChannels,
-  onCopyWorkspaceLink,
-  onCreateWorkspace,
   onCreateAgent,
   onCreateChannel,
   onOpenDm,
   onOpenSearchResult,
-  onInvitePeople,
-  onJoinWorkspace,
-  onOpenWorkspaceSettings,
-  onRemoveWorkspace,
   onSelectChannel,
-  onSwitchWorkspace,
   searchChannels,
   searchFocusRequest,
   showSidebarCollapseButton,
@@ -108,69 +89,29 @@ export function AppSidebarPinnedHeader({
       data-mac-chrome={isMacPlatform() && !isFullscreen ? "true" : undefined}
     >
       <div className="colony-sidebar-brand">
-        <WorkspaceSwitcherMenu
-          activeWorkspace={activeWorkspace}
-          workspaces={workspaces}
-          onCopyWorkspaceLink={onCopyWorkspaceLink}
-          onCreateWorkspace={onCreateWorkspace}
-          onInvitePeople={onInvitePeople}
-          onJoinWorkspace={onJoinWorkspace}
-          onOpenWorkspaceSettings={onOpenWorkspaceSettings}
-          onRemoveWorkspace={onRemoveWorkspace}
-          onSwitchWorkspace={onSwitchWorkspace}
-          renderWorkspaceMark={(workspace) => (
-            <WorkspaceMark
-              className="colony-sidebar-brand-mark grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--colony-sidebar-ink)] text-[var(--colony-accent-foreground)] text-sm font-extrabold leading-none"
-              communityIconFit="cover"
-              communityId={workspace.id}
-              dataTestId={`workspace-menu-mark-${workspace.id}`}
-              fallbackContent={
-                <span data-testid="sidebar-community-brand-fallback">
-                  {workspace.name.trim().slice(0, 1).toUpperCase() || "C"}
-                </span>
-              }
-              imageFit="contain"
-              name={workspace.name}
-              relayUrl={workspace.relayUrl}
-            />
-          )}
-          renderTrigger={({ mobile, open }) => (
-            <button
-              aria-expanded={open}
-              aria-haspopup={mobile ? "dialog" : "menu"}
-              aria-label={`Open workspace menu, current workspace ${activeWorkspaceName}`}
-              className="min-w-0"
-              data-testid="sidebar-business-switcher"
-              type="button"
-            >
-              <WorkspaceMark
-                className="colony-sidebar-brand-mark"
-                communityIconFit="cover"
-                communityId={activeWorkspace?.id}
-                dataTestId="sidebar-community-brand-mark"
-                dot={<span className="colony-sidebar-brand-dot" />}
-                fallbackContent={
-                  <span data-testid="sidebar-community-brand-fallback">
-                    {communityInitial}
-                  </span>
-                }
-                imageFit="contain"
-                name={activeWorkspaceName}
-                relayUrl={activeWorkspace?.relayUrl}
-              />
-              <span className="sidebar-company-name">
-                <span title={activeWorkspaceName}>{activeWorkspaceName}</span>
-                <span
-                  className="sidebar-company-context"
-                  title="Company workspace"
-                >
-                  Company workspace
-                </span>
+        <div className="min-w-0" data-testid="sidebar-business-switcher">
+          <WorkspaceMark
+            className="colony-sidebar-brand-mark"
+            communityIconFit="cover"
+            communityId={activeWorkspace?.id}
+            dataTestId="sidebar-community-brand-mark"
+            dot={<span className="colony-sidebar-brand-dot" />}
+            fallbackContent={
+              <span data-testid="sidebar-community-brand-fallback">
+                {communityInitial}
               </span>
-              <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
-            </button>
-          )}
-        />
+            }
+            imageFit="contain"
+            name={activeWorkspaceName}
+            relayUrl={activeWorkspace?.relayUrl}
+          />
+          <span className="sidebar-company-name">
+            <span title={activeWorkspaceName}>{activeWorkspaceName}</span>
+            <span className="sidebar-company-context" title="Company workspace">
+              Company workspace
+            </span>
+          </span>
+        </div>
         {showSidebarCollapseButton ? (
           <button
             aria-expanded={sidebar.open}

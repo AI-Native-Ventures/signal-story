@@ -97,21 +97,6 @@ async function cargoReleaseDir() {
 async function makeArchive(outputDir, archivePath) {
   await rm(archivePath, { force: true });
 
-  if (platform === "linux") {
-    await exec(
-      "tar",
-      [
-        "-czf",
-        archivePath,
-        "-C",
-        path.dirname(outputDir),
-        path.basename(outputDir),
-      ],
-      { cwd: repo, windowsHide: true },
-    );
-    return;
-  }
-
   if (platform === "darwin") {
     await exec(
       "ditto",
@@ -349,7 +334,7 @@ try {
   });
   await cp(distPath, stagedDistPath, { recursive: true });
   await mkdir(path.dirname(stagedTauriConfigPath), { recursive: true });
-  // The Linux window icon is read from the app archive at runtime.
+  // The window icon is read from the app archive at runtime.
   await mkdir(path.join(stageDir, "src-tauri", "icons"), { recursive: true });
   await copyFile(
     path.join(iconsDir, "icon.png"),

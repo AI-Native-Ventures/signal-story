@@ -1,32 +1,22 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge } from "../helpers/bridge";
-import { test } from "./cofounder-map-test";
-import {
-  MAP_CHANNEL_ID,
-  fixture,
-  seedCofounderTheme,
-  seedCompanyMapBusiness,
-  seedCompanyMapMoneyRails,
-} from "./cofounder-map-fixtures";
+import { gotoWhatsAppScreen } from "../helpers/whatsappOutreach";
+
+const OUTREACH_CHANNEL_ID = "e2e-outreach-whatsapp";
 
 const ONE_MINUTE_MS = 60_000;
 const RELAY_HTTP_BUDGET_PER_MINUTE = 240;
 const RELAY_HTTP_BURST_ALLOWANCE = 30;
-const MAP_VIEWPORT = { height: 900, width: 1440 };
-const PROOF_VIEWPORTS = [
-  { height: 900, label: "1440x900", width: 1440 },
-  { height: 1117, label: "1728x1117", width: 1728 },
-] as const;
+const DESK_VIEWPORT = { height: 900, width: 1440 };
 
 type Theme = "dark" | "light";
 
 type RateLimitScenario = Readonly<{
-  closeOutreachBeforeMeasuring?: boolean;
   contactCount: number;
   name: string;
   route: string;
@@ -57,16 +47,9 @@ type RateLimitWindow = Window & {
 
 const scenarios: readonly RateLimitScenario[] = [
   {
-    contactCount: 400,
-    name: "map idle",
-    route: "/#/",
-    screenTestId: "cofounder-company-map",
-    targetPerMinute: 20,
-  },
-  {
     contactCount: 700,
     name: "Needs you",
-    route: `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=needs-you`,
+    route: `/#/channels/${OUTREACH_CHANNEL_ID}?whatsappDeskTab=needs-you`,
     screenTestId: "outreach-desk-needs-you",
     targetPerMinute: 120,
   },
@@ -87,59 +70,46 @@ const scenarios: readonly RateLimitScenario[] = [
   {
     contactCount: 700,
     name: "Pipeline",
-    route: `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=pipeline`,
+    route: `/#/channels/${OUTREACH_CHANNEL_ID}?whatsappDeskTab=pipeline`,
     screenTestId: "outreach-desk-pipeline",
     targetPerMinute: 120,
   },
   {
     contactCount: 700,
     name: "Chats",
-    route: `/#/channels/${MAP_CHANNEL_ID}?mapJob=sales%3AOutreach&whatsappDeskTab=chats`,
+    route: `/#/channels/${OUTREACH_CHANNEL_ID}?whatsappDeskTab=chats`,
     screenTestId: "whatsapp-outreach",
     targetPerMinute: 120,
   },
-  {
-    closeOutreachBeforeMeasuring: true,
-    contactCount: 400,
-    name: "map with Outreach closed",
-    route: "/#/",
-    screenTestId: "cofounder-company-map",
-    targetPerMinute: 20,
-  },
 ];
 
-async function installRateLimitMap(
+async function installRateLimitDesk(
   page: Page,
   contactCount: number,
   refuseFirstStageCount = false,
   {
     theme = "light",
-    viewport = MAP_VIEWPORT,
+    viewport = DESK_VIEWPORT,
   }: {
     theme?: Theme;
     viewport?: { height: number; width: number };
   } = {},
 ) {
   await page.addInitScript(() => window.localStorage.clear());
-  await seedCofounderTheme(page, theme);
   await installMockBridge(
     page,
     {
-      ...fixture(),
       referenceWorkspace: true,
       referenceWorkspaceLeadCount: 320,
       referenceWorkspaceOutreachBoard: true,
       referenceWorkspaceOutreachReady: true,
       referenceWorkspaceOutreachSidebar: true,
-      visualChannels: [{ id: MAP_CHANNEL_ID, name: "Outreach" }],
+      visualChannels: [{ id: OUTREACH_CHANNEL_ID, name: "Outreach" }],
     },
     {
       forceRelayPacing: true,
-      previewFeatureOverrides: { map_home: true },
     },
   );
-  await seedCompanyMapBusiness(page);
-  await seedCompanyMapMoneyRails(page);
   await page.addInitScript(
     ({ contactCount, refuseFirstStageCount }) => {
       const now = new Date().toISOString();
@@ -306,110 +276,14 @@ async function captureIfRequested(page: Page, name: string) {
   });
 }
 
-async function openOutreachFromMap(page: Page) {
-  await page.goto("/#/");
-  await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-  await page.getByTestId("cofounder-map-sales").click();
-  await page.getByTestId("cofounder-map-job-sales-outreach").click();
-  await expect(page.getByTestId("map-outreach-desk-header")).toBeVisible();
-}
-
-async function captureMapOutreachProofs(
-  page: Page,
-  theme: Theme,
-  viewport: (typeof PROOF_VIEWPORTS)[number],
-) {
-  const suffix = `${theme}-${viewport.label}`;
-  const capture = (name: string) =>
-    captureIfRequested(page, `${name}-${suffix}`);
-
-  await installRateLimitMap(page, 400, false, { theme, viewport });
-  await page.goto("/#/");
-  await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-  await advanceClock(page, 8_000);
-  await capture("map-idle");
-
-  for (const scenario of scenarios.filter(
-    (scenario) =>
-      !scenario.closeOutreachBeforeMeasuring && scenario.name !== "map idle",
-  )) {
-    await installRateLimitMap(page, scenario.contactCount, false, {
-      theme,
-      viewport,
-    });
-    await page.goto(scenario.route);
-    await expect(page.getByTestId(scenario.screenTestId)).toBeVisible();
-    await advanceClock(page, 8_000);
-    await capture(scenario.name.toLocaleLowerCase().replaceAll(" ", "-"));
-  }
-
-  await installRateLimitMap(page, 400, false, { theme, viewport });
-  await openOutreachFromMap(page);
-  await page.goto("/#/");
-  await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-  await page.getByTestId("cofounder-map-sales").click();
-  await advanceClock(page, 8_000);
-  await capture("map-outreach-closed");
-}
-
-test.describe("rate-limit proof captures", () => {
-  test.skip(
-    process.env.RATE_LIMIT_2_CAPTURE !== "1",
-    "capture is requested only for rate-limit proof",
+async function openOutreachDesk(page: Page) {
+  await gotoWhatsAppScreen(
+    page,
+    `/channels/${OUTREACH_CHANNEL_ID}`,
+    "whatsappDeskTab=needs-you",
   );
-
-  test("captures rate-limit map states when requested", async ({ browser }) => {
-    test.setTimeout(360_000);
-    for (const theme of ["light", "dark"] as const) {
-      for (const viewport of PROOF_VIEWPORTS) {
-        const context = await browser.newContext({ viewport });
-        try {
-          const page = await context.newPage();
-          await page.clock.install({
-            time: new Date("2026-11-25T08:00:00.000Z"),
-          });
-          await captureMapOutreachProofs(page, theme, viewport);
-        } finally {
-          await context.close();
-        }
-      }
-    }
-  });
-
-  test("captures the rate-limited Pipeline state when requested", async ({
-    browser,
-  }) => {
-    test.setTimeout(240_000);
-    for (const theme of ["light", "dark"] as const) {
-      for (const viewport of PROOF_VIEWPORTS) {
-        const context = await browser.newContext({ viewport });
-        try {
-          const page = await context.newPage();
-          await page.clock.install({
-            time: new Date("2026-11-25T08:00:00.000Z"),
-          });
-          await installRateLimitMap(page, 700, true, { theme, viewport });
-          await openOutreachFromMap(page);
-          await advanceClock(page, 12_000);
-          await page.getByTestId("map-outreach-tab-pipeline").click();
-          await advanceClock(page, 8_000);
-          await expect(
-            page.getByTestId("outreach-desk-pipeline"),
-          ).toBeVisible();
-          await expect(
-            page.getByTestId("relay-http-rate-limit-notice"),
-          ).toContainText(/Busy, trying again in (?:[1-3]\d) s/u);
-          await captureIfRequested(
-            page,
-            `pipeline-429-${theme}-${viewport.label}`,
-          );
-        } finally {
-          await context.close();
-        }
-      }
-    }
-  });
-});
+  await expect(page.getByTestId("channel-view-tab-pipeline")).toBeVisible();
+}
 
 test.describe("rate-limit regression", () => {
   test.skip(
@@ -422,12 +296,12 @@ test.describe("rate-limit regression", () => {
   }) => {
     test.setTimeout(60_000);
     await page.clock.install({ time: new Date("2026-11-25T08:00:00.000Z") });
-    await installRateLimitMap(page, 700, true);
-    await openOutreachFromMap(page);
+    await installRateLimitDesk(page, 700, true);
+    await openOutreachDesk(page);
     await advanceClock(page, 12_000);
     await expect(page.getByTestId("outreach-desk-needs-you")).toBeVisible();
 
-    await page.getByTestId("map-outreach-tab-pipeline").click();
+    await page.getByTestId("channel-view-tab-pipeline").click();
     await advanceClock(page, 8_000);
     const pipeline = page.getByTestId("outreach-desk-pipeline");
     await expect(pipeline).toBeVisible();
@@ -460,24 +334,14 @@ test.describe("rate-limit regression", () => {
     ).toBeVisible();
   });
 
-  test("map Outreach HTTP callers stay within screen targets and bounded bursts", async ({
+  test("Outreach HTTP callers stay within screen targets and bounded bursts", async ({
     page,
   }) => {
     test.setTimeout(120_000);
     await page.clock.install({ time: new Date("2026-11-25T08:00:00.000Z") });
     for (const scenario of scenarios) {
-      await installRateLimitMap(page, scenario.contactCount);
+      await installRateLimitDesk(page, scenario.contactCount);
       await page.goto(scenario.route);
-      if (scenario.closeOutreachBeforeMeasuring) {
-        await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-        await page.getByTestId("cofounder-map-sales").click();
-        await page.getByTestId("cofounder-map-job-sales-outreach").click();
-        await expect(
-          page.getByTestId("map-outreach-desk-header"),
-        ).toBeVisible();
-        await page.goto("/#/");
-        await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
-      }
       await advanceClock(page, 12_000);
       await expect(page.getByTestId(scenario.screenTestId)).toBeVisible();
       const measured = await page.evaluate(() => {

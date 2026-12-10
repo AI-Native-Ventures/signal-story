@@ -1,7 +1,6 @@
-import { ArchiveRestore, DoorOpen, Pin as PinIcon } from "lucide-react";
+import { ArchiveRestore, DoorOpen } from "lucide-react";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useNavigate } from "@tanstack/react-router";
 
 import {
   useArchiveChannelMutation,
@@ -96,7 +95,6 @@ export function ChannelManagementSheet({
   open,
   transparentChrome = false,
 }: ChannelManagementSheetProps) {
-  const navigate = useNavigate();
   const isSplitLayout = layout === "split";
   const auxiliaryPanelMode = getAuxiliaryPanelMode(
     isSplitLayout,
@@ -233,15 +231,6 @@ export function ChannelManagementSheet({
     onOpenChange(next);
   }
 
-  function handleOpenPins() {
-    if (!channelId) return;
-    handlePanelOpenChange(false);
-    void navigate({
-      params: { channelId },
-      to: "/channels/pins/$channelId",
-    });
-  }
-
   const currentVisibility = detail?.visibility ?? channel.visibility;
   const currentTtlSeconds = detail?.ttlSeconds ?? null;
   const nextVisibility: "open" | "private" = isPrivateDraft
@@ -354,7 +343,6 @@ export function ChannelManagementSheet({
             canvasQuery={canvasQuery}
             channelId={channelId}
             currentPubkey={currentPubkey}
-            onOpenPins={handleOpenPins}
             deleteChannelMutation={deleteChannelMutation}
             detailsError={detailsQuery.error}
             handleDeleteChannel={handleDeleteChannel}
@@ -400,7 +388,6 @@ export function ChannelManagementSheet({
               canvasQuery={canvasQuery}
               channelId={channelId}
               currentPubkey={currentPubkey}
-              onOpenPins={handleOpenPins}
               deleteChannelMutation={deleteChannelMutation}
               detailsError={detailsQuery.error}
               handleDeleteChannel={handleDeleteChannel}
@@ -583,7 +570,6 @@ type ChannelManagementPanelContentProps = {
   canvasQuery: { isLoading: boolean };
   channelId: string | null;
   currentPubkey?: string;
-  onOpenPins: () => void;
   deleteChannelMutation: ChannelMutation;
   detailsError: unknown;
   handleDeleteChannel: () => Promise<void>;
@@ -618,7 +604,6 @@ function ChannelManagementPanelContent({
   canvasQuery,
   channelId,
   currentPubkey,
-  onOpenPins,
   deleteChannelMutation,
   detailsError,
   handleDeleteChannel,
@@ -764,16 +749,6 @@ function ChannelManagementPanelContent({
                 onClick={() => setActiveView("canvas")}
                 testId="channel-canvas-ingress"
                 trailing={canvasQuery.isLoading ? "Loading..." : undefined}
-              />
-            ) : null}
-
-            {resolvedChannel.channelType !== "dm" ? (
-              <IngressRow
-                helpText="Messages the team wanted to keep within reach"
-                icon={PinIcon}
-                label="Pinned messages"
-                onClick={onOpenPins}
-                testId="channel-pins-trigger"
               />
             ) : null}
 

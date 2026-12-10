@@ -1,0 +1,205 @@
+name: nightly
+
+# The full checks that a pull request does not pay for: every Rust test in the workspace, every PostgreSQL test, the
+# full pixel check of the UI library and of the desktop screens, the desktop
+# end-to-end specs, and the Windows checks. macOS and Windows runners only, never Linux.
+#
+# When any job fails, the last job opens a GitHub issue (or comments on the open one), so a red night is seen.
+# Nothing here deploys, signs or touches a live system. Times are UTC: 02:00 here is 04:00 in Johannesburg.
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24.15.0"
+  PNPM_VERSION: "11.4.0"
+  # No job here starts Electron, so do not download its binary.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Every non-ignored test of every crate, no path filter and no partitions: time is not the limit at night.
+  rust-full:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          shared-key: rust-test
+          nextest: "true"
+      - name: Format check
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo nextest run --profile rust-ci --workspace
+
+  # Every package that has PostgreSQL tests (the discovery script lists them), against Postgres 17 and Redis.
+  postgres-full:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          shared-key: rust-postgres
+          nextest: "true"
+      - name: Cache Hermit
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/hermit
+          key: hermit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bin/.pgschema-*.pkg', 'bin/hermit.hcl') }}
+      - uses: ./.github/actions/postgres-redis
+      - name: Check the test discovery and wrapper scripts
+        run: |
+          scripts/test-postgres-test-discovery.sh
+          scripts/test-postgres-test-wrapper.sh
+      # No arguments: the script finds every package itself.
+      - name: PostgreSQL tests (all packages)
+        run: scripts/postgres-test-run.sh
+
+  # The full pixel check on macOS: every story of the UI library against its reference render (no `--changed`, no
+  # shards), then every Signal Story screen (desktop/src/ss) against its board.
+  pixel-macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
+      # The library check and the screens resolve different Playwright versions, so each installs its own browser.
+      - name: Install Playwright Chromium (library)
+        run: pnpm -C packages/ui exec playwright install chromium --only-shell
+      - name: Install Playwright Chromium (screens)
+        run: pnpm -C desktop exec playwright install chromium --only-shell
+      - name: Library pixel check (every story)
+        run: pnpm -C packages/ui test:visual
+      - name: Screens pixel and copy check (every screen)
+        run: pnpm -C desktop test:screens
+      - name: Upload visual test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-test-results-macos
+          path: |
+            packages/ui/test-results/
+            desktop/test-results/ss-screens/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The desktop end-to-end specs against the mock bridge (the `smoke` Playwright project).
+  desktop-e2e:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
+      - name: Install Playwright Chromium
+        run: pnpm -C desktop exec playwright install chromium
+      - name: Desktop end-to-end specs
+        run: pnpm -C desktop test:e2e:smoke
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e-results
+          path: |
+            desktop/playwright-report
+            desktop/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Windows x64: the UI library pixel check (reference renders are made on this same machine, so fonts match) and
+  # the desktop unit tests. ./bin/node and ./bin/pnpm are POSIX scripts, so Node and pnpm come from setup-node and
+  # corepack at the same versions.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Keep line endings as committed: a CRLF checkout would change files the pixel check reads.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+          pnpm --version
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
+      - name: Install Playwright Chromium
+        run: pnpm -C packages/ui exec playwright install chromium --only-shell
+      - name: Library pixel check (every story)
+        run: pnpm -C packages/ui test:visual
+      - name: Desktop unit tests
+        run: pnpm -C desktop test:ci
+      - name: Upload visual test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-test-results-windows
+          path: packages/ui/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Opens an issue when any job above failed or was cancelled, or comments on the one already open (one issue per
+  # run of bad nights, not one per night).
+  report:
+    needs: [rust-full, postgres-full, pixel-macos, desktop-e2e, windows]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RUST_FULL: ${{ needs.rust-full.result }}
+      POSTGRES_FULL: ${{ needs.postgres-full.result }}
+      PIXEL_MACOS: ${{ needs.pixel-macos.result }}
+      DESKTOP_E2E: ${{ needs.desktop-e2e.result }}
+      WINDOWS: ${{ needs.windows.result }}
+    steps:
+      - name: Open or update the nightly failure issue
+        shell: bash
+        run: |
+          title="Nightly checks failed"
+          body="$(printf 'The nightly run failed: %s\n\n| Job | Result |\n| --- | --- |\n| rust-full | %s |\n| postgres-full | %s |\n| pixel-macos | %s |\n| desktop-e2e | %s |\n| windows | %s |\n' \
+            "$RUN_URL" "$RUST_FULL" "$POSTGRES_FULL" "$PIXEL_MACOS" "$DESKTOP_E2E" "$WINDOWS")"
+          existing="$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

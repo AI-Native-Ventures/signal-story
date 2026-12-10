@@ -1313,23 +1313,6 @@ test.describe("Co-founder mode Phase 2", () => {
     await expect(
       page.getByRole("button", { name: "Finish onboarding" }),
     ).toBeVisible();
-    await page.goto("/#/company/map");
-    await expect(page.getByTestId("cofounder-map-sales")).toHaveAttribute(
-      "data-state",
-      "filled",
-    );
-    await expect(page.getByTestId("cofounder-map-sales")).toHaveAttribute(
-      "aria-label",
-      /Sales, led by/iu,
-    );
-    await expect(page.getByTestId("cofounder-map-operations")).toHaveAttribute(
-      "data-state",
-      "covered_by_scout",
-    );
-    await expect(page.getByTestId("cofounder-map-operations")).toHaveAttribute(
-      "aria-label",
-      "Operations, covered by Scout",
-    );
     await page.goto(`/#/channels/${REFERENCE_CHANNEL_IDS.scoutDm}`);
     await expect(
       page.getByRole("button", { name: "Finish onboarding" }),
@@ -1370,15 +1353,6 @@ test.describe("Co-founder mode Phase 2", () => {
     await expect(
       page.getByTestId(`cofounder-plan-${NOVEMBER_PLAN_ID}`),
     ).toBeVisible();
-    await page.goto("/#/company/map");
-    await expect(page.getByTestId("cofounder-map-sales")).toHaveAttribute(
-      "data-state",
-      "filled",
-    );
-    await expect(page.getByTestId("cofounder-map-operations")).toHaveAttribute(
-      "data-state",
-      "covered_by_scout",
-    );
   });
 
   test("Scout plan can be rejected", async ({ page }) => {
