@@ -11,8 +11,10 @@
 //!   agent's home gets `409 not_home`. [`claim_allowed`] is the one function that says whether a
 //!   computer may take an agent's work; Phase 3 replaces it with its generation fence.
 //! * The calls about one job (`heartbeat`, `steps`, `complete`, `fail`) carry the job's claim token
-//!   (`Authorization: Bearer`), see [`super::job_token`]. A token from an earlier claim gets `409
-//!   job_reassigned` and changes nothing.
+//!   (`Authorization: Bearer`), see [`super::job_token`]. A stale or guessed token gets `401
+//!   invalid_job_token` (the secret is checked first, so it learns nothing); the last-issued token
+//!   of a job that is queued again gets `409 job_reassigned`, and of a finished job `409
+//!   job_finished`. None of them changes anything.
 //! * `GET /api/ss/jobs` (keyset pages) and `GET /api/ss/jobs/waiting?computerId=` need
 //!   `SeeHomePipelineNeeds`.
 //!
@@ -29,7 +31,7 @@
 //! * claim: one advisory lock, one read of the 7 agents, one setting probe, then ONE statement
 //!   that probes `ss_agent_jobs_queued_idx` once per home agent (7 probes, each a handful of index
 //!   entries because the index holds queued jobs only), then per candidate (at most 7) one capped
-//!   count over the agent's recent jobs (`ss_agent_jobs_history_idx`, stops at the cap), one
+//!   count of the agent's jobs started today (`ss_agent_jobs_started_idx`, stops at the cap), one
 //!   update. Polling with nothing queued is the probe statement only.
 //! * lease sweep: a range of `ss_agent_jobs_lease_idx` (claimed and running jobs only), at most
 //!   [`SWEEP_BATCH`] rows a tick.
