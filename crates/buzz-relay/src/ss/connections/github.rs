@@ -125,7 +125,7 @@ impl GithubCheck {
         Self::new(
             base,
             Arc::new(PgConnectLookup::new(pool.clone())),
-            Arc::new(PgRepoLog { pool }),
+            Arc::new(PgRepoLog::new(pool)),
             now,
         )
     }
