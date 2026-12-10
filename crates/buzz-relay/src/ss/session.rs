@@ -179,7 +179,11 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::computers::router(auth.pool.clone()))
                 .merge(super::agents::router(auth.pool.clone()))
                 .merge(super::invites::admin_router(Arc::clone(&auth)))
-                .merge(super::p6::routes(auth.pool.clone()))
+                .merge(super::p6::routes(
+                    auth.pool.clone(),
+                    // The configured test-clock offset (P2-T24) replaces this when it lands.
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),
                     sign_in_layer,

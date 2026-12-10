@@ -4983,3 +4983,98 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1503: ss budgets.
+CREATE TABLE ss_agent_schedules (
+    agent        TEXT        PRIMARY KEY CHECK (agent IN
+                     ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    kind         TEXT        NOT NULL CHECK (kind IN
+                     ('weekdays', 'every_day', 'day_and_night', 'on_trigger', 'weekly')),
+    weekday      SMALLINT    CHECK (weekday BETWEEN 0 AND 6),
+    from_minute  SMALLINT    CHECK (from_minute BETWEEN 0 AND 1439),
+    to_minute    SMALLINT    CHECK (to_minute BETWEEN 1 AND 1440),
+    label        TEXT        NOT NULL CHECK (char_length(label) BETWEEN 1 AND 100),
+    is_on        BOOLEAN     NOT NULL DEFAULT true,
+    CONSTRAINT ss_agent_schedules_shape CHECK (
+        (kind IN ('weekdays', 'every_day') AND weekday IS NULL
+            AND from_minute IS NOT NULL AND to_minute IS NOT NULL)
+        OR (kind = 'weekly' AND weekday IS NOT NULL AND from_minute IS NOT NULL)
+        OR (kind IN ('day_and_night', 'on_trigger') AND weekday IS NULL
+            AND from_minute IS NULL AND to_minute IS NULL)
+    )
+);
+
+CREATE TABLE ss_agent_usage_daily (
+    day          DATE        NOT NULL,
+    agent        TEXT        NOT NULL CHECK (agent IN
+                     ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    jobs         INTEGER     NOT NULL DEFAULT 0 CHECK (jobs >= 0),
+    warned_at    TIMESTAMPTZ,
+    capped_at    TIMESTAMPTZ,
+    over_cap_at  TIMESTAMPTZ,
+    PRIMARY KEY (day, agent)
+);
+
+CREATE TABLE ss_agent_usage_client_daily (
+    day          DATE        NOT NULL,
+    business_id  UUID        NOT NULL,
+    jobs         INTEGER     NOT NULL DEFAULT 0 CHECK (jobs >= 0),
+    PRIMARY KEY (day, business_id)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_schedules',          'Signal Story single community: the seven agent work windows and On switches'),
+    ('ss_agent_usage_daily',        'Signal Story single community: jobs each agent ran per Johannesburg day'),
+    ('ss_agent_usage_client_daily', 'Signal Story single community: jobs run for each client per Johannesburg day');
+
+-- Migration 1506: ss browser sites.
+CREATE TABLE ss_browser_sites (
+    id                TEXT        PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(id) <= 60),
+    label             TEXT        NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 100),
+    address           TEXT        CHECK (address IS NULL OR
+                          (char_length(address) >= 1 AND char_length(address) <= 253 AND address = lower(btrim(address)))),
+    needs_sign_in     BOOLEAN     NOT NULL,
+    signed_in_as      TEXT        CHECK (signed_in_as IS NULL OR char_length(signed_in_as) BETWEEN 1 AND 100),
+    sign_in           TEXT        CHECK (sign_in IN ('good', 'needs_attention', 'not_signed_in')),
+    health_at         TIMESTAMPTZ,
+    used_by           TEXT[]      NOT NULL DEFAULT '{}',
+    agents_may        TEXT        NOT NULL CHECK (agents_may IN
+                          ('read_only', 'prepare_you_approve', 'buy_from_balance')),
+    may_buy           BOOLEAN     NOT NULL DEFAULT false,
+    hourly_limit      INTEGER     CHECK (hourly_limit IS NULL OR hourly_limit BETWEEN 1 AND 10000),
+    position          INTEGER     NOT NULL CHECK (position >= 0),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_browser_sites_no_sign_in_is_read_only CHECK (needs_sign_in OR agents_may = 'read_only'),
+    CONSTRAINT ss_browser_sites_only_a_buying_site_buys CHECK (agents_may <> 'buy_from_balance' OR may_buy),
+    CONSTRAINT ss_browser_sites_no_sign_in_no_sign_in_state CHECK (needs_sign_in OR (signed_in_as IS NULL AND sign_in IS NULL))
+);
+
+CREATE UNIQUE INDEX ss_browser_sites_position_idx ON ss_browser_sites (position, id);
+
+-- One row per host: two rows for one host could carry different hourly limits and the broker
+-- could not tell which governs. Hosts are stored lower case (the CHECK above).
+CREATE UNIQUE INDEX ss_browser_sites_address_idx ON ss_browser_sites (address) WHERE address IS NOT NULL;
+
+CREATE TABLE ss_browser_site_trust (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id          TEXT        NOT NULL REFERENCES ss_browser_sites (id),
+    business_id      UUID,
+    scope            TEXT        NOT NULL DEFAULT 'scheduling' CHECK (scope IN ('scheduling', 'anything')),
+    clean_approvals  INTEGER     NOT NULL DEFAULT 0 CHECK (clean_approvals >= 0),
+    trusted_at       TIMESTAMPTZ,
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One row for the whole site, and at most one for each client on it.
+CREATE UNIQUE INDEX ss_browser_site_trust_site_idx
+    ON ss_browser_site_trust (site_id)
+    WHERE business_id IS NULL;
+
+CREATE UNIQUE INDEX ss_browser_site_trust_client_idx
+    ON ss_browser_site_trust (site_id, business_id)
+    WHERE business_id IS NOT NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_browser_sites',      'Signal Story single community: the sites an agent may use in the browser'),
+    ('ss_browser_site_trust', 'Signal Story single community: what trust covers on a site');

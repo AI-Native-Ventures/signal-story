@@ -1,13 +1,16 @@
 //! Every Phase 6 route in one router.
 
-use axum::Router;
+use axum::{Extension, Router};
 use sqlx::PgPool;
 
-use super::{browser, budgets, channels, failures, inbox, lang, standin, testmode, trust};
+use super::{
+    browser, budgets, channels, failures, inbox, lang, standin, testmode, trust, SharedClock,
+};
 
 /// All Phase 6 admin routes. The caller layers the admin sign-in over the result, so every
-/// route a later task adds here is guarded the same way as the Phase 1 routes.
-pub fn routes(pool: PgPool) -> Router {
+/// route a later task adds here is guarded the same way as the Phase 1 routes. `clock` is the
+/// relay clock the routes read for business time.
+pub fn routes(pool: PgPool, clock: SharedClock) -> Router {
     Router::new()
         .merge(channels::routes(pool.clone()))
         .merge(inbox::routes(pool.clone()))
@@ -18,4 +21,6 @@ pub fn routes(pool: PgPool) -> Router {
         .merge(browser::routes(pool.clone()))
         .merge(testmode::routes(pool.clone()))
         .merge(lang::routes(pool))
+        // The one clock every area reads (handlers take it as an `Extension`).
+        .layer(Extension(clock))
 }

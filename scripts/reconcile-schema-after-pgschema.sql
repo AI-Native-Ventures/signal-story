@@ -1136,3 +1136,115 @@ BEGIN
         RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
+
+-- Phase 6 budgets and browser sites (migrations 1503 and 1506): pgschema parses away the OR-style
+-- CHECKs below, does not run the seed rows and does not carry REVOKEs. Converge them here, then assert
+-- that they exist. The parity test in buzz-db compares them with the migration-built database.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_agent_schedules_shape'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_agent_schedules'))
+    ) THEN
+        ALTER TABLE ss_agent_schedules ADD CONSTRAINT ss_agent_schedules_shape CHECK (
+            (kind IN ('weekdays', 'every_day') AND weekday IS NULL
+                AND from_minute IS NOT NULL AND to_minute IS NOT NULL)
+            OR (kind = 'weekly' AND weekday IS NOT NULL AND from_minute IS NOT NULL)
+            OR (kind IN ('day_and_night', 'on_trigger') AND weekday IS NULL
+                AND from_minute IS NULL AND to_minute IS NULL)
+        );
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_sites_no_sign_in_is_read_only'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_sites'))
+    ) THEN
+        ALTER TABLE ss_browser_sites ADD CONSTRAINT ss_browser_sites_no_sign_in_is_read_only
+            CHECK (needs_sign_in OR agents_may = 'read_only');
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_sites_only_a_buying_site_buys'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_sites'))
+    ) THEN
+        ALTER TABLE ss_browser_sites ADD CONSTRAINT ss_browser_sites_only_a_buying_site_buys
+            CHECK (agents_may <> 'buy_from_balance' OR may_buy);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_sites_no_sign_in_no_sign_in_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_sites'))
+    ) THEN
+        ALTER TABLE ss_browser_sites ADD CONSTRAINT ss_browser_sites_no_sign_in_no_sign_in_state
+            CHECK (needs_sign_in OR (signed_in_as IS NULL AND sign_in IS NULL));
+    END IF;
+END $$;
+
+INSERT INTO ss_agent_schedules (agent, kind, weekday, from_minute, to_minute, label) VALUES
+    ('scout',      'weekdays',      NULL, 360,  480,  'Weekdays, 06:00 to 08:00'),
+    ('messenger',  'every_day',     NULL, 480,  1080, 'Every day, 08:00 to 18:00'),
+    ('designer',   'on_trigger',    NULL, NULL, NULL, 'When an owner says Build it'),
+    ('support',    'day_and_night', NULL, NULL, NULL, 'Day and night'),
+    ('success',    'day_and_night', NULL, NULL, NULL, 'Day and night'),
+    ('publisher',  'weekly',        0,    1080, NULL, 'Sundays, 18:00'),
+    ('bookkeeper', 'day_and_night', NULL, NULL, NULL, 'Day and night')
+ON CONFLICT (agent) DO NOTHING;
+
+INSERT INTO ss_browser_sites
+    (id, label, address, needs_sign_in, signed_in_as, sign_in, used_by, agents_may, may_buy, hourly_limit, position)
+VALUES
+    ('meta',            'Meta Business Suite',                      'business.facebook.com', true,  'Signal Story', 'good',
+        '{publisher}',          'prepare_you_approve', false, 20,   0),
+    ('google-business', 'Google Business Profile',                  'business.google.com', true,  'Signal Story', 'good',
+        '{success}',            'prepare_you_approve', false, 10,   1),
+    ('registrar',       'Address registrar',                        'domains.co.za', true,  'Signal Story', 'good',
+        '{designer}',           'buy_from_balance',    true,  5,    2),
+    ('lead-pages',      'A lead''s website and public Facebook page', NULL, false, NULL, NULL,
+        '{scout,designer}',     'read_only',           false, 60,   3),
+    ('maps',            'Google Maps',                              'maps.google.com', false, NULL, NULL,
+        '{scout}',              'read_only',           false, 60,   4),
+    ('own-sites',       'Our own previews and live websites',       NULL, false, NULL, NULL,
+        '{designer}',           'read_only',           false, NULL, 5)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_schedules',          'Signal Story single community: the seven agent work windows and On switches'),
+    ('ss_agent_usage_daily',        'Signal Story single community: jobs each agent ran per Johannesburg day'),
+    ('ss_agent_usage_client_daily', 'Signal Story single community: jobs run for each client per Johannesburg day'),
+    ('ss_browser_sites',            'Signal Story single community: the sites an agent may use in the browser'),
+    ('ss_browser_site_trust',       'Signal Story single community: what trust covers on a site')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        REVOKE DELETE, TRUNCATE ON TABLE ss_agent_schedules, ss_agent_usage_daily,
+            ss_browser_sites, ss_browser_site_trust FROM ss_app;
+        REVOKE TRUNCATE ON TABLE ss_agent_usage_client_daily FROM ss_app;
+    END IF;
+    IF (SELECT count(*) FROM pg_constraint
+        WHERE conname IN ('ss_agent_schedules_shape', 'ss_browser_sites_no_sign_in_is_read_only',
+                          'ss_browser_sites_only_a_buying_site_buys',
+                          'ss_browser_sites_no_sign_in_no_sign_in_state')) <> 4 THEN
+        RAISE EXCEPTION 'the Signal Story Phase 6 budget and browser site CHECKs must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM ss_agent_schedules) <> 7 THEN
+        RAISE EXCEPTION 'ss_agent_schedules must hold the seven agent windows after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM ss_browser_sites WHERE id IN
+            ('meta', 'google-business', 'registrar', 'lead-pages', 'maps', 'own-sites')) <> 6 THEN
+        RAISE EXCEPTION 'ss_browser_sites must hold the six seeded sites after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') AND (
+           has_table_privilege('ss_app', 'public.ss_agent_schedules', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_agent_usage_daily', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_browser_sites', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_browser_site_trust', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_agent_usage_client_daily', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_agent_schedules', 'UPDATE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_browser_sites', 'UPDATE')
+    ) THEN
+        RAISE EXCEPTION 'Phase 6 budget and browser site tables must keep their ss_app rights after pgschema apply';
+    END IF;
+END $$;

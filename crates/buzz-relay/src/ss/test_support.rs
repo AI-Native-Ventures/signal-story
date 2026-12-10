@@ -423,7 +423,34 @@ pub struct TestApp {
     pub mailer: FakeMailer,
     /// What the connections routes and scheduler share (pool, test key, the registered checks).
     pub connections: Arc<super::connections::ConnectionsState>,
+    /// The clock the Phase 6 routes read. Real time until a test sets it.
+    pub clock: Arc<ManualClock>,
     router: Router,
+}
+
+/// A clock a test can move: real time until [`ManualClock::set`], then frozen at that instant.
+#[derive(Debug, Default)]
+pub struct ManualClock {
+    fixed: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
+}
+
+impl ManualClock {
+    /// Freeze the clock at `at`.
+    pub fn set(&self, at: chrono::DateTime<chrono::Utc>) {
+        if let Ok(mut fixed) = self.fixed.lock() {
+            *fixed = Some(at);
+        }
+    }
+}
+
+impl buzz_core::ss::clock::Clock for ManualClock {
+    fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.fixed
+            .lock()
+            .ok()
+            .and_then(|fixed| *fixed)
+            .unwrap_or_else(chrono::Utc::now)
+    }
 }
 
 /// The secrets key every `TestApp` seals connection keys with.
@@ -451,12 +478,13 @@ impl TestApp {
             kek.map(|k| Arc::new(zeroize::Zeroizing::new(k))),
             Arc::new(checks),
         );
+        let clock = Arc::new(ManualClock::default());
         let router = Router::new()
             .merge(super::admins::router(db.app.clone()))
             .merge(super::settings::router(db.app.clone()))
             .merge(super::activity::router(db.app.clone()))
             .merge(super::connections::router(Arc::clone(&connections)))
-            .merge(super::p6::routes(db.app.clone()))
+            .merge(super::p6::routes(db.app.clone(), clock.clone()))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {
@@ -464,6 +492,7 @@ impl TestApp {
             owner_admin,
             mailer: FakeMailer::default(),
             connections,
+            clock,
             router,
         }
     }
