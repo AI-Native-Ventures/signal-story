@@ -190,8 +190,76 @@ function readStartTag(html, i) {
   }
 }
 
+/** Named character references the lint decodes (the checker decodes them all). */
+const NAMED_REFS = {
+  Tab: "\t",
+  NewLine: "\n",
+  colon: ":",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  lpar: "(",
+  rpar: ")",
+  sol: "/",
+  num: "#",
+  period: ".",
+  comma: ",",
+  semi: ";",
+  nbsp: "\u00a0",
+};
+/** Decode numeric and a few named character references in an attribute value. */
+export function decodeRefs(value) {
+  return value.replace(
+    /&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|([A-Za-z][A-Za-z0-9]*);)/g,
+    (m, dec, hex, name) => {
+      if (name !== undefined) return NAMED_REFS[name] ?? m;
+      const cp = dec !== undefined ? Number(dec) : Number.parseInt(hex, 16);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "\ufffd";
+    },
+  );
+}
+/** Attributes that hold words, not urls (is_text_attribute in the checker). */
+const isTextAttribute = (n) =>
+  [
+    "alt",
+    "title",
+    "content",
+    "placeholder",
+    "label",
+    "summary",
+    "abbr",
+    "value",
+  ].includes(n) ||
+  n.startsWith("aria-") ||
+  n.startsWith("data-");
+/** Does the value start like a script or data url, whatever is hidden in it (tabs, newlines, case)? */
+export function startsWithBadScheme(value) {
+  let head = "";
+  for (const ch of value) {
+    if (/\p{Cc}/u.test(ch) || ch === " ") continue;
+    head += ch.toLowerCase();
+    if (head.length === 11) break;
+  }
+  return /^(javascript:|data:|vbscript:)/.test(head);
+}
+/** Is the value exactly url(#id), then at most a word (is_local_reference in the checker)? */
+export function isLocalReference(value) {
+  const t = value.replace(/^[ \n]+|[ \n]+$/g, "");
+  if (!t.startsWith("url(#")) return false;
+  const rest = t.slice(5);
+  const close = rest.indexOf(")");
+  if (close < 0) return false;
+  const id = rest.slice(0, close);
+  return (
+    /^[A-Za-z0-9_-]+$/.test(id) &&
+    /^[A-Za-z0-9#]*$/.test(rest.slice(close + 1).trim())
+  );
+}
+
 const PLACEHOLDER =
-  /\[[A-Z][A-Z0-9 _&-]{2,40}\]|\{\{[^}]{0,80}\}\}|lorem\s+ipsum/i;
+  /\[(?=[A-Za-z0-9 _&-]{0,40}\])(?:[0-9 _&-]*[A-Za-z]){3}[A-Za-z0-9 _&-]*\]|\{\{[^}]{0,80}\}\}|lorem\s+ipsum/i;
 
 /**
  * One html page.
@@ -236,6 +304,10 @@ export function checkPage(
       return [`${file}: ${what} is not a valid path: ${raw}`];
     }
     const full = dir + target;
+    if (/\.json$/i.test(target))
+      return [
+        `${file}: ${what} points at a json file, which is not allowed: ${raw}`,
+      ];
     if (!names.has(full))
       r.push(
         `${file}: ${what} points at a file that is not in the bundle: ${raw}`,
@@ -263,6 +335,7 @@ export function checkPage(
   let seenDoctype = false;
   const seen = { html: 0, head: 0, body: 0 };
   let svgDepth = 0;
+  let maskDepth = 0;
   let containerKids = 0;
   let svgElements = 0;
   const urlRefs = html.match(/url\(\s*["']?#/gi)?.length ?? 0;
@@ -308,7 +381,9 @@ export function checkPage(
     const text = html.slice(i, lt < 0 ? html.length : lt);
     if (text.trim()) {
       if (stack.length === 0) bad("text outside <html>");
-      visible.push(text);
+      else if (["html", "head"].includes(stack.at(-1).name))
+        bad("text must be inside <body>");
+      visible.push(decodeRefs(text));
       addText(text);
       if (h1 && hiddenDepth === null) h1.text += text;
     }
@@ -333,7 +408,7 @@ export function checkPage(
         bad(`</${closing}> does not close the open <${top.name}>`);
         return out;
       } else {
-        stack.pop();
+        if (stack.pop().mask) maskDepth--;
         if (closing === "svg") svgDepth--;
         if (hiddenDepth !== null && stack.length < hiddenDepth)
           hiddenDepth = null;
@@ -353,6 +428,13 @@ export function checkPage(
     }
     i = tag.end;
     const { name: el, attrs } = tag;
+    if (attrs.length > LIMITS.max_tag_attributes)
+      bad(`<${el}> has more than ${LIMITS.max_tag_attributes} attributes`);
+    for (const a of attrs)
+      if (Buffer.byteLength(a.value) > LIMITS.max_attr_value_bytes)
+        bad(
+          `the ${a.name} attribute is longer than ${LIMITS.max_attr_value_bytes} bytes`,
+        );
     elements++;
     if (elements > MAX_ELEMENTS) {
       bad(`more than ${MAX_ELEMENTS} elements`);
@@ -407,16 +489,42 @@ export function checkPage(
       ) {
         bad(`the ${n} attribute is not allowed on <${el}>`);
       }
-      if (/^\s*(javascript|data|vbscript):/i.test(a.value))
+      const dv = decodeRefs(a.value);
+      if (!isTextAttribute(n) && startsWithBadScheme(dv))
         bad(`the ${n} attribute holds a script or data url`);
-      if (inSvg && /url\(/i.test(a.value)) {
-        for (const u of a.value.matchAll(
-          /url\(\s*["']?([^)"']*)["']?\s*\)/gi,
-        )) {
-          if (!u[1].startsWith("#"))
-            bad(`svg ${n} must point at a local #id, not ${u[1]}`);
-        }
+      if (inSvg && n === "xmlns" && a.value !== "http://www.w3.org/2000/svg")
+        bad("xmlns must be the svg namespace http://www.w3.org/2000/svg");
+      if (
+        inSvg &&
+        n === "xmlns:xlink" &&
+        a.value !== "http://www.w3.org/1999/xlink"
+      )
+        bad("xmlns:xlink must be http://www.w3.org/1999/xlink");
+      if (
+        ![
+          "style",
+          "alt",
+          "title",
+          "placeholder",
+          "aria-label",
+          "srcset",
+          "href",
+          "src",
+          "cite",
+        ].includes(n) &&
+        /url\(|image-set\(/i.test(dv)
+      ) {
+        const paint =
+          inSvg && ["fill", "stroke", "clip-path", "mask"].includes(n);
+        if (!(paint && isLocalReference(dv)))
+          bad(
+            `the ${n} attribute may not hold url( or image-set(; only an svg fill, stroke, clip-path or mask may, as exactly url(#id)`,
+          );
       }
+      if (maskDepth > 0 && n !== "fill" && n !== "stroke" && /url\(/i.test(dv))
+        bad(
+          `the ${n} attribute inside a clipPath or mask may not point at another url`,
+        );
       if (
         [
           "alt",
@@ -428,6 +536,8 @@ export function checkPage(
         ].includes(n)
       )
         addText(a.value);
+      if (["alt", "title", "placeholder", "aria-label"].includes(n))
+        visible.push(`${decodeRefs(a.value)} `);
       if (n === "style") {
         if (["head", "title", "meta", "link", "style", "script"].includes(el))
           bad(`<${el}> may not carry a style attribute`);
@@ -491,10 +601,12 @@ export function checkPage(
               : "";
             for (const t of cssUrlTargets(css)) useImage(cssDir + t);
           }
-        }
+        } else if (!r.length) useImage(dir + decodeURIComponent(href));
       }
     }
     if (el === "meta") {
+      if (attr("content") !== undefined)
+        visible.push(`${decodeRefs(attr("content"))} `);
       const eq = attr("http-equiv");
       if (eq !== undefined) {
         const content = attr("content") ?? "";
@@ -558,6 +670,7 @@ export function checkPage(
         if (parent !== "head") bad("<title> is only allowed inside <head>");
         titleText = body;
         addText(body);
+        visible.push(`${decodeRefs(body)} `);
       }
       i += close.index + close[0].length;
       continue;
@@ -569,7 +682,9 @@ export function checkPage(
         bad(`<${el}/> is not allowed, close the element with an end tag`);
       continue;
     }
-    stack.push({ name: el });
+    const isMask = svgDepth > 0 && (el === "clippath" || el === "mask");
+    stack.push({ name: el, mask: isMask });
+    if (isMask) maskDepth++;
     if (stack.length > MAX_DEPTH) {
       bad(`tags are nested more than ${MAX_DEPTH} deep`);
       return out;
@@ -604,7 +719,7 @@ export function checkPage(
   if (titleText === null || !titleText.toLowerCase().includes(name))
     bad("the business name is not in <title>");
   if (!h1HasName) bad("the business name is not in a visible <h1>");
-  const words = visible.join(" ").replace(/\s+/g, " ");
+  const words = visible.join("").replace(/\s+/g, " ");
   const ph = PLACEHOLDER.exec(words);
   if (ph) bad(`placeholder text left in the page: ${ph[0]}`);
   if (words.includes(EM_DASH)) bad("an em-dash in the words");
@@ -661,6 +776,23 @@ const collisionKey = (name) =>
  */
 export function checkBundle(input, facts) {
   const out = [];
+  if (input.size > LIMITS.max_files)
+    out.push(`${input.size} files, the most allowed is ${LIMITS.max_files}`);
+  const manifest = input.get("manifest.json");
+  if (manifest && manifest.length > LIMITS.max_manifest_bytes)
+    out.push(`manifest.json is over ${LIMITS.max_manifest_bytes} bytes`);
+  let totalBytes = 0;
+  for (const [path, bytes] of input) {
+    totalBytes += bytes.length;
+    if (bytes.length > LIMITS.max_file_bytes)
+      out.push(
+        `${path}: ${bytes.length} bytes, the most allowed for one file is ${LIMITS.max_file_bytes}`,
+      );
+  }
+  if (totalBytes > LIMITS.max_total_bytes)
+    out.push(
+      `${totalBytes} bytes in all, the most allowed is ${LIMITS.max_total_bytes}`,
+    );
   // names first (R76 is only a lint, but the contract is never looser than the checker)
   const files = new Map();
   const keys = new Map();
@@ -743,6 +875,8 @@ export function checkBundle(input, facts) {
         if (raw.startsWith("#")) return [];
         if (raw.startsWith("//") || raw.includes(":") || /[\\?]/.test(raw))
           return [`${path}: ${what} must be a local file: ${raw}`];
+        if (/\.json$/i.test(raw))
+          return [`${path}: ${what} points at a json file: ${raw}`];
         return names.has(dir + raw)
           ? []
           : [

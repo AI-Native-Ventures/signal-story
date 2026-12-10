@@ -677,7 +677,7 @@ test("html: images only, svg may self-close, svg url() is a local #id", () => {
           `<svg viewBox="0 0 8 8"><path d="M0 0" ${attr}="url(assets/1.png)"/></svg>`,
         ),
       ),
-      /must point at a local #id/,
+      /exactly url\(#id\)/,
       attr,
     );
     refuses(
@@ -686,7 +686,7 @@ test("html: images only, svg may self-close, svg url() is a local #id", () => {
           `<svg viewBox="0 0 8 8"><path d="M0 0" ${attr}="url(https://example.test/a.svg#x)"/></svg>`,
         ),
       ),
-      /must point at a local #id/,
+      /exactly url\(#id\)/,
       attr,
     );
   }
@@ -2145,7 +2145,7 @@ test("contract (I1 to I5, m2 to m10): the sentences that close the gaps are ther
     "Most count and size caps give `html_too_complex`",
     "(in `body` they are refused)",
     "A `srcset` holds at most 200 entries",
-    "the family part is everything after the size and the optional line height",
+    "The whole value (weight, size, line height and family together) is at most 200 bytes",
     "`stroke-dasharray`, `stroke-dashoffset`, `filter`, `marker-end`",
     "Stricter than the checker, on purpose",
     "The `cite` attribute of `blockquote` and `q` is read as a link",
@@ -2186,4 +2186,494 @@ test("names: cite on blockquote and q is read as a link and must point inside th
     /not in the bundle/,
     "no .. in a url()",
   );
+});
+
+// ---------------------------------------------------------------------------
+// Round 12 (R96): the contract and prompts are never looser than the checker; the lint
+// closes the cheap gaps the re-review found (P1 to P12) and the rest is written down.
+
+const svgIn = (markup) => inBody(`<svg viewBox="0 0 8 8">${markup}</svg>`);
+const GRAD =
+  '<defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs>';
+
+test("R96 P1: xmlns and xmlns:xlink only with their exact namespace values", () => {
+  assert.deepEqual(
+    findings(
+      variant(
+        inBody(
+          '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 8 8"><path d="M0 0"/></svg>',
+        ),
+      ),
+    ),
+    [],
+  );
+  refuses(
+    variant(
+      inBody(
+        '<svg xmlns="http://example.test/ns" viewBox="0 0 8 8"><path d="M0 0"/></svg>',
+      ),
+    ),
+    /xmlns must be the svg namespace/,
+    "xmlns value",
+  );
+  refuses(
+    variant(
+      inBody(
+        '<svg xmlns:xlink="http://example.test/x" viewBox="0 0 8 8"><path d="M0 0"/></svg>',
+      ),
+    ),
+    /xmlns:xlink must be/,
+    "xmlns:xlink value",
+  );
+});
+
+test("R96 P2: shadow lengths with an exponent are read as numbers", () => {
+  for (const v of ["6.5e1px", "1e2px", "1E2px", "1e+2px", ".65e2px"])
+    assert.ok(
+      has(cssOf(`a{box-shadow:0 0 ${v} red}`), /over 64 px/),
+      `${v} is over 64 px`,
+    );
+  assert.ok(has(cssOf("a{box-shadow:0 0 1e2 red}"), /blur and spread/), "1e2");
+  assert.deepEqual(cssOf("a{box-shadow:0 0 6e0px red}"), []);
+  assert.deepEqual(cssOf("a{box-shadow:0 0 6.4e1px red}"), []);
+  assert.deepEqual(cssOf("a{box-shadow:0 0 1e1px 2e0px red}"), []);
+  assert.ok(
+    has(cssOf("a{text-shadow:0 0 1px 1e2px red}"), /over 64 px/),
+    "spread exponent",
+  );
+  // only a colour function may sit in a shadow
+  assert.ok(has(cssOf("a{box-shadow:0 0 1px foo(2)}"), /colours/), "function");
+  assert.deepEqual(cssOf("a{box-shadow:0 0 1px oklch(0.5 0.1 20)}"), []);
+});
+
+test("R96 P3/N1: the byte cap of the font shorthand is on the whole value, the names on the family part", () => {
+  assert.deepEqual(cssOf("a{font:700 16px/1.4 Georgia,serif}"), []);
+  const padded = `a{font:italic${" ".repeat(200)}16px serif}`;
+  assert.ok(has(cssOf(padded), /longer than 200 bytes/), "whole value");
+  // font-family keeps its own cap
+  assert.ok(
+    has(cssOf(`a{font-family:${"A".repeat(201)}}`), /longer than 200 bytes/),
+  );
+  const contract = readFileSync(join(PACK, "bundle-contract.md"), "utf8");
+  assert.ok(
+    contract.includes(
+      "The whole value (weight, size, line height and family together) is at most 200 bytes",
+    ),
+  );
+  assert.ok(
+    !contract.includes(
+      "every comma separated name in it counts toward the 8 names, 200 bytes and 16 families",
+    ),
+    "the old ambiguous sentence is gone",
+  );
+});
+
+test("R96 P4: an image-set entry is a quoted path or a url(), then at most a resolution", () => {
+  assert.ok(
+    has(cssOf("a{background:image-set(assets/1.png 1x)}"), /image-set/),
+    "bare path",
+  );
+  assert.ok(
+    has(cssOf('a{background:image-set("assets/1.png" 1x 2x)}'), /resolution/),
+    "two resolutions",
+  );
+  assert.ok(
+    has(cssOf('a{background:image-set("assets/1.png" fast)}'), /resolution/),
+    "word",
+  );
+  assert.deepEqual(
+    cssOf('a{background:image-set("assets/1.png" 1x, url(assets/2.png) 2x)}'),
+    [],
+  );
+  assert.deepEqual(cssOf('a{background:image-set("assets/1.png")}'), []);
+});
+
+test("R96 P5: svg url(#id) in exactly the forms the checker takes; stop-color is not one of them", () => {
+  const ok = (v, attr = "fill") =>
+    assert.deepEqual(
+      findings(variant(svgIn(`${GRAD}<path d="M0 0" ${attr}='${v}'/>`))),
+      [],
+      `${attr}=${v}`,
+    );
+  ok("url(#g)");
+  ok("url(#g) none");
+  ok("url(#g)", "stroke");
+  ok("url(#g)", "clip-path");
+  ok("url(#g)", "mask");
+  for (const v of [
+    "URL(#g)",
+    'url("#g")',
+    "url( #g)",
+    "url(#g.x)",
+    "url(#g )x y)",
+    "url(#)",
+    "url(#g) none;x",
+    "url(assets/1.png)",
+  ])
+    refuses(
+      variant(svgIn(`${GRAD}<path d="M0 0" fill='${v}'/>`)),
+      /fill attribute/,
+      v,
+    );
+  refuses(
+    variant(svgIn(`${GRAD}<path d="M0 0" stop-color="url(#g)"/>`)),
+    /stop-color attribute/,
+    "stop-color url",
+  );
+  const contract = readFileSync(join(PACK, "bundle-contract.md"), "utf8");
+  assert.ok(!/`mask` or `stop-color` value that uses `url\(\)`/.test(contract));
+  assert.ok(
+    contract.includes("not in `stop-color` or any other attribute"),
+    "contract names stop-color as refused",
+  );
+});
+
+test("R96 P6: inside a clipPath or mask only fill and stroke may hold a url(", () => {
+  assert.deepEqual(
+    findings(
+      variant(
+        svgIn(
+          `${GRAD}<mask id="m"><rect width="2" height="2" fill="url(#g)"/></mask>`,
+        ),
+      ),
+    ),
+    [],
+  );
+  for (const [tag, attr] of [
+    ["clipPath", "clip-path"],
+    ["mask", "mask"],
+    ["mask", "clip-path"],
+  ])
+    refuses(
+      variant(
+        svgIn(
+          `${GRAD}<${tag} id="m"><rect width="2" height="2" ${attr}="url(#g)"/></${tag}>`,
+        ),
+      ),
+      /inside a clipPath or mask/,
+      `${tag} ${attr}`,
+    );
+  // after the mask is closed the same attribute is fine again
+  assert.deepEqual(
+    findings(
+      variant(
+        svgIn(
+          `${GRAD}<mask id="m"><rect width="2" height="2"/></mask><rect width="2" height="2" clip-path="url(#g)"/>`,
+        ),
+      ),
+    ),
+    [],
+  );
+});
+
+test("R96 P7: the images of icon and apple-touch-icon links count toward the 60 megapixels", () => {
+  for (const rel of ["icon", "apple-touch-icon"]) {
+    const link = `<link rel="${rel}" href="assets/p.png">`;
+    refuses(
+      variant(
+        (h) => h.replace("<title>", `${link}${link}${link}${link}<title>`),
+        {
+          "assets/p.png": png(4096, 4096),
+        },
+      ),
+      /more than 60 megapixels/,
+      rel,
+    );
+    assert.deepEqual(
+      findings(
+        variant((h) => h.replace("<title>", `${link}${link}<title>`), {
+          "assets/p.png": png(4096, 4096),
+        }),
+      ),
+      [],
+      `${rel} x2 is 32 megapixels`,
+    );
+  }
+});
+
+test("R96 P8: 2,000 files, 8 MiB for one file, 25 MiB in all, 1 MiB for manifest.json", () => {
+  const files = {};
+  for (let i = 0; i < 2000; i++) files[`assets/f${i}.png`] = "x";
+  refuses(
+    variant((h) => h, files),
+    /most allowed is 2000/,
+    "2,000 files",
+  );
+  refuses(
+    variant((h) => h, { "assets/big.png": Buffer.alloc(8 * 1048576 + 1) }),
+    /most allowed for one file/,
+    "8 MiB",
+  );
+  const many = {};
+  for (let i = 0; i < 4; i++)
+    many[`assets/m${i}.png`] = Buffer.alloc(7 * 1048576);
+  refuses(
+    variant((h) => h, many),
+    /in all, the most allowed is/,
+    "25 MiB",
+  );
+  const map = variant((h) => h);
+  map.set("manifest.json", Buffer.alloc(1048577, 0x20));
+  refuses(map, /manifest.json is over/, "manifest bytes");
+});
+
+test("R96 P9: script, data and vbscript urls are found after character references and hidden control characters; url( is refused outside style", () => {
+  for (const v of [
+    "jav&#9;ascript:x",
+    "java&#x0A;script:x",
+    " data:text/html,x",
+    "vbscript:x",
+    "&#106;avascript:x",
+    "java&Tab;script:x",
+    "da\tta:x",
+  ])
+    refuses(
+      variant(inBody(`<div class="${v}">x</div>`)),
+      /script or data url/,
+      v,
+    );
+  // words attributes may say anything, links are judged as links
+  assert.deepEqual(
+    findings(variant(inBody('<div title="javascript: is a word">x</div>'))),
+    [],
+  );
+  refuses(
+    variant(inBody('<a href="jav&#9;ascript:x">x</a>')),
+    /not one derived|hidden|external|script/,
+    "href",
+  );
+  for (const a of ["class", "data-x", "id"])
+    refuses(
+      variant(inBody(`<div ${a}="url(assets/1.png)">x</div>`)),
+      /may not hold url\(/,
+      a,
+    );
+  refuses(
+    variant(inBody('<div class="image-set(x)">x</div>')),
+    /may not hold url\(/,
+    "image-set",
+  );
+});
+
+test("R96 P10: placeholder text is found in alt, title, aria-label, meta content and the title, after decoding and across tags", () => {
+  const ph = /placeholder text/;
+  refuses(
+    variant(inBody('<img src="assets/1.png" alt="[COMPANY NAME]">')),
+    ph,
+    "alt",
+  );
+  refuses(
+    variant(inBody('<div title="{{ phone }}">x</div>')),
+    ph,
+    "title attr",
+  );
+  refuses(
+    variant(inBody('<div aria-label="Lorem ipsum">x</div>')),
+    ph,
+    "aria-label",
+  );
+  refuses(
+    variant((h) =>
+      h.replace(
+        "<title>",
+        '<meta name="description" content="lorem ipsum"><title>',
+      ),
+    ),
+    ph,
+    "meta content",
+  );
+  refuses(
+    variant((h) => h.replace("</title>", " [YOUR NAME]</title>")),
+    ph,
+    "title",
+  );
+  refuses(variant(inBody("<p>&#91;COMPANY NAME&#93;</p>")), ph, "references");
+  refuses(variant(inBody("<p>LOR<b>EM</b> IPSUM</p>")), ph, "split by a tag");
+  refuses(variant(inBody("<p>[ AB C]</p>")), ph, "digits and spaces first");
+  assert.deepEqual(findings(variant(inBody("<p>[ok] [x1]</p>"))), []);
+});
+
+test("R96 P11: no text outside body", () => {
+  refuses(
+    variant((h) => h.replace("</head>", "stray words</head>")),
+    /inside <body>/,
+    "text in head",
+  );
+  refuses(
+    variant((h) => h.replace("<body", "stray words<body")),
+    /inside <body>/,
+    "text in html",
+  );
+});
+
+test("R96 P12: manifest.json is never an img src, a link target or a css url()", () => {
+  refuses(
+    variant(inBody('<img src="manifest.json" alt="x">')),
+    /json file/,
+    "img src",
+  );
+  refuses(
+    variant(inBody('<a href="manifest.json">x</a>')),
+    /json file/,
+    "a href",
+  );
+  refuses(
+    variant(cssStyle(".a{background:url(manifest.json)}")),
+    /json file/,
+    "css url",
+  );
+  refuses(
+    variant((h) =>
+      h.replace("<title>", '<link rel="icon" href="manifest.json"><title>'),
+    ),
+    /json file/,
+    "icon link",
+  );
+});
+
+test("R96 N3: a css property group without a comment is its own group", async () => {
+  const gen = await import("../scripts/gen-site-tables.mjs");
+  const src = `pub const CSS_PROPERTIES: &[&[&str]] = &[
+    // First group.
+    &[
+        "a",
+        "b",
+    ],
+    &[
+        "c",
+    ],
+    // Third group.
+    &["d"],
+];`;
+  const g = gen.nestedGroups(src, "CSS_PROPERTIES");
+  assert.deepEqual(
+    g.map((x) => x.names),
+    [["a", "b"], ["c"], ["d"]],
+  );
+  assert.equal(g[0].title, "First group");
+  assert.equal(g[2].title, "Third group");
+  assert.ok(g[1].title.length > 0 && g[1].title !== g[0].title);
+});
+
+test("R96 N2: every number and word list in the job prompts comes from the generated tables", async () => {
+  const { LIMITS, CHECKER } = await import("../lib/site-tables.generated.mjs");
+  const fmt = (n) => n.toLocaleString("en-US");
+  const MiB = 1048576;
+  const L = LIMITS;
+  const phrases = [
+    `${fmt(L.pageElements)} elements`,
+    `${fmt(L.pageTextBytes)} bytes of text`,
+    `${fmt(L.cssPageBytes)} bytes of CSS`,
+    `${L.cssBundleBytes / MiB} MiB in the bundle`,
+    `${L.cssShadowPx} px`,
+    `${L.cssShadowLayers} layers`,
+    `${L.cssFontFamilyNames} names and ${L.cssFontFamilyBytes} bytes in a \`font-family\``,
+    `${L.cssFamiliesPerBundle} font families and ${L.cssFontFacesPerBundle} \`@font-face\` rules`,
+    `${L.cssContentBytes} bytes`,
+    `${L.cssNesting} deep`,
+    `${L.svgReferenceCap} \`url(#...)\` references`,
+    `${L.svgContainerCap} children`,
+    `${fmt(L.svgElementCap)} svg elements`,
+    `${L.pageStylesheetLinks} stylesheet links`,
+    `${L.imageMaxPixels / MiB} megapixels each`,
+    `${L.pageMaxPixels / MiB} per page`,
+    `${L.pageMaxPixels / MiB} megapixels`,
+    `${MAX_DEPTH} levels`,
+    `at most ${fmt(L.max_files)} files, ${L.max_total_bytes / MiB} MB in all, ${L.max_file_bytes / MiB} MB for one file`,
+    `at most ${L.cssFontFamilyBytes} bytes as a whole value`,
+  ];
+  const allowed = new Set();
+  for (const v of [
+    ...Object.values(L),
+    ...Object.values(L).map((v) => v / MiB),
+    MAX_DEPTH,
+    L.max_total_bytes / MiB,
+  ]) {
+    allowed.add(String(v));
+    allowed.add(fmt(v));
+  }
+  for (const f of ["job-build-preview.md", "job-change-preview.md"]) {
+    const t = readFileSync(join(PACK, f), "utf8");
+    const step = t
+      .split("\n")
+      .find((l) => l.startsWith("4. Build the website."));
+    assert.ok(step, `${f} has step 4`);
+    for (const p of phrases) assert.ok(step.includes(p), `${f} says: ${p}`);
+    // word lists
+    for (const w of CHECKER.cssTransitionProperties)
+      assert.ok(
+        step.includes(`\`${w}\``),
+        `${f} names the transition property ${w}`,
+      );
+    for (const w of ["serif", "sans-serif", "system-ui"])
+      assert.ok(
+        CHECKER.genericFamilies.includes(w),
+        `${w} is a generic family`,
+      );
+    for (const w of CHECKER.imageExtensions)
+      assert.ok(step.includes(`\`${w}\``), `${f} names the image type ${w}`);
+    for (const w of CHECKER.cssAtRules.filter((x) => !x.includes("webkit")))
+      assert.ok(step.includes(`\`@${w}\``), `${f} names the at-rule ${w}`);
+    for (const w of [
+      "filter",
+      "backdrop-filter",
+      "mix-blend-mode",
+      "clip-path",
+      "mask",
+      "columns",
+      "stroke-dasharray",
+      "stroke-dashoffset",
+    ])
+      assert.ok(
+        CHECKER.cssNeverProperties.includes(w),
+        `${w} is a never property`,
+      );
+    const allProps = new Set(CHECKER.cssPropertyGroups.flatMap((g) => g.names));
+    for (const w of [
+      "background-blend-mode",
+      "perspective",
+      "will-change",
+      "contain",
+      "content-visibility",
+      "all",
+    ])
+      assert.ok(!allProps.has(w), `${w} is not an allowed property`);
+    // no stale number: every number of 4 or more in step 4 must come from the tables
+    const text = step
+      .replace(/http:\/\/[^\s`]+/g, "")
+      .replace(/6\.5e1px/g, "")
+      .replace(/\bcom1\b/g, "");
+    for (const n of text.match(/\d[\d,]*/g)) {
+      const value = Number(n.replace(/,/g, ""));
+      if (value < 4) continue;
+      assert.ok(allowed.has(n), `${f}: the number ${n} is not a table value`);
+    }
+  }
+});
+
+test("R96 N2/P1: the namespace strings in the contract are the ones in the checker source", () => {
+  const rust = readFileSync(
+    join(PACK, "../../../crates/ss-sitecheck/src/checks/html.rs"),
+    "utf8",
+  );
+  const contract = readFileSync(join(PACK, "bundle-contract.md"), "utf8");
+  for (const ns of [
+    "http://www.w3.org/2000/svg",
+    "http://www.w3.org/1999/xlink",
+  ]) {
+    assert.ok(rust.includes(`"${ns}"`), `the checker names ${ns}`);
+    assert.ok(contract.includes(ns), `the contract names ${ns}`);
+  }
+});
+
+test("R96: the contract lists what the lint does not check", () => {
+  const contract = readFileSync(join(PACK, "bundle-contract.md"), "utf8");
+  for (const n of [
+    "**The lint does not check** (R96)",
+    "the site checker is the final word",
+    "html token caps",
+    "Character references",
+    "Anything the checker adds later",
+  ])
+    assert.ok(contract.includes(n), `the contract says: ${n}`);
 });

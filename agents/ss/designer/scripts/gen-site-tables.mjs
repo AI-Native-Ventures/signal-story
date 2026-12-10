@@ -121,6 +121,36 @@ function groups(src, name) {
     names: g.names,
   }));
 }
+/**
+ * The inner arrays of an array of arrays (`&[ &[..], &[..] ]`): one group per inner array, the
+ * title is the comment lines just before it, so a group without a comment is still its own group.
+ */
+export function nestedGroups(src, name) {
+  const raw = initializer(src, name, true).replace(/^&\[/, "");
+  const out = [];
+  let pending = [];
+  let cur = null;
+  for (const line of raw.split("\n")) {
+    const t = line.trim();
+    if (t.startsWith("//")) {
+      if (!cur) pending.push(t.replace(/^\/\/\s?/, ""));
+    } else if (t.startsWith("&[")) {
+      cur = { comment: pending, names: strings(t) };
+      pending = [];
+      out.push(cur);
+    } else if (t.startsWith("]")) {
+      cur = null;
+    } else if (cur) {
+      cur.names.push(...strings(t));
+    }
+  }
+  return out.map((g, i) => ({
+    title: g.comment.length
+      ? groupTitle(g.comment.join(" "))
+      : `More properties (group ${i + 1})`,
+    names: g.names,
+  }));
+}
 function groupTitle(comment) {
   const c = comment.replace(/^Added by R90b:.*/, "Added in R90b");
   const first = c.split(/[.(]/)[0].trim();
@@ -156,7 +186,7 @@ export function readRust(repo = REPO) {
     htmlAttributes[m[1]] = strings(m[2]);
 
   const elementGroups = groups(allow, "HTML_ELEMENTS");
-  const cssGroups = groups(allow, "CSS_PROPERTIES");
+  const cssGroups = nestedGroups(allow, "CSS_PROPERTIES");
   // CSS_PROPERTIES is an array of arrays: groups() reads each `&[...]` run as names.
   const MB = 1024 * 1024;
   const env = { MB, MEGAPIXEL: number(allow, "MEGAPIXEL", { MB }) };
@@ -199,6 +229,9 @@ export function readRust(repo = REPO) {
         initializer(allow, "CSS_TRANSITION_PROPERTIES"),
       ),
       genericFamilies: strings(initializer(css, "GENERIC_FAMILIES")),
+      cssColorFunctions: strings(initializer(css, "COLOR_FUNCTIONS")),
+      cssHeadElements: strings(initializer(css, "HEAD_ELEMENTS")),
+      cssSizeWords: strings(initializer(css, "SIZE_WORDS")),
       allowedExtensions: strings(initializer(limits, "ALLOWED_EXTENSIONS")),
       imageExtensions: strings(initializer(limits, "IMAGE_EXTENSIONS")),
       reservedDeviceNames: strings(
@@ -339,6 +372,7 @@ export function contractBlock(rust) {
     `- A file path is refused (\`path_traversal\`) when it is empty, longer than ${L.max_path_len} bytes, more than ${L.max_path_depth} segments deep, starts with \`/\`, has an empty, \`.\` or \`..\` segment, holds a backslash, a colon, a control character, an invisible or direction changing character (${c.invisibleRanges.map(([a, b]) => (a === b ? hex(a) : `${hex(a)} to ${hex(b)}`)).join(", ")}), or any of ${tick(c.windowsReservedChars)}.`,
     `- A path segment may not end in a dot or a space, and its name before the first dot (trailing spaces ignored, any case) may not be a Windows device name: ${tick(c.reservedDeviceNames)}. So \`aux.png\`, \`nul .css\` and \`assets/posts/com1.png\` are refused.`,
     "- Two paths that are the same once case and unicode form are ignored are refused (a case collision).",
+    `- \`manifest.json\` has at most ${num(L.max_manifest_bytes)} bytes (${L.max_manifest_bytes / 1048576} MiB). A page has at most ${num(L.max_html_tokens)} html tokens (tags, comments and text runs), ${num(L.max_html_tokens_total)} in the whole bundle. A tag carries at most ${L.max_tag_attributes} attributes (repeats count) and no attribute value is longer than ${num(L.max_attr_value_bytes)} bytes.`,
     "",
     "**Stricter than the checker, on purpose**",
     "",

@@ -784,6 +784,39 @@ export const CHECKER = {
     "small-caption",
     "status-bar"
   ],
+  "cssColorFunctions": [
+    "rgb",
+    "rgba",
+    "hsl",
+    "hsla",
+    "hwb",
+    "lab",
+    "lch",
+    "oklab",
+    "oklch",
+    "color",
+    "color-mix"
+  ],
+  "cssHeadElements": [
+    "head",
+    "title",
+    "meta",
+    "link",
+    "style",
+    "script"
+  ],
+  "cssSizeWords": [
+    "xx-small",
+    "x-small",
+    "small",
+    "medium",
+    "large",
+    "x-large",
+    "xx-large",
+    "xxx-large",
+    "smaller",
+    "larger"
+  ],
   "allowedExtensions": [
     "html",
     "css",

@@ -35,19 +35,10 @@ export const CSS_TRANSITION_PROPERTIES = new Set(
 export const CSS_KEYFRAME_PROPERTIES = new Set(["transform", "opacity"]);
 /** Font family words that are free, only as the exact lower case unquoted word (R93). */
 export const GENERIC_FAMILIES = new Set(CHECKER.genericFamilies);
-const SIZE_WORDS = new Set([
-  "xx-small",
-  "x-small",
-  "small",
-  "medium",
-  "large",
-  "x-large",
-  "xx-large",
-  "xxx-large",
-  "larger",
-  "smaller",
-]);
-const HEAD_TYPES = ["head", "title", "meta", "link", "style", "script"];
+const SIZE_WORDS = new Set(CHECKER.cssSizeWords);
+const HEAD_TYPES = CHECKER.cssHeadElements;
+/** The only functions that may sit in a shadow value. */
+const COLOR_FUNCTIONS = new Set(CHECKER.cssColorFunctions);
 
 /** A new counter object for the whole-bundle css caps (families and @font-face rules). */
 export const newCssStats = () => ({
@@ -267,6 +258,55 @@ export function cssUrlTargets(css) {
   return targets;
 }
 
+/**
+ * Problems in the image-set() entries (the checker's css_image_set_entry): each entry is a
+ * quoted local file or a url(), then at most one resolution like 2x. A bare path is refused.
+ */
+export function imageSetProblems(css) {
+  const out = [];
+  for (const set of css.matchAll(/image-set\(/gi)) {
+    let depth = 1;
+    let i = set.index + set[0].length;
+    const start = i;
+    while (i < css.length && depth > 0) {
+      if (css[i] === "(") depth++;
+      else if (css[i] === ")") depth--;
+      i++;
+    }
+    if (depth > 0) {
+      out.push("an image-set( is never closed");
+      continue;
+    }
+    for (const entry of css.slice(start, i - 1).split(",")) {
+      const t = entry.replace(/^[ \n]+|[ \n]+$/g, "");
+      let rest;
+      if (t[0] === '"' || t[0] === "'") {
+        const close = t.indexOf(t[0], 1);
+        if (close < 0) {
+          out.push("a css string in image-set( is never closed");
+          continue;
+        }
+        rest = t.slice(close + 1);
+      } else if (/^url\(/i.test(t)) {
+        const close = t.indexOf(")");
+        rest = close < 0 ? "" : t.slice(close + 1);
+      } else {
+        out.push(
+          `an image-set( entry must be a quoted local file or a url(): ${t}`,
+        );
+        continue;
+      }
+      const tokens = rest.split(/\s+/).filter(Boolean);
+      if (
+        tokens.length > 1 ||
+        (tokens.length === 1 && !/^[0-9.]+x$/.test(tokens[0]))
+      )
+        out.push(`an image-set( entry may only add a resolution like 2x: ${t}`);
+    }
+  }
+  return out;
+}
+
 const familyKey = (item) => {
   const t = item.trim();
   const q = /^(["'])(.*)\1$/s.exec(t);
@@ -308,37 +348,64 @@ const UNIT_PX = {
   q: 96 / 101.6,
 };
 
+/** Does a token start like a number (starts_numeric in the checker)? */
+const startsNumeric = (t) => /^([0-9.+]|-[0-9.])/.test(t);
+/** Split a css length into its number and unit: "12.5px" gives [12.5, "px"] (split_number). */
+function splitNumber(t) {
+  const m =
+    /^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+|[0-9]+\.(?![0-9]))(?:[eE][+-]?[0-9]+)?/.exec(
+      t,
+    );
+  if (!m) return null;
+  const n = Number(m[0].replace(/\.$/, ""));
+  return Number.isNaN(n) ? null : [n, t.slice(m[0].length)];
+}
+/** A css length in px, or null (length_px in the checker). */
+function lengthPx(token) {
+  const parts = splitNumber(token);
+  if (!parts) return null;
+  const [n, unit] = parts;
+  const u = unit.toLowerCase();
+  if (u === "") return n === 0 ? 1 * n : null;
+  return u in UNIT_PX ? n * UNIT_PX[u] : null;
+}
+
 /** Findings for one shadow value. */
 function shadowFindings(property, value, label) {
   const out = [];
-  if (/var\(/i.test(value)) out.push(`${label}: ${property} may not use var()`);
-  if (/(calc|min|max|clamp)\(/i.test(value))
-    out.push(
-      `${label}: ${property} may not use calc(), min(), max() or clamp()`,
-    );
+  if (/var\(/i.test(value)) return [`${label}: ${property} may not use var()`];
   const layers = splitTop(value, ",");
   if (layers.length > MAX_SHADOW_LAYERS)
     out.push(`${label}: ${property} has more than ${MAX_SHADOW_LAYERS} layers`);
   for (const layer of layers) {
-    const lengths = tokensOf(layer).filter((t) =>
-      /^[+-]?(\d*\.)?\d+[a-z%]*$/i.test(t),
-    );
+    const lengths = [];
+    for (const token of tokensOf(layer)) {
+      const open = token.indexOf("(");
+      if (open >= 0) {
+        const fn = token.slice(0, open).toLowerCase();
+        if (!COLOR_FUNCTIONS.has(fn)) {
+          out.push(
+            `${label}: ${property} may only hold plain lengths and colours: ${token}`,
+          );
+          return out;
+        }
+      } else if (startsNumeric(token)) lengths.push(token);
+    }
     // offset-x offset-y blur spread: blur and spread are the third and fourth length
-    for (const t of lengths.slice(2, 4)) {
-      const m = /^([+-]?(?:\d*\.)?\d+)([a-z%]*)$/i.exec(t);
-      const n = Number(m[1]);
-      const unit = m[2].toLowerCase();
-      if (unit === "") {
-        if (n !== 0)
-          out.push(`${label}: ${property} has a unitless number ${t}`);
-      } else if (!(unit in UNIT_PX))
+    for (const token of lengths.slice(2)) {
+      const px = lengthPx(token);
+      if (px === null) {
         out.push(
-          `${label}: ${property} uses the unit ${unit}, only px, em, rem, pt, pc, in, cm, mm and q`,
+          `${label}: ${property} blur and spread must be in px, em, rem, pt, pc, in, cm, mm or q (or a plain 0): ${token}`,
         );
-      else if (Math.abs(n) * UNIT_PX[unit] > CSS_SHADOW_PX)
+        return out;
+      }
+      if (Math.abs(px) > CSS_SHADOW_PX) {
         out.push(
-          `${label}: ${property} has a blur or spread over ${CSS_SHADOW_PX} px`,
+          `${label}: ${property} has a blur or spread over ${CSS_SHADOW_PX} px: ${token}`,
         );
+        return out;
+      }
     }
   }
   return out;
@@ -372,14 +439,15 @@ function transitionFindings(property, value, label) {
 }
 
 /** The family counting for one font-family value or the family part of a font shorthand. */
-function familyFindings(property, familyText, label, stats) {
+function familyFindings(property, familyText, wholeValue, label, stats) {
   const out = [];
   const items = splitTop(familyText, ",").filter((x) => x.trim() !== "");
   if (items.length > CSS_FONT_FAMILY_NAMES)
     out.push(
       `${label}: ${property} has more than ${CSS_FONT_FAMILY_NAMES} names`,
     );
-  if (Buffer.byteLength(familyText) > CSS_FONT_FAMILY_BYTES)
+  // the byte cap is on the whole value, size and weight of a font shorthand included
+  if (Buffer.byteLength(wholeValue) > CSS_FONT_FAMILY_BYTES)
     out.push(
       `${label}: ${property} is longer than ${CSS_FONT_FAMILY_BYTES} bytes`,
     );
@@ -431,6 +499,7 @@ export function checkCss(
       onUrl(t);
     }
   }
+  for (const e of imageSetProblems(css)) out.push(`${label}: ${e}`);
   const { errors, declarations, atRules } = walkCss(css);
   for (const e of errors) out.push(`${label}: ${e}`);
   for (const at of atRules) {
@@ -476,6 +545,7 @@ export function checkCss(
         ...familyFindings(
           d.property,
           p === "font" ? shorthandFamily(value) : value,
+          value,
           label,
           stats,
         ),
