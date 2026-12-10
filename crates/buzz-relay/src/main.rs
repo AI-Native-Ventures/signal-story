@@ -854,6 +854,7 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         let offline_pool = state.db.ss_writer_pool().clone();
         let cancel = state.community_revalidator_cancel.clone();
         tokio::spawn(run_periodic_until_cancelled(
+            "ss.offline_check",
             buzz_relay::ss::computers::OFFLINE_CHECK_EVERY,
             cancel,
             move || {
@@ -862,6 +863,38 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
             },
         ));
         info!("Signal Story offline check started");
+    }
+
+    // Signal Story Phase 3 background jobs (laptop takeover and every later Phase 3 worker): each
+    // relay machine ticks each worker on its own period. A worker takes its own advisory lock, so
+    // only one machine does the work. Adding a worker is one line in `ss::p3::workers()`, with no
+    // change here. Only on a Signal Story deployment, like the connection check scheduler.
+    if state.config.ss.env != buzz_relay::config::SsEnv::Unset {
+        for worker in buzz_relay::ss::p3::workers() {
+            let pool = state.db.ss_writer_pool().clone();
+            let cancel = state.community_revalidator_cancel.clone();
+            let name = worker.name;
+            let tick = Arc::clone(&worker.tick);
+            tokio::spawn(run_periodic_until_cancelled(
+                name,
+                worker.every,
+                cancel,
+                move || {
+                    let pool = pool.clone();
+                    let tick = Arc::clone(&tick);
+                    async move {
+                        if let Err(error) = tick(pool).await {
+                            tracing::error!(
+                                worker = name,
+                                error = %error,
+                                "a Signal Story worker tick failed; it runs again next tick"
+                            );
+                        }
+                    }
+                },
+            ));
+            info!(worker = name, "Signal Story Phase 3 worker started");
+        }
     }
 
     // Cloud agents: durable journal of Fly operations (idle without a host).
@@ -1379,7 +1412,7 @@ async fn run_community_revalidator(
     period: std::time::Duration,
     cancel: CancellationToken,
 ) {
-    run_periodic_until_cancelled(period, cancel, || async {
+    run_periodic_until_cancelled("community_revalidator", period, cancel, || async {
         let closed = state.revalidate_live_communities().await;
         if closed > 0 {
             tracing::info!(
@@ -1391,7 +1424,15 @@ async fn run_community_revalidator(
     .await;
 }
 
+/// Run `tick` every `period` until `cancel` fires.
+///
+/// A tick that panics is caught, logged as an error naming `task`, and the loop carries on with
+/// the next period: one bad tick must not end a background job for the life of the process. A
+/// tick runs inline (it borrows what it needs, so it is not spawned), and a panic is caught while
+/// it is polled. The cancel token is checked between ticks, so the loop stops promptly once the
+/// running tick returns.
 async fn run_periodic_until_cancelled<Tick, TickFuture>(
+    task: &'static str,
     period: std::time::Duration,
     cancel: CancellationToken,
     mut tick: Tick,
@@ -1399,13 +1440,31 @@ async fn run_periodic_until_cancelled<Tick, TickFuture>(
     Tick: FnMut() -> TickFuture,
     TickFuture: std::future::Future<Output = ()>,
 {
+    use futures_util::FutureExt;
+
     let mut interval = tokio::time::interval(period);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
             biased;
             _ = cancel.cancelled() => break,
-            _ = interval.tick() => tick().await,
+            _ = interval.tick() => {
+                // The closure itself is called inside the guard too, so a panic while building
+                // the future is caught the same way.
+                let run = std::panic::AssertUnwindSafe(async { tick().await });
+                if let Err(panic) = run.catch_unwind().await {
+                    let message = panic
+                        .downcast_ref::<&str>()
+                        .map(|m| (*m).to_owned())
+                        .or_else(|| panic.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "a non-text panic".to_owned());
+                    tracing::error!(
+                        task,
+                        panic = %message,
+                        "a background tick panicked; it runs again next period"
+                    );
+                }
+            }
         }
     }
 }
@@ -2275,12 +2334,17 @@ mod tests {
         let count_for_tick = Arc::clone(&tick_count);
         let task_cancel = cancel.clone();
         let task = tokio::spawn(async move {
-            run_periodic_until_cancelled(Duration::from_secs(300), task_cancel, move || {
-                let count = Arc::clone(&count_for_tick);
-                async move {
-                    count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                }
-            })
+            run_periodic_until_cancelled(
+                "test",
+                Duration::from_secs(300),
+                task_cancel,
+                move || {
+                    let count = Arc::clone(&count_for_tick);
+                    async move {
+                        count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                },
+            )
             .await;
         });
 
@@ -2291,6 +2355,55 @@ mod tests {
             .expect("loop must not wait for the next interval")
             .expect("loop task");
         assert!(tick_count.load(std::sync::atomic::Ordering::Relaxed) <= 1);
+    }
+
+    /// A tick that panics on its first run must not end the loop: the next period runs the tick
+    /// again, and the loop still stops on cancel. Covers the offline check and every worker.
+    #[tokio::test(start_paused = true)]
+    async fn a_panicking_tick_runs_again_next_period_and_cancel_still_stops_the_loop() {
+        let cancel = CancellationToken::new();
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let runs_for_tick = Arc::clone(&runs);
+        let task_cancel = cancel.clone();
+        let task = tokio::spawn(async move {
+            run_periodic_until_cancelled(
+                "test.panics_once",
+                Duration::from_secs(60),
+                task_cancel,
+                move || {
+                    let runs = Arc::clone(&runs_for_tick);
+                    async move {
+                        let run = runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        if run == 0 {
+                            panic!("the first tick panics");
+                        }
+                    }
+                },
+            )
+            .await;
+        });
+
+        // The first interval tick fires at once and panics.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(
+            !task.is_finished(),
+            "a panicking tick must not end the loop"
+        );
+
+        // The next period runs the tick again, and again.
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 2);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert!(!task.is_finished());
+
+        // Cancel still stops it promptly.
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_millis(1), task)
+            .await
+            .expect("the loop must stop on cancel")
+            .expect("the loop task must not have panicked");
     }
 
     async fn audit_writer_pool_installs_timeouts_and_bounds_advisory_lock_waits() {
