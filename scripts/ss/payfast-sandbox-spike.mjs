@@ -14,8 +14,13 @@
 //   5. It never prints or writes a merchant id, key, passphrase, card number or
 //      token. Everything that leaves this process goes through scrub() and
 //      assertClean() first. The signed checkout form (which must carry the
-//      merchant key to the PayFast page) is served from memory on 127.0.0.1 and
-//      is never written to disk or printed.
+//      merchant key to the PayFast page) is served from memory by its own
+//      listener on a separate 127.0.0.1 port, behind a random per-run path
+//      printed only in the local terminal. The ITN listener, the only port meant
+//      for a tunnel, has no route that returns it. It is never written to disk.
+//   6. Evidence is never overwritten or dropped: every ITN and refund response
+//      goes to its own file (name.json, name.2.json, ...), and the scrubbed
+//      summary or body is printed BEFORE any file is written.
 //
 // Commands (run with ./bin/node scripts/ss/payfast-sandbox-spike.mjs <command>):
 //   plan           print the checkout fields with credentials hidden (no network)
@@ -367,7 +372,7 @@ function scrubDigits(text) {
     .join(TOKEN_PLACEHOLDER);
 }
 
-function scrubString(text, secrets, key) {
+function scrubString(text, secrets, key, keep) {
   if (text === "") {
     return text;
   }
@@ -392,26 +397,30 @@ function scrubString(text, secrets, key) {
       }
     }
   }
+  // A whole-value uuid under a kept key (refund calls only) stays readable.
+  if (keep?.has(key) && UUID_ONLY.test(out)) {
+    return out;
+  }
   out = out.replace(UUID_RE, TOKEN_PLACEHOLDER);
   out = out.replace(EMAIL_RE, EMAIL_PLACEHOLDER);
   return scrubDigits(out);
 }
 
 /** Deep copy with every secret, token, card-like number and buyer detail replaced. */
-export function scrub(node, secrets, key = "") {
+export function scrub(node, secrets, key = "", keep = undefined) {
   if (Array.isArray(node)) {
-    return node.map((item) => scrub(item, secrets, key));
+    return node.map((item) => scrub(item, secrets, key, keep));
   }
   if (node !== null && typeof node === "object") {
     return Object.fromEntries(
-      Object.entries(node).map(([k, v]) => [k, scrub(v, secrets, k)]),
+      Object.entries(node).map(([k, v]) => [k, scrub(v, secrets, k, keep)]),
     );
   }
   if (typeof node === "number") {
     return /\d{13,}/.test(String(node)) ? DIGITS_REMOVED : node;
   }
   if (typeof node === "string") {
-    return scrubString(node, secrets, key.toLowerCase());
+    return scrubString(node, secrets, key.toLowerCase(), keep);
   }
   return node;
 }
@@ -420,14 +429,17 @@ export function scrub(node, secrets, key = "") {
  * Last line of defence before anything is written or printed. Throws without
  * echoing the offending value.
  */
-export function assertClean(text, secrets) {
+export function assertClean(text, secrets, allowUuids = new Set()) {
   // Covers plain runs and spaced or dashed card-style runs (13 to 19 digits).
-  const withoutPlaceholder = text.split(TOKEN_PLACEHOLDER).join("");
+  let withoutPlaceholder = text.split(TOKEN_PLACEHOLDER).join("");
+  for (const kept of allowUuids) {
+    withoutPlaceholder = withoutPlaceholder.split(kept).join("");
+  }
   if (new RegExp(DIGIT_RUN_RE.source).test(withoutPlaceholder)) {
     throw new Error("not clean: a run of 13 or more digits");
   }
   for (const uuid of text.match(UUID_RE) ?? []) {
-    if (uuid !== TOKEN_PLACEHOLDER) {
+    if (uuid !== TOKEN_PLACEHOLDER && !allowUuids.has(uuid.toLowerCase())) {
       throw new Error("not clean: a token-shaped value");
     }
   }
@@ -448,10 +460,43 @@ export function assertClean(text, secrets) {
 }
 
 /** Serialise, check, and return text that is safe to print or write. */
-export function safeJson(value, secrets) {
-  const text = `${JSON.stringify(scrub(value, secrets), null, 2)}\n`;
-  assertClean(text, secrets);
+export function safeJson(value, secrets, keepIdKeys = undefined) {
+  const scrubbed = scrub(value, secrets, "", keepIdKeys);
+  const text = `${JSON.stringify(scrubbed, null, 2)}\n`;
+  assertClean(text, secrets, keptIds(scrubbed, keepIdKeys));
   return text;
+}
+
+/**
+ * Refund ids stay readable so refund-status can be run from the output. The
+ * script tells them apart from payment tokens by field name, in refund calls
+ * only: a uuid under id, payment_id or refund_id is kept, a uuid anywhere else
+ * and anything under a token key is replaced. A refund response holds no
+ * subscription token, but review a refund fixture before committing it.
+ */
+export const REFUND_KEEP_KEYS = new Set(["id", "payment_id", "refund_id"]);
+
+function keptIds(node, keep, key = "", found = new Set()) {
+  if (!keep) {
+    return found;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      keptIds(item, keep, key, found);
+    }
+  } else if (node !== null && typeof node === "object") {
+    for (const [k, v] of Object.entries(node)) {
+      keptIds(v, keep, k.toLowerCase(), found);
+    }
+  } else if (
+    typeof node === "string" &&
+    keep.has(key) &&
+    UUID_ONLY.test(node)
+  ) {
+    found.add(node);
+    found.add(node.toLowerCase());
+  }
+  return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -467,9 +512,32 @@ function classify(fields, expect) {
 }
 
 /**
- * Verify, scrub and write one ITN. Returns a printable summary that holds only
- * non-secret facts. `postback` posts the fields back to PayFast for validation;
- * tests pass a stub, the real run passes postbackToSandbox.
+ * Write text to the first free name: base.json, base.2.json, base.3.json, and
+ * so on. Evidence is never overwritten and a repeat never fails because an
+ * earlier file exists. Creation is exclusive, so two writers cannot collide.
+ */
+export function writeUnique(dir, base, text) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (let n = 1; n <= 1000; n += 1) {
+    const file = path.join(dir, n === 1 ? `${base}.json` : `${base}.${n}.json`);
+    try {
+      fs.writeFileSync(file, text, { flag: "wx" });
+      return file;
+    } catch (e) {
+      if (e.code !== "EEXIST") {
+        throw e;
+      }
+    }
+  }
+  throw new Error(`no free file name for ${base}`);
+}
+
+/**
+ * Verify, scrub and write one ITN. The scrubbed summary (non-secret facts
+ * only) goes to `onSummary` BEFORE anything is written, so a failed write
+ * cannot lose what the terminal showed. Each ITN gets its own file. `postback`
+ * posts the fields back to PayFast for validation; tests pass a stub, the real
+ * run passes postbackToSandbox.
  */
 export async function recordItn({
   rawBody,
@@ -479,7 +547,7 @@ export async function recordItn({
   outDir,
   postback,
   now = () => new Date(),
-  overwrite = false,
+  onSummary = () => {},
 }) {
   const segments = rawBody.split("&").filter((s) => s !== "");
   const pairs = [...new URLSearchParams(rawBody)];
@@ -514,20 +582,17 @@ export async function recordItn({
     postback: postbackResult,
     fields,
   };
-  const text = safeJson(fixture, credentials);
-  fs.mkdirSync(outDir, { recursive: true });
-  const file = path.join(outDir, `${name}.json`);
-  fs.writeFileSync(file, text, { flag: overwrite ? "w" : "wx" });
   const f = scrub(fields, credentials);
-  return {
-    name,
-    file,
-    summary:
-      `ITN recorded as ${name}.json: payment_status=${f.payment_status ?? "-"} ` +
-      `amount_gross=${f.amount_gross ?? "-"} m_payment_id=${f.m_payment_id ?? "-"} ` +
-      `pf_payment_id=${f.pf_payment_id ?? "-"} token=${fields.token ? "present" : "absent"} ` +
-      `signature=${signatureValid ? "valid" : "INVALID"} postback=${postbackResult}`,
-  };
+  const summary =
+    `ITN received (${name}) at ${scrub(requestUrl, credentials)}: payment_status=${f.payment_status ?? "-"} ` +
+    `amount_gross=${f.amount_gross ?? "-"} m_payment_id=${f.m_payment_id ?? "-"} ` +
+    `pf_payment_id=${f.pf_payment_id ?? "-"} token=${fields.token ? "present" : "absent"} ` +
+    `signature=${signatureValid ? "valid" : "INVALID"} postback=${postbackResult}`;
+  assertClean(summary, credentials);
+  onSummary(summary);
+  const text = safeJson(fixture, credentials);
+  const file = writeUnique(outDir, name, text);
+  return { name, file, summary };
 }
 
 /** Real postback: PayFast's validate endpoint must answer exactly VALID. */
@@ -547,40 +612,21 @@ export function postbackToSandbox(fetchImpl) {
 }
 
 /**
- * The local server. /itn takes PayFast's notification (reachable through the
- * person's tunnel). /checkout serves the signed form and answers only when the
- * Host header is loopback, so the tunnel can never expose the merchant key.
+ * The ITN listener. This is the ONLY listener meant to be tunnelled. It has
+ * one route, POST /itn, and no route that returns the checkout form or any
+ * credential, whatever Host header or source address a request carries.
  */
-export function createSpikeServer({
+export function createItnServer({
   credentials,
-  checkout,
   outDir,
   expect,
   postback,
   log,
   now,
-  overwrite,
 }) {
   const pending = new Set();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://placeholder.invalid");
-    const hostHeader = (req.headers.host ?? "").toLowerCase();
-    const port = server.address()?.port;
-    const loopback =
-      hostHeader === `127.0.0.1:${port}` || hostHeader === `localhost:${port}`;
-    if (
-      req.method === "GET" &&
-      url.pathname === "/checkout" &&
-      checkout &&
-      loopback
-    ) {
-      res.writeHead(200, {
-        "content-type": "text/html; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      res.end(checkoutPage(checkout));
-      return;
-    }
     if (req.method === "POST" && url.pathname === "/itn") {
       const chunks = [];
       let size = 0;
@@ -607,11 +653,11 @@ export function createSpikeServer({
           outDir,
           postback,
           now,
-          overwrite,
+          onSummary: log,
         })
-          .then((r) => log(r.summary))
+          .then((r) => log(`  saved as ${path.basename(r.file)}`))
           .catch((e) =>
-            log(`ITN not recorded: ${scrub(String(e.message), credentials)}`),
+            log(`ITN not saved: ${scrub(String(e.message), credentials)}`),
           )
           .finally(() => pending.delete(job));
         pending.add(job);
@@ -626,6 +672,31 @@ export function createSpikeServer({
     }
   };
   return server;
+}
+
+/**
+ * The checkout listener. It carries the merchant key in the form, so it is a
+ * different server from the ITN listener, on its own loopback port, and the
+ * form sits behind a random per-run path. What this guarantees: the tunnel
+ * (pointed at the ITN port) cannot reach it, and nothing that does not know
+ * the path printed in this terminal can fetch it. What it does not guarantee:
+ * if the owner tunnels THIS port, or shares the printed URL, the key is
+ * exposed. Do not do that.
+ */
+export function createCheckoutServer({ checkout, secretPath }) {
+  const route = `/checkout/${secretPath}`;
+  return http.createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://placeholder.invalid");
+    if (req.method === "GET" && url.pathname === route) {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+      });
+      res.end(checkoutPage(checkout));
+      return;
+    }
+    res.writeHead(404).end();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -720,15 +791,16 @@ Environment (typed by the person running it, never committed or printed):
   SS_PAYFAST_NOTIFY_URL     public https URL that tunnels to the ITN listener (serve)
   SS_PAYFAST_SANDBOX_TOKEN  subscription token from the sandbox dashboard (adhoc, fetch)
   SS_PAYFAST_HOST           optional, must be sandbox.payfast.co.za
-  SS_SPIKE_PORT             optional local port for serve (default: a free port)
+  SS_SPIKE_PORT             optional ITN listener port for serve (the one to tunnel)
+  SS_SPIKE_CHECKOUT_PORT    optional checkout page port for serve (never tunnel it)
 
 Commands:
   plan           [--scenario first|tokenise] [--buyer email|cell|none] [--payment-method cc]
                  [--notify-tag a] [--billing-date 2026-12-25]
-  serve          same options, plus [--expect first|recurring] [--out DIR] [--overwrite]
+  serve          same options, plus [--expect first|recurring] [--out DIR]
   adhoc          --amount-cents 1000 [--item-name "Extra pack"]
   fetch
-  refund         --payment-id ID --amount-cents N [--reason text] [--out DIR] [--overwrite]
+  refund         --payment-id ID --amount-cents N [--reason text] [--out DIR]
   refund-status  --refund-id ID
 `;
 
@@ -740,6 +812,17 @@ function checkoutOptions(values) {
     notifyTag: values["notify-tag"],
     billingDate: values["billing-date"],
   };
+}
+
+/** Listen on 127.0.0.1 and reject (instead of crashing) when the port is taken. */
+function listenOnLoopback(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
 }
 
 export async function main(argv, env, io) {
@@ -759,7 +842,6 @@ export async function main(argv, env, io) {
         "billing-date": { type: "string" },
         expect: { type: "string" },
         out: { type: "string" },
-        overwrite: { type: "boolean" },
         "amount-cents": { type: "string" },
         "item-name": { type: "string" },
         "payment-id": { type: "string" },
@@ -807,33 +889,62 @@ export async function main(argv, env, io) {
         notifyBase,
         credentials,
       });
-      const server = createSpikeServer({
+      const itn = createItnServer({
         credentials,
-        checkout,
         outDir,
         expect: values.expect,
         postback: postbackToSandbox(fetchImpl),
         log: out,
         now,
-        overwrite: values.overwrite === true,
       });
-      const port = env.SS_SPIKE_PORT ? Number(env.SS_SPIKE_PORT) : 0;
-      await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
-      const bound = server.address().port;
+      const secretPath = crypto.randomBytes(16).toString("hex");
+      const checkoutServer = createCheckoutServer({ checkout, secretPath });
+      const itnPort = env.SS_SPIKE_PORT ? Number(env.SS_SPIKE_PORT) : 0;
+      const checkoutPort = env.SS_SPIKE_CHECKOUT_PORT
+        ? Number(env.SS_SPIKE_CHECKOUT_PORT)
+        : 0;
+      if (itnPort !== 0 && itnPort === checkoutPort) {
+        throw new Refusal(
+          "SS_SPIKE_PORT and SS_SPIKE_CHECKOUT_PORT must differ (the checkout page must never share the tunnelled port)",
+        );
+      }
+      try {
+        await listenOnLoopback(itn, itnPort);
+        await listenOnLoopback(checkoutServer, checkoutPort);
+      } catch (e) {
+        itn.close();
+        checkoutServer.close();
+        throw e;
+      }
+      const itnBound = itn.address().port;
+      const checkoutBound = checkoutServer.address().port;
       out(
-        `checkout page (this computer only): http://127.0.0.1:${bound}/checkout`,
+        `checkout page (this computer only, never tunnel this port): http://127.0.0.1:${checkoutBound}/checkout/${secretPath}`,
       );
-      out(`ITN listener: point ${notifyBase} at http://127.0.0.1:${bound}`);
+      out(
+        `ITN listener (tunnel only this port): point ${notifyBase} at http://127.0.0.1:${itnBound}`,
+      );
       out(
         `reference: ${checkout.mPaymentId} (scenario ${checkout.scenario}, buyer ${checkout.buyer})`,
       );
       out("press Ctrl+C to stop");
+      const servers = {
+        itn,
+        checkout: checkoutServer,
+        itnPort: itnBound,
+        checkoutPort: checkoutBound,
+        secretPath,
+        close() {
+          itn.close();
+          checkoutServer.close();
+        },
+      };
       if (io.keepRunning === false) {
-        return server;
+        return servers;
       }
       await new Promise((resolve) => {
-        server.on("close", resolve);
-        process.once("SIGINT", () => server.close());
+        itn.on("close", resolve);
+        process.once("SIGINT", () => servers.close());
       });
       return 0;
     }
@@ -901,13 +1012,18 @@ export async function main(argv, env, io) {
         elapsed_ms: r.elapsedMs,
         body: r.json,
       };
-      const text = safeJson(fixture, credentials);
-      fs.mkdirSync(outDir, { recursive: true });
-      const file = path.join(outDir, "refund_response.json");
-      fs.writeFileSync(file, text, { flag: values.overwrite ? "w" : "wx" });
-      out(
-        `refund: http ${r.status} in ${r.elapsedMs} ms, recorded as refund_response.json`,
-      );
+      // Print first: the call is not repeatable, so what PayFast answered must
+      // reach the terminal before any file work can fail.
+      const text = safeJson(fixture, credentials, REFUND_KEEP_KEYS);
+      out(`refund: http ${r.status} in ${r.elapsedMs} ms`);
+      out(safeJson(r.json, credentials, REFUND_KEEP_KEYS));
+      const refundId = scrub(r.json, credentials, "", REFUND_KEEP_KEYS)?.data
+        ?.response?.id;
+      if (typeof refundId === "string" && /^[0-9a-f-]{1,64}$/i.test(refundId)) {
+        out(`refund id (for refund-status --refund-id): ${refundId}`);
+      }
+      const file = writeUnique(outDir, "refund_response", text);
+      out(`  saved as ${path.basename(file)}`);
       return r.status >= 200 && r.status < 300 ? 0 : 1;
     }
 
@@ -923,7 +1039,7 @@ export async function main(argv, env, io) {
       out(
         `refund-status: http ${r.status} in ${r.elapsedMs} ms at ${now().toISOString()}`,
       );
-      out(safeJson(r.json, credentials));
+      out(safeJson(r.json, credentials, REFUND_KEEP_KEYS));
       return r.status >= 200 && r.status < 300 ? 0 : 1;
     }
 

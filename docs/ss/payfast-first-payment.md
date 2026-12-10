@@ -23,7 +23,9 @@ The four recorded fixtures are written by the script itself, scrubbed, when the 
 - It refuses (exit code 2, `refusing: not the sandbox`) unless `SS_PAYFAST_HOST` is unset or exactly `sandbox.payfast.co.za`. Any other value is refused, including `www.payfast.co.za`, `api.payfast.co.za`, other letter case, a port, or a longer host that merely starts with the sandbox name.
 - API calls go to `api.payfast.co.za` only with `testing=true`; every URL passes one check before any request.
 - Merchant id, key and passphrase come only from the environment variables below, typed by the person. They are never read from a file, printed or written.
-- The signed checkout form has to carry the merchant key to the PayFast page. The script serves it from memory on `127.0.0.1` only, answers `/checkout` only when the Host header is loopback (so the public tunnel cannot reach it), and never writes it to disk.
+- The signed checkout form has to carry the merchant key to the PayFast page. `serve` starts two separate listeners, both bound to `127.0.0.1`. The ITN listener (`SS_SPIKE_PORT`) is the only port you tunnel, and it has no route that returns the form, whatever Host header or source address a request carries. The checkout page has its own port (`SS_SPIKE_CHECKOUT_PORT`) and sits behind a random path generated on each run and printed only in your terminal. The form is held in memory and never written to disk.
+- What this guarantees: a tunnel pointed at the ITN port cannot reach the key, and nothing without the printed checkout URL can fetch it. What it does not guarantee: if you tunnel the checkout port, or share the printed checkout URL, the key is exposed. Do neither. The script refuses to start if both ports are set to the same number.
+- Evidence is never overwritten or dropped. Every ITN and every refund response is saved to its own file: `itn_first_payment.json`, then `itn_first_payment.2.json`, `.3.json` and so on (same for `itn_recurring`, `itn_failed` and `refund_response`). The scrubbed ITN summary or refund answer is printed before the file is written, so a failed write cannot lose it.
 - Everything printed or written passes a scrubber and a second check. Tokens become `00000000-0000-4000-8000-000000000000`, any run of 13 to 19 digits (spaced or dashed too) is removed, the merchant id, key and passphrase are removed in raw and encoded form, and buyer details become the sample buyer (Ada, ada@example.test).
 - The sandbox merchant details must be the sandbox account's own. The script cannot tell a live merchant from a sandbox one by its id, so the person must paste sandbox details only.
 
@@ -40,6 +42,7 @@ You need: a PayFast sandbox merchant account (merchant id, merchant key, a passp
    read -s SS_PAYFAST_SANDBOX_KEY; export SS_PAYFAST_SANDBOX_KEY
    read -s SS_PAYFAST_SANDBOX_MERCHANT_ID; export SS_PAYFAST_SANDBOX_MERCHANT_ID
    export SS_SPIKE_PORT=8787
+   export SS_SPIKE_CHECKOUT_PORT=8788
    export SS_PAYFAST_NOTIFY_URL=https://YOUR-TUNNEL-HOST
    ```
 
@@ -50,15 +53,16 @@ You need: a PayFast sandbox merchant account (merchant id, merchant key, a passp
    $env:SS_PAYFAST_SANDBOX_KEY = Read-Host "merchant key"
    $env:SS_PAYFAST_SANDBOX_PASSPHRASE = Read-Host "passphrase"
    $env:SS_SPIKE_PORT = "8787"
+   $env:SS_SPIKE_CHECKOUT_PORT = "8788"
    $env:SS_PAYFAST_NOTIFY_URL = "https://YOUR-TUNNEL-HOST"
    ```
 
-2. Point your tunnel at `http://127.0.0.1:8787` and use its https address as `SS_PAYFAST_NOTIFY_URL` (the host only, no path).
+2. Point your tunnel at `http://127.0.0.1:8787` (the ITN port only, never 8788) and use its https address as `SS_PAYFAST_NOTIFY_URL` (the host only, no path).
 3. Run the commands under each question below. Commands are written with `./bin/node` (the pinned Node 24 on the Mac); on Windows use `node` from Node 24 instead.
-4. Fixtures are written to `crates/buzz-relay/src/ss/p3/pay/fixtures/` by default. Use `--out SOME_FOLDER` for experiments you do not want to keep, and `--overwrite` to replace a fixture on a re-run. Commit only fixtures that the script wrote, and run `./bin/node --test scripts/ss/payfast-sandbox-spike.test.mjs` before committing: it fails if any fixture holds a card-like number, a real token or your merchant id.
+4. Fixtures are written to `crates/buzz-relay/src/ss/p3/pay/fixtures/` by default. Use `--out SOME_FOLDER` for experiments you do not want to keep. A re-run never replaces a fixture; it adds a numbered one beside it (delete the extras you do not want to commit). Commit only fixtures that the script wrote, and run `./bin/node --test scripts/ss/payfast-sandbox-spike.test.mjs` before committing: it fails if any fixture holds a card-like number, a real token or your merchant id.
 5. Paste the script's own summary lines (they hold no secrets) under each question's Evidence heading, and change "Not yet proven" to Yes or No.
 
-Environment variables used: `SS_PAYFAST_SANDBOX_MERCHANT_ID`, `SS_PAYFAST_SANDBOX_KEY`, `SS_PAYFAST_SANDBOX_PASSPHRASE`, `SS_PAYFAST_NOTIFY_URL`, `SS_PAYFAST_SANDBOX_TOKEN` (adhoc and fetch only), `SS_PAYFAST_HOST` (leave unset), `SS_SPIKE_PORT`.
+Environment variables used: `SS_PAYFAST_SANDBOX_MERCHANT_ID`, `SS_PAYFAST_SANDBOX_KEY`, `SS_PAYFAST_SANDBOX_PASSPHRASE`, `SS_PAYFAST_NOTIFY_URL`, `SS_PAYFAST_SANDBOX_TOKEN` (adhoc and fetch only), `SS_PAYFAST_HOST` (leave unset), `SS_SPIKE_PORT` (the ITN listener, tunnel this), `SS_SPIKE_CHECKOUT_PORT` (the checkout page, never tunnel this).
 
 ## The seven questions
 
@@ -77,7 +81,7 @@ Prove it:
 ./bin/node scripts/ss/payfast-sandbox-spike.mjs serve --scenario first --notify-tag first
 ```
 
-Open the printed `http://127.0.0.1:8787/checkout`, continue, pay with the sandbox buyer. The listener prints one line per ITN. Then read the subscription (copy the token from the sandbox dashboard's subscriptions list into `SS_PAYFAST_SANDBOX_TOKEN`):
+Open the printed checkout URL (`http://127.0.0.1:8788/checkout/` followed by a random string, printed each run), continue, pay with the sandbox buyer. The listener prints one line per ITN. Then read the subscription (copy the token from the sandbox dashboard's subscriptions list into `SS_PAYFAST_SANDBOX_TOKEN`):
 
 ```
 ./bin/node scripts/ss/payfast-sandbox-spike.mjs fetch
@@ -152,7 +156,9 @@ Prove it (use the `pf_payment_id` from a recorded first payment ITN, printed in 
 ./bin/node scripts/ss/payfast-sandbox-spike.mjs refund-status --refund-id REFUND_ID_FROM_THE_RESPONSE
 ```
 
-Run again with the full amount for a full refund (use a second test payment, or the sandbox may refuse a second refund on the same payment). `refund_response.json` stores the HTTP status, the time the call took and the scrubbed body. Time to settle is the gap between the `created` time and `refund-status` reporting settled; `refund-status` prints its own timestamp each time you run it.
+The script prints the scrubbed answer and a line `refund id (for refund-status --refund-id): ...` with the id to paste into `refund-status`. Refund ids stay readable; payment tokens never do. The script tells them apart by field name, in refund calls only: a uuid under `id`, `payment_id` or `refund_id` is kept, any uuid anywhere else and anything under a `token` key is replaced. A refund response holds no subscription token, but read a refund fixture before committing it.
+
+Run again with the full amount for a full refund (use a second test payment, or the sandbox may refuse a second refund on the same payment). Each call is saved to its own file (`refund_response.json`, then `refund_response.2.json`), holding the HTTP status, the time the call took and the scrubbed body. Time to settle is the gap between the `created` time and `refund-status` reporting settled; `refund-status` prints its own timestamp each time you run it.
 
 Until proven live, P3-T24 must treat refund timing and partial support as unknown and must keep refunds behind the Needs-a-person flow.
 
@@ -164,14 +170,14 @@ Answer: **Not yet proven on the sandbox.**
 
 Documented, not proven: nothing retrievable in this run. (The checkout form does carry a `notify_url` field, and the existing Colony code sends one per payment; whether PayFast honours it over the dashboard setting is the open point.)
 
-Prove it: in the sandbox dashboard Integration page set a merchant-level ITN URL to your tunnel plus `/itn?tag=merchant`. Then make two payments with different per-payment URLs, keeping each run's fixtures apart:
+Prove it: in the sandbox dashboard Integration page set a merchant-level ITN URL to your tunnel plus `/itn?tag=merchant`. Then make two payments with different per-payment URLs (the fixtures land side by side as numbered files, and each records its own URL path):
 
 ```
-./bin/node scripts/ss/payfast-sandbox-spike.mjs serve --scenario tokenise --notify-tag a --out ./spike-a
-./bin/node scripts/ss/payfast-sandbox-spike.mjs serve --scenario tokenise --notify-tag b --out ./spike-b
+./bin/node scripts/ss/payfast-sandbox-spike.mjs serve --scenario tokenise --notify-tag a
+./bin/node scripts/ss/payfast-sandbox-spike.mjs serve --scenario tokenise --notify-tag b
 ```
 
-Each fixture records the path PayFast called (`request.path`, for example `/itn?tag=a`). Pass test for per-payment: payment a produces an ITN at `/itn?tag=a` and payment b at `/itn?tag=b`. Pass test for "merchant URL also fires": a second ITN for the same payment arrives at `/itn?tag=merchant`. Delete `spike-a` and `spike-b` afterwards (they are scrubbed, but they are scratch).
+Each fixture records the path PayFast called (`request.path`, for example `/itn?tag=a`). Pass test for per-payment: payment a produces an ITN at `/itn?tag=a` and payment b at `/itn?tag=b`. Pass test for "merchant URL also fires": a second ITN for the same payment arrives at `/itn?tag=merchant`. Both ITNs for one payment are saved, because every ITN gets its own file.
 
 Evidence: not recorded yet.
 

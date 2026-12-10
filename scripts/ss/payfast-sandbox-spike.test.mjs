@@ -25,7 +25,9 @@ import {
   assertSandboxHost,
   assertSandboxUrl,
   buildCheckout,
-  createSpikeServer,
+  REFUND_KEEP_KEYS,
+  createCheckoutServer,
+  createItnServer,
   describePlan,
   formEncode,
   loadCredentials,
@@ -62,6 +64,7 @@ const SECRET_VALUES = Object.values(FAKE_ENV);
 const REAL_TOKEN = "3f1c2a9e-5b7d-4e8f-9a1b-2c3d4e5f6a7b";
 const CARD = "4000000000000002";
 const EM_DASH = String.fromCharCode(0x2014);
+const REFUND_ID = "dc0521d3-55fe-469b-8a00-b647310d760f";
 
 const tmpDirs = [];
 function tmp() {
@@ -613,13 +616,12 @@ describe("scrubber", () => {
 
 describe("recorded fixtures in the repository", () => {
   const dir = DEFAULT_FIXTURES_DIR;
-  const allowed = new Set([
-    "signature_vector.json",
-    "itn_first_payment.json",
-    "itn_recurring.json",
-    "itn_failed.json",
-    "refund_response.json",
-  ]);
+  // Repeats are saved as name.2.json, name.3.json and so on.
+  const allowed = (name) =>
+    name === "signature_vector.json" ||
+    /^(itn_first_payment|itn_recurring|itn_failed|refund_response)(\.\d+)?\.json$/.test(
+      name,
+    );
   const realValues = [
     "10000100", // the public sandbox merchant id, still never recorded
     ...Object.entries(process.env)
@@ -629,7 +631,7 @@ describe("recorded fixtures in the repository", () => {
 
   test("the fixtures folder holds only the five known files", () => {
     for (const name of fs.readdirSync(dir)) {
-      assert.ok(allowed.has(name), `unexpected fixture ${name}`);
+      assert.ok(allowed(name), `unexpected fixture ${name}`);
     }
     assert.ok(fs.existsSync(path.join(dir, "signature_vector.json")));
   });
@@ -644,10 +646,31 @@ describe("recorded fixtures in the repository", () => {
           `${name}: merchant or credential value`,
         );
       }
-      for (const uuid of text.match(
-        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
-      ) ?? []) {
-        assert.equal(uuid, TOKEN_PLACEHOLDER, `${name}: token not replaced`);
+      const uuidRe =
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+      const allowedIds = new Set();
+      if (name.startsWith("refund_response")) {
+        // Only refund ids under id, payment_id or refund_id may stay readable.
+        const walk = (node, key) => {
+          if (Array.isArray(node)) {
+            for (const item of node) walk(item, key);
+          } else if (node && typeof node === "object") {
+            for (const [k, v] of Object.entries(node)) walk(v, k);
+          } else if (
+            typeof node === "string" &&
+            REFUND_KEEP_KEYS.has(key) &&
+            /^[0-9a-f-]{36}$/i.test(node)
+          ) {
+            allowedIds.add(node);
+          }
+        };
+        walk(JSON.parse(text), "");
+      }
+      for (const uuid of text.match(uuidRe) ?? []) {
+        assert.ok(
+          uuid === TOKEN_PLACEHOLDER || allowedIds.has(uuid),
+          `${name}: token not replaced`,
+        );
       }
     }
   });
@@ -743,17 +766,55 @@ describe("ITN recorder", () => {
     ]);
   });
 
-  test("never overwrites an existing fixture unless told to", async () => {
+  test("a second ITN of the same kind gets its own file and the first is kept", async () => {
     const outDir = tmp();
     const args = {
       rawBody: itnBody(itnPairs()),
-      requestUrl: "/itn",
+      requestUrl: "/itn?tag=a",
       credentials: FAKE_CREDS,
       outDir,
     };
-    await recordItn(args);
-    await assert.rejects(recordItn(args), /EEXIST/);
-    await assert.doesNotReject(recordItn({ ...args, overwrite: true }));
+    const first = await recordItn(args);
+    const second = await recordItn({
+      ...args,
+      requestUrl: "/itn?tag=merchant",
+    });
+    const third = await recordItn(args);
+    assert.deepEqual(fs.readdirSync(outDir).sort(), [
+      "itn_first_payment.2.json",
+      "itn_first_payment.3.json",
+      "itn_first_payment.json",
+    ]);
+    assert.equal(path.basename(first.file), "itn_first_payment.json");
+    assert.equal(path.basename(second.file), "itn_first_payment.2.json");
+    assert.equal(path.basename(third.file), "itn_first_payment.3.json");
+    assert.equal(
+      JSON.parse(fs.readFileSync(first.file, "utf8")).request.path,
+      "/itn?tag=a",
+    );
+    assert.equal(
+      JSON.parse(fs.readFileSync(second.file, "utf8")).request.path,
+      "/itn?tag=merchant",
+    );
+  });
+
+  test("the scrubbed summary is shown before the write, so a failed write loses nothing", async () => {
+    const dir = tmp();
+    const notADirectory = path.join(dir, "file-in-the-way");
+    fs.writeFileSync(notADirectory, "x");
+    const seen = [];
+    await assert.rejects(
+      recordItn({
+        rawBody: itnBody(itnPairs()),
+        requestUrl: "/itn",
+        credentials: FAKE_CREDS,
+        outDir: notADirectory,
+        onSummary: (line) => seen.push(line),
+      }),
+    );
+    assert.equal(seen.length, 1);
+    assert.match(seen[0], /amount_gross=300\.00/);
+    assertNoSecrets(seen[0]);
   });
 
   test("a postback that throws is recorded as an error, not a crash", async () => {
@@ -799,9 +860,8 @@ describe("local server", () => {
       notifyBase: "https://tunnel.example.test",
       credentials: FAKE_CREDS,
     });
-    const server = createSpikeServer({
+    const server = createItnServer({
       credentials: FAKE_CREDS,
-      checkout,
       outDir,
       postback: async () => "VALID",
       log: (l) => logs.push(l),
@@ -809,7 +869,7 @@ describe("local server", () => {
       ...extra,
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    return { server, outDir, logs, port: server.address().port };
+    return { server, outDir, logs, port: server.address().port, checkout };
   }
 
   test("an ITN posted through the tunnel is answered 200 and recorded clean", async () => {
@@ -837,34 +897,128 @@ describe("local server", () => {
     }
   });
 
-  test("the checkout page is served to loopback only, never through the tunnel", async () => {
-    const { server, outDir, port } = await start();
+  test("two ITNs for one payment (per-payment URL and merchant URL) are both kept", async () => {
+    const { server, outDir, logs, port } = await start();
     try {
-      const local = await request(port, {
-        method: "GET",
-        pathname: "/checkout",
-        headers: { host: `127.0.0.1:${port}` },
+      for (const tag of ["a", "merchant"]) {
+        const res = await request(port, {
+          method: "POST",
+          pathname: `/itn?tag=${tag}`,
+          headers: { host: "abc.tunnel.example.test" },
+          body: itnBody(itnPairs()),
+        });
+        assert.equal(res.status, 200);
+        await server.idle();
+      }
+      assert.deepEqual(fs.readdirSync(outDir).sort(), [
+        "itn_first_payment.2.json",
+        "itn_first_payment.json",
+      ]);
+      const paths = fs
+        .readdirSync(outDir)
+        .map((n) => JSON.parse(fs.readFileSync(path.join(outDir, n), "utf8")))
+        .map((d) => d.request.path)
+        .sort();
+      assert.deepEqual(paths, ["/itn?tag=a", "/itn?tag=merchant"]);
+      assert.equal(logs.filter((l) => l.startsWith("ITN received")).length, 2);
+      assert.ok(!logs.some((l) => l.startsWith("ITN not saved")));
+    } finally {
+      server.close();
+    }
+  });
+
+  test("a failed write still shows the ITN summary in the log", async () => {
+    const dir = tmp();
+    const blocked = path.join(dir, "blocked");
+    fs.writeFileSync(blocked, "x");
+    const { server, logs, port } = await start({ outDir: blocked });
+    try {
+      await request(port, {
+        method: "POST",
+        pathname: "/itn",
+        headers: { host: "x.example.test" },
+        body: itnBody(itnPairs()),
       });
-      assert.equal(local.status, 200);
+      await server.idle();
+      assert.ok(logs.some((l) => l.startsWith("ITN received")));
+      assert.ok(logs.some((l) => l.startsWith("ITN not saved")));
+    } finally {
+      server.close();
+    }
+  });
+
+  test("the ITN listener has no route to the checkout form, whatever Host or path", async () => {
+    const { server, port, checkout } = await start();
+    try {
+      for (const pathname of [
+        "/checkout",
+        "/checkout/",
+        "/checkout/anything",
+        "/",
+      ]) {
+        for (const host of [
+          `127.0.0.1:${port}`,
+          `localhost:${port}`,
+          "abc.tunnel.example.test",
+        ]) {
+          const res = await request(port, {
+            method: "GET",
+            pathname,
+            headers: { host },
+          });
+          assert.equal(res.status, 404, `${host} ${pathname}`);
+          assert.ok(!res.text.includes(FAKE_CREDS.merchantKey));
+          assert.ok(!res.text.includes("merchant_key"));
+        }
+      }
+      assert.ok(checkout.fields.some(([n]) => n === "merchant_key"));
+    } finally {
+      server.close();
+    }
+  });
+
+  test("the checkout page is served only on its own listener, behind the secret path", async () => {
+    const { server: itn, outDir, port: itnPort, checkout } = await start();
+    const secretPath = "0123456789abcdef0123456789abcdef";
+    const page = createCheckoutServer({ checkout, secretPath });
+    await new Promise((resolve) => page.listen(0, "127.0.0.1", resolve));
+    const pagePort = page.address().port;
+    try {
+      assert.notEqual(pagePort, itnPort);
+      const ok = await request(pagePort, {
+        method: "GET",
+        pathname: `/checkout/${secretPath}`,
+        headers: { host: `127.0.0.1:${pagePort}` },
+      });
+      assert.equal(ok.status, 200);
       assert.match(
-        local.text,
+        ok.text,
         /action="https:\/\/sandbox\.payfast\.co\.za\/eng\/process"/,
       );
-      assert.match(local.text, /name="recurring_amount" value="500\.00"/);
-      const tunnel = await request(port, {
-        method: "GET",
-        pathname: "/checkout",
-        headers: { host: "abc.tunnel.example.test" },
-      });
-      assert.equal(tunnel.status, 404);
-      assert.ok(!tunnel.text.includes(FAKE_CREDS.merchantKey));
+      assert.match(ok.text, /name="recurring_amount" value="500\.00"/);
+      // A tunnel that rewrites Host to localhost still gets nothing without the path.
+      for (const pathname of [
+        "/checkout",
+        "/checkout/",
+        "/checkout/wrong",
+        "/",
+      ]) {
+        const bad = await request(pagePort, {
+          method: "GET",
+          pathname,
+          headers: { host: `localhost:${pagePort}` },
+        });
+        assert.equal(bad.status, 404, pathname);
+        assert.ok(!bad.text.includes(FAKE_CREDS.merchantKey));
+      }
       assert.deepEqual(
         fs.readdirSync(outDir),
         [],
         "the signed form is never written to disk",
       );
     } finally {
-      server.close();
+      page.close();
+      itn.close();
     }
   });
 
@@ -884,22 +1038,59 @@ describe("local server", () => {
     }
   });
 
-  test("serve through main() prints addresses and no secrets", async () => {
+  test("serve through main() uses two ports and the tunnelled one never serves the form", async () => {
     const outDir = tmp();
     const r = await runMain(["serve", "--out", outDir], {
       ...FAKE_ENV,
       SS_PAYFAST_NOTIFY_URL: "https://tunnel.example.test",
     });
+    const servers = r.code;
     assert.ok(
-      r.code && typeof r.code.close === "function",
-      "returns the running server when keepRunning is false",
+      servers && typeof servers.close === "function",
+      "returns the running servers when keepRunning is false",
     );
     try {
       assertNoSecrets(r.stdout + r.stderr);
-      assert.match(r.stdout, /http:\/\/127\.0\.0\.1:\d+\/checkout/);
+      assert.notEqual(servers.itnPort, servers.checkoutPort);
+      assert.ok(
+        r.stdout.includes(
+          `http://127.0.0.1:${servers.checkoutPort}/checkout/${servers.secretPath}`,
+        ),
+      );
+      assert.match(r.stdout, /tunnel only this port/);
+      const viaTunnelPort = await request(servers.itnPort, {
+        method: "GET",
+        pathname: `/checkout/${servers.secretPath}`,
+        headers: { host: `localhost:${servers.itnPort}` },
+      });
+      assert.equal(viaTunnelPort.status, 404);
+      const viaPage = await request(servers.checkoutPort, {
+        method: "GET",
+        pathname: `/checkout/${servers.secretPath}`,
+        headers: { host: `127.0.0.1:${servers.checkoutPort}` },
+      });
+      assert.equal(viaPage.status, 200);
+      assert.ok(
+        viaPage.text.includes(FAKE_CREDS.merchantKey),
+        "the form carries the key",
+      );
     } finally {
+      servers.close();
+    }
+  });
+
+  test("serve refuses the same port for the ITN listener and the checkout page", async () => {
+    const r = await runMain(["serve"], {
+      ...FAKE_ENV,
+      SS_PAYFAST_NOTIFY_URL: "https://tunnel.example.test",
+      SS_SPIKE_PORT: "8791",
+      SS_SPIKE_CHECKOUT_PORT: "8791",
+    });
+    if (r.code && typeof r.code.close === "function") {
       r.code.close();
     }
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /must differ/);
   });
 });
 
@@ -993,21 +1184,25 @@ describe("API calls", () => {
     assert.equal((await runMain(["fetch"], FAKE_ENV)).code, 2);
   });
 
-  test("refund records a scrubbed refund_response.json", async () => {
-    const outDir = tmp();
-    const { impl, calls } = fakeFetch({
-      code: 200,
-      status: "success",
-      data: {
-        response: {
-          id: REAL_TOKEN,
-          payment_id: "1234567",
-          merchant_id: FAKE_CREDS.merchantId,
-          refund_amount: 50.0,
-          status: "COMPLETE",
-        },
+  const refundResponse = {
+    code: 200,
+    status: "success",
+    data: {
+      response: {
+        id: REFUND_ID,
+        payment_id: "1234567",
+        merchant_id: FAKE_CREDS.merchantId,
+        refund_amount: 50.0,
+        status: "COMPLETE",
+        note: `for token ${REAL_TOKEN}`,
+        token: REAL_TOKEN,
       },
-    });
+    },
+  };
+
+  test("refund records a scrubbed refund_response.json and prints a readable refund id", async () => {
+    const outDir = tmp();
+    const { impl, calls } = fakeFetch(refundResponse);
     const r = await runMain(
       [
         "refund",
@@ -1032,7 +1227,88 @@ describe("API calls", () => {
     const doc = JSON.parse(text);
     assert.equal(doc.http_status, 200);
     assert.equal(doc.body.data.response.merchant_id, "[merchant-id]");
-    assert.equal(doc.body.data.response.id, TOKEN_PLACEHOLDER);
+    // The refund id stays readable, payment tokens do not.
+    assert.equal(doc.body.data.response.id, REFUND_ID);
+    assert.equal(doc.body.data.response.token, TOKEN_PLACEHOLDER);
+    assert.equal(doc.body.data.response.note, `for token ${TOKEN_PLACEHOLDER}`);
+    assert.ok(
+      r.stdout.includes(
+        `refund id (for refund-status --refund-id): ${REFUND_ID}`,
+      ),
+    );
+  });
+
+  test("a second refund is printed and saved next to the first, never lost", async () => {
+    const outDir = tmp();
+    const { impl, calls } = fakeFetch(refundResponse);
+    const args = ["refund", "--payment-id", "1234567", "--out", outDir];
+    const first = await runMain([...args, "--amount-cents", "5000"], FAKE_ENV, {
+      fetch: impl,
+    });
+    const secondId = "11111111-2222-4333-8444-555555555555";
+    const secondFetch = fakeFetch({
+      ...refundResponse,
+      data: { response: { ...refundResponse.data.response, id: secondId } },
+    });
+    const second = await runMain(
+      [...args, "--amount-cents", "30000"],
+      FAKE_ENV,
+      { fetch: secondFetch.impl },
+    );
+    assert.equal(first.code, 0);
+    assert.equal(second.code, 0, second.stderr);
+    assert.equal(calls.length, 1);
+    assert.equal(secondFetch.calls.length, 1);
+    assert.deepEqual(fs.readdirSync(outDir).sort(), [
+      "refund_response.2.json",
+      "refund_response.json",
+    ]);
+    assert.ok(second.stdout.includes(secondId));
+    assert.ok(second.stdout.includes("saved as refund_response.2.json"));
+    assert.equal(
+      JSON.parse(
+        fs.readFileSync(path.join(outDir, "refund_response.json"), "utf8"),
+      ).body.data.response.id,
+      REFUND_ID,
+    );
+  });
+
+  test("the refund answer is printed even when the fixture cannot be written", async () => {
+    const dir = tmp();
+    const blocked = path.join(dir, "blocked");
+    fs.writeFileSync(blocked, "x");
+    const { impl } = fakeFetch(refundResponse);
+    const r = await runMain(
+      [
+        "refund",
+        "--payment-id",
+        "1234567",
+        "--amount-cents",
+        "5000",
+        "--out",
+        blocked,
+      ],
+      FAKE_ENV,
+      { fetch: impl },
+    );
+    assert.equal(r.code, 1);
+    assert.ok(r.stdout.includes("refund: http 200"));
+    assert.ok(r.stdout.includes(REFUND_ID));
+    assertNoSecrets(r.stdout + r.stderr);
+  });
+
+  test("refund-status keeps the refund id readable but never a token", async () => {
+    const { impl } = fakeFetch(refundResponse);
+    const r = await runMain(
+      ["refund-status", "--refund-id", REFUND_ID],
+      FAKE_ENV,
+      {
+        fetch: impl,
+      },
+    );
+    assert.equal(r.code, 0);
+    assert.ok(r.stdout.includes(REFUND_ID));
+    assertNoSecrets(r.stdout);
   });
 
   test("refund-status and an error response print scrubbed text", async () => {
