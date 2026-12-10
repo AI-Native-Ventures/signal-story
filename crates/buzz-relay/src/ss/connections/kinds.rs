@@ -48,6 +48,8 @@ pub enum Mode {
     SharedWithColony,
     /// Driven through the browser, with no key (Facebook, Instagram, Google).
     ByBrowser,
+    /// Measured on the Mac, with no key (the AI account: the agents' home computer reports it).
+    OnTheMac,
 }
 
 impl Mode {
@@ -57,6 +59,7 @@ impl Mode {
             Mode::Key => "key",
             Mode::SharedWithColony => "shared_with_colony",
             Mode::ByBrowser => "by_browser",
+            Mode::OnTheMac => "on_the_mac",
         }
     }
 }
@@ -138,6 +141,7 @@ impl ConnectionKind {
     pub fn mode(self) -> Mode {
         match self {
             ConnectionKind::Payfast => Mode::SharedWithColony,
+            ConnectionKind::AiAccount => Mode::OnTheMac,
             ConnectionKind::FacebookInstagram | ConnectionKind::GoogleBusinessProfile => {
                 Mode::ByBrowser
             }
@@ -221,7 +225,9 @@ mod tests {
             .into_iter()
             .filter(|k| k.mode() == Mode::Key)
             .count();
-        assert_eq!(keyed, 12);
+        assert_eq!(keyed, 11);
+        assert_eq!(ConnectionKind::AiAccount.mode(), Mode::OnTheMac);
+        assert_eq!(Mode::OnTheMac.as_str(), "on_the_mac");
     }
 
     #[test]

@@ -5,8 +5,12 @@ export type ConnectionStatus =
   | "healthy"
   | "needs_attention";
 
-/** How an account is reached: a key typed into Signal Story, the PayFast account Colony shares, or the browser. */
-export type ConnectionMode = "key" | "shared_with_colony" | "by_browser";
+/** How an account is reached: a key typed into Signal Story, the PayFast account Colony shares, the browser, or the Mac (the AI account). */
+export type ConnectionMode =
+  | "key"
+  | "shared_with_colony"
+  | "by_browser"
+  | "on_the_mac";
 
 /** The headings the board puts the 15 accounts under, in board order. */
 export type ConnectionGroupId =
