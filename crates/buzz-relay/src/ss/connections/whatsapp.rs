@@ -942,16 +942,19 @@ mod postgres_tests {
         );
     }
 
-    /// Speed at the size the coordinator named: 3,000,000 messages of other numbers (a third are
-    /// outbound, two thirds of states are webhook states), plus 20 numbers of our own that are
-    /// all silent, which is the worst case (nothing stops the probe early). EXPLAIN (ANALYZE,
+    /// Speed at the size the coordinator named: 3,000,000 messages that belong to one number (a third
+    /// are outbound, three of five states are webhook states, so about 1,800,000 rows of the partial
+    /// index, all three days old), plus 1,000 fresh ones of other numbers. The 20 numbers probed are
+    /// that heavy number, silent in the last 24 hours, and 19 that are not in the table at all: the
+    /// heaviest silent case (nothing stops its probe early) and the empty one. EXPLAIN (ANALYZE,
     /// BUFFERS) is printed; the plan must use the partial index and have no sequential scan, and the
     /// whole read must finish in under 50 ms.
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn the_webhook_read_is_one_index_probe_per_number_at_three_million_messages() {
         let t = TestApp::new().await;
-        seed(&t, Uuid::new_v4(), 200_000, 3_000_000).await;
+        let heavy = Uuid::new_v4();
+        seed(&t, heavy, 200_000, 3_000_000).await;
         // Some of the 3,000,000 belong to other numbers that did hear something today.
         sqlx::query(
             "INSERT INTO whatsapp_messages \
@@ -974,7 +977,20 @@ mod postgres_tests {
         println!("whatsapp_messages rows: {total}");
         assert!(total >= 3_000_000);
 
-        let numbers: Vec<Uuid> = (0..20).map(|_| Uuid::new_v4()).collect();
+        let old_rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM whatsapp_messages \
+             WHERE connection_id = $1 AND state IN ('received', 'delivered', 'read')",
+        )
+        .bind(heavy)
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("count the heavy number's webhook rows");
+        println!(
+            "the heavy silent number has {old_rows} webhook-state rows, all older than 24 hours"
+        );
+        assert!(old_rows > 1_000_000, "{old_rows}");
+        let mut numbers: Vec<Uuid> = (0..19).map(|_| Uuid::new_v4()).collect();
+        numbers.push(heavy);
         // The statement is the constant above behind a fixed prefix; the values are bound.
         let explain = format!("EXPLAIN (ANALYZE, BUFFERS) {RECENT_EVENTS_SQL}");
         let mut best = u128::MAX;
@@ -996,7 +1012,7 @@ mod postgres_tests {
             best = best.min((execution * 1000.0) as u128);
         }
         println!("{}", plan.join("\n"));
-        println!("20 silent numbers, {total} messages: best execution {best} us");
+        println!("20 silent numbers (one with {old_rows} old rows), {total} messages: best execution {best} us");
         let joined = plan.join("\n");
         assert!(
             !joined.contains("Seq Scan on whatsapp_messages"),
