@@ -7,12 +7,14 @@
 import { Route as rootRouteImport } from "./routes/root";
 import { Route as todayRouteImport } from "./routes/today";
 import { Route as teamRouteImport } from "./routes/team";
+import { Route as signinRouteImport } from "./routes/signin";
 import { Route as settingsRouteImport } from "./routes/settings";
 import { Route as powerRouteImport } from "./routes/power";
 import { Route as pipelineRouteImport } from "./routes/pipeline";
 import { Route as moneyRouteImport } from "./routes/money";
 import { Route as listsRouteImport } from "./routes/lists";
 import { Route as leadsRouteImport } from "./routes/leads";
+import { Route as firstRunRouteImport } from "./routes/first-run";
 import { Route as discoveryRouteImport } from "./routes/discovery";
 import { Route as clientsRouteImport } from "./routes/clients";
 import { Route as campaignRouteImport } from "./routes/campaign";
@@ -65,6 +67,11 @@ const teamRoute = teamRouteImport.update({
   path: "/team",
   getParentRoute: () => rootRouteImport,
 } as any);
+const signinRoute = signinRouteImport.update({
+  id: "/signin",
+  path: "/signin",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const settingsRoute = settingsRouteImport.update({
   id: "/settings",
   path: "/settings",
@@ -93,6 +100,11 @@ const listsRoute = listsRouteImport.update({
 const leadsRoute = leadsRouteImport.update({
   id: "/leads",
   path: "/leads",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const firstRunRoute = firstRunRouteImport.update({
+  id: "/first-run",
+  path: "/first-run",
   getParentRoute: () => rootRouteImport,
 } as any);
 const discoveryRoute = discoveryRouteImport.update({
@@ -322,12 +334,14 @@ export interface FileRoutesByFullPath {
   "/campaign": typeof campaignRoute;
   "/clients": typeof clientsRoute;
   "/discovery": typeof discoveryRoute;
+  "/first-run": typeof firstRunRoute;
   "/leads": typeof leadsRoute;
   "/lists": typeof listsRoute;
   "/money": typeof moneyRoute;
   "/pipeline": typeof pipelineRoute;
   "/power": typeof powerRoute;
   "/settings": typeof settingsRoute;
+  "/signin": typeof signinRoute;
   "/team": typeof teamRoute;
   "/today": typeof todayRoute;
   "/asks/new": typeof asksDotnewRoute;
@@ -373,12 +387,14 @@ export interface FileRoutesByTo {
   "/campaign": typeof campaignRoute;
   "/clients": typeof clientsRoute;
   "/discovery": typeof discoveryRoute;
+  "/first-run": typeof firstRunRoute;
   "/leads": typeof leadsRoute;
   "/lists": typeof listsRoute;
   "/money": typeof moneyRoute;
   "/pipeline": typeof pipelineRoute;
   "/power": typeof powerRoute;
   "/settings": typeof settingsRoute;
+  "/signin": typeof signinRoute;
   "/team": typeof teamRoute;
   "/today": typeof todayRoute;
   "/asks/new": typeof asksDotnewRoute;
@@ -425,12 +441,14 @@ export interface FileRoutesById {
   "/campaign": typeof campaignRoute;
   "/clients": typeof clientsRoute;
   "/discovery": typeof discoveryRoute;
+  "/first-run": typeof firstRunRoute;
   "/leads": typeof leadsRoute;
   "/lists": typeof listsRoute;
   "/money": typeof moneyRoute;
   "/pipeline": typeof pipelineRoute;
   "/power": typeof powerRoute;
   "/settings": typeof settingsRoute;
+  "/signin": typeof signinRoute;
   "/team": typeof teamRoute;
   "/today": typeof todayRoute;
   "/asks/new": typeof asksDotnewRoute;
@@ -478,12 +496,14 @@ export interface FileRouteTypes {
     | "/campaign"
     | "/clients"
     | "/discovery"
+    | "/first-run"
     | "/leads"
     | "/lists"
     | "/money"
     | "/pipeline"
     | "/power"
     | "/settings"
+    | "/signin"
     | "/team"
     | "/today"
     | "/asks/new"
@@ -529,12 +549,14 @@ export interface FileRouteTypes {
     | "/campaign"
     | "/clients"
     | "/discovery"
+    | "/first-run"
     | "/leads"
     | "/lists"
     | "/money"
     | "/pipeline"
     | "/power"
     | "/settings"
+    | "/signin"
     | "/team"
     | "/today"
     | "/asks/new"
@@ -580,12 +602,14 @@ export interface FileRouteTypes {
     | "/campaign"
     | "/clients"
     | "/discovery"
+    | "/first-run"
     | "/leads"
     | "/lists"
     | "/money"
     | "/pipeline"
     | "/power"
     | "/settings"
+    | "/signin"
     | "/team"
     | "/today"
     | "/asks/new"
@@ -632,12 +656,14 @@ export interface RootRouteChildren {
   campaignRoute: typeof campaignRoute;
   clientsRoute: typeof clientsRoute;
   discoveryRoute: typeof discoveryRoute;
+  firstRunRoute: typeof firstRunRoute;
   leadsRoute: typeof leadsRoute;
   listsRoute: typeof listsRoute;
   moneyRoute: typeof moneyRoute;
   pipelineRoute: typeof pipelineRoute;
   powerRoute: typeof powerRoute;
   settingsRoute: typeof settingsRoute;
+  signinRoute: typeof signinRoute;
   teamRoute: typeof teamRoute;
   todayRoute: typeof todayRoute;
   asksDotnewRoute: typeof asksDotnewRoute;
@@ -692,6 +718,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof teamRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/signin": {
+      id: "/signin";
+      path: "/signin";
+      fullPath: "/signin";
+      preLoaderRoute: typeof signinRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/settings": {
       id: "/settings";
       path: "/settings";
@@ -732,6 +765,13 @@ declare module "@tanstack/react-router" {
       path: "/leads";
       fullPath: "/leads";
       preLoaderRoute: typeof leadsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/first-run": {
+      id: "/first-run";
+      path: "/first-run";
+      fullPath: "/first-run";
+      preLoaderRoute: typeof firstRunRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/discovery": {
@@ -1032,12 +1072,14 @@ const rootRouteChildren: RootRouteChildren = {
   campaignRoute: campaignRoute,
   clientsRoute: clientsRoute,
   discoveryRoute: discoveryRoute,
+  firstRunRoute: firstRunRoute,
   leadsRoute: leadsRoute,
   listsRoute: listsRoute,
   moneyRoute: moneyRoute,
   pipelineRoute: pipelineRoute,
   powerRoute: powerRoute,
   settingsRoute: settingsRoute,
+  signinRoute: signinRoute,
   teamRoute: teamRoute,
   todayRoute: todayRoute,
   asksDotnewRoute: asksDotnewRoute,

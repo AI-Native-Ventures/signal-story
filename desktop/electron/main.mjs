@@ -46,6 +46,7 @@ import { browserAgentEnabled } from "./browser-broker/feature-flag.mjs";
 import { NativeHost } from "./native-host.mjs";
 import { createBuzzMediaProtocolHandler } from "./protocols.mjs";
 import { createQuitCoordinator } from "./quit-coordinator.mjs";
+import { apiBaseFromEnv, createAuthLinkInbox } from "./ss-auth.mjs";
 import { revealElectronWindow } from "./window-activation.mjs";
 import {
   nativeProfileId,
@@ -191,9 +192,22 @@ const quitCoordinator = createQuitCoordinator({
 });
 const quitApp = () => quitCoordinator.quit();
 
+// Signal Story sign-in: the link in the mail (`signalstory://auth?t=`) is held here until the sign-in screen takes it,
+// and `SS_API_BASE` (a fixture server or a local relay) is the one override of where the app talks to the relay.
+const SS_CHANNEL = "colony:ss";
+const SS_LINK_EVENT = "colony:ss-link";
+const ssApiBase = apiBaseFromEnv(process.env);
+const authLinks = createAuthLinkInbox({
+  notify: () => {
+    if (mainWindow && !mainWindow.isDestroyed())
+      mainWindow.webContents.send(SS_LINK_EVENT);
+  },
+});
+
 const deepLinks = createDeepLinkRouter({
   schemes: deepLinkSchemes,
   revealWindow,
+  onAuthLink: (token) => authLinks.push(token),
 });
 
 app.on("open-url", (event, url) => deepLinks.handleOpenUrl(event, url));
@@ -495,6 +509,21 @@ async function boot() {
     if (action === "check") return updaterService.check();
     if (action === "install") return updaterService.installAndRelaunch();
     throw new Error("Invalid updater action");
+  });
+
+  ipcMain.handle(SS_CHANNEL, (event, action) => {
+    const entry = windows.get(event.sender.id);
+    if (
+      !entry ||
+      entry.label !== "main" ||
+      event.senderFrame !== entry.window.webContents.mainFrame ||
+      !trusted(event.senderFrame.url)
+    ) {
+      throw new Error("Untrusted desktop sign-in caller");
+    }
+    if (action === "take-link") return authLinks.take();
+    if (action === "config") return { apiBase: ssApiBase };
+    throw new Error("Invalid sign-in action");
   });
 
   ipcMain.handle("colony:browser", async (event, action, payload = {}) => {

@@ -1,3 +1,5 @@
+import { isSignalStoryUrl, parseAuthLink } from "./ss-auth.mjs";
+
 const ELECTRON_DEEP_LINK_COMMAND = "handle_electron_deep_link";
 const MAX_DEEP_LINK_URL_LENGTH = 4096;
 const MAX_PENDING_DEEP_LINKS = 64;
@@ -75,6 +77,8 @@ export function createDeepLinkRouter({
   schemes,
   revealWindow,
   now = Date.now,
+  // Where a `signalstory://auth?t=` token goes: straight to the sign-in screen, never to the native host.
+  onAuthLink = () => {},
   onError = (error) => console.error("Colony deep-link routing failed", error),
 }) {
   const pending = [];
@@ -125,6 +129,16 @@ export function createDeepLinkRouter({
 
   async function receive(url) {
     if (!isDeepLinkUrl(url, schemes)) return false;
+    if (isSignalStoryUrl(url)) {
+      // Only the sign-in link exists for this scheme. Anything else is dropped, and a link that does not parse is
+      // not echoed anywhere (its query is the one-time token).
+      const token = parseAuthLink(url);
+      if (token === null) return false;
+      if (!markSeen(url)) return true;
+      revealWindow();
+      onAuthLink(token);
+      return true;
+    }
     if (!markSeen(url)) return true;
     revealWindow();
     if (!nativeHost) {

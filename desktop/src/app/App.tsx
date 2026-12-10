@@ -75,6 +75,7 @@ import {
 import { cn } from "@/shared/lib/cn";
 import { ScoutAvatar } from "@/features/onboarding/ui/ScoutAvatar";
 import { StartupWindowDragRegion } from "@/shared/ui/StartupWindowDragRegion";
+import { SsAuthGate } from "@/ss/auth/SsAuthGate";
 
 const LOADING_TEXT = "Setting up your community...";
 
@@ -788,7 +789,16 @@ function MachineBootstrap({ sharedIdentity }: { sharedIdentity: boolean }) {
   );
 }
 
+/** Signal Story sign-in comes first: nothing of the app (Colony's onboarding included) shows until a computer is signed in. */
 export function App() {
+  return (
+    <SsAuthGate>
+      <ColonyApp />
+    </SsAuthGate>
+  );
+}
+
+function ColonyApp() {
   useReloadShortcut();
   useCloseWindowShortcut();
   useInitialRenderReady();

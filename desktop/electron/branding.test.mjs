@@ -109,6 +109,7 @@ test("renaming leaves the identifiers, schemes and bundle ID untouched", () => {
   assert.deepEqual(tauriConfig.plugins["deep-link"].desktop.schemes, [
     "colony",
     "buzz",
+    "signalstory",
   ]);
   assert.equal(ELECTRON_BUNDLE_ID, "xyz.block.buzz.app.electron");
   assert.equal(

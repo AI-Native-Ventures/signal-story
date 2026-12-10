@@ -23,8 +23,8 @@ function fakeHost() {
 }
 
 test("reads and validates the app URL schemes from the Tauri config", () => {
-  // colony:// is what the web invite page mints; buzz:// stays for old links.
-  assert.deepEqual(schemes, ["colony", "buzz"]);
+  // colony:// is what the web invite page mints; buzz:// stays for old links; signalstory:// is the sign-in link.
+  assert.deepEqual(schemes, ["colony", "buzz", "signalstory"]);
   assert.deepEqual(
     deepLinkSchemesFromConfig({
       plugins: {
@@ -57,14 +57,14 @@ test("registers URL schemes for packaged and development Electron apps", () => {
     },
   };
 
-  assert.deepEqual(registerDeepLinkSchemes(app, schemes), [true, true]);
+  assert.deepEqual(registerDeepLinkSchemes(app, schemes), [true, true, true]);
   assert.deepEqual(
     registerDeepLinkSchemes(app, schemes, {
       isDefaultApp: true,
       executablePath: "/Applications/Electron.app/Contents/MacOS/Electron",
       appPath: "/work/desktop",
     }),
-    [true, true],
+    [true, true, true],
   );
   const developmentArguments = (scheme) => [
     scheme,
@@ -74,8 +74,10 @@ test("registers URL schemes for packaged and development Electron apps", () => {
   assert.deepEqual(calls, [
     ["colony"],
     ["buzz"],
+    ["signalstory"],
     developmentArguments("colony"),
     developmentArguments("buzz"),
+    developmentArguments("signalstory"),
   ]);
   assert.throws(
     () => registerDeepLinkSchemes(app, schemes, { isDefaultApp: true }),

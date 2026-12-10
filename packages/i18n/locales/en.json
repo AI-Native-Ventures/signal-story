@@ -52,6 +52,9 @@
       "group": "Code"
     }
   },
+  "firstRun": {
+    "title": "Set up this computer"
+  },
   "frames": {
     "browser": {
       "label": "Agent browser"
@@ -541,9 +544,20 @@
   },
   "signIn": {
     "adminsOnly": "For Signal Story admins only.",
+    "checking": "Checking this computer",
     "email": {
       "label": "Email",
       "placeholder": "you@signalstory.co.za"
+    },
+    "error": {
+      "deviceInUse": "This computer is already signed in as someone else. Sign them out there first.",
+      "invalidEmail": "Enter a valid email address.",
+      "keyUnavailable": "This computer's key is not available. Restart Signal Story and try again.",
+      "offline": "Signal Story could not be reached. Check your internet and try again.",
+      "slowDown": "Too many requests. Try again shortly.",
+      "somethingWrong": "Something went wrong. Try again.",
+      "tooManyLinks": "Too many links for this address. Try again later.",
+      "tooSoon": "A link was just sent. Try again in 30 seconds."
     },
     "expired": {
       "action": "Send a new link",

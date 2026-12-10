@@ -26,6 +26,8 @@ pub mod session;
 pub mod settings;
 /// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
 pub mod socket_guard;
+/// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
+pub mod test_endpoints;
 
 #[cfg(test)]
 mod activity_postgres_tests;

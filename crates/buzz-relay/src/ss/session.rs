@@ -104,6 +104,21 @@ impl SsAuth {
     /// bootstrap key, and the connection manager as the socket closer. Sign-in is off (see the
     /// field docs) until `SS_PUBLIC_ORIGIN` is set and the account key exists.
     pub fn from_state(state: &Arc<crate::state::AppState>) -> Arc<Self> {
+        Self::from_state_with_mailer(state, None)
+    }
+
+    /// [`Self::from_state`] with the mailer replaced (the test mailbox, when `SS_TEST_ENDPOINTS=1`). A
+    /// replaced mailer is also called before the response, so a check that reads the mail right after
+    /// asking for it finds it.
+    pub fn from_state_with_mailer(
+        state: &Arc<crate::state::AppState>,
+        mailer: Option<Arc<dyn EmailSender>>,
+    ) -> Arc<Self> {
+        let delivery = if mailer.is_some() {
+            Delivery::Inline
+        } else {
+            Delivery::Background
+        };
         let ss = &state.config.ss;
         let host = ss
             .public_origin
@@ -116,14 +131,16 @@ impl SsAuth {
             redis: state.redis_pool.clone(),
             limiter: Arc::clone(&state.admission_rate_limiter),
             replay: Arc::clone(&state.nip98_replay),
-            mailer: Arc::new(super::email::ResendSender::new(
-                // Config guarantees a sender whenever mail can be sent (see `SsConfig`); with
-                // sign-in off the mailer is never called.
-                ss.mail_from.clone().unwrap_or_default(),
-                Arc::new(super::email::BootstrapKey::new(
-                    ss.bootstrap_resend_key.clone(),
-                )),
-            )),
+            mailer: mailer.unwrap_or_else(|| {
+                Arc::new(super::email::ResendSender::new(
+                    // Config guarantees a sender whenever mail can be sent (see `SsConfig`); with
+                    // sign-in off the mailer is never called.
+                    ss.mail_from.clone().unwrap_or_default(),
+                    Arc::new(super::email::BootstrapKey::new(
+                        ss.bootstrap_resend_key.clone(),
+                    )),
+                ))
+            }),
             closer: Arc::new(super::devices::RelaySocketCloser::new(
                 Arc::clone(state),
                 &host,
@@ -131,7 +148,7 @@ impl SsAuth {
             origin: ss.public_origin.clone(),
             hash_key: state.config.accounts.account_kek().map(derive_hash_key),
             link_ttl: LINK_TTL,
-            delivery: Delivery::Background,
+            delivery,
         })
     }
 
