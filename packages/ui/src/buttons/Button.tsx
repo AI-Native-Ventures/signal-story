@@ -60,6 +60,12 @@ export type ButtonProps = {
   loading?: boolean;
   /** Looks disabled and ignores clicks. Stays focusable (`aria-disabled`), so a screen reader can find it. */
   disabled?: boolean;
+  /**
+   * Announces as disabled (`aria-disabled`) and ignores clicks, but keeps its ready look. For a page whose approved board draws the
+   * button ready while it cannot act yet (an empty reply box); once the board is redrawn the page switches to `disabled`.
+   * Ignored while `disabled` is set.
+   */
+  softDisabled?: boolean;
   /** Fills the width of its container. The phone CTA sizes always do. */
   fullWidth?: boolean;
   /** Gets the raw click. When `href` is set, call `preventDefault()` only if `isPlainLeftClick(event)`, so Cmd-click and Ctrl-click still open a new tab. */
@@ -78,6 +84,7 @@ export function Button({
   icon,
   loading = false,
   disabled = false,
+  softDisabled = false,
   fullWidth = false,
   onClick,
   href,
@@ -86,7 +93,8 @@ export function Button({
   children,
 }: ButtonProps) {
   const { ref, pinned } = useLoadingBox<HTMLButtonElement & HTMLAnchorElement>(loading);
-  const blocked = disabled || loading;
+  const soft = softDisabled && !disabled;
+  const blocked = disabled || soft || loading;
   const geometry = geometryOf(size, variant);
   const hideLabel = loading && RING_REPLACES_LABEL.has(geometry);
   const pin = pinned && AUTO_WIDTH.has(geometry) ? { width: pinned.width, height: pinned.height } : undefined;
@@ -100,7 +108,8 @@ export function Button({
     "data-full-width": fullWidth ? "true" : undefined,
     "data-preview": previewState,
     "aria-busy": loading ? true : undefined,
-    "aria-disabled": disabled ? true : undefined,
+    "aria-disabled": disabled || soft ? true : undefined,
+    "data-soft-disabled": soft ? "true" : undefined,
     style: pin,
     onClick: (event: MouseEvent<HTMLElement>) => {
       if (swallowClick(event, blocked)) return;

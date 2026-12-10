@@ -373,6 +373,48 @@ test("the chat shows who said what", async () => {
   assert.match(log.textContent, /Assistant.*Any photo can change/);
 });
 
+test("Send reply announces as disabled while the box is empty or blank, and not once there is text", async () => {
+  const t = await show({ onReply: () => {} });
+  assert.equal(sendReply(t.screen).getAttribute("aria-disabled"), "true");
+  t.fireEvent.change(replyBox(t.screen), { target: { value: "   " } });
+  assert.equal(sendReply(t.screen).getAttribute("aria-disabled"), "true");
+  t.fireEvent.change(replyBox(t.screen), { target: { value: "Hello" } });
+  assert.equal(sendReply(t.screen).getAttribute("aria-disabled"), null);
+  t.fireEvent.change(replyBox(t.screen), { target: { value: "" } });
+  assert.equal(sendReply(t.screen).getAttribute("aria-disabled"), "true");
+});
+
+test("Send reply keeps the board's ready look while it announces as disabled", async () => {
+  const t = await show({ onReply: () => {} });
+  const button = sendReply(t.screen);
+  assert.equal(button.getAttribute("data-soft-disabled"), "true");
+  assert.equal(button.getAttribute("data-variant"), "primary");
+});
+
+test("an empty press and Enter in an empty or blank box never call onReply", async () => {
+  const calls = [];
+  const t = await show({ onReply: (id, text) => calls.push([id, text]) });
+  t.fireEvent.click(sendReply(t.screen));
+  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter" });
+  t.fireEvent.change(replyBox(t.screen), { target: { value: " \n " } });
+  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter" });
+  t.fireEvent.click(sendReply(t.screen));
+  assert.deepEqual(calls, []);
+  assert.ok(row(t.screen, /Kasi Coals/));
+});
+
+test("Enter in a box with text sends it; Shift+Enter does not", async () => {
+  const calls = [];
+  const t = await show({ onReply: (id, text) => calls.push([id, text]) });
+  t.fireEvent.change(replyBox(t.screen), {
+    target: { value: "  Yes, R450  " },
+  });
+  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter", shiftKey: true });
+  assert.deepEqual(calls, []);
+  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter" });
+  assert.deepEqual(calls, [[KASI, "Yes, R450"]]);
+});
+
 test("an empty list says so and keeps the tabs", async () => {
   const t = await show({
     vm: { ...fixture, rows: [], selectedId: null, detail: null },
