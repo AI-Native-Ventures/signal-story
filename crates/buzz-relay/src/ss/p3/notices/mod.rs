@@ -28,7 +28,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use buzz_core::ss::clock::Clock;
+use buzz_core::ss::clock::{Clock, SystemClock};
 use chrono::{DateTime, NaiveTime, Utc};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -147,7 +147,10 @@ pub trait NoticeFacts: Send + Sync {
 }
 
 /// One notice handed to the sender.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// `Debug` is written by hand: the token is a bearer secret (whoever has the link can mark the
+/// notice opened), so it and the link are printed as `[redacted]`.
+#[derive(Clone, PartialEq, Eq)]
 pub struct SendRequest {
     /// The notice.
     pub notice: NoticeId,
@@ -165,8 +168,25 @@ pub struct SendRequest {
     pub token: String,
     /// The whole link, `https://{portal}/n/{token}`.
     pub link: String,
-    /// Which attempt this is, starting at 1.
+    /// Which real send attempt this is, starting at 1. Waiting for quiet hours, the daily cap or an
+    /// earlier notice does not count: only a claim that reaches the sender does.
     pub attempt: i32,
+}
+
+impl std::fmt::Debug for SendRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SendRequest")
+            .field("notice", &self.notice)
+            .field("person_key", &self.person_key)
+            .field("business_id", &self.business_id)
+            .field("kind", &self.kind)
+            .field("template", &self.template)
+            .field("vars", &self.vars)
+            .field("token", &"[redacted]")
+            .field("link", &"[redacted]")
+            .field("attempt", &self.attempt)
+            .finish()
+    }
 }
 
 /// What the sender says happened.
@@ -258,6 +278,41 @@ static INSTALLED: OnceLock<Arc<NoticeDeps>> = OnceLock::new();
 /// WhatsApp sender. A second call is refused and returns the parts it was given.
 pub fn install(deps: Arc<NoticeDeps>) -> Result<(), Arc<NoticeDeps>> {
     INSTALLED.set(deps)
+}
+
+/// The clock the scheduler was installed with, read at call time, so the open routes (mounted at
+/// startup, before [`install`]) stamp `opened_at` from the same clock that stamped `sent_at`.
+/// Before anything is installed it is the real time.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InstalledClock;
+
+impl Clock for InstalledClock {
+    fn now(&self) -> DateTime<Utc> {
+        match INSTALLED.get() {
+            Some(deps) => deps.clock.now(),
+            None => SystemClock.now(),
+        }
+    }
+
+    fn now_for(&self, business_id: Uuid) -> DateTime<Utc> {
+        match INSTALLED.get() {
+            Some(deps) => deps.clock.now_for(business_id),
+            None => SystemClock.now(),
+        }
+    }
+}
+
+/// The notice link routes (`GET /n/{token}`, `POST /api/ss/portal/notices/{token}/opened`), when
+/// the portal host and the portal app folder are both configured. The one place the relay mounts
+/// them (`p3::routes` calls it), so the clock wiring tested here is the one that runs.
+pub fn open_routes(ss: &crate::config::SsConfig, pool: PgPool) -> Option<axum::Router> {
+    let (host, dir) = (ss.portal_host.clone()?, ss.portal_dir.clone()?);
+    Some(open::router(open::OpenState::new(
+        pool,
+        Arc::new(InstalledClock),
+        dir,
+        host,
+    )))
 }
 
 /// The background job: the scheduler tick, every 60 seconds. It does nothing until [`install`]

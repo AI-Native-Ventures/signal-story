@@ -17,7 +17,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use buzz_core::ss::clock::SystemClock;
 use sqlx::PgPool;
 
 use super::session::SsAuth;
@@ -79,16 +78,8 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
         )));
     }
     // Notice links: the app page at /n/{token} and the open mark. Portal host only.
-    if let (Some(host), Some(dir)) = (
-        state.config.ss.portal_host.clone(),
-        state.config.ss.portal_dir.clone(),
-    ) {
-        routes = routes.merge(notices::open::router(notices::open::OpenState::new(
-            state.db.ss_writer_pool().clone(),
-            Arc::new(SystemClock),
-            dir,
-            host,
-        )));
+    if let Some(open) = notices::open_routes(&state.config.ss, state.db.ss_writer_pool().clone()) {
+        routes = routes.merge(open);
     }
     routes
 }
