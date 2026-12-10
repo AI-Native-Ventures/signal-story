@@ -2684,5 +2684,292 @@
       "label": "Setup sections"
     },
     "title": "Setup"
+  },
+  "trialReview": {
+    "also": {
+      "callsDone": "{done} of {total}",
+      "columns": {
+        "done": "Calls done",
+        "open": "Open",
+        "person": "Person",
+        "waiting": "Waiting for you"
+      },
+      "open": "Open",
+      "tableLabel": "Also on trial",
+      "title": "Also on trial",
+      "training": "Still in training"
+    },
+    "columns": {
+      "business": "Business",
+      "chat": "Chat",
+      "inTime": "Recorded within 10 min",
+      "number": "Call",
+      "opened": "Owner opened the link after",
+      "recorded": "She recorded",
+      "verdict": "Owner said the call was"
+    },
+    "end": "End her trial",
+    "failed": "That did not go through. Try again.",
+    "judged": {
+      "asked": {
+        "label": "The owner is asked",
+        "value": "One tap in the app: was that call helpful?"
+      },
+      "calls": {
+        "label": "Calls are",
+        "value": "From her own phone, not recorded"
+      },
+      "look": {
+        "label": "We look at",
+        "value": "What she recorded, what the owner did next, what the owner said"
+      },
+      "title": "How a trial is judged"
+    },
+    "notInTime": "Not recorded within 10 minutes",
+    "notOpened": "The owner has not opened the link",
+    "noteLabel": "Note to {name}, shown in her app",
+    "openChat": "Open chat",
+    "owner": {
+      "helpful": "Helpful",
+      "noAnswer": "No answer",
+      "notAsked": "Not asked yet",
+      "notHelpful": "Not helpful"
+    },
+    "pass": "Pass her now",
+    "tableLabel": "Trial calls",
+    "where": "{place}. {done} of {total} trial calls done."
+  },
+  "commission": {
+    "change": {
+      "cancel": "Cancel",
+      "failed": "That did not go through. Try again.",
+      "save": "Save change",
+      "signalStory": "Signal Story",
+      "title": "Change who won each step"
+    },
+    "columns": {
+      "brought_in": "Brought it in",
+      "change": "Change",
+      "client": "Client",
+      "earns": "Earns a month",
+      "entrepreneur": "Entrepreneur",
+      "got_payment": "Got the payment",
+      "got_yes": "Got the yes",
+      "share": "Share"
+    },
+    "query": {
+      "afterGiving": "He would earn {share} on {business}: {earns} a month.",
+      "ask": "Ask him a question",
+      "called": "{name} called",
+      "calledValue": "{date}, {minutes} min",
+      "failed": "That did not go through. Try again.",
+      "give": "Give him the step",
+      "keep": "Keep it as it is",
+      "offerSent": "Offer sent",
+      "onRecord": "On record now",
+      "ownerSaidYes": "Owner said yes",
+      "ownerSaidYesValue": "{minutes} min after his call",
+      "title": "Query"
+    },
+    "tiles": {
+      "changed": "Changed by you this month",
+      "clients": "Clients with commission",
+      "commission": "Commission this month",
+      "needsYou": "Needs you",
+      "queries": "Queries open"
+    },
+    "won": {
+      "change": "Change",
+      "none": "None",
+      "signalStory": "Signal Story",
+      "tableLabel": "Who won each step",
+      "title": "Who won each step"
+    }
+  },
+  "payouts": {
+    "actions": {
+      "approve": "Approve the {month} run",
+      "export": "Export",
+      "markPaid": "Mark as paid",
+      "opensOn": "Opens on {date}"
+    },
+    "bank": "{bank}, ending {last4}",
+    "columns": {
+      "bank": "Pays into",
+      "commission": "Commission",
+      "entrepreneur": "Entrepreneur",
+      "state": "State",
+      "statement": "Statement",
+      "support": "Support pay",
+      "total": "Total"
+    },
+    "earlier": {
+      "columns": {
+        "month": "Month",
+        "open": "Open",
+        "people": "People",
+        "state": "State",
+        "total": "Total"
+      },
+      "open": "Open",
+      "paid": "Paid {date}",
+      "tableLabel": "Earlier runs",
+      "title": "Earlier runs"
+    },
+    "failed": "That did not go through. Try again.",
+    "line": {
+      "approved": "Approved",
+      "bankMissing": "Bank details missing",
+      "bankNotSet": "Not set up",
+      "paid": "Paid",
+      "ready": "Ready",
+      "statement": "Statement"
+    },
+    "statement": {
+      "close": "Close",
+      "title": "{month} statement"
+    },
+    "tableLabel": "Payout lines",
+    "tiles": {
+      "bankMissing": "Bank details missing",
+      "commission": "Commission",
+      "paysOn": "Pays on {date}",
+      "run": "{month} run",
+      "support": "Support pay"
+    }
+  },
+  "settingsForm": {
+    "errors": {
+      "money": "Write an amount in rand, for example R200.",
+      "range": "Use a whole number from {min} to {max}.",
+      "rangeOrWord": "Use a whole number from {min} to {max}, or write {word}."
+    }
+  },
+  "settingsTeam": {
+    "agreement": {
+      "askAgain": "Ask everyone to sign again",
+      "edit": "Edit the agreement",
+      "lastChanged": "Last changed",
+      "signedBy": "Signed by",
+      "signedValue": "{signed} of {of}",
+      "title": "Agreement",
+      "version": "Version {version}"
+    },
+    "joining": {
+      "agentClear": "An agent, for the clear ones",
+      "anyone": "Anyone",
+      "approvedBy": "Approved by",
+      "callsFrom": "Calls are made from",
+      "callsFromValue": "Their own phone and airtime",
+      "invited": "Invited people only",
+      "maxActive": "Most active at once",
+      "maxActiveNote": "The rest wait on a list",
+      "title": "Joining",
+      "trialCalls": "Trial calls before the full queue",
+      "trialCallsUnit": "calls",
+      "whoCanApply": "Who can apply",
+      "you": "You"
+    },
+    "leaving": {
+      "another": "Another entrepreneur",
+      "carriesOn": "Carries on",
+      "clientsTo": "Clients they support move to",
+      "commission": "Commission when they leave",
+      "stops": "Stops at once",
+      "success": "Success",
+      "title": "Leaving"
+    },
+    "pausing": {
+      "absentEarns": "What the absent person earns on that client",
+      "afterComplaints": "Pause after complaints from owners",
+      "afterDays": "Pause after no activity for",
+      "afterDaysUnit": "days",
+      "breakPay": "On a break or paused, they earn",
+      "coverPaid": "A person who covers is paid",
+      "coverPaidNote": "A call, a change or a question from that client",
+      "coverPays": "For such a day they get",
+      "everyDay": "Every day",
+      "normal": "As normal",
+      "nothing": "Nothing for those days",
+      "successCovers": "When Success covers",
+      "successCoversValue": "Nobody is paid",
+      "supportOnly": "Support pay only",
+      "title": "Pausing",
+      "workDays": "Only on days they did work"
+    },
+    "recruiting": {
+      "allowed": "Allowed",
+      "reward": "Reward",
+      "title": "Bringing in other entrepreneurs"
+    },
+    "title": "Entrepreneurs"
+  },
+  "settingsPay": {
+    "billing": {
+      "cycleNote": "A cycle runs from the {from} to the {to}",
+      "dayOfTheMonth": "day of the month",
+      "firstPart": "First payment covers only the days left",
+      "last": "Last",
+      "ofTheMonth": "of the month",
+      "paidOn": "Entrepreneurs are paid on the",
+      "payDay": "Everyone pays on the",
+      "title": "Billing"
+    },
+    "commission": {
+      "base": "Worked out on",
+      "broughtIn": "Brings the business in",
+      "everyMonth": "Every month the client pays",
+      "firstMonthOnly": "First month only",
+      "gotPayment": "Gets the owner to pay",
+      "gotPaymentNote": "After the preview was ignored for {hours} hours",
+      "gotYes": "Gets the owner to ask for a preview",
+      "gotYesNote": "After the offer was ignored for {hours} hours",
+      "joined": "What the client joined on",
+      "never": "Never",
+      "noTotal": "Not all three are set",
+      "paid": "Paid",
+      "planOnly": "The plan only",
+      "title": "Entrepreneur commission",
+      "total": "{percent} for all three",
+      "upgrades": "Upgrades later count",
+      "upgradesNote": "An upgrade the client makes alone earns nothing",
+      "withSupport": "Only with a person for support"
+    },
+    "friend": {
+      "earn": "They earn",
+      "ofFirstMonth": "% of the first month",
+      "takenOff": "Taken off their next payments",
+      "title": "Clients who tell a friend"
+    },
+    "support": {
+      "clientPays": "The client pays, on top of the plan",
+      "earns": "The entrepreneur earns, for each client",
+      "everyoneElse": "Everyone else is looked after by",
+      "perMonth": "a month",
+      "success": "Success",
+      "title": "A person for support"
+    },
+    "title": "Commission and billing"
+  },
+  "settingsGuide": {
+    "guide": {
+      "addTopic": "Add a topic",
+      "edit": "Edit",
+      "opensFrom": "Opens from",
+      "reread": "Ask them to read again when a topic changes",
+      "title": "Guide inside their app",
+      "topic": "Topic",
+      "walkThrough": "Walk them through each screen the first time"
+    },
+    "title": "Training and guide",
+    "training": {
+      "addLesson": "Add a lesson",
+      "edit": "Edit",
+      "lesson": "Lesson, {minutes} minutes",
+      "mustPass": "Must pass",
+      "practice": "An agent plays the owner",
+      "quiz": "{questions} questions, pass at {passAt}",
+      "title": "Training before they start"
+    }
   }
 }
