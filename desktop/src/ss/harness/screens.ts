@@ -13,6 +13,8 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 // The Phase 1 to 5 entries, sorted by hand and tested as text (screens.test.mjs). Phase 6 entries are NOT written here.
 export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
+  "admin/AgentsControlBanner": () => import("../screens/TestMode.tsx").then((m) => m.TestModeScreen),
+  "admin/AgentsControlTestMode": () => import("../screens/TestMode.tsx").then((m) => m.TestModeScreen),
   "admin/Application": () => import("../screens/Application.tsx").then((m) => m.ApplicationScreen),
   "admin/Applications": () => import("../screens/Applications.tsx").then((m) => m.ApplicationsScreen),
   "admin/Batch": () => import("../screens/DailyList.tsx").then((m) => m.DailyListScreen),
@@ -71,6 +73,23 @@ export const SCREENS: Record<string, ScreenLoader> = addPhase6(SCREENS_BASE);
 /**
  * Only for a board whose screen is not the first `body > div`: the board element the screen draws, as a selector
  * (and `nth` when several match). Most screens need no entry.
+ * A screen that draws only a PART of a board (a crop) has its own registry key and says which board it crops:
+ * `board` is the board file name in the same surface folder (default: the key's own name), `selector` the board
+ * element, and `shot` the element of the rendered screen to compare it with (default: the whole screen), so the
+ * screen may also draw other parts that the crop leaves out.
  */
-export const REF_SELECTORS: Record<string, { selector: string; nth?: number }> =
-  {};
+export const REF_SELECTORS: Record<
+  string,
+  { selector: string; nth?: number; board?: string; shot?: string }
+> = {
+  "admin/AgentsControlBanner": {
+    board: "AgentsControl",
+    selector: "main > div:first-child a",
+    shot: '[data-crop="banner"]',
+  },
+  "admin/AgentsControlTestMode": {
+    board: "AgentsControl",
+    selector: 'section:has(h2:text-is("Test mode"))',
+    shot: '[data-crop="testMode"]',
+  },
+};
