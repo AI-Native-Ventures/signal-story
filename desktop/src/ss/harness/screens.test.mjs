@@ -7,6 +7,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { boardOf } from "../../../../tools/pixel/ss-board.mjs";
 import {
   SCREENS_BASE_SOURCE_FILE,
   checkRegisteredScreens,
@@ -15,8 +16,8 @@ import {
   readRegistry,
 } from "../../../scripts/ss-registry.mjs";
 import { scanScreenSource } from "../../../../tools/pixel/ss-screen-rules.mjs";
-import { SCREENS, SCREENS_BASE } from "./screens.ts";
 import { SCREENS_P6 } from "../../../tests/visual/screens.p6.ts";
+import { REF_SELECTORS, SCREENS, SCREENS_BASE } from "./screens.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../..");
@@ -86,9 +87,11 @@ test("every entry has a fixture file holding a JSON object", () => {
 
 test("every entry has a board in ui-refs/html", () => {
   for (const key of keys) {
+    // A crop screen has its own key and names the board it crops (REF_SELECTORS[key].board).
+    const board = boardOf(key, REF_SELECTORS).path;
     assert.ok(
-      existsSync(path.join(repoRoot, "ui-refs", "html", `${key}.html`)),
-      `no board ui-refs/html/${key}.html`,
+      existsSync(path.join(repoRoot, "ui-refs", "html", `${board}.html`)),
+      `no board ui-refs/html/${board}.html`,
     );
   }
 });
@@ -119,6 +122,24 @@ test("a Phase 6 entry loads a .tsx under src/ss and takes a ...Screen component"
       e.component ?? "",
       /Screen$/,
       `${e.key}: the component must end in Screen`,
+    );
+  }
+});
+
+test("a crop entry is in the registry, names a real board and a screen element to compare", () => {
+  for (const [key, ref] of Object.entries(REF_SELECTORS)) {
+    assert.ok(
+      keys.includes(key),
+      `REF_SELECTORS "${key}" is not in the registry`,
+    );
+    if (ref.board === undefined) continue;
+    assert.ok(ref.shot, `${key}: a crop (board) needs a shot selector`);
+    const surface = key.split("/")[0];
+    assert.ok(
+      existsSync(
+        path.join(repoRoot, "ui-refs", "html", surface, `${ref.board}.html`),
+      ),
+      `${key}: no board ${ref.board}`,
     );
   }
 });

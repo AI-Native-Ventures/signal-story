@@ -21,7 +21,7 @@ export const NOTARY_WAIT = "30m";
 export const STAPLE_ATTEMPTS = 5;
 export const STAPLE_RETRY_MS = 15_000;
 
-const SIGNED_DISK_IMAGE = /^Colony-.+-arm64-SIGNED\.dmg$/;
+const SIGNED_DISK_IMAGE = /^Signal-Story-.+-arm64-SIGNED\.dmg$/;
 const MAC_UPDATE_FEED = "latest-mac.yml";
 
 const REQUIRED_ENVIRONMENT = {

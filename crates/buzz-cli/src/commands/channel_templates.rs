@@ -15,7 +15,7 @@ use crate::error::CliError;
 /// Tauri bundle identifier for the production desktop app. `dirs::data_dir()`
 /// joined with this segment matches `app.path().app_data_dir()` exactly
 /// (Tauri resolves app-data as the platform data dir plus the identifier).
-const PROD_BUNDLE_IDENTIFIER: &str = "xyz.block.buzz.app";
+const PROD_BUNDLE_IDENTIFIER: &str = "za.co.signalstory.admin";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ChannelTemplateRecord {
@@ -65,7 +65,7 @@ fn default_visibility() -> String {
 ///
 /// `override_path` (from `--templates-file`) always wins — useful for the dev
 /// store or tests. Otherwise defaults to the prod bundle's app-data dir:
-/// `<platform-data-dir>/xyz.block.buzz.app/templates/channel-templates.json`.
+/// `<platform-data-dir>/za.co.signalstory.admin/templates/channel-templates.json`.
 pub fn resolve_templates_path(override_path: Option<&str>) -> Result<PathBuf, CliError> {
     if let Some(p) = override_path {
         return Ok(PathBuf::from(p));
@@ -83,7 +83,7 @@ pub fn resolve_templates_path(override_path: Option<&str>) -> Result<PathBuf, Cl
 fn load_templates(path: &Path) -> Result<Vec<ChannelTemplateRecord>, CliError> {
     if !path.exists() {
         return Err(CliError::NotFound(format!(
-            "no channel templates store found at {} (create a template in Colony first, \
+            "no channel templates store found at {} (create a template in Signal Story first, \
              or pass --templates-file)",
             path.display()
         )));
@@ -143,7 +143,7 @@ mod tests {
     #[test]
     fn resolve_templates_path_defaults_to_prod_bundle() {
         let path = resolve_templates_path(None).unwrap();
-        assert!(path.ends_with("xyz.block.buzz.app/templates/channel-templates.json"));
+        assert!(path.ends_with("za.co.signalstory.admin/templates/channel-templates.json"));
     }
 
     #[test]

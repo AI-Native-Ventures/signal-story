@@ -38,7 +38,7 @@ const entry = {
 function gap(overrides = {}) {
   return {
     title: "Sign up for a free e-sign tool",
-    need: "So clients can sign agreements in Colony.",
+    need: "So clients can sign agreements in Signal Story.",
     options: [
       {
         name: "Free sign",
@@ -184,7 +184,7 @@ test("a gap head and a slot hire head parse from the same kind", () => {
   );
 });
 
-test("the access list always shows the Colony-run tools and honours a revoke", () => {
+test("the access list always shows the Signal Story-run tools and honours a revoke", () => {
   assert.deepEqual(
     buildAccessRows([]).map((row) => [row.accessId, row.state, row.builtin]),
     [

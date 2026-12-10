@@ -13,7 +13,9 @@
 // <last-merged-develop-sha> is the develop commit the branch had merged before this one (its en.json is the base).
 //
 // What it does, in order, and where it ABORTS (writes nothing, exit 1):
-//   1. Reads en.json at the base and at the develop ref (git show). A leaf develop changed or removed aborts.
+//   1. Reads en.json at the base and at the develop ref (git show). A leaf develop removed aborts. A leaf develop
+//      CHANGED (a brand rename, a typo) gets the new value in whichever file holds it here, but only when that file
+//      still has the base value (or already the new one); anything else aborts.
 //   2. The leaves develop added are deep-merged into ss-admin/legacy.en.json, unchanged. A leaf that exists on both
 //      sides with two different values aborts.
 //   3. A new leaf under a library group of en.json (fields, frames, lists, shells, status, surfaces) aborts: whether a
@@ -59,7 +61,6 @@ const baseFlat = flat(base);
 const devFlat = flat(dev);
 const changed = Object.keys(devFlat).filter((k) => k in baseFlat && baseFlat[k] !== devFlat[k]);
 const removed = Object.keys(baseFlat).filter((k) => !(k in devFlat));
-if (changed.length) fail(`develop changed ${changed.length} existing value(s), for example ${changed[0]}`);
 if (removed.length) fail(`develop removed ${removed.length} key(s), for example ${removed[0]}`);
 
 /** The nested part of `b` that `a` does not have. */
@@ -106,8 +107,44 @@ const clientFile = path.join(loc, "ss-admin/client.en.json");
 const clientDoc = readJson(clientFile);
 if (client) merge(clientDoc, client, "ss-admin/client.en.json");
 
-writeFileSync(legacyFile, dump(legacy));
-if (client) writeFileSync(clientFile, dump(clientDoc));
+// Values develop changed: write the new value where this branch holds the leaf.
+const libraryFile = path.join(loc, "ss-admin/library.en.json");
+const enFile = path.join(loc, "en.json");
+const docs = [
+  [legacyFile, legacy, ""],
+  [clientFile, clientDoc, "client."],
+  [libraryFile, readJson(libraryFile), ""],
+  [enFile, readJson(enFile), ""],
+];
+const touched = new Set([legacyFile]);
+if (client) touched.add(clientFile);
+for (const k of changed) {
+  let done = false;
+  for (const [file, doc, prefix] of docs) {
+    if (prefix && !k.startsWith(prefix)) continue;
+    const parts = (prefix ? k.slice(prefix.length) : k).split(".");
+    let node = doc;
+    for (const part of parts.slice(0, -1)) node = node?.[part];
+    const last = parts.at(-1);
+    if (node === null || typeof node !== "object" || !(last in node)) continue;
+    if (node[last] === devFlat[k]) done = true;
+    else if (node[last] === baseFlat[k]) {
+      node[last] = devFlat[k];
+      touched.add(file);
+      done = true;
+    } else fail(`develop changed ${k}, but ${path.relative(repo, file)} holds a third value: ${JSON.stringify(node[last])}`);
+    break;
+  }
+  if (!done) fail(`develop changed ${k}, and no file here holds it`);
+}
+for (const [file, doc] of docs) {
+  if (!touched.has(file)) continue;
+  const raw = readFileSync(file, "utf8");
+  if (file !== legacyFile && file !== clientFile && dump(JSON.parse(raw)) !== raw)
+    fail(`${path.relative(repo, file)} is not in the 2-space JSON form this script writes`);
+  writeFileSync(file, dump(doc));
+}
+if (changed.length) console.log(`values changed by develop and applied: ${changed.length}`);
 
 // The admin Client screen reads client.* in develop; here the same keys are admin.client.*.
 const clientScreen = path.join(repo, "desktop/src/ss/screens/Client.tsx");

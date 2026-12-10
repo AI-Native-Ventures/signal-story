@@ -13,13 +13,13 @@ const MEMBERSHIP_ERROR =
 
 const COLONY = {
   id: "community-colony",
-  name: "Colony",
+  name: "Signal Story",
   relayUrl: "ws://localhost:3000",
   addedAt: "2026-01-01T00:00:00.000Z",
 };
 const COLONY_AI = {
   id: "community-colony-ai",
-  name: "Colony AI",
+  name: "Signal Story AI",
   relayUrl: "ws://localhost:3001",
   addedAt: "2026-01-02T00:00:00.000Z",
 };
@@ -114,7 +114,7 @@ test.describe("community connection error screen", () => {
     ).toBeVisible();
     await expect(
       screen.getByTestId("community-apply-error-message"),
-    ).toContainText("Colony couldn’t reach Colony");
+    ).toContainText("Signal Story couldn’t reach Signal Story");
     const disclosure = screen.getByRole("button", {
       name: "Technical details",
     });
@@ -146,7 +146,7 @@ test.describe("community connection error screen", () => {
     await page.keyboard.press("Space");
     const panel = screen.getByTestId("community-escape-remove-confirm-panel");
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText("Remove Colony from this device?");
+    await expect(panel).toContainText("Remove Signal Story from this device?");
     await expect(
       screen.getByTestId("community-escape-remove-keep"),
     ).toBeFocused();
@@ -196,7 +196,7 @@ test.describe("community connection error screen", () => {
     await expect(
       screen.getByTestId("community-apply-error-message"),
     ).toHaveText(
-      "Ask an owner or admin of Colony to add you. Share this account code with them.",
+      "Ask an owner or admin of Signal Story to add you. Share this account code with them.",
     );
     await expect(screen.getByRole("button", { name: "Retry" })).toBeFocused();
 

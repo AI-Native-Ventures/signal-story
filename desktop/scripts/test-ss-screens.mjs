@@ -9,7 +9,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { boardOf } from "../../tools/pixel/ss-board.mjs";
 import { parseRegistry, readRegistry } from "./ss-registry.mjs";
 
 export { parseRegistry };
@@ -37,7 +38,7 @@ const EVERYTHING = [
   "desktop/vite.ss-harness.config.ts",
   "desktop/playwright.screens.config.ts",
   "desktop/tests/visual/ss-screens.browser.spec.ts",
-  // ss-copy, ss-limits and ss-screen-rules moved to tools/pixel/ (listed above as a folder); the registry stayed.
+  // ss-board, ss-copy, ss-limits and ss-screen-rules moved to tools/pixel/ (listed above as a folder); the registry stayed.
   "desktop/scripts/ss-registry.mjs",
   "desktop/tests/visual/ss-harness.browser.spec.ts",
   "desktop/tests/visual/fixtures/ss-harness/",
@@ -125,7 +126,7 @@ export function planRun({ args, env, registry, git = defaultGit }) {
     for (const e of registry) {
       if (
         file === `ui-refs/fixtures/${e.key}.json` ||
-        file === `ui-refs/html/${e.key}.html` ||
+        file === `ui-refs/html/${e.board ?? e.key}.html` ||
         (e.from !== undefined && file === e.from) ||
         (`${e.dir}/` !== SCREENS_DIR && file.startsWith(areaOf(e.dir)))
       )
@@ -148,8 +149,28 @@ export function planRun({ args, env, registry, git = defaultGit }) {
   };
 }
 
-function main() {
-  const registry = readRegistry(path.resolve(desktopDir, ".."));
+/**
+ * The registry entries (develop's readRegistry: screens.ts and every p6 file) with the board each one is checked against:
+ * its own, or the one a crop key names in REF_SELECTORS (src/ss/harness/screens.ts).
+ * @returns {Promise<(ReturnType<typeof readRegistry>[number] & { board: string })[]>}
+ */
+export async function loadRegistry() {
+  const registryFile = path.join(
+    desktopDir,
+    "src",
+    "ss",
+    "harness",
+    "screens.ts",
+  );
+  const { REF_SELECTORS } = await import(pathToFileURL(registryFile).href);
+  return readRegistry(path.resolve(desktopDir, "..")).map((e) => ({
+    ...e,
+    board: boardOf(e.key, REF_SELECTORS).path,
+  }));
+}
+
+async function main() {
+  const registry = await loadRegistry();
   const plan = planRun({
     args: process.argv.slice(2),
     env: process.env,
@@ -171,4 +192,4 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 )
-  main();
+  await main();

@@ -349,7 +349,7 @@ export function WhatsAppSettingsPanel() {
         propose: false,
       },
     });
-    setSuccess("Colony display title saved.");
+    setSuccess("Signal Story display title saved.");
   }
 
   async function disconnect() {
@@ -370,7 +370,7 @@ export function WhatsAppSettingsPanel() {
       setConfirmDisconnect(false);
       await invalidate();
       setSuccess(
-        "WhatsApp is disconnected. Your chat history remains in Colony.",
+        "WhatsApp is disconnected. Your chat history remains in Signal Story.",
       );
     } catch (disconnectError) {
       setError(
@@ -450,9 +450,9 @@ export function WhatsAppSettingsPanel() {
                 <span>Not connected</span>
               </header>
               <p>
-                Colony uses the official WhatsApp Cloud API from Meta. Scout
-                prepares each batch and you approve it before anything is sent.
-                Replies come back to a private #Outreach channel.
+                Signal Story uses the official WhatsApp Cloud API from Meta.
+                Scout prepares each batch and you approve it before anything is
+                sent. Replies come back to a private #Outreach channel.
               </p>
               <div className="c3wa-prerequisites">
                 <p>
@@ -479,8 +479,8 @@ export function WhatsAppSettingsPanel() {
             >
               <h2 id="wa-connect-title">Details from Meta for Developers</h2>
               <p className="c3wa-connect-description">
-                The access token and app secret are write-only. Colony clears
-                them from the form as soon as you connect.
+                The access token and app secret are write-only. Signal Story
+                clears them from the form as soon as you connect.
               </p>
               <div className="c3wa-form-grid">
                 <div className="cs-field">
@@ -573,8 +573,8 @@ export function WhatsAppSettingsPanel() {
                   {busy ? "Connecting…" : "Connect"}
                 </Button>
                 <p>
-                  Next, Colony shows the callback URL and verify token to paste
-                  into WhatsApp › Configuration.
+                  Next, Signal Story shows the callback URL and verify token to
+                  paste into WhatsApp › Configuration.
                 </p>
               </div>
             </form>
@@ -884,11 +884,14 @@ export function WhatsAppSettingsPanel() {
             <div>
               <strong>Disconnect WhatsApp</strong>
               <span>
-                Agents stop sending at once. Chats and leads stay in Colony.
+                Agents stop sending at once. Chats and leads stay in Signal
+                Story.
               </span>
             </div>
             {confirmDisconnect ? (
-              <span>Disconnect this number? Chat history stays in Colony.</span>
+              <span>
+                Disconnect this number? Chat history stays in Signal Story.
+              </span>
             ) : null}
             {confirmDisconnect ? (
               <Button

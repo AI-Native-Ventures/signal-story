@@ -321,7 +321,7 @@ test("contacts keep numberId and fromNumber, null on an older relay, and the thr
   );
 });
 
-test("available accounts parse with ready, in-Colony and unready numbers", () => {
+test("available accounts parse with ready, in-Signal Story and unready numbers", () => {
   const accounts = parseWhatsAppAvailableAccounts({
     accounts: [
       {
@@ -377,7 +377,7 @@ test("add results keep each number's own outcome", () => {
   );
 });
 
-test("an account Colony's key cannot see is explained in plain words", () => {
+test("an account Signal Story's key cannot see is explained in plain words", () => {
   const text = whatsappAccountLookupMessage("whatsapp_waba_not_visible", "raw");
   assert.match(text, /cannot see that WhatsApp account/u);
   assert.match(text, /Meta Business Settings/u);

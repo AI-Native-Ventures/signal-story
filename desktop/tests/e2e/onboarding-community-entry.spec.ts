@@ -122,12 +122,14 @@ test("unfinished Welcome setup can be postponed without deleting the business or
     createChannelErrors: ["Welcome could not be saved."],
   });
   await expect(
-    page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+    page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
   ).toBeFocused();
   await expect(page.getByRole("button", { name: "Cancel test" })).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Open my Colony for now" }).click();
+  await page
+    .getByRole("button", { name: "Open my Signal Story for now" })
+    .click();
   await appReady(page);
   await expect(page.getByRole("button", { name: "Retry setup" })).toBeVisible();
   expect(
@@ -211,7 +213,7 @@ test("signup name reaches the kind:0 profile through the rendered first-run path
   await page.getByTestId("onboarding-test-connection").click();
   await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
   await page
-    .getByRole("button", { name: "Open my Colony", exact: true })
+    .getByRole("button", { name: "Open my Signal Story", exact: true })
     .click();
   await appReady(page);
   expect(
@@ -258,7 +260,7 @@ for (const viewport of [
       createChannelErrors: ["Welcome could not be saved."],
     });
     await expect(
-      page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+      page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
     ).toBeFocused();
     // Account, Business and Connect are all done; only the card below is open.
     await expect(

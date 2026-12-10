@@ -73,7 +73,7 @@ export function CommunityFrame({
     <div className="c3fr-scroll" data-testid={testId}>
       <div className="c3fr-root">
         <section
-          aria-label="Colony"
+          aria-label="Signal Story"
           className="c3fr-brand"
           data-variant={variant}
         >
@@ -81,7 +81,7 @@ export function CommunityFrame({
           <div className="c3fr-brand-inner">
             <div className="c3fr-brand-mark">
               <BrandMark />
-              <span>colony</span>
+              <span>Signal Story</span>
             </div>
             <div className="c3fr-brand-copy">
               <p className="c3fr-brand-heading">{heading}</p>
@@ -135,7 +135,7 @@ export function CommunityFieldScreen({
         <div className="c3fr-add-inner">
           <div className="c3fr-brand-mark" data-size="small">
             <BrandMark size={40} />
-            <span>colony</span>
+            <span>Signal Story</span>
           </div>
           <div className="c3fr-add-center">{children}</div>
         </div>

@@ -7,6 +7,8 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./format": "./src/format.ts",
+    "./plural": "./src/plural.ts",
     "./locales/*": "./locales/*"
   },
   "imports": {
@@ -19,7 +21,8 @@
     }
   },
   "scripts": {
-    "test": "node --test \"test/*.test.mjs\" \"test/*.test.ts\"",
+    "test": "node --test \"test/*.test.mjs\" \"test/*.test.ts\" \"src/*.test.ts\"",
+    "check:fr": "node scripts/check-locales.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

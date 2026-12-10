@@ -30,7 +30,7 @@ const opencode = {
 };
 const colonyAgent = {
   id: "buzz-agent",
-  label: "Colony Agent",
+  label: "Signal Story Agent",
   availability: "available",
   providerEnvVar: "BUZZ_AGENT_PROVIDER",
   authStatus: { status: "not_applicable" },

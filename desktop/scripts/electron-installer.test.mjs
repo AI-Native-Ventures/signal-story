@@ -11,7 +11,10 @@ test("release installer config uses explicit platform targets and artifact label
     version: "1.2.3",
     signed: true,
   });
-  assert.equal(mac.artifactName, `Colony-\${version}-arm64-SIGNED.\${ext}`);
+  assert.equal(
+    mac.artifactName,
+    `Signal-Story-\${version}-arm64-SIGNED.\${ext}`,
+  );
   assert.deepEqual(mac.mac.target, ["dmg", "zip"]);
   assert.equal(mac.mac.identity, undefined);
   // The signed disk image is stapled after the build, which changes its bytes:
@@ -33,7 +36,10 @@ test("release installer config uses explicit platform targets and artifact label
     version: "1.2.3",
     signed: false,
   });
-  assert.equal(windows.artifactName, `Colony-\${version}-x64-UNSIGNED.\${ext}`);
+  assert.equal(
+    windows.artifactName,
+    `Signal-Story-\${version}-x64-UNSIGNED.\${ext}`,
+  );
   assert.deepEqual(windows.win.target, ["nsis"]);
   assert.equal(windows.win.verifyUpdateCodeSignature, false);
 });

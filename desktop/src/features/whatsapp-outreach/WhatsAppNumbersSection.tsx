@@ -143,7 +143,7 @@ function NumberRow({
                   data-testid={`whatsapp-number-remove-${number.connectionId}`}
                   onSelect={() => onRemove(number)}
                 >
-                  Remove from Colony
+                  Remove from Signal Story
                 </DropdownMenuItem>
               </>
             ) : null}
@@ -220,7 +220,9 @@ export function WhatsAppNumbersSection({
         queryKey: whatsappOutreachQueryKeys.all,
       });
       setRemoving(null);
-      onSuccess(`${numberLabel(target)} is removed. Its chats stay in Colony.`);
+      onSuccess(
+        `${numberLabel(target)} is removed. Its chats stay in Signal Story.`,
+      );
     } catch (error) {
       if (isWhatsAppEndpointMissing(error)) setEndpointMissing(true);
       setRemoveError(
@@ -298,7 +300,9 @@ export function WhatsAppNumbersSection({
             >
               #Outreach
             </a>
-            <span className="c3wa-detail-hint">· private, only in Colony</span>
+            <span className="c3wa-detail-hint">
+              · private, only in Signal Story
+            </span>
           </dd>
           <dt>Connection</dt>
           <dd>WhatsApp Cloud API · verified business</dd>
@@ -334,11 +338,11 @@ export function WhatsAppNumbersSection({
           <AlertDialogHeader>
             <AlertDialogTitle>
               Remove {removing ? numberLabel(removing) : "this number"} from
-              Colony?
+              Signal Story?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Colony stops sending from this number. Its chats and history stay
-              here. You can add it again later.
+              Signal Story stops sending from this number. Its chats and history
+              stay here. You can add it again later.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {removeError ? <p role="alert">{removeError}</p> : null}

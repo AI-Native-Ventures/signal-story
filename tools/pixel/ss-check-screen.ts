@@ -14,6 +14,7 @@ import type { Browser, Page, expect as PlaywrightExpect } from "@playwright/test
 import { inkMismatch } from "../../packages/ui/test/helpers.ts";
 import { comparePng, describeComparison } from "./compare.mjs";
 import { cropRef, snappedScreenshot } from "./crop-ref.mjs";
+import { boardOf } from "./ss-board.mjs";
 import { collapseText, copyDiff, describeCopyDiff } from "./ss-copy.mjs";
 import { readBoard, screenViewport, visibleCopy } from "./ss-screen-checks.ts";
 
@@ -31,15 +32,23 @@ export type CheckScreenArgs = {
   maxRatio: number;
   /** Where a failing comparison writes its diff image. */
   diffDir: string;
-  /** Only for a board whose screen is not its first `body > div` (REF_SELECTORS in the registry). */
-  refSelector?: { selector: string; nth?: number };
+  /**
+   * Only for a board whose screen is not its first `body > div`, and for a crop screen (REF_SELECTORS in the registry):
+   * `selector` and `nth` pick the board element; `board` names the board file when it is not the key's own name (a crop
+   * screen draws one part of another board); `shot` is the element of the rendered screen compared with it (default:
+   * the whole screen), so the screen may also draw parts the crop leaves out.
+   */
+  refSelector?: { selector: string; nth?: number; board?: string; shot?: string };
 };
 
 /** Run the pixel and copy check of one screen. Call it inside a Playwright `test` whose viewport is the surface's board viewport. */
 export async function checkScreen({ page, browser, expect, key, url, harnessOrigin, maxRatio, diffDir, refSelector }: CheckScreenArgs) {
-  const [surface = "", board = key] = key.split("/");
+  const refSelectors = refSelector ? { [key]: refSelector } : {};
+  const { surface, board } = boardOf(key, refSelectors);
   const selector = refSelector?.selector ?? "body > div";
   const nth = refSelector?.nth ?? 0;
+  // A crop screen compares one element of the screen (`shot`) with one element of the board.
+  const shot = refSelector?.shot;
 
   // Nothing but the local harness may load: fonts and pictures are local files.
   const blocked: string[] = [];
@@ -79,13 +88,13 @@ export async function checkScreen({ page, browser, expect, key, url, harnessOrig
   expect(notLoaded, `font not loaded: ${notLoaded.join(", ")}`).toEqual([]);
   expect(fonts.check, "font not loaded: DM Sans").toBe(true);
 
-  const actual = await snappedScreenshot(page, page.locator("[data-screen] > *").first());
+  const actual = await snappedScreenshot(page, page.locator(shot ?? "[data-screen] > *").first());
   // The test's own Chromium crops the board, so the screen and the board use one rasteriser.
   const refPng = await cropRef({ surface, board, selector, nth, browser });
 
   // Copy check: pixels at 0.5% let a small slip through on a big board, so the words must match exactly.
   // Text a screen reader keeps and the eye does not see (the sr-only lead word of a Notice) is not copy.
-  const screenCopy = await page.locator("[data-screen]").evaluate(visibleCopy, true);
+  const screenCopy = await page.locator(shot ?? "[data-screen]").first().evaluate(visibleCopy, true);
   expect
     .soft(describeCopyDiff(copyDiff(boardRead.copy, screenCopy)), `copy check (${collapseText(boardRead.copy).slice(0, 60)}...)`)
     .toBe("");

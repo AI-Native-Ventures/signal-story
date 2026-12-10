@@ -25,7 +25,7 @@ export type FuzzyLogoProps = {
 export function FuzzyLogo({
   fuzz = true,
   className,
-  ariaLabel = "Colony logo",
+  ariaLabel = "Signal Story logo",
   loop = false,
   loopRestSeconds = 0,
   pulse = true,

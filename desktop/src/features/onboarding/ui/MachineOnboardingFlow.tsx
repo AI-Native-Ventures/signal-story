@@ -60,15 +60,15 @@ type ConnectTarget = {
 function unavailableBody(capability: NativeCapability): string {
   switch (capability) {
     case "identity-backup":
-      return "Saving a recovery copy is not available in this version of Colony yet. Your sign-in has not been changed.";
+      return "Saving a recovery copy is not available in this version of Signal Story yet. Your sign-in has not been changed.";
     case "identity-import":
-      return "Adding an existing sign-in is not available in this version of Colony yet. Nothing has been changed.";
+      return "Adding an existing sign-in is not available in this version of Signal Story yet. Nothing has been changed.";
     case "identity-recovery":
-      return "Restoring your sign-in is not available in this version of Colony yet. Open Colony on a supported desktop version and try again.";
+      return "Restoring your sign-in is not available in this version of Signal Story yet. Open Signal Story on a supported desktop version and try again.";
     case "identity-create":
-      return "Creating or replacing your sign-in is not available in this version of Colony yet.";
+      return "Creating or replacing your sign-in is not available in this version of Signal Story yet.";
     default:
-      return "This action is not available in this version of Colony yet.";
+      return "This action is not available in this version of Signal Story yet.";
   }
 }
 
@@ -520,7 +520,7 @@ export function MachineOnboardingFlow({
         }}
         onSignOut={() => {
           const confirmed = window.confirm(
-            "Sign out of Colony on this computer? You can sign in again any time.",
+            "Sign out of Signal Story on this computer? You can sign in again any time.",
           );
           if (confirmed) void signOut().catch(() => undefined);
         }}

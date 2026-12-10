@@ -141,7 +141,7 @@ const click = (name, extra = {}) => ({
   page: { origin: "https://shop.example" },
 });
 
-test("an element is classified through Colony's classifier, strictest first", () => {
+test("an element is classified through Signal Story's classifier, strictest first", () => {
   assert.equal(classifyElement({ action: "read" }).decision, "go");
   assert.equal(classifyElement(click("Next")).decision, "go");
   assert.equal(classifyElement(click("Pay now")).decision, "hand_over");
@@ -192,7 +192,7 @@ test("an error inside the classifier hands over", () => {
   assert.equal(classifyElement("click").decision, "hand_over");
 });
 
-test("site trust comes from Colony's send-rule store and fails closed", async () => {
+test("site trust comes from Signal Story's send-rule store and fails closed", async () => {
   const store = {
     has: async (business, origin) =>
       business === "b1" && origin === "https://www.facebook.com",

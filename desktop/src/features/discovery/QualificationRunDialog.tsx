@@ -83,8 +83,8 @@ export function QualificationRunDialog({
           <p className="c3d-eyebrow">Free, no AI</p>
           <DialogTitle>Check their websites</DialogTitle>
           <DialogDescription>
-            Colony checks only the selected public facts on this computer. It
-            does not send outreach or use AI.
+            Signal Story checks only the selected public facts on this computer.
+            It does not send outreach or use AI.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => void submit(event)}>
