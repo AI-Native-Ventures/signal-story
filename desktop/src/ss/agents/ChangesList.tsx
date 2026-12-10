@@ -1,8 +1,8 @@
 import { Card } from "@signal-story/ui";
 import type { CSSProperties } from "react";
 
-// "Changes" (and "Changes to its instructions" on History): a date and what changed, newest first. Used by the Rules and
-// History pages, so it takes its heading.
+// "Changes" (and "Changes to its instructions" on History): a date and what changed, newest first. Shared by the Rules and
+// History pages, so it sits with the other shared agent parts and takes its heading.
 
 const LIST: CSSProperties = {
   display: "flex",
@@ -47,7 +47,9 @@ export function ChangesList({ title, changes }: ChangesListProps) {
       <ul style={LIST}>
         {changes.map((change, index) => (
           <li
-            key={`${change.date}:${change.text}`}
+            // The list is read from the model in order, so the position is the identity.
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed positions
+            key={index}
             style={index === changes.length - 1 ? LAST : ROW}
           >
             <span style={DATE}>{change.date}</span>

@@ -102,8 +102,79 @@ test("quick answers are buttons in a named group and each reports its words", as
     ["Yes, make that a rule", "Only this time"],
   );
   t.fireEvent.click(buttons[1]);
+  assert.deepEqual(answers, ["Only this time"]);
+});
+
+test("a double press on a quick answer, or a press on both, sends once and holds the group while it is on its way", async () => {
+  const answers = [];
+  let release;
+  const t = await show({
+    onQuickAnswer: (a) => {
+      answers.push(a);
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    },
+  });
+  const group = t.screen.getByRole("group", { name: "Quick answers" });
+  const buttons = t.within(group).getAllByRole("button");
+  t.fireEvent.click(buttons[1]);
+  t.fireEvent.click(buttons[1]);
   t.fireEvent.click(buttons[0]);
-  assert.deepEqual(answers, ["Only this time", "Yes, make that a rule"]);
+  assert.deepEqual(answers, ["Only this time"]);
+  assert.ok(buttons.every((b) => b.getAttribute("aria-disabled") === "true"));
+  // Send waits as well: one thing goes at a time.
+  t.fireEvent.change(field(t), { target: { value: "Hello" } });
+  t.fireEvent.click(t.screen.getByRole("button", { name: "Send" }));
+  assert.deepEqual(answers, ["Only this time"]);
+  await t.act(async () => {
+    release();
+    await flush();
+  });
+  assert.ok(buttons.every((b) => b.getAttribute("aria-disabled") !== "true"));
+});
+
+test("a refused quick answer says so and can be pressed again", async () => {
+  const answers = [];
+  const t = await show({
+    onQuickAnswer: async (a) => {
+      answers.push(a);
+      if (answers.length === 1) throw new Error("offline");
+    },
+  });
+  const press = () =>
+    t.fireEvent.click(t.screen.getByRole("button", { name: "Only this time" }));
+  press();
+  const alert = await t.screen.findByRole("alert");
+  assert.equal(alert.textContent, "That did not go through. Try again.");
+  press();
+  await flush();
+  assert.deepEqual(answers, ["Only this time", "Only this time"]);
+  assert.equal(t.screen.queryByRole("alert"), null);
+});
+
+test("a refused send keeps the failed words ahead of anything typed since", async () => {
+  let reject;
+  const t = await show({
+    onSend: () =>
+      new Promise((_, no) => {
+        reject = no;
+      }),
+  });
+  t.fireEvent.change(field(t), { target: { value: "First words" } });
+  t.fireEvent.click(t.screen.getByRole("button", { name: "Send" }));
+  t.fireEvent.change(field(t), { target: { value: "and more" } });
+  reject(new Error("offline"));
+  await t.screen.findByRole("alert");
+  assert.equal(field(t).value, "First words and more");
+});
+
+test("the Thinking line is outside the conversation log", async () => {
+  const vm = fromFixture("AgentChat");
+  vm.pending = true;
+  const t = await show({ vm });
+  const log = t.screen.getByRole("log", { name: "Conversation with Designer" });
+  assert.ok(!log.contains(t.screen.getByRole("status")));
 });
 
 test("quick answers show only under the last message, from the agent, while it is not busy", async () => {
@@ -252,6 +323,7 @@ test("the panel stands alone: no frame, the same thread, sending and answers", a
   rtl.fireEvent.click(
     rtl.screen.getByRole("button", { name: "Only this time" }),
   );
+  await flush();
   rtl.fireEvent.change(rtl.screen.getByRole("textbox", { name: "Message" }), {
     target: { value: "Hi" },
   });

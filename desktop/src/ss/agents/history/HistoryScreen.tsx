@@ -3,7 +3,7 @@ import { AdminNav, AdminShell, Card, Table } from "@signal-story/ui";
 import type { CSSProperties } from "react";
 import { rand } from "../../screens/pipelineFormat.ts";
 import { AgentFrame, type AgentFrameTab } from "../AgentFrame.tsx";
-import { ChangesList } from "../rules/ChangesList.tsx";
+import { ChangesList } from "../ChangesList.tsx";
 import type { HistoryVm } from "./HistoryScreen.vm.ts";
 
 // admin/AgentHistory: one agent's History tab. The header and tab strip are AgentFrame; below it a table of its weeks and the list

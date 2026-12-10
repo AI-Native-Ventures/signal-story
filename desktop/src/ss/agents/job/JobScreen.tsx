@@ -6,14 +6,15 @@ import {
   Breadcrumb,
   Button,
   Card,
+  FactRows,
   HairlineRow,
   isPlainLeftClick,
   PageTitle,
   StepMarker,
 } from "@signal-story/ui";
-import { type CSSProperties, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { useGuardedAction } from "../../shared/useGuardedAction.ts";
 import { rand } from "../../screens/pipelineFormat.ts";
-import { FactRows } from "../FactRows.tsx";
 import type { JobVm } from "./JobScreen.vm.ts";
 
 // admin/Job: one job. The trail (Agents / the agent / Work), the title with its state and the two things a person can do, then
@@ -111,26 +112,9 @@ export type JobScreenProps = {
 
 /** One job: what the agent did and how the run went. */
 export function JobScreen({ vm, onOpenPreview, onRunAgain }: JobScreenProps) {
-  const [running, setRunning] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // State is async; the ref closes the gap between two clicks in one frame.
-  const inFlight = useRef(false);
+  // One press is one run: the guard holds a second press off while the first is on its way, and keeps a refusal to show.
+  const runAgain = useGuardedAction(onRunAgain, "Run it again");
   const { facts, agent } = vm;
-
-  const runAgain = async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setRunning(true);
-    setFailed(false);
-    try {
-      await onRunAgain?.();
-    } catch {
-      setFailed(true);
-    } finally {
-      inFlight.current = false;
-      setRunning(false);
-    }
-  };
 
   return (
     <AdminShell
@@ -169,8 +153,8 @@ export function JobScreen({ vm, onOpenPreview, onRunAgain }: JobScreenProps) {
                 key={action}
                 size="admin-40"
                 variant="primary"
-                loading={running}
-                onClick={() => void runAgain()}
+                loading={runAgain.pending}
+                onClick={() => runAgain.run()}
               >
                 {t("p6.agentJob.runAgain")}
               </Button>
@@ -178,7 +162,7 @@ export function JobScreen({ vm, onOpenPreview, onRunAgain }: JobScreenProps) {
           )}
         </div>
       </div>
-      {failed ? (
+      {runAgain.failed ? (
         <span role="alert" style={FAILED}>
           {t("p6.agentJob.actionFailed")}
         </span>
@@ -187,9 +171,11 @@ export function JobScreen({ vm, onOpenPreview, onRunAgain }: JobScreenProps) {
         <div style={MAIN_COLUMN}>
           <Card title={t("p6.agentJob.steps.title")}>
             <ol style={STEPS}>
-              {vm.steps.map((step) => (
+              {vm.steps.map((step, index) => (
                 <HairlineRow
-                  key={step.label}
+                  // Two steps can read alike (a check run twice), so the position is the identity.
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed positions
+                  key={index}
                   as="li"
                   surface="admin"
                   align="start"
@@ -217,21 +203,39 @@ export function JobScreen({ vm, onOpenPreview, onRunAgain }: JobScreenProps) {
           <Card title={t("p6.agentJob.facts.title")}>
             <FactRows
               rows={[
-                { label: t("p6.agentJob.facts.started"), value: facts.started },
-                { label: t("p6.agentJob.facts.took"), value: facts.took },
                 {
+                  id: "started",
+                  label: t("p6.agentJob.facts.started"),
+                  value: facts.started,
+                },
+                {
+                  id: "took",
+                  label: t("p6.agentJob.facts.took"),
+                  value: facts.took,
+                },
+                {
+                  id: "cost",
                   label: t("p6.agentJob.facts.cost"),
                   value: rand(facts.costCents / 100),
                 },
-                { label: t("p6.agentJob.facts.ranOn"), value: facts.ranOn },
-                { label: t("p6.agentJob.facts.askedBy"), value: facts.askedBy },
+                {
+                  id: "ranOn",
+                  label: t("p6.agentJob.facts.ranOn"),
+                  value: facts.ranOn,
+                },
+                {
+                  id: "askedBy",
+                  label: t("p6.agentJob.facts.askedBy"),
+                  value: facts.askedBy,
+                },
               ]}
             />
           </Card>
           <Card title={t("p6.agentJob.used.title")}>
             <ul style={TAGS}>
-              {facts.used.map((item) => (
-                <li key={item}>
+              {facts.used.map((item, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed positions
+                <li key={`${index}:${item}`}>
                   <Badge tone="neutral">{item}</Badge>
                 </li>
               ))}

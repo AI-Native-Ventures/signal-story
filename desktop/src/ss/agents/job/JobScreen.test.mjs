@@ -103,6 +103,39 @@ test("the screen writes the steps, the facts and what it used", async () => {
   );
 });
 
+test("two steps that read alike are two rows, with no key warning, and stay right when the list changes", async () => {
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    const vm = fromFixture("Job");
+    const [, , again, last] = vm.steps;
+    vm.steps = [again, again, last];
+    vm.facts.used = ["Google listing", "Google listing"];
+    const t = await show({ vm });
+    const rows = () =>
+      t
+        .within(t.screen.getByRole("region", { name: "What it did" }))
+        .getAllByRole("listitem");
+    assert.equal(rows().length, 3);
+    assert.equal(
+      t
+        .within(t.screen.getByRole("region", { name: "It used" }))
+        .getAllByRole("listitem").length,
+      2,
+    );
+    const shorter = { ...vm, steps: [again, last] };
+    t.rerender({ vm: shorter });
+    assert.equal(rows().length, 2);
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(
+    errors.filter((e) => e.includes("same key")),
+    [],
+  );
+});
+
 test("a step that warns draws the alert marker, with a name; the others say done", async () => {
   const t = await show();
   const steps = t

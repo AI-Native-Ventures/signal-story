@@ -9,11 +9,11 @@ import {
   isPlainLeftClick,
   StatTile,
   Table,
+  VisuallyHidden,
 } from "@signal-story/ui";
 import type { CSSProperties } from "react";
 import { AgentFrame, type AgentFrameTab } from "../AgentFrame.tsx";
 import { TileRow } from "../TileRow.tsx";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import { WORK_TABS, type WorkTab, type WorkVm } from "./WorkScreen.vm.ts";
 
 // admin/AgentWork: one agent's Work tab. The header and tab strip are AgentFrame; below it four figures, then the jobs with a

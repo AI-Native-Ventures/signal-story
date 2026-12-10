@@ -389,6 +389,39 @@ test("a click inside the editor is not a blur commit", async () => {
   assert.ok(editorField(t));
 });
 
+test("Cancel and Done act from their own press even when the browser reports no next focus on blur", async () => {
+  const log = [];
+  const t = await show({ vm: clean(), onChange: (c) => log.push(c) });
+  const open = (words) => {
+    t.fireEvent.click(t.screen.getByRole("link", { name: `Edit ${FIRST}` }));
+    const field = t.screen.getByRole("textbox", {
+      name: `Edit instruction: ${FIRST}`,
+    });
+    t.fireEvent.change(field, { target: { value: words } });
+    return field;
+  };
+  // Press Cancel: the mouse goes down inside the editor, the field blurs with no related target (a browser that does not
+  // focus a button on click), then the click lands. The edit is thrown away, not committed.
+  let field = open("Drop me.");
+  const cancel = t.screen.getByRole("button", { name: "Cancel" });
+  t.fireEvent.mouseDown(cancel);
+  t.fireEvent.blur(field, { relatedTarget: null });
+  t.fireEvent.mouseUp(cancel);
+  t.fireEvent.click(cancel);
+  assert.deepEqual(log, []);
+  assert.equal(rowText(t, FIRST).length, 1);
+  // Press Done the same way: committed once.
+  field = open("Keep me.");
+  const done = t.screen.getByRole("button", { name: "Done" });
+  t.fireEvent.mouseDown(done);
+  t.fireEvent.blur(field, { relatedTarget: null });
+  t.fireEvent.mouseUp(done);
+  t.fireEvent.click(done);
+  assert.deepEqual(log, [
+    { kind: "instruction", id: "instr-1", text: "Keep me." },
+  ]);
+});
+
 test("an edit in progress survives the parent sending an equal model", async () => {
   const t = await show({ vm: clean() });
   t.fireEvent.click(t.screen.getByRole("link", { name: `Edit ${FIRST}` }));

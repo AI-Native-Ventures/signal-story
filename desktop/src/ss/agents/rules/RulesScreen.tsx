@@ -10,7 +10,7 @@ import { type CSSProperties, useId } from "react";
 import { UnsavedBar } from "../../screens/UnsavedBar.tsx";
 import { useSettingsDraft } from "../../screens/useSettingsDraft.ts";
 import { AgentFrame, type AgentFrameTab } from "../AgentFrame.tsx";
-import { ChangesList } from "./ChangesList.tsx";
+import { ChangesList } from "../ChangesList.tsx";
 import { InstructionList } from "./InstructionList.tsx";
 import { LimitsCard } from "./LimitsCard.tsx";
 import { MayDoMatrix } from "./MayDoMatrix.tsx";
@@ -70,7 +70,7 @@ function fieldText(draft: RulesDraft, key: string): string | undefined {
 
 export type RulesScreenProps = {
   vm: RulesVm;
-  /** An edit was made to the draft (each valid one, with what changed). Nothing is saved by it. */
+  /** An edit was made to the draft, with what changed. A limit that is not a number is reported too (Save stays blocked until it is fixed). Nothing is saved by it. */
   onChange?: (change: RulesChange) => void;
   /** Save changes was pressed: everything on the page as it stands, in one call. A rejection keeps the edits and the bar. */
   onSave?: (draft: RulesDraft) => Promise<void> | void;
