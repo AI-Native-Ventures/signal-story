@@ -444,7 +444,7 @@ async fn team_auth_sixth_code_in_an_hour_for_a_number_is_refused() {
         )
         .await;
     assert_eq!(stranger.status, 429);
-    assert_eq!(stranger.body["retryAfterSeconds"].is_u64(), true);
+    assert!(stranger.body["retryAfterSeconds"].is_u64());
 }
 
 /// Guard: the per address hourly limit, whatever the numbers asked for.
