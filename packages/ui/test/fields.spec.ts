@@ -39,6 +39,10 @@ test.describe("fields admin", () => {
   });
 
   test("every approved error state sets aria-invalid and points at its message", async ({ page }) => {
+    // Opens many stories one after another. About 10 s on an Apple Silicon Mac, but a whole shard is about 4 times
+    // slower on the x64 Mac runner (macos-15-intel: 10.7 min against 2.6 min on arm64 for the same 321 tests), where
+    // this test hit the default 30 s limit in two CI runs. test.slow() triples it to 90 s, for this test only.
+    test.slow();
     // fields-otp-error is the red row without its message (the board crop is the row only); the message
     // link for code entry is checked on fields-live-otp-error below.
     const errorStories = await storiesWith(
@@ -74,6 +78,10 @@ test.describe("fields admin", () => {
   });
 
   test("every field's placeholder is #6A6A75, and the larger search sizes have no input padding", async ({ page }) => {
+    // Opens many stories one after another. About 10 s on an Apple Silicon Mac, but a whole shard is about 4 times
+    // slower on the x64 Mac runner (macos-15-intel: 10.7 min against 2.6 min on arm64 for the same 321 tests), where
+    // this test hit the default 30 s limit in two CI runs. test.slow() triples it to 90 s, for this test only.
+    test.slow();
     const placeholderColor = (selector: string) =>
       page.locator(selector).first().evaluate((el) => {
         const s = getComputedStyle(el, "::placeholder");
@@ -312,6 +320,10 @@ test.describe("disabled fields do nothing", () => {
   test("clicking, typing and pressing Enter or Space on a disabled field fires no handler and changes nothing", async ({
     page,
   }) => {
+    // Opens many stories one after another. About 10 s on an Apple Silicon Mac, but a whole shard is about 4 times
+    // slower on the x64 Mac runner (macos-15-intel: 10.7 min against 2.6 min on arm64 for the same 321 tests), where
+    // this test hit the default 30 s limit in two CI runs. test.slow() triples it to 90 s, for this test only.
+    test.slow();
     const disabled = await storiesWith((id, s) => id.startsWith("fields-") && !!s.disabled);
     expect(disabled.length).toBeGreaterThanOrEqual(10);
     for (const story of disabled) {
