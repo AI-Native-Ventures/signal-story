@@ -20,11 +20,10 @@ const STANDALONE_PATHS = new Set(["/signin", "/first-run"]);
  * Every Signal Story route sits in SsShell (the nav's routing and the computer services). A section that is not built yet
  * opens its holding page on a canary build and sends the person Home on any other.
  */
-function RootRoute() {
+export function RootLayout({ canary = isCanary() }: { canary?: boolean }) {
   const { pathname } = useLocation();
   const router = useRouter();
   const services = useAppComputerServices();
-  const canary = isCanary();
   const open = useCallback(
     (path: string) => router.history.push(path),
     [router],
@@ -53,5 +52,5 @@ function RootRoute() {
 }
 
 export const Route = createRootRoute({
-  component: RootRoute,
+  component: () => <RootLayout />,
 });

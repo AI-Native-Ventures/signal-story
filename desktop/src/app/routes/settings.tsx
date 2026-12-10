@@ -1,6 +1,6 @@
-import { Outlet, createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 
-import { SettingsIndex } from "@/ss/shell/SettingsIndex";
+import { Holding } from "@/ss/screens/Holding";
 
 import {
   type SettingsSection,
@@ -29,8 +29,17 @@ export const Route = createFileRoute("/settings")({
 });
 
 // Settings is built in P1-T13. Until then the Settings address draws the holding page (the nav's Settings item is live on
-// every build, so it must not open an empty page), and a page below it (`/settings/computer`) draws through the outlet.
+// every build, so it must not open an empty page). Its pages (`/settings/computer`) are siblings, as every other nested
+// address in routes.ts is, so this route has no outlet.
 function SettingsRouteComponent() {
-  const { pathname } = useLocation();
-  return <SettingsIndex pathname={pathname} outlet={<Outlet />} />;
+  const router = useRouter();
+  return (
+    <Holding
+      section="settings"
+      onHome={(event) => {
+        event.preventDefault();
+        router.history.push("/");
+      }}
+    />
+  );
 }
