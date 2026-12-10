@@ -10,6 +10,8 @@ pub mod fit;
 pub mod jobs;
 /// Cancel and hand-over rules: end of cycle, take-down moment, address move due date, hand-over done.
 pub mod leaving;
+/// Phase 2 runtime: the job lease, test mode and test clock keys, and the Johannesburg day.
+pub mod p2_runtime;
 /// Phase 3 settings: the preview to payment rules as typed keys (prices, billing cycle, sign-in, previews, takeover).
 pub mod p3_settings;
 /// Phase 6 (running lean): typed settings for budgets, failures, trust, browser and stand-in.
