@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { isAuthUrl, parseAuthLink } from "./ss-auth.mjs";
+
 const ELECTRON_DEEP_LINK_COMMAND = "handle_electron_deep_link";
 const MAX_DEEP_LINK_URL_LENGTH = 4096;
 const MAX_PENDING_DEEP_LINKS = 64;
@@ -75,6 +78,8 @@ export function createDeepLinkRouter({
   schemes,
   revealWindow,
   now = Date.now,
+  // Where a `signalstory://auth?t=` token goes: straight to the sign-in screen, never to the native host.
+  onAuthLink = () => {},
   onError = (error) =>
     console.error("Signal Story deep-link routing failed", error),
 }) {
@@ -126,6 +131,19 @@ export function createDeepLinkRouter({
 
   async function receive(url) {
     if (!isDeepLinkUrl(url, schemes)) return false;
+    if (isAuthUrl(url)) {
+      // The sign-in link (`signalstory://auth?t=`) goes to the sign-in screen, never to the native host. One that
+      // does not parse is dropped and not echoed anywhere (its query is the one-time token). Every other
+      // `signalstory://` link is a native-host link and follows the path below.
+      const token = parseAuthLink(url);
+      if (token === null) return false;
+      // The dedupe map keeps a hash, never the token: it must not hold a one-time secret after it was handed on.
+      const seenKey = `ss-auth:${createHash("sha256").update(token).digest("hex")}`;
+      if (!markSeen(seenKey)) return true;
+      revealWindow();
+      onAuthLink(token);
+      return true;
+    }
     if (!markSeen(url)) return true;
     revealWindow();
     if (!nativeHost) {
