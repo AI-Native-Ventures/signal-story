@@ -1054,6 +1054,18 @@ async fn a_tick_that_keeps_failing_backs_off_and_alerts_once() {
         (1, 1),
         "one open alert, not one per failure"
     );
+    let (created, cleared): (DateTime<Utc>, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT created_at, cleared_at FROM ss_alerts WHERE kind = 'standin_failing'",
+    )
+    .fetch_one(&t.app.db.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        created,
+        t.clock.now(),
+        "the alert is stamped by the injected clock"
+    );
+    assert!(cleared.is_none());
     // A success closes the alert and starts over; a later run of failures alerts again.
     t.port.fail_open(false);
     assert_eq!(
@@ -1065,6 +1077,16 @@ async fn a_tick_that_keeps_failing_backs_off_and_alerts_once() {
         failing_alerts(&t).await,
         (0, 1),
         "the alert closes when the tick works again"
+    );
+    let cleared: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT cleared_at FROM ss_alerts WHERE kind = 'standin_failing'")
+            .fetch_one(&t.app.db.owner)
+            .await
+            .unwrap();
+    assert_eq!(
+        cleared,
+        Some(t.clock.now()),
+        "closed at the injected clock's time"
     );
     t.port.fail_open(true);
     for _ in 0..3 {

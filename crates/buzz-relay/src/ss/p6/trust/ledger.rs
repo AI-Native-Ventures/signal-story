@@ -187,6 +187,13 @@ fn is_unique_violation(error: &sqlx::Error) -> bool {
 }
 
 /// Write what happened to an approval. See the module notes for what commits together.
+///
+/// Lock order, for every caller (T35 included): the kind's `ss_trust` row first, then the ledger
+/// insert (the resolved-once index), then the kind's summary row for the hour (`ss_trust_hourly`,
+/// taken by the ledger trigger), then the audit lock (a withdrawal only). A caller that touches two
+/// approval kinds in one transaction must do them in a fixed order, `approval_type` ascending, or two
+/// such transactions can deadlock on the two summary rows. Keep the transaction short: the summary
+/// row of the kind and hour stays locked until it commits.
 pub async fn record<'c, A>(db: A, outcome: Outcome<'_>) -> Result<Recorded, TrustError>
 where
     A: Acquire<'c, Database = Postgres>,

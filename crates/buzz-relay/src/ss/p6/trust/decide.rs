@@ -45,6 +45,15 @@ where
 ///
 /// The mode is read under a share lock, so a withdrawal that is committing at the same moment is
 /// waited for: trust that has just been taken back is never used for one more automatic approval.
+/// Inside a caller's transaction that share lock, and the summary row the automatic ledger row locks,
+/// are kept until the caller commits.
+///
+/// Lock order, for every caller (T35 included): the kind's `ss_trust` row first, then the ledger
+/// insert (the resolved-once index), then the kind's summary row for the hour (`ss_trust_hourly`,
+/// taken by the ledger trigger), then the audit lock (a withdrawal only). A caller that touches two
+/// approval kinds in one transaction must do them in a fixed order, `approval_type` ascending, or two
+/// such transactions can deadlock on the two summary rows. Keep the transaction short: the summary
+/// row of the kind and hour stays locked until it commits.
 pub async fn decide_at<'c, A>(
     db: A,
     approval_type: &str,

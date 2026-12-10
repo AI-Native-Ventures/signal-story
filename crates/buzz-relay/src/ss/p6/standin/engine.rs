@@ -616,17 +616,18 @@ impl Streak {
 /// Keep the one open alert for a tick that keeps failing. The insert is guarded by the partial unique
 /// index on `ss_alerts`, so only the machine that opens the alert writes the activity line. A
 /// failure to write it is logged; the next tick still runs.
-async fn raise_alert(pool: &PgPool, failures: u32, first: &str) {
+async fn raise_alert(pool: &PgPool, clock: &dyn Clock, failures: u32, first: &str) {
     let first: String = first.chars().take(300).collect();
     let result: Result<(), TickError> = async {
         let mut tx = pool.begin().await?;
         let opened = sqlx::query(
-            "INSERT INTO ss_alerts (kind, target, detail) VALUES ($1, $2, $3) \
+            "INSERT INTO ss_alerts (kind, target, detail, created_at) VALUES ($1, $2, $3, $4) \
              ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
         )
         .bind(ALERT_KIND)
         .bind(ALERT_TARGET)
         .bind(json!({"failures": failures, "first": first}))
+        .bind(clock.now())
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -652,13 +653,14 @@ async fn raise_alert(pool: &PgPool, failures: u32, first: &str) {
 }
 
 /// Close the open alert, if there is one: one probe of `ss_alerts_one_open`.
-async fn clear_alert(pool: &PgPool) {
+async fn clear_alert(pool: &PgPool, clock: &dyn Clock) {
     let result = sqlx::query(
-        "UPDATE ss_alerts SET cleared_at = now() \
+        "UPDATE ss_alerts SET cleared_at = $3 \
          WHERE kind = $1 AND target = $2 AND cleared_at IS NULL",
     )
     .bind(ALERT_KIND)
     .bind(ALERT_TARGET)
+    .bind(clock.now())
     .execute(pool)
     .await;
     if let Err(error) = result {
@@ -677,7 +679,7 @@ pub async fn step(
         Ok(_) => {
             let next = streak.record(true);
             if next.clear {
-                clear_alert(pool).await;
+                clear_alert(pool, clock).await;
             }
             next.wait
         }
@@ -690,7 +692,7 @@ pub async fn step(
             }
             if next.alert {
                 tracing::error!(%error, failures = streak.failures(), "stand-in tick keeps failing");
-                raise_alert(pool, streak.failures(), &error.to_string()).await;
+                raise_alert(pool, clock, streak.failures(), &error.to_string()).await;
             }
             next.wait
         }
