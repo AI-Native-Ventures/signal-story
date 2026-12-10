@@ -116,7 +116,9 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
         int("outreach.ignored_hours", 1, 720, 72),
         text("outreach.yes_phrases", 1000, "build it"),
         // Messages: added to Colony's reviewed rules, never replacing them.
-        text("messaging.stop_words", 2000, DEFAULT_STOP_WORDS),
+        // 50 words of 40 letters and 49 line breaks is 2,049 characters: the room is a backstop,
+        // `check` counts the words and the length of each.
+        text("messaging.stop_words", 2100, DEFAULT_STOP_WORDS),
         // Notices: stored now, Phase 3 gives them behaviour.
         int("notices.max_per_day", 0, 50, 2),
         text("notices.quiet_from", 5, "18:00"),

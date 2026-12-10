@@ -123,6 +123,17 @@ where
     set_checked(db, key, value, actor, None).await
 }
 
+/// Take the advisory lock of a named group of settings that must be saved together, for the rest
+/// of the transaction. A route that checks one key against another (the send window's start
+/// against its end) takes it before reading, so two saves cannot both pass the check. The lock is
+/// the same family as a key's own lock, so use a name that is not a registry key.
+pub(super) async fn lock_group(
+    conn: &mut sqlx::PgConnection,
+    name: &str,
+) -> Result<(), sqlx::Error> {
+    buzz_db::ss_settings::lock_key(conn, name).await
+}
+
 /// [`set_in_tx`] with an optional compare-and-set: when `expected_version` is given and is not the
 /// version in force once this change holds the key's lock, nothing is stored and the result is
 /// [`SettingError::Stale`] with the version and value now in force. Two admins who both loaded
@@ -198,9 +209,24 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
     if super::entrepreneurs::settings::def(def.key).is_some() {
         return None;
     }
-    // Phase 2 keys other than the notice limits fall to the `_` arm below and get no permission
-    // here: they are changed through their own screen's routes (sending, messages settings), each
-    // with its own rules. `each_area_asks_for_its_own_permission` holds that line.
+    // Phase 2 keys (ruling R162, one writer per key): a key a dedicated route writes (the sending
+    // and messages routes, `settings_messaging::serves`) is closed here, because that route
+    // carries rules this one does not know (the window order, the stop word shape). Every other
+    // Phase 2 key has no dedicated route yet, so this route stays its writer, with its area's
+    // permission: the price assumptions of the pipeline are money (`ChangePricesCommission`), the
+    // rest are the agents' rules (`ChangeAgentInstructions`).
+    if buzz_core::ss::settings_p2::defs()
+        .iter()
+        .any(|own| own.key == def.key)
+    {
+        if super::settings_messaging::serves(def.key) {
+            return None;
+        }
+        return Some(match def.area() {
+            "pipeline" => Permission::ChangePricesCommission,
+            _ => Permission::ChangeAgentInstructions,
+        });
+    }
     match def.area() {
         "plans" | "billing" | "addons" | "refunds" | "business" => {
             Some(Permission::ChangePricesCommission)
@@ -392,10 +418,7 @@ mod tests {
             let closed_to_this_route = buzz_core::ss::settings_p5::defs()
                 .iter()
                 .any(|own| own.key == def.key)
-                || (buzz_core::ss::settings_p2::defs()
-                    .iter()
-                    .any(|own| own.key == def.key)
-                    && def.area() != "notices");
+                || crate::ss::settings_messaging::serves(def.key);
             if closed_to_this_route {
                 assert_eq!(permission_for(def), None, "{}", def.key);
             } else {

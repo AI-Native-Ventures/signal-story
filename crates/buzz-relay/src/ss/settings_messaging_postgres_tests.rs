@@ -20,17 +20,17 @@ use super::test_support::{TestApp, TestClient};
 
 // ---- helpers -------------------------------------------------------------------------------
 
-struct Harness {
-    app: TestApp,
-    admin: TestClient,
+pub(super) struct Harness {
+    pub(super) app: TestApp,
+    pub(super) admin: TestClient,
 }
 
 impl Harness {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::with_clock(Arc::new(SystemClock)).await
     }
 
-    async fn with_clock(clock: Arc<dyn Clock>) -> Self {
+    pub(super) async fn with_clock(clock: Arc<dyn Clock>) -> Self {
         let app = TestApp::new().await;
         let admin = app.as_admin_with(
             &app.owner_admin,
@@ -39,11 +39,11 @@ impl Harness {
         Self { app, admin }
     }
 
-    fn pool(&self) -> &PgPool {
+    pub(super) fn pool(&self) -> &PgPool {
         &self.app.db.app
     }
 
-    async fn setting(&self, key: &str) -> Value {
+    pub(super) async fn setting(&self, key: &str) -> Value {
         settings::get(self.pool(), key)
             .await
             .expect("read a setting")
@@ -56,7 +56,7 @@ impl Harness {
             .0
     }
 
-    async fn sending(&self) -> Value {
+    pub(super) async fn sending(&self) -> Value {
         let r = self.admin.get("/api/ss/sending").await;
         assert_eq!(r.status(), 200, "{}", r.text());
         r.json()
@@ -64,7 +64,13 @@ impl Harness {
 }
 
 /// A Colony WhatsApp connection (one sending number).
-async fn connection(pool: &PgPool, n: u32, brand: &str, quality: &str, cap: i32) -> Uuid {
+pub(super) async fn connection(
+    pool: &PgPool,
+    n: u32,
+    brand: &str,
+    quality: &str,
+    cap: i32,
+) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO whatsapp_connections \
@@ -89,7 +95,7 @@ async fn connection(pool: &PgPool, n: u32, brand: &str, quality: &str, cap: i32)
 }
 
 /// A message the sender sent on `connection`, `days_ago` days ago.
-async fn sent_message(pool: &PgPool, connection: Uuid, new_chat: bool, days_ago: i32) {
+pub(super) async fn sent_message(pool: &PgPool, connection: Uuid, new_chat: bool, days_ago: i32) {
     sqlx::query(
         "INSERT INTO whatsapp_contacts (community_id, wa_id) VALUES ($1, '27820000001') \
          ON CONFLICT DO NOTHING",
@@ -113,7 +119,13 @@ async fn sent_message(pool: &PgPool, connection: Uuid, new_chat: bool, days_ago:
     .expect("insert a sent message");
 }
 
-async fn template(pool: &PgPool, name: &str, language: &str, category: &str, status: &str) {
+pub(super) async fn template(
+    pool: &PgPool,
+    name: &str,
+    language: &str,
+    category: &str,
+    status: &str,
+) {
     sqlx::query(
         "INSERT INTO whatsapp_templates (community_id, name, language, category, status, waba_id) \
          VALUES ($1, $2, $3, $4, $5, 'waba-1')",
@@ -780,6 +792,8 @@ async fn numbers_list_change_and_count_today() {
 #[ignore = "requires Postgres"]
 async fn messages_settings_read_what_colony_synced() {
     let t = Harness::new().await;
+    // Colony lists the templates of the accounts that are connected.
+    connection(&t.app.db.owner, 1, "Signal Story", "GREEN", 30).await;
     template(
         &t.app.db.owner,
         "first_offer",
@@ -854,13 +868,12 @@ async fn messages_settings_read_what_colony_synced() {
     assert_eq!(v["maxNoticesPerDay"], 3);
     assert_eq!(v["quietStart"], "19:30");
 
-    // Keys with their own rules and the test clock are not writable key by key.
+    // Keys a dedicated route writes (it has rules the single-key route does not know) are not
+    // writable key by key. Every other Phase 2 key is: see the one-writer test.
     for key in [
         "outreach.send_start",
         "outreach.gap_min_seconds",
         "messaging.stop_words",
-        "jobs.poll_seconds",
-        "discovery.strong_fit_min",
     ] {
         let r = client
             .put(&format!("/api/ss/settings/{key}"), json!({"value": 1}))

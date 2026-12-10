@@ -75,7 +75,11 @@ mod p2_seed;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
 #[cfg(test)]
+mod settings_messaging_colony_postgres_tests;
+#[cfg(test)]
 mod settings_messaging_postgres_tests;
+#[cfg(test)]
+mod settings_messaging_scale_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]

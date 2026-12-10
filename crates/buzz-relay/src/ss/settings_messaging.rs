@@ -18,13 +18,23 @@
 //! `buzz_core::ss::settings_p2::check` for every writer, not only here; this file only gives them
 //! the friendly error codes the screens read.
 //!
-//! Cost shape (a handful of numbers and templates, ten times launch: 20 numbers, 500 templates):
-//! the numbers list is one read of `whatsapp_connections` plus one grouped count of today's new
-//! chats over the partial index `whatsapp_messages_connection_new_chat_day`; templates are one
-//! read of a table the Meta sync keeps under a few hundred rows; a save is six settings reads and
+//! The numbers are Colony's, read and changed through Colony's own functions (ruling R161), so the
+//! screen and the sender cannot disagree: the list is `whatsapp_list_connections`, "sent today" is
+//! `whatsapp_count_new_chats_by_number_since` over `sast_day_start` (the very count the sender's
+//! cap uses, failed attempts excluded), "blocked" is `WhatsappConnection::is_paused` without the
+//! admin's own switch, the cap limit is `MAX_DAILY_NEW_CHAT_CAP`, and a change is
+//! `whatsapp_set_number_daily_cap` or `whatsapp_set_number_owner_paused`. Colony's `status_view`
+//! needs the whole relay state; this module needs only a pool, so it calls the functions
+//! `status_view` is made of.
+//!
+//! Cost shape (a handful of numbers and templates, ten times launch: 20 numbers, 500 templates,
+//! and 3,000,000 messages in `whatsapp_messages`): the numbers list is one read of
+//! `whatsapp_connections` plus one grouped count of today's new chats (a range of the partial
+//! index `whatsapp_messages_connection_new_chat_day` per number); templates are one read of a table
+//! the Meta sync keeps under a few hundred rows; a save is a window lock, a few settings reads and
 //! up to five appends in one transaction.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -33,11 +43,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use chrono::{DateTime, Duration, FixedOffset, TimeZone, Utc};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use buzz_core::ss::clock::Clock;
@@ -45,14 +54,36 @@ use buzz_core::ss::replies::{validate_stop_word, Rules};
 use buzz_core::ss::roles::Permission;
 use buzz_core::ss::settings as registry;
 use buzz_core::ss::settings_p2::{format_hhmm, lines, parse_hhmm, MAX_STOP_WORDS};
-use buzz_core::tenant::SS_COMMUNITY_ID;
+use buzz_core::tenant::{CommunityId, SS_COMMUNITY_ID};
+use buzz_db::whatsapp::{WhatsappConnection, MAX_DAILY_NEW_CHAT_CAP};
+use buzz_db::{Db, DbError};
 
 use super::activity::{self, Actor, Entry, Target};
 use super::permission::{require, ApiError, CurrentAdmin};
 use super::settings::{self, SettingError};
+use crate::whatsapp::connect::normalize_quality;
+use crate::whatsapp::policy::sast_day_start;
 
-/// The largest number of new chats one number may be allowed per day (Colony's own limit).
-pub const MAX_DAILY_CAP: i64 = 1000;
+/// The settings the dedicated routes of this file write. The generic single-key route is closed
+/// for exactly these keys (ruling R162: every key has one writer), and open, with its area's
+/// permission, for every other Phase 2 key.
+pub const SERVED_KEYS: [&str; 7] = [
+    "outreach.send_start",
+    "outreach.send_end",
+    "outreach.gap_min_seconds",
+    "outreach.gap_max_seconds",
+    "outreach.require_list_approval",
+    "outreach.slow_down_on_quality_drop",
+    "messaging.stop_words",
+];
+
+/// Whether a dedicated route of this file writes `key`.
+pub fn serves(key: &str) -> bool {
+    SERVED_KEYS.contains(&key)
+}
+
+/// The lock the sending window is saved under, so two saves cannot both pass the order check.
+const WINDOW_LOCK: &str = "outreach.send_window";
 /// The largest request body these routes read.
 const MAX_BODY_BYTES: usize = 16 * 1024;
 
@@ -111,83 +142,100 @@ fn setting_refusal(e: SettingError) -> Response {
             json!({"key": key, "expected": expected}),
         ),
         SettingError::UnknownKey(_) => ApiError::internal().into_response(),
-        SettingError::Stale { .. } => ApiError::internal().into_response(),
-        SettingError::Database(e) => ApiError::from(e).into_response(),
+        SettingError::Stale { .. } => settings_changed(),
+        SettingError::Database(e) => db_response(e),
+        SettingError::Activity(activity::ActivityError::Database(e)) => db_response(e),
         SettingError::Activity(e) => ApiError::from(e).into_response(),
     }
 }
 
-// ---- time ----------------------------------------------------------------------------------
+/// Someone else saved at the same moment: the screen reloads and asks again.
+fn settings_changed() -> Response {
+    (
+        StatusCode::CONFLICT,
+        Json(json!({
+            "error": "settings_changed",
+            "message": "Someone else changed these settings at the same moment. Reload and try again.",
+        })),
+    )
+        .into_response()
+}
 
-/// When the Johannesburg day of `now` began, as a UTC instant. Johannesburg is UTC+2 all year
-/// (South Africa has no daylight saving time).
-pub fn day_start(now: DateTime<Utc>) -> DateTime<Utc> {
-    let Some(zone) = FixedOffset::east_opt(2 * 3600) else {
-        return now - Duration::hours(24);
-    };
-    let local = now.with_timezone(&zone);
-    let midnight = local.date_naive().and_hms_opt(0, 0, 0).unwrap_or_default();
-    zone.from_local_datetime(&midnight)
-        .earliest()
-        .map_or(now - Duration::hours(24), |t| t.with_timezone(&Utc))
+/// A database failure as a response. A serialization failure, a deadlock or a unique clash is two
+/// saves meeting each other (409), never a fault of ours (500).
+fn db_response(e: sqlx::Error) -> Response {
+    let meeting = e
+        .as_database_error()
+        .and_then(|d| d.code())
+        .is_some_and(|code| matches!(code.as_ref(), "40001" | "40P01" | "23505"));
+    if meeting {
+        settings_changed()
+    } else {
+        ApiError::from(e).into_response()
+    }
 }
 
 // ---- reading --------------------------------------------------------------------------------
 
-#[derive(Debug, FromRow)]
-struct NumberRow {
-    id: Uuid,
-    verified_name: Option<String>,
-    quality_rating: String,
-    daily_new_chat_cap: i32,
-    owner_paused: bool,
-    blocked: bool,
-}
-
-/// Meta's quality colours as the screen words them.
+/// Meta's quality colours as the screen words them (Colony's reading of the rating, reworded).
 fn quality(rating: &str) -> &'static str {
-    match rating.to_ascii_uppercase().as_str() {
-        "GREEN" | "HIGH" => "high",
-        "YELLOW" | "MEDIUM" => "medium",
-        "RED" | "LOW" => "low",
+    match normalize_quality(Some(rating)) {
+        Some("GREEN") => "high",
+        Some("YELLOW") => "medium",
+        Some("RED") => "low",
         _ => "unknown",
     }
 }
 
-async fn numbers(state: &MessagingState) -> Result<Vec<Value>, sqlx::Error> {
-    let rows: Vec<NumberRow> = sqlx::query_as(
-        "SELECT id, verified_name, quality_rating, daily_new_chat_cap, owner_paused, \
-                (quality_paused OR meta_paused OR token_paused) AS blocked \
-         FROM whatsapp_connections WHERE community_id = $1 ORDER BY created_at, id",
-    )
-    .bind(SS_COMMUNITY_ID)
-    .fetch_all(&state.pool)
-    .await?;
-    let sent: Vec<(Uuid, i64)> = sqlx::query_as(
-        "SELECT connection_id, count(*) FROM whatsapp_messages \
-         WHERE community_id = $1 AND new_chat AND sent_at >= $2 AND connection_id IS NOT NULL \
-         GROUP BY connection_id",
-    )
-    .bind(SS_COMMUNITY_ID)
-    .bind(day_start(state.clock.now()))
-    .fetch_all(&state.pool)
-    .await?;
-    let sent: BTreeMap<Uuid, i64> = sent.into_iter().collect();
-    Ok(rows
-        .into_iter()
+/// Whether anything but the admin's own switch holds this number: Colony's `is_paused` (quality,
+/// Meta, the token, a payment or Meta account health stop) read with the switch off.
+fn held_by_the_system(connection: &WhatsappConnection) -> bool {
+    WhatsappConnection {
+        owner_paused: false,
+        ..connection.clone()
+    }
+    .is_paused()
+}
+
+/// One number as the screen shows it. `sent_today` is Colony's per-number count of new chats
+/// since the Johannesburg midnight.
+fn number_json(position: usize, connection: &WhatsappConnection, sent_today: i64) -> Value {
+    json!({
+        "id": connection.id,
+        "name": format!("Number {}", position + 1),
+        "brand": connection.verified_name,
+        "quality": quality(&connection.quality_rating),
+        "newChatsPerDay": connection.daily_new_chat_cap,
+        "sentToday": sent_today,
+        "on": !connection.owner_paused,
+        "blocked": held_by_the_system(connection),
+    })
+}
+
+fn colony_error(e: DbError) -> ApiError {
+    tracing::error!(error = %e, "sending numbers: Colony's store failed");
+    ApiError::internal()
+}
+
+fn community() -> CommunityId {
+    CommunityId::from_uuid(SS_COMMUNITY_ID)
+}
+
+async fn numbers(state: &MessagingState) -> Result<Vec<Value>, ApiError> {
+    let db = Db::from_pool(state.pool.clone());
+    let connections = db
+        .whatsapp_list_connections(community())
+        .await
+        .map_err(colony_error)?;
+    // The same count, over the same day, that the sender's daily cap reads.
+    let sent: HashMap<Uuid, i64> = db
+        .whatsapp_count_new_chats_by_number_since(community(), sast_day_start(state.clock.now()))
+        .await
+        .map_err(colony_error)?;
+    Ok(connections
+        .iter()
         .enumerate()
-        .map(|(i, r)| {
-            json!({
-                "id": r.id,
-                "name": format!("Number {}", i + 1),
-                "brand": r.verified_name,
-                "quality": quality(&r.quality_rating),
-                "newChatsPerDay": r.daily_new_chat_cap,
-                "sentToday": sent.get(&r.id).copied().unwrap_or(0),
-                "on": !r.owner_paused,
-                "blocked": r.blocked,
-            })
-        })
+        .map(|(i, c)| number_json(i, c, sent.get(&c.id).copied().unwrap_or(0)))
         .collect())
 }
 
@@ -297,45 +345,7 @@ async fn apply_sending(
     me: &CurrentAdmin,
     body: SendingBody,
 ) -> Result<(), Response> {
-    let db_error = |e: sqlx::Error| ApiError::from(e).into_response();
-    let read = |key: &'static str| async move {
-        setting(&state.pool, key)
-            .await
-            .map_err(IntoResponse::into_response)
-    };
-
-    // The window: the saved value fills whichever end the request leaves out.
-    let start = match &body.window_start {
-        Some(s) => s.clone(),
-        None => read("outreach.send_start")
-            .await?
-            .as_str()
-            .unwrap_or("08:00")
-            .to_owned(),
-    };
-    let end = match &body.window_end {
-        Some(s) => s.clone(),
-        None => read("outreach.send_end")
-            .await?
-            .as_str()
-            .unwrap_or("18:00")
-            .to_owned(),
-    };
-    if body.window_start.is_some() || body.window_end.is_some() {
-        // Out-of-window times are the registry's refusal; the order is ours.
-        if let (Some(a), Some(b)) = (parse_hhmm(&start), parse_hhmm(&end)) {
-            let in_window = |m: u16| (480..=1080).contains(&m);
-            if in_window(a) && in_window(b) && a >= b {
-                return Err(unprocessable(
-                    "window_order",
-                    "Sending must start before it stops.",
-                    json!({}),
-                ));
-            }
-        }
-    }
-
-    // The gap, in minutes on the screen and seconds in the setting.
+    // The gap, in minutes on the screen and seconds in the setting (no database needed).
     let gap = match &body.gap_minutes {
         Some(gap) => {
             let (Some(min), Some(max)) = (minutes_to_seconds(gap.min), minutes_to_seconds(gap.max))
@@ -366,7 +376,47 @@ async fn apply_sending(
     };
 
     // One transaction: every key or none.
-    let mut tx = state.pool.begin().await.map_err(db_error)?;
+    let mut tx = state.pool.begin().await.map_err(db_response)?;
+
+    // The window: the order is checked against the values saved at this moment, under a lock every
+    // save of the window takes, so two saves (start 17:00 and end 09:00) cannot both pass.
+    let window_changes = body.window_start.is_some() || body.window_end.is_some();
+    let (mut start, mut end) = (String::new(), String::new());
+    if window_changes {
+        super::settings::lock_group(&mut tx, WINDOW_LOCK)
+            .await
+            .map_err(db_response)?;
+        start = match &body.window_start {
+            Some(s) => s.clone(),
+            None => read_on(&mut tx, "outreach.send_start")
+                .await
+                .map_err(db_response)?
+                .as_str()
+                .unwrap_or("08:00")
+                .to_owned(),
+        };
+        end = match &body.window_end {
+            Some(s) => s.clone(),
+            None => read_on(&mut tx, "outreach.send_end")
+                .await
+                .map_err(db_response)?
+                .as_str()
+                .unwrap_or("18:00")
+                .to_owned(),
+        };
+        // Out-of-window times are the registry's refusal; the order is ours.
+        if let (Some(a), Some(b)) = (parse_hhmm(&start), parse_hhmm(&end)) {
+            let in_window = |m: u16| (480..=1080).contains(&m);
+            if in_window(a) && in_window(b) && a >= b {
+                return Err(unprocessable(
+                    "window_order",
+                    "Sending must start before it stops.",
+                    json!({}),
+                ));
+            }
+        }
+    }
+
     let actor = Actor::admin(me.id);
     let mut changes: Vec<(&'static str, Value)> = Vec::new();
     if body.window_start.is_some() {
@@ -387,7 +437,7 @@ async fn apply_sending(
     }
     for (key, value) in changes {
         // A key already holding the value is not a change and writes no line.
-        let current = read_on(&mut tx, key).await.map_err(db_error)?;
+        let current = read_on(&mut tx, key).await.map_err(db_response)?;
         if current == value {
             continue;
         }
@@ -395,7 +445,7 @@ async fn apply_sending(
             .await
             .map_err(setting_refusal)?;
     }
-    tx.commit().await.map_err(db_error)?;
+    tx.commit().await.map_err(db_response)?;
     Ok(())
 }
 
@@ -432,11 +482,11 @@ async fn put_number(
         return bad_body("Send {\"cap\": ..., \"on\": ...}.");
     }
     if let Some(cap) = body.cap {
-        if !(0..=MAX_DAILY_CAP).contains(&cap) {
+        if !(0..=i64::from(MAX_DAILY_NEW_CHAT_CAP)).contains(&cap) {
             return unprocessable(
                 "out_of_range",
                 "New chats per day must be between 0 and 1000.",
-                json!({"min": 0, "max": MAX_DAILY_CAP}),
+                json!({"min": 0, "max": MAX_DAILY_NEW_CHAT_CAP}),
             );
         }
     }
@@ -446,85 +496,85 @@ async fn put_number(
                 let one = all.into_iter().find(|n| n["id"] == json!(id));
                 Json(one.unwrap_or(Value::Null)).into_response()
             }
-            Err(e) => ApiError::from(e).into_response(),
+            Err(e) => e.into_response(),
         },
         Ok(false) => ApiError::not_found().into_response(),
-        Err(e) => ApiError::from(e).into_response(),
+        Err(e) => e.into_response(),
     }
 }
 
-/// Change one number; `false` when there is no such number.
+/// Change one number through Colony's own setters; `false` when there is no such number.
+///
+/// Colony's setters commit on their own connection, so the change cannot share a transaction with
+/// the activity line. The order is: take a lock for this number (so two admins changing it take
+/// turns and the log's from and to are exact), change it, write the line and commit. If the line
+/// cannot be written the change is put back, so a number is never changed without a record.
 async fn change_number(
     state: &MessagingState,
     me: &CurrentAdmin,
     id: Uuid,
     body: NumberBody,
-) -> Result<bool, sqlx::Error> {
+) -> Result<bool, ApiError> {
+    let db = Db::from_pool(state.pool.clone());
     let mut tx = state.pool.begin().await?;
-    let current: Option<(i32, bool)> = sqlx::query_as(
-        "SELECT daily_new_chat_cap, owner_paused FROM whatsapp_connections \
-         WHERE community_id = $1 AND id = $2 FOR UPDATE",
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('ss_sending_number:' || $1::text, 0))",
     )
-    .bind(SS_COMMUNITY_ID)
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .execute(&mut *tx)
     .await?;
-    let Some((cap_now, paused_now)) = current else {
+    let Some(before) = db
+        .whatsapp_get_connection_by_id(community(), id)
+        .await
+        .map_err(colony_error)?
+    else {
         return Ok(false);
     };
+    let (cap_now, paused_now) = (before.daily_new_chat_cap, before.owner_paused);
+    let at = state.clock.now();
     let mut diff = Map::new();
     if let Some(cap) = body.cap.filter(|c| *c != i64::from(cap_now)) {
-        sqlx::query(
-            "UPDATE whatsapp_connections SET daily_new_chat_cap = $3, updated_at = now() \
-             WHERE community_id = $1 AND id = $2",
-        )
-        .bind(SS_COMMUNITY_ID)
-        .bind(id)
-        .bind(cap as i32)
-        .execute(&mut *tx)
-        .await?;
+        db.whatsapp_set_number_daily_cap(community(), id, cap as i32)
+            .await
+            .map_err(colony_error)?;
         diff.insert("cap".into(), json!({"from": cap_now, "to": cap}));
     }
+    // `on` means not paused: a change is when it differs from what is stored.
     if let Some(on) = body.on.filter(|on| *on == paused_now) {
-        // `on` differs from the stored state: on means not paused.
-        let query = if on {
-            "UPDATE whatsapp_connections SET owner_paused = false, owner_paused_by = NULL, \
-                    owner_paused_at = NULL, updated_at = now() \
-             WHERE community_id = $1 AND id = $2"
-        } else {
-            "UPDATE whatsapp_connections SET owner_paused = true, owner_paused_by = $3, \
-                    owner_paused_at = now(), updated_at = now() \
-             WHERE community_id = $1 AND id = $2"
-        };
-        let mut q = sqlx::query(query).bind(SS_COMMUNITY_ID).bind(id);
-        if !on {
-            q = q.bind(pause_marker(me.id));
+        if let Err(e) = db
+            .whatsapp_set_number_owner_paused(community(), id, !on, &pause_marker(me.id), at)
+            .await
+        {
+            restore_number(&db, id, &before, &diff).await;
+            return Err(colony_error(e));
         }
-        q.execute(&mut *tx).await?;
         diff.insert("on".into(), json!({"from": !paused_now, "to": on}));
     }
-    if !diff.is_empty() {
-        let (key, from, to) = if diff.len() == 1 {
-            let (k, v) = diff
-                .iter()
-                .next()
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .unwrap_or_default();
-            (
-                format!("sending_number.{id}.{k}"),
-                v["from"].clone(),
-                v["to"].clone(),
-            )
-        } else {
-            (
-                format!("sending_number.{id}"),
-                json!({"cap": cap_now, "on": !paused_now}),
-                json!({
-                    "cap": body.cap.unwrap_or(i64::from(cap_now)),
-                    "on": body.on.unwrap_or(!paused_now),
-                }),
-            )
-        };
+    if diff.is_empty() {
+        return Ok(true);
+    }
+    let (key, from, to) = if diff.len() == 1 {
+        let (k, v) = diff
+            .iter()
+            .next()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .unwrap_or_default();
+        (
+            format!("sending_number.{id}.{k}"),
+            v["from"].clone(),
+            v["to"].clone(),
+        )
+    } else {
+        (
+            format!("sending_number.{id}"),
+            json!({"cap": cap_now, "on": !paused_now}),
+            json!({
+                "cap": body.cap.unwrap_or(i64::from(cap_now)),
+                "on": body.on.unwrap_or(!paused_now),
+            }),
+        )
+    };
+    let logged = async {
         activity::record(
             &mut tx,
             Entry {
@@ -535,24 +585,48 @@ async fn change_number(
             },
         )
         .await
-        .map_err(|e| match e {
-            activity::ActivityError::Database(e) => e,
-            other => sqlx::Error::Protocol(other.to_string()),
-        })?;
+        .map_err(ApiError::from)?;
+        Ok::<(), ApiError>(())
     }
-    tx.commit().await?;
+    .await;
+    if let Err(e) = logged {
+        restore_number(&db, id, &before, &diff).await;
+        return Err(e);
+    }
+    if let Err(e) = tx.commit().await {
+        restore_number(&db, id, &before, &diff).await;
+        return Err(e.into());
+    }
     Ok(true)
 }
 
-// ---- messages settings -----------------------------------------------------------------------
-
-#[derive(Debug, FromRow)]
-struct TemplateRow {
-    name: String,
-    language: String,
-    category: String,
-    status: String,
+/// Put back what [`change_number`] changed (best effort: it runs only when the record of the
+/// change could not be written).
+async fn restore_number(
+    db: &Db,
+    id: Uuid,
+    before: &WhatsappConnection,
+    changed: &Map<String, Value>,
+) {
+    if changed.contains_key("cap") {
+        let _ = db
+            .whatsapp_set_number_daily_cap(community(), id, before.daily_new_chat_cap)
+            .await;
+    }
+    if changed.contains_key("on") {
+        let marker = before
+            .owner_paused_by
+            .clone()
+            .filter(|m| m.len() == 32)
+            .unwrap_or_else(|| pause_marker(Uuid::nil()));
+        let at = before.owner_paused_at.unwrap_or_else(chrono::Utc::now);
+        let _ = db
+            .whatsapp_set_number_owner_paused(community(), id, before.owner_paused, &marker, at)
+            .await;
+    }
 }
+
+// ---- messages settings -----------------------------------------------------------------------
 
 /// A template's category as the screen words it.
 fn template_kind(category: &str) -> &'static str {
@@ -578,13 +652,12 @@ fn template_status(status: &str) -> String {
 }
 
 async fn messages_view(state: &MessagingState) -> Result<Value, ApiError> {
-    let templates: Vec<TemplateRow> = sqlx::query_as(
-        "SELECT name, language, category, status FROM whatsapp_templates \
-         WHERE community_id = $1 ORDER BY name, language",
-    )
-    .bind(SS_COMMUNITY_ID)
-    .fetch_all(&state.pool)
-    .await?;
+    // The templates Colony's Meta sync keeps for the connected accounts, through Colony's own read.
+    let mut templates = Db::from_pool(state.pool.clone())
+        .whatsapp_list_templates(community())
+        .await
+        .map_err(colony_error)?;
+    templates.sort_by(|a, b| (&a.name, &a.language).cmp(&(&b.name, &b.language)));
     // Languages: each language the sync holds and how many of its templates Meta approved.
     let mut languages: BTreeMap<String, (i64, i64)> = BTreeMap::new();
     for t in &templates {
@@ -720,21 +793,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_johannesburg_day_starts_at_local_midnight() {
-        // 23:30 UTC on 9 Dec is 01:30 on 10 Dec in Johannesburg: the day began 22:00 UTC on 9 Dec.
-        let now = Utc.with_ymd_and_hms(2026, 12, 9, 23, 30, 0).unwrap();
-        assert_eq!(
-            day_start(now),
-            Utc.with_ymd_and_hms(2026, 12, 9, 22, 0, 0).unwrap()
-        );
-        let noon = Utc.with_ymd_and_hms(2026, 12, 9, 10, 0, 0).unwrap();
-        assert_eq!(
-            day_start(noon),
-            Utc.with_ymd_and_hms(2026, 12, 8, 22, 0, 0).unwrap()
-        );
-    }
-
-    #[test]
     fn minutes_become_whole_seconds() {
         assert_eq!(minutes_to_seconds(3.0), Some(180));
         assert_eq!(minutes_to_seconds(6.0), Some(360));
@@ -756,6 +814,69 @@ mod tests {
         assert_eq!(template_status("PENDING"), "inReview");
         assert_eq!(template_status("APPROVED"), "approved");
         assert_eq!(template_status(""), "unknown");
+    }
+
+    /// A database error that carries a SQLSTATE, as Postgres reports two saves meeting.
+    #[derive(Debug)]
+    struct Meeting(&'static str);
+
+    impl std::fmt::Display for Meeting {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "database error {}", self.0)
+        }
+    }
+
+    impl std::error::Error for Meeting {}
+
+    impl sqlx::error::DatabaseError for Meeting {
+        fn message(&self) -> &str {
+            "meeting"
+        }
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(std::borrow::Cow::Borrowed(self.0))
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> sqlx::error::ErrorKind {
+            sqlx::error::ErrorKind::Other
+        }
+    }
+
+    #[test]
+    fn two_saves_meeting_are_a_409_and_a_real_fault_is_a_500() {
+        // Serialization failure, deadlock and unique clash: the other save won, ask again.
+        for code in ["40001", "40P01", "23505"] {
+            let response = db_response(sqlx::Error::Database(Box::new(Meeting(code))));
+            assert_eq!(response.status(), StatusCode::CONFLICT, "{code}");
+        }
+        // Anything else is ours.
+        let response = db_response(sqlx::Error::Database(Box::new(Meeting("XX000"))));
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let response = db_response(sqlx::Error::RowNotFound);
+        assert_ne!(response.status(), StatusCode::CONFLICT);
+        // A compare-and-set that lost (SettingError::Stale) is a 409 too, never a 500.
+        let stale = setting_refusal(SettingError::Stale {
+            key: "outreach.send_start".to_owned(),
+            current_version: 4,
+            current_value: json!("09:00"),
+        });
+        assert_eq!(stale.status(), StatusCode::CONFLICT);
+        let database = setting_refusal(SettingError::Database(sqlx::Error::Database(Box::new(
+            Meeting("40001"),
+        ))));
+        assert_eq!(database.status(), StatusCode::CONFLICT);
+    }
+
+    #[test]
+    fn the_cap_limit_is_colonys() {
+        assert_eq!(MAX_DAILY_NEW_CHAT_CAP, 1000);
     }
 
     #[test]
