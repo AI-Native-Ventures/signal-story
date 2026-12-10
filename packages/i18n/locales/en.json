@@ -1615,5 +1615,101 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "p4": {
+    "pager": {
+      "range": "{from} to {to} of {total}",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "posts": {
+      "title": "Posts",
+      "queue": "Today's posting queue",
+      "makeWeek": "Make next week's posts",
+      "makeWeekFailed": "The posts were not made. Try again.",
+      "markPosted": "Mark as posted",
+      "markFailed": "Could not mark it as posted. Try again.",
+      "open": "Open",
+      "tableLabel": "Posts",
+      "goesOut": "{day} {time}",
+      "day": {
+        "today": "Today",
+        "tomorrow": "Tomorrow"
+      },
+      "place": {
+        "facebook": "Facebook",
+        "instagram": "Instagram"
+      },
+      "tiles": {
+        "madeThisWeek": "Made this week",
+        "forUsToPost": "For us to post",
+        "postedSoFar": "Posted so far",
+        "waitingForOk": "Waiting for a client's OK"
+      },
+      "tabs": {
+        "label": "Show posts",
+        "toPost": "For us to post",
+        "waitingForOk": "Waiting for OK",
+        "posted": "Posted",
+        "clientsPost": "Clients post these"
+      },
+      "columns": {
+        "client": "Client",
+        "post": "Post",
+        "goesOut": "Goes out",
+        "where": "Where",
+        "status": "Status",
+        "action": "Action"
+      },
+      "status": {
+        "dueNow": "Due now",
+        "laterToday": "Later today",
+        "clientSaidOk": "Client said OK",
+        "waitingForOk": "Waiting for OK",
+        "posted": "Posted",
+        "clientsPost": "Client posts it"
+      }
+    },
+    "queue": {
+      "crumb": "Posts",
+      "title": "Posting queue",
+      "dayLabel": "Day: {day}",
+      "markAll": "Mark all posted",
+      "markAllFailed": "Could not mark them all as posted. Try again.",
+      "markPosted": "Mark as posted",
+      "markFailed": "Could not mark it as posted. Try again.",
+      "post": "Post",
+      "postFailed": "Could not post it. Try again.",
+      "open": "Open",
+      "tableLabel": "Posting queue",
+      "tiles": {
+        "toPostToday": "To post today",
+        "posted": "Posted",
+        "late": "Late",
+        "clients": "Clients we post for"
+      },
+      "columns": {
+        "time": "Time",
+        "client": "Client",
+        "post": "Post",
+        "where": "Facebook or Instagram",
+        "access": "Page access",
+        "state": "Status",
+        "action": "Action"
+      },
+      "where": {
+        "both": "Both",
+        "facebook": "Facebook",
+        "instagram": "Instagram"
+      },
+      "access": {
+        "ok": "We have it",
+        "missing": "{page} missing"
+      },
+      "state": {
+        "posted": "Posted {time}",
+        "due": "Due"
+      }
+    }
   }
 }
