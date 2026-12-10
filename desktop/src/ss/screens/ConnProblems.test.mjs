@@ -59,7 +59,7 @@ test("the words are plain sentences with no em dash and no raw code", () => {
   for (const code of relayCodes()) {
     const words = problemText(code);
     assert.ok(words.length > 10, code);
-    assert.ok(!words.includes("—"), `${code}: ${words}`);
+    assert.ok(!words.includes("\u2014"), `${code}: ${words}`);
     assert.ok(!words.includes("_"), `${code}: ${words}`);
   }
 });
