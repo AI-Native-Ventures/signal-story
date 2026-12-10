@@ -23,6 +23,8 @@ pub mod devices;
 pub mod email;
 /// Phase 5: entrepreneurs, their portal, calls, commission and payouts.
 pub mod entrepreneurs;
+/// Home: the figures on the admin's first screen, and the providers later phases fill them with.
+pub mod home;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
@@ -53,6 +55,8 @@ mod auth_postgres_tests;
 mod computers_postgres_tests;
 #[cfg(test)]
 mod explain_postgres_tests;
+#[cfg(test)]
+mod home_postgres_tests;
 #[cfg(test)]
 mod invites_postgres_tests;
 #[cfg(test)]
