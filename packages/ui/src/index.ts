@@ -74,7 +74,13 @@ export { SectionTitle, type SectionTitleProps } from "./lists/SectionTitle.tsx";
 export { Table, type TableColumn, type TableProps, type TableRow } from "./lists/Table.tsx";
 export { VisuallyHidden, type VisuallyHiddenProps } from "./lists/VisuallyHidden.tsx";
 // Shells (Task 16)
-export { AdminNav, type AdminNavId, type AdminNavProps } from "./shells/AdminNav.tsx";
+export {
+  AdminNav,
+  AdminNavRoutingProvider,
+  type AdminNavId,
+  type AdminNavProps,
+  type AdminNavRouting,
+} from "./shells/AdminNav.tsx";
 export { AdminScrimShell, type AdminScrimShellProps } from "./shells/AdminScrimShell.tsx";
 export { AdminShell, type AdminShellProps } from "./shells/AdminShell.tsx";
 export { Brand, type BrandProps } from "./shells/Brand.tsx";
