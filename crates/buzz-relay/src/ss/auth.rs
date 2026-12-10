@@ -1,27 +1,21 @@
-//! The signed-in admin and the permissions a route can ask for.
+//! The signed-in admin as the settings routes see them.
 //!
-//! THIN STUB. Task 8 owns admin sign-in, roles and the real permission list. It replaces
-//! [`Permission`] with the full set and adds middleware that puts an [`AdminSession`] into the
-//! request extensions. Until that middleware exists nothing inserts a session, so every
-//! Signal Story admin route answers 401: the routes fail closed.
+//! The permission list is `buzz_core::ss::roles::Permission` (nine permissions, three roles);
+//! [`super::permission::CurrentAdmin`] is what a route asks for. [`AdminSession`] stays as the
+//! small value the settings routes check; a `CurrentAdmin` converts into one. Until the sign-in
+//! layer (Task 9) puts a session or a `CurrentAdmin` into the request, every Signal Story admin
+//! route answers 401: the routes fail closed.
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 
 use super::activity::Actor;
+use super::permission::CurrentAdmin;
 
-/// What a signed-in admin may be allowed to do. Task 8 extends this list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Permission {
-    /// Change how the agents behave and what the computers do (the `computers.*` settings).
-    ChangeAgentInstructions,
-    /// Connect accounts and invite admins (the `connections.*` settings).
-    ConnectAccountsInviteAdmins,
-    /// Read the activity log. Task 8 decides which roles hold it.
-    ViewActivity,
-}
+pub use buzz_core::ss::roles::Permission;
 
-/// A signed-in admin as the routes see them. Task 8's middleware builds it from the sign-in.
+/// A signed-in admin as the routes see them. Task 9's sign-in layer puts a [`CurrentAdmin`] in
+/// the request and [`MaybeSession`] turns it into this.
 #[derive(Debug, Clone)]
 pub struct AdminSession {
     actor: Actor,
@@ -45,14 +39,21 @@ impl AdminSession {
     }
 }
 
-/// The signed-in admin, if the sign-in middleware (Task 8) put one in the request. A route turns
-/// `None` into 401, so a request nobody signed in for gets nothing.
+/// The signed-in admin, if the sign-in layer (Task 9) put one in the request: an `AdminSession`
+/// directly, or a `CurrentAdmin` (turned into a session from its role). A route turns `None`
+/// into 401, so a request nobody signed in for gets nothing.
 pub(super) struct MaybeSession(pub(super) Option<AdminSession>);
 
 impl<S: Send + Sync> FromRequestParts<S> for MaybeSession {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self(parts.extensions.get::<AdminSession>().cloned()))
+        let session = parts.extensions.get::<AdminSession>().cloned().or_else(|| {
+            parts
+                .extensions
+                .get::<CurrentAdmin>()
+                .map(AdminSession::from)
+        });
+        Ok(Self(session))
     }
 }

@@ -17,6 +17,8 @@ export type NumberFieldProps = {
   width?: 64 | 120;
   error?: string;
   disabled?: boolean;
+  /** Shows the value and takes no typing (it is drawn as an editable field, but nothing can change it yet). */
+  readOnly?: boolean;
   inputMode?: "numeric" | "decimal" | "text";
   id?: string;
   previewState?: PreviewState;
@@ -32,6 +34,7 @@ export function NumberField({
   width = 64,
   error,
   disabled,
+  readOnly,
   inputMode = "numeric",
   id,
   previewState,
@@ -47,6 +50,7 @@ export function NumberField({
         data-width={width === 120 ? "wide" : "default"}
         value={value}
         disabled={disabled}
+        readOnly={readOnly}
         aria-label={ariaLabel}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? ids.messageId : undefined}
