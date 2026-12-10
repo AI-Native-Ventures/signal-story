@@ -3459,6 +3459,19 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION ss_stop_list_guard_removed_at() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.removed_at IS NOT NULL AND NEW.removed_at > clock_timestamp() THEN
+        RAISE EXCEPTION 'removed_at cannot be in the future: use now()'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
 CREATE FUNCTION ss_stop_list_write_through() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
@@ -3475,6 +3488,21 @@ BEGIN
                  NEW.created_at)
             ON CONFLICT (community_id, identity_kind, identity_value, scope) WHERE undone_at IS NULL
             DO NOTHING;
+            -- The same contact projection Colony's inbound STOP writes: the first opt-out time wins.
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NEW.created_at,
+                   opt_out_reason = left('stop list: ' || NEW.reason_kind, 200),
+                   updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND opted_out_at IS NULL;
+            -- Rows already queued for the number do not wait for a later sender tick.
+            UPDATE public.whatsapp_messages
+               SET state = 'skipped', skip_reason = 'contact opted out', updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND direction = 'out'
+               AND state IN ('queued', 'ready');
         END IF;
     ELSIF OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL THEN
         UPDATE public.whatsapp_suppressions
@@ -3486,11 +3514,21 @@ BEGIN
            AND identity_value = NEW.wa_id
            AND scope = 'opt_out'
            AND undone_at IS NULL;
+        -- Colony's undo clears the contact projection only when it ended a suppression.
+        IF FOUND THEN
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NULL, opt_out_reason = NULL, updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id;
+        END IF;
     END IF;
     RETURN NULL;
 END
 $$;
 
+CREATE TRIGGER ss_stop_list_guard_removed_at
+    BEFORE INSERT OR UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_removed_at();
 CREATE TRIGGER ss_stop_list_guard_update
     BEFORE UPDATE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_update();

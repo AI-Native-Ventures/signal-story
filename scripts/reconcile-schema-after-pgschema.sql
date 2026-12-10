@@ -519,7 +519,7 @@ DO $$
 DECLARE
     fn text;
 BEGIN
-    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_write_through'] LOOP
+    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through'] LOOP
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc
             WHERE proname = fn
@@ -536,6 +536,22 @@ BEGIN
           AND tgname = 'ss_stop_list_write_through' AND NOT tgisinternal
     ) THEN
         RAISE EXCEPTION 'ss_stop_list must write through to whatsapp_suppressions after pgschema apply';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_stop_list'))
+          AND tgname = 'ss_stop_list_guard_removed_at' AND NOT tgisinternal
+    ) THEN
+        RAISE EXCEPTION 'ss_stop_list must refuse a future removed_at after pgschema apply';
+    END IF;
+    -- The write-through must still carry the Colony contact and message halves.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_proc
+        WHERE proname = 'ss_stop_list_write_through'
+          AND pronamespace = to_regnamespace(current_schema())
+          AND prosrc LIKE '%whatsapp_contacts%' AND prosrc LIKE '%whatsapp_messages%'
+    ) THEN
+        RAISE EXCEPTION 'ss_stop_list write-through must mirror the Colony opt-out state after pgschema apply';
     END IF;
 END $$;
 

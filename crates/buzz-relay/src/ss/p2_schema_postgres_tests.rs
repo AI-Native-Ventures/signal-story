@@ -70,7 +70,7 @@ fn migration_files() -> Vec<(String, String)> {
         .filter_map(|path| {
             let name = path.file_name()?.to_str()?.to_owned();
             let number: u32 = name.get(..4)?.parse().ok()?;
-            (1100..=1199).contains(&number).then(|| {
+            (1100..=1106).contains(&number).then(|| {
                 (
                     name,
                     std::fs::read_to_string(&path).expect("read a migration"),
@@ -84,8 +84,8 @@ fn migration_files() -> Vec<(String, String)> {
 
 // ---- no database ---------------------------------------------------------------------------
 
-/// Guard: the files named in the brief exist and nothing else lives in the 11xx range, and none of
-/// them has an em-dash.
+/// Guard: the seven files this task made (1100 to 1106) exist, and none of them has an em-dash.
+/// Later Phase 2 migrations (1107 and up) are other tasks' and are not checked here.
 #[test]
 fn p2_schema_files_are_the_named_ones() {
     let files = migration_files();
@@ -416,7 +416,7 @@ async fn p2_schema_stop_list_write_through() {
     // Removing sets undone_at on the Colony row, with who and why.
     let removed_by = Uuid::new_v4();
     sqlx::query(
-        "UPDATE ss_stop_list SET removed_at = '2026-12-10T09:00:00Z', removed_by = $1, \
+        "UPDATE ss_stop_list SET removed_at = '2026-12-10T06:00:00Z', removed_by = $1, \
                 remove_reason = 'Asked us to start again' WHERE wa_id = $2 AND removed_at IS NULL",
     )
     .bind(removed_by)
@@ -443,7 +443,7 @@ async fn p2_schema_stop_list_write_through() {
     .unwrap();
     assert_eq!(
         undone_at.expect("undone_at is set").to_rfc3339(),
-        "2026-12-10T09:00:00+00:00"
+        "2026-12-10T06:00:00+00:00"
     );
     assert_eq!(undone_by_len, Some(32));
     assert_eq!(
@@ -538,6 +538,325 @@ async fn p2_schema_stop_list_meets_colonys_own_rows() {
         never_contact, 1,
         "the hand-made never_contact entry is left alone"
     );
+}
+
+// ---- the stop list mirrors Colony's opt-out state ------------------------------------------
+
+/// A Colony contact row for a number (what any inbound message creates).
+async fn colony_contact(pool: &PgPool, wa_id: &str) {
+    sqlx::query(
+        "INSERT INTO whatsapp_contacts (community_id, wa_id) VALUES ($1, $2) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(wa_id)
+    .execute(pool)
+    .await
+    .expect("insert the contact");
+}
+
+/// What Colony's own inbound STOP leaves behind: the contact opted out AND an active opt_out
+/// suppression (`whatsapp_inbound_safety` in buzz-db store/whatsapp.rs). The sender's claim blocks
+/// on either of the two.
+async fn colony_inbound_stop(pool: &PgPool, wa_id: &str) {
+    colony_contact(pool, wa_id).await;
+    sqlx::query(
+        "UPDATE whatsapp_contacts SET opted_out_at = '2026-12-01T08:00:00Z', \
+             opt_out_reason = 'stop' WHERE community_id = $1 AND wa_id = $2",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(wa_id)
+    .execute(pool)
+    .await
+    .expect("opt the contact out");
+    sqlx::query(
+        "INSERT INTO whatsapp_suppressions \
+             (community_id, id, identity_kind, identity_value, scope, reason, source) \
+         VALUES ($1, gen_random_uuid(), 'phone', $2, 'opt_out', 'stop', 'inbound')",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(wa_id)
+    .execute(pool)
+    .await
+    .expect("insert the suppression");
+}
+
+/// One connected Colony number (the claim wants a live, unpaused connection).
+async fn colony_connection(pool: &PgPool) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO whatsapp_connections \
+             (community_id, id, phone_number_id, waba_id, kek_id, sealed_token, token_nonce, \
+              sealed_app_secret, app_secret_nonce, verify_token_hash, created_by) \
+         VALUES ($1, $2, 'pn-1', 'waba-1', 'kek', '\\x00', decode(repeat('00', 12), 'hex'), \
+                 '\\x00', decode(repeat('00', 12), 'hex'), decode(repeat('00', 32), 'hex'), \
+                 decode(repeat('00', 32), 'hex'))",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(id)
+    .execute(pool)
+    .await
+    .expect("insert the connection");
+    id
+}
+
+async fn colony_outbound(pool: &PgPool, wa_id: &str, state: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO whatsapp_messages (community_id, id, wa_id, direction, kind, state) \
+         VALUES ($1, $2, $3, 'out', 'text', $4)",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(id)
+    .bind(wa_id)
+    .bind(state)
+    .execute(pool)
+    .await
+    .expect("insert the message");
+    id
+}
+
+/// The sender's own final claim (`whatsapp_claim_message`, run as the restricted role the sender
+/// runs as). `true` means the row was leased and would be sent.
+async fn sender_claims(pool: &PgPool, message: Uuid, connection: Uuid) -> bool {
+    let db = buzz_db::Db::from_pool(pool.clone());
+    let now = chrono::Utc::now();
+    db.whatsapp_claim_message(
+        buzz_core::tenant::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID),
+        message,
+        connection,
+        Uuid::new_v4(),
+        now + chrono::Duration::minutes(2),
+        now,
+    )
+    .await
+    .expect("the claim query runs")
+}
+
+async fn contact_opt_out(
+    pool: &PgPool,
+    wa_id: &str,
+) -> (Option<chrono::DateTime<chrono::Utc>>, Option<String>) {
+    sqlx::query_as(
+        "SELECT opted_out_at, opt_out_reason FROM whatsapp_contacts \
+         WHERE community_id = $1 AND wa_id = $2",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(wa_id)
+    .fetch_one(pool)
+    .await
+    .expect("read the contact")
+}
+
+/// Guard (ruling R115, removal): an owner who replied Stop through Colony (the contact opted out
+/// AND an active suppression), then was put on the stop list and taken off it by an admin, can be
+/// sent to again. The removal does what Colony's `whatsapp_undo_suppression` does and clears both
+/// halves; ending only the suppression would leave `opted_out_at` blocking the sender's claim for
+/// good. Run through the `ss_app` pool and the sender's real claim query.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn p2_schema_stop_list_removal_unblocks_what_colonys_stop_blocked() {
+    let t = TestDb::new().await;
+    let number = "27820000031";
+    let connection = colony_connection(&t.owner).await;
+    // Control: the claim does work for a number nobody stopped, so a refusal below is the stop.
+    colony_contact(&t.owner, "27820000030").await;
+    let control = colony_outbound(&t.owner, "27820000030", "ready").await;
+    assert!(
+        sender_claims(&t.app, control, connection).await,
+        "control: the claim takes a row for a number that is not stopped"
+    );
+    colony_inbound_stop(&t.owner, number).await;
+    let waiting = colony_outbound(&t.owner, number, "ready").await;
+    assert!(
+        !sender_claims(&t.app, waiting, connection).await,
+        "a Colony STOP blocks the claim"
+    );
+
+    // Adding the entry changes nothing that Colony already decided: the first opt-out time stays.
+    add_to_stop_list(&t.app, number)
+        .await
+        .expect("add the number");
+    assert_eq!(active_opt_outs(&t.owner, number).await, 1, "not doubled");
+    let (at, reason) = contact_opt_out(&t.owner, number).await;
+    assert_eq!(
+        at.expect("still opted out").to_rfc3339(),
+        "2026-12-01T08:00:00+00:00"
+    );
+    assert_eq!(reason.as_deref(), Some("stop"));
+    assert!(!sender_claims(&t.app, waiting, connection).await);
+
+    sqlx::query(
+        "UPDATE ss_stop_list SET removed_at = now(), removed_by = $1, remove_reason = 'asked' \
+         WHERE wa_id = $2 AND removed_at IS NULL",
+    )
+    .bind(t.owner_admin)
+    .bind(number)
+    .execute(&t.app)
+    .await
+    .expect("remove the entry");
+    assert_eq!(active_opt_outs(&t.owner, number).await, 0);
+    assert_eq!(
+        contact_opt_out(&t.owner, number).await,
+        (None, None),
+        "the removal clears opted_out_at and the reason, as Colony's undo does"
+    );
+    // The offer that was waiting when the entry went in was skipped (and stays skipped: a removal
+    // never revives it), but a new offer for the number is claimed again.
+    assert!(!sender_claims(&t.app, waiting, connection).await);
+    let again = colony_outbound(&t.owner, number, "ready").await;
+    assert!(
+        sender_claims(&t.app, again, connection).await,
+        "after the removal the sender's claim can take a row for the number again"
+    );
+}
+
+/// Guard (ruling R115, insert): putting a number on the stop list leaves Colony as its own opt-out
+/// does: the contact is opted out (when there is a contact row), and the number's queued and ready
+/// outbound messages are skipped, not left waiting to be sent after a later removal. Sent
+/// messages, inbound messages and other numbers' messages are not touched.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn p2_schema_stop_list_insert_opts_the_contact_out_and_skips_queued_sends() {
+    let t = TestDb::new().await;
+    let (number, other, unknown) = ("27820000041", "27820000042", "27820000043");
+    let connection = colony_connection(&t.owner).await;
+    colony_contact(&t.owner, number).await;
+    colony_contact(&t.owner, other).await;
+    let queued = colony_outbound(&t.owner, number, "queued").await;
+    let ready = colony_outbound(&t.owner, number, "ready").await;
+    let sent = colony_outbound(&t.owner, number, "sent").await;
+    let theirs = colony_outbound(&t.owner, other, "queued").await;
+    sqlx::query(
+        "INSERT INTO whatsapp_messages (community_id, id, wa_id, direction, kind, state) \
+         VALUES ($1, gen_random_uuid(), $2, 'in', 'text', 'received')",
+    )
+    .bind(buzz_core::tenant::SS_COMMUNITY_ID)
+    .bind(number)
+    .execute(&t.owner)
+    .await
+    .unwrap();
+
+    add_to_stop_list(&t.app, number)
+        .await
+        .expect("add the number");
+
+    let (at, reason) = contact_opt_out(&t.owner, number).await;
+    assert!(at.is_some(), "the contact is opted out");
+    assert_eq!(reason.as_deref(), Some("stop list: stop_word"));
+    assert_eq!(
+        contact_opt_out(&t.owner, other).await,
+        (None, None),
+        "another number is untouched"
+    );
+
+    let state_of = |id: Uuid| {
+        let pool = t.owner.clone();
+        async move {
+            sqlx::query_as::<_, (String, Option<String>)>(
+                "SELECT state, skip_reason FROM whatsapp_messages WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    for id in [queued, ready] {
+        assert_eq!(
+            state_of(id).await,
+            ("skipped".to_owned(), Some("contact opted out".to_owned())),
+            "a waiting send for the number is skipped"
+        );
+        assert!(
+            !sender_claims(&t.app, id, connection).await,
+            "and never claimed"
+        );
+    }
+    assert_eq!(state_of(sent).await.0, "sent", "a sent message stays sent");
+    assert_eq!(
+        state_of(theirs).await.0,
+        "queued",
+        "another number's message stays queued"
+    );
+    let inbound: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM whatsapp_messages WHERE wa_id = $1 AND direction = 'in' \
+         AND state = 'received'",
+    )
+    .bind(number)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(inbound, 1, "an inbound message is not touched");
+
+    // Removing the entry later does not bring the skipped sends back.
+    sqlx::query("UPDATE ss_stop_list SET removed_at = now() WHERE wa_id = $1")
+        .bind(number)
+        .execute(&t.app)
+        .await
+        .unwrap();
+    assert_eq!(
+        state_of(queued).await.0,
+        "skipped",
+        "a removal never revives an old offer"
+    );
+
+    // A number Colony has no contact row for: the suppression is still written, and no contact
+    // row is made up.
+    add_to_stop_list(&t.app, unknown)
+        .await
+        .expect("add an unknown number");
+    assert_eq!(active_opt_outs(&t.owner, unknown).await, 1);
+    let contacts: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM whatsapp_contacts WHERE wa_id = $1")
+            .bind(unknown)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(contacts, 0, "no contact row is created");
+}
+
+/// Guard: `removed_at` is never in the future, on insert or on update, through `ss_app`. A future
+/// time would end the Colony suppression at once (the sender reads `undone_at IS NULL`).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn p2_schema_stop_list_removed_at_is_never_in_the_future() {
+    let t = TestDb::new().await;
+    let number = "27820000051";
+    add_to_stop_list(&t.app, number).await.unwrap();
+
+    let err = refused(
+        &t.app,
+        "UPDATE ss_stop_list SET removed_at = now() + interval '1 hour' WHERE wa_id = '27820000051'",
+    )
+    .await;
+    assert!(err.contains("removed_at cannot be in the future"), "{err}");
+    assert_eq!(
+        active_opt_outs(&t.owner, number).await,
+        1,
+        "the refused removal left the suppression active"
+    );
+    let err = refused(
+        &t.app,
+        "INSERT INTO ss_stop_list (wa_id, reason_kind, source, added_by_kind, removed_at) \
+         VALUES ('27820000052', 'manual', 'owner', 'admin', now() + interval '1 day')",
+    )
+    .await;
+    assert!(err.contains("removed_at cannot be in the future"), "{err}");
+
+    // now() and the past are fine.
+    sqlx::query("UPDATE ss_stop_list SET removed_at = now() WHERE wa_id = $1")
+        .bind(number)
+        .execute(&t.app)
+        .await
+        .expect("a removal at now() is accepted");
+    sqlx::query(
+        "INSERT INTO ss_stop_list (wa_id, reason_kind, source, added_by_kind, removed_at) \
+         VALUES ('27820000053', 'manual', 'owner', 'admin', now() - interval '1 day')",
+    )
+    .execute(&t.app)
+    .await
+    .expect("an entry added already removed in the past is accepted");
 }
 
 /// Guard: no UPDATE or DELETE can walk around the write-through: a number never changes on an
@@ -1176,6 +1495,36 @@ async fn explain(
     index: &str,
     budget_ms: f64,
 ) -> f64 {
+    explain_plan(conn, name, statement, index, budget_ms)
+        .await
+        .0
+}
+
+/// Like [`explain`], and the plan has no Sort node: the index itself returns the rows in the
+/// query's order. This pins the column order and the NULLS LAST of an index built for an ORDER BY
+/// (a `(fit_score DESC, id DESC)` index, which is what pgschema makes of it, plans a Sort).
+async fn explain_in_index_order(
+    conn: &mut sqlx::PgConnection,
+    name: &str,
+    statement: &str,
+    index: &str,
+    budget_ms: f64,
+) -> f64 {
+    let (ms, plan) = explain_plan(conn, name, statement, index, budget_ms).await;
+    assert!(
+        !plan.contains("Sort"),
+        "{name} sorts instead of reading {index} in order:\n{plan}"
+    );
+    ms
+}
+
+async fn explain_plan(
+    conn: &mut sqlx::PgConnection,
+    name: &str,
+    statement: &str,
+    index: &str,
+    budget_ms: f64,
+) -> (f64, String) {
     let mut plan = String::new();
     for _ in 0..2 {
         let lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -1198,7 +1547,7 @@ async fn explain(
         ms < budget_ms,
         "{name} took {ms} ms (budget {budget_ms} ms):\n{plan}"
     );
-    ms
+    (ms, plan)
 }
 
 /// Guard: the queries the Phase 2 tasks will run are index lookups at ten times launch size, and
@@ -1252,7 +1601,7 @@ async fn p2_schema_explain_at_ten_times_launch() {
         big_scan,
     )
     .await;
-    explain(conn, "who to offer next, best fit first", "SELECT id, name, fit_score FROM ss_businesses WHERE stage = 'not_contacted' AND accepted_at IS NOT NULL ORDER BY fit_score DESC NULLS LAST, id DESC LIMIT 100", "ss_businesses_next_to_offer_idx", 50.0).await;
+    explain_in_index_order(conn, "who to offer next, best fit first", "SELECT id, name, fit_score FROM ss_businesses WHERE stage = 'not_contacted' AND accepted_at IS NOT NULL ORDER BY fit_score DESC NULLS LAST, id DESC LIMIT 100", "ss_businesses_next_to_offer_idx", 50.0).await;
     // A second campaign with a few businesses: what a campaign found is one index range.
     let small: Uuid = sqlx::query_scalar(
         "INSERT INTO ss_campaigns (name, location, target, budget_cents, created_by) \

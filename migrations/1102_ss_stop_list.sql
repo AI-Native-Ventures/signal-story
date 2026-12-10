@@ -3,11 +3,18 @@
 -- ss_stop_list is THE record of numbers we never message (ruling R8). Colony's sender does not
 -- read it: its final claim reads whatsapp_suppressions. So a trigger writes every change through:
 --
---   * a row inserted into ss_stop_list (by the API, by plain SQL, by anything) gets one active
---     opt_out row in whatsapp_suppressions for the same number. If Colony already holds an active
---     opt_out for that number (an inbound STOP it caught first) nothing is added and nothing fails.
---   * setting removed_at ends that opt_out row (undone_at = removed_at) and nothing else: a
---     never_contact entry the owner of the Colony account made by hand is left alone.
+--   * a row inserted into ss_stop_list (by the API, by plain SQL, by anything) leaves Colony in the
+--     state its own inbound STOP leaves it in (whatsapp_inbound_safety, buzz-db store/whatsapp.rs):
+--     one active opt_out row in whatsapp_suppressions for the number (if Colony already holds one
+--     nothing is added and nothing fails), whatsapp_contacts.opted_out_at set when the contact row
+--     exists (an earlier opt-out time is kept), and the number's queued and ready outbound
+--     whatsapp_messages skipped with the reason 'contact opted out'. The sender's claim blocks on
+--     opted_out_at OR an active suppression, so both halves have to be kept in step.
+--   * setting removed_at does what Colony's whatsapp_undo_suppression does for an opt_out: it ends
+--     the opt_out row (undone_at = removed_at) and, when a row was ended, clears opted_out_at and
+--     opt_out_reason on the contact. A never_contact entry the owner of the Colony account made by
+--     hand is left alone, and so is a business-wide stop (a separate, conservative hold). Skipped
+--     messages stay skipped: a removal never revives an old offer.
 --
 -- The trigger is the guard, so there is no path around it: the check at the sender's final claim
 -- sees the number whether it came from a reply, a preview button, an entrepreneur or psql.
@@ -16,7 +23,10 @@
 --   * wa_id never changes on a row (a different number is a different row);
 --   * once removed_at is set the row never changes again (history, and a number is added again as a
 --     new row, which the partial unique index allows only when no active row exists);
---   * a row is never deleted and the table is never truncated, by any role.
+--   * a row is never deleted and the table is never truncated, by any role;
+--   * removed_at is never in the future (ss_stop_list_guard_removed_at): a future time would end
+--     the Colony suppression at once, since the sender reads undone_at IS NULL. A trigger and not a
+--     CHECK, because now() is not immutable and a CHECK on it breaks a dump restore.
 -- The write-through function runs with the rights of the caller. ss_app has the blanket grant of
 -- migration 1002 on whatsapp_suppressions (the Colony sender writes there as ss_app too).
 --
@@ -86,6 +96,19 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION ss_stop_list_guard_removed_at() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.removed_at IS NOT NULL AND NEW.removed_at > clock_timestamp() THEN
+        RAISE EXCEPTION 'removed_at cannot be in the future: use now()'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
 CREATE FUNCTION ss_stop_list_write_through() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
@@ -102,6 +125,21 @@ BEGIN
                  NEW.created_at)
             ON CONFLICT (community_id, identity_kind, identity_value, scope) WHERE undone_at IS NULL
             DO NOTHING;
+            -- The same contact projection Colony's inbound STOP writes: the first opt-out time wins.
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NEW.created_at,
+                   opt_out_reason = left('stop list: ' || NEW.reason_kind, 200),
+                   updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND opted_out_at IS NULL;
+            -- Rows already queued for the number do not wait for a later sender tick.
+            UPDATE public.whatsapp_messages
+               SET state = 'skipped', skip_reason = 'contact opted out', updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND direction = 'out'
+               AND state IN ('queued', 'ready');
         END IF;
     ELSIF OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL THEN
         UPDATE public.whatsapp_suppressions
@@ -113,11 +151,21 @@ BEGIN
            AND identity_value = NEW.wa_id
            AND scope = 'opt_out'
            AND undone_at IS NULL;
+        -- Colony's undo clears the contact projection only when it ended a suppression.
+        IF FOUND THEN
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NULL, opt_out_reason = NULL, updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id;
+        END IF;
     END IF;
     RETURN NULL;
 END
 $$;
 
+CREATE TRIGGER ss_stop_list_guard_removed_at
+    BEFORE INSERT OR UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_removed_at();
 CREATE TRIGGER ss_stop_list_guard_update
     BEFORE UPDATE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_update();
