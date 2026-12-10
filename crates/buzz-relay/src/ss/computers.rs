@@ -340,10 +340,12 @@ async fn heartbeat(
         return Err(ApiError::not_found());
     }
     if let Some(ai) = ai {
+        // The test time comes from the computer's own clock: a time ahead of the server's is
+        // stored as now (`LEAST($5, now())`), so a wrong clock cannot keep a test fresh for ever.
         sqlx::query(
             "INSERT INTO ss_computer_ai_status \
                  (computer_id, runner, signed_in, test_ok, checked_at, detail) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
+             VALUES ($1, $2, $3, $4, LEAST($5, now()), $6) \
              ON CONFLICT (computer_id) DO UPDATE \
                 SET runner = EXCLUDED.runner, signed_in = EXCLUDED.signed_in, \
                     test_ok = EXCLUDED.test_ok, checked_at = EXCLUDED.checked_at, \
