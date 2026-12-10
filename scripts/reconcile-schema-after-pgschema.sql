@@ -1137,7 +1137,7 @@ BEGIN
     END IF;
 END $$;
 
--- Connections (migration 1408): the WhatsApp health check reads "a webhook event for this number in
+-- Connections (migration 1009): the WhatsApp health check reads "a webhook event for this number in
 -- the last 24 hours" through a partial index on the webhook states. pgschema creates the index from
 -- schema.sql, but a database where the index is missing, invalid or not partial would make that read
 -- scan the whole message log, so say so loudly instead of running slow.

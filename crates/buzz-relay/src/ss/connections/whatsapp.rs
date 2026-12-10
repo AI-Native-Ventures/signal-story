@@ -20,7 +20,7 @@
 //!
 //! Cost shape: one Graph call per number every 15 minutes, and ONE database read for all the
 //! numbers together ([`RECENT_EVENTS_SQL`]): `unnest` of the number ids, each probing the partial
-//! index `whatsapp_messages_connection_recent_event` (migration 1408) for one row. The read is
+//! index `whatsapp_messages_connection_recent_event` (migration 1009) for one row. The read is
 //! per check, not per number, and costs one index probe per number whatever the size of the message
 //! log (measured at 3,000,000 messages in `postgres_tests`). A user never waits on it: it runs in the
 //! scheduler, and a manual check is rate limited by the connections framework. A database that
