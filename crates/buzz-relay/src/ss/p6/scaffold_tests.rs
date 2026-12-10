@@ -1,6 +1,7 @@
 //! Scaffold proofs that need no database: the Phase 6 settings are registered where the settings
 //! routes look, and each asks for the permission the plan names.
 
+use buzz_core::ss::p6::settings::{p6_defs, p6_permission};
 use buzz_core::ss::roles::{Permission, Role};
 use buzz_core::ss::settings::{self as registry, SettingKind, ValueError};
 use serde_json::json;
@@ -12,14 +13,48 @@ fn permission_for_key(key: &str) -> Option<Permission> {
 }
 
 /// Guard: `settings::DEFS` chains `p6_defs()`. Without it the keys exist in `buzz-core` but
-/// every settings route answers 404 `unknown_setting`.
+/// every settings route answers 404 `unknown_setting`. This looks at the registry as the route
+/// sees it: every Phase 6 key is there with its own default, kind and permission, and no key in
+/// a Phase 6 area is registered by anything else. It does not count the registry, so another
+/// phase registering its own keys (outreach.*, notices.*, calls.max_tries) breaks nothing here.
 #[test]
 fn p6_setting_defaults_match_the_plan() {
-    let registered: Vec<_> = registry::defs()
+    let p6 = p6_defs();
+    assert_eq!(p6.len(), 25);
+    for want in &p6 {
+        let got =
+            registry::def(want.key).unwrap_or_else(|| panic!("{} is not registered", want.key));
+        assert_eq!(got, want, "{}", want.key);
+        assert_eq!(
+            permission_for(got),
+            p6_permission(want.key),
+            "{} permission",
+            want.key
+        );
+        assert!(
+            permission_for(got).is_some(),
+            "{} has a permission",
+            want.key
+        );
+    }
+
+    // Phase 6 owns these areas outright, and one key of `messages`.
+    let owned = |key: &str| {
+        matches!(
+            key.split('.').next(),
+            Some("budgets" | "failures" | "trust" | "browser" | "stand_in")
+        ) || key == "messages.read_english_with_original"
+    };
+    let strays: Vec<_> = registry::defs()
         .iter()
-        .filter(|d| !matches!(d.area(), "computers" | "connections"))
+        .map(|d| d.key)
+        .filter(|key| owned(key) && !p6.iter().any(|d| d.key == *key))
         .collect();
-    assert_eq!(registered.len(), 25);
+    assert!(
+        strays.is_empty(),
+        "keys in a Phase 6 area that p6_defs() does not own: {strays:?}"
+    );
+
     let default_of = |key: &str| {
         registry::def(key)
             .unwrap_or_else(|| panic!("{key} is not registered"))
