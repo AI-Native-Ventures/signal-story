@@ -2,6 +2,8 @@
 
 Every UI string goes through `t("key")`. English only until Phase 6.
 
+In short: client portal strings are in `locales/ss-client/<screen>.en.json` (`client.<screen>.*`), admin screen strings in `locales/ss-admin/<screen>.en.json` (`admin.<screen>.*`) or, for the older desktop screens, `ss-admin/legacy.en.json`, admin-only library strings in `ss-admin/library.en.json`, and only keys a client-facing library component reads in `locales/en.json`; `client.*` is reserved for the client portal.
+
 ## Where strings live
 
 | File | Keys |
@@ -70,3 +72,5 @@ caught, with no code change planned:
 ## Commands
 
 `pnpm -C packages/i18n test` and `pnpm -C packages/i18n typecheck`.
+
+After a `git merge origin/develop` that conflicts in `locales/en.json` (develop adds screen strings there): `git checkout --ours packages/i18n/locales/en.json`, then `./bin/node packages/i18n/scripts/merge-develop-strings.mjs <last-merged-develop-sha> origin/develop`. It moves develop's new strings into the ss-admin files unchanged, aborts on two values for one key or a new library key, and checks that nothing is missing (the header of the script has the steps).
