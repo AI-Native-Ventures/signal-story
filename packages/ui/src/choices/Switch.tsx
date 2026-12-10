@@ -9,6 +9,11 @@ export type SwitchProps = {
   /** Forwarded to the button, so a screen's own `<label htmlFor>` or `aria-labelledby` can point at it. */
   id?: string;
   disabled?: boolean;
+  /**
+   * Shows its value and cannot be changed, without the disabled look (it is drawn as the board draws a working switch,
+   * and nothing can change it yet). Announced as read only (`aria-readonly`); a click and Space do nothing.
+   */
+  readOnly?: boolean;
   /** Story-only, see ForcedState. */
   forcedState?: ForcedState;
 } & Labelling;
@@ -27,6 +32,7 @@ export function Switch({
   labelledBy,
   visibleLabel,
   disabled,
+  readOnly,
   forcedState,
 }: SwitchProps) {
   const { attrs, wrap } = useLabelling({ id, label, labelledBy, visibleLabel, disabled });
@@ -38,8 +44,9 @@ export function Switch({
       {...attrs}
       className={classes("ss-switch", `ss-switch--${surface}`)}
       {...controlAttributes({ disabled, forcedState })}
+      aria-readonly={readOnly ? true : undefined}
       onClick={() => {
-        if (!disabled) onChange(!checked);
+        if (!disabled && !readOnly) onChange(!checked);
       }}
     >
       <span className="ss-switch__knob" />

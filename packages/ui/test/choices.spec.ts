@@ -16,6 +16,22 @@ async function open(page: Page, id: string) {
 
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __ssCalls?: string[] }).__ssCalls ?? []);
 
+test.describe("choices read-only switch", () => {
+  test.use({ viewport: viewports.admin, deviceScaleFactor: 1 });
+
+  test("a read-only switch is announced as read only and a click or Space changes nothing", async ({ page }) => {
+    await open(page, "choices-live-switch-readonly");
+    const toggle = page.getByRole("switch", { name: "Read only switch" });
+    await expect(toggle).toHaveAttribute("aria-readonly", "true");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByLabel("Changes")).toHaveText("0");
+  });
+});
+
 test.describe("choices toggles", () => {
   test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });
 
