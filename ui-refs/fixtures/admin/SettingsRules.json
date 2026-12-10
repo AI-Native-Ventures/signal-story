@@ -1,0 +1,16 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "quiet": { "quietHours": 72, "callTries": 3 },
+  "paymentFails": { "retryDays": 3, "callDays": 7, "pauseDays": 14, "downDays": 30 },
+  "posts": { "postOnTheDay": true, "clientsCanApproveFirst": true },
+  "sending": { "newChatsPerDay": 30, "from": "08:00", "to": "18:00" },
+  "freePreviews": {
+    "confirm": "both",
+    "perContact": 1,
+    "codeMinutes": 10,
+    "wrongTries": 3,
+    "perDevicePerDay": 2,
+    "realEmailsOnly": true
+  }
+}

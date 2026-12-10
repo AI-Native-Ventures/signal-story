@@ -99,6 +99,11 @@
   line-height: normal;
 }
 
+/* A live count with no text yet stays in the page for assistive technology but takes no room (no gap beside it). */
+.ss-search-field__trailing:empty {
+  position: absolute;
+}
+
 .ss-search-field__input::-webkit-search-cancel-button {
   appearance: none;
 }

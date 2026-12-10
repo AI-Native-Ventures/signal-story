@@ -16,6 +16,22 @@ async function open(page: Page, id: string) {
 
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __ssCalls?: string[] }).__ssCalls ?? []);
 
+test.describe("choices read-only switch", () => {
+  test.use({ viewport: viewports.admin, deviceScaleFactor: 1 });
+
+  test("a read-only switch is announced as read only and a click or Space changes nothing", async ({ page }) => {
+    await open(page, "choices-live-switch-readonly");
+    const toggle = page.getByRole("switch", { name: "Read only switch" });
+    await expect(toggle).toHaveAttribute("aria-readonly", "true");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByLabel("Changes")).toHaveText("0");
+  });
+});
+
 test.describe("choices toggles", () => {
   test.use({ viewport: viewports.phone, deviceScaleFactor: 1 });
 
@@ -24,6 +40,7 @@ test.describe("choices toggles", () => {
     ["choices-live-switch-phone", "switch", "Live switch", "aria-checked"],
     ["choices-live-checkbox", "checkbox", "Live checkbox", "aria-checked"],
     ["choices-live-choice-card", "button", "Live card Pick me", "aria-pressed"],
+    ["choices-live-agent-chip", "button", "Live agent", "aria-pressed"],
     ["choices-live-choice-pill", "button", "Live pill", "aria-pressed"],
     ["choices-live-day-tile", "button", "Wed 9", "aria-pressed"],
   ];
@@ -269,6 +286,7 @@ type SelectedCase = {
 
 const selectedCases: SelectedCase[] = [
   { story: "choices-live-filter-chip", surface: "admin", role: "button", name: "Live chip 3", hoverChangesIdle: true },
+  { story: "choices-live-agent-chip", surface: "admin", role: "button", name: "Live agent", hoverChangesIdle: true },
   { story: "choices-live-choice-pill-admin", surface: "admin", role: "button", name: "Live pill", hoverChangesIdle: true },
   { story: "choices-live-choice-pill", surface: "phone", role: "button", name: "Live pill", hoverChangesIdle: true },
   { story: "choices-live-day-tile", surface: "phone", role: "button", name: "Wed 9", hoverChangesIdle: true },

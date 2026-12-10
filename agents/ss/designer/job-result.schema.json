@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Designer job result",
+  "description": "The final JSON the Designer runner returns when it calls finish. Nothing else is allowed: no amounts, no messages to owners, no extra fields. The server decides ready or held from the uploaded bundle, not from this result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["outcome"],
+  "properties": {
+    "outcome": { "enum": ["done", "held"] },
+    "tries": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "heldReason": {
+      "enum": ["lint_failed", "self_check", "spot_check", "unsure"]
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 300,
+      "not": {
+        "pattern": "\\u2014|(?:0|\\+?27)[ .-]?[6-8](?:[ .-]?[0-9]){8}"
+      }
+    }
+  }
+}

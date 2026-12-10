@@ -1,0 +1,268 @@
+{
+  "needsCount": 5,
+  "channels": [
+    {
+      "slug": "today",
+      "name": "today",
+      "needsCount": 2
+    },
+    {
+      "slug": "outreach",
+      "name": "outreach",
+      "needsCount": 0
+    },
+    {
+      "slug": "previews",
+      "name": "previews",
+      "needsCount": 3
+    },
+    {
+      "slug": "going-live",
+      "name": "going-live",
+      "needsCount": 1
+    },
+    {
+      "slug": "posts",
+      "name": "posts",
+      "needsCount": 0
+    },
+    {
+      "slug": "money",
+      "name": "money",
+      "needsCount": 0
+    },
+    {
+      "slug": "entrepreneurs",
+      "name": "entrepreneurs",
+      "needsCount": 0
+    }
+  ],
+  "waitingCount": 4,
+  "agents": [
+    {
+      "slug": "scout",
+      "name": "Scout",
+      "status": "running"
+    },
+    {
+      "slug": "messenger",
+      "name": "Messenger",
+      "status": "idle"
+    },
+    {
+      "slug": "designer",
+      "name": "Designer",
+      "status": "needs_person"
+    },
+    {
+      "slug": "support",
+      "name": "Support",
+      "status": "running"
+    },
+    {
+      "slug": "success",
+      "name": "Success",
+      "status": "running"
+    },
+    {
+      "slug": "publisher",
+      "name": "Publisher",
+      "status": "idle"
+    },
+    {
+      "slug": "bookkeeper",
+      "name": "Bookkeeper",
+      "status": "running"
+    }
+  ],
+  "people": [
+    {
+      "initials": "NM",
+      "name": "Naledi M."
+    }
+  ],
+  "activeSlug": "previews",
+  "members": [
+    {
+      "kind": "agent",
+      "slug": "designer",
+      "name": "Designer"
+    },
+    {
+      "kind": "agent",
+      "slug": "scout",
+      "name": "Scout"
+    },
+    {
+      "kind": "agent",
+      "slug": "support",
+      "name": "Support"
+    },
+    {
+      "kind": "owner",
+      "initials": "AM",
+      "name": "You"
+    },
+    {
+      "kind": "person",
+      "initials": "NM",
+      "name": "Naledi M."
+    }
+  ],
+  "feed": [
+    {
+      "id": "m1",
+      "author": {
+        "kind": "agent",
+        "slug": "support",
+        "name": "Support"
+      },
+      "at": "2026-12-09T06:20:00Z",
+      "parts": [
+        {
+          "text": "Corner Bakery wants new cake prices before she pays. "
+        },
+        {
+          "mention": "Designer"
+        },
+        {
+          "text": " can you change them?"
+        }
+      ],
+      "state": "done",
+      "replies": 2,
+      "note": "Designer: done, 3 minutes"
+    },
+    {
+      "id": "m2",
+      "author": {
+        "kind": "agent",
+        "slug": "scout",
+        "name": "Scout"
+      },
+      "at": "2026-12-09T06:45:00Z",
+      "parts": [
+        {
+          "text": "Jozi Glass said Build it. Her Facebook page has prices and 12 photos. "
+        },
+        {
+          "mention": "Designer"
+        }
+      ],
+      "state": "building",
+      "replies": 1,
+      "note": "Designer picked it up"
+    },
+    {
+      "id": "m3",
+      "author": {
+        "kind": "agent",
+        "slug": "designer",
+        "name": "Designer"
+      },
+      "at": "2026-12-09T07:01:00Z",
+      "parts": [
+        {
+          "text": "Held back: Zodwa Hair Studio. Two photos may show another business."
+        }
+      ],
+      "state": "needs_you",
+      "replies": 4,
+      "note": "Last reply from Designer, 2 min ago"
+    },
+    {
+      "id": "m4",
+      "author": {
+        "kind": "agent",
+        "slug": "designer",
+        "name": "Designer"
+      },
+      "at": "2026-12-09T07:38:00Z",
+      "parts": [
+        {
+          "text": "Mpho Catering is ready. 4 pages and 7 posts."
+        }
+      ],
+      "state": "sent",
+      "note": "Sent to the owner at 09:40"
+    }
+  ],
+  "open": {
+    "id": "t-zodwa",
+    "title": "Zodwa Hair Studio",
+    "state": "needs_you",
+    "links": [
+      {
+        "label": "Open the preview",
+        "href": "#preview/zodwa-hair-studio"
+      },
+      {
+        "label": "Open the job",
+        "href": "#job/zodwa-hair-studio"
+      }
+    ],
+    "messages": [
+      {
+        "id": "t1",
+        "author": {
+          "kind": "agent",
+          "slug": "designer",
+          "name": "Designer"
+        },
+        "at": "2026-12-09T07:01:00Z",
+        "parts": [
+          {
+            "text": "Held back: Zodwa Hair Studio. Two photos may show another business."
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "author": {
+          "kind": "you",
+          "name": "You",
+          "initials": "AM"
+        },
+        "at": "2026-12-09T07:20:00Z",
+        "parts": [
+          {
+            "text": "Use the ones from her Facebook page."
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "author": {
+          "kind": "agent",
+          "slug": "designer",
+          "name": "Designer"
+        },
+        "at": "2026-12-09T07:22:00Z",
+        "parts": [
+          {
+            "text": "Found 9 from this year. Rebuilding, about 20 minutes."
+          }
+        ]
+      },
+      {
+        "id": "t4",
+        "author": {
+          "kind": "agent",
+          "slug": "designer",
+          "name": "Designer"
+        },
+        "at": "2026-12-09T07:44:00Z",
+        "parts": [
+          {
+            "text": "Rebuilt with her own photos. All 5 checks pass."
+          }
+        ],
+        "ask": {
+          "id": "ask-zodwa-send",
+          "question": "Send this preview to the owner?",
+          "lookHref": "#preview/zodwa-hair-studio"
+        }
+      }
+    ]
+  }
+}

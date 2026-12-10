@@ -850,6 +850,62 @@ async function getPort() {
   return port;
 }
 
+// Seatbelt does not always honour a per-port "localhost:<port>" rule: for some ports (50207 on
+// macOS 26, about 8 in 100) listen() inside the sandbox fails with EPERM, and Open Design then
+// exits during startup. Which ports fail is fixed for a given rule form but not predictable, and
+// widening the rule would weaken the fence. So pick a port, try the real profile on it, and pick
+// another if the sandbox refuses it.
+async function sandboxCanListen(sandboxExec, sandboxFile, port) {
+  const script =
+    'const s=require("net").createServer();s.on("error",()=>process.exit(1));' +
+    `s.listen(${port},"127.0.0.1",()=>s.close(()=>process.exit(0)))`;
+  return new Promise((resolve) => {
+    const child = spawn(
+      sandboxExec,
+      ["-f", sandboxFile, nodePath(), "-e", script],
+      { stdio: "ignore" },
+    );
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve(false);
+    }, 10_000);
+    child.once("error", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0);
+    });
+  });
+}
+
+export async function getSandboxedPort(dir, runtime, pickPort = getPort) {
+  const sandboxExec = "/usr/bin/sandbox-exec";
+  try {
+    await stat(sandboxExec);
+  } catch {
+    fail(
+      "Colony could not start Open Design without the macOS private-folder sandbox.",
+      "SANDBOX_UNAVAILABLE",
+    );
+  }
+  const sandboxFile = path.join(dir, ".agent-sandbox.sb");
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const port = await pickPort();
+    await writeFile(
+      sandboxFile,
+      colonySandboxProfile(userHome(), sourceRoot, path.dirname(nodePath()), dir, runtime, [port]),
+      { mode: 0o600 },
+    );
+    if (await sandboxCanListen(sandboxExec, sandboxFile, port)) return port;
+  }
+  fail(
+    "Colony could not find a local port that the Open Design sandbox allows.",
+    "SANDBOX_PORT_UNAVAILABLE",
+  );
+}
+
 async function runOd(args, id, options = {}) {
   await ensureOpenDesignInstalled();
   const dir = projectDir(id);
@@ -914,7 +970,10 @@ async function startDaemon(id) {
     await startSupervisor(id);
     return runtime;
   }
-  const port = await getPort();
+  const port =
+    process.platform === "darwin"
+      ? await getSandboxedPort(dir, manifest.runtime)
+      : await getPort();
   const env = openDesignEnv(dir, manifest.runtime);
   env.OD_PORT = String(port);
   env.OD_BIND_HOST = "127.0.0.1";

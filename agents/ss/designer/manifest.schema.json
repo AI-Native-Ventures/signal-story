@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Designer bundle manifest",
+  "description": "manifest.json at the root of bundle.zip. Four pages, seven posts, five self checks, four review shots. Every file under assets/ is listed in photos. Paths are relative, lower case, with no leading slash and no double dots.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "pages",
+    "photos",
+    "posts",
+    "self_check",
+    "review_shots",
+    "unsure",
+    "tries"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "pages": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "title"],
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*\\.html$"
+          },
+          "title": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "photos": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "source", "depicts_people", "matches_business"],
+        "properties": {
+          "file": { "$ref": "#/$defs/assetPath" },
+          "source": {
+            "enum": ["owner_page", "owner_upload", "stock_pexels", "generated"]
+          },
+          "depicts_people": { "type": "boolean" },
+          "matches_business": { "type": "boolean" }
+        }
+      }
+    },
+    "posts": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["n", "caption", "image"],
+        "properties": {
+          "n": { "type": "integer", "minimum": 1, "maximum": 7 },
+          "caption": { "$ref": "#/$defs/caption" },
+          "image": { "$ref": "#/$defs/assetPath" }
+        }
+      }
+    },
+    "self_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "details_match",
+        "prices_from_own_page",
+        "photos_match_business",
+        "spelling",
+        "works_on_phone"
+      ],
+      "properties": {
+        "details_match": { "$ref": "#/$defs/check" },
+        "prices_from_own_page": { "$ref": "#/$defs/check" },
+        "photos_match_business": { "$ref": "#/$defs/check" },
+        "spelling": { "$ref": "#/$defs/check" },
+        "works_on_phone": { "$ref": "#/$defs/check" }
+      }
+    },
+    "review_shots": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "review/home-390.png",
+          "review/prices-390.png",
+          "review/gallery-390.png",
+          "review/contact-390.png"
+        ]
+      }
+    },
+    "unsure": { "type": "boolean" },
+    "tries": { "type": "integer", "minimum": 1, "maximum": 10 }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "not": { "pattern": "\\u2014" }
+    },
+    "caption": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2200,
+      "not": { "pattern": "\\u2014" }
+    },
+    "assetPath": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^assets/[a-z0-9][a-z0-9_./-]*\\.(png|jpg|jpeg|webp|gif)$",
+      "not": { "pattern": "\\.\\." }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "not": { "pattern": "\\u2014" }
+        }
+      }
+    }
+  }
+}

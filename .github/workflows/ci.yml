@@ -1,8 +1,24 @@
 name: ci
 
-# CI targets macOS (Apple Mac) only, on the GitHub-hosted macos-latest runner: Signal Story supports Mac and Windows,
-# and no check runs on Linux. Windows is added in Phase 1, together with the Windows font check. Nothing below may
-# assume Linux (no apt, no /home/runner, no Playwright --with-deps system packages).
+# CI runs on GitHub-hosted macOS and Windows runners only: Signal Story supports Mac and Windows, and no check runs on
+# Linux. Three kinds of runner:
+#   macos-15-intel (x64 Mac, free on this public repo): the pixel jobs ui-visual and screens, whose baselines are
+#                  rendered on a Mac, and tools. The Intel pool is picked up fast, and an Intel probe passed every ui-visual
+#                  pixel comparison at 0.1%; arm64 macOS jobs sat unacquired.
+#   macos-latest (arm64 Mac): the Rust jobs (lint, tests, PostgreSQL), the desktop checks and the deploy guard.
+#   windows-latest: the change plan (`changes`), ui, agents and the `ci` gate.
+# Caches that hold binaries are keyed by runner.os and runner.arch (an Intel probe once restored arm64 browsers).
+# Nightly checks are in nightly.yml. Nothing below may assume Linux (no apt, no /home/runner, no Playwright
+# --with-deps system packages, no container `services:`).
+#
+# Budget: a PR check finishes in 10 minutes at the 90th percentile, a job times out at 15, and the org runs about 5
+# macOS jobs at once. So path filters decide what runs, and the jobs are chained to keep a typical PR (Rust only,
+# desktop only, UI only) at 5 running jobs or fewer:
+#   Rust only      rust-lint + rust-test x3 = 4 at once, then postgres-test after rust-lint (still 4)
+#   desktop only   desktop + screens = 2
+#   UI only        ui + screens + ui-visual shards (1 to 4), then desktop once `ui` is done. A change that runs
+#                  all 4 shards (tokens, lockfile) reaches 6 once `ui` is done; the 6th waits in the queue
+#   Rust + desktop rust-lint + rust-test x3 + desktop = 5, then postgres-test after rust-lint
 
 on:
   pull_request:
@@ -10,8 +26,11 @@ on:
     branches: [develop]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per pull request, so a new push or force-push to the PR branch cancels the run for the old head (and so
+  # queued runs for it do not pile up behind the 5 macOS job limit). Pushes to develop group by ref.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A push to develop is never cancelled by the next one: its run saves the Cargo cache that pull requests restore.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,8 +39,11 @@ env:
   NODE_VERSION: "24.15.0"
 
 jobs:
+  # `changes` and `ci` only read the diff and add up results, so they run on Windows: they never wait in the macOS queue
+  # (5 macOS jobs is the org limit, and a macOS runner that is never acquired used to cancel `changes` and leave every
+  # lane skipped). Every `run` step in `changes` says `shell: bash` (Git Bash on the Windows runner).
   changes:
-    runs-on: macos-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -29,7 +51,17 @@ jobs:
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
       tools: ${{ steps.filter.outputs.tools }}
+      agents: ${{ steps.filter.outputs.agents }}
+      deploy: ${{ steps.filter.outputs.deploy }}
       screens: ${{ steps.filter.outputs.screens }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      # Rust: the path filter says "something Rust may have changed", the plan (scripts/ci-plan.mjs, Colony's
+      # affected-crates planner) says which crates. `rust` is the plan's answer and is empty when the filter is false.
+      rust_changed: ${{ steps.filter.outputs.rust }}
+      rust: ${{ steps.rustplan.outputs.rust }}
+      rust_package_args: ${{ steps.rustplan.outputs.rust_package_args }}
+      postgres: ${{ steps.rustplan.outputs.postgres }}
+      postgres_package_args: ${{ steps.rustplan.outputs.postgres_package_args }}
       # JSON list of visual shard numbers ("[1,2,3,4]", or "[1]" for a small change, "[]" for none), and the story
       # files they run ("" means every story). Decided once here so that every shard runs the same selection.
       visual_shards: ${{ steps.plan.outputs.shards }}
@@ -56,11 +88,22 @@ jobs:
               - '.github/workflows/ci.yml'
             tools:
               - 'tools/**'
-              # The canary deploy guard tests (run in the tools job below).
+              # The `ci` gate rules and the plan they read, and the workflows they describe (tests run in the tools
+              # job below): a change to any workflow file runs the gate tests.
+              - 'scripts/ci-gate*'
+              - 'scripts/ci-plan*'
+              - '.github/workflows/**'
+            # The canary deploy guard and the Fly entrypoint it runs: shell scripts, chmod and symlinks, so macOS.
+            deploy:
               - 'scripts/canary-deploy-guard*'
               - 'scripts/fly-entrypoint.sh'
               - 'deploy/fly/**'
               - '.github/workflows/deploy-canary.yml'
+              - '.github/workflows/ci.yml'
+            # The agent packs (agents/ss): instructions, schemas and their node tests.
+            agents:
+              - 'agents/**'
+              - '.github/workflows/ci.yml'
             # Signal Story screens (desktop/src/ss): pixel and copy check against the boards, in a browser.
             screens:
               - 'desktop/src/ss/**'
@@ -75,12 +118,40 @@ jobs:
               - 'desktop/playwright.screens.config.ts'
               - 'desktop/scripts/*ss-*'
               - 'tools/pixel/**'
-      # The plan reads only node built-ins and git, so it needs no install. It is the `--changed` decision of
+            rust:
+              - 'crates/**'
+              - 'examples/**'
+              - '.cargo/**'
+              - 'migrations/**'
+              - 'schema/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.config/nextest.toml'
+              - '.config/nextest-quarantine.txt'
+              - 'scripts/postgres-test-*'
+              - 'scripts/postgres-quarantine-*'
+              - 'scripts/test-postgres-quarantine.sh'
+              - 'scripts/check-postgres-test-discovery.py'
+              - 'scripts/reconcile-schema-after-pgschema.sql'
+              - 'bin/pgschema'
+              - 'bin/.pgschema-*'
+              - 'scripts/ci-plan.mjs'
+              - '.github/actions/**'
+              - '.github/workflows/ci.yml'
+            desktop:
+              - 'desktop/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - '.github/workflows/ci.yml'
+      # Both plans read only node built-ins and git, so they need no install. The visual plan is the `--changed` decision of
       # packages/ui/scripts/test-visual.mjs: which story files are affected and so how many shards to start.
       # actions/checkout is shallow and has no origin/develop. --changed compares trees against it (two-dot
       # diff, no merge base), so one commit of depth is enough. If the fetch fails the plan is every story.
       - uses: actions/setup-node@v4
-        if: steps.filter.outputs.ui == 'true'
+        if: steps.filter.outputs.ui == 'true' || steps.filter.outputs.rust == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Plan visual shards
@@ -102,18 +173,50 @@ jobs:
           cat "$plan"
           name='[A-Za-z0-9._-]+\.stories\.tsx'
           if [ "$(awk 'END{print NR}' "$plan")" != 2 ] \
-            || ! sed -n 1p "$plan" | grep -Eq '^shards=\[([0-9]+(,[0-9]+)*)?\]$' \
-            || ! sed -n 2p "$plan" | grep -Eq "^story_files=($name(,$name)*)?\$"; then
+            || ! grep -Eq '^shards=\[([0-9]+(,[0-9]+)*)?\]$' <<<"$(sed -n 1p "$plan")" \
+            || ! grep -Eq "^story_files=($name(,$name)*)?\$" <<<"$(sed -n 2p "$plan")"; then
             echo "::error::the visual plan is not exactly a shards= line and a story_files= line"
             exit 1
           fi
           cat "$plan" >> "$GITHUB_OUTPUT"
 
+      # Rust: which crates the change affects (the changed crates and every crate that depends on them) and which of
+      # those have PostgreSQL tests. scripts/ci-plan.mjs is Colony's affected-crates planner, kept as it was. It
+      # fails closed: when the base cannot be fetched or cargo cannot run it plans every crate, and an unknown path
+      # means more tests, never none. It reads `cargo metadata --no-deps` with the `stable` toolchain already on the
+      # runner, so this job does not install the pinned Rust. Its desktop and e2e outputs are not used here.
+      - name: Plan Rust jobs
+        id: rustplan
+        if: steps.filter.outputs.rust == 'true'
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "+$BASE_REF:refs/remotes/origin/$BASE_REF" || echo "could not fetch the base"
+            base="origin/$BASE_REF"
+          else
+            git fetch --no-tags --depth=1 origin "$BEFORE_SHA" || echo "could not fetch the previous commit"
+            base="$BEFORE_SHA"
+          fi
+          node scripts/ci-plan.mjs --base "$base" --github-output
+          if ! grep -Eq '^rust=(true|false)$' "$GITHUB_OUTPUT"; then
+            echo "::error::the Rust plan wrote no rust= output"
+            exit 1
+          fi
+
+  # Node tests, i18n tests and the typecheck of the UI library: no rendering, so they run on Windows and leave the
+  # macOS pool to the lanes that need a Mac. `shell: bash` (Git Bash) because the steps use POSIX shell syntax.
   ui:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: macos-latest
+    runs-on: windows-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Detect packages/ui
@@ -167,7 +270,7 @@ jobs:
     name: ui-visual (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards != '' && needs.changes.outputs.visual_shards != '[]'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     strategy:
       # Let every shard finish: each one uploads its own diff images when it fails.
@@ -199,9 +302,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
           restore-keys: |
-            playwright-chromium-shell-${{ runner.os }}-
+            playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm -C packages/ui exec playwright install chromium --only-shell
@@ -236,10 +339,14 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # On macOS: on Windows (run 48372639591) five tools tests fail for platform reasons: path separators in the
+  # proof-capture and build-proof-data expectations, "font not loaded" in render-refs (font file URLs), and a
+  # fixture reported stale because of CRLF. Making tools portable is a sweep item (path.posix in the test
+  # expectations, `eol=lf` for the fixture html in .gitattributes, font file URLs); move the job back then.
   tools:
     needs: changes
     if: needs.changes.outputs.tools == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -264,7 +371,38 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         run: pnpm -C tools exec playwright install chromium
       - name: Tools tests
-        run: node --test "tools/**/*.test.mjs" scripts/canary-deploy-guard.test.mjs
+        run: node --test "tools/**/*.test.mjs" scripts/ci-gate.test.mjs scripts/ci-plan.test.mjs
+
+  # The canary deploy guard tests run the Fly entrypoint (`sh`), chmod a stub and make symlinks, so they stay on macOS.
+  # Plain node, no install: a minute.
+  deploy-guard:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Deploy guard tests
+        run: node --test scripts/canary-deploy-guard.test.mjs
+
+  # The agent pack tests (Support, Bookkeeper and the shared fence). Plain node, no install and no build: they only read
+  # the pack files, so this runs on Windows and does not take a macOS slot. LF line endings come from .gitattributes.
+  agents:
+    needs: changes
+    if: needs.changes.outputs.agents == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Agent pack tests
+        shell: bash
+        run: node --test "agents/ss/**/test/*.test.mjs"
 
   # The Signal Story screens (desktop/src/ss) against their boards: pixels at 0.1% plus exact copy, in Chromium, on
   # fixture data (no server). `pnpm -C desktop test:screens` is not part of `pnpm -C desktop test` on purpose.
@@ -273,7 +411,7 @@ jobs:
   screens:
     needs: changes
     if: needs.changes.outputs.screens == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     env:
       # The desktop install must not download the Electron app: the screens never start it.
@@ -297,7 +435,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
-          key: playwright-screens-chromium-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+          key: playwright-screens-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
       - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm -C desktop exec playwright install chromium --only-shell
@@ -312,26 +450,174 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # ---- Rust ----------------------------------------------------------------------------------------------------
+  # Every Rust job runs only on the crates the plan named (the changed crates and their dependents), or with
+  # --workspace when the plan is every crate. The pinned compiler comes from rust-toolchain.toml and the build
+  # cache from Swatinem/rust-cache (keyed on Cargo.lock and the compiler), see .github/actions/rust.
+
+  # Timeouts of the three Rust jobs are above the usual 15 minutes on purpose: a COLD run (no Cargo cache yet, the first
+  # pull request after a Cargo.lock or toolchain change, and the first run after this file lands) compiles every
+  # dependency on a 3-core runner. Run 48263748005 showed that: rust-lint took 9 minutes, and rust-test and
+  # postgres-test were still compiling when the 15 minute limit cancelled them. The cache is saved by develop pushes,
+  # so a warm run restores it and only compiles the workspace crates. The 10 minute budget is judged on warm runs.
+  rust-lint:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      PACKAGE_ARGS: ${{ needs.changes.outputs.rust_package_args }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          shared-key: rust-lint
+      # `cargo fmt` has --all, not --workspace; the plan says --workspace when every crate is affected.
+      - name: Format check
+        run: |
+          : "${PACKAGE_ARGS:?the plan named no crate}"
+          if [ "$PACKAGE_ARGS" = "--workspace" ]; then
+            fmt_args=(--all)
+          else
+            read -r -a fmt_args <<<"$PACKAGE_ARGS"
+          fi
+          cargo fmt "${fmt_args[@]}" -- --check
+      - name: Clippy
+        run: |
+          read -r -a args <<<"$PACKAGE_ARGS"
+          cargo clippy "${args[@]}" --all-targets -- -D warnings
+
+  # Three partitions side by side. nextest splits the test list, but every partition builds every test binary, so a
+  # warm Cargo cache is what keeps this inside the budget (cold, each one pays the whole build).
+  rust-test:
+    name: rust-test (${{ matrix.partition }}/3)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [1, 2, 3]
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      # No debug info in test builds: on macOS it adds a dsymutil pass and a larger target dir to link and cache, and
+      # a failing test still prints its panic message and backtrace.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      PACKAGE_ARGS: ${{ needs.changes.outputs.rust_package_args }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          shared-key: rust-test
+          nextest: "true"
+      - name: Tests (partition ${{ matrix.partition }} of 3)
+        run: |
+          : "${PACKAGE_ARGS:?the plan named no crate}"
+          read -r -a args <<<"$PACKAGE_ARGS"
+          cargo nextest run --profile rust-ci "${args[@]}" --partition count:${{ matrix.partition }}/3 --no-fail-fast
+
+  # The PostgreSQL lane: the #[ignore]d tests that need a database, found by the structural convention in
+  # .config/nextest.toml (postgres_tests:: modules and postgres_* test binaries). Postgres 17 and Redis run inside
+  # the job (Homebrew, see .github/actions/postgres-redis), never as container services. It waits for rust-lint, so
+  # a Rust-only change has 4 jobs running at once, not 5.
+  postgres-test:
+    needs: [changes, rust-lint]
+    if: ${{ !cancelled() && needs.changes.outputs.postgres == 'true' && needs.rust-lint.result == 'success' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      PACKAGE_ARGS: ${{ needs.changes.outputs.postgres_package_args }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust
+        with:
+          shared-key: rust-postgres
+          nextest: "true"
+      # bin/pgschema is a Hermit shim: its first run downloads Hermit and pgschema, so keep them between runs.
+      - name: Cache Hermit
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/hermit
+          key: hermit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bin/.pgschema-*.pkg', 'bin/hermit.hcl') }}
+      - uses: ./.github/actions/postgres-redis
+      - name: Check the test discovery and wrapper scripts
+        run: |
+          scripts/test-postgres-test-discovery.sh
+          scripts/test-postgres-test-wrapper.sh
+          scripts/test-postgres-quarantine.sh
+      # The optimized `ci` profile, as Colony ran it: unoptimized test binaries made the pool-timeout tests flaky.
+      - name: PostgreSQL tests
+        run: |
+          : "${PACKAGE_ARGS:?the plan named no PostgreSQL package}"
+          read -r -a packages <<<"$PACKAGE_ARGS"
+          scripts/postgres-test-run.sh "${packages[@]}" --cargo-profile ci --lib --tests
+
+  # ---- Desktop -------------------------------------------------------------------------------------------------
+  # Lint, types and unit tests of the desktop app. The pixel check of the screens is the `screens` job above. This
+  # waits for `ui` (a minute or two, and skipped when no UI file changed) so that a UI change does not run `ui`, its
+  # visual shards, `screens` and this at once: 5 macOS jobs is the org limit.
+  desktop:
+    needs: [changes, ui]
+    if: ${{ !cancelled() && needs.changes.outputs.desktop == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      # The checks and unit tests never start Electron, so do not download its binary.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      # Desktop imports @signal-story/ui and @signal-story/i18n from source, so typecheck needs their dependencies too:
+      # `./desktop...` alone installs desktop's but leaves packages/ui without react and its types.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter buzz... --filter @signal-story/ui...
+      - name: Check
+        run: pnpm -C desktop check
+      - name: Typecheck
+        run: pnpm -C desktop typecheck
+      # `test:ci` (desktop/package.json) is `pnpm -C desktop test` minus what already fails on develop because the thing it
+      # checks is gone: 12 tests that read Colony's desktop release workflow (deleted in Phase 0), skipped by name, and
+      # tests/real-run/nest-migration/proof.test.mjs, the Nest migration proof, which starts a fake app and hangs without
+      # it (run by hand: `pnpm -C desktop test:nest-proof`). The nightly Windows job runs the same script. Delete the
+      # exclusions when those tests are deleted or rewritten with the Signal Story desktop release, and add nothing to
+      # them to hide a new failure.
+      - name: Unit tests
+        run: pnpm -C desktop test:ci
+
+  # The required check. It fails unless `changes` succeeded and every lane the plan asked for succeeded: a lane may
+  # be skipped only because `changes` said its paths did not change. The rules are scripts/ci-gate.mjs, tested by
+  # scripts/ci-gate.test.mjs (run in the `tools` job). A `changes` job that was cancelled or never acquired a runner
+  # leaves every lane skipped, and that fails here instead of passing with no tests run.
   ci:
     name: ci
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
-    needs: [changes, ui, ui-visual, tools, screens]
-    runs-on: macos-latest
+    needs: [changes, ui, ui-visual, tools, deploy-guard, agents, screens, rust-lint, rust-test, postgres-test, desktop]
+    runs-on: windows-latest
     timeout-minutes: 15
+    # `actions: read` lets the gate list the run's jobs. A matrix job's `needs` result is one value for all of its
+    # shards and hides a cancelled one (PR 77: `ci` green with 2 of 4 ui-visual shards cancelled), so the gate reads
+    # every job of the run from the API and refuses any that did not finish success or skipped.
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - name: Fail when a needed job failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: |
-          echo "A needed job failed or was cancelled"
-          exit 1
-      # `ui-visual` is skipped when the plan is `[]` (no story affected), and a skipped job counts as ok above. An
-      # EMPTY plan is not that: the plan step writes `shards=[]` or `shards=[1,...]` or it fails, so when ui files
-      # changed and the output is missing, the planner did not run, and every visual test would be skipped silently.
-      - name: Fail when the visual plan is missing
-        if: needs.changes.outputs.ui == 'true' && needs.changes.outputs.visual_shards == ''
-        run: |
-          echo "ui files changed but the changes job produced no visual plan: visual tests did not run"
-          exit 1
-      - name: All needed jobs passed or were skipped
-        run: echo "ok"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Check that every planned job succeeded
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-gate.mjs

@@ -39,6 +39,10 @@ test.describe("fields admin", () => {
   });
 
   test("every approved error state sets aria-invalid and points at its message", async ({ page }) => {
+    // Opens many stories one after another. About 10 s on an Apple Silicon Mac, but a whole shard is about 4 times
+    // slower on the x64 Mac runner (macos-15-intel: 10.7 min against 2.6 min on arm64 for the same 321 tests), where
+    // this test hit the default 30 s limit in two CI runs. test.slow() triples it to 90 s, for this test only.
+    test.slow();
     // fields-otp-error is the red row without its message (the board crop is the row only); the message
     // link for code entry is checked on fields-live-otp-error below.
     const errorStories = await storiesWith(
@@ -64,6 +68,49 @@ test.describe("fields admin", () => {
     await expect(page.locator(".ss-field-message")).toHaveText("Use numbers only");
   });
 
+  test("number field commits on Enter and on blur, never while typing", async ({ page }) => {
+    await open(page, "fields-live-number");
+    const input = page.getByLabel("Value");
+    const committed = page.getByTestId("committed");
+    await input.fill("9");
+    await input.pressSequentially("0");
+    await expect(committed).toHaveText("");
+    await input.press("Enter");
+    await expect(committed).toHaveText("90");
+    await input.fill("7");
+    await input.blur();
+    await expect(committed).toHaveText("90,7");
+  });
+
+  test("number field: Escape asks for the starting text back and commits nothing", async ({ page }) => {
+    await open(page, "fields-live-number");
+    const input = page.getByLabel("Value");
+    await input.fill("12");
+    await input.press("Escape");
+    await expect(input).toHaveValue("100");
+    await expect(page.getByTestId("committed")).toHaveText("");
+  });
+
+  test("search trailingLive: the count is a status that stays in the page while empty and takes no room", async ({ page }) => {
+    await open(page, "fields-admin-search-page");
+    await expect(page.getByRole("status")).toHaveText("4 results");
+    await open(page, "fields-admin-search-page-live-empty");
+    const status = page.getByRole("status");
+    await expect(status).toHaveCount(1);
+    await expect(status).toHaveText("");
+    const box = await status.boundingBox();
+    expect(box?.width ?? 0).toBe(0);
+  });
+
+  test("number field readOnly shows its value and takes no typing", async ({ page }) => {
+    await open(page, "fields-admin-number-readonly");
+    const input = page.getByLabel("Value");
+    await expect(input).toHaveAttribute("readonly", "");
+    await input.click();
+    await page.keyboard.type("9");
+    await expect(input).toHaveValue("72");
+  });
+
   test("text area and search take typing", async ({ page }) => {
     await open(page, "fields-live-textarea");
     await page.getByLabel("Reply").fill("hello");
@@ -74,6 +121,10 @@ test.describe("fields admin", () => {
   });
 
   test("every field's placeholder is #6A6A75, and the larger search sizes have no input padding", async ({ page }) => {
+    // Opens many stories one after another. About 10 s on an Apple Silicon Mac, but a whole shard is about 4 times
+    // slower on the x64 Mac runner (macos-15-intel: 10.7 min against 2.6 min on arm64 for the same 321 tests), where
+    // this test hit the default 30 s limit in two CI runs. test.slow() triples it to 90 s, for this test only.
+    test.slow();
     const placeholderColor = (selector: string) =>
       page.locator(selector).first().evaluate((el) => {
         const s = getComputedStyle(el, "::placeholder");
@@ -312,6 +363,10 @@ test.describe("disabled fields do nothing", () => {
   test("clicking, typing and pressing Enter or Space on a disabled field fires no handler and changes nothing", async ({
     page,
   }) => {
+    // Opens many stories one after another. About 10 s on an Apple Silicon Mac, but a whole shard is about 4 times
+    // slower on the x64 Mac runner (macos-15-intel: 10.7 min against 2.6 min on arm64 for the same 321 tests), where
+    // this test hit the default 30 s limit in two CI runs. test.slow() triples it to 90 s, for this test only.
+    test.slow();
     const disabled = await storiesWith((id, s) => id.startsWith("fields-") && !!s.disabled);
     expect(disabled.length).toBeGreaterThanOrEqual(10);
     for (const story of disabled) {

@@ -12,6 +12,8 @@ pub mod jobs;
 pub mod leaving;
 pub mod pacing;
 pub mod replies;
+/// The three admin roles, the nine permissions and which role holds which.
+pub mod roles;
 /// Typed admin settings: the registry of keys, their kinds, ranges and defaults.
 pub mod settings;
 /// Pipeline stage machine: which stage moves are allowed, move-on percent and stuck cards.

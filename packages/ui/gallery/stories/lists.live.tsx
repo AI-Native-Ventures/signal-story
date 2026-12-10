@@ -53,6 +53,26 @@ const liveTable: Story = {
   ),
 };
 
+const liveTableDecorativeRow: Story = {
+  id: "lists-live-table-decorative-row",
+  surface: "admin",
+  width: 900,
+  background: "#FFFFFF",
+  render: () => (
+    <Table
+      label="Tools by agent"
+      columns={[
+        { key: "tool", header: "Tool", rowHeader: true },
+        { key: "scout", header: "Scout" },
+      ]}
+      rows={[
+        { id: "names", decorative: true, cells: { tool: "Tool", scout: "Scout" } },
+        { id: "maps", cells: { tool: "Search Google Maps", scout: "Can use it" } },
+      ]}
+    />
+  ),
+};
+
 const liveListRow: Story = {
   id: "lists-live-list-row",
   surface: "phone",
@@ -189,6 +209,7 @@ const liveChatTime: Story = {
 
 export const liveStories: Story[] = [
   liveTable,
+  liveTableDecorativeRow,
   liveListRow,
   liveListRowButton,
   liveRowLinkAdmin,

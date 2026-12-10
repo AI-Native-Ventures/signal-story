@@ -1,0 +1,65 @@
+{
+  "needsCount": 5,
+  "agent": {
+    "id": "designer",
+    "name": "Designer"
+  },
+  "title": "Website and first posts, Zodwa Hair Studio",
+  "state": "Held back",
+  "stateTone": "danger",
+  "steps": [
+    {
+      "label": "Read her Google listing",
+      "detail": "Name, address, hours, 3 photos, 18 reviews",
+      "minutes": 1,
+      "warn": false
+    },
+    {
+      "label": "Read her Facebook page",
+      "detail": "Prices, 9 photos",
+      "minutes": 2,
+      "warn": false
+    },
+    {
+      "label": "Chose a look",
+      "detail": "Warm, salon, pink and charcoal",
+      "minutes": 1,
+      "warn": false
+    },
+    {
+      "label": "Built the website",
+      "detail": "4 pages, phone first",
+      "minutes": 14,
+      "warn": false
+    },
+    {
+      "label": "Made 7 posts",
+      "detail": "From her prices and photos",
+      "minutes": 9,
+      "warn": false
+    },
+    {
+      "label": "Checked its own work",
+      "detail": "2 photos may show another business",
+      "minutes": 4,
+      "warn": true
+    }
+  ],
+  "facts": {
+    "started": "Today, 08:30",
+    "took": "31 minutes",
+    "costCents": 900,
+    "ranOn": "Ada's MacBook Pro",
+    "askedBy": "Owner said Build it",
+    "used": [
+      "Google listing",
+      "Facebook page",
+      "Website hosting",
+      "The design canvas"
+    ]
+  },
+  "actions": [
+    "open_preview",
+    "run_again"
+  ]
+}

@@ -34,6 +34,25 @@ pub struct AuditEntry {
     pub detail: serde_json::Value,
     /// When the entry was recorded.
     pub created_at: DateTime<Utc>,
+    /// Who did it and to what, for a Signal Story activity line. `None` for every Colony entry,
+    /// whose hash is computed exactly as before.
+    pub activity: Option<ActivityFields>,
+}
+
+/// The activity columns of an `audit_log` row (migration 1003). They are part of the hash, so
+/// changing any of them makes [`crate::verify_chain`] fail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityFields {
+    /// `person`, `agent` or `system`.
+    pub actor_kind: String,
+    /// The admin id (person) or the agent slug (agent); `None` for the system.
+    pub actor_id: Option<String>,
+    /// The admin who owns the acting agent; `None` otherwise.
+    pub owner_admin_id: Option<Uuid>,
+    /// What kind of thing was acted on, for example `setting` or `admin`.
+    pub target_kind: String,
+    /// Which one, for example the setting key or the admin id.
+    pub target_id: String,
 }
 
 /// Input for appending a new audit entry. `seq`, `prev_hash`, `hash`, and

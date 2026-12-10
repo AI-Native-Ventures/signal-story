@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Support job result: answer_owner",
+  "description": "Exactly one of reply or handoff. On a hand-off, reply is null: the server writes the fixed hand-off message the owner sees, never the agent. There is no field that can change money; any extra property is rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reply",
+    "handoff"
+  ],
+  "properties": {
+    "reply": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "handoff": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "reply": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "not": {
+            "pattern": "[Nn][Oo][Tt]\\s+[Ss][Oo][Mm][Ee][Tt][Hh][Ii][Nn][Gg]\\s+[Ii]\\s+[Cc][Aa][Nn]\\s+[Dd][Ee][Cc][Ii][Dd][Ee]|(?:[Pp][Aa][Ss][Ss][Ee][Dd]|[Hh][Aa][Nn][Dd][Ee][Dd]|[Pp][Aa][Ss][Ss](?:[Ii][Nn][Gg])?|[Hh][Aa][Nn][Dd](?:[Ii][Nn][Gg])?)\\s+(?:[Ii][Tt]|[Tt][Hh][Ii][Ss]|[Tt][Hh][Aa][Tt]|[Yy][Oo][Uu]|[Yy][Oo][Uu][Rr]\\s+[Cc][Hh][Aa][Tt])?\\s*(?:[Oo][Nn]\\s+|[Oo][Vv][Ee][Rr]\\s+)?[Tt][Oo]\\s+[Aa]\\s+[Pp][Ee][Rr][Ss][Oo][Nn]|[Aa][Nn][Ss][Ww][Ee][Rr]\\s+[Hh][Ee][Rr][Ee]\\s+[Tt][Oo][Dd][Aa][Yy]|[Ss][Hh][Ee]\\s+[Hh][Aa][Ss]\\s+[Tt][Hh][Ii][Ss]\\s+[Cc][Hh][Aa][Tt]"
+          }
+        },
+        "handoff": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "reply": {
+          "type": "null"
+        },
+        "handoff": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason",
+            "summary"
+          ],
+          "properties": {
+            "reason": {
+              "enum": [
+                "price",
+                "exception",
+                "asks_person",
+                "unsure"
+              ]
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            }
+          }
+        }
+      }
+    }
+  ]
+}

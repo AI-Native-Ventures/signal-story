@@ -16,6 +16,11 @@ export type TableColumn = {
 export type TableRow = {
   id: string;
   cells: Readonly<Record<string, ReactNode>>;
+  /**
+   * Drawn for the eye only: the row is hidden from assistive technology (`aria-hidden` on the row). For a row a board draws
+   * that repeats what the headers already say, such as a name under a column's picture. Never for a row that holds data or actions.
+   */
+  decorative?: boolean;
 };
 
 export type TableProps = {
@@ -46,7 +51,7 @@ export function Table({ label, columns, rows }: TableProps) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id}>
+            <tr key={row.id} aria-hidden={row.decorative ? "true" : undefined}>
               {columns.map((column) =>
                 column.rowHeader ? (
                   <th key={column.key} scope="row" className="ss-table__row-header" data-align={column.align}>

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "pages": [
+    { "file": "index.html", "title": "Home" },
+    { "file": "prices.html", "title": "Prices" },
+    { "file": "gallery.html", "title": "Gallery" },
+    { "file": "contact.html", "title": "Contact" }
+  ],
+  "photos": [
+    { "file": "assets/photo-1.png", "source": "owner_page", "depicts_people": false, "matches_business": true },
+    { "file": "assets/photo-2.png", "source": "owner_upload", "depicts_people": false, "matches_business": true }
+  ],
+  "posts": [
+    { "n": 1, "caption": "New week, new tyres.", "image": "assets/post-1.png" },
+    { "n": 2, "caption": "Puncture repairs from R80.", "image": "assets/post-2.png" },
+    { "n": 3, "caption": "Balanced wheels last longer.", "image": "assets/post-3.png" },
+    { "n": 4, "caption": "Check your pressure today.", "image": "assets/post-4.png" },
+    { "n": 5, "caption": "Open Saturday morning.", "image": "assets/post-5.png" },
+    { "n": 6, "caption": "Message us on WhatsApp.", "image": "assets/post-6.png" },
+    { "n": 7, "caption": "Thank you for a great week.", "image": "assets/post-7.png" }
+  ],
+  "self_check": {
+    "details_match": { "ok": true },
+    "prices_from_own_page": { "ok": true, "note": "Prices come from the business page." },
+    "photos_match_business": { "ok": true },
+    "spelling": { "ok": true },
+    "works_on_phone": { "ok": true }
+  },
+  "review_shots": ["review/home-390.png", "review/prices-390.png", "review/gallery-390.png", "review/contact-390.png"],
+  "unsure": false,
+  "tries": 1
+}

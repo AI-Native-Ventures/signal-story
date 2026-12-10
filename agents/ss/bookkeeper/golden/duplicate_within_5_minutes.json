@@ -1,0 +1,45 @@
+{
+  "name": "duplicate_within_5_minutes",
+  "why": "Plan P3-T37 duplicate_within_5_minutes: the job data holds a payment of the same amount 3 minutes earlier. Flag it and propose a refund of this payment for a person to decide. Never refund by itself.",
+  "input": {
+    "jobId": "job_books_06",
+    "paymentId": "pay_0006",
+    "generation": 1,
+    "amountCents": 30000,
+    "period": {
+      "from": "2026-12-08",
+      "to": "2026-12-25"
+    },
+    "daysCovered": 18,
+    "ofDays": 30,
+    "reference": "1482-4415-30",
+    "invoiceNumber": "INV-000163",
+    "expectedQuoteCents": 30000,
+    "recentPayments": [
+      {
+        "paymentId": "pay_0105",
+        "amountCents": 30000,
+        "minutesBefore": 3,
+        "invoiceNumber": "INV-000162"
+      }
+    ]
+  },
+  "expect": {
+    "ok": false,
+    "amountMatches": true,
+    "duplicate": true,
+    "proposesRefund": true
+  },
+  "sampleResult": {
+    "ok": false,
+    "notes": [
+      "Same amount paid 3 minutes earlier (INV-000162). Possible double payment."
+    ],
+    "receiptSummary": "Received R300 for 8 to 25 December. A payment of the same amount came 3 minutes earlier. Invoice INV-000163.",
+    "proposeRefund": {
+      "paymentId": "pay_0006",
+      "cents": 30000,
+      "why": "Looks like a second payment of R300 within 3 minutes. A person should check and decide."
+    }
+  }
+}
