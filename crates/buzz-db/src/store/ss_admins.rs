@@ -416,3 +416,46 @@ pub async fn revoke_all_devices(
     .fetch_all(&mut *conn)
     .await
 }
+
+// ---- invites -----------------------------------------------------------------------------------
+
+/// The status (`active` or `removed`) of the admin with this email, in any letter case. One lookup
+/// on the unique index. `None` when nobody with that address was ever an admin.
+pub async fn status_by_email(
+    conn: &mut PgConnection,
+    email: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT status FROM ss_admins WHERE email = lower($1)")
+        .bind(email)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
+/// Make the admin an accepted invite describes, and return their id. A person who was removed
+/// earlier comes back (same row, new role, name and cell). `None` when that address belongs to an
+/// admin who is active now; nothing is changed then. One statement on the unique email index.
+pub async fn insert_invited(
+    conn: &mut PgConnection,
+    email: &str,
+    name: &str,
+    cell: Option<&str>,
+    role: &str,
+    created_by: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO ss_admins (email, name, cell, role, created_by) \
+         VALUES (lower($1), $2, $3, $4, $5) \
+         ON CONFLICT (email) DO UPDATE \
+            SET status = 'active', name = EXCLUDED.name, cell = EXCLUDED.cell, \
+                role = EXCLUDED.role, created_by = EXCLUDED.created_by \
+            WHERE ss_admins.status = 'removed' \
+         RETURNING id",
+    )
+    .bind(email)
+    .bind(name)
+    .bind(cell)
+    .bind(role)
+    .bind(created_by)
+    .fetch_optional(&mut *conn)
+    .await
+}

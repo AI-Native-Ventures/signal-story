@@ -27,6 +27,8 @@
     "test:e2e:release-smoke": "pnpm build:e2e && playwright test --config=playwright.release-smoke.config.ts",
     "visual:compare": "node ./scripts/visual-compare.mjs",
     "test:screens": "node ./scripts/test-ss-screens.mjs",
+    "build:ss-e2e-host": "node ./scripts/ss-e2e-host.mjs build",
+    "test:ss-app": "playwright test --config=playwright.ss-app.config.ts",
     "test:electron": "playwright test --config=playwright.electron-app.config.ts",
     "test:browser-smoke": "node tests/electron/run-browser-smoke.mjs",
     "test:e2e:report": "playwright show-report",

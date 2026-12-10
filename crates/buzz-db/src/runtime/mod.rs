@@ -2,6 +2,8 @@ mod connection_observability;
 pub mod migration;
 pub(crate) mod observability;
 pub mod replica_fence;
+#[cfg(test)]
+mod schema_catalog;
 
 pub use connection_observability::{DbConnectionOutcome, DbConnectionStep};
 pub(crate) use connection_observability::{

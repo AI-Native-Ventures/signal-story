@@ -110,7 +110,21 @@ async fn unknown_key_is_refused_on_read_and_write() {
 #[ignore = "requires Postgres"]
 async fn migration_seeds_every_phase_one_default_as_version_one() {
     let t = TestDb::new().await;
-    for d in buzz_core::ss::settings::defs() {
+    // Later phases chain their settings into the same registry but are not seeded: a key with no
+    // row reads as its default at version 1 (see `set_checked`). Only Phase 1's keys, the ones
+    // migration 1001 seeds, are listed here, by key: areas are shared between phases (`computers`).
+    const PHASE_ONE_KEYS: [&str; 5] = [
+        "computers.takeover_minutes",
+        "computers.offline_alert_minutes",
+        "computers.heartbeat_seconds",
+        "connections.check_interval_minutes",
+        "connections.failures_before_attention",
+    ];
+    let phase_one: Vec<_> = buzz_core::ss::settings::defs()
+        .iter()
+        .filter(|d| PHASE_ONE_KEYS.contains(&d.key))
+        .collect();
+    for d in &phase_one {
         assert_eq!(
             settings::get(&t.app, d.key).await.unwrap(),
             d.default,
@@ -122,7 +136,7 @@ async fn migration_seeds_every_phase_one_default_as_version_one() {
         .fetch_one(&t.owner)
         .await
         .unwrap();
-    assert_eq!(seeded as usize, buzz_core::ss::settings::defs().len());
+    assert_eq!(seeded as usize, phase_one.len());
 }
 
 /// Guard: `set_in_tx` joins the caller's transaction, so a rolled back caller leaves neither a
@@ -238,7 +252,12 @@ const APPEND_ONLY_1002: [&str; 6] = [
 /// Append-only tables added by later migrations. Add a table here in the same change as the
 /// migration that revokes UPDATE, DELETE and TRUNCATE on it from `ss_app`; the tests below then
 /// prove the refusal for it, and the guard stops it being forgotten.
-const APPEND_ONLY_LATER: [&str; 2] = ["ss_subscription_events", "ss_mrr_snapshots"];
+const APPEND_ONLY_LATER: [&str; 4] = [
+    "ss_subscription_events",
+    "ss_mrr_snapshots",
+    "ss_stage_events",
+    "ss_job_steps",
+];
 
 /// Listed tables that a later migration has dropped. `ss_activity_stub` moved here when migration
 /// 1003 dropped it (the activity log is `audit_log`). A listed table that does not exist fails the tests unless it is named here, and a
@@ -575,7 +594,7 @@ async fn http_put_needs_the_permission_for_the_area() {
             )
             .await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{role:?} {uri}");
-            assert_eq!(body["code"], "forbidden");
+            assert_eq!(body["error"], "not_allowed");
         }
     }
 

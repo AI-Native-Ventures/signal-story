@@ -97,6 +97,10 @@ pub struct SsAuth {
     pub link_ttl: Duration,
     /// When the mail is sent.
     pub delivery: Delivery,
+    /// The connections routes and scheduler share this: pool, `SS_SECRETS_KEK` and the checks.
+    pub connections: Arc<super::connections::ConnectionsState>,
+    /// Where "now" comes from for invites (a test moves it to make an invite expire).
+    pub clock: Arc<dyn super::invites::Clock>,
 }
 
 impl SsAuth {
@@ -104,6 +108,21 @@ impl SsAuth {
     /// bootstrap key, and the connection manager as the socket closer. Sign-in is off (see the
     /// field docs) until `SS_PUBLIC_ORIGIN` is set and the account key exists.
     pub fn from_state(state: &Arc<crate::state::AppState>) -> Arc<Self> {
+        Self::from_state_with_mailer(state, None)
+    }
+
+    /// [`Self::from_state`] with the mailer replaced (the test mailbox, when `SS_TEST_ENDPOINTS=1`). A
+    /// replaced mailer is also called before the response, so a check that reads the mail right after
+    /// asking for it finds it.
+    pub fn from_state_with_mailer(
+        state: &Arc<crate::state::AppState>,
+        mailer: Option<Arc<dyn EmailSender>>,
+    ) -> Arc<Self> {
+        let delivery = if mailer.is_some() {
+            Delivery::Inline
+        } else {
+            Delivery::Background
+        };
         let ss = &state.config.ss;
         let host = ss
             .public_origin
@@ -116,14 +135,16 @@ impl SsAuth {
             redis: state.redis_pool.clone(),
             limiter: Arc::clone(&state.admission_rate_limiter),
             replay: Arc::clone(&state.nip98_replay),
-            mailer: Arc::new(super::email::ResendSender::new(
-                // Config guarantees a sender whenever mail can be sent (see `SsConfig`); with
-                // sign-in off the mailer is never called.
-                ss.mail_from.clone().unwrap_or_default(),
-                Arc::new(super::email::BootstrapKey::new(
-                    ss.bootstrap_resend_key.clone(),
-                )),
-            )),
+            mailer: mailer.unwrap_or_else(|| {
+                Arc::new(super::email::ResendSender::new(
+                    // Config guarantees a sender whenever mail can be sent (see `SsConfig`); with
+                    // sign-in off the mailer is never called.
+                    ss.mail_from.clone().unwrap_or_default(),
+                    Arc::new(super::email::BootstrapKey::new(
+                        ss.bootstrap_resend_key.clone(),
+                    )),
+                ))
+            }),
             closer: Arc::new(super::devices::RelaySocketCloser::new(
                 Arc::clone(state),
                 &host,
@@ -131,7 +152,9 @@ impl SsAuth {
             origin: ss.public_origin.clone(),
             hash_key: state.config.accounts.account_kek().map(derive_hash_key),
             link_ttl: LINK_TTL,
-            delivery: Delivery::Background,
+            delivery,
+            connections: super::connections::ConnectionsState::from_app_state(state),
+            clock: Arc::new(super::invites::SystemClock),
         })
     }
 
@@ -142,7 +165,7 @@ impl SsAuth {
 }
 
 /// Every Signal Story route, wired the way the relay serves them: the admin routes (settings,
-/// admins, devices) behind [`sign_in_layer`], the public sign-in routes beside it. The relay and
+/// admins, devices, computers, agents, invites) behind [`sign_in_layer`], the public sign-in routes beside it. The relay and
 /// the tests both build their router here, so a test exercises the real wiring.
 pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
     axum::Router::new()
@@ -151,12 +174,18 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::settings::router(auth.pool.clone()))
                 .merge(super::admins::router(auth.pool.clone()))
                 .merge(super::activity::router(auth.pool.clone()))
+                .merge(super::connections::router(Arc::clone(&auth.connections)))
                 .merge(super::devices::router(Arc::clone(&auth)))
+                .merge(super::computers::router(auth.pool.clone()))
+                .merge(super::agents::router(auth.pool.clone()))
+                .merge(super::invites::admin_router(Arc::clone(&auth)))
+                .merge(super::p6::routes(auth.pool.clone()))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),
                     sign_in_layer,
                 )),
         )
+        .merge(super::invites::public_router(Arc::clone(&auth)))
         .merge(super::auth_link::router(auth))
 }
 

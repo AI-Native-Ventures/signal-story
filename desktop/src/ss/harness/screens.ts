@@ -12,6 +12,8 @@ export type ScreenLoader = () => Promise<ComponentType<{ vm: never }>>;
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 // The Phase 1 to 5 entries, sorted by hand and tested as text (screens.test.mjs). Phase 6 entries are NOT written here.
 export const SCREENS_BASE: Record<string, ScreenLoader> = {
+  "admin/Accept": () => import("../screens/Accept.tsx").then((m) => m.AcceptScreen),
+  "admin/AcceptExpired": () => import("../screens/Accept.tsx").then((m) => m.AcceptScreen),
   "admin/AddLead": () => import("../screens/AddLead.tsx").then((m) => m.AddLeadScreen),
   "admin/AgentsControlBanner": () => import("../screens/TestMode.tsx").then((m) => m.TestModeScreen),
   "admin/AgentsControlTestMode": () => import("../screens/TestMode.tsx").then((m) => m.TestModeScreen),
@@ -24,11 +26,17 @@ export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/ClientAccounts": () => import("../screens/SetupAccounts.tsx").then((m) => m.SetupAccountsScreen),
   "admin/Clients": () => import("../screens/Clients.tsx").then((m) => m.ClientsScreen),
   "admin/Commission": () => import("../screens/Commission.tsx").then((m) => m.CommissionScreen),
+  "admin/Computer": () => import("../screens/Computer.tsx").then((m) => m.ComputerScreen),
+  "admin/Connections": () => import("../screens/Connections.tsx").then((m) => m.ConnectionsScreen),
+  "admin/ConnectionsLater": () => import("../screens/Connections.tsx").then((m) => m.ConnectionsScreen),
   "admin/Credits": () => import("../screens/RevenueCredits.tsx").then((m) => m.RevenueCreditsScreen),
   "admin/Entrepreneur": () => import("../screens/Entrepreneur.tsx").then((m) => m.EntrepreneurScreen),
   "admin/Entrepreneurs": () => import("../screens/Entrepreneurs.tsx").then((m) => m.EntrepreneursScreen),
+  "admin/FirstRun": () => import("../screens/FirstRun.tsx").then((m) => m.FirstRunScreen),
+  "admin/FirstRunUnhealthy": () => import("../screens/FirstRun.tsx").then((m) => m.FirstRunScreen),
   "admin/Industry": () => import("../screens/DiscoveryIndustry.tsx").then((m) => m.DiscoveryIndustryScreen),
   "admin/Invite": () => import("../screens/Invite.tsx").then((m) => m.InviteScreen),
+  "admin/InviteAdmin": () => import("../screens/InviteAdmin.tsx").then((m) => m.InviteAdminScreen),
   "admin/Lead": () => import("../screens/Lead.tsx").then((m) => m.LeadScreen),
   "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
   "admin/LeadsList": () => import("../screens/LeadsList.tsx").then((m) => m.LeadsListScreen),

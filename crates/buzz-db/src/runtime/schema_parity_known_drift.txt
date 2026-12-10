@@ -1,0 +1,121 @@
+# Known differences between a database built by `pgschema apply` plus the reconcile script and one
+# built by running every migration, found when the full-catalog schema parity test was added.
+# They predate Phase 4 and are listed so the test can fail on any NEW difference. The list may only
+# shrink: the parity test fails on a line whose difference no longer exists, and it fails when the
+# definition on either side of a listed object changes (the two hashes are the first 16 hex
+# characters of the SHA-256 of the normalised definition in the pgschema build and in the
+# migrated build; `-` means that build lacks the object). An object a Signal Story migration
+# (1000 and above) created or altered can never be listed; the parser refuses it.
+# Format: category TAB object TAB desired-hash TAB migrated-hash. Groups and order are generated.
+# Regenerate (needs Postgres, rewrites this file, then review the diff):
+#   BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=$PWD/crates/buzz-db/src/runtime/schema_parity_known_drift.txt \
+#     cargo test -p buzz-db --lib schema_parity -- --ignored
+
+# NIP-RS and Buzz mesh event guards: five guard and purge functions, their bodies, their triggers on
+# events and event_mentions, and the EXECUTE grants that follow from the functions existing. The
+# migrations create them; schema.sql never gained them.
+function	guard_event_mention_live()	-	97ef62e0f1a59210
+function	guard_nip_rs_hard_delete()	-	97ef62e0f1a59210
+function	guard_nip_rs_watermark()	-	97ef62e0f1a59210
+function	purge_soft_deleted_buzz_mesh_status()	-	97ef62e0f1a59210
+function	purge_soft_deleted_nip_rs()	-	97ef62e0f1a59210
+function_body	guard_event_mention_live()	-	989be15176987ceb
+function_body	guard_nip_rs_hard_delete()	-	8a5a57d5b030c3dd
+function_body	guard_nip_rs_watermark()	-	ef0c6fa34e9a052d
+function_body	purge_soft_deleted_buzz_mesh_status()	-	12c7b5c11c39479d
+function_body	purge_soft_deleted_nip_rs()	-	7aa942b8430d3a4e
+grant	function:guard_event_mention_live():<owner>	-	daea414285e66184
+grant	function:guard_event_mention_live():PUBLIC	-	daea414285e66184
+grant	function:guard_nip_rs_hard_delete():<owner>	-	daea414285e66184
+grant	function:guard_nip_rs_hard_delete():PUBLIC	-	daea414285e66184
+grant	function:guard_nip_rs_watermark():<owner>	-	daea414285e66184
+grant	function:guard_nip_rs_watermark():PUBLIC	-	daea414285e66184
+grant	function:purge_soft_deleted_buzz_mesh_status():<owner>	-	daea414285e66184
+grant	function:purge_soft_deleted_buzz_mesh_status():PUBLIC	-	daea414285e66184
+grant	function:purge_soft_deleted_nip_rs():<owner>	-	daea414285e66184
+grant	function:purge_soft_deleted_nip_rs():PUBLIC	-	daea414285e66184
+trigger	event_mentions.trg_event_mentions_require_live_event	-	053002f61243a172
+trigger	events.trg_events_guard_nip_rs_hard_delete	-	d4eaec03287f936e
+trigger	events.trg_events_nip_rs_watermark	-	77bc70b02ae79d96
+trigger	events.trg_events_purge_soft_deleted_buzz_mesh_status	-	d17fcca017398dc4
+trigger	events.trg_events_purge_soft_deleted_nip_rs	-	f27d3d4002ee3848
+trigger	events_pN.trg_events_guard_nip_rs_hard_delete	-	6facac01f670295e
+trigger	events_pN.trg_events_nip_rs_watermark	-	4fe01a335bd237d3
+trigger	events_pN.trg_events_purge_soft_deleted_buzz_mesh_status	-	d7e42e7ddc415e21
+trigger	events_pN.trg_events_purge_soft_deleted_nip_rs	-	0ecc6140187b8d9d
+
+# Operator-global registry rows (_operator_global_tables) that the migrations insert and neither
+# schema.sql nor the reconcile script converges.
+seed	_operator_global_tables:_operator_global_tables	-	fe19bf53cdbe2643
+seed	_operator_global_tables:cloud_starter_grants	-	831768e56e7653cb
+seed	_operator_global_tables:communities	-	8c67735f97c22937
+seed	_operator_global_tables:community_deletion_approvals	-	c1d147b3858483fe
+seed	_operator_global_tables:community_deletion_checkpoints	-	43dfa04155e0932b
+seed	_operator_global_tables:community_deletion_executor_heartbeats	-	3b43cb14791e0525
+seed	_operator_global_tables:community_deletion_manifest_keys	-	6f9a9ca8c146be1e
+seed	_operator_global_tables:community_deletion_requests	-	e1b6d2e150f7a5ba
+seed	_operator_global_tables:community_serving_write_leases	-	867ae0483ef65381
+seed	_operator_global_tables:metrics_agent_daily	-	811a81eb7430d860
+seed	_operator_global_tables:metrics_ai_daily	-	d082ddd3521df32d
+seed	_operator_global_tables:metrics_app_sessions_daily	-	8de1a6060924b30f
+seed	_operator_global_tables:metrics_daily_active	-	cbd4da91bfa26046
+seed	_operator_global_tables:metrics_gateway_outcomes_hourly	-	b17e7a84eed9e350
+seed	_operator_global_tables:metrics_http_hourly	-	4c0ebaff4faccdbb
+seed	_operator_global_tables:metrics_person_daily	-	0ab5e4116d221d61
+seed	_operator_global_tables:product_feedback	-	ea9b1084e8590f1b
+seed	_operator_global_tables:push_gateway_challenges	-	757dde11cf3c6104
+seed	_operator_global_tables:push_gateway_delegations	-	bc0cc5365e54f6d6
+seed	_operator_global_tables:push_gateway_delivery_auth_replays	-	31e8f6929733256d
+seed	_operator_global_tables:push_gateway_delivery_request_replays	-	4b391e1793daeb3e
+seed	_operator_global_tables:push_gateway_endpoint_quotas	-	28358b333ea94d5e
+seed	_operator_global_tables:push_gateway_installations	-	abdd6dc8c61222f8
+seed	_operator_global_tables:rate_limit_violations	-	0d1e643dee367da6
+seed	_operator_global_tables:relay_admin_actions	-	2c91d2cfbb99e380
+seed	_operator_global_tables:relay_admin_outbox	-	7053d3bbe4b3b3e6
+seed	_operator_global_tables:relay_operator_audit	-	f3bcb30367eb55d6
+seed	_operator_global_tables:relay_operator_read_audit	-	ac16995e4a360f00
+seed	_operator_global_tables:relay_operators	-	beb5ca4a0a01d53a
+seed	_operator_global_tables:replica_heartbeat	-	8e3f0b9010e90afe
+seed	_operator_global_tables:storage_accounting_snapshots	-	f2979571b13c8e72
+seed	_operator_global_tables:storage_taxonomy_sweeps	-	01bf4d17ef661a2f
+
+# Multi-branch and cross-column CHECK constraints that pgschema parses away (the same cause as the
+# audit_log note in the reconcile script), keyed by definition because PostgreSQL names them check,
+# check1 and so on.
+constraint	account_ai_requests.check:CHECK (((status <> 'pending'::text) = (charged_nanousd IS NOT NULL)))	-	f70ab7ce0e70462a
+constraint	cloud_agents.check:CHECK (((home = 'cloud'::text) = (status IS NOT NULL)))	-	431dd07750c49024
+constraint	community_deletion_checkpoints.check:CHECK (((status = 'completed'::text) = (completed_at IS NOT NULL)))	-	307a37e5dba22e45
+constraint	community_deletion_checkpoints.check:CHECK (((status = 'failed'::text) = (error IS NOT NULL)))	-	48edea576466b06b
+constraint	community_deletion_requests.check:CHECK (((stage = 'aborted'::text) = (aborted_at IS NOT NULL)))	-	6037bd87c7decea9
+constraint	company_work_watchdog_deliveries.check:CHECK ((((state = 'delivered'::text) AND (message_event_id IS NOT NULL)) OR ((state <> 'delivered'::text) AND (message_event_id IS NULL))))	-	442389da2cddc20a
+constraint	company_work_watchdog_deliveries.check:CHECK ((((state = 'sending'::text) AND (lease_owner IS NOT NULL) AND (lease_token IS NOT NULL) AND (lease_until IS NOT NULL)) OR ((state <> 'sending'::text) AND (lease_owner IS NULL) AND (lease_token IS NULL) AND (lease_until IS NULL))))	-	26262a5cc9a0ac2c
+constraint	moderation_reports.check:CHECK ((((target_kind = 'event'::text) AND (target_event_id IS NOT NULL) AND (target_pubkey IS NULL) AND (target_blob_sha256 IS NULL)) OR ((target_kind = 'pubkey'::text) AND (target_event_id IS NULL) AND (target_pubkey IS NOT NULL) AND (target_blob_sha256 IS NULL)) OR ((target_kind = 'blob'::text) AND (target_event_id IS NULL) AND (target_pubkey IS NULL) AND (target_blob_sha256 IS NOT NULL))))	-	9dd8aae15881edf3
+constraint	money_rails_connections.check:CHECK ((((sealed_api_key IS NULL) AND (sealed_signing_secret IS NULL)) OR (kek_id IS NOT NULL)))	-	68b8b58e7b4ec407
+constraint	push_leases.check:CHECK (((active AND (app_profile IS NOT NULL) AND (endpoint_hash IS NOT NULL) AND (endpoint_grant IS NOT NULL) AND (max_class IS NOT NULL) AND (subscriptions IS NOT NULL)) OR ((NOT active) AND (app_profile IS NULL) AND (endpoint_hash IS NULL) AND (endpoint_grant IS NULL) AND (max_class IS NULL) AND (subscriptions IS NULL))))	-	9a8bf5c6654e8e62
+constraint	whatsapp_connections.check:CHECK (((owner_paused AND (owner_paused_by IS NOT NULL) AND (owner_paused_at IS NOT NULL)) OR ((NOT owner_paused) AND (owner_paused_by IS NULL) AND (owner_paused_at IS NULL))))	-	d4d1d0c948efd0bb
+constraint	whatsapp_messages.check:CHECK (((state = 'sending'::text) = ((lease_token IS NOT NULL) AND (lease_until IS NOT NULL))))	-	5193ea777d97609d
+constraint	whatsapp_settings.check:CHECK (((owner_paused AND (owner_paused_by IS NOT NULL) AND (owner_paused_at IS NOT NULL)) OR ((NOT owner_paused) AND (owner_paused_by IS NULL) AND (owner_paused_at IS NULL))))	-	d4d1d0c948efd0bb
+
+# events.search_tsv: schema.sql indexes every kind except a denylist, the migrations index only an
+# allowlist of kinds.
+column	events.search_tsv	009d17ffb92d8805	018e1857b3d0ca47
+column	events_pN.search_tsv	11f5cbb3ae5e782c	55621016f981ccdf
+
+# events primary key column order (constraint, index, partitions) and the channels live index shape:
+# same uniqueness, different key order.
+constraint	events.events_pkey	e372ef56b69e9dae	04fec47ce3f309bb
+index	channels.idx_channels_id_live	d75f943f6636d002	283454ad1fa901d0
+index	events.events_pkey	89a724013cfd282c	4ce3485cfca5fc5d
+index	events_pN.events_pN_pkey	587f720b3457ae70	14208e2a21ba4dac
+
+# Missing tag GIN indexes on events and its partitions.
+index	events.idx_events_tags_gin	-	0576d38d8792245b
+index	events_pN.events_pN_tags_idx	-	84fad5308b2840f5
+
+# Function bodies that differ only in comments.
+function_body	assert_community_write_allowed(target uuid)	33c7ab10f34ddf4b	cbc3a84e18add1a3
+function_body	enqueue_push_match_job()	d61ca3912b6da1ea	78176a79a0f10baa
+
+# Other: the pgcrypto extension (pgschema does not create it) and the run_status enum label order.
+extension	pgcrypto	-	5dd01191918a9bdc
+type	run_status	1a0f11c71a2c597f	c49d7d529536a210

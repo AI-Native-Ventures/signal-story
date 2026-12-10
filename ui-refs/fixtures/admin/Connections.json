@@ -1,0 +1,99 @@
+{
+  "needsCount": 5,
+  "connected": 15,
+  "total": 15,
+  "needYou": 0,
+  "rows": [
+    {
+      "kind": "whatsapp_business",
+      "group": "talking_to_people",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "email_sending",
+      "group": "talking_to_people",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "payfast",
+      "group": "money",
+      "mode": "shared_with_colony",
+      "status": "healthy"
+    },
+    {
+      "kind": "outscraper",
+      "group": "finding_businesses",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "logo_dev",
+      "group": "finding_businesses",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "ai_account",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "github",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "cloudflare",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "address_registrar",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "balanceRand": 1240
+    },
+    {
+      "kind": "stock_photos",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "website_forms",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "facebook_instagram",
+      "group": "posting_and_listings",
+      "mode": "by_browser",
+      "status": "healthy"
+    },
+    {
+      "kind": "google_business_profile",
+      "group": "posting_and_listings",
+      "mode": "by_browser",
+      "status": "healthy"
+    },
+    {
+      "kind": "uptime_checks",
+      "group": "keeping_watch",
+      "mode": "key",
+      "status": "healthy"
+    },
+    {
+      "kind": "file_storage",
+      "group": "keeping_watch",
+      "mode": "key",
+      "status": "healthy"
+    }
+  ]
+}
