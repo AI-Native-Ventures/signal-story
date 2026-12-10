@@ -1666,5 +1666,36 @@
       "refunded": "Refunded"
     },
     "title": "{amount} from {business}"
+  },
+  "settingsPlans": {
+    "applies": {
+      "everyone": "Everyone, from their next payment",
+      "newClients": "New clients only"
+    },
+    "appliesTo": "A new price applies to",
+    "buyout": "Price to buy the website when cancelling",
+    "buyoutLabel": "Price to buy the website when cancelling, in rand",
+    "clients": "{count} clients on this plan",
+    "clientsOne": "1 client on this plan",
+    "errors": {
+      "name": "Give the plan a name.",
+      "price": "Write a price in whole rand above R0, for example R550.",
+      "setupFee": "Write the fee in whole rand, for example R0."
+    },
+    "features": {
+      "changes": "Small changes any time",
+      "daily": "A post every day",
+      "posts": "3 posts a week",
+      "rebrand": "New logo and brand look",
+      "website": "Website, kept online"
+    },
+    "forbidden": "Your role cannot change prices.",
+    "name": "Name",
+    "onLabel": "{name} on or off",
+    "price": "Price a month",
+    "priceLabel": "Price a month for {name}",
+    "setupFee": "Setup fee",
+    "setupFeeLabel": "Setup fee, in rand",
+    "title": "Plans and prices"
   }
 }
