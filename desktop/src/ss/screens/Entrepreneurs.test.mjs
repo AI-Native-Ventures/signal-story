@@ -456,6 +456,17 @@ test("the header: the month, Share out calls and Invite", async () => {
   assert.ok(t.screen.getByRole("link", { name: "Invite" }));
 });
 
+test("Invite reports on a plain click; a modified click is left to the browser", async () => {
+  const log = [];
+  const t = await show({ onInvite: () => log.push("invite") });
+  const invite = t.screen.getByRole("link", { name: "Invite" });
+  assert.equal(invite.getAttribute("href"), "#entrepreneurs/invite");
+  t.fireEvent.click(invite);
+  t.fireEvent.click(invite, { ctrlKey: true });
+  t.fireEvent.click(invite, { metaKey: true });
+  assert.deepEqual(log, ["invite"]);
+});
+
 test("the money helpers write whole cents and days without a clock", async () => {
   const f = await import("./entrepreneursFormat.ts");
   assert.equal(f.rand(600000), "R6,000");

@@ -1,6 +1,5 @@
 import { t } from "@signal-story/i18n";
 import {
-  Avatar,
   Badge,
   Button,
   Card,
@@ -15,13 +14,13 @@ import {
   type ReactNode,
   useState,
 } from "react";
-import { day, initials, rand } from "./entrepreneursFormat.ts";
+import { day, rand } from "./entrepreneursFormat.ts";
 import { ChangePersonModal } from "./ChangePersonModal.tsx";
 import {
   EntrepreneursLayout,
   type EntrepreneursTab,
 } from "./EntrepreneursLayout.tsx";
-import { PairRows } from "./EntrepreneursParts.tsx";
+import { PairRows, PersonCell } from "./EntrepreneursParts.tsx";
 import { candidatesFor, type SupportVm } from "./Support.vm.ts";
 
 // admin/Support: who looks after whom. Four figures, a row for each client with the person looking after them and a Change
@@ -67,14 +66,6 @@ const RIGHT: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: "var(--ss-space-16)",
-};
-const CLIENT: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "var(--ss-space-12)",
-};
-const STRONG: CSSProperties = {
-  fontWeight: "var(--ss-type-admin-emphasis-weight)",
 };
 
 function Slot({ children }: { children: ReactNode }) {
@@ -163,18 +154,7 @@ export function SupportScreen({
               rows={vm.rows.map((r) => ({
                 id: r.id,
                 cells: {
-                  client: (
-                    <span style={CLIENT}>
-                      <span aria-hidden="true" style={{ display: "contents" }}>
-                        <Avatar
-                          initials={initials(r.client)}
-                          size={36}
-                          shape="square"
-                        />
-                      </span>
-                      <span style={STRONG}>{r.client}</span>
-                    </span>
-                  ),
+                  client: <PersonCell name={r.client} tone="neutral" />,
                   person: <b>{r.supporter}</b>,
                   since: day(r.since, "short"),
                   questions: r.openQuestions,

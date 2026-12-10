@@ -59,12 +59,16 @@ export type EntrepreneursLayoutProps = {
   children?: ReactNode;
 };
 
+/** Where a tab goes: People is the Entrepreneurs index, the other five are below it. In-page hrefs until the routes are wired. */
+export function entrepreneursTabHref(tab: EntrepreneursTab): string {
+  return tab === "people" ? "#entrepreneurs" : `#entrepreneurs/${tab}`;
+}
+
 function tabItems(): TabLink[] {
   return ENTREPRENEURS_TABS.map((id) => ({
     id,
     label: t(`p5.entrepreneurs.tabs.${id}`),
-    // In-page placeholder hrefs until the routes are wired.
-    href: `#entrepreneurs/${id}`,
+    href: entrepreneursTabHref(id),
   }));
 }
 

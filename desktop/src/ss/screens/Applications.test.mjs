@@ -200,6 +200,17 @@ test("the people who are joining: ticks, counts, a sent agreement and Not yet, a
   );
 });
 
+test("a joining person's name is plain text: no link that goes nowhere", async () => {
+  const t = await show();
+  const table = t.screen.getByRole("table", { name: "People who are joining" });
+  const hrefs = t
+    .within(table)
+    .queryAllByRole("link")
+    .map((a) => a.getAttribute("href"));
+  // The only links are the Review calls button; none is "#".
+  assert.deepEqual(hrefs, ["#entrepreneurs/trial"]);
+});
+
 test("Review calls goes to Ayanda's calls; Nudge is only for someone with no trial calls yet", async () => {
   const log = [];
   const t = await show({ onReviewCalls: (id) => log.push(id) });

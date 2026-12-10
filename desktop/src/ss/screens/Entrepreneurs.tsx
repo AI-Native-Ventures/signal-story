@@ -56,6 +56,8 @@ export type EntrepreneursScreenProps = {
   onShareOut?: () => Promise<void> | void;
   /** Open queue, or one of the three queue tiles (with the reason it stands for). */
   onOpenQueue?: (reason?: QueueReason) => void;
+  /** Invite was pressed. A plain click goes here; a modified click opens the link in a new tab. */
+  onInvite?: () => void;
   onPastPayouts?: () => void;
   onReviewAndPay?: () => void;
 };
@@ -225,6 +227,7 @@ export function EntrepreneursScreen({
   onOpenPerson,
   onShareOut,
   onOpenQueue,
+  onInvite,
   onPastPayouts,
   onReviewAndPay,
 }: EntrepreneursScreenProps) {
@@ -335,7 +338,15 @@ export function EntrepreneursScreen({
       >
         {t("p5.entrepreneurs.people.shareOutCalls")}
       </Button>
-      <Button size="admin-40" href="#entrepreneurs/invite">
+      <Button
+        size="admin-40"
+        href="#entrepreneurs/invite"
+        onClick={(event) => {
+          if (!onInvite || !isPlainLeftClick(event)) return;
+          event.preventDefault();
+          onInvite();
+        }}
+      >
         {t("p5.entrepreneurs.people.invite")}
       </Button>
     </>

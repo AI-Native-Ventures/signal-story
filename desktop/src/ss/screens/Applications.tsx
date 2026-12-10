@@ -212,7 +212,7 @@ export function ApplicationsScreen({
     return {
       id: j.id,
       cells: {
-        person: <PersonCell name={j.name} area={j.area} href="#" />,
+        person: <PersonCell name={j.name} area={j.area} />,
         agreement: stepCell(j.agreement, "p5.applications.joining.calls"),
         training: stepCell(j.training, "p5.applications.joining.lessons"),
         practice: stepCell(j.practiceCall, "p5.applications.joining.calls"),

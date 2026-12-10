@@ -1,11 +1,19 @@
 import { t } from "@signal-story/i18n";
 import {
   Avatar,
+  type AvatarSize,
   Button,
   HairlineRow,
   isPlainLeftClick,
+  PageTitle,
 } from "@signal-story/ui";
-import type { CSSProperties, ReactNode } from "react";
+import {
+  Children,
+  type CSSProperties,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+} from "react";
 import { initials } from "./entrepreneursFormat.ts";
 
 // The small parts the Entrepreneurs pages share (People, one person, Support, Applications, one application): the label and
@@ -94,20 +102,41 @@ const PERSON: CSSProperties = {
 
 const CONTENTS: CSSProperties = { display: "contents" };
 
-/** The picture and the two lines of a person in a table: initials in a rounded square, the name over the area. */
+/**
+ * The picture and the two lines of a person in a table: initials in a rounded square, the name over the area. With an `href`
+ * the whole cell is a link (a plain click goes to `onOpen` when there is one); without one it is plain text, so no link goes
+ * nowhere. The area is optional: without it the name stands alone.
+ */
 export function PersonCell({
   name,
   area,
   href,
   onOpen,
   tone = "person",
+  size = 36,
 }: {
   name: string;
-  area: string;
-  href: string;
+  area?: string;
+  href?: string;
   onOpen?: () => void;
   tone?: "person" | "neutral";
+  size?: AvatarSize;
 }) {
+  const inside = (
+    <>
+      {/* The name beside it says who this is; the letters would be read as well. */}
+      <span aria-hidden="true" style={CONTENTS}>
+        <Avatar
+          initials={initials(name)}
+          size={size}
+          shape="square"
+          tone={tone}
+        />
+      </span>
+      <TwoLines first={name} second={area} />
+    </>
+  );
+  if (href === undefined) return <span style={PERSON}>{inside}</span>;
   return (
     <a
       href={href}
@@ -118,17 +147,111 @@ export function PersonCell({
         onOpen();
       }}
     >
-      {/* The name beside it says who this is; the letters would be read as well. */}
-      <span aria-hidden="true" style={CONTENTS}>
-        <Avatar
-          initials={initials(name)}
-          size={36}
-          shape="square"
-          tone={tone}
-        />
-      </span>
-      <TwoLines first={name} second={area} />
+      {inside}
     </a>
+  );
+}
+
+const TILE_ROW: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "var(--ss-space-16)",
+};
+const TILE_SLOT: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  flex: "1 1 200px",
+  minWidth: 0,
+};
+
+/** The children in order, with a fragment's children in its place and empty children dropped. */
+function flatten(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? flatten(child.props.children)
+      : [child],
+  );
+}
+
+/** A row of figures that wraps. Each child (a `StatTile`) gets a slot of equal share, 200 at least, that the tile fills. */
+export function TileRow({ children }: { children?: ReactNode }) {
+  return (
+    <div style={TILE_ROW}>
+      {flatten(children).map((child, index) => (
+        // The tiles are a fixed list in a fixed order; a slot has no identity of its own.
+        // biome-ignore lint/suspicious/noArrayIndexKey: fixed positions
+        <div key={index} style={TILE_SLOT}>
+          {child}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const HEAD: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "var(--ss-space-16)",
+};
+const WHO: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "var(--ss-space-12)",
+};
+const NAME: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: "var(--ss-space-14)",
+};
+const HEAD_ACTIONS: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "flex-start",
+  gap: "var(--ss-space-10)",
+};
+
+/**
+ * The title of a page about one person: their picture and name, a badge beside it, and the page's actions at the right.
+ * Used by one entrepreneur (36 picture) and one application (52 picture).
+ */
+export function PersonHeader({
+  name,
+  size,
+  tone = "person",
+  badge,
+  actions,
+}: {
+  name: string;
+  size: AvatarSize;
+  tone?: "person" | "neutral" | "info";
+  /** The state badge beside the name. */
+  badge?: ReactNode;
+  /** The buttons at the right. */
+  actions?: ReactNode;
+}) {
+  return (
+    <div style={HEAD}>
+      <div style={WHO}>
+        <PageTitle surface="admin">
+          <span style={NAME}>
+            <span aria-hidden="true" style={CONTENTS}>
+              <Avatar
+                initials={initials(name)}
+                size={size}
+                shape="square"
+                tone={tone}
+              />
+            </span>
+            {name}
+          </span>
+        </PageTitle>
+        {badge}
+      </div>
+      <div style={HEAD_ACTIONS}>{actions}</div>
+    </div>
   );
 }
 
