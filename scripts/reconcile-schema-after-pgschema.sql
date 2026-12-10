@@ -560,6 +560,9 @@ REVOKE DELETE, TRUNCATE ON TABLE
     ss_buyouts
 FROM ss_app;
 REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
+
+-- Admins (1004): the app role reads, inserts and changes these rows, and cannot delete them.
+REVOKE DELETE ON TABLE ss_admins, ss_admin_devices, ss_agents FROM ss_app;
 REVOKE UPDATE ON SEQUENCE ss_subscription_events_id_seq FROM ss_app;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
@@ -581,6 +584,12 @@ BEGIN
            OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
            OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
             RAISE EXCEPTION '% must give ss_app select, insert and update only after pgschema apply', tbl;
+        END IF;
+    END LOOP;
+    FOREACH tbl IN ARRAY ARRAY['ss_admins', 'ss_admin_devices', 'ss_agents'] LOOP
+        IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE') THEN
+            RAISE EXCEPTION '% must not be deletable by ss_app after pgschema apply', tbl;
         END IF;
     END LOOP;
     IF NOT has_table_privilege('ss_app', 'public.ss_client_roles', 'DELETE')
