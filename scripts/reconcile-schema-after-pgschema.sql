@@ -500,6 +500,40 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_mrr_snapshots',        'Signal Story single community: append-only daily revenue snapshots')
 ON CONFLICT (table_name) DO NOTHING;
 
+-- Signal Story Phase 3 registry rows (migration 1200): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_websites',            'Signal Story single community: the website of each business'),
+    ('ss_website_versions',    'Signal Story single community: the versions of a website the Designer built'),
+    ('ss_previews',            'Signal Story single community: the preview an owner is shown before paying'),
+    ('ss_preview_tokens',      'Signal Story single community: preview links, only the hash is kept'),
+    ('ss_preview_events',      'Signal Story single community: append-only history of a preview'),
+    ('ss_preview_change_asks', 'Signal Story single community: what an owner asked to change in a preview'),
+    ('ss_website_outbox',      'Signal Story single community: publishing work waiting to run or retry'),
+    ('ss_counters',            'Signal Story single community: named counters')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story Phase 3 (migration 1200): pgschema parses away the boolean-equality CHECK on
+-- ss_previews, so converge it here and assert it.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_previews_held_reason_matches_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_previews'))
+    ) THEN
+        ALTER TABLE ss_previews ADD CONSTRAINT ss_previews_held_reason_matches_state
+            CHECK ((state = 'held_back') = (held_reason IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_previews_held_reason_matches_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_previews'))
+          AND contype = 'c'
+    ) THEN
+        RAISE EXCEPTION 'ss_previews must have its held reason check after pgschema apply';
+    END IF;
+END $$;
+
 -- The restricted relay role `ss_app` (migrations 1002, 1003 and 1300 to 1309). pgschema does not
 -- carry roles, grants, REVOKEs or default privileges, so a pgschema-built database would have no
 -- rights for the relay at all. This is the end state the migrations leave, stated once and safe
@@ -540,7 +574,8 @@ DECLARE
         'ss_subscription_events',
         'ss_mrr_snapshots',
         'ss_stage_events',
-        'ss_job_steps'
+        'ss_job_steps',
+        'ss_preview_events'
         -- end append-only list
     ];
     named text;
@@ -567,6 +602,11 @@ REVOKE DELETE, TRUNCATE ON TABLE
     ss_buyouts
 FROM ss_app;
 REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
+
+-- Phase 3 (1200): the app role reads, inserts and changes these rows, and cannot delete them.
+-- ss_preview_events is append-only (listed above).
+REVOKE DELETE ON TABLE ss_websites, ss_website_versions, ss_previews, ss_preview_tokens,
+                       ss_preview_change_asks, ss_website_outbox, ss_counters FROM ss_app;
 
 -- Admins (1004): the app role reads, inserts and changes these rows, and cannot delete them.
 REVOKE DELETE ON TABLE ss_admins, ss_admin_devices, ss_agents FROM ss_app;
@@ -616,6 +656,22 @@ BEGIN
             RAISE EXCEPTION '% must be append-only for ss_app after pgschema apply', tbl;
         END IF;
     END LOOP;
+    FOREACH tbl IN ARRAY ARRAY['ss_websites', 'ss_website_versions', 'ss_previews',
+                               'ss_preview_tokens', 'ss_preview_change_asks', 'ss_website_outbox',
+                               'ss_counters'] LOOP
+        IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
+            RAISE EXCEPTION '% must give ss_app update but not delete or truncate after pgschema apply', tbl;
+        END IF;
+    END LOOP;
+    IF NOT has_table_privilege('ss_app', 'public.ss_preview_events', 'SELECT')
+       OR NOT has_table_privilege('ss_app', 'public.ss_preview_events', 'INSERT')
+       OR has_table_privilege('ss_app', 'public.ss_preview_events', 'UPDATE')
+       OR has_table_privilege('ss_app', 'public.ss_preview_events', 'DELETE')
+       OR has_table_privilege('ss_app', 'public.ss_preview_events', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'ss_preview_events must be append-only for ss_app after pgschema apply';
+    END IF;
     IF has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'UPDATE')
        OR NOT has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'USAGE') THEN
         RAISE EXCEPTION 'ss_subscription_events_id_seq must give ss_app usage but not update after pgschema apply';
