@@ -58,8 +58,8 @@ test("outside the hours nothing starts", () => {
 test("the gap after a post is waited out, rounded up to whole seconds", () => {
   const c = clock();
   const pacing = pacingAt(c);
-  pacing.start("meta");
-  pacing.finish("meta", { posted: true });
+  const lease = pacing.start("meta");
+  pacing.finish("meta", { posted: true, lease });
   c.advance(2 * MIN);
   assert.deepEqual(pacing.decide("meta"), { kind: "wait", secs: 60 });
   c.advance(59_500);
@@ -72,8 +72,8 @@ test("the gap after a post is waited out, rounded up to whole seconds", () => {
 
 test("a job that posted nothing leaves no gap", () => {
   const pacing = pacingAt(clock());
-  pacing.start("meta");
-  pacing.finish("meta", { posted: false });
+  const lease = pacing.start("meta");
+  pacing.finish("meta", { posted: false, lease });
   assert.equal(pacing.canStart("meta"), true);
 });
 
@@ -92,8 +92,8 @@ test("the hourly limit counts posts in the last hour only", () => {
     gapMinutes: { min: 0, max: 0 },
   });
   for (let i = 0; i < 2; i++) {
-    pacing.start("meta");
-    pacing.finish("meta", { posted: true });
+    const lease = pacing.start("meta");
+    pacing.finish("meta", { posted: true, lease });
     c.advance(MIN);
   }
   assert.deepEqual(pacing.decide("meta"), {
@@ -107,8 +107,8 @@ test("the hourly limit counts posts in the last hour only", () => {
     gapMinutes: { min: 0, max: 0 },
   });
   for (let i = 0; i < 300; i++) {
-    unlimited.start("meta");
-    unlimited.finish("meta", { posted: true });
+    const lease = unlimited.start("meta");
+    unlimited.finish("meta", { posted: true, lease });
   }
 });
 
@@ -183,7 +183,7 @@ test("a crashed job cannot hold a site for ever", () => {
 
 test("finish and release on a site nobody started are harmless", () => {
   const pacing = pacingAt(clock());
-  pacing.finish("never", { posted: true });
+  pacing.finish("never", { posted: true, lease: 1 });
   pacing.release("never");
   assert.equal(pacing.size(), 0, "a stray finish adds no memory");
 });
@@ -220,15 +220,15 @@ test("memory stays bounded however many sites and posts there are", () => {
       c.advance(10 * MIN);
       continue;
     }
-    pacing.start(site);
-    pacing.finish(site, { posted: true });
+    const lease = pacing.start(site);
+    pacing.finish(site, { posted: true, lease });
     c.advance(MIN);
   }
   assert.ok(pacing.size() <= 8, `size ${pacing.size()}`);
   const steady = pacingAt(c, { hourlyLimit: 5, hours: ALL_DAY });
   for (let i = 0; i < 10_000; i++) {
-    steady.start("steady");
-    steady.finish("steady", { posted: true });
+    const lease = steady.start("steady");
+    steady.finish("steady", { posted: true, lease });
     c.advance(13 * MIN);
   }
   assert.ok(steady.postsKept() <= 5, `kept ${steady.postsKept()}`);
@@ -236,14 +236,14 @@ test("memory stays bounded however many sites and posts there are", () => {
 
 test("when every slot is held, a new site is refused, not squeezed in", () => {
   const pacing = pacingAt(clock(), { maxSites: 2 });
-  pacing.start("a");
+  const leaseA = pacing.start("a");
   pacing.start("b");
   assert.equal(pacing.canStart("c"), false);
   assert.deepEqual(pacing.decide("c"), {
     kind: "refuse",
     reason: "too_many_sites",
   });
-  pacing.finish("a", { posted: false });
+  pacing.finish("a", { posted: false, lease: leaseA });
   assert.equal(pacing.canStart("c"), true);
 });
 
@@ -284,15 +284,15 @@ test("a run's own gap is used after its post", () => {
   const c = clock();
   const pacing = createPacing({ now: c.now, gapMinutes: { min: 2, max: 5 } });
   const runId = "00000000-0000-0000-0000-000000000001"; // 218 s
-  pacing.start("meta", { runId });
-  pacing.finish("meta", { posted: true });
+  const lease = pacing.start("meta", { runId });
+  pacing.finish("meta", { posted: true, lease });
   assert.deepEqual(pacing.decide("meta"), { kind: "wait", secs: 218 });
 });
 
 test("posts reported in a burst never grow past the hourly limit", () => {
   const pacing = pacingAt(clock(), { hourlyLimit: 3 });
-  pacing.start("meta");
-  for (let i = 0; i < 1000; i++) pacing.finish("meta", { posted: true });
+  const lease = pacing.start("meta");
+  for (let i = 0; i < 1000; i++) pacing.finish("meta", { posted: true, lease });
   assert.ok(pacing.postsKept() <= 3, `kept ${pacing.postsKept()}`);
 });
 
@@ -403,4 +403,37 @@ test("settings can be required, so a missing one refuses instead of using a defa
     createPacing({ now: c.now, hourlyLimit: null }).defaultsUsed(),
     ["hours", "gap"],
   );
+});
+
+test("no lease, no effect: finish and heartbeat without one change nothing", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { hours: ALL_DAY, hourlyLimit: 5 });
+  const lease = pacing.start("meta");
+  for (const bad of [undefined, null, "1", 0, -1, 1.5, Number.NaN, {}]) {
+    pacing.finish("meta", { posted: true, lease: bad });
+    assert.equal(pacing.heartbeat("meta", bad), false, String(bad));
+  }
+  pacing.finish("meta", { posted: true });
+  pacing.finish("meta");
+  assert.equal(pacing.canStart("meta"), false, "the hold is still there");
+  assert.equal(pacing.postsKept(), 0, "no post was counted");
+  c.advance(31 * MIN);
+  assert.equal(pacing.canStart("meta"), true, "it lapses only by silence");
+  assert.equal(pacing.heartbeat("meta", lease), false);
+});
+
+test("a wrong lease frees nothing, and release only clears the server's hold", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { hours: ALL_DAY });
+  const lease = pacing.start("meta");
+  pacing.finish("meta", { posted: false, lease: lease + 1 });
+  assert.equal(pacing.canStart("meta"), false);
+  pacing.release("meta");
+  assert.equal(
+    pacing.canStart("meta"),
+    false,
+    "release does not free a local job",
+  );
+  pacing.finish("meta", { posted: false, lease });
+  assert.equal(pacing.canStart("meta"), true);
 });

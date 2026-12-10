@@ -266,7 +266,7 @@ export function createPacing(options = {}) {
     heartbeat(site, lease) {
       const name = normalizeSite(site);
       const entry = name === null ? undefined : sites.get(name);
-      if (!entry || lease === undefined || entry.lease !== lease) return false;
+      if (!entry || entry.lease !== lease) return false;
       const t = now();
       if (entry.busyUntil <= t) return false;
       entry.busyUntil = t + busyTtlMs;
@@ -275,12 +275,14 @@ export function createPacing(options = {}) {
 
     /** The job is over. A post starts the gap and counts toward the hourly limit. */
     finish(site, { posted = false, lease } = {}) {
+      // No lease, no effect: the wiring cannot forget it by accident.
+      if (!Number.isSafeInteger(lease) || lease <= 0) return;
       const name = normalizeSite(site);
       const entry = name === null ? undefined : sites.get(name);
       if (!entry) return;
       const t = now();
       // An older job ending late must not free a newer job's hold; its post still counts.
-      if (lease === undefined || lease === entry.lease) entry.busyUntil = 0;
+      if (lease === entry.lease) entry.busyUntil = 0;
       if (posted === true) {
         entry.lastPostAt = t;
         if (hourlyLimit !== null && hourlyLimit > 0) {
@@ -292,12 +294,14 @@ export function createPacing(options = {}) {
       }
     },
 
-    /** Frees the site without counting a post (a server hold ended, a job was cancelled). */
+    /**
+     * The server's hold on the site (a 409) is over. It never frees a local
+     * job: that takes finish() with the job's lease.
+     */
     release(site) {
       const name = normalizeSite(site);
       const entry = name === null ? undefined : sites.get(name);
       if (!entry) return;
-      entry.busyUntil = 0;
       entry.serverBusyUntil = 0;
     },
 

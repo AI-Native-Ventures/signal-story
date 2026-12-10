@@ -42,10 +42,64 @@ const OTP_CODE = new RegExp(
   `(?:${W}(?:pin|token|passcode)${E}|\\p{L}*(?:code|kode|codigo|codice)${E})`,
   "u",
 );
-const NOT_A_SECRET = new RegExp(
-  `${W}(?:post|postal|zip|area|country|dial|promo|coupon|discount|voucher)\\p{L}*`,
-  "u",
-);
+// The only labels that are not a secret: the field's own <label> text, folded
+// and with punctuation removed, must be exactly one of these (R86: when in
+// doubt, hand over). English, French and Afrikaans.
+const NOT_A_SECRET_LABELS = new Set([
+  "postal code",
+  "zip code",
+  "post code",
+  "area code",
+  "country code",
+  "dial code",
+  "promo code",
+  "coupon code",
+  "discount code",
+  "voucher code",
+  "code postal",
+  "code promo",
+  "code de reduction",
+  "code de coupon",
+  "code pays",
+  "indicatif regional",
+  "indicatif telephonique",
+  "poskode",
+  "postkode",
+  "areakode",
+  "landkode",
+  "promokode",
+  "promosiekode",
+  "koeponkode",
+  "kortingskode",
+  "afslagkode",
+]);
+// Standard autocomplete values that name a harmless code; they do not count as
+// code intent on an exempt label.
+const HARMLESS_AUTOCOMPLETE = new Set(["postal-code", "tel-country-code"]);
+const PASSWORD_TOKENS = new Set([
+  "pass",
+  "password",
+  "passwd",
+  "pwd",
+  "pw",
+  "passcode",
+]);
+const OTP_TOKENS = new Set(["pin"]);
+const CARD_TOKENS = new Set([
+  "cc",
+  "card",
+  "creditcard",
+  "ccnumber",
+  "cardnumber",
+  "cvv",
+  "cvc",
+  "csc",
+  "exp",
+  "expiry",
+  "expdate",
+]);
+const MAX_ID_REFS = 10;
+const MAX_SOURCE_CHARS = 500;
 const PASSWORD_NAME = new RegExp(
   `${W}(?:pass(?:word|wort|wd|phrase)?|pwd|wagwoord|wachtwoord|mot de passe|contrasena|senha)${E}`,
   "u",
@@ -67,7 +121,9 @@ const SKIP_TYPES = new Set([
   "color",
 ]);
 const NUMERIC_HINT = /^(?:numeric|decimal|tel)$/iu;
+const INPUT_MODE_NUMBER = /^(?:numeric|decimal)$/iu;
 const DIGIT_PATTERN = /\\d|\[0-9\]/u;
+const DIGIT_QUANTIFIER = /(?:\\d|\[0-9\])\{(\d{1,3})(?:,(\d{0,3}))?\}/gu;
 const BOX_RUN = 4;
 const NUMERIC_BOX_MIN = 4;
 const NUMERIC_BOX_MAX = 8;
@@ -107,19 +163,57 @@ function frameKind(src) {
   return null;
 }
 
-function labelText(input) {
-  const parts = [
-    input.getAttribute("aria-label"),
-    input.getAttribute("name"),
-    input.getAttribute("id"),
-    input.getAttribute("placeholder"),
-  ];
+function textOf(node) {
+  const text = node?.textContent;
+  return typeof text === "string" ? text.slice(0, MAX_SOURCE_CHARS) : "";
+}
+
+/** The text of every element an aria attribute points at (at most MAX_ID_REFS). */
+function referencedText(input, attribute) {
+  const doc = input.ownerDocument;
+  const ids = (input.getAttribute(attribute) ?? "")
+    .split(/\s+/u)
+    .filter(Boolean)
+    .slice(0, MAX_ID_REFS);
+  return ids.map((id) => textOf(doc?.getElementById(id)));
+}
+
+/** Words of a name or id: camelCase, digits and _ - . [ ] all split. */
+function tokensOf(text) {
+  return text
+    .slice(0, 200)
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
+    .replace(/(\p{L})(\p{N})/gu, "$1 $2")
+    .replace(/(\p{N})(\p{L})/gu, "$1 $2")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/**
+ * Everything a field says about itself, in three groups: its own <label>
+ * text, its name and id as tokens, and the rest (placeholder, aria, title).
+ */
+function sourcesOf(input) {
+  const own = [];
   try {
-    for (const label of input.labels ?? []) parts.push(label.textContent);
+    for (const label of input.labels ?? []) own.push(textOf(label));
   } catch {
-    // A label list that cannot be read adds nothing; the other names still count.
+    // A label list that cannot be read adds nothing; the other sources still count.
   }
-  return parts.filter((p) => typeof p === "string" && p.length > 0).join(" ");
+  const nameTokens = [
+    ...tokensOf(input.getAttribute("name") ?? ""),
+    ...tokensOf(input.getAttribute("id") ?? ""),
+  ];
+  const prose = [
+    input.getAttribute("placeholder"),
+    input.getAttribute("aria-label"),
+    input.getAttribute("title"),
+    ...referencedText(input, "aria-labelledby"),
+    ...referencedText(input, "aria-describedby"),
+  ].filter((p) => typeof p === "string" && p.length > 0);
+  return { own: own.join(" "), nameTokens, prose };
 }
 
 function fold(text) {
@@ -145,40 +239,102 @@ function looksNumeric(input) {
   );
 }
 
+/** True when a pattern asks for four to eight digits ({4}, {6}, {4,8}, {4,}). */
+function patternWantsCodeLength(pattern) {
+  for (const m of pattern.slice(0, 200).matchAll(DIGIT_QUANTIFIER)) {
+    const lo = Number(m[1]);
+    const hi =
+      m[2] === undefined
+        ? lo
+        : m[2] === ""
+          ? Number.POSITIVE_INFINITY
+          : Number(m[2]);
+    if (lo <= NUMERIC_BOX_MAX && hi >= NUMERIC_BOX_MIN) return true;
+  }
+  return false;
+}
+
+/** Fields that have ever been type=password, for the life of the page. */
+const everPassword = new WeakSet();
+
+function isPasswordLike(input) {
+  const type = (input.getAttribute("type") ?? "text").toLowerCase();
+  const tokens = (input.getAttribute("autocomplete") ?? "")
+    .toLowerCase()
+    .split(/\s+/u);
+  return (
+    type === "password" || tokens.some((t) => PASSWORD_AUTOCOMPLETE.has(t))
+  );
+}
+
 function fieldReason(input) {
+  // A field that was a password stays secret: a show-password toggle turns it
+  // into plain text, and the person's typing is still the password.
+  if (everPassword.has(input)) return "password_input";
+  if (isPasswordLike(input)) {
+    everPassword.add(input);
+    return "password_input";
+  }
   const type = (input.getAttribute("type") ?? "text").toLowerCase();
   const autocomplete = (input.getAttribute("autocomplete") ?? "").toLowerCase();
-  const tokens = autocomplete.split(/\s+/u);
-  if (type === "password" || tokens.some((t) => PASSWORD_AUTOCOMPLETE.has(t)))
-    return "password_input";
-  if (tokens.includes(OTP_AUTOCOMPLETE)) return "otp_input";
-  if (tokens.some((t) => t.startsWith("cc-"))) return "card_form";
+  const autoTokens = autocomplete.split(/\s+/u);
+  if (autoTokens.includes(OTP_AUTOCOMPLETE)) return "otp_input";
+  if (autoTokens.some((t) => t.startsWith("cc-"))) return "card_form";
   if (!isTextLike(input)) return null;
-  const name = labelText(input);
-  const folded = fold(name);
-  if (PASSWORD_NAME.test(folded)) return "password_input";
-  if (CARD_NAME.test(folded)) return "card_form";
-  if (OTP_STRONG.test(folded)) return "otp_input";
-  const benign = NOT_A_SECRET.test(folded);
-  if (!benign && OTP_CODE.test(folded)) return "otp_input";
+
+  const { own, nameTokens, prose } = sourcesOf(input);
+  if (nameTokens.some((t) => PASSWORD_TOKENS.has(t))) return "password_input";
+  if (nameTokens.some((t) => CARD_TOKENS.has(t))) return "card_form";
+  if (nameTokens.some((t) => OTP_TOKENS.has(t))) return "otp_input";
+
+  const nameText = nameTokens.join(" ");
+  const otherText = fold(
+    [
+      nameText,
+      ...prose,
+      ...autoTokens.filter((t) => !HARMLESS_AUTOCOMPLETE.has(t)),
+    ].join(" "),
+  );
+  const ownText = fold(own);
+  const all = `${ownText} ${otherText}`;
+  if (PASSWORD_NAME.test(all)) return "password_input";
+  if (CARD_NAME.test(all)) return "card_form";
+  if (OTP_STRONG.test(all)) return "otp_input";
+
+  // Only an exact harmless label, with nothing else on the field that looks
+  // like a code, is let through. Anything else: the code rules apply.
+  const exempt =
+    NOT_A_SECRET_LABELS.has(ownText.replace(/[^\p{L}\p{N}]+/gu, " ").trim()) &&
+    !OTP_STRONG.test(otherText) &&
+    !OTP_CODE.test(otherText);
+  if (!exempt && OTP_CODE.test(all)) return "otp_input";
   if (
     isCredentialField({
       role: "textbox",
       inputType: type,
       autocomplete,
-      name,
+      name: `${own} ${otherText}`,
     })
   )
     return "password_input";
-  // A bare numeric box of four to eight digits is shaped like a code.
+  if (exempt) return null;
+
+  // Shaped like a code: a bare numeric box of four to eight digits, a numeric
+  // box with no length at all, or a pattern that asks for four to eight digits.
   const max = maxLengthOf(input);
   if (
-    !benign &&
     max !== null &&
     max >= NUMERIC_BOX_MIN &&
     max <= NUMERIC_BOX_MAX &&
     looksNumeric(input)
   )
+    return "otp_input";
+  if (
+    max === null &&
+    INPUT_MODE_NUMBER.test(input.getAttribute("inputmode") ?? "")
+  )
+    return "otp_input";
+  if (patternWantsCodeLength(input.getAttribute("pattern") ?? ""))
     return "otp_input";
   return null;
 }
@@ -195,13 +351,19 @@ export function detectReason(doc) {
   try {
     if (doc === null || typeof doc !== "object")
       return verdict("detection_error");
-    // Strongest and cheapest first: a real password field is decisive.
-    if (
-      doc.querySelector(
-        'input[type="password" i], input[autocomplete~="current-password" i], input[autocomplete~="new-password" i]',
-      )
-    )
+    // Strongest and cheapest first: a real password field is decisive. Every
+    // one is remembered, so it stays secret if a toggle turns it into text.
+    const passwords = doc.querySelectorAll(
+      'input[type="password" i], input[autocomplete~="current-password" i], input[autocomplete~="new-password" i]',
+    );
+    if (passwords.length > 0) {
+      let seen = 0;
+      for (const field of passwords) {
+        if (seen++ >= MAX_FIELDS) break;
+        everPassword.add(field);
+      }
       return verdict("password_input");
+    }
     if (doc.querySelector(CAPTCHA_CONTAINERS)) return verdict("robot_check");
 
     const frames = doc.querySelectorAll("iframe, frame");
@@ -220,7 +382,15 @@ export function detectReason(doc) {
     for (const input of fields) {
       const tag = input.tagName?.toLowerCase();
       if (tag === "textarea") {
-        if (isCredentialField({ role: "textbox", name: labelText(input) }))
+        if (
+          isCredentialField({
+            role: "textbox",
+            name: (({ own, nameTokens, prose }) =>
+              [own, nameTokens.join(" "), ...prose].join(" "))(
+              sourcesOf(input),
+            ),
+          })
+        )
           return verdict("password_input");
         continue;
       }

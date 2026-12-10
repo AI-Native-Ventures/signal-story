@@ -496,7 +496,7 @@ test("an unlabelled numeric box of four to eight digits hands over", () => {
   assert.equal(
     detect(
       inline(
-        '<input type="text" inputmode="numeric" maxlength="4" aria-label="Postal code">',
+        '<label>Postal code<input type="text" inputmode="numeric" maxlength="4"></label>',
       ),
     ),
     false,
@@ -536,5 +536,338 @@ test("a reader that fails after hand-over leaks nothing", async () => {
         throw new Error("plain failure");
       }),
     /plain failure/,
+  );
+});
+
+// ---- Fix round 2 (ruling R86: detection fails closed) ----
+
+test("the not-secret exemption is only for an exact label and no code word elsewhere", async () => {
+  // The three abuse cases from the re-review, each on a fixture page.
+  for (const file of [
+    "abuse-id-promo.html", // "Enter the code" with id=promo
+    "abuse-label-zip.html", // "Login code (zip)"
+    "abuse-country-code.html", // "... Country code +27"
+    "abuse-placeholder.html", // exact label, but the placeholder says "Enter code"
+  ])
+    assert.equal(detect(await load(file)), true, file);
+  // The exact phrases, in three languages, with nothing else on the field.
+  for (const phrase of [
+    "Postal code",
+    "ZIP code",
+    "Zip Code",
+    "Post code",
+    "Area code",
+    "Country code",
+    "Dial code",
+    "Promo code",
+    "Coupon code",
+    "Discount code",
+    "Voucher code",
+    "Code postal",
+    "Code promo",
+    "Poskode",
+    "Areakode",
+    "Landkode",
+    "Promosiekode",
+    "Postal code *",
+  ])
+    assert.equal(
+      detect(inline(`<label>${phrase}<input type="text"></label>`)),
+      false,
+      phrase,
+    );
+  assert.equal(detect(await load("benign-codes.html")), false);
+});
+
+test("any other source with a code word cancels the exemption", () => {
+  const field = (attrs) =>
+    inline(`<label>Postal code<input type="text" ${attrs}></label>`);
+  for (const attrs of [
+    'name="postal_code"',
+    'id="verify-code"',
+    'placeholder="Code"',
+    'aria-label="Enter the code"',
+    'title="Your code"',
+    'aria-describedby="d"',
+    'autocomplete="one-time-code"',
+  ]) {
+    const doc =
+      attrs === 'aria-describedby="d"'
+        ? inline(
+            `<span id="d">The code we sent</span><label>Postal code<input type="text" ${attrs}></label>`,
+          )
+        : field(attrs);
+    assert.equal(detect(doc), true, attrs);
+  }
+  // A label that adds anything to the phrase is no longer exact.
+  for (const label of [
+    "Postal code for your account",
+    "Your postal code",
+    "Enter postal code",
+    "Postal code (optional)",
+    "Promo code or login code",
+  ])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      true,
+      label,
+    );
+  // No label at all, only an aria-label: not exempt.
+  assert.equal(
+    detect(inline('<input type="text" aria-label="Postal code">')),
+    true,
+  );
+});
+
+test("names and ids are split into tokens", () => {
+  for (const name of [
+    "userPassword",
+    "loginPassword",
+    "txtPassword",
+    "password1",
+    "pass1",
+    "pass",
+    "pw",
+    "pwd",
+    "passwd",
+    "user_password",
+    "user-pw",
+    "form.password",
+    "form[password]",
+    "pin",
+    "myPin",
+    "passcode",
+  ])
+    for (const attr of ["name", "id"])
+      assert.equal(
+        detect(inline(`<input type="text" ${attr}="${name}">`)),
+        true,
+        `${attr}=${name}`,
+      );
+  for (const name of [
+    "creditcard",
+    "creditCard",
+    "creditCardNumber",
+    "ccnumber",
+    "ccNumber",
+    "cc_number",
+    "cc-num",
+    "cardnumber",
+    "card_number",
+    "cvv",
+    "cvc",
+    "csc",
+    "exp",
+    "expiry",
+    "expDate",
+    "exp_date",
+    "cardExp",
+  ])
+    for (const attr of ["name", "id"])
+      assert.equal(
+        detect(inline(`<input type="text" ${attr}="${name}">`)),
+        true,
+        `${attr}=${name}`,
+      );
+});
+
+test("a token is a whole token: ordinary names do not match by accident", () => {
+  for (const name of [
+    "email",
+    "title",
+    "search",
+    "q",
+    "passenger",
+    "bypass",
+    "compass",
+    "pinterest",
+    "spinner",
+    "expert",
+    "exposure",
+    "accent",
+    "postTitle",
+    "businessName",
+  ])
+    assert.equal(
+      detect(inline(`<input type="text" name="${name}">`)),
+      false,
+      name,
+    );
+});
+
+test("camelCase, digit and name-only fixtures hand over", async () => {
+  assert.equal(
+    detectReason(await load("password-camel-name.html")).reason,
+    "password_input",
+  );
+  assert.equal(
+    detectReason(await load("card-name-only.html")).reason,
+    "card_form",
+  );
+  assert.equal(detect(await load("otp-labelledby.html")), true);
+});
+
+test("labels come from aria-labelledby, aria-describedby, title and aria-label", () => {
+  assert.equal(
+    detect(
+      inline(
+        '<span id="a">Security</span><span id="b">code</span><input type="text" aria-labelledby="a b">',
+      ),
+    ),
+    true,
+    "every id is resolved",
+  );
+  assert.equal(
+    detect(
+      inline(
+        '<span id="a">Enter the code we sent</span><input type="text" aria-describedby="a">',
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    detect(inline('<input type="text" title="One-time password">')),
+    true,
+  );
+  assert.equal(
+    detect(inline('<input type="text" aria-label="Verification code">')),
+    true,
+  );
+  assert.equal(
+    detect(
+      inline(
+        '<span id="a">Password</span><input type="text" aria-labelledby="missing a">',
+      ),
+    ),
+    true,
+    "an id that does not exist is skipped, the others still count",
+  );
+  assert.equal(
+    detect(
+      inline(
+        '<span id="a">Business name</span><input type="text" aria-labelledby="a">',
+      ),
+    ),
+    false,
+  );
+  // A very long list of ids is cut, not followed for ever.
+  const ids = Array.from({ length: 500 }, (_, i) => `x${i}`).join(" ");
+  assert.equal(
+    typeof detect(inline(`<input type="text" aria-labelledby="${ids}">`)),
+    "boolean",
+  );
+});
+
+test("a numeric field with no length, or a digit pattern of 4 to 8, hands over", () => {
+  assert.equal(
+    detect(inline('<input type="text" inputmode="numeric">')),
+    true,
+    "numeric, no maxlength",
+  );
+  assert.equal(detect(inline('<input type="text" inputmode="decimal">')), true);
+  for (const pattern of [
+    "\\d{4}",
+    "\\d{6}",
+    "[0-9]{6}",
+    "[0-9]{4,8}",
+    "\\d{4,}",
+    "\\d{6,6}",
+    "[0-9]{8}",
+  ])
+    assert.equal(
+      detect(inline(`<input type="text" pattern="${pattern}">`)),
+      true,
+      pattern,
+    );
+  for (const pattern of ["\\d{3}", "[0-9]{9}", "[0-9]*", "\\d+", "[a-z]{6}"])
+    assert.equal(
+      detect(inline(`<input type="text" pattern="${pattern}">`)),
+      false,
+      pattern,
+    );
+  // A length that is clearly not a code stays quiet.
+  assert.equal(
+    detect(inline('<input type="text" inputmode="numeric" maxlength="12">')),
+    false,
+  );
+  // The exact postal code label still lets a numeric box through.
+  assert.equal(
+    detect(
+      inline(
+        '<label>Postal code<input type="text" inputmode="numeric" pattern="\\d{4}"></label>',
+      ),
+    ),
+    false,
+  );
+});
+
+test("a field that was a password stays secret for the life of the page", async () => {
+  const doc = new JSDOM(
+    '<form><input id="pw" type="password" name="x"><button type="button">Show</button></form>',
+  ).window.document;
+  assert.equal(detectReason(doc).reason, "password_input");
+  const field = doc.getElementById("pw");
+  // The show-password toggle turns it into plain text.
+  field.setAttribute("type", "text");
+  field.removeAttribute("name");
+  assert.equal(detectReason(doc).reason, "password_input");
+  // Even when it is hidden or removed from the page order.
+  field.setAttribute("type", "hidden");
+  assert.equal(detect(doc), true);
+  field.setAttribute("type", "text");
+  // And after a hand-over and hand back.
+  const h = new HandOver(fakeCdp(), { channel: fakeChannel() });
+  assert.equal(
+    await h.checkPage("shop.example", async () => detectReason(doc)),
+    true,
+  );
+  await h.handBack();
+  assert.equal(
+    await h.checkPage("shop.example", async () => detectReason(doc)),
+    true,
+    "the same field hands over again after hand back",
+  );
+  // A different field on the same page is not caught by it.
+  const other = new JSDOM('<input id="q" type="text" name="q">').window
+    .document;
+  assert.equal(detect(other), false);
+});
+
+test("every password field on the page is remembered, not only the first", () => {
+  const doc = new JSDOM(
+    '<input id="a" type="password"><input id="b" type="password">',
+  ).window.document;
+  assert.equal(detect(doc), true);
+  for (const id of ["a", "b"])
+    doc.getElementById(id).setAttribute("type", "text");
+  const only = doc.getElementById("b");
+  doc.getElementById("a").remove();
+  assert.equal(only.getAttribute("type"), "text");
+  assert.equal(detect(doc), true, "the second field was remembered too");
+});
+
+test("the standard postal-code and country-code autocomplete values do not cancel the exemption", () => {
+  for (const value of [
+    "postal-code",
+    "tel-country-code",
+    "section-a postal-code",
+  ])
+    assert.equal(
+      detect(
+        inline(
+          `<label>Postal code<input type="text" autocomplete="${value}"></label>`,
+        ),
+      ),
+      false,
+      value,
+    );
+  // Any other autocomplete value with a code in it does.
+  assert.equal(
+    detect(
+      inline(
+        '<label>Postal code<input type="text" autocomplete="my-code"></label>',
+      ),
+    ),
+    true,
   );
 });
