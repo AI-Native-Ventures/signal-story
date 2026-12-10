@@ -2088,5 +2088,116 @@
       "label": "Setup sections"
     },
     "title": "Setup"
+  },
+  "connections": {
+    "actions": {
+      "open": "Open",
+      "topUp": "Top up"
+    },
+    "balance": "Balance {amount}",
+    "byBrowser": "By browser",
+    "columns": {
+      "account": "Account",
+      "action": "Action",
+      "status": "Status",
+      "usedBy": "Used by",
+      "usedFor": "Used for"
+    },
+    "groups": {
+      "building_and_hosting": "Building and hosting websites",
+      "finding_businesses": "Finding businesses",
+      "keeping_watch": "Keeping watch",
+      "money": "Money",
+      "posting_and_listings": "Posting and listings",
+      "talking_to_people": "Talking to people"
+    },
+    "kinds": {
+      "whatsapp_business": {
+        "name": "WhatsApp Business",
+        "usedBy": "Four agents",
+        "usedFor": "Offers, notices, sign in codes"
+      },
+      "email_sending": {
+        "name": "Email sending",
+        "usedBy": "Bookkeeper",
+        "usedFor": "Sign in links, invoices"
+      },
+      "payfast": {
+        "name": "PayFast",
+        "usedBy": "Bookkeeper",
+        "usedFor": "Payments, debit orders, refunds"
+      },
+      "outscraper": {
+        "name": "Outscraper",
+        "usedBy": "Scout",
+        "usedFor": "Searching Google Maps"
+      },
+      "logo_dev": {
+        "name": "Logo.dev",
+        "usedBy": "Scout",
+        "usedFor": "Business logos in lists"
+      },
+      "ai_account": {
+        "name": "AI account",
+        "usedBy": "All seven",
+        "usedFor": "The thinking behind every agent"
+      },
+      "github": {
+        "name": "GitHub",
+        "usedBy": "Designer",
+        "usedFor": "Each website, with its history"
+      },
+      "cloudflare": {
+        "name": "Cloudflare",
+        "usedBy": "Designer",
+        "usedFor": "Hosting, addresses, certificates"
+      },
+      "address_registrar": {
+        "name": "Address registrar",
+        "usedBy": "Designer",
+        "usedFor": "Buying .co.za addresses"
+      },
+      "stock_photos": {
+        "name": "Pexels and Pixabay",
+        "usedBy": "Designer, Publisher",
+        "usedFor": "Stock photos"
+      },
+      "website_forms": {
+        "name": "Website forms",
+        "usedBy": "Success",
+        "usedFor": "Enquiries from client websites"
+      },
+      "facebook_instagram": {
+        "name": "Facebook and Instagram",
+        "usedBy": "Publisher",
+        "usedFor": "Posting for clients"
+      },
+      "google_business_profile": {
+        "name": "Google Business Profile",
+        "usedBy": "Success",
+        "usedFor": "Google care: reviews and listing"
+      },
+      "uptime_checks": {
+        "name": "Uptime checks",
+        "usedBy": "Success",
+        "usedFor": "Tells us when a client website is down"
+      },
+      "file_storage": {
+        "name": "File storage",
+        "usedBy": "All",
+        "usedFor": "Client photos, website backups"
+      }
+    },
+    "sharedWithColony": "Shared with Colony",
+    "tableLabel": "{group}: accounts",
+    "tiles": {
+      "connected": "Connected",
+      "connectedValue": "{connected} of {total}",
+      "keys": "Keys",
+      "keysNote": "Agents never see them",
+      "keysValue": "Sealed on the server",
+      "needYou": "Need you"
+    },
+    "title": "Connections"
   }
 }

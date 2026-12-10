@@ -1159,6 +1159,10 @@ pub struct SsConfig {
     /// no default in code. It is required whenever sign-in mail is switched on (`SS_PUBLIC_ORIGIN`
     /// or `SS_BOOTSTRAP_RESEND_KEY` set), and startup fails if it is missing or malformed.
     pub mail_from: Option<String>,
+    /// `SS_SECRETS_KEK`: base64 for exactly 32 bytes. Seals the keys admins type into the
+    /// Connections screen. Unset means keys cannot be saved or checked (fail closed). A value that
+    /// is not 32 bytes of base64 stops startup. Never shown.
+    pub secrets_kek: Option<Arc<Zeroizing<[u8; 32]>>>,
 }
 
 impl std::fmt::Debug for SsConfig {
@@ -1177,6 +1181,7 @@ impl std::fmt::Debug for SsConfig {
                 &self.bootstrap_resend_key.as_ref().map(|_| "<set>"),
             )
             .field("mail_from", &self.mail_from)
+            .field("kek", &self.secrets_kek.as_ref().map(|_| "<set>"))
             .finish()
     }
 }
@@ -1249,6 +1254,7 @@ impl SsConfig {
                     .to_string(),
             ));
         }
+        let secrets_kek = parse_secrets_kek(lookup("SS_SECRETS_KEK"))?;
         Ok(Self {
             env,
             test_endpoints,
@@ -1256,8 +1262,36 @@ impl SsConfig {
             public_origin,
             bootstrap_resend_key,
             mail_from,
+            secrets_kek,
         })
     }
+}
+
+/// `SS_SECRETS_KEK`: base64 for exactly 32 random bytes, or unset. The text is zeroized once decoded.
+fn parse_secrets_kek(raw: Option<String>) -> Result<Option<Arc<Zeroizing<[u8; 32]>>>, ConfigError> {
+    let Some(mut encoded) = raw else {
+        return Ok(None);
+    };
+    let decoded = BASE64.decode(encoded.trim());
+    let blank = encoded.trim().is_empty();
+    encoded.zeroize();
+    if blank {
+        return Ok(None);
+    }
+    let invalid = || {
+        ConfigError::InvalidValue(
+            "SS_SECRETS_KEK must be base64 for exactly 32 random bytes".to_owned(),
+        )
+    };
+    let mut bytes = decoded.map_err(|_| invalid())?;
+    if bytes.len() != 32 {
+        bytes.zeroize();
+        return Err(invalid());
+    }
+    let mut key = [0_u8; 32];
+    key.copy_from_slice(&bytes);
+    bytes.zeroize();
+    Ok(Some(Arc::new(Zeroizing::new(key))))
 }
 
 /// Signal Story sign-in (`SS_PUBLIC_ORIGIN`) needs `COLONY_ACCOUNT_KEK`: every email, IP and token
@@ -3035,6 +3069,42 @@ mod tests {
         let unset = SsConfig::from_lookup(lookup(&[])).unwrap();
         assert!(unset.public_origin.is_none());
         assert!(unset.mail_from.is_none());
+    }
+
+    #[test]
+    fn ss_secrets_kek_is_32_bytes_of_base64_or_unset_and_is_never_shown() {
+        let good = BASE64.encode([0x42_u8; 32]);
+        let c = SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", &good)])).unwrap();
+        assert_eq!(c.secrets_kek.as_deref().map(|k| **k), Some([0x42_u8; 32]));
+        let shown = format!("{c:?}");
+        assert!(!shown.contains(&good) && shown.contains("kek"));
+        // Surrounding whitespace (a pasted newline) is trimmed.
+        let padded = format!("  {good}\n");
+        assert!(
+            SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", &padded)]))
+                .unwrap()
+                .secrets_kek
+                .is_some()
+        );
+        for unset in ["", "   "] {
+            assert!(SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", unset)]))
+                .unwrap()
+                .secrets_kek
+                .is_none());
+        }
+        assert!(SsConfig::from_lookup(lookup(&[]))
+            .unwrap()
+            .secrets_kek
+            .is_none());
+        for bad in [
+            BASE64.encode([1_u8; 31]),
+            BASE64.encode([1_u8; 33]),
+            "not base64!".to_owned(),
+        ] {
+            let err = SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", &bad)])).unwrap_err();
+            assert!(err.to_string().contains("SS_SECRETS_KEK"), "{err}");
+            assert!(!err.to_string().contains(&bad));
+        }
     }
 
     #[test]

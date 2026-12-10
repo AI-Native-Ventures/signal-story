@@ -535,6 +535,8 @@ mod postgres_tests {
             "ss_admin_devices",
             "ss_agents",
             "ss_admin_invites",
+            "ss_connections",
+            "ss_alerts",
             "ss_posts",
             "ss_post_weeks",
             "ss_client_prefs",

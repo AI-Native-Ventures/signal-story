@@ -864,6 +864,17 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         info!("Admin metrics workers started");
     }
 
+    // Signal Story connection checks: every 60 seconds, one relay machine at a time (advisory
+    // lock), checks the outside accounts that are due. Only on a Signal Story deployment.
+    if state.config.ss.env != buzz_relay::config::SsEnv::Unset {
+        let ss_checks = buzz_relay::ss::connections::scheduler::Scheduler::new(
+            buzz_relay::ss::connections::ConnectionsState::from_app_state(&state),
+        );
+        let ss_checks_cancel = state.community_revalidator_cancel.clone();
+        tokio::spawn(async move { ss_checks.run(ss_checks_cancel).await });
+        info!("Signal Story connection check scheduler started");
+    }
+
     // WhatsApp outreach sender: paced batch sends, queued replies, quality and template refresh.
     {
         let whatsapp_state = Arc::clone(&state);
