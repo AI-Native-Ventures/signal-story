@@ -186,7 +186,8 @@ pub enum ActivityError {
 pub async fn record(conn: &mut PgConnection, entry: Entry<'_>) -> Result<i64, ActivityError> {
     // Phase 6 areas own their actions: one term each (a later area adds its own line).
     let known = ACTIONS.contains(&entry.action)
-        || super::p6::budgets::ACTIONS.contains(&entry.action);
+        || super::p6::budgets::ACTIONS.contains(&entry.action)
+        || super::p6::browser::ACTIONS.contains(&entry.action);
     if !known {
         return Err(ActivityError::UnknownAction(entry.action.to_owned()));
     }

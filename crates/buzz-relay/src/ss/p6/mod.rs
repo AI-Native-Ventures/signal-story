@@ -34,6 +34,8 @@ pub mod trust;
 pub use routes::routes;
 
 #[cfg(test)]
+mod browser_sites_postgres_tests;
+#[cfg(test)]
 mod budgets_postgres_tests;
 #[cfg(test)]
 mod scaffold_tests;
