@@ -105,7 +105,55 @@ impl EmissionScope {
 
 const USAGE_METRICS_LOCK_KEY: i64 = 0x4255_5A5A_4D45_5452;
 
+/// `buzz-relay ss-bootstrap-admin --email <e> --name <n>`: create the first Everything admin and
+/// the seven agent rows, only when no admin exists. Exits 1 with "admins already exist" otherwise.
+/// Connects with `DATABASE_URL` (required, no default) and needs migration 1004 to have run.
+fn run_ss_bootstrap_admin(args: &[String]) -> anyhow::Result<()> {
+    use buzz_relay::ss::admins::{bootstrap_first_admin, parse_bootstrap_args, BootstrapError};
+
+    let (email, name) = match parse_bootstrap_args(args) {
+        Ok(parsed) => parsed,
+        Err(usage) => {
+            eprintln!("{usage}");
+            std::process::exit(2);
+        }
+    };
+    let url = std::env::var("DATABASE_URL")
+        .map_err(|_| anyhow::anyhow!("DATABASE_URL must be set to run ss-bootstrap-admin"))?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| anyhow::anyhow!("failed to build Tokio runtime: {error}"))?;
+    let result = runtime.block_on(async {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await?;
+        let result = bootstrap_first_admin(&pool, &email, &name).await;
+        pool.close().await;
+        Ok::<_, sqlx::Error>(result)
+    })?;
+    match result {
+        Ok(id) => {
+            println!("created the first Everything admin {id} and the seven agents");
+            Ok(())
+        }
+        Err(BootstrapError::AlreadyExist) => {
+            eprintln!("admins already exist");
+            std::process::exit(1);
+        }
+        Err(other) => {
+            eprintln!("{other}");
+            std::process::exit(1);
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("ss-bootstrap-admin") {
+        return run_ss_bootstrap_admin(&args[1..]);
+    }
     let (runtime, boot) = BootTracker::start_before_runtime(|| {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()

@@ -21,6 +21,11 @@ export type SearchFieldProps = {
   size?: SearchSize;
   /** Text after the input, for example "4 results". */
   trailingText?: string;
+  /**
+   * The trailing text is a status that is announced politely when it changes (a result count). The element stays in the
+   * page while the text is empty, so the first count is announced too.
+   */
+  trailingLive?: boolean;
   /** Fixed input width in px. Without it the input fills the row. */
   inputWidth?: number;
   id?: string;
@@ -41,6 +46,7 @@ export function SearchField({
   loading,
   size = 36,
   trailingText,
+  trailingLive = false,
   inputWidth,
   id,
   previewState,
@@ -71,7 +77,11 @@ export function SearchField({
         style={inputWidth === undefined ? undefined : { width: `${inputWidth / 16}rem`, flex: "none" }}
         onChange={(event) => onChange(event.target.value)}
       />
-      {trailingText ? <span className="ss-search-field__trailing">{trailingText}</span> : null}
+      {trailingText || trailingLive ? (
+        <span className="ss-search-field__trailing" role={trailingLive ? "status" : undefined}>
+          {trailingText}
+        </span>
+      ) : null}
     </label>
   );
 }

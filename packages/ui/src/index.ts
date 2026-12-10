@@ -23,6 +23,7 @@ export { SearchField, type SearchFieldProps } from "./fields/SearchField.tsx";
 export { TextArea, type TextAreaProps } from "./fields/TextArea.tsx";
 export { TextField, type TextFieldProps } from "./fields/TextField.tsx";
 // Choice controls (Task 12)
+export { AgentChip, type AgentChipProps } from "./choices/AgentChip.tsx";
 export { Checkbox, type CheckboxProps } from "./choices/Checkbox.tsx";
 export { ChoiceCard, ChoiceCardText, type ChoiceCardProps, type ChoiceCardTextProps } from "./choices/ChoiceCard.tsx";
 export { ChoiceError, type ChoiceErrorProps } from "./choices/ChoiceError.tsx";

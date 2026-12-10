@@ -55,7 +55,7 @@ files, picked by condition:
 So no admin string (every value of every `ss-admin` file, checked one by one) is in the client portal bundle and no client string is in
 the desktop bundle (tests: `portals/client/tests/unit/bundle.test.ts`, `desktop/src/ss/harness/bundle.test.mjs`). The client test builds with the production config (minified)
 and reads every output, chunks and assets (`assetsInlineLimit: 0`, so a small JSON or SVG is an output file, not a `data:` URI); a value of 20 or more characters is matched as a substring, a shorter one as a whole quoted literal.
-A short admin value is skipped only when `packages/ui/src` or third-party code (`node_modules`: react, the router) also writes it as a whole literal; a client screen never earns that skip. A new app that ships strings sets its
+A short admin value is skipped only when `packages/ui/src` or third-party code (`node_modules`: react, the router) also writes it as a whole literal; a client screen never earns that skip. The key names of the `ss-client` files are allowed too (a screen writes its own ids, such as the Terms point id `posts`). A new app that ships strings sets its
 own condition the same way. Adding a file needs no list to edit.
 
 ### Documented residuals (R68)

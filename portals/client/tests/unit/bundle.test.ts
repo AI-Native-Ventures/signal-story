@@ -86,6 +86,20 @@ export function appearsIn(text: string, value: string): boolean {
   return value.length >= LONG ? text.includes(value) : literals(value).some((f) => text.includes(f));
 }
 
+/** Every key name (not value) of a JSON file, at any depth. */
+function keyNames(file: string): string[] {
+  const out: string[] = [];
+  const walk = (node: unknown) => {
+    if (node !== null && typeof node === "object")
+      for (const [k, v] of Object.entries(node)) {
+        out.push(k);
+        walk(v);
+      }
+  };
+  walk(JSON.parse(readFileSync(file, "utf8")));
+  return out;
+}
+
 test("the client bundle loads files.client.ts and no admin or all-folders string list", { timeout: 180_000 }, async () => {
   const { modules, all } = await buildPortal();
   const lists = modules.filter((m) => /packages\/i18n\/src\/files\.(?:vite|client|admin|node)\.ts$/.test(m));
@@ -107,8 +121,14 @@ test("no admin string is in the client bundle: every ss-admin value, in any outp
   // in an ss-client file) is not evidence of a leak. Nothing else is skipped except a SHORT value that the shared library
   // (packages/ui/src) or third-party code (node_modules: "None", "Pause", "Home" in react and the router) writes as a
   // whole literal. A client screen never earns that skip: a short admin value written into a screen is a leak, and a
-  // long value found anywhere is a leak.
-  const allowed = new Set([...leaves(path.join(locales, "en.json")), ...jsonIn("ss-client").flatMap(leaves)]);
+  // long value found anywhere is a leak. The key NAMES of the ss-client files are also allowed: a screen writes its own
+  // ids as literals (the Terms point ids ["price", ..., "posts", ...] are ss-client keys), and a short admin word may
+  // coincide with one ("posts"); that is the client's own name, not admin copy.
+  const allowed = new Set([
+    ...leaves(path.join(locales, "en.json")),
+    ...jsonIn("ss-client").flatMap(leaves),
+    ...jsonIn("ss-client").flatMap(keyNames),
+  ]);
   const leaked = [...new Set(admin)].filter(
     (v) => !allowed.has(v) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(libraryCode, v)),
   );
