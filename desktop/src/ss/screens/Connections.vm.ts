@@ -6,7 +6,11 @@ export type ConnectionStatus =
   | "needs_attention";
 
 /** How an account is reached: a key typed into Signal Story, the PayFast account Colony shares, or the browser. */
-export type ConnectionMode = "key" | "shared_with_colony" | "by_browser";
+export type ConnectionMode =
+  | "key"
+  | "shared_with_colony"
+  | "by_browser"
+  | "linked_to_colony";
 
 /** The headings the board puts the 15 accounts under, in board order. */
 export type ConnectionGroupId =

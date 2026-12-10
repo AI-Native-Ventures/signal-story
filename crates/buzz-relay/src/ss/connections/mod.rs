@@ -46,6 +46,8 @@ pub mod whatsapp;
 mod connect_postgres_tests;
 #[cfg(test)]
 mod connections_postgres_tests;
+#[cfg(test)]
+mod whatsapp_link_postgres_tests;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -864,6 +866,57 @@ struct SaveBody {
     config: Option<Value>,
 }
 
+/// WhatsApp Business has no key here (Colony holds the tokens): it is connected by saving
+/// `config.connection_id`, the id of one of Colony's WhatsApp connections in this company. Refuse a
+/// key, a config without an id, and an id Colony does not know, so the row can never point at nothing.
+async fn check_whatsapp_link(
+    pool: &PgPool,
+    has_secret: bool,
+    config: Option<&Value>,
+) -> Result<(), ApiError> {
+    if has_secret {
+        return Err(ApiError::bad_request(
+            "secret_not_used",
+            "This account has no key here. WhatsApp keeps its keys with Meta and Colony.",
+        ));
+    }
+    let id = match config {
+        Some(config) => config
+            .get("connection_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        None => sqlx::query_scalar::<_, Option<String>>(
+            "SELECT config ->> 'connection_id' FROM ss_connections WHERE kind = $1",
+        )
+        .bind(ConnectionKind::WhatsappBusiness.as_str())
+        .fetch_one(pool)
+        .await
+        .map_err(db_error)?,
+    };
+    let Some(id) = id.and_then(|text| Uuid::parse_str(&text).ok()) else {
+        return Err(ApiError::bad_request(
+            "connection_required",
+            "Pick one of the WhatsApp numbers to connect.",
+        ));
+    };
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM whatsapp_connections WHERE community_id = $1 AND id = $2)",
+    )
+    .bind(SS_COMMUNITY_ID)
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .map_err(db_error)?;
+    if !known {
+        return Err(ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: "connection_not_found",
+            message: "That WhatsApp number is not connected yet.",
+        });
+    }
+    Ok(())
+}
+
 async fn save_route(
     State(state): State<Arc<ConnectionsState>>,
     me: CurrentAdmin,
@@ -914,6 +967,9 @@ async fn save_route(
                 "The settings must be a small JSON object.",
             ));
         }
+    }
+    if kind == ConnectionKind::WhatsappBusiness {
+        check_whatsapp_link(&state.pool, secret.is_some(), config.as_ref()).await?;
     }
     let secret = secret.map(Zeroizing::new);
     let claimed = save(
