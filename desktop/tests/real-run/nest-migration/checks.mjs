@@ -209,8 +209,8 @@ export function evaluateCase(result, baseContract = defaultContract()) {
       "Notes the owner wrote below the managed markers survive the move and the refresh";
     const markersLabel =
       "After the refresh AGENTS.md holds one managed section with the Colony markers and no old marker";
-    const endMarker = "<!-- END COLONY MANAGED -->";
-    const beginMarker = "<!-- BEGIN COLONY MANAGED";
+    const endMarker = "<!-- END SIGNAL STORY MANAGED -->";
+    const beginMarker = "<!-- BEGIN SIGNAL STORY MANAGED";
     const count = (text, needle) => text.split(needle).length - 1;
     rows.push(
       problems.length

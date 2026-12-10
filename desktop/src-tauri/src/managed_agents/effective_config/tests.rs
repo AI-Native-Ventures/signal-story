@@ -235,7 +235,7 @@ fn linked_colony_credits_selection_uses_the_instance_free_model() {
 
     let cfg = resolve_effective_config(&rec, &defs, &g)
         .require_resolved()
-        .expect("linked Colony credits selection resolves");
+        .expect("linked Signal Story credits selection resolves");
 
     assert_eq!(cfg.provider.value.as_deref(), Some("colony-credits"));
     assert_eq!(cfg.provider.source, ConfigSource::InstanceLegacy);
@@ -259,7 +259,7 @@ fn linked_colony_credits_without_instance_model_does_not_reuse_persona_model() {
 
     let cfg = resolve_effective_config(&rec, &defs, &global(None, None))
         .require_resolved()
-        .expect("linked Colony credits selection resolves");
+        .expect("linked Signal Story credits selection resolves");
 
     assert_eq!(cfg.provider.value.as_deref(), Some("colony-credits"));
     assert_eq!(cfg.model.value, None);
@@ -819,7 +819,7 @@ fn legacy_env_sniff_ignores_user_openai_on_same_local_port() {
     assert_eq!(
         resolve_effective_relay_mesh_model_id(&rec, &[], &global(None, None)),
         None,
-        "a real user key on the mesh port must not be mistaken for Buzz's preset"
+        "a real user key on the mesh port must not be mistaken for Signal Story's preset"
     );
 }
 

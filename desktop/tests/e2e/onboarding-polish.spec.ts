@@ -93,13 +93,13 @@ for (const size of sizes) {
     await completeR17BusinessSetup(page);
     await page.getByTestId("onboarding-mode-own").click();
     await page
-      .getByRole("radio", { name: "Colony Agent", exact: true })
+      .getByRole("radio", { name: "Signal Story Agent", exact: true })
       .click();
     await expect(page.getByTestId("onboarding-test-connection")).toBeEnabled();
     await page.getByTestId("onboarding-test-connection").click();
     await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
     await page
-      .getByRole("button", { name: "Open my Colony", exact: true })
+      .getByRole("button", { name: "Open my Signal Story", exact: true })
       .click();
     await expect(page.getByTestId("chat-title")).toContainText("Welcome");
     await expect
@@ -116,7 +116,7 @@ for (const size of sizes) {
     await page.evaluate(() =>
       window.__BUZZ_E2E_EMIT_MOCK_MESSAGE__?.({
         channelName: "Welcome",
-        content: "Welcome to Colony. What would you like to work on?",
+        content: "Welcome to Signal Story. What would you like to work on?",
         pubkey: "f".repeat(64),
       }),
     );
@@ -125,7 +125,7 @@ for (const size of sizes) {
     await capture(page, `welcome-${size.width}`);
     const row = page
       .getByTestId("message-row")
-      .filter({ hasText: "Welcome to Colony" })
+      .filter({ hasText: "Welcome to Signal Story" })
       .first();
     await expect(row).toBeVisible();
     await waitForAnimations(page);

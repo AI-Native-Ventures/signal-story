@@ -28,7 +28,7 @@ use crate::acp::AcpError;
 pub const ROUTE_VAR: &str = "COLONY_CLOUD_ROUTE";
 /// Value of [`ROUTE_VAR`] for OpenCode's free model.
 pub const ROUTE_OPENCODE_FREE: &str = "openCodeFree";
-/// Value of [`ROUTE_VAR`] for the OpenRouter free models behind the Colony
+/// Value of [`ROUTE_VAR`] for the OpenRouter free models behind the Signal Story
 /// gateway.
 pub const ROUTE_OPENROUTER_FREE: &str = "openrouterFree";
 
@@ -50,7 +50,7 @@ pub enum Route {
     Other,
     /// OpenCode's free model.
     OpenCodeFree,
-    /// The OpenRouter free models behind the Colony gateway.
+    /// The OpenRouter free models behind the Signal Story gateway.
     OpenrouterFree,
 }
 

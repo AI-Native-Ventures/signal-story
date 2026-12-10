@@ -221,14 +221,14 @@ export async function installHireFixture(
           acpRuntimesCatalog: [
             {
               id: "buzz-agent",
-              label: "Colony Agent",
+              label: "Signal Story Agent",
               avatar_url: "",
               availability: "not_installed",
               command: null,
               binary_path: null,
               default_args: [],
               mcp_command: null,
-              install_hint: "Ships with the Colony desktop app.",
+              install_hint: "Ships with the Signal Story desktop app.",
               install_instructions_url: "https://colony.global",
               can_auto_install: false,
               requires_external_cli: false,

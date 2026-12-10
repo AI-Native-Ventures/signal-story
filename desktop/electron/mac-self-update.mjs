@@ -122,14 +122,14 @@ export async function verifyExtractedApp({
   } catch (error) {
     throw new UpdateRefusedError(
       "bad-bundle",
-      "The downloaded update is not a Colony app, so it was not installed.",
+      "The downloaded update is not a Signal Story app, so it was not installed.",
       { cause: error },
     );
   }
   if (bundleId !== expectedBundleId) {
     throw new UpdateRefusedError(
       "bundle-id",
-      "The downloaded update is not Colony, so it was not installed.",
+      "The downloaded update is not Signal Story, so it was not installed.",
     );
   }
   if (version !== expectedVersion) {
@@ -389,7 +389,7 @@ export function createMacSelfUpdater({
     if (!bundlePath) {
       throw new UpdateRefusedError(
         "not-a-bundle",
-        "Colony cannot update itself from here.",
+        "Signal Story cannot update itself from here.",
       );
     }
     await discardStaged();
@@ -435,7 +435,7 @@ export function createMacSelfUpdater({
       if (apps.length !== 1 || entries.length !== 1) {
         throw new UpdateRefusedError(
           "bad-bundle",
-          "The downloaded update is not a single Colony app, so it was not installed.",
+          "The downloaded update is not a single Signal Story app, so it was not installed.",
         );
       }
       const appPath = posix.join(extractedDir, apps[0]);
@@ -443,7 +443,7 @@ export function createMacSelfUpdater({
       if (!info.isDirectory()) {
         throw new UpdateRefusedError(
           "bad-bundle",
-          "The downloaded update is not a Colony app, so it was not installed.",
+          "The downloaded update is not a Signal Story app, so it was not installed.",
         );
       }
 
@@ -488,7 +488,7 @@ export function createMacSelfUpdater({
       if (!location.ok) {
         throw new UpdateRefusedError(
           "location",
-          "Colony can no longer replace itself from here, so the update was not installed.",
+          "Signal Story can no longer replace itself from here, so the update was not installed.",
         );
       }
       // The folder sat on disk since it was checked; check it again before use.

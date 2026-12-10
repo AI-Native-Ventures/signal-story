@@ -374,7 +374,15 @@ mod tests {
             default: json!("a"),
         };
         assert!(d.validate(&json!("b")).is_ok());
-        for bad in [json!("c"), json!(""), json!(1), json!(null)] {
+        // Exact and case-sensitive: "A" is not "a".
+        for bad in [
+            json!("c"),
+            json!("A"),
+            json!("B"),
+            json!(""),
+            json!(1),
+            json!(null),
+        ] {
             assert_eq!(
                 d.validate(&bad),
                 Err(ValueError::TypeMismatch {

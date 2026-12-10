@@ -44,7 +44,7 @@ export const MOCK_BUILTIN_ACCESS: Record<string, Record<string, unknown>> = {
     cost: "Covered by subscription",
   },
   credits: {
-    name: "Colony credits",
+    name: "Signal Story credits",
     category: "credits",
     usedFor: "AI work for agents",
     cost: "Uses your credits",

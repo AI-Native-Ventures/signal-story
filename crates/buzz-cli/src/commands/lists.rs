@@ -588,7 +588,7 @@ async fn cmd_get(client: &BuzzClient, list: &str) -> Result<(), CliError> {
     Ok(())
 }
 
-/// The Colony title of a template, when the template list can be read.
+/// The Signal Story title of a template, when the template list can be read.
 async fn template_title(client: &BuzzClient, template: &TemplateRef) -> Option<String> {
     let templates = fetch_templates(client).await.ok()?;
     templates

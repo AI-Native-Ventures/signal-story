@@ -48,7 +48,7 @@ async function seedWorkspace(
         JSON.stringify([
           {
             id: "workspace-header-icon",
-            name: "Colony",
+            name: "Signal Story",
             relayUrl,
             pubkey,
             addedAt: "2026-01-01T00:00:00.000Z",
@@ -67,7 +67,7 @@ async function seedWorkspace(
         window.localStorage.setItem(
           `colony-business-profile.v1:${"workspace-header-icon"}`,
           JSON.stringify({
-            name: "Colony",
+            name: "Signal Story",
             website,
             description: "",
             logoDataUrl: null,

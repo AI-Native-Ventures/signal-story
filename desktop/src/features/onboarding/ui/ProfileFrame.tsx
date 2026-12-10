@@ -60,8 +60,8 @@ export function ProfileDoneCard({ name }: { name: string }) {
           What should we call you?
         </h2>
         <p className="c3fr-lede c3fr-lede-card">
-          Pick the name people and agents will see in Colony. You can change it
-          anytime.
+          Pick the name people and agents will see in Signal Story. You can
+          change it anytime.
         </p>
       </div>
       <div className="c3fr-field-group">

@@ -608,7 +608,7 @@ test("conversation size and accessibility text size keep their own scopes", asyn
     .toBe("larger");
 });
 
-test("settings nav keeps its row geometry with Colony selection (light)", async ({
+test("settings nav keeps its row geometry with Signal Story selection (light)", async ({
   page,
 }) => {
   await seedTheme(page, "buzz");
@@ -657,7 +657,9 @@ test("settings nav keeps its row geometry with Colony selection (light)", async 
   await sidebar.screenshot({ path: `${SHOTS}/06-settings-nav-light.png` });
 });
 
-test("settings nav uses Buzz active pill + hover (dark)", async ({ page }) => {
+test("settings nav uses Signal Story active pill + hover (dark)", async ({
+  page,
+}) => {
   await seedTheme(page, "buzz-dark");
   await installMockBridge(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -786,7 +788,9 @@ for (const { mode, theme } of [
   { mode: "light" as const, theme: "github-light" },
   { mode: "dark" as const, theme: "github-dark" },
 ]) {
-  test(`${theme} ignores the Buzz prominent preference`, async ({ page }) => {
+  test(`${theme} ignores the Signal Story prominent preference`, async ({
+    page,
+  }) => {
     await seedTheme(page, theme);
     await page.addInitScript(
       ({ key }) => window.localStorage.setItem(key, "true"),
@@ -932,7 +936,7 @@ test("glass controls are disabled on Linux", async ({ page }) => {
     });
     Object.defineProperty(navigator, "userAgent", {
       configurable: true,
-      get: () => "Buzz Desktop Linux",
+      get: () => "Signal Story Desktop Linux",
     });
   }, GLASS_BACKGROUND_STORAGE_KEY);
   await installMockBridge(page);
@@ -963,7 +967,7 @@ test("glass controls are disabled on Linux", async ({ page }) => {
     .toBe("true");
 });
 
-test("glass keeps a non-Buzz theme sidebar tint", async ({ page }) => {
+test("glass keeps a non-Signal Story theme sidebar tint", async ({ page }) => {
   await seedTheme(page, "rose-pine-dawn");
   await page.addInitScript(() => {
     window.localStorage.setItem("buzz-glass-background", "true");
@@ -1070,7 +1074,7 @@ test("colour mode applies live without a reload", async ({ page }) => {
   await expectBuzzGradientPaint(page, "light");
 });
 
-test("Buzz follows native system theme changes without a reload", async ({
+test("Signal Story follows native system theme changes without a reload", async ({
   page,
 }) => {
   await seedTheme(page, "buzz", true);

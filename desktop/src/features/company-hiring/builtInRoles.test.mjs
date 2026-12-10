@@ -66,7 +66,11 @@ test("built-in roles are valid, distinct role packs in plain words", () => {
       false,
       `${entry.displayName} has an em dash`,
     );
-    assert.equal(/buzz/i.test(text), false, `${entry.displayName} says Buzz`);
+    assert.equal(
+      /buzz/i.test(text),
+      false,
+      `${entry.displayName} says Signal Story`,
+    );
   }
   assert.deepEqual(
     BUILT_IN_ROLES.slice(0, 3).map((entry) => entry.displayName),

@@ -6,11 +6,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home"
 export BUZZ_TEST_PLATFORM=Darwin
-mkdir -p "$HOME/Library/Application Support/xyz.block.buzz.app.dev.example"
-mkdir -p "$HOME/Library/Application Support/xyz.block.buzz.app.dev.other"
-mkdir -p "$HOME/Library/Application Support/xyz.block.buzz.app"
-mkdir -p "$HOME/.buzz-dev"
-touch "$HOME/.buzz-dev/keep"
+mkdir -p "$HOME/Library/Application Support/za.co.signalstory.admin.dev.example"
+mkdir -p "$HOME/Library/Application Support/za.co.signalstory.admin.dev.other"
+mkdir -p "$HOME/Library/Application Support/za.co.signalstory.admin"
+mkdir -p "$HOME/.signal-story-dev"
+touch "$HOME/.signal-story-dev/keep"
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/security" <<'MOCK'
 #!/usr/bin/env bash
@@ -21,16 +21,16 @@ chmod +x "$tmp/bin/security"
 export PATH="$tmp/bin:$PATH"
 
 "$repo_root/scripts/reset-desktop-standalone-state.sh" \
-    xyz.block.buzz.app.dev.example buzz-desktop-dev.example
+    za.co.signalstory.admin.dev.example signal-story-admin-dev.example
 
-[[ ! -e "$HOME/Library/Application Support/xyz.block.buzz.app.dev.example" ]]
-[[ -d "$HOME/Library/Application Support/xyz.block.buzz.app.dev.other" ]]
-[[ -d "$HOME/Library/Application Support/xyz.block.buzz.app" ]]
-[[ -f "$HOME/.buzz-dev/keep" ]]
-grep -Fx -- "delete-generic-password -s buzz-desktop-dev.example" "$HOME/security-calls" >/dev/null
+[[ ! -e "$HOME/Library/Application Support/za.co.signalstory.admin.dev.example" ]]
+[[ -d "$HOME/Library/Application Support/za.co.signalstory.admin.dev.other" ]]
+[[ -d "$HOME/Library/Application Support/za.co.signalstory.admin" ]]
+[[ -f "$HOME/.signal-story-dev/keep" ]]
+grep -Fx -- "delete-generic-password -s signal-story-admin-dev.example" "$HOME/security-calls" >/dev/null
 
 if "$repo_root/scripts/reset-desktop-standalone-state.sh" \
-    xyz.block.buzz.app buzz-desktop >/dev/null 2>&1; then
+    za.co.signalstory.admin signal-story-admin >/dev/null 2>&1; then
     echo "expected production scope guard to reject reset" >&2
     exit 1
 fi

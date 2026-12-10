@@ -205,7 +205,7 @@ test.describe("Business records use the relay's business id", () => {
     await page.goto("/#/discovery", { waitUntil: "domcontentloaded" });
     const dialog = await startCampaign(page);
     await expect(dialog.getByRole("alert")).toContainText(
-      "Colony could not confirm which business this is.",
+      "Signal Story could not confirm which business this is.",
     );
     await expect(page.getByTestId("w10-campaign-page")).toHaveCount(0);
     expect(await searchCalls(page)).toHaveLength(0);
@@ -241,7 +241,7 @@ test.describe("Business records use the relay's business id", () => {
       timeout: 15_000,
     });
     await expect(alert).toContainText(
-      "Colony could not confirm which business this is.",
+      "Signal Story could not confirm which business this is.",
     );
     await expect(page.getByTestId("w10-leads-page")).toHaveCount(0);
 

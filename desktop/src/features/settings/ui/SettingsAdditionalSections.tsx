@@ -31,7 +31,7 @@ function FeedbackLauncher() {
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <SettingsOptionGroup title="Help improve Colony">
+      <SettingsOptionGroup title="Help improve Signal Story">
         <SettingsOptionRow>
           <p className="text-sm text-muted-foreground">
             Share feedback with the team.
@@ -56,7 +56,7 @@ export function FeedbackSettingsPanel() {
     <section className="min-w-0" data-testid="settings-feedback">
       <SettingsSectionHeader
         title="Send feedback"
-        description="Share a note with the Colony team."
+        description="Share a note with the Signal Story team."
       />
       <FeedbackLauncher />
     </section>

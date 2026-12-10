@@ -98,6 +98,7 @@ test("the sandbox denies every real product folder, the keychains and the securi
   // The policy must name the old and the new product folder under the REAL home.
   assert.ok(policy.includes(`${REAL}/.buzz"`));
   assert.ok(policy.includes(`${REAL}/.colony"`));
+  assert.ok(policy.includes(`${REAL}/.signal-story"`));
 });
 
 test("assertFreshHome rejects anything that could reach real data", () => {
@@ -119,7 +120,7 @@ test("assertFreshHome rejects anything that could reach real data", () => {
     () => assertFreshHome({ home: "relative", realHome: REAL }),
     /absolute/u,
   );
-  for (const name of [".buzz", ".colony"])
+  for (const name of [".buzz", ".colony", ".signal-story"])
     assert.throws(
       () => assertFreshHome({ home: ok, realHome: REAL, existing: [name] }),
       /already contains/u,

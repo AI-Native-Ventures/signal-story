@@ -30,16 +30,16 @@ export function createInstallerConfig({
 
   const artifactLabel = signed ? "SIGNED" : "UNSIGNED";
   const config = {
-    appId: "xyz.block.buzz.app.electron",
-    productName: "Colony",
+    appId: "za.co.signalstory.admin.electron",
+    productName: "Signal Story",
     asar: true,
     electronUpdaterCompatibility: ">= 2.16",
-    artifactName: `Colony-\${version}-${arch}-${artifactLabel}.\${ext}`,
+    artifactName: `Signal-Story-\${version}-${arch}-${artifactLabel}.\${ext}`,
     directories: { output: path.join(desktopPath, "dist-electron", "release") },
     publish: [
       {
         provider: "generic",
-        url: "https://github.com/AI-Native-Ventures/colony-ai/releases/latest/download/",
+        url: "https://github.com/AI-Native-Ventures/signal-story/releases/latest/download/",
       },
     ],
     [target.flag]: {
@@ -98,7 +98,7 @@ async function main(args) {
     desktop,
     "dist-electron",
     `${platform}-${arch}`,
-    ...(target.appBundle ? ["Colony.app"] : []),
+    ...(target.appBundle ? ["Signal Story.app"] : []),
   );
   const temporaryDirectory = await mkdtemp(
     path.join(os.tmpdir(), "colony-electron-builder-"),

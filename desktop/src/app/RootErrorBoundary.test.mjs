@@ -55,11 +55,11 @@ test("ThemeProvider renders defaults when localStorage reads are denied", async 
     createElement(
       ThemeProvider,
       { defaultTheme: "buzz" },
-      createElement("p", null, "Buzz is visible"),
+      createElement("p", null, "Signal Story is visible"),
     ),
   );
 
-  assert.ok(screen.getByText("Buzz is visible"));
+  assert.ok(screen.getByText("Signal Story is visible"));
 });
 
 test("root boundary shows recovery UI without exposing error details", async () => {
@@ -77,7 +77,7 @@ test("root boundary shows recovery UI without exposing error details", async () 
     createElement(RootErrorBoundary, null, createElement(ThrowingProvider)),
   );
 
-  assert.ok(screen.getByText("Colony failed to start"));
+  assert.ok(screen.getByText("Signal Story failed to start"));
   assert.ok(screen.getByRole("button", { name: "Reload" }));
   assert.equal(document.body.textContent.includes(diagnostic), false);
   assert.match(document.body.textContent, /contact support/i);

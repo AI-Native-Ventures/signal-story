@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 
 pub(crate) fn buzz_managed_npm_prefix() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join("Colony").join("node-tools"))
+    dirs::data_dir().map(|dir| dir.join("Signal Story").join("node-tools"))
 }
 
 const BUZZ_MANAGED_NODE_VERSION: &str = "v24.18.0";
 
 pub(crate) fn buzz_managed_node_root() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join("Colony").join("runtimes").join("node"))
+    dirs::data_dir().map(|dir| dir.join("Signal Story").join("runtimes").join("node"))
 }
 
 pub(crate) fn buzz_managed_node_bin_dir() -> Option<PathBuf> {
@@ -87,7 +87,7 @@ pub(crate) fn managed_opencode_platform() -> Option<&'static str> {
 pub(crate) fn buzz_managed_opencode_dir() -> Option<PathBuf> {
     let platform = managed_opencode_platform()?;
     dirs::data_dir().map(|dir| {
-        dir.join("Colony")
+        dir.join("Signal Story")
             .join("runtimes")
             .join("opencode")
             .join(MANAGED_OPENCODE_VERSION)
@@ -99,7 +99,7 @@ pub(crate) fn buzz_managed_opencode_dir() -> Option<PathBuf> {
 pub(crate) fn buzz_managed_codex_dir() -> Option<PathBuf> {
     let platform = managed_codex_platform()?;
     dirs::data_dir().map(|dir| {
-        dir.join("Colony")
+        dir.join("Signal Story")
             .join("runtimes")
             .join("codex")
             .join(MANAGED_CODEX_RUNTIME_VERSION)
@@ -263,7 +263,7 @@ mod tests {
         };
         let text = dir.to_string_lossy().replace('\\', "/");
         assert!(
-            text.contains("/Colony/runtimes/opencode/v1.19.2/"),
+            text.contains("/Signal Story/runtimes/opencode/v1.19.2/"),
             "{text}"
         );
     }
@@ -300,7 +300,7 @@ mod tests {
         if let Some(dir) = buzz_managed_codex_dir() {
             let text = dir.to_string_lossy().replace('\\', "/");
             assert!(
-                text.contains("/Colony/runtimes/codex/codex-acp-2.1.1-codex-0.159.1/"),
+                text.contains("/Signal Story/runtimes/codex/codex-acp-2.1.1-codex-0.159.1/"),
                 "{text}"
             );
         }

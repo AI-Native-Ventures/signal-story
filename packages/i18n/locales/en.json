@@ -109,6 +109,100 @@
       "step": "{n} of {total}"
     }
   },
+  "lead": {
+    "actions": {
+      "goToOutreach": "Go to Outreach",
+      "makeClient": "Make client",
+      "markLost": "Mark as lost",
+      "openChat": "Open chat",
+      "recordActivity": "Record activity"
+    },
+    "breadcrumb": {
+      "all": "All leads",
+      "discovery": "Lead discovery",
+      "label": "Lead"
+    },
+    "contact": {
+      "address": "Address",
+      "none": "None",
+      "owner": "Owner",
+      "title": "Contact",
+      "website": "Website"
+    },
+    "conversation": {
+      "note": "Note",
+      "noteError": "The note was not saved. Your text is still here, try again.",
+      "notePlaceholder": "Call note, or anything worth keeping",
+      "timeline": "Conversation timeline",
+      "title": "Conversation and qualification"
+    },
+    "lost": {
+      "body": "Pick the reason. The lead moves to Lost and can be reopened later.",
+      "cancel": "Cancel",
+      "confirm": "Mark as lost",
+      "eyebrow": "Mark as lost",
+      "reasons": "Reason",
+      "title": "Why is {name} lost?"
+    },
+    "month": {
+      "long": {
+        "apr": "April",
+        "aug": "August",
+        "dec": "December",
+        "feb": "February",
+        "jan": "January",
+        "jul": "July",
+        "jun": "June",
+        "mar": "March",
+        "may": "May",
+        "nov": "November",
+        "oct": "October",
+        "sep": "September"
+      },
+      "short": {
+        "apr": "Apr",
+        "aug": "Aug",
+        "dec": "Dec",
+        "feb": "Feb",
+        "jan": "Jan",
+        "jul": "Jul",
+        "jun": "Jun",
+        "mar": "Mar",
+        "may": "May",
+        "nov": "Nov",
+        "oct": "Oct",
+        "sep": "Sep"
+      }
+    },
+    "opportunity": {
+      "commission": "If she gets the payment",
+      "nextStep": "Next step",
+      "plan": "Plan",
+      "stage": "Stage",
+      "title": "Opportunity",
+      "with": "With"
+    },
+    "source": {
+      "campaign": "Campaign",
+      "found": "Found",
+      "foundOn": "Found on",
+      "title": "Source"
+    },
+    "today": "Today",
+    "whatsapp": {
+      "firstMessage": "First message",
+      "number": "Number",
+      "replyWindow": "Reply window",
+      "title": "WhatsApp"
+    },
+    "why": {
+      "online": "Online today",
+      "preview": "Preview",
+      "rating": "Google rating",
+      "title": "Why this business"
+    },
+    "withName": "With {name}"
+  },
   "lists": {
     "breadcrumb": {
       "label": "Breadcrumb",
@@ -241,956 +335,6 @@
       "said": "They said",
       "title": "Stop list",
       "when": "When"
-    }
-  },
-  "shells": {
-    "adminNav": {
-      "groups": {
-        "gettingClients": "Getting clients",
-        "keepingClients": "Keeping clients",
-        "runningIt": "Running it"
-      },
-      "items": {
-        "agents": "Agents",
-        "channels": "Channels",
-        "clients": "Clients",
-        "entrepreneurs": "Entrepreneurs",
-        "home": "Home",
-        "leads": "Lead discovery",
-        "needs": "Needs a person",
-        "outreach": "Outreach",
-        "pipeline": "Pipeline",
-        "posts": "Posts",
-        "previews": "Previews",
-        "requests": "Requests",
-        "revenue": "Revenue",
-        "settings": "Settings",
-        "setup": "Setup"
-      },
-      "label": "Admin",
-      "withCount": "{label}, {count}"
-    },
-    "brand": {
-      "name": "Signal Story"
-    },
-    "tabBar": {
-      "label": "Main"
-    },
-    "topBar": {
-      "account": "My account",
-      "alerts": "Alerts",
-      "alertsUnread": "Alerts, {count} new",
-      "back": "Back",
-      "call": "Call",
-      "help": "Help with this screen"
-    },
-    "settingsLayout": {
-      "items": {
-        "addons": "Add-ons",
-        "biz": "Business details",
-        "computer": "This computer",
-        "connections": "Connections",
-        "entrepreneurs": "Entrepreneurs",
-        "guide": "Training and guide",
-        "log": "Activity log",
-        "messages": "Messages",
-        "numbers": "Sending numbers",
-        "pay": "Commission and billing",
-        "payfast": "Payment provider",
-        "people": "People and access",
-        "plans": "Plans and prices",
-        "profile": "My profile",
-        "rules": "Rules and timers"
-      },
-      "label": "Settings",
-      "title": "Settings"
-    }
-  },
-  "signIn": {
-    "adminsOnly": "For Signal Story admins only.",
-    "checking": "Checking this computer",
-    "email": {
-      "label": "Email",
-      "placeholder": "you@signalstory.co.za"
-    },
-    "error": {
-      "deviceInUse": "This computer is already signed in as someone else. Sign them out there first.",
-      "invalidEmail": "Enter a valid email address.",
-      "keyUnavailable": "This computer's key is not available. Restart Signal Story and try again.",
-      "offline": "Signal Story could not be reached. Check your internet and try again.",
-      "serverTrouble": "Signal Story is having trouble. Try again in a minute.",
-      "slowDown": "Too many requests. Try again shortly.",
-      "somethingWrong": "Something went wrong. Try again.",
-      "tooManyLinks": "Too many links for this address. Try again later.",
-      "tooSoon": "A link was just sent. Try again in 30 seconds."
-    },
-    "expired": {
-      "action": "Send a new link",
-      "body": "Sign-in links work once, for 15 minutes.",
-      "title": "This link has expired"
-    },
-    "send": "Email me a link to sign in",
-    "sent": {
-      "again": "Send again",
-      "againIn": "Send again in {seconds}s",
-      "bodyEnd": "It works for 15 minutes.",
-      "bodyStart": "We sent a sign-in link to",
-      "differentEmail": "Use a different email",
-      "title": "Check your email",
-      "waiting": "While waiting"
-    },
-    "title": "Sign in",
-    "unreachable": {
-      "offline": "Signal Story could not be reached. Check your internet connection.",
-      "other": "Signal Story gave an answer this app could not read.",
-      "server": "Signal Story is having trouble. This is not caused by your computer.",
-      "stopped": "Still not reachable. Try again when you are ready.",
-      "title": "Can't reach Signal Story",
-      "tryAgain": "Try again",
-      "trying": "Trying again",
-      "waiting": "Trying again by itself shortly."
-    }
-  },
-  "status": {
-    "agents": {
-      "bookkeeper": "Bookkeeper",
-      "designer": "Designer",
-      "messenger": "Messenger",
-      "publisher": "Publisher",
-      "scout": "Scout",
-      "success": "Success",
-      "support": "Support"
-    },
-    "audio": {
-      "pause": "Pause",
-      "play": "Play",
-      "position": "Position in the voice note",
-      "positionText": "{time} of {total}"
-    },
-    "checking": "Checking",
-    "connected": "Connected",
-    "done": "Done",
-    "needsAttention": "Needs attention",
-    "notConnected": "Not connected",
-    "offline": "Offline",
-    "online": "Online",
-    "standingBy": "Standing by"
-  },
-  "surfaces": {
-    "media": {
-      "details": "Details",
-      "select": "Select",
-      "selected": "Selected"
-    },
-    "modal": {
-      "close": "Close"
-    },
-    "notice": {
-      "lead": {
-        "attention": "Heads up:",
-        "danger": "Problem:",
-        "dark": "Notice:",
-        "info": "Note:",
-        "success": "Done:"
-      }
-    }
-  },
-  "test": {
-    "hello": "Hello {name}"
-  },
-  "addLead": {
-    "cancel": "Cancel",
-    "duplicate": {
-      "notice": "This business already exists in Leads.",
-      "open": "Open the existing record"
-    },
-    "eyebrow": "Add lead",
-    "fields": {
-      "businessName": "Business name",
-      "contactName": "Contact name",
-      "email": "Email",
-      "industry": "Industry",
-      "location": "Location",
-      "website": "Website",
-      "whatsapp": "WhatsApp number"
-    },
-    "optional": "Optional",
-    "submit": "Add lead",
-    "title": "Add a business to Leads."
-  },
-  "leadsList": {
-    "actions": {
-      "batch": "View batch",
-      "chat": "Open chat",
-      "client": "Open client",
-      "review": "Review lead"
-    },
-    "addLead": "Add lead",
-    "columns": {
-      "business": "Business",
-      "contact": "Contact",
-      "nextStep": "Next step",
-      "planMonth": "Plan a month",
-      "stage": "Stage",
-      "whatsapp": "WhatsApp"
-    },
-    "contact": "{name}, {phone}",
-    "filters": {
-      "anyCampaign": "Any campaign",
-      "anyLocation": "Any location",
-      "anyWhatsapp": "Any WhatsApp status"
-    },
-    "findProspects": "Find prospects",
-    "nextStepNone": "None",
-    "pager": {
-      "next": "Next",
-      "previous": "Previous",
-      "range": "{from} to {to} of {total}"
-    },
-    "planMonth": "R{amount}",
-    "planMonthNone": "Not set",
-    "search": "Search leads",
-    "stages": {
-      "all": "All stages",
-      "lost": "Lost",
-      "notContacted": "Not contacted",
-      "offerSent": "Offer sent",
-      "paying": "Paying",
-      "previewSent": "Preview sent",
-      "saidBuildIt": "Said Build it",
-      "withEntrepreneur": "With an entrepreneur"
-    },
-    "stagesLabel": "Stages",
-    "table": {
-      "label": "Leads"
-    },
-    "tabs": {
-      "campaigns": "Campaigns",
-      "discover": "Discover",
-      "label": "Lead discovery sections",
-      "leads": "Leads"
-    },
-    "title": "Lead discovery",
-    "whatsapp": {
-      "inBatch": "In batch",
-      "optedOut": "Opted out",
-      "replied": "Replied",
-      "sent": "Sent"
-    }
-  },
-  "campaign": {
-    "band": {
-      "possible": "Possible fit",
-      "strong": "Strong fit"
-    },
-    "breadcrumb": {
-      "campaigns": "Campaigns",
-      "discovery": "Lead discovery"
-    },
-    "budget": {
-      "label": "Budget used",
-      "line": "R{spent} of R{cap}"
-    },
-    "cancel": {
-      "body": "Scout finishes the batch it is working on, then stops. The prospects found so far stay here.",
-      "confirm": "Yes, cancel search",
-      "keep": "Keep searching",
-      "title": "Cancel this search?"
-    },
-    "cancelSearch": "Cancel search",
-    "col": {
-      "actions": "Actions",
-      "business": "Business",
-      "fit": "Fit",
-      "location": "Location",
-      "status": "Status"
-    },
-    "export": "Export",
-    "filter": {
-      "accepted": "Accepted leads",
-      "all": "All prospects",
-      "label": "Prospect filter",
-      "pending": "Not yet accepted",
-      "strong": "Strong fit, 85 and up"
-    },
-    "found": {
-      "label": "Prospects found",
-      "of": "of {goal}"
-    },
-    "newSearch": "New search",
-    "open": "Open profile",
-    "page": {
-      "next": "Next",
-      "previous": "Previous",
-      "range": "{from} to {to} of {total}"
-    },
-    "pause": "Pause",
-    "resume": "Resume",
-    "search": {
-      "label": "Search prospects",
-      "placeholder": "Search prospects"
-    },
-    "searchTags": "Picked search tags",
-    "selectAll": "Select all prospects",
-    "selectRow": "Select {name}",
-    "selection": {
-      "accept": "Accept as leads",
-      "clear": "Clear selection",
-      "count": "{count} prospects selected",
-      "discuss": "Discuss with Scout",
-      "one": "1 prospect selected"
-    },
-    "sort": "Best fit",
-    "state": {
-      "cancelled": "Search cancelled",
-      "complete": "Search complete",
-      "finding": "Finding prospects",
-      "paused": "Search paused"
-    },
-    "status": {
-      "accepted": "Accepted lead",
-      "pending": "Not yet accepted"
-    },
-    "tabs": {
-      "conversation": "Conversation",
-      "label": "Campaign pages",
-      "prospects": "Prospects",
-      "search": "Search and budget"
-    },
-    "tags": {
-      "label": "Tags for {name}"
-    },
-    "website": {
-      "facebook": "Facebook only",
-      "good": "Good website",
-      "none": "No website",
-      "old": "Old website"
-    },
-    "widen": {
-      "newWith": "New campaign with these",
-      "title": "Widen this search"
-    }
-  },
-  "pipeline": {
-    "campaigns": {
-      "all": "All campaigns",
-      "columns": {
-        "buildIt": "Say Build it",
-        "campaign": "Campaign",
-        "costPerClient": "Cost per client",
-        "found": "Found",
-        "offerToPaying": "Offer to paying",
-        "offersSent": "Offers sent",
-        "paying": "Paying",
-        "previews": "Previews"
-      },
-      "label": "Campaigns",
-      "none": "None",
-      "title": "By campaign"
-    },
-    "column": {
-      "back": "Move back a stage",
-      "joined": "{count} joined this month",
-      "more": "{count} more",
-      "moveOn": "{percent}% move on",
-      "next": "Move to the next stage",
-      "stuck": "{count} stuck"
-    },
-    "gettingClients": "Getting clients",
-    "header": "{count} in the pipeline, worth {worth} a month",
-    "keeping": {
-      "atRisk": {
-        "cancelling": "Asked to cancel",
-        "caption": "{failed} failed, {quiet} gone quiet, {cancelling} cancelling",
-        "failed": "Payment failed",
-        "label": "At risk now",
-        "quiet": "Has not opened the portal in 30 days",
-        "seeAll": "See all {count}",
-        "title": "At risk now"
-      },
-      "cohorts": {
-        "clients": "Clients",
-        "joinedIn": "Joined in",
-        "label": "Clients still paying, by the month they joined",
-        "month": "Month {n}",
-        "title": "Still paying, by the month they joined"
-      },
-      "collected": "Collected per client so far",
-      "left": {
-        "higher": "Higher than {month}",
-        "label": "Left this month",
-        "lower": "Lower than {month}",
-        "same": "Same as {month}"
-      },
-      "stayed": {
-        "caption": "{left} of {total} left",
-        "label": "Stayed this month"
-      },
-      "stillHere": {
-        "caption": "{kept} of {total}",
-        "label": "Still here after 3 months"
-      },
-      "title": "Keeping clients",
-      "whyTheyLeft": {
-        "reasons": {
-          "closedBusiness": "Closed the business",
-          "didNotUse": "Did not use it",
-          "tooExpensive": "Too expensive"
-        },
-        "title": "Why they left"
-      }
-    },
-    "move": {
-      "cancelled": "{name} was not moved.",
-      "dropped": "{name} moved to {stage}.",
-      "failed": "Could not move {name}. It is back in {stage}.",
-      "over": "{stage}, column {position} of {total}.",
-      "picked": "{name} picked up. Use the left and right arrow keys to choose a column, Space to drop, Escape to cancel.",
-      "role": "Draggable card"
-    },
-    "stages": {
-      "lost": "Lost",
-      "not_contacted": "Not contacted",
-      "offer_sent": "Offer sent",
-      "opened_not_paying": "Opened, not paying",
-      "paying": "Paying",
-      "preview_sent": "Preview sent",
-      "said_build_it": "Said Build it"
-    },
-    "stuck": {
-      "items": {
-        "offerIgnored": "Offer ignored 72 hours",
-        "openedQuiet": "Opened, quiet for 7 days",
-        "previewUnopened": "Preview unopened 72 hours"
-      },
-      "queue": "Open the call queue",
-      "title": "Stuck right now"
-    },
-    "title": "Pipeline",
-    "whereTheyStop": {
-      "reasons": {
-        "offerNotAnswered": "Offer sent, never answered",
-        "openedNotPaid": "Opened the preview, did not pay",
-        "previewNotOpened": "Preview sent, never opened"
-      },
-      "title": "Where they stop",
-      "value": "{percent}% stop here"
-    }
-  },
-  "industry": {
-    "breadcrumb": "Lead discovery",
-    "counts": "{sectors} sectors, {types} business types",
-    "empty": "No business types match.",
-    "fitsNow": "Fits us now",
-    "search": "Search business types",
-    "sectors": {
-      "all": "All types",
-      "label": "Sectors"
-    },
-    "selection": {
-      "find": "Find prospects",
-      "many": "{count} business types selected.",
-      "one": "1 business type selected.",
-      "view": "View selection"
-    }
-  },
-  "typeDetails": {
-    "aliases": "You might call it",
-    "alsoTry": "Also try",
-    "back": "Back to browsing",
-    "eyebrow": "Business type",
-    "find": "Find prospects",
-    "findIn": "Find this type in",
-    "showAll": "Show all {count}",
-    "tags": "Narrow the search. Pick up to 3 tags."
-  },
-  "testMode": {
-    "agentSwitch": "Test mode for {name}",
-    "banner": {
-      "off": "Test mode is off",
-      "on": "Test mode is on"
-    },
-    "block": {
-      "detail": "No messages, no charges, no live websites",
-      "lead": "Agents do the work but send nothing",
-      "switch": "On or off",
-      "title": "Test mode"
-    },
-    "confirm": {
-      "body": "Agents will send, charge and publish for real.",
-      "keep": "Keep test mode on",
-      "title": "Turn test mode off?",
-      "turnOff": "Turn it off"
-    },
-    "confirmAgent": {
-      "body": "{name} will send, charge and publish for real.",
-      "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
-      "title": "Turn test mode off for {name}?"
-    }
-  },
-  "lead": {
-    "actions": {
-      "goToOutreach": "Go to Outreach",
-      "makeClient": "Make client",
-      "markLost": "Mark as lost",
-      "openChat": "Open chat",
-      "recordActivity": "Record activity"
-    },
-    "breadcrumb": {
-      "all": "All leads",
-      "discovery": "Lead discovery",
-      "label": "Lead"
-    },
-    "contact": {
-      "address": "Address",
-      "none": "None",
-      "owner": "Owner",
-      "title": "Contact",
-      "website": "Website"
-    },
-    "conversation": {
-      "note": "Note",
-      "noteError": "The note was not saved. Your text is still here, try again.",
-      "notePlaceholder": "Call note, or anything worth keeping",
-      "timeline": "Conversation timeline",
-      "title": "Conversation and qualification"
-    },
-    "lost": {
-      "body": "Pick the reason. The lead moves to Lost and can be reopened later.",
-      "cancel": "Cancel",
-      "confirm": "Mark as lost",
-      "eyebrow": "Mark as lost",
-      "reasons": "Reason",
-      "title": "Why is {name} lost?"
-    },
-    "month": {
-      "long": {
-        "apr": "April",
-        "aug": "August",
-        "dec": "December",
-        "feb": "February",
-        "jan": "January",
-        "jul": "July",
-        "jun": "June",
-        "mar": "March",
-        "may": "May",
-        "nov": "November",
-        "oct": "October",
-        "sep": "September"
-      },
-      "short": {
-        "apr": "Apr",
-        "aug": "Aug",
-        "dec": "Dec",
-        "feb": "Feb",
-        "jan": "Jan",
-        "jul": "Jul",
-        "jun": "Jun",
-        "mar": "Mar",
-        "may": "May",
-        "nov": "Nov",
-        "oct": "Oct",
-        "sep": "Sep"
-      }
-    },
-    "opportunity": {
-      "commission": "If she gets the payment",
-      "nextStep": "Next step",
-      "plan": "Plan",
-      "stage": "Stage",
-      "title": "Opportunity",
-      "with": "With"
-    },
-    "source": {
-      "campaign": "Campaign",
-      "found": "Found",
-      "foundOn": "Found on",
-      "title": "Source"
-    },
-    "today": "Today",
-    "whatsapp": {
-      "firstMessage": "First message",
-      "number": "Number",
-      "replyWindow": "Reply window",
-      "title": "WhatsApp"
-    },
-    "why": {
-      "online": "Online today",
-      "preview": "Preview",
-      "rating": "Google rating",
-      "title": "Why this business"
-    },
-    "withName": "With {name}"
-  },
-  "p5": {
-    "application": {
-      "answers": {
-        "area": "Area",
-        "cameFrom": "Came from",
-        "confirmed": "{number}, confirmed",
-        "hours": "Hours a week",
-        "hoursWithNote": "{hours}, {note}",
-        "notConfirmed": "{number}, not confirmed",
-        "phone": "Phone",
-        "smartphone": "Smartphone with WhatsApp",
-        "sold": "Sold by phone before",
-        "soldWithNote": "Yes, {note}",
-        "speaks": "Speaks",
-        "title": "Her answers",
-        "whatsapp": "WhatsApp number"
-      },
-      "approve": "Approve",
-      "decline": "Decline",
-      "failed": "That did not go through. Try again.",
-      "full": "We are full. Use the waiting list or skip it.",
-      "room": {
-        "active": "Active now",
-        "activeOf": "{active} of {max}",
-        "none": "None",
-        "others": "Others in {area}",
-        "title": "Room",
-        "waiting": "Calls waiting, not shared out"
-      },
-      "steps": {
-        "agreement": "Signs the agreement",
-        "applied": "Applied",
-        "approval": "Your approval",
-        "calls": "{count} calls",
-        "lessons": "{count} lessons",
-        "payout": "Payout details",
-        "practice": "Practice call",
-        "title": "Steps to start",
-        "training": "Training",
-        "trial": "Trial calls"
-      },
-      "trail": {
-        "applications": "Applications",
-        "people": "Entrepreneurs"
-      },
-      "voice": {
-        "clear": "Clear and easy to follow",
-        "explained": "Explained the offer",
-        "nextStep": "Asked for a next step",
-        "no": "No",
-        "none": "No voice note",
-        "price": "Gave the price",
-        "pricePerMonth": "{price} a month",
-        "title": "Her voice note",
-        "yes": "Yes"
-      },
-      "waitingList": "Waiting list"
-    },
-    "applications": {
-      "copied": "Link copied",
-      "copyFailed": "The link was not copied. Try again.",
-      "copyLink": "Copy the apply link",
-      "empty": "No one here",
-      "filters": {
-        "declined": "Declined",
-        "joining": "Joining",
-        "label": "Show applicants",
-        "new": "New",
-        "waiting": "Waiting list"
-      },
-      "invite": "Invite",
-      "joining": {
-        "agreement": "Agreement",
-        "calls": "{done} of {of}",
-        "label": "People who are joining",
-        "lessons": "{done} of {of} lessons",
-        "notYet": "Not yet",
-        "nudge": "Nudge",
-        "nudgeFailed": "The reminder was not sent. Try again.",
-        "payout": "Payout details",
-        "person": "Person",
-        "practice": "Practice call",
-        "review": "Review calls",
-        "sent": "Sent {date}",
-        "title": "Joining",
-        "training": "Training",
-        "trial": "Trial calls"
-      },
-      "rating": {
-        "fair": "Fair",
-        "none": "Not scored yet",
-        "strong": "Strong",
-        "weak": "Weak"
-      },
-      "source": {
-        "apply": "Apply page",
-        "invite": "Your invite"
-      },
-      "table": {
-        "applicant": "Applicant",
-        "applied": "Applied",
-        "cameFrom": "Came from",
-        "hours": "Hours a week",
-        "label": "Applicants",
-        "open": "Open",
-        "speaks": "Speaks",
-        "voice": "Voice note"
-      },
-      "tiles": {
-        "active": "Active",
-        "activeOf": "{active} of {max}",
-        "full": "Full",
-        "joining": "Joining",
-        "new": "New",
-        "oldest": "Oldest: {age}",
-        "onTrial": "{count} on trial calls",
-        "room": "Room for {count} more",
-        "waiting": "Waiting list"
-      }
-    },
-    "entrepreneur": {
-      "agreement": {
-        "commission": "Commission",
-        "commissionValue": "{percent}% for each stage",
-        "notSigned": "Not signed",
-        "paidWhile": "Paid while",
-        "paidWhileValue": "The client keeps paying",
-        "signed": "Signed",
-        "signedOn": "Signed on",
-        "support": "Support pay",
-        "supportValue": "{amount} a client a month",
-        "title": "Agreement",
-        "upgrades": "Upgrades count",
-        "upgradesValue": "Only for clients he supports",
-        "view": "View agreement"
-      },
-      "calls": {
-        "business": "Business",
-        "open": "Open brief",
-        "reason": {
-          "askedForPerson": "Asked for a person",
-          "offerIgnored": "Offer ignored 72 hours",
-          "previewUnopened": "Preview unopened 72 hours"
-        },
-        "table": "His calls",
-        "title": "His calls",
-        "tries": "Tries",
-        "triesOf": "{tries} of {max}",
-        "viewLabel": "Show calls",
-        "views": {
-          "done": "Done this week",
-          "waiting": "Waiting"
-        },
-        "waiting": "Waiting",
-        "why": "Why"
-      },
-      "clients": {
-        "addOn": "Client added {addOn}",
-        "alsoSupport": "Also her support person",
-        "client": "Client",
-        "earns": "He earns",
-        "part": {
-          "brought": "Brought her in, {percent}%",
-          "label": "His part",
-          "payment": "Got the payment, {percent}%",
-          "paymentOf": "Got the payment, {percent}% of {of}",
-          "yesAndPayment": "Got the yes and the payment, {percent}%"
-        },
-        "pays": "Pays a month",
-        "status": "Status",
-        "status_paid": "Paid",
-        "status_paused": "Paused, not paying",
-        "table": "His clients",
-        "title": "His clients"
-      },
-      "contact": {
-        "area": "Area",
-        "bank": "Bank details",
-        "bankMissing": "Not given yet",
-        "bankOnFile": "On file",
-        "title": "Contact",
-        "whatsapp": "WhatsApp"
-      },
-      "give": {
-        "button": "Give him calls",
-        "failed": "No calls were given. Try again.",
-        "givenMany": "Gave him {count} calls",
-        "givenOne": "Gave him {count} call"
-      },
-      "message": "Message",
-      "pause": "Pause",
-      "pauseAsk": {
-        "body": "{name} gets no new calls until you start the calls again.",
-        "cancel": "Cancel",
-        "confirm": "Pause",
-        "failed": "He was not paused. Try again.",
-        "title": "Pause {name}?"
-      },
-      "payouts": {
-        "due": "Due {day}",
-        "paid": "Paid",
-        "title": "Payouts"
-      },
-      "tiles": {
-        "aMonth": "A month",
-        "bringsIn": "Brings in",
-        "clients": "Clients",
-        "closes": "Calls that close",
-        "earns": "Earns",
-        "earnsSplit": "{commission} commission, {support} support",
-        "noCloses": "None yet",
-        "oldest": "Oldest: {age}",
-        "waiting": "Calls waiting"
-      },
-      "trail": "Entrepreneurs"
-    },
-    "entrepreneurs": {
-      "format": {
-        "dayMonth": "{day} {month}",
-        "monthYear": "{month} {year}"
-      },
-      "oneIn": "1 in {n}",
-      "pager": {
-        "next": "Next",
-        "previous": "Previous",
-        "range": "{from} to {to} of {total}"
-      },
-      "payout": {
-        "commission": "Commission",
-        "due": "Due {day}",
-        "past": "Past payouts",
-        "review": "Review and pay",
-        "supportMany": "Support pay, {count} clients",
-        "supportOne": "Support pay, {count} client",
-        "title": "{month} payout"
-      },
-      "people": {
-        "chips": {
-          "active": "Active",
-          "everyone": "Everyone",
-          "joining": "Joining",
-          "label": "Show people",
-          "paused": "Paused"
-        },
-        "invite": "Invite",
-        "monthLabel": "Month",
-        "shareOutCalls": "Share out calls",
-        "shareOutFailed": "The calls were not shared out. Try again.",
-        "sort": {
-          "by": {
-            "callsWaiting": "calls waiting",
-            "clients": "clients",
-            "closedThisMonth": "closed this month",
-            "earns": "earns",
-            "name": "name"
-          },
-          "label": "Sort: {by}"
-        },
-        "table": {
-          "bringsIn": "Brings in a month",
-          "clients": "Clients",
-          "closed": "Closed this month",
-          "closes": "Closes",
-          "earns": "Earns a month",
-          "label": "People",
-          "last": "Last active",
-          "person": "Entrepreneur",
-          "status": "Status",
-          "supports": "Supports",
-          "waiting": "Calls waiting",
-          "week": "Calls this week"
-        },
-        "waitingBar": "{name}: {waiting} of {max} calls waiting"
-      },
-      "queue": {
-        "askedForPerson": "Asked for a person",
-        "calledNoAnswer": "Called 3 times, no answer",
-        "commissionQueries": "Commission queries",
-        "needsYou": "Needs you",
-        "notGiven": "Not given to anyone yet",
-        "offerIgnored": "Offer ignored 72 hours",
-        "open": "Open queue",
-        "previewUnopened": "Preview unopened 72 hours",
-        "shareOut": "Share out",
-        "title": "Call queue"
-      },
-      "tabs": {
-        "applications": "Applications",
-        "commission": "Commission",
-        "label": "Entrepreneurs pages",
-        "payouts": "Payouts",
-        "people": "People",
-        "support": "Support",
-        "trial": "Trial calls"
-      },
-      "tiles": {
-        "aMonth": "A month",
-        "active": "Active",
-        "bringIn": "They bring in",
-        "callsWaiting": "Calls waiting",
-        "closed": "Clients they closed",
-        "closedShare": "{percent}% of all clients",
-        "closes": "Calls that close",
-        "closesDown": "Down from 1 in {n}",
-        "closesUp": "Up from 1 in {n}",
-        "joiningMore": "{count} more joining",
-        "oldest": "Oldest: {age}",
-        "owed": "Owed for {month}",
-        "paidOn": "Paid on {day}"
-      },
-      "title": "Entrepreneurs"
-    },
-    "invite": {
-      "applyPage": "Apply page, open to anyone",
-      "area": "Area",
-      "cancel": "Cancel",
-      "copied": "Link copied",
-      "copyFailed": "The link was not copied. Try again.",
-      "copyLink": "Copy link",
-      "eyebrow": "Entrepreneurs",
-      "failed": "The invite was not sent. Try again.",
-      "name": "Name",
-      "send": "Send invite on WhatsApp",
-      "skipVoice": "Skip the voice note",
-      "skipWaiting": "Skip the waiting list",
-      "title": "Invite an entrepreneur",
-      "whatsapp": "WhatsApp number"
-    },
-    "support": {
-      "away": {
-        "cover": "The cover earns",
-        "coverValue": "Days with work only",
-        "goTo": "Clients go to",
-        "goToValue": "Another person",
-        "nobody": "Nobody free",
-        "nobodyValue": "Success answers"
-      },
-      "awayTitle": "Away or leaving",
-      "change": {
-        "body": "Pick who looks after {client} now. {supporter} looks after them today.",
-        "cancel": "Cancel",
-        "confirm": "Change",
-        "eyebrow": "Support",
-        "failed": "The change was not made. Try again.",
-        "full": "No room",
-        "group": "Who looks after {client}",
-        "title": "Change who looks after {client}",
-        "warning": "{client} has a question that is not answered yet."
-      },
-      "roomOf": "{taking} of {max}",
-      "roomTitle": "Room to take more",
-      "table": {
-        "answers": "Answers in",
-        "change": "Change",
-        "client": "Client",
-        "label": "Who looks after whom",
-        "person": "Their person",
-        "questions": "Open questions",
-        "since": "Since"
-      },
-      "tiles": {
-        "payOut": "We pay out",
-        "paying": "Clients paying for a person",
-        "payingMonth": "{amount} a month",
-        "perClient": "{amount} a client",
-        "questions": "Open questions",
-        "slowest": "Slowest answer today"
-      },
-      "whoTitle": "Who looks after whom"
     }
   },
   "p6": {
@@ -1870,6 +1014,467 @@
       "title": "Threads"
     }
   },
+  "shells": {
+    "adminNav": {
+      "groups": {
+        "gettingClients": "Getting clients",
+        "keepingClients": "Keeping clients",
+        "runningIt": "Running it"
+      },
+      "items": {
+        "agents": "Agents",
+        "channels": "Channels",
+        "clients": "Clients",
+        "entrepreneurs": "Entrepreneurs",
+        "home": "Home",
+        "leads": "Lead discovery",
+        "needs": "Needs a person",
+        "outreach": "Outreach",
+        "pipeline": "Pipeline",
+        "posts": "Posts",
+        "previews": "Previews",
+        "requests": "Requests",
+        "revenue": "Revenue",
+        "settings": "Settings",
+        "setup": "Setup"
+      },
+      "label": "Admin",
+      "withCount": "{label}, {count}"
+    },
+    "brand": {
+      "name": "Signal Story"
+    },
+    "tabBar": {
+      "label": "Main"
+    },
+    "topBar": {
+      "account": "My account",
+      "alerts": "Alerts",
+      "alertsUnread": "Alerts, {count} new",
+      "back": "Back",
+      "call": "Call",
+      "help": "Help with this screen"
+    },
+    "settingsLayout": {
+      "items": {
+        "addons": "Add-ons",
+        "biz": "Business details",
+        "computer": "This computer",
+        "connections": "Connections",
+        "entrepreneurs": "Entrepreneurs",
+        "guide": "Training and guide",
+        "log": "Activity log",
+        "messages": "Messages",
+        "numbers": "Sending numbers",
+        "pay": "Commission and billing",
+        "payfast": "Payment provider",
+        "people": "People and access",
+        "plans": "Plans and prices",
+        "profile": "My profile",
+        "rules": "Rules and timers"
+      },
+      "label": "Settings",
+      "title": "Settings"
+    }
+  },
+  "signIn": {
+    "adminsOnly": "For Signal Story admins only.",
+    "checking": "Checking this computer",
+    "email": {
+      "label": "Email",
+      "placeholder": "you@signalstory.co.za"
+    },
+    "error": {
+      "deviceInUse": "This computer is already signed in as someone else. Sign them out there first.",
+      "invalidEmail": "Enter a valid email address.",
+      "keyUnavailable": "This computer's key is not available. Restart Signal Story and try again.",
+      "offline": "Signal Story could not be reached. Check your internet and try again.",
+      "serverTrouble": "Signal Story is having trouble. Try again in a minute.",
+      "slowDown": "Too many requests. Try again shortly.",
+      "somethingWrong": "Something went wrong. Try again.",
+      "tooManyLinks": "Too many links for this address. Try again later.",
+      "tooSoon": "A link was just sent. Try again in 30 seconds."
+    },
+    "expired": {
+      "action": "Send a new link",
+      "body": "Sign-in links work once, for 15 minutes.",
+      "title": "This link has expired"
+    },
+    "send": "Email me a link to sign in",
+    "sent": {
+      "again": "Send again",
+      "againIn": "Send again in {seconds}s",
+      "bodyEnd": "It works for 15 minutes.",
+      "bodyStart": "We sent a sign-in link to",
+      "differentEmail": "Use a different email",
+      "title": "Check your email",
+      "waiting": "While waiting"
+    },
+    "title": "Sign in",
+    "unreachable": {
+      "offline": "Signal Story could not be reached. Check your internet connection.",
+      "other": "Signal Story gave an answer this app could not read.",
+      "server": "Signal Story is having trouble. This is not caused by your computer.",
+      "stopped": "Still not reachable. Try again when you are ready.",
+      "title": "Can't reach Signal Story",
+      "tryAgain": "Try again",
+      "trying": "Trying again",
+      "waiting": "Trying again by itself shortly."
+    }
+  },
+  "status": {
+    "agents": {
+      "bookkeeper": "Bookkeeper",
+      "designer": "Designer",
+      "messenger": "Messenger",
+      "publisher": "Publisher",
+      "scout": "Scout",
+      "success": "Success",
+      "support": "Support"
+    },
+    "audio": {
+      "pause": "Pause",
+      "play": "Play",
+      "position": "Position in the voice note",
+      "positionText": "{time} of {total}"
+    },
+    "checking": "Checking",
+    "connected": "Connected",
+    "done": "Done",
+    "needsAttention": "Needs attention",
+    "notConnected": "Not connected",
+    "offline": "Offline",
+    "online": "Online",
+    "standingBy": "Standing by"
+  },
+  "surfaces": {
+    "media": {
+      "details": "Details",
+      "select": "Select",
+      "selected": "Selected"
+    },
+    "modal": {
+      "close": "Close"
+    },
+    "notice": {
+      "lead": {
+        "attention": "Heads up:",
+        "danger": "Problem:",
+        "dark": "Notice:",
+        "info": "Note:",
+        "success": "Done:"
+      }
+    }
+  },
+  "test": {
+    "hello": "Hello {name}"
+  },
+  "addLead": {
+    "cancel": "Cancel",
+    "duplicate": {
+      "notice": "This business already exists in Leads.",
+      "open": "Open the existing record"
+    },
+    "eyebrow": "Add lead",
+    "fields": {
+      "businessName": "Business name",
+      "contactName": "Contact name",
+      "email": "Email",
+      "industry": "Industry",
+      "location": "Location",
+      "website": "Website",
+      "whatsapp": "WhatsApp number"
+    },
+    "optional": "Optional",
+    "submit": "Add lead",
+    "title": "Add a business to Leads."
+  },
+  "leadsList": {
+    "actions": {
+      "batch": "View batch",
+      "chat": "Open chat",
+      "client": "Open client",
+      "review": "Review lead"
+    },
+    "addLead": "Add lead",
+    "columns": {
+      "business": "Business",
+      "contact": "Contact",
+      "nextStep": "Next step",
+      "planMonth": "Plan a month",
+      "stage": "Stage",
+      "whatsapp": "WhatsApp"
+    },
+    "contact": "{name}, {phone}",
+    "filters": {
+      "anyCampaign": "Any campaign",
+      "anyLocation": "Any location",
+      "anyWhatsapp": "Any WhatsApp status"
+    },
+    "findProspects": "Find prospects",
+    "nextStepNone": "None",
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "planMonth": "R{amount}",
+    "planMonthNone": "Not set",
+    "search": "Search leads",
+    "stages": {
+      "all": "All stages",
+      "lost": "Lost",
+      "notContacted": "Not contacted",
+      "offerSent": "Offer sent",
+      "paying": "Paying",
+      "previewSent": "Preview sent",
+      "saidBuildIt": "Said Build it",
+      "withEntrepreneur": "With an entrepreneur"
+    },
+    "stagesLabel": "Stages",
+    "table": {
+      "label": "Leads"
+    },
+    "tabs": {
+      "campaigns": "Campaigns",
+      "discover": "Discover",
+      "label": "Lead discovery sections",
+      "leads": "Leads"
+    },
+    "title": "Lead discovery",
+    "whatsapp": {
+      "inBatch": "In batch",
+      "optedOut": "Opted out",
+      "replied": "Replied",
+      "sent": "Sent"
+    }
+  },
+  "campaign": {
+    "band": {
+      "possible": "Possible fit",
+      "strong": "Strong fit"
+    },
+    "breadcrumb": {
+      "campaigns": "Campaigns",
+      "discovery": "Lead discovery"
+    },
+    "budget": {
+      "label": "Budget used",
+      "line": "R{spent} of R{cap}"
+    },
+    "cancel": {
+      "body": "Scout finishes the batch it is working on, then stops. The prospects found so far stay here.",
+      "confirm": "Yes, cancel search",
+      "keep": "Keep searching",
+      "title": "Cancel this search?"
+    },
+    "cancelSearch": "Cancel search",
+    "col": {
+      "actions": "Actions",
+      "business": "Business",
+      "fit": "Fit",
+      "location": "Location",
+      "status": "Status"
+    },
+    "export": "Export",
+    "filter": {
+      "accepted": "Accepted leads",
+      "all": "All prospects",
+      "label": "Prospect filter",
+      "pending": "Not yet accepted",
+      "strong": "Strong fit, 85 and up"
+    },
+    "found": {
+      "label": "Prospects found",
+      "of": "of {goal}"
+    },
+    "newSearch": "New search",
+    "open": "Open profile",
+    "page": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "pause": "Pause",
+    "resume": "Resume",
+    "search": {
+      "label": "Search prospects",
+      "placeholder": "Search prospects"
+    },
+    "searchTags": "Picked search tags",
+    "selectAll": "Select all prospects",
+    "selectRow": "Select {name}",
+    "selection": {
+      "accept": "Accept as leads",
+      "clear": "Clear selection",
+      "count": "{count} prospects selected",
+      "discuss": "Discuss with Scout",
+      "one": "1 prospect selected"
+    },
+    "sort": "Best fit",
+    "state": {
+      "cancelled": "Search cancelled",
+      "complete": "Search complete",
+      "finding": "Finding prospects",
+      "paused": "Search paused"
+    },
+    "status": {
+      "accepted": "Accepted lead",
+      "pending": "Not yet accepted"
+    },
+    "tabs": {
+      "conversation": "Conversation",
+      "label": "Campaign pages",
+      "prospects": "Prospects",
+      "search": "Search and budget"
+    },
+    "tags": {
+      "label": "Tags for {name}"
+    },
+    "website": {
+      "facebook": "Facebook only",
+      "good": "Good website",
+      "none": "No website",
+      "old": "Old website"
+    },
+    "widen": {
+      "newWith": "New campaign with these",
+      "title": "Widen this search"
+    }
+  },
+  "pipeline": {
+    "campaigns": {
+      "all": "All campaigns",
+      "columns": {
+        "buildIt": "Say Build it",
+        "campaign": "Campaign",
+        "costPerClient": "Cost per client",
+        "found": "Found",
+        "offerToPaying": "Offer to paying",
+        "offersSent": "Offers sent",
+        "paying": "Paying",
+        "previews": "Previews"
+      },
+      "label": "Campaigns",
+      "none": "None",
+      "title": "By campaign"
+    },
+    "column": {
+      "back": "Move back a stage",
+      "joined": "{count} joined this month",
+      "more": "{count} more",
+      "moveOn": "{percent}% move on",
+      "next": "Move to the next stage",
+      "stuck": "{count} stuck"
+    },
+    "gettingClients": "Getting clients",
+    "header": "{count} in the pipeline, worth {worth} a month",
+    "keeping": {
+      "atRisk": {
+        "cancelling": "Asked to cancel",
+        "caption": "{failed} failed, {quiet} gone quiet, {cancelling} cancelling",
+        "failed": "Payment failed",
+        "label": "At risk now",
+        "quiet": "Has not opened the portal in 30 days",
+        "seeAll": "See all {count}",
+        "title": "At risk now"
+      },
+      "cohorts": {
+        "clients": "Clients",
+        "joinedIn": "Joined in",
+        "label": "Clients still paying, by the month they joined",
+        "month": "Month {n}",
+        "title": "Still paying, by the month they joined"
+      },
+      "collected": "Collected per client so far",
+      "left": {
+        "higher": "Higher than {month}",
+        "label": "Left this month",
+        "lower": "Lower than {month}",
+        "same": "Same as {month}"
+      },
+      "stayed": {
+        "caption": "{left} of {total} left",
+        "label": "Stayed this month"
+      },
+      "stillHere": {
+        "caption": "{kept} of {total}",
+        "label": "Still here after 3 months"
+      },
+      "title": "Keeping clients",
+      "whyTheyLeft": {
+        "reasons": {
+          "closedBusiness": "Closed the business",
+          "didNotUse": "Did not use it",
+          "tooExpensive": "Too expensive"
+        },
+        "title": "Why they left"
+      }
+    },
+    "move": {
+      "cancelled": "{name} was not moved.",
+      "dropped": "{name} moved to {stage}.",
+      "failed": "Could not move {name}. It is back in {stage}.",
+      "over": "{stage}, column {position} of {total}.",
+      "picked": "{name} picked up. Use the left and right arrow keys to choose a column, Space to drop, Escape to cancel.",
+      "role": "Draggable card"
+    },
+    "stages": {
+      "lost": "Lost",
+      "not_contacted": "Not contacted",
+      "offer_sent": "Offer sent",
+      "opened_not_paying": "Opened, not paying",
+      "paying": "Paying",
+      "preview_sent": "Preview sent",
+      "said_build_it": "Said Build it"
+    },
+    "stuck": {
+      "items": {
+        "offerIgnored": "Offer ignored 72 hours",
+        "openedQuiet": "Opened, quiet for 7 days",
+        "previewUnopened": "Preview unopened 72 hours"
+      },
+      "queue": "Open the call queue",
+      "title": "Stuck right now"
+    },
+    "title": "Pipeline",
+    "whereTheyStop": {
+      "reasons": {
+        "offerNotAnswered": "Offer sent, never answered",
+        "openedNotPaid": "Opened the preview, did not pay",
+        "previewNotOpened": "Preview sent, never opened"
+      },
+      "title": "Where they stop",
+      "value": "{percent}% stop here"
+    }
+  },
+  "industry": {
+    "breadcrumb": "Lead discovery",
+    "counts": "{sectors} sectors, {types} business types",
+    "empty": "No business types match.",
+    "fitsNow": "Fits us now",
+    "search": "Search business types",
+    "sectors": {
+      "all": "All types",
+      "label": "Sectors"
+    },
+    "selection": {
+      "find": "Find prospects",
+      "many": "{count} business types selected.",
+      "one": "1 business type selected.",
+      "view": "View selection"
+    }
+  },
+  "typeDetails": {
+    "aliases": "You might call it",
+    "alsoTry": "Also try",
+    "back": "Back to browsing",
+    "eyebrow": "Business type",
+    "find": "Find prospects",
+    "findIn": "Find this type in",
+    "showAll": "Show all {count}",
+    "tags": "Narrow the search. Pick up to 3 tags."
+  },
   "campaigns": {
     "addLead": "Add lead",
     "badge": {
@@ -2074,6 +1679,1074 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "payment": {
+    "breadcrumb": {
+      "revenue": "Revenue"
+    },
+    "details": {
+      "days": "Worked out as",
+      "daysValue": "{charged} of {of} days",
+      "for": "For",
+      "invoice": "Invoice",
+      "method": {
+        "card": "Card ending {last4}",
+        "debitOrder": "Debit order ending {last4}"
+      },
+      "paidWith": "Paid with",
+      "plan": "Plan",
+      "planValue": "{amount} a month",
+      "reference": "PayFast reference",
+      "title": "Payment"
+    },
+    "history": {
+      "title": "History"
+    },
+    "refund": {
+      "alsoStopPlan": "Also stop the plan",
+      "amount": "Amount",
+      "button": "Refund",
+      "errors": {
+        "over": "Only {max} can still be refunded.",
+        "shape": "Write an amount above R0, for example R300."
+      },
+      "failed": "Refund failed. Press Refund to try again. It will not be sent twice.",
+      "takeBackCommission": "Take back commission on it",
+      "title": "Refund",
+      "why": "Why",
+      "whyPlaceholder": "Shown on the credit note"
+    },
+    "resend": "Send the invoice again",
+    "resendFailed": "The invoice was not sent. Try again.",
+    "split": {
+      "commission": "{name}, {percent}%",
+      "fee": "PayFast fee",
+      "keeps": "Signal Story keeps",
+      "title": "What it paid"
+    },
+    "status": {
+      "paid": "Paid",
+      "partRefunded": "Part refunded",
+      "refunded": "Refunded"
+    },
+    "title": "{amount} from {business}"
+  },
+  "settingsPlans": {
+    "applies": {
+      "everyone": "Everyone, from their next payment",
+      "newClients": "New clients only"
+    },
+    "appliesTo": "A new price applies to",
+    "buyout": "Price to buy the website when cancelling",
+    "buyoutLabel": "Price to buy the website when cancelling, in rand",
+    "clients": "{count} clients on this plan",
+    "clientsOne": "1 client on this plan",
+    "errors": {
+      "name": "Give the plan a name.",
+      "price": "Write a price in whole rand above R0, for example R550.",
+      "setupFee": "Write the fee in whole rand, for example R0."
+    },
+    "features": {
+      "changes": "Small changes any time",
+      "daily": "A post every day",
+      "posts": "3 posts a week",
+      "rebrand": "New logo and brand look",
+      "website": "Website, kept online"
+    },
+    "forbidden": "Your role cannot change prices.",
+    "name": "Name",
+    "onLabel": "{name} on or off",
+    "price": "Price a month",
+    "priceLabel": "Price a month for {name}",
+    "setupFee": "Setup fee",
+    "setupFeeLabel": "Setup fee, in rand",
+    "title": "Plans and prices"
+  },
+  "settingsBiz": {
+    "errors": {
+      "creditNoteShape": "Write it like CN-000004.",
+      "email": "Write an email address, for example billing@example.test.",
+      "invoiceShape": "Write it like INV-000143.",
+      "numberUsed": "That number is already used. The lowest you can use is {lowest}.",
+      "tradingName": "Write the name clients see on invoices."
+    },
+    "forbidden": "Your role cannot change business details.",
+    "invoice": {
+      "address": "Address",
+      "company": "Registered company",
+      "email": "Email for billing questions",
+      "registrationNumber": "Registration number",
+      "title": "On every invoice",
+      "tradingName": "Trading name"
+    },
+    "numbers": {
+      "creditNote": "Next credit note",
+      "creditNoteLabel": "Next credit note, number",
+      "invoice": "Next invoice",
+      "invoiceLabel": "Next invoice, number",
+      "title": "Invoice numbers"
+    },
+    "placeholders": {
+      "address": "[ADDRESS]",
+      "company": "[COMPANY NAME]",
+      "email": "[EMAIL]",
+      "registrationNumber": "[REG NUMBER]"
+    },
+    "title": "Business details",
+    "vat": {
+      "label": "Registered for VAT",
+      "noteOff": "Invoices say Invoice, with no VAT line",
+      "noteOn": "Invoices say Tax invoice, with a VAT line",
+      "title": "VAT"
+    }
+  },
+  "settingsPayfast": {
+    "card": {
+      "title": "PayFast"
+    },
+    "failure": {
+      "days": "days",
+      "pause": "Pause the website after",
+      "pauseLabel": "Pause the website after, days",
+      "retry": "Try again after",
+      "retryLabel": "Try again after, days",
+      "takeDown": "Take the website down after",
+      "takeDownLabel": "Take the website down after, days",
+      "tell": "Tell the client on WhatsApp each time",
+      "title": "When a payment fails"
+    },
+    "forbidden": "Your role cannot change payment settings.",
+    "lastMessage": {
+      "day": "{count} day ago",
+      "days": "{count} days ago",
+      "hour": "{count} hour ago",
+      "hours": "{count} hours ago",
+      "label": "Last message from PayFast",
+      "minute": "{count} minute ago",
+      "minutes": "{count} minutes ago",
+      "none": "No message yet",
+      "now": "Just now"
+    },
+    "merchant": {
+      "label": "Merchant account",
+      "value": "Shared with Signal Story, ID ending {last4}"
+    },
+    "methods": {
+      "card": "Card payments",
+      "cardLabel": "Card payments on or off",
+      "debitOrder": "Debit orders",
+      "debitOrderLabel": "Debit orders on or off"
+    },
+    "off": "Off",
+    "on": "On",
+    "payout": "Money reaches your bank",
+    "reconnect": "Reconnect",
+    "reconnectFailed": "PayFast could not be reconnected. Try again.",
+    "reference": {
+      "label": "Signal Story payments carry",
+      "value": "A reference starting SS"
+    },
+    "test": "Test a R5 payment",
+    "testFailed": "The test payment did not go through. Try again.",
+    "title": "Payment provider"
+  },
+  "keeping": {
+    "actionFailed": "That did not work. Try again.",
+    "addOns": {
+      "googleCare": "Google care",
+      "menuOrders": "Menu and WhatsApp orders",
+      "personSupport": "A person for support",
+      "wePost": "We post for you"
+    },
+    "age": {
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "hours": {
+        "one": "{count} hour",
+        "other": "{count} hours"
+      },
+      "minutes": "{count} min"
+    },
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "payment": {
+      "cancelling": "Cancelling",
+      "dueTomorrow": "Due tomorrow",
+      "failed": {
+        "one": "Failed once",
+        "other": "Failed {count} times",
+        "two": "Failed twice"
+      },
+      "paid": "Paid",
+      "paused": "Paused",
+      "takenDown": "Taken down"
+    },
+    "sources": {
+      "friend": "Friend of a client",
+      "offer": "Offer",
+      "website": "Website"
+    }
+  },
+  "clients": {
+    "columns": {
+      "addOns": "Add-ons",
+      "broughtIn": "Brought in by",
+      "client": "Client",
+      "joined": "Joined",
+      "payment": "Payment",
+      "plan": "Plan",
+      "pays": "Pays a month"
+    },
+    "dropdowns": {
+      "area": "Area",
+      "broughtIn": "Brought in by",
+      "trade": "Trade"
+    },
+    "export": "Export",
+    "filters": {
+      "addOn": "Has an add-on",
+      "all": "All",
+      "cancelling": "Cancelling",
+      "label": "Show clients",
+      "paymentProblem": "Payment problem",
+      "plan1500": "R1,500 plan",
+      "plan500": "R500 plan"
+    },
+    "place": "{trade}, {area}",
+    "search": {
+      "label": "Search clients",
+      "placeholder": "Client name or number"
+    },
+    "table": {
+      "label": "Clients"
+    },
+    "title": "Clients"
+  },
+  "client": {
+    "back": "Clients",
+    "contact": {
+      "broughtIn": "Brought in by",
+      "earns": "She earns",
+      "earnsValue": "{amount} a month, {percent}%",
+      "joinedOn": "Joined on",
+      "lookedAfterBy": "Looked after by",
+      "owner": "Owner",
+      "perMonth": "{amount} a month",
+      "title": "Contact",
+      "whatsapp": "WhatsApp"
+    },
+    "history": {
+      "title": "History"
+    },
+    "message": "Message",
+    "openPortal": "Open their portal",
+    "plan": {
+      "nextPayment": "Next payment",
+      "payingWith": "Paying with",
+      "title": "Plan"
+    },
+    "posts": {
+      "columns": {
+        "goesOut": "Goes out",
+        "post": "Post",
+        "status": "Status"
+      },
+      "status": {
+        "clientOk": "Client said OK",
+        "posted": "Posted",
+        "waitingOk": "Waiting for OK"
+      },
+      "table": "Posts this week",
+      "title": "Posts this week",
+      "weCreate": "We post for them"
+    },
+    "requests": {
+      "columns": {
+        "asked": "Asked",
+        "request": "Request",
+        "status": "Status"
+      },
+      "state": {
+        "beingDone": "Being done",
+        "done": "Done",
+        "needsYou": "Needs you",
+        "successAnswered": "Success answered",
+        "usedInPosts": "Used in posts"
+      },
+      "table": "Requests",
+      "title": "Requests"
+    },
+    "summary": "{trade}, {area}. Client since {since}.",
+    "tiles": {
+      "paidSoFar": "Paid so far",
+      "pays": "Pays a month",
+      "posts": "Posts made",
+      "requests": "Open requests"
+    },
+    "website": {
+      "lastChange": "Last change",
+      "liveAt": "Live at",
+      "open": "Open website",
+      "ownAddress": "Own address",
+      "title": "Website"
+    }
+  },
+  "requests": {
+    "allClients": "All clients",
+    "cameIn": {
+      "addMore": "Add more",
+      "askChange": "Ask for a change",
+      "brand": "Brand",
+      "passedOn": {
+        "afterCall": "{person}, after a call",
+        "inChat": "{person}, in chat"
+      },
+      "photos": "Photos tab",
+      "talkToUs": "Talk to us"
+    },
+    "columns": {
+      "age": "Age",
+      "asks": "Asks for",
+      "cameIn": "Came in through",
+      "client": "From",
+      "open": "Open",
+      "state": "State",
+      "with": "With"
+    },
+    "filters": {
+      "all": "All",
+      "brand": "Brand",
+      "changes": "Changes",
+      "label": "Show requests",
+      "passedOn": "Passed on from a chat",
+      "photos": "Photos"
+    },
+    "open": "Open",
+    "state": {
+      "answered": "Answered",
+      "beingDone": "Being done",
+      "needsYou": "Needs you"
+    },
+    "table": {
+      "label": "Requests"
+    },
+    "tiles": {
+      "done": "Done by agents this week",
+      "oldest": "Oldest: {age}",
+      "open": "Open",
+      "usual": "Usual time to done",
+      "waiting": "Waiting for you"
+    },
+    "title": "Requests",
+    "with": {
+      "you": "You"
+    }
+  },
+  "setup": {
+    "accounts": {
+      "columns": {
+        "action": "Action",
+        "client": "Client",
+        "facebook": "Facebook page",
+        "google": "Google profile",
+        "instagram": "Instagram",
+        "website": "Website address"
+      },
+      "states": {
+        "claiming": "Claiming",
+        "have": "We have it",
+        "missing": "Missing",
+        "mustLogIn": "He must log in",
+        "notNeeded": "Not needed",
+        "pointing": "Pointing",
+        "waitingForLogin": "Waiting for login"
+      },
+      "table": {
+        "label": "Client accounts"
+      },
+      "tiles": {
+        "blocks": "Blocks posting",
+        "google": "Google care clients",
+        "missing": "Access missing",
+        "postedFor": "Clients we post for"
+      }
+    },
+    "actions": {
+      "help": "Help him",
+      "nudge": "Nudge",
+      "open": "Open"
+    },
+    "addOns": {
+      "columns": {
+        "action": "Action",
+        "addOn": "Add-on",
+        "client": "Client",
+        "since": "Since",
+        "step": "Step",
+        "with": "With"
+      },
+      "steps": {
+        "claimingGoogle": "Claiming his Google profile",
+        "instagramMissing": "Instagram access missing",
+        "introduced": "{name} introduced",
+        "waitingMenu": "Waiting for her menu"
+      },
+      "table": {
+        "label": "Add-ons"
+      },
+      "tiles": {
+        "beingSetUp": "Being set up",
+        "running": "Running",
+        "waiting": "Waiting for the client"
+      },
+      "withClient": "Client"
+    },
+    "goingLive": {
+      "columns": {
+        "action": "Action",
+        "address": "Website address",
+        "client": "Client",
+        "since": "Since",
+        "source": "Where the address comes from",
+        "step": "Step"
+      },
+      "filters": {
+        "label": "Show clients",
+        "live": "Live",
+        "renewals": "Renewals",
+        "todo": "To do"
+      },
+      "source": {
+        "hasOneHe": "He has one",
+        "hasOneThey": "They have one",
+        "newBuy": "New, we buy it"
+      },
+      "steps": {
+        "buyingAddress": "Buying the address",
+        "cannotLogIn": "Cannot log in to the old one",
+        "checksBeforeLive": "Checks before live",
+        "pointing": "Pointing to the website",
+        "waitingForLogin": "Waiting for their login"
+      },
+      "table": {
+        "label": "Going live"
+      },
+      "tiles": {
+        "addresses": "Addresses to connect",
+        "goingLive": "Going live",
+        "paidNotLive": "Paid, not live yet",
+        "renewals": "Renewals in 30 days",
+        "stuck": "Stuck",
+        "stuckLine": "{business}, {age}"
+      }
+    },
+    "tabs": {
+      "accounts": "Client accounts",
+      "addOns": "Add-ons",
+      "goingLive": "Going live",
+      "label": "Setup sections"
+    },
+    "title": "Setup"
+  },
+  "connections": {
+    "actions": {
+      "open": "Open",
+      "topUp": "Top up"
+    },
+    "balance": "Balance {amount}",
+    "byBrowser": "By browser",
+    "columns": {
+      "account": "Account",
+      "action": "Action",
+      "status": "Status",
+      "usedBy": "Used by",
+      "usedFor": "Used for"
+    },
+    "groups": {
+      "building_and_hosting": "Building and hosting websites",
+      "finding_businesses": "Finding businesses",
+      "keeping_watch": "Keeping watch",
+      "money": "Money",
+      "posting_and_listings": "Posting and listings",
+      "talking_to_people": "Talking to people"
+    },
+    "kinds": {
+      "whatsapp_business": {
+        "name": "WhatsApp Business",
+        "usedBy": "Four agents",
+        "usedFor": "Offers, notices, sign in codes"
+      },
+      "email_sending": {
+        "name": "Email sending",
+        "usedBy": "Bookkeeper",
+        "usedFor": "Sign in links, invoices"
+      },
+      "payfast": {
+        "name": "PayFast",
+        "usedBy": "Bookkeeper",
+        "usedFor": "Payments, debit orders, refunds"
+      },
+      "outscraper": {
+        "name": "Outscraper",
+        "usedBy": "Scout",
+        "usedFor": "Searching Google Maps"
+      },
+      "logo_dev": {
+        "name": "Logo.dev",
+        "usedBy": "Scout",
+        "usedFor": "Business logos in lists"
+      },
+      "ai_account": {
+        "name": "AI account",
+        "usedBy": "All seven",
+        "usedFor": "The thinking behind every agent"
+      },
+      "github": {
+        "name": "GitHub",
+        "usedBy": "Designer",
+        "usedFor": "Each website, with its history"
+      },
+      "cloudflare": {
+        "name": "Cloudflare",
+        "usedBy": "Designer",
+        "usedFor": "Hosting, addresses, certificates"
+      },
+      "address_registrar": {
+        "name": "Address registrar",
+        "usedBy": "Designer",
+        "usedFor": "Buying .co.za addresses"
+      },
+      "stock_photos": {
+        "name": "Pexels and Pixabay",
+        "usedBy": "Designer, Publisher",
+        "usedFor": "Stock photos"
+      },
+      "website_forms": {
+        "name": "Website forms",
+        "usedBy": "Success",
+        "usedFor": "Enquiries from client websites"
+      },
+      "facebook_instagram": {
+        "name": "Facebook and Instagram",
+        "usedBy": "Publisher",
+        "usedFor": "Posting for clients"
+      },
+      "google_business_profile": {
+        "name": "Google Business Profile",
+        "usedBy": "Success",
+        "usedFor": "Google care: reviews and listing"
+      },
+      "uptime_checks": {
+        "name": "Uptime checks",
+        "usedBy": "Success",
+        "usedFor": "Tells us when a client website is down"
+      },
+      "file_storage": {
+        "name": "File storage",
+        "usedBy": "All",
+        "usedFor": "Client photos, website backups"
+      }
+    },
+    "sharedWithColony": "Shared with Signal Story",
+    "tableLabel": "{group}: accounts",
+    "tiles": {
+      "connected": "Connected",
+      "connectedValue": "{connected} of {total}",
+      "keys": "Keys",
+      "keysNote": "Agents never see them",
+      "keysValue": "Sealed on the server",
+      "needYou": "Need you"
+    },
+    "title": "Connections"
+  },
+  "computer": {
+    "agentRoles": {
+      "bookkeeper": "Accounts. Collects payments and sends invoices",
+      "designer": "Creative. Designs each website and first posts",
+      "messenger": "Outreach. Sends offers and reads the replies",
+      "publisher": "Content. Makes every client's weekly posts",
+      "scout": "Research. Finds businesses worth contacting",
+      "success": "Customer success. Looks after every client once they pay",
+      "support": "Client care. Answers owners in Talk to us"
+    },
+    "agentState": {
+      "idle": "Idle",
+      "running": "Running"
+    },
+    "agents": {
+      "columns": {
+        "agent": "Agent",
+        "now": "Now",
+        "runsOn": "Runs on",
+        "state": "State"
+      },
+      "tableLabel": "Agents",
+      "title": "Agents on a computer"
+    },
+    "agentsAll": "All seven",
+    "agentsStandBy": "Takes over if the office one stops",
+    "computers": {
+      "columns": {
+        "agents": "Agents",
+        "computer": "Computer",
+        "note": "About",
+        "status": "Status"
+      },
+      "linkAnother": "Link another",
+      "tableLabel": "Computers",
+      "title": "Computers"
+    },
+    "errors": {
+      "offHours": "Use a whole number from {min} to {max}.",
+      "takeover": "Use a whole number from {min} to {max}."
+    },
+    "here": {
+      "app": "Signal Story app",
+      "folder": "Website builds folder",
+      "jobs": "Jobs waiting for this computer",
+      "lastOff": "Last time it was off",
+      "noFolder": "No folder chosen",
+      "offline": "Offline",
+      "online": "Online",
+      "onlineAwake": "Online and awake",
+      "update": "Update to {version}",
+      "version": "Version {version}."
+    },
+    "loadError": "We could not load the computers. Try again.",
+    "loading": "Loading this computer",
+    "status": {
+      "offline": "Offline",
+      "standingBy": "Standing by",
+      "working": "Working"
+    },
+    "takeover": {
+      "aria": "Minutes before the agents move",
+      "label": "Move agents here if the office one is off for",
+      "unit": "minutes"
+    },
+    "thisOne": "This one",
+    "title": "This computer",
+    "work": {
+      "keepAwake": "Keep this computer awake",
+      "offAria": "Hours off before a WhatsApp message",
+      "offFor": "If this computer is off for more than",
+      "offUnit": "hours, tell me on WhatsApp",
+      "openAtStart": "Open Signal Story when the computer starts",
+      "pluggedIn": "Only work when plugged in",
+      "title": "While agents work"
+    }
+  },
+  "inviteAdmin": {
+    "approveDaily": "Can approve the daily list of offers",
+    "cancel": "Cancel",
+    "changeInstructions": "Can change agent instructions",
+    "days": "days",
+    "daysError": "Use a whole number from 1 to 30.",
+    "email": "Work email",
+    "expires": "The invite stops working after",
+    "expiresValue": "Days until the invite expires",
+    "eyebrow": "People and access",
+    "name": "Name",
+    "role": {
+      "everything": "Everything",
+      "runTheDay": "Run the day, not money",
+      "seeMoney": "See money only"
+    },
+    "send": "Send the invite",
+    "theyCan": "They can",
+    "title": "Invite a person"
+  },
+  "accept": {
+    "cell": "Cell number, for urgent alerts",
+    "cellPlaceholder": "082 000 0000",
+    "expired": {
+      "body": "Invites work for 7 days. Ask {name} to send a new one.",
+      "title": "This invite has expired"
+    },
+    "join": "Join Signal Story",
+    "name": "Your name",
+    "photo": "Your photo",
+    "signingIn": "Signing in",
+    "signingInValue": "A link to your email each time",
+    "title": "{name} invited you to run Signal Story",
+    "upload": "Upload a photo",
+    "youCan": "You can"
+  },
+  "p5": {
+    "application": {
+      "answers": {
+        "area": "Area",
+        "cameFrom": "Came from",
+        "confirmed": "{number}, confirmed",
+        "hours": "Hours a week",
+        "hoursWithNote": "{hours}, {note}",
+        "notConfirmed": "{number}, not confirmed",
+        "phone": "Phone",
+        "smartphone": "Smartphone with WhatsApp",
+        "sold": "Sold by phone before",
+        "soldWithNote": "Yes, {note}",
+        "speaks": "Speaks",
+        "title": "Her answers",
+        "whatsapp": "WhatsApp number"
+      },
+      "approve": "Approve",
+      "decline": "Decline",
+      "failed": "That did not go through. Try again.",
+      "full": "We are full. Use the waiting list or skip it.",
+      "room": {
+        "active": "Active now",
+        "activeOf": "{active} of {max}",
+        "none": "None",
+        "others": "Others in {area}",
+        "title": "Room",
+        "waiting": "Calls waiting, not shared out"
+      },
+      "steps": {
+        "agreement": "Signs the agreement",
+        "applied": "Applied",
+        "approval": "Your approval",
+        "calls": "{count} calls",
+        "lessons": "{count} lessons",
+        "payout": "Payout details",
+        "practice": "Practice call",
+        "title": "Steps to start",
+        "training": "Training",
+        "trial": "Trial calls"
+      },
+      "trail": {
+        "applications": "Applications",
+        "people": "Entrepreneurs"
+      },
+      "voice": {
+        "clear": "Clear and easy to follow",
+        "explained": "Explained the offer",
+        "nextStep": "Asked for a next step",
+        "no": "No",
+        "none": "No voice note",
+        "price": "Gave the price",
+        "pricePerMonth": "{price} a month",
+        "title": "Her voice note",
+        "yes": "Yes"
+      },
+      "waitingList": "Waiting list"
+    },
+    "applications": {
+      "copied": "Link copied",
+      "copyFailed": "The link was not copied. Try again.",
+      "copyLink": "Copy the apply link",
+      "empty": "No one here",
+      "filters": {
+        "declined": "Declined",
+        "joining": "Joining",
+        "label": "Show applicants",
+        "new": "New",
+        "waiting": "Waiting list"
+      },
+      "invite": "Invite",
+      "joining": {
+        "agreement": "Agreement",
+        "calls": "{done} of {of}",
+        "label": "People who are joining",
+        "lessons": "{done} of {of} lessons",
+        "notYet": "Not yet",
+        "nudge": "Nudge",
+        "nudgeFailed": "The reminder was not sent. Try again.",
+        "payout": "Payout details",
+        "person": "Person",
+        "practice": "Practice call",
+        "review": "Review calls",
+        "sent": "Sent {date}",
+        "title": "Joining",
+        "training": "Training",
+        "trial": "Trial calls"
+      },
+      "rating": {
+        "fair": "Fair",
+        "none": "Not scored yet",
+        "strong": "Strong",
+        "weak": "Weak"
+      },
+      "source": {
+        "apply": "Apply page",
+        "invite": "Your invite"
+      },
+      "table": {
+        "applicant": "Applicant",
+        "applied": "Applied",
+        "cameFrom": "Came from",
+        "hours": "Hours a week",
+        "label": "Applicants",
+        "open": "Open",
+        "speaks": "Speaks",
+        "voice": "Voice note"
+      },
+      "tiles": {
+        "active": "Active",
+        "activeOf": "{active} of {max}",
+        "full": "Full",
+        "joining": "Joining",
+        "new": "New",
+        "oldest": "Oldest: {age}",
+        "onTrial": "{count} on trial calls",
+        "room": "Room for {count} more",
+        "waiting": "Waiting list"
+      }
+    },
+    "entrepreneur": {
+      "agreement": {
+        "commission": "Commission",
+        "commissionValue": "{percent}% for each stage",
+        "notSigned": "Not signed",
+        "paidWhile": "Paid while",
+        "paidWhileValue": "The client keeps paying",
+        "signed": "Signed",
+        "signedOn": "Signed on",
+        "support": "Support pay",
+        "supportValue": "{amount} a client a month",
+        "title": "Agreement",
+        "upgrades": "Upgrades count",
+        "upgradesValue": "Only for clients he supports",
+        "view": "View agreement"
+      },
+      "calls": {
+        "business": "Business",
+        "open": "Open brief",
+        "reason": {
+          "askedForPerson": "Asked for a person",
+          "offerIgnored": "Offer ignored 72 hours",
+          "previewUnopened": "Preview unopened 72 hours"
+        },
+        "table": "His calls",
+        "title": "His calls",
+        "tries": "Tries",
+        "triesOf": "{tries} of {max}",
+        "viewLabel": "Show calls",
+        "views": {
+          "done": "Done this week",
+          "waiting": "Waiting"
+        },
+        "waiting": "Waiting",
+        "why": "Why"
+      },
+      "clients": {
+        "addOn": "Client added {addOn}",
+        "alsoSupport": "Also her support person",
+        "client": "Client",
+        "earns": "He earns",
+        "part": {
+          "brought": "Brought her in, {percent}%",
+          "label": "His part",
+          "payment": "Got the payment, {percent}%",
+          "paymentOf": "Got the payment, {percent}% of {of}",
+          "yesAndPayment": "Got the yes and the payment, {percent}%"
+        },
+        "pays": "Pays a month",
+        "status": "Status",
+        "status_paid": "Paid",
+        "status_paused": "Paused, not paying",
+        "table": "His clients",
+        "title": "His clients"
+      },
+      "contact": {
+        "area": "Area",
+        "bank": "Bank details",
+        "bankMissing": "Not given yet",
+        "bankOnFile": "On file",
+        "title": "Contact",
+        "whatsapp": "WhatsApp"
+      },
+      "give": {
+        "button": "Give him calls",
+        "failed": "No calls were given. Try again.",
+        "givenMany": "Gave him {count} calls",
+        "givenOne": "Gave him {count} call"
+      },
+      "message": "Message",
+      "pause": "Pause",
+      "pauseAsk": {
+        "body": "{name} gets no new calls until you start the calls again.",
+        "cancel": "Cancel",
+        "confirm": "Pause",
+        "failed": "He was not paused. Try again.",
+        "title": "Pause {name}?"
+      },
+      "payouts": {
+        "due": "Due {day}",
+        "paid": "Paid",
+        "title": "Payouts"
+      },
+      "tiles": {
+        "aMonth": "A month",
+        "bringsIn": "Brings in",
+        "clients": "Clients",
+        "closes": "Calls that close",
+        "earns": "Earns",
+        "earnsSplit": "{commission} commission, {support} support",
+        "noCloses": "None yet",
+        "oldest": "Oldest: {age}",
+        "waiting": "Calls waiting"
+      },
+      "trail": "Entrepreneurs"
+    },
+    "entrepreneurs": {
+      "format": {
+        "dayMonth": "{day} {month}",
+        "monthYear": "{month} {year}"
+      },
+      "oneIn": "1 in {n}",
+      "pager": {
+        "next": "Next",
+        "previous": "Previous",
+        "range": "{from} to {to} of {total}"
+      },
+      "payout": {
+        "commission": "Commission",
+        "due": "Due {day}",
+        "past": "Past payouts",
+        "review": "Review and pay",
+        "supportMany": "Support pay, {count} clients",
+        "supportOne": "Support pay, {count} client",
+        "title": "{month} payout"
+      },
+      "people": {
+        "chips": {
+          "active": "Active",
+          "everyone": "Everyone",
+          "joining": "Joining",
+          "label": "Show people",
+          "paused": "Paused"
+        },
+        "invite": "Invite",
+        "monthLabel": "Month",
+        "shareOutCalls": "Share out calls",
+        "shareOutFailed": "The calls were not shared out. Try again.",
+        "sort": {
+          "by": {
+            "callsWaiting": "calls waiting",
+            "clients": "clients",
+            "closedThisMonth": "closed this month",
+            "earns": "earns",
+            "name": "name"
+          },
+          "label": "Sort: {by}"
+        },
+        "table": {
+          "bringsIn": "Brings in a month",
+          "clients": "Clients",
+          "closed": "Closed this month",
+          "closes": "Closes",
+          "earns": "Earns a month",
+          "label": "People",
+          "last": "Last active",
+          "person": "Entrepreneur",
+          "status": "Status",
+          "supports": "Supports",
+          "waiting": "Calls waiting",
+          "week": "Calls this week"
+        },
+        "waitingBar": "{name}: {waiting} of {max} calls waiting"
+      },
+      "queue": {
+        "askedForPerson": "Asked for a person",
+        "calledNoAnswer": "Called 3 times, no answer",
+        "commissionQueries": "Commission queries",
+        "needsYou": "Needs you",
+        "notGiven": "Not given to anyone yet",
+        "offerIgnored": "Offer ignored 72 hours",
+        "open": "Open queue",
+        "previewUnopened": "Preview unopened 72 hours",
+        "shareOut": "Share out",
+        "title": "Call queue"
+      },
+      "tabs": {
+        "applications": "Applications",
+        "commission": "Commission",
+        "label": "Entrepreneurs pages",
+        "payouts": "Payouts",
+        "people": "People",
+        "support": "Support",
+        "trial": "Trial calls"
+      },
+      "tiles": {
+        "aMonth": "A month",
+        "active": "Active",
+        "bringIn": "They bring in",
+        "callsWaiting": "Calls waiting",
+        "closed": "Clients they closed",
+        "closedShare": "{percent}% of all clients",
+        "closes": "Calls that close",
+        "closesDown": "Down from 1 in {n}",
+        "closesUp": "Up from 1 in {n}",
+        "joiningMore": "{count} more joining",
+        "oldest": "Oldest: {age}",
+        "owed": "Owed for {month}",
+        "paidOn": "Paid on {day}"
+      },
+      "title": "Entrepreneurs"
+    },
+    "invite": {
+      "applyPage": "Apply page, open to anyone",
+      "area": "Area",
+      "cancel": "Cancel",
+      "copied": "Link copied",
+      "copyFailed": "The link was not copied. Try again.",
+      "copyLink": "Copy link",
+      "eyebrow": "Entrepreneurs",
+      "failed": "The invite was not sent. Try again.",
+      "name": "Name",
+      "send": "Send invite on WhatsApp",
+      "skipVoice": "Skip the voice note",
+      "skipWaiting": "Skip the waiting list",
+      "title": "Invite an entrepreneur",
+      "whatsapp": "WhatsApp number"
+    },
+    "support": {
+      "away": {
+        "cover": "The cover earns",
+        "coverValue": "Days with work only",
+        "goTo": "Clients go to",
+        "goToValue": "Another person",
+        "nobody": "Nobody free",
+        "nobodyValue": "Success answers"
+      },
+      "awayTitle": "Away or leaving",
+      "change": {
+        "body": "Pick who looks after {client} now. {supporter} looks after them today.",
+        "cancel": "Cancel",
+        "confirm": "Change",
+        "eyebrow": "Support",
+        "failed": "The change was not made. Try again.",
+        "full": "No room",
+        "group": "Who looks after {client}",
+        "title": "Change who looks after {client}",
+        "warning": "{client} has a question that is not answered yet."
+      },
+      "roomOf": "{taking} of {max}",
+      "roomTitle": "Room to take more",
+      "table": {
+        "answers": "Answers in",
+        "change": "Change",
+        "client": "Client",
+        "label": "Who looks after whom",
+        "person": "Their person",
+        "questions": "Open questions",
+        "since": "Since"
+      },
+      "tiles": {
+        "payOut": "We pay out",
+        "paying": "Clients paying for a person",
+        "payingMonth": "{amount} a month",
+        "perClient": "{amount} a client",
+        "questions": "Open questions",
+        "slowest": "Slowest answer today"
+      },
+      "whoTitle": "Who looks after whom"
+    }
   },
   "p4": {
     "pager": {
@@ -2518,703 +3191,6 @@
     },
     "with": "With {name}"
   },
-  "payment": {
-    "breadcrumb": {
-      "revenue": "Revenue"
-    },
-    "details": {
-      "days": "Worked out as",
-      "daysValue": "{charged} of {of} days",
-      "for": "For",
-      "invoice": "Invoice",
-      "method": {
-        "card": "Card ending {last4}",
-        "debitOrder": "Debit order ending {last4}"
-      },
-      "paidWith": "Paid with",
-      "plan": "Plan",
-      "planValue": "{amount} a month",
-      "reference": "PayFast reference",
-      "title": "Payment"
-    },
-    "history": {
-      "title": "History"
-    },
-    "refund": {
-      "alsoStopPlan": "Also stop the plan",
-      "amount": "Amount",
-      "button": "Refund",
-      "errors": {
-        "over": "Only {max} can still be refunded.",
-        "shape": "Write an amount above R0, for example R300."
-      },
-      "failed": "Refund failed. Press Refund to try again. It will not be sent twice.",
-      "takeBackCommission": "Take back commission on it",
-      "title": "Refund",
-      "why": "Why",
-      "whyPlaceholder": "Shown on the credit note"
-    },
-    "resend": "Send the invoice again",
-    "resendFailed": "The invoice was not sent. Try again.",
-    "split": {
-      "commission": "{name}, {percent}%",
-      "fee": "PayFast fee",
-      "keeps": "Signal Story keeps",
-      "title": "What it paid"
-    },
-    "status": {
-      "paid": "Paid",
-      "partRefunded": "Part refunded",
-      "refunded": "Refunded"
-    },
-    "title": "{amount} from {business}"
-  },
-  "settingsPlans": {
-    "applies": {
-      "everyone": "Everyone, from their next payment",
-      "newClients": "New clients only"
-    },
-    "appliesTo": "A new price applies to",
-    "buyout": "Price to buy the website when cancelling",
-    "buyoutLabel": "Price to buy the website when cancelling, in rand",
-    "clients": "{count} clients on this plan",
-    "clientsOne": "1 client on this plan",
-    "errors": {
-      "name": "Give the plan a name.",
-      "price": "Write a price in whole rand above R0, for example R550.",
-      "setupFee": "Write the fee in whole rand, for example R0."
-    },
-    "features": {
-      "changes": "Small changes any time",
-      "daily": "A post every day",
-      "posts": "3 posts a week",
-      "rebrand": "New logo and brand look",
-      "website": "Website, kept online"
-    },
-    "forbidden": "Your role cannot change prices.",
-    "name": "Name",
-    "onLabel": "{name} on or off",
-    "price": "Price a month",
-    "priceLabel": "Price a month for {name}",
-    "setupFee": "Setup fee",
-    "setupFeeLabel": "Setup fee, in rand",
-    "title": "Plans and prices"
-  },
-  "settingsBiz": {
-    "errors": {
-      "creditNoteShape": "Write it like CN-000004.",
-      "email": "Write an email address, for example billing@example.test.",
-      "invoiceShape": "Write it like INV-000143.",
-      "numberUsed": "That number is already used. The lowest you can use is {lowest}.",
-      "tradingName": "Write the name clients see on invoices."
-    },
-    "forbidden": "Your role cannot change business details.",
-    "invoice": {
-      "address": "Address",
-      "company": "Registered company",
-      "email": "Email for billing questions",
-      "registrationNumber": "Registration number",
-      "title": "On every invoice",
-      "tradingName": "Trading name"
-    },
-    "numbers": {
-      "creditNote": "Next credit note",
-      "creditNoteLabel": "Next credit note, number",
-      "invoice": "Next invoice",
-      "invoiceLabel": "Next invoice, number",
-      "title": "Invoice numbers"
-    },
-    "placeholders": {
-      "address": "[ADDRESS]",
-      "company": "[COMPANY NAME]",
-      "email": "[EMAIL]",
-      "registrationNumber": "[REG NUMBER]"
-    },
-    "title": "Business details",
-    "vat": {
-      "label": "Registered for VAT",
-      "noteOff": "Invoices say Invoice, with no VAT line",
-      "noteOn": "Invoices say Tax invoice, with a VAT line",
-      "title": "VAT"
-    }
-  },
-  "settingsPayfast": {
-    "card": {
-      "title": "PayFast"
-    },
-    "failure": {
-      "days": "days",
-      "pause": "Pause the website after",
-      "pauseLabel": "Pause the website after, days",
-      "retry": "Try again after",
-      "retryLabel": "Try again after, days",
-      "takeDown": "Take the website down after",
-      "takeDownLabel": "Take the website down after, days",
-      "tell": "Tell the client on WhatsApp each time",
-      "title": "When a payment fails"
-    },
-    "forbidden": "Your role cannot change payment settings.",
-    "lastMessage": {
-      "day": "{count} day ago",
-      "days": "{count} days ago",
-      "hour": "{count} hour ago",
-      "hours": "{count} hours ago",
-      "label": "Last message from PayFast",
-      "minute": "{count} minute ago",
-      "minutes": "{count} minutes ago",
-      "none": "No message yet",
-      "now": "Just now"
-    },
-    "merchant": {
-      "label": "Merchant account",
-      "value": "Shared with Colony, ID ending {last4}"
-    },
-    "methods": {
-      "card": "Card payments",
-      "cardLabel": "Card payments on or off",
-      "debitOrder": "Debit orders",
-      "debitOrderLabel": "Debit orders on or off"
-    },
-    "off": "Off",
-    "on": "On",
-    "payout": "Money reaches your bank",
-    "reconnect": "Reconnect",
-    "reconnectFailed": "PayFast could not be reconnected. Try again.",
-    "reference": {
-      "label": "Signal Story payments carry",
-      "value": "A reference starting SS"
-    },
-    "test": "Test a R5 payment",
-    "testFailed": "The test payment did not go through. Try again.",
-    "title": "Payment provider"
-  },
-  "keeping": {
-    "actionFailed": "That did not work. Try again.",
-    "addOns": {
-      "googleCare": "Google care",
-      "menuOrders": "Menu and WhatsApp orders",
-      "personSupport": "A person for support",
-      "wePost": "We post for you"
-    },
-    "age": {
-      "days": {
-        "one": "{count} day",
-        "other": "{count} days"
-      },
-      "hours": {
-        "one": "{count} hour",
-        "other": "{count} hours"
-      },
-      "minutes": "{count} min"
-    },
-    "pager": {
-      "next": "Next",
-      "previous": "Previous",
-      "range": "{from} to {to} of {total}"
-    },
-    "payment": {
-      "cancelling": "Cancelling",
-      "dueTomorrow": "Due tomorrow",
-      "failed": {
-        "one": "Failed once",
-        "other": "Failed {count} times",
-        "two": "Failed twice"
-      },
-      "paid": "Paid",
-      "paused": "Paused",
-      "takenDown": "Taken down"
-    },
-    "sources": {
-      "friend": "Friend of a client",
-      "offer": "Offer",
-      "website": "Website"
-    }
-  },
-  "clients": {
-    "columns": {
-      "addOns": "Add-ons",
-      "broughtIn": "Brought in by",
-      "client": "Client",
-      "joined": "Joined",
-      "payment": "Payment",
-      "plan": "Plan",
-      "pays": "Pays a month"
-    },
-    "dropdowns": {
-      "area": "Area",
-      "broughtIn": "Brought in by",
-      "trade": "Trade"
-    },
-    "export": "Export",
-    "filters": {
-      "addOn": "Has an add-on",
-      "all": "All",
-      "cancelling": "Cancelling",
-      "label": "Show clients",
-      "paymentProblem": "Payment problem",
-      "plan1500": "R1,500 plan",
-      "plan500": "R500 plan"
-    },
-    "place": "{trade}, {area}",
-    "search": {
-      "label": "Search clients",
-      "placeholder": "Client name or number"
-    },
-    "table": {
-      "label": "Clients"
-    },
-    "title": "Clients"
-  },
-  "client": {
-    "back": "Clients",
-    "contact": {
-      "broughtIn": "Brought in by",
-      "earns": "She earns",
-      "earnsValue": "{amount} a month, {percent}%",
-      "joinedOn": "Joined on",
-      "lookedAfterBy": "Looked after by",
-      "owner": "Owner",
-      "perMonth": "{amount} a month",
-      "title": "Contact",
-      "whatsapp": "WhatsApp"
-    },
-    "history": {
-      "title": "History"
-    },
-    "message": "Message",
-    "openPortal": "Open their portal",
-    "plan": {
-      "nextPayment": "Next payment",
-      "payingWith": "Paying with",
-      "title": "Plan"
-    },
-    "posts": {
-      "columns": {
-        "goesOut": "Goes out",
-        "post": "Post",
-        "status": "Status"
-      },
-      "status": {
-        "clientOk": "Client said OK",
-        "posted": "Posted",
-        "waitingOk": "Waiting for OK"
-      },
-      "table": "Posts this week",
-      "title": "Posts this week",
-      "weCreate": "We post for them"
-    },
-    "requests": {
-      "columns": {
-        "asked": "Asked",
-        "request": "Request",
-        "status": "Status"
-      },
-      "state": {
-        "beingDone": "Being done",
-        "done": "Done",
-        "needsYou": "Needs you",
-        "successAnswered": "Success answered",
-        "usedInPosts": "Used in posts"
-      },
-      "table": "Requests",
-      "title": "Requests"
-    },
-    "summary": "{trade}, {area}. Client since {since}.",
-    "tiles": {
-      "paidSoFar": "Paid so far",
-      "pays": "Pays a month",
-      "posts": "Posts made",
-      "requests": "Open requests"
-    },
-    "website": {
-      "lastChange": "Last change",
-      "liveAt": "Live at",
-      "open": "Open website",
-      "ownAddress": "Own address",
-      "title": "Website"
-    }
-  },
-  "requests": {
-    "allClients": "All clients",
-    "cameIn": {
-      "addMore": "Add more",
-      "askChange": "Ask for a change",
-      "brand": "Brand",
-      "passedOn": {
-        "afterCall": "{person}, after a call",
-        "inChat": "{person}, in chat"
-      },
-      "photos": "Photos tab",
-      "talkToUs": "Talk to us"
-    },
-    "columns": {
-      "age": "Age",
-      "asks": "Asks for",
-      "cameIn": "Came in through",
-      "client": "From",
-      "open": "Open",
-      "state": "State",
-      "with": "With"
-    },
-    "filters": {
-      "all": "All",
-      "brand": "Brand",
-      "changes": "Changes",
-      "label": "Show requests",
-      "passedOn": "Passed on from a chat",
-      "photos": "Photos"
-    },
-    "open": "Open",
-    "state": {
-      "answered": "Answered",
-      "beingDone": "Being done",
-      "needsYou": "Needs you"
-    },
-    "table": {
-      "label": "Requests"
-    },
-    "tiles": {
-      "done": "Done by agents this week",
-      "oldest": "Oldest: {age}",
-      "open": "Open",
-      "usual": "Usual time to done",
-      "waiting": "Waiting for you"
-    },
-    "title": "Requests",
-    "with": {
-      "you": "You"
-    }
-  },
-  "setup": {
-    "accounts": {
-      "columns": {
-        "action": "Action",
-        "client": "Client",
-        "facebook": "Facebook page",
-        "google": "Google profile",
-        "instagram": "Instagram",
-        "website": "Website address"
-      },
-      "states": {
-        "claiming": "Claiming",
-        "have": "We have it",
-        "missing": "Missing",
-        "mustLogIn": "He must log in",
-        "notNeeded": "Not needed",
-        "pointing": "Pointing",
-        "waitingForLogin": "Waiting for login"
-      },
-      "table": {
-        "label": "Client accounts"
-      },
-      "tiles": {
-        "blocks": "Blocks posting",
-        "google": "Google care clients",
-        "missing": "Access missing",
-        "postedFor": "Clients we post for"
-      }
-    },
-    "actions": {
-      "help": "Help him",
-      "nudge": "Nudge",
-      "open": "Open"
-    },
-    "addOns": {
-      "columns": {
-        "action": "Action",
-        "addOn": "Add-on",
-        "client": "Client",
-        "since": "Since",
-        "step": "Step",
-        "with": "With"
-      },
-      "steps": {
-        "claimingGoogle": "Claiming his Google profile",
-        "instagramMissing": "Instagram access missing",
-        "introduced": "{name} introduced",
-        "waitingMenu": "Waiting for her menu"
-      },
-      "table": {
-        "label": "Add-ons"
-      },
-      "tiles": {
-        "beingSetUp": "Being set up",
-        "running": "Running",
-        "waiting": "Waiting for the client"
-      },
-      "withClient": "Client"
-    },
-    "goingLive": {
-      "columns": {
-        "action": "Action",
-        "address": "Website address",
-        "client": "Client",
-        "since": "Since",
-        "source": "Where the address comes from",
-        "step": "Step"
-      },
-      "filters": {
-        "label": "Show clients",
-        "live": "Live",
-        "renewals": "Renewals",
-        "todo": "To do"
-      },
-      "source": {
-        "hasOneHe": "He has one",
-        "hasOneThey": "They have one",
-        "newBuy": "New, we buy it"
-      },
-      "steps": {
-        "buyingAddress": "Buying the address",
-        "cannotLogIn": "Cannot log in to the old one",
-        "checksBeforeLive": "Checks before live",
-        "pointing": "Pointing to the website",
-        "waitingForLogin": "Waiting for their login"
-      },
-      "table": {
-        "label": "Going live"
-      },
-      "tiles": {
-        "addresses": "Addresses to connect",
-        "goingLive": "Going live",
-        "paidNotLive": "Paid, not live yet",
-        "renewals": "Renewals in 30 days",
-        "stuck": "Stuck",
-        "stuckLine": "{business}, {age}"
-      }
-    },
-    "tabs": {
-      "accounts": "Client accounts",
-      "addOns": "Add-ons",
-      "goingLive": "Going live",
-      "label": "Setup sections"
-    },
-    "title": "Setup"
-  },
-  "connections": {
-    "actions": {
-      "open": "Open",
-      "topUp": "Top up"
-    },
-    "balance": "Balance {amount}",
-    "byBrowser": "By browser",
-    "columns": {
-      "account": "Account",
-      "action": "Action",
-      "status": "Status",
-      "usedBy": "Used by",
-      "usedFor": "Used for"
-    },
-    "groups": {
-      "building_and_hosting": "Building and hosting websites",
-      "finding_businesses": "Finding businesses",
-      "keeping_watch": "Keeping watch",
-      "money": "Money",
-      "posting_and_listings": "Posting and listings",
-      "talking_to_people": "Talking to people"
-    },
-    "kinds": {
-      "whatsapp_business": {
-        "name": "WhatsApp Business",
-        "usedBy": "Four agents",
-        "usedFor": "Offers, notices, sign in codes"
-      },
-      "email_sending": {
-        "name": "Email sending",
-        "usedBy": "Bookkeeper",
-        "usedFor": "Sign in links, invoices"
-      },
-      "payfast": {
-        "name": "PayFast",
-        "usedBy": "Bookkeeper",
-        "usedFor": "Payments, debit orders, refunds"
-      },
-      "outscraper": {
-        "name": "Outscraper",
-        "usedBy": "Scout",
-        "usedFor": "Searching Google Maps"
-      },
-      "logo_dev": {
-        "name": "Logo.dev",
-        "usedBy": "Scout",
-        "usedFor": "Business logos in lists"
-      },
-      "ai_account": {
-        "name": "AI account",
-        "usedBy": "All seven",
-        "usedFor": "The thinking behind every agent"
-      },
-      "github": {
-        "name": "GitHub",
-        "usedBy": "Designer",
-        "usedFor": "Each website, with its history"
-      },
-      "cloudflare": {
-        "name": "Cloudflare",
-        "usedBy": "Designer",
-        "usedFor": "Hosting, addresses, certificates"
-      },
-      "address_registrar": {
-        "name": "Address registrar",
-        "usedBy": "Designer",
-        "usedFor": "Buying .co.za addresses"
-      },
-      "stock_photos": {
-        "name": "Pexels and Pixabay",
-        "usedBy": "Designer, Publisher",
-        "usedFor": "Stock photos"
-      },
-      "website_forms": {
-        "name": "Website forms",
-        "usedBy": "Success",
-        "usedFor": "Enquiries from client websites"
-      },
-      "facebook_instagram": {
-        "name": "Facebook and Instagram",
-        "usedBy": "Publisher",
-        "usedFor": "Posting for clients"
-      },
-      "google_business_profile": {
-        "name": "Google Business Profile",
-        "usedBy": "Success",
-        "usedFor": "Google care: reviews and listing"
-      },
-      "uptime_checks": {
-        "name": "Uptime checks",
-        "usedBy": "Success",
-        "usedFor": "Tells us when a client website is down"
-      },
-      "file_storage": {
-        "name": "File storage",
-        "usedBy": "All",
-        "usedFor": "Client photos, website backups"
-      }
-    },
-    "sharedWithColony": "Shared with Colony",
-    "tableLabel": "{group}: accounts",
-    "tiles": {
-      "connected": "Connected",
-      "connectedValue": "{connected} of {total}",
-      "keys": "Keys",
-      "keysNote": "Agents never see them",
-      "keysValue": "Sealed on the server",
-      "needYou": "Need you"
-    },
-    "title": "Connections"
-  },
-  "computer": {
-    "agentRoles": {
-      "bookkeeper": "Accounts. Collects payments and sends invoices",
-      "designer": "Creative. Designs each website and first posts",
-      "messenger": "Outreach. Sends offers and reads the replies",
-      "publisher": "Content. Makes every client's weekly posts",
-      "scout": "Research. Finds businesses worth contacting",
-      "success": "Customer success. Looks after every client once they pay",
-      "support": "Client care. Answers owners in Talk to us"
-    },
-    "agentState": {
-      "idle": "Idle",
-      "running": "Running"
-    },
-    "agents": {
-      "columns": {
-        "agent": "Agent",
-        "now": "Now",
-        "runsOn": "Runs on",
-        "state": "State"
-      },
-      "tableLabel": "Agents",
-      "title": "Agents on a computer"
-    },
-    "agentsAll": "All seven",
-    "agentsStandBy": "Takes over if the office one stops",
-    "computers": {
-      "columns": {
-        "agents": "Agents",
-        "computer": "Computer",
-        "note": "About",
-        "status": "Status"
-      },
-      "linkAnother": "Link another",
-      "tableLabel": "Computers",
-      "title": "Computers"
-    },
-    "errors": {
-      "offHours": "Use a whole number from {min} to {max}.",
-      "takeover": "Use a whole number from {min} to {max}."
-    },
-    "here": {
-      "app": "Signal Story app",
-      "folder": "Website builds folder",
-      "jobs": "Jobs waiting for this computer",
-      "lastOff": "Last time it was off",
-      "noFolder": "No folder chosen",
-      "offline": "Offline",
-      "online": "Online",
-      "onlineAwake": "Online and awake",
-      "update": "Update to {version}",
-      "version": "Version {version}."
-    },
-    "loadError": "We could not load the computers. Try again.",
-    "loading": "Loading this computer",
-    "status": {
-      "offline": "Offline",
-      "standingBy": "Standing by",
-      "working": "Working"
-    },
-    "takeover": {
-      "aria": "Minutes before the agents move",
-      "label": "Move agents here if the office one is off for",
-      "unit": "minutes"
-    },
-    "thisOne": "This one",
-    "title": "This computer",
-    "work": {
-      "keepAwake": "Keep this computer awake",
-      "offAria": "Hours off before a WhatsApp message",
-      "offFor": "If this computer is off for more than",
-      "offUnit": "hours, tell me on WhatsApp",
-      "openAtStart": "Open Signal Story when the computer starts",
-      "pluggedIn": "Only work when plugged in",
-      "title": "While agents work"
-    }
-  },
-  "inviteAdmin": {
-    "approveDaily": "Can approve the daily list of offers",
-    "cancel": "Cancel",
-    "changeInstructions": "Can change agent instructions",
-    "days": "days",
-    "daysError": "Use a whole number from 1 to 30.",
-    "email": "Work email",
-    "expires": "The invite stops working after",
-    "expiresValue": "Days until the invite expires",
-    "eyebrow": "People and access",
-    "name": "Name",
-    "role": {
-      "everything": "Everything",
-      "runTheDay": "Run the day, not money",
-      "seeMoney": "See money only"
-    },
-    "send": "Send the invite",
-    "theyCan": "They can",
-    "title": "Invite a person"
-  },
-  "accept": {
-    "cell": "Cell number, for urgent alerts",
-    "cellPlaceholder": "082 000 0000",
-    "expired": {
-      "body": "Invites work for 7 days. Ask {name} to send a new one.",
-      "title": "This invite has expired"
-    },
-    "join": "Join Signal Story",
-    "name": "Your name",
-    "photo": "Your photo",
-    "signingIn": "Signing in",
-    "signingInValue": "A link to your email each time",
-    "title": "{name} invited you to run Signal Story",
-    "upload": "Upload a photo",
-    "youCan": "You can"
-  },
   "trialReview": {
     "also": {
       "callsDone": "{done} of {total}",
@@ -3500,6 +3476,30 @@
       "practice": "An agent plays the owner",
       "quiz": "{questions} questions, pass at {passAt}",
       "title": "Training before they start"
+    }
+  },
+  "testMode": {
+    "agentSwitch": "Test mode for {name}",
+    "banner": {
+      "off": "Test mode is off",
+      "on": "Test mode is on"
+    },
+    "block": {
+      "detail": "No messages, no charges, no live websites",
+      "lead": "Agents do the work but send nothing",
+      "switch": "On or off",
+      "title": "Test mode"
+    },
+    "confirm": {
+      "body": "Agents will send, charge and publish for real.",
+      "keep": "Keep test mode on",
+      "title": "Turn test mode off?",
+      "turnOff": "Turn it off"
+    },
+    "confirmAgent": {
+      "body": "{name} will send, charge and publish for real.",
+      "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
+      "title": "Turn test mode off for {name}?"
     }
   }
 }

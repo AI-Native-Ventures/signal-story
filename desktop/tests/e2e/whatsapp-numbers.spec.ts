@@ -177,10 +177,12 @@ test.describe("several WhatsApp numbers", () => {
   }) => {
     const settings = await openSettings(page, { start: "five" });
     await openNumberMenu(page, SIGNAL_3);
-    await page.getByRole("menuitem", { name: "Remove from Colony" }).click();
+    await page
+      .getByRole("menuitem", { name: "Remove from Signal Story" })
+      .click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(
-      `Remove ${NUMBER_SIGNAL_3} from Colony?`,
+      `Remove ${NUMBER_SIGNAL_3} from Signal Story?`,
     );
     await expect(dialog).toContainText("chats and history stay");
     await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -190,13 +192,17 @@ test.describe("several WhatsApp numbers", () => {
 
     // Escape cancels too.
     await openNumberMenu(page, SIGNAL_3);
-    await page.getByRole("menuitem", { name: "Remove from Colony" }).click();
+    await page
+      .getByRole("menuitem", { name: "Remove from Signal Story" })
+      .click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     expect((await mockCalls(page))?.remove).toEqual([]);
 
     await openNumberMenu(page, SIGNAL_3);
-    await page.getByRole("menuitem", { name: "Remove from Colony" }).click();
+    await page
+      .getByRole("menuitem", { name: "Remove from Signal Story" })
+      .click();
     await page
       .getByRole("alertdialog")
       .getByRole("button", { name: "Remove", exact: true })
@@ -223,7 +229,7 @@ test.describe("several WhatsApp numbers", () => {
       page.getByRole("menuitem", { name: "Pause this number" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("menuitem", { name: "Remove from Colony" }),
+      page.getByRole("menuitem", { name: "Remove from Signal Story" }),
     ).toHaveCount(0);
   });
 
@@ -248,7 +254,7 @@ test.describe("several WhatsApp numbers", () => {
         name: new RegExp(escapeRegExp(NUMBER_HORIZON), "u"),
       }),
     ).toBeDisabled();
-    await expect(dialog.getByText("In Colony")).toBeVisible();
+    await expect(dialog.getByText("In Signal Story")).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Connect 4 numbers" }),
     ).toBeEnabled();
@@ -321,7 +327,7 @@ test.describe("several WhatsApp numbers", () => {
     await dialog.getByRole("button", { name: "Look up" }).click();
     const lookupError = dialog.getByTestId("whatsapp-add-lookup-error");
     await expect(lookupError).toContainText(
-      "Colony's Meta key cannot see that WhatsApp account",
+      "Signal Story's Meta key cannot see that WhatsApp account",
     );
     await expect(lookupError).toContainText("Meta Business Settings");
     await expect(lookupError).not.toContainText("Graph");
@@ -386,7 +392,7 @@ test.describe("several WhatsApp numbers", () => {
     await expect(
       dialog
         .getByTestId("whatsapp-add-row-100000000000001")
-        .getByText("In Colony"),
+        .getByText("In Signal Story"),
     ).toBeVisible();
     expect(await rowIds(page)).toEqual([
       HORIZON,
@@ -419,7 +425,7 @@ test.describe("several WhatsApp numbers", () => {
 
     // Without an id Meta lists only the account Colony already uses.
     await expect(dialog.getByRole("checkbox")).toHaveCount(1);
-    await expect(dialog.getByText("In Colony")).toBeVisible();
+    await expect(dialog.getByText("In Signal Story")).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Connect 0 numbers" }),
     ).toBeDisabled();
@@ -476,7 +482,7 @@ test.describe("several WhatsApp numbers", () => {
     expect(await rowIds(page)).toHaveLength(5);
   });
 
-  test("an account Colony cannot see among several ids is named, and the others still show", async ({
+  test("an account Signal Story cannot see among several ids is named, and the others still show", async ({
     page,
   }) => {
     const settings = await openSettings(page, { start: "one" });
