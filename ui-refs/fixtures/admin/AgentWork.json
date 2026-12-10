@@ -1,0 +1,78 @@
+{
+  "needsCount": 5,
+  "agent": {
+    "id": "designer",
+    "name": "Designer",
+    "role": "Creative Director. Designs each website and first week of posts.",
+    "status": "needs-person",
+    "on": true
+  },
+  "tiles": {
+    "jobsToday": 5,
+    "withoutPerson": 4,
+    "heldBack": {
+      "count": 1,
+      "business": "Zodwa Hair Studio"
+    },
+    "usualTime": "26 min"
+  },
+  "tab": "today",
+  "counts": {
+    "today": 5,
+    "heldBack": 1,
+    "week": 29
+  },
+  "rows": [
+    {
+      "id": "job-jozi",
+      "business": "Jozi Glass",
+      "job": "Website and first posts",
+      "started": "09:40",
+      "took": null,
+      "state": "Running",
+      "badge": "Building",
+      "tone": "info",
+      "open": "job-jozi"
+    },
+    {
+      "id": "job-mpho",
+      "business": "Mpho Catering",
+      "job": "Website and first posts",
+      "started": "09:14",
+      "took": "24 min",
+      "state": "Sent",
+      "tone": "success",
+      "open": "job-mpho"
+    },
+    {
+      "id": "job-zodwa",
+      "business": "Zodwa Hair Studio",
+      "job": "Website and first posts",
+      "started": "08:30",
+      "took": "31 min",
+      "state": "Held back",
+      "tone": "danger",
+      "open": "job-zodwa"
+    },
+    {
+      "id": "job-corner",
+      "business": "Corner Bakery",
+      "job": "Change the cake prices",
+      "started": "09:50",
+      "took": "3 min",
+      "state": "Done",
+      "tone": "success",
+      "open": "job-corner"
+    },
+    {
+      "id": "job-royal-funeral",
+      "business": "Royal Funeral Services",
+      "job": "Logo option B, final files",
+      "started": "07:55",
+      "took": "12 min",
+      "state": "Done",
+      "tone": "success",
+      "open": "job-royal-funeral"
+    }
+  ]
+}

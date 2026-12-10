@@ -1,0 +1,77 @@
+{
+  "needsCount": 5,
+  "tabs": {
+    "now": 3,
+    "approvals": 16
+  },
+  "stats": {
+    "waiting": 16,
+    "posts": 15,
+    "clients": 5,
+    "oldestMinutes": 20,
+    "approvedNoChangePercent": 96
+  },
+  "groups": [
+    {
+      "kind": "schedule_posts",
+      "id": "schedule-next-week",
+      "agent": "publisher",
+      "site": "Meta Business Suite",
+      "cards": [
+        {
+          "id": "appr-royal",
+          "client": "Royal Funeral Services",
+          "initials": "RF",
+          "where": "Facebook, 15:00",
+          "days": ["Mon", "Wed", "Fri"],
+          "checksPassed": 3
+        },
+        {
+          "id": "appr-sbu",
+          "client": "Sbu's Car Wash",
+          "initials": "SC",
+          "where": "Facebook and Instagram, 09:00",
+          "days": ["Mon", "Wed", "Fri"],
+          "checksPassed": 3
+        },
+        {
+          "id": "appr-nomsa",
+          "client": "Nomsa Beauty",
+          "initials": "NB",
+          "where": "Facebook and Instagram, 10:00",
+          "days": ["Mon", "Wed", "Fri"],
+          "checksPassed": 3
+        },
+        {
+          "id": "appr-thandi",
+          "client": "Mama Thandi's Kitchen",
+          "initials": "MT",
+          "where": "Facebook, 12:00",
+          "days": ["Mon", "Wed", "Fri"],
+          "checksPassed": 3
+        },
+        {
+          "id": "appr-khaya",
+          "client": "Khaya Locksmith",
+          "initials": "KL",
+          "where": "Facebook only. Instagram access missing.",
+          "days": ["Mon", "Wed", "Fri"],
+          "checksPassed": 3
+        }
+      ]
+    },
+    {
+      "kind": "answer_review",
+      "id": "answer-review",
+      "agent": "success",
+      "site": "Google Business Profile",
+      "approvalId": "appr-review-sbu",
+      "client": "Sbu's Car Wash",
+      "owner": "Sbu",
+      "reviewer": "Lindiwe",
+      "stars": 4,
+      "review": "Fast and friendly, but they missed a spot on my mats.",
+      "reply": "Thank you, Lindiwe. Sorry about the mats. Come past and we will redo them free."
+    }
+  ]
+}

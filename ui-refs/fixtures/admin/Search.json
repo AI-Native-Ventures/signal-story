@@ -1,0 +1,69 @@
+{
+  "query": "bakery",
+  "total": 4,
+  "needsCount": 5,
+  "groups": [
+    {
+      "kind": "clients",
+      "title": "Clients",
+      "rows": [
+        {
+          "id": "corner-bakery",
+          "title": "Corner Bakery",
+          "line": "Tembisa. Paid today. Thabo M.",
+          "chip": "Client",
+          "target": {
+            "kind": "client",
+            "id": "corner-bakery"
+          },
+          "chipTone": "success"
+        }
+      ]
+    },
+    {
+      "kind": "leads",
+      "title": "Leads",
+      "rows": [
+        {
+          "id": "sunrise-bakery",
+          "title": "Sunrise Bakery",
+          "line": "Soweto. Offer sent 6 December.",
+          "chip": "Offer sent",
+          "target": {
+            "kind": "lead",
+            "id": "sunrise-bakery"
+          },
+          "chipTone": "info"
+        },
+        {
+          "id": "bakers-corner",
+          "title": "Bakers Corner",
+          "line": "Vosloorus. On tomorrow's list.",
+          "chip": "Next to send",
+          "target": {
+            "kind": "lead",
+            "id": "bakers-corner"
+          },
+          "chipTone": "neutral"
+        }
+      ]
+    },
+    {
+      "kind": "messages",
+      "title": "Messages",
+      "rows": [
+        {
+          "id": "corner-bakery-chat",
+          "title": "Corner Bakery",
+          "line": "Ma Dlamini: The cake prices are old.",
+          "chip": "Chat",
+          "target": {
+            "kind": "thread",
+            "id": "corner-bakery"
+          },
+          "chipTone": "neutral"
+        }
+      ]
+    }
+  ]
+}

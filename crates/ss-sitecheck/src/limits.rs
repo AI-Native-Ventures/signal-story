@@ -2,12 +2,11 @@
 
 /// File extensions a bundle may contain (lower case, no dot).
 pub const ALLOWED_EXTENSIONS: &[&str] = &[
-    "html", "css", "json", "svg", "png", "jpg", "jpeg", "webp", "avif", "gif", "woff2", "txt",
-    "ico",
+    "html", "css", "json", "svg", "png", "jpg", "jpeg", "webp", "gif", "woff2", "txt", "ico",
 ];
 
 /// Extensions that count as images for the `large_image` warning.
-pub(crate) const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "avif", "gif"];
+pub(crate) const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
 
 const MB: u64 = 1024 * 1024;
 

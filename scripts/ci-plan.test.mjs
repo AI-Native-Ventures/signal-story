@@ -86,6 +86,19 @@ test("migrations run every PostgreSQL package; Cargo.lock runs every crate and c
   assert.equal(lock.deny, true);
 });
 
+test("the PostgreSQL quarantine list and its scripts run the whole database lane", () => {
+  for (const file of [
+    ".config/nextest-quarantine.txt",
+    "scripts/postgres-quarantine-filter.sh",
+    "scripts/test-postgres-quarantine.sh",
+  ]) {
+    const result = plan(file);
+    assert.equal(result.docs_only, false, `${file} is not documentation`);
+    assert.equal(result.rust_all, true, `${file} reruns every crate`);
+    assert.deepEqual(result.pg_packages, postgresPackages);
+  }
+});
+
 test("a single-feature desktop change runs lint, related unit tests and mapped specs only", () => {
   const result = plan("desktop/src/features/money/ui/MoneyPage.ts");
   assert.equal(result.desktop_js, true);
@@ -123,6 +136,14 @@ test("changing the CI definition validates it with the whole essential gate", ()
   assert.equal(result.unit_mode, "all");
   assert.equal(result.e2e.mode, "essential");
   assert.equal(result.contracts, true);
+});
+
+test("changing a composite action plans every crate, so the Rust jobs it feeds are not skipped", () => {
+  for (const file of [".github/actions/rust/action.yml", ".github/actions/postgres-redis/action.yml"]) {
+    const result = plan(file);
+    assert.equal(result.rust_all, true, file);
+    assert.deepEqual(result.pg_packages, postgresPackages, file);
+  }
 });
 
 test("an unknown base plans everything instead of nothing", () => {
@@ -239,4 +260,53 @@ test("related unit tests follow imports, aliases, file reads and folders", () =>
 test("the real desktop tree resolves its import graph", () => {
   const related = relatedUnitTests(["desktop/src/app/communityViewTransition.ts"], repoRoot);
   assert.ok(related.includes("src/app/communityViewTransition.test.mjs"), related.join(", "));
+});
+
+test("PostgreSQL discovery failing runs the database tests of every affected crate, never none", () => {
+  const failed = createPlan(["crates/buzz-db/src/lib.rs"], { ...context, postgresPackages: null });
+  assert.equal(failed.pg_all, true);
+  const outputs = toOutputs(failed);
+  assert.equal(outputs.postgres, "true");
+  assert.equal(outputs.postgres_package_args, "--workspace");
+  // With discovery working the same change plans only the packages that have database tests.
+  const working = createPlan(["crates/buzz-db/src/lib.rs"], context);
+  assert.equal(working.pg_all, false);
+  assert.equal(toOutputs(working).postgres_package_args, "-p buzz-db -p buzz-relay");
+  // A change that touches no Rust crate does not plan the database lane because discovery failed.
+  const unrelated = createPlan(["README.md"], { ...context, postgresPackages: null });
+  assert.equal(toOutputs(unrelated).postgres, "false");
+});
+
+test("no crate graph still plans the PostgreSQL packages, not an empty database lane", () => {
+  const result = createPlan(["crates/buzz-db/src/lib.rs"], { ...context, graph: null });
+  assert.equal(result.rust_all, true);
+  assert.deepEqual(result.pg_packages, postgresPackages);
+  assert.equal(toOutputs(result).postgres, "true");
+});
+
+test("the tools path filter runs the gate tests for a CI-file-only change", () => {
+  const ci = readFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+  const block = /^            tools:\n((?:              .*\n|\s*#.*\n)+)/m.exec(ci);
+  assert.ok(block, "ci.yml has a tools filter");
+  const patterns = [...block[1].matchAll(/^\s+- '([^']+)'/gm)].map((m) => m[1]);
+  // The gate and the plan are tested by the tools job, so a change to them, or to any workflow file, must run it.
+  for (const needed of ["tools/**", "scripts/ci-gate*", "scripts/ci-plan*", ".github/workflows/**"]) {
+    assert.ok(patterns.includes(needed), `the tools filter lacks ${needed}: ${patterns.join(", ")}`);
+  }
+  const matches = (file) => patterns.some((pattern) => globToRegExp(pattern).test(file));
+  assert.ok(matches(".github/workflows/ci.yml"));
+  assert.ok(matches(".github/workflows/nightly.yml"));
+  assert.ok(matches("scripts/ci-gate.mjs"));
+  assert.ok(matches("scripts/ci-plan.test.mjs"));
+  assert.equal(matches("crates/buzz-core/src/lib.rs"), false);
+});
+
+test("every Playwright and Hermit cache key includes the runner architecture", () => {
+  // An Intel probe restored arm64 browsers from a key that only had the OS in it.
+  for (const file of [".github/workflows/ci.yml", ".github/workflows/nightly.yml"]) {
+    const lines = readFileSync(path.join(repoRoot, file), "utf8").split("\n");
+    const keyed = lines.filter((line) => /(playwright|hermit)-/.test(line) && line.includes("runner.os"));
+    assert.ok(keyed.length > 0, `${file} has no Playwright or Hermit cache key`);
+    for (const line of keyed) assert.ok(line.includes("runner.arch"), `${file}: ${line.trim()} lacks runner.arch`);
+  }
 });

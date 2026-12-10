@@ -1,6 +1,7 @@
 import { t } from "@signal-story/i18n";
 import {
   AdminNav,
+  AdminScrimShell,
   Button,
   ChoicePill,
   ModalSurface,
@@ -17,26 +18,7 @@ import {
 import type { TypeDetailsVm } from "./TypeDetails.vm.ts";
 
 // admin/TypeDetails: the business type card (a library modal surface) on the solid admin scrim, beside the admin nav.
-// The page frame is built here because the shell's main area is the page colour, not the scrim.
-const ROOT: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  boxSizing: "border-box",
-  minHeight: 900,
-  background: "var(--ss-color-surface)",
-  color: "var(--ss-color-ink)",
-  fontFamily: "var(--ss-font-text)",
-};
-const MAIN: CSSProperties = {
-  flex: "999 1 560px",
-  minWidth: 0,
-  boxSizing: "border-box",
-  padding: "48px var(--ss-space-32)",
-  display: "flex",
-  justifyContent: "center",
-  alignItems: "flex-start",
-  background: "var(--ss-color-scrim-admin)",
-};
+// The page is the library's AdminScrimShell: the shell's own main area is the page colour, not the scrim.
 const INTRO: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -160,109 +142,109 @@ export function TypeDetailsScreen({
   const tags = showAll ? vm.tags : vm.tags.slice(0, vm.visibleTagCount);
 
   return (
-    <div style={ROOT}>
-      <AdminNav active="leads" counts={{ needs: 5 }} />
-      <main style={MAIN}>
-        <ModalSurface
-          surface="admin"
-          eyebrow={t("typeDetails.eyebrow")}
-          title={vm.name}
-          style={{ maxWidth: 720 }}
-          footer={
-            <>
-              <Button
-                size="admin-34"
-                variant="secondary"
-                href="#industry"
-                onClick={onBack ? handle(onBack) : undefined}
-              >
-                {t("typeDetails.back")}
-              </Button>
-              <Button
-                size="admin-40"
-                href="#campaign"
-                onClick={onFind ? handle(() => onFind([...picked])) : undefined}
-              >
-                {t("typeDetails.find")}
-              </Button>
-            </>
-          }
-        >
-          <div style={INTRO}>
-            <div style={PHOTO}>
-              <SpritePhoto sheet="businessTypes" cell={vm.photo} />
-            </div>
-            <span style={DESCRIPTION}>{vm.description}</span>
+    <AdminScrimShell
+      minHeight={900}
+      nav={<AdminNav active="leads" counts={{ needs: 5 }} />}
+    >
+      <ModalSurface
+        surface="admin"
+        eyebrow={t("typeDetails.eyebrow")}
+        title={vm.name}
+        style={{ maxWidth: 720 }}
+        footer={
+          <>
+            <Button
+              size="admin-34"
+              variant="secondary"
+              href="#industry"
+              onClick={onBack ? handle(onBack) : undefined}
+            >
+              {t("typeDetails.back")}
+            </Button>
+            <Button
+              size="admin-40"
+              href="#campaign"
+              onClick={onFind ? handle(() => onFind([...picked])) : undefined}
+            >
+              {t("typeDetails.find")}
+            </Button>
+          </>
+        }
+      >
+        <div style={INTRO}>
+          <div style={PHOTO}>
+            <SpritePhoto sheet="businessTypes" cell={vm.photo} />
           </div>
-          {/* The board draws these names, "Find this type in" and "Also try" as the same toggle pills (aria-pressed buttons).
+          <span style={DESCRIPTION}>{vm.description}</span>
+        </div>
+        {/* The board draws these names, "Find this type in" and "Also try" as the same toggle pills (aria-pressed buttons).
               The library has no pill that is a plain button or link, so they keep the toggle look and role. The names
               here are display only: pressing one does nothing. The other two groups call a handler and never stay on. */}
-          <Section label={t("typeDetails.aliases")}>
-            {vm.aliases.map((name) => (
+        <Section label={t("typeDetails.aliases")}>
+          {vm.aliases.map((name) => (
+            <ChoicePill
+              key={name}
+              surface="admin"
+              selected={false}
+              onChange={() => {}}
+            >
+              {name}
+            </ChoicePill>
+          ))}
+        </Section>
+        <Section label={t("typeDetails.tags")}>
+          {tags.map((tag) => {
+            const on = picked.includes(tag);
+            return (
               <ChoicePill
-                key={name}
+                key={tag}
                 surface="admin"
-                selected={false}
-                onChange={() => {}}
+                selected={on}
+                disabled={!on && full}
+                onChange={() => toggle(tag)}
               >
-                {name}
+                {tag}
               </ChoicePill>
-            ))}
-          </Section>
-          <Section label={t("typeDetails.tags")}>
-            {tags.map((tag) => {
-              const on = picked.includes(tag);
-              return (
-                <ChoicePill
-                  key={tag}
-                  surface="admin"
-                  selected={on}
-                  disabled={!on && full}
-                  onChange={() => toggle(tag)}
-                >
-                  {tag}
-                </ChoicePill>
-              );
-            })}
-            {showAll || vm.tags.length <= vm.visibleTagCount ? null : (
-              <ChoicePill
-                surface="admin"
-                selected={false}
-                onChange={() => {
-                  setState({ ...local, showAll: true });
-                  onShowAllTags?.();
-                }}
-              >
-                {t("typeDetails.showAll", { count: vm.tags.length })}
-              </ChoicePill>
-            )}
-          </Section>
-          <Section label={t("typeDetails.findIn")}>
-            {vm.findIn.map((name) => (
-              <ChoicePill
-                key={name}
-                surface="admin"
-                selected={false}
-                onChange={() => onIndustry?.(name)}
-              >
-                {name}
-              </ChoicePill>
-            ))}
-          </Section>
-          <Section label={t("typeDetails.alsoTry")}>
-            {vm.alsoTry.map((name) => (
-              <ChoicePill
-                key={name}
-                surface="admin"
-                selected={false}
-                onChange={() => onAlsoTry?.(name)}
-              >
-                {name}
-              </ChoicePill>
-            ))}
-          </Section>
-        </ModalSurface>
-      </main>
-    </div>
+            );
+          })}
+          {showAll || vm.tags.length <= vm.visibleTagCount ? null : (
+            <ChoicePill
+              surface="admin"
+              selected={false}
+              onChange={() => {
+                setState({ ...local, showAll: true });
+                onShowAllTags?.();
+              }}
+            >
+              {t("typeDetails.showAll", { count: vm.tags.length })}
+            </ChoicePill>
+          )}
+        </Section>
+        <Section label={t("typeDetails.findIn")}>
+          {vm.findIn.map((name) => (
+            <ChoicePill
+              key={name}
+              surface="admin"
+              selected={false}
+              onChange={() => onIndustry?.(name)}
+            >
+              {name}
+            </ChoicePill>
+          ))}
+        </Section>
+        <Section label={t("typeDetails.alsoTry")}>
+          {vm.alsoTry.map((name) => (
+            <ChoicePill
+              key={name}
+              surface="admin"
+              selected={false}
+              onChange={() => onAlsoTry?.(name)}
+            >
+              {name}
+            </ChoicePill>
+          ))}
+        </Section>
+      </ModalSurface>
+    </AdminScrimShell>
   );
 }
