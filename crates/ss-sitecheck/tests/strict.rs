@@ -2575,7 +2575,6 @@ fn r90_10_images_are_read_by_header_and_capped_in_pixels() {
         ("bad.jpg", vec![0xff, 0xd8, 0xff, 0xda, 0, 2]),
         ("bad.jpg", b"GIF89a....".to_vec()),
         ("bad.webp", b"RIFF\0\0\0\0WEBPJUNK".to_vec()),
-        ("bad.avif", b"\0\0\0\x1cftypavif".to_vec()),
         ("bad.png", gif(5, 5)),
     ] {
         assert_not_allowed(&page_with(name, bytes), name);
@@ -3887,102 +3886,79 @@ fn link_n_times_in(b: &mut Bundle, hrefs: &[String]) -> Bundle {
     b.clone()
 }
 
-// ---------- N8: avif boxes ----------
+// ---------- R94: avif is not an allowed image type ----------
 
-fn avif_boxed(kind: &[u8; 4], body: Vec<u8>) -> Vec<u8> {
-    let mut v = u32::try_from(body.len() + 8)
-        .unwrap()
-        .to_be_bytes()
-        .to_vec();
-    v.extend_from_slice(kind);
-    v.extend(body);
-    v
-}
-
-/// ftyp, `before` bytes of free box, then meta > iprp > ipco > one ispe per size.
-fn avif_with(before: usize, sizes: &[(u32, u32)]) -> Vec<u8> {
-    let mut ipco_body = Vec::new();
-    for (w, h) in sizes {
-        let mut ispe = vec![0, 0, 0, 0];
-        ispe.extend_from_slice(&w.to_be_bytes());
-        ispe.extend_from_slice(&h.to_be_bytes());
-        ipco_body.extend(avif_boxed(b"ispe", ispe));
-    }
-    let mut meta = vec![0, 0, 0, 0];
-    meta.extend(avif_boxed(b"iprp", avif_boxed(b"ipco", ipco_body)));
-    let mut v = avif_boxed(b"ftyp", b"avif\0\0\0\0avifmif1".to_vec());
-    if before > 0 {
-        v.extend(avif_boxed(b"free", vec![0; before]));
-    }
-    v.extend(avif_boxed(b"meta", meta));
+fn avif_bytes() -> Vec<u8> {
+    let boxed = |kind: &[u8; 4], body: Vec<u8>| {
+        let mut v = u32::try_from(body.len() + 8)
+            .unwrap()
+            .to_be_bytes()
+            .to_vec();
+        v.extend_from_slice(kind);
+        v.extend(body);
+        v
+    };
+    let mut v = boxed(b"ftyp", b"avif\0\0\0\0avifmif1".to_vec());
+    v.extend(boxed(b"meta", vec![0; 4]));
     v
 }
 
 #[test]
-fn r93_n8_avif_boxes_are_walked_and_the_meta_box_must_be_in_sight() {
-    let page_with = |bytes: Vec<u8>, uses: usize| {
-        let mut b = with_body(&imgs("assets/a.avif", uses));
-        b.insert("assets/a.avif", bytes);
-        b
-    };
-    assert_clean(&page_with(avif_with(0, &[(4096, 4096)]), 1), "16 MP");
-    assert_too_complex(
-        &page_with(avif_with(0, &[(4096, 4097)]), 1),
-        "one row over",
-        "megapixels",
+fn r94_avif_is_not_an_allowed_image_type() {
+    // By extension, used or not, whatever the content.
+    for (name, bytes) in [
+        ("assets/a.avif", avif_bytes()),
+        ("assets/a.AVIF", avif_bytes()),
+        ("assets/a.avif", png(4, 4)),
+        ("assets/a.avif", Vec::new()),
+    ] {
+        let mut unused = good();
+        unused.insert(name, bytes.clone());
+        let r = assert_blocked(&unused, name);
+        assert!(
+            r.findings.iter().any(|f| f.code == Code::HtmlNotAllowed
+                && f.file.as_deref() == Some(name)
+                && f.detail.contains("avif")),
+            "{name}: {:#?}",
+            r.findings
+        );
+        let mut used = with_body(&imgs(name, 1));
+        used.insert(name, bytes);
+        assert_not_allowed(&used, &format!("used {name}"));
+    }
+    // By content: an avif (or any ISO media file) under an image name.
+    for name in [
+        "assets/a.webp",
+        "assets/a.png",
+        "assets/a.jpg",
+        "assets/a.jpeg",
+        "assets/a.gif",
+    ] {
+        let mut unused = good();
+        unused.insert(name, avif_bytes());
+        assert_not_allowed(&unused, &format!("unused {name}"));
+        let mut used = with_body(&imgs(name, 1));
+        used.insert(name, avif_bytes());
+        assert_not_allowed(&used, &format!("used {name}"));
+    }
+    let mut heic = good();
+    heic.insert(
+        "review/shot.png",
+        b"\0\0\0\x18ftypheic\0\0\0\0mif1heic".to_vec(),
     );
-    // The review's decoy: 70 KB of free box in front of the real meta.
-    let r = assert_blocked(
-        &page_with(avif_with(70_000, &[(6000, 6000)]), 1),
-        "decoy 70 KB",
-    );
-    assert!(r.has(Code::HtmlNotAllowed), "{:#?}", r.findings);
-    assert_not_allowed(
-        &page_with(avif_with(70_000, &[(6000, 6000)]), 6),
-        "decoy, six uses",
-    );
-    assert_not_allowed(
-        &page_with(avif_with(65_536, &[(1, 1)]), 1),
-        "meta at 64 KiB",
-    );
-    assert_clean(
-        &page_with(avif_with(60_000, &[(10, 10)]), 1),
-        "meta inside 64 KiB",
-    );
-    // The largest of several ispe counts.
-    assert_too_complex(
-        &page_with(avif_with(0, &[(1, 1), (4097, 4096), (2, 2)]), 1),
-        "largest ispe",
-        "megapixels",
-    );
-    // A decoy ispe in a free box in front does not hide the real one.
-    let mut decoy_first = avif_boxed(b"ftyp", b"avif\0\0\0\0avifmif1".to_vec());
-    let mut ispe = vec![0, 0, 0, 0];
-    ispe.extend_from_slice(&1u32.to_be_bytes());
-    ispe.extend_from_slice(&1u32.to_be_bytes());
-    decoy_first.extend(avif_boxed(b"free", avif_boxed(b"ispe", ispe)));
-    decoy_first.extend_from_slice(&avif_with(0, &[(4097, 4096)])[24..]);
-    assert_too_complex(
-        &page_with(decoy_first, 1),
-        "real ispe after a decoy",
-        "megapixels",
-    );
-    // Everything that cannot be parsed this way is refused.
-    let mut two_metas = avif_with(0, &[(1, 1)]);
-    two_metas.extend_from_slice(&avif_with(0, &[(9000, 9000)])[24..]);
-    assert_not_allowed(&page_with(two_metas, 1), "two meta boxes");
-    let mut cut = avif_with(0, &[(100, 100)]);
-    cut.truncate(cut.len() - 4);
-    assert_not_allowed(&page_with(cut, 1), "a box past the end");
-    let mut tiny = avif_with(0, &[(100, 100)]);
-    tiny.extend_from_slice(&[0, 0, 0, 3, b'f', b'r', b'e', b'e']);
-    assert_not_allowed(&page_with(tiny, 1), "a box smaller than its header");
-    assert_not_allowed(&page_with(avif_with(0, &[]), 1), "no ispe");
-    assert_not_allowed(
-        &page_with(b"\0\0\0\x10ftypavif\0\0\0\0avif".to_vec(), 1),
-        "no meta",
-    );
-    assert_not_allowed(&page_with(vec![0; 40], 1), "no ftyp");
+    assert_not_allowed(&heic, "heic content under a review name");
+    // The other image types stay.
+    for (name, bytes) in [
+        ("a.png", png(4, 4)),
+        ("a.gif", gif(4, 4)),
+        ("a.jpg", jpeg(4, 4)),
+        ("a.jpeg", jpeg(4, 4)),
+        ("a.webp", webp(4, 4)),
+    ] {
+        let mut b = with_body(&imgs(&format!("assets/{name}"), 1));
+        b.insert(format!("assets/{name}"), bytes);
+        assert_clean(&b, name);
+    }
 }
 
 // ---------- the ordinary salon site and the good bundle ----------

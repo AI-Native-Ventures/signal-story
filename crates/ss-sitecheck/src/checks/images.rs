@@ -6,7 +6,7 @@
 //!
 //! - svg files are used at most [`allow::SVG_USES_PER_PAGE`] times per page, all
 //!   svg files together (css may not use an svg file at all, see `urls`);
-//! - a used png, jpeg, gif, webp or avif has its header read (no pixel is
+//! - a used png, jpeg, gif or webp has its header read (no pixel is
 //!   decoded): an unreadable header is refused, an image over
 //!   [`allow::IMAGE_MAX_PIXELS`] is `html_too_complex`, and the images of one
 //!   page, each counted once per use, may hold [`allow::PAGE_MAX_PIXELS`] at
@@ -48,7 +48,7 @@ enum Info {
 }
 
 const UNREADABLE: &str =
-    "the image header cannot be read (png, jpeg, gif, webp and avif headers are checked)";
+    "the image header cannot be read (png, jpeg, gif and webp headers are checked)";
 
 fn be16(b: &[u8], at: usize) -> Option<u64> {
     let s = b.get(at..at + 2)?;
@@ -286,84 +286,6 @@ fn webp(b: &[u8]) -> Dims {
     }
 }
 
-/// One box of an ISO base media file: its type, where its payload starts and
-/// where it ends. `None` for a box that does not fit (a size below its header,
-/// or past `end`).
-fn iso_box(b: &[u8], at: usize, end: usize) -> Option<([u8; 4], usize, usize)> {
-    let size = be32(b, at)?;
-    let kind: [u8; 4] = b.get(at + 4..at + 8)?.try_into().ok()?;
-    let (header, total) = match size {
-        0 => (8, end.checked_sub(at)?),
-        1 => (16, usize::try_from(be64(b, at + 8)?).ok()?),
-        n => (8, usize::try_from(n).ok()?),
-    };
-    if total < header {
-        return None;
-    }
-    let stop = at.checked_add(total)?;
-    (stop <= end).then_some((kind, at + header, stop))
-}
-
-fn be64(b: &[u8], at: usize) -> Option<u64> {
-    Some(be32(b, at)? << 32 | be32(b, at + 4)?)
-}
-
-/// Collect every `ispe` of the `ipco` boxes under `iprp`, inside `b[from..end]`
-/// (the children of a `meta` after its version and flags).
-fn avif_extents(
-    b: &[u8],
-    from: usize,
-    end: usize,
-    depth: u8,
-    best: &mut Option<(u64, u64)>,
-) -> Option<()> {
-    let mut at = from;
-    while at < end {
-        let (kind, payload, stop) = iso_box(b, at, end)?;
-        match &kind {
-            b"iprp" | b"ipco" if depth < 4 => avif_extents(b, payload, stop, depth + 1, best)?,
-            b"ispe" => {
-                let (w, h) = be32(b, payload + 4).zip(be32(b, payload + 8))?;
-                if stop < payload + 12 {
-                    return None;
-                }
-                if best.is_none_or(|(bw, bh)| w.saturating_mul(h) > bw.saturating_mul(bh)) {
-                    *best = Some((w, h));
-                }
-            }
-            _ => {}
-        }
-        at = stop;
-    }
-    Some(())
-}
-
-/// The largest `ispe` (image spatial extents) under `meta` > `iprp` > `ipco`.
-/// The boxes are walked by their sizes: `ftyp` first, exactly one top-level
-/// `meta` and its start inside the first 64 KiB, every size consistent. Anything
-/// else is refused, so a decoy box cannot push the real `meta` out of sight.
-fn avif(b: &[u8]) -> Dims {
-    if b.get(4..8) != Some(b"ftyp") {
-        return Err(UNREADABLE);
-    }
-    let mut best = None;
-    let mut metas = 0;
-    let mut at = 0;
-    while at < b.len() {
-        let (kind, payload, stop) = iso_box(b, at, b.len()).ok_or(UNREADABLE)?;
-        if &kind == b"meta" {
-            metas += 1;
-            if at >= 64 * 1024 || metas > 1 {
-                return Err(UNREADABLE);
-            }
-            // Version and flags, then the child boxes.
-            avif_extents(b, payload + 4, stop, 0, &mut best).ok_or(UNREADABLE)?;
-        }
-        at = stop;
-    }
-    best.ok_or(UNREADABLE)
-}
-
 /// Width and height from the header of a raster image of this extension.
 fn dimensions(ext: &str, bytes: &[u8]) -> Dims {
     let (w, h) = match ext {
@@ -371,7 +293,6 @@ fn dimensions(ext: &str, bytes: &[u8]) -> Dims {
         "jpg" | "jpeg" => jpeg(bytes),
         "gif" => gif(bytes),
         "webp" => webp(bytes),
-        "avif" => avif(bytes),
         _ => Err(UNREADABLE),
     }?;
     if w > 0 && h > 0 {
@@ -382,7 +303,7 @@ fn dimensions(ext: &str, bytes: &[u8]) -> Dims {
 }
 
 fn is_raster(ext: &str) -> bool {
-    matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif")
+    matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "webp")
 }
 
 /// Judge every use of an image or svg file, and the css size, of every page.
@@ -543,59 +464,6 @@ mod tests {
         chunk(b"fcTL", &d)
     }
 
-    /// An avif: ftyp, `before` bytes of free box, then meta > iprp > ipco > ispe.
-    fn avif_file(before: &[u8], w: u32, h: u32) -> Vec<u8> {
-        let boxed = |kind: &[u8; 4], body: Vec<u8>| {
-            let mut v = (u32::try_from(body.len() + 8).unwrap())
-                .to_be_bytes()
-                .to_vec();
-            v.extend_from_slice(kind);
-            v.extend(body);
-            v
-        };
-        let mut ispe = vec![0, 0, 0, 0];
-        ispe.extend_from_slice(&w.to_be_bytes());
-        ispe.extend_from_slice(&h.to_be_bytes());
-        let ipco = boxed(b"ipco", boxed(b"ispe", ispe));
-        let mut meta = vec![0, 0, 0, 0];
-        meta.extend(boxed(b"iprp", ipco));
-        let mut v = boxed(b"ftyp", b"avif\0\0\0\0avifmif1".to_vec());
-        if !before.is_empty() {
-            v.extend(boxed(b"free", before.to_vec()));
-        }
-        v.extend(boxed(b"meta", meta));
-        v
-    }
-
-    #[test]
-    fn avif_boxes_are_walked() {
-        assert_eq!(
-            dimensions("avif", &avif_file(&[], 6000, 6000)),
-            Ok((6000, 6000))
-        );
-        // Padding that keeps meta inside 64 KiB is fine, past it is refused.
-        assert!(dimensions("avif", &avif_file(&vec![0; 60_000], 5, 5)).is_ok());
-        assert!(dimensions("avif", &avif_file(&vec![0; 70_000], 5, 5)).is_err());
-        // A decoy ispe inside a free box does not count, and cannot hide meta.
-        let mut decoy = vec![0; 8];
-        decoy.extend_from_slice(b"ispe\0\0\0\0\0\0\0\x01\0\0\0\x01");
-        assert_eq!(
-            dimensions("avif", &avif_file(&decoy, 300, 200)),
-            Ok((300, 200))
-        );
-        // A second meta, a box that overruns the file, a size below 8, no ispe.
-        let mut two = avif_file(&[], 5, 5);
-        two.extend(avif_file(&[], 5, 5)[24..].to_vec());
-        assert!(dimensions("avif", &two).is_err());
-        let mut cut = avif_file(&[], 300, 200);
-        cut.truncate(cut.len() - 3);
-        assert!(dimensions("avif", &cut).is_err());
-        let mut small = avif_file(&[], 300, 200);
-        small.extend_from_slice(&[0, 0, 0, 4, b'f', b'r', b'e', b'e']);
-        assert!(dimensions("avif", &small).is_err());
-        assert!(dimensions("avif", b"\0\0\0\x10ftypavif\0\0\0\0avif").is_err());
-    }
-
     #[test]
     fn headers_are_read() {
         assert_eq!(dimensions("png", &png_bytes(30, 40)), Ok((30, 40)));
@@ -611,9 +479,9 @@ mod tests {
         let mut lossless = b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0\x2f".to_vec();
         lossless.extend_from_slice(&((7u32) | (9u32 << 14)).to_le_bytes());
         assert_eq!(dimensions("webp", &lossless), Ok((8, 10)));
-        let avif = avif_file(&[], 300, 200);
-        assert_eq!(dimensions("avif", &avif), Ok((300, 200)));
-        assert!(dimensions("ico", &avif).is_err());
+        // Other extensions, avif included, have no reader.
+        assert!(dimensions("ico", b"\0\0\x01\0").is_err());
+        assert!(dimensions("avif", b"\0\0\0\x1cftypavif").is_err());
     }
 
     #[test]
