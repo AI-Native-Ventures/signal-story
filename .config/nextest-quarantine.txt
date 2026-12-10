@@ -1,0 +1,131 @@
+# PostgreSQL lane quarantine (ruling R95).
+#
+# These tests FAIL on develop, and no CI lane ran them before the PostgreSQL lane existed (run 48384498162 on 962fb0d: 92 of 968 failed).
+# The lane (scripts/postgres-test-run.sh) leaves every listed test out of its main run, so any other failure fails the lane.
+# A second run then runs only the listed tests:
+#   [fails]  must still fail there. The lane FAILS if one passes, so this list can only shrink: when you fix a test, delete
+#            its line (the lane names it when it starts passing).
+#   [flaky]  pass or fail depending on order or state. Run, never asserted. Each group says why. Fix the cause, then delete the line.
+# Every listed test must still exist: the lane fails and names a line whose test was renamed or deleted.
+# Never add a line to hide a new failure. Format: <nextest binary id> <full test name>, one per line, # starts a comment.
+# Regenerate names from a run log with: grep "FAIL \[" log | sed -E 's/^.*\/[0-9]+\) //' | sort -u
+
+[fails]
+
+# api::credits_gateway::postgres_tests: 35 tests
+# Cause: Colony credits gateway (cut, ruling R80). Seen: 403 "Managed session expired or unauthorized. Restart your Colony Agent" where the test expects 200 or 503, and 403 where it expects 409. Delete the tests with the credits code.
+buzz-relay api::credits_gateway::postgres_tests::a_client_that_disconnects_mid_request_still_has_its_usage_settled
+buzz-relay api::credits_gateway::postgres_tests::a_free_model_that_hangs_hands_over_to_the_next_and_nothing_is_charged
+buzz-relay api::credits_gateway::postgres_tests::a_free_model_that_sent_its_headers_is_answered_even_when_its_body_is_late
+buzz-relay api::credits_gateway::postgres_tests::a_free_model_whose_body_never_finishes_ends_clear_and_the_next_request_runs
+buzz-relay api::credits_gateway::postgres_tests::a_model_that_refuses_access_is_skipped_and_the_third_answers_with_every_call_logged
+buzz-relay api::credits_gateway::postgres_tests::a_paid_model_that_hangs_keeps_its_hold_and_the_session_stays_busy
+buzz-relay api::credits_gateway::postgres_tests::a_provider_that_stays_rate_limited_is_refused_and_nothing_is_billed
+buzz-relay api::credits_gateway::postgres_tests::a_rate_limited_free_model_hands_over_and_the_metering_names_the_model_that_answered
+buzz-relay api::credits_gateway::postgres_tests::a_rate_limited_provider_is_retried_and_the_customer_is_charged_once
+buzz-relay api::credits_gateway::postgres_tests::a_refusal_after_the_stream_started_still_releases_the_hold_and_logs_the_real_status
+buzz-relay api::credits_gateway::postgres_tests::a_refused_key_ends_the_request_at_once_with_the_remaining_models_unasked
+buzz-relay api::credits_gateway::postgres_tests::a_slow_provider_gets_bytes_before_an_idle_limit_and_the_customer_is_charged_once
+buzz-relay api::credits_gateway::postgres_tests::closed_relay_still_refuses_spending_from_a_host_the_owner_has_not_joined
+buzz-relay api::credits_gateway::postgres_tests::definite_upstream_rejection_releases_hold_without_billing_customer
+buzz-relay api::credits_gateway::postgres_tests::disconnected_upstream_keeps_durable_hold_then_recovers_without_operator
+buzz-relay api::credits_gateway::postgres_tests::every_free_model_hanging_releases_a_free_ai_account_too
+buzz-relay api::credits_gateway::postgres_tests::every_free_model_hanging_releases_the_hold_and_the_next_request_runs
+buzz-relay api::credits_gateway::postgres_tests::every_model_refusing_is_todays_503_after_one_call_each_and_the_hold_is_released
+buzz-relay api::credits_gateway::postgres_tests::every_request_ends_in_one_log_line_with_its_path_and_no_content
+buzz-relay api::credits_gateway::postgres_tests::fake_direct_provider_token_usage_settles_exact_ledger_without_returned_cost
+buzz-relay api::credits_gateway::postgres_tests::free_account_cloud_session_uses_free_chain
+buzz-relay api::credits_gateway::postgres_tests::free_ai_account_gets_a_real_reply_with_zero_balance_and_a_metered_journal
+buzz-relay api::credits_gateway::postgres_tests::free_route_session_refuses_a_paid_model_for_a_paying_account
+buzz-relay api::credits_gateway::postgres_tests::gateway_response_never_exports_upstream_credentials_or_general_api_access
+buzz-relay api::credits_gateway::postgres_tests::global_daily_cap_refuses_with_a_distinct_code_before_any_upstream_call
+buzz-relay api::credits_gateway::postgres_tests::lost_attribution_releases_session_after_window_and_keeps_review_record
+buzz-relay api::credits_gateway::postgres_tests::missing_usage_recovers_automatically_by_generation_without_another_inference
+buzz-relay api::credits_gateway::postgres_tests::openrouter_user_is_stable_keyed_account_pseudonym_and_models_are_server_allowlisted
+buzz-relay api::credits_gateway::postgres_tests::paid_model_allowed_for_paying_cloud_session
+buzz-relay api::credits_gateway::postgres_tests::paid_request_charges_cost_plus_20_percent
+buzz-relay api::credits_gateway::postgres_tests::real_route_admits_a_full_scout_session_and_charges_returned_cost
+buzz-relay api::credits_gateway::postgres_tests::real_route_admits_what_the_packaged_client_really_posts
+buzz-relay api::credits_gateway::postgres_tests::real_route_charges_returned_cost_before_success_and_never_repeats_retry
+buzz-relay api::credits_gateway::postgres_tests::real_route_rejects_anonymous_tampered_and_empty_balance_before_upstream
+buzz-relay api::credits_gateway::postgres_tests::recovery_fences_provider_configuration_changes_and_still_expires_hold
+
+# whatsapp::postgres_tests: 27 tests
+# Cause: Seen: 404 where the test expects 200 (a few 403). Cause not diagnosed. Owner: the WhatsApp phase.
+buzz-relay whatsapp::postgres_tests::a_button_tap_is_the_reply_and_not_interested_opts_out
+buzz-relay whatsapp::postgres_tests::a_contact_whose_only_row_waits_for_approval_is_never_reported_as_sent
+buzz-relay whatsapp::postgres_tests::a_contact_with_a_number_is_served_only_by_it_and_waits_while_it_is_paused
+buzz-relay whatsapp::postgres_tests::a_file_meta_no_longer_has_is_gone_and_only_a_failed_download_can_be_retried
+buzz-relay whatsapp::postgres_tests::a_file_over_the_cap_is_marked_too_large_and_never_retried
+buzz-relay whatsapp::postgres_tests::a_later_opt_out_upgrades_a_legacy_reply_stop_and_blocks_every_sibling_fence
+buzz-relay whatsapp::postgres_tests::a_local_language_opt_out_is_durable_and_later_sends_are_refused
+buzz-relay whatsapp::postgres_tests::a_managed_agent_with_an_admin_role_row_still_only_drafts
+buzz-relay whatsapp::postgres_tests::a_manual_stage_holds_against_older_facts_and_gives_way_to_a_newer_positive_tap
+buzz-relay whatsapp::postgres_tests::a_paused_numbers_backlog_does_not_crowd_the_other_numbers_out_of_the_page
+buzz-relay whatsapp::postgres_tests::a_redelivered_stop_still_opts_out_after_a_half_finished_first_delivery
+buzz-relay whatsapp::postgres_tests::a_tap_on_the_templates_first_quick_reply_button_wants_a_call
+buzz-relay whatsapp::postgres_tests::a_webhook_account_update_refreshes_every_number_of_that_account_only
+buzz-relay whatsapp::postgres_tests::agent_messages_are_drafts_the_owner_approves_edits_or_rejects
+buzz-relay whatsapp::postgres_tests::an_approved_design_is_claimed_for_hosting_and_finished_with_a_site_or_a_failure
+buzz-relay whatsapp::postgres_tests::an_inbound_message_moves_the_contact_to_the_receiving_number_and_the_reply_leaves_from_it
+buzz-relay whatsapp::postgres_tests::an_inbound_sticker_keeps_its_media_id_and_a_failed_download_leaves_a_retry_record
+buzz-relay whatsapp::postgres_tests::an_ordinary_reply_leaves_sibling_and_reset_contact_templates_sendable
+buzz-relay whatsapp::postgres_tests::an_unopenable_token_is_recorded_with_backoff_inline_and_in_sender_repair
+buzz-relay whatsapp::postgres_tests::free_text_needs_the_window_and_never_two_messages_in_a_row
+buzz-relay whatsapp::postgres_tests::no_thanks_and_stop_both_opt_out_but_read_as_different_stages
+buzz-relay whatsapp::postgres_tests::only_the_assigned_designer_finishes_a_design_and_a_failed_one_waits_for_the_owner
+buzz-relay whatsapp::postgres_tests::owner_can_approve_an_existing_agent_text_draft_after_an_ordinary_reply
+buzz-relay whatsapp::postgres_tests::removing_one_number_deletes_only_that_row_and_a_failed_add_rolls_back_only_that_number
+buzz-relay whatsapp::postgres_tests::send_now_still_refuses_opted_out_contacts_and_a_stopped_number
+buzz-relay whatsapp::postgres_tests::the_sender_loop_retries_a_due_download_and_leaves_a_not_yet_due_one_alone
+buzz-relay whatsapp::postgres_tests::webhook_checks_the_signature_answers_the_challenge_and_dedupes
+
+# api::cloud_agents::postgres_tests: 8 tests
+# Cause: Seen: 403 "Only the agent's owner can make it cloud-ready" where the test expects 204. Cause not diagnosed.
+buzz-relay api::cloud_agents::postgres_tests::a_named_opencode_model_boots_on_opencode_and_a_dropped_one_boots_the_pinned_model
+buzz-relay api::cloud_agents::postgres_tests::a_refused_free_route_boots_the_next_machine_on_the_openrouter_free_route
+buzz-relay api::cloud_agents::postgres_tests::boot_refuses_unknown_missing_and_stale_tokens
+buzz-relay api::cloud_agents::postgres_tests::boot_token_works_once
+buzz-relay api::cloud_agents::postgres_tests::bundle_rejects_nsec_pubkey_mismatch
+buzz-relay api::cloud_agents::postgres_tests::bundle_rejects_secret_env
+buzz-relay api::cloud_agents::postgres_tests::bundle_seals_the_key_publishes_a_ready_head_and_refuses_stale_versions
+buzz-relay api::cloud_agents::postgres_tests::delete_removes_the_cloud_copy_for_its_owner_only
+
+# api::admin::postgres_tests: 4 tests
+# Cause: Seen: 409 or 404 where the test expects 200 or 409. Cause not diagnosed.
+buzz-relay api::admin::postgres_tests::cancel_route_returns_open_and_embeds_the_cancelled_action_dto
+buzz-relay api::admin::postgres_tests::nip98_operator_dismiss_succeeds_attributed_to_operator
+buzz-relay api::admin::postgres_tests::reopen_route_rejects_non_terminal_report_with_409
+buzz-relay api::admin::postgres_tests::reopen_route_returns_report_to_open_and_writes_audit_row
+
+# api::self_provisioning::postgres_tests: 4 tests
+# Cause: Seen: 403 where the test expects 200 (one 400). Cause not diagnosed.
+buzz-relay api::self_provisioning::postgres_tests::availability_reports_free_taken_and_invalid_slugs
+buzz-relay api::self_provisioning::postgres_tests::create_enforces_the_atomic_per_owner_cap
+buzz-relay api::self_provisioning::postgres_tests::create_grants_owner_membership_and_mine_lists_it
+buzz-relay api::self_provisioning::postgres_tests::create_rejects_invalid_slug_on_the_signed_route
+
+# api::accounts::postgres_tests: 1 tests
+# Cause: Seen: the kind-zero profile row the test reads after sign-up is missing (RowNotFound at postgres_tests.rs:627). Cause not diagnosed.
+buzz-relay api::accounts::postgres_tests::signup_stores_server_signed_profile_and_reset_check_keeps_code_for_confirmation
+
+[flaky]
+
+# api::invites::postgres_tests: 6 tests
+# Cause: order or state dependent, cause not diagnosed. In the full run on 962fb0d all six failed with 403 where the test expects 200.
+# In a run of only the quarantined tests on 130c458, code_minted_for_one_community_fails_on_another, join_policy_gate_end_to_end and
+# owner_mints_and_new_pubkey_claims passed, and the other three failed in invite_test_state ("requires reachable Postgres and
+# relay test state", invites.rs:861, 972 and 1606). Same module and fixture, so all six are treated alike.
+buzz-relay api::invites::postgres_tests::bounded_v2_claims_publish_side_effects_only_for_joined
+buzz-relay api::invites::postgres_tests::claim_rejects_replayed_nip98_auth
+buzz-relay api::invites::postgres_tests::code_minted_for_one_community_fails_on_another
+buzz-relay api::invites::postgres_tests::join_policy_gate_end_to_end
+buzz-relay api::invites::postgres_tests::mint_validates_max_uses_and_ttl_bounds
+buzz-relay api::invites::postgres_tests::owner_mints_and_new_pubkey_claims
+
+# buzz-db runtime::postgres_tests: 1 test
+# Cause: timing. The test cancels a pg_sleep(5) query, then gives recovery a 5 second window, the same length as the sleep, so a
+# busy runner can miss it ("cancelled in-flight query must return or replace its connection: Elapsed(())", tests.rs:315).
+# Passed in the full run on 130c458, failed in the full run on 1706286. Fix: make the window clearly longer than the sleep or
+# prove the cancel reaches the server, then delete the line.
+buzz-db runtime::postgres_tests::readiness_check_cancellation_balances_waiter_and_inflight_connection
