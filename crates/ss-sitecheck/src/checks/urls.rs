@@ -16,10 +16,11 @@
 //!   or starting with `//` blocks.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use url::Url;
 
+use super::css::Shared;
 use super::facts::phone_key;
 use super::files::{nfc, Names};
 use super::Sink;
@@ -266,6 +267,16 @@ pub(super) struct Ctx<'a> {
     pub(super) tel_found: bool,
     /// An allowed WhatsApp link was seen.
     pub(super) wa_found: bool,
+    /// What the whole bundle has used of the css caps.
+    pub(super) shared: &'a mut Shared,
+    /// Local files used as images in this file (`img src`, `srcset`, css
+    /// `url()`, icons), by the path as written, with the number of uses.
+    pub(super) image_uses: HashMap<String, usize>,
+    /// Local stylesheets this file links, by the path as written.
+    pub(super) linked_css: Vec<String>,
+    /// Bytes of css judged in this file (style elements and attributes; the
+    /// whole text of a css file).
+    pub(super) css_seen: usize,
 }
 
 impl Ctx<'_> {
@@ -321,7 +332,24 @@ impl Ctx<'_> {
                 format!("{what} starts with a single slash: {raw}")
             }),
             Res::Bad(why) => self.not_allowed(|| format!("{what} {why}: {raw}")),
-            Res::Path(path) => self.exists(&path, raw, what),
+            Res::Path(path) => {
+                if kind == Kind::Image
+                    && Limits::extension_of(&path) == "svg"
+                    && !matches!(what, "src" | "srcset image" | "href" | "link")
+                {
+                    self.not_allowed(|| {
+                        format!(
+                            "an svg file may only be used by an img (src or srcset) or an icon link, not by {what}: {raw}"
+                        )
+                    });
+                }
+                self.exists(&path, raw, what);
+                if kind == Kind::Image {
+                    *self.image_uses.entry(path).or_insert(0) += 1;
+                } else if kind == Kind::Code && what == "link" {
+                    self.linked_css.push(path);
+                }
+            }
         }
     }
 

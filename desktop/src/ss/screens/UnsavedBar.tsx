@@ -42,6 +42,8 @@ export type UnsavedBarProps = {
   saving?: boolean;
   /** The last Save was refused and no field says why. */
   failed?: boolean;
+  /** What the bar says when the last Save was refused. Defaults to the Settings screens' words. */
+  failedText?: string;
 };
 
 /** "You have changes that are not saved." with Undo and Save changes. */
@@ -51,12 +53,15 @@ export function UnsavedBar({
   saveBlocked = false,
   saving = false,
   failed = false,
+  failedText,
 }: UnsavedBarProps) {
   return (
     <div role="status" style={BAR}>
       <div style={TEXT}>
         <span>{t("unsavedBar.message")}</span>
-        {failed ? <span style={FAILED}>{t("unsavedBar.failed")}</span> : null}
+        {failed ? (
+          <span style={FAILED}>{failedText ?? t("unsavedBar.failed")}</span>
+        ) : null}
       </div>
       <div style={ACTIONS}>
         <Button
