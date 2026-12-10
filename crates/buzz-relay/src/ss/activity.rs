@@ -41,7 +41,7 @@ pub const VIEW_ACTIVITY: Permission = Permission::ConnectAccountsInviteAdmins;
 
 /// Every action a Phase 1 line may carry. [`record`] refuses any other name, so a typo in a
 /// caller cannot create a line nobody can filter for. A later phase adds its actions here.
-pub const ACTIONS: [&str; 19] = [
+pub const ACTIONS: &[&str] = &[
     "admin.link_requested",
     "admin.signed_in",
     "admin.signed_out",

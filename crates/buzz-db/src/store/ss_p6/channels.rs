@@ -8,7 +8,8 @@
 //! Cost shape (7 channels at launch, 30 at most):
 //! * [`LIST_SQL`] is one statement: the channels (tens of rows) left-joined to one grouped pass
 //!   over `ss_channel_agents` (at most 7 x 30 rows), the post rules and this admin's pref (both
-//!   by primary key). No query per channel.
+//!   by primary key). No query per channel. [`get`] is the same select for one slug, built from
+//!   the same text.
 //! * [`lock_registry`] takes one transaction-scoped advisory lock, so two creates run one after
 //!   the other and the position they read is the position they write.
 //! * [`agent_may_post`] is one primary key probe on `ss_channel_agents` joined to
@@ -18,8 +19,13 @@ use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-/// The notify choice an admin has until they pick another.
+/// The notify choice an admin has until they pick another. The one place this default is written:
+/// the SQL below takes it as a parameter and the create route reads it from here.
 pub const DEFAULT_NOTIFY: &str = "named";
+
+/// Whether agents post on an event when nothing says otherwise. The one place this default is
+/// written (see [`DEFAULT_NOTIFY`]).
+pub const DEFAULT_POST_WHEN: bool = true;
 
 /// The notify choices, as the table allows them.
 pub const NOTIFY_CHOICES: [&str; 3] = ["named", "every_thread", "never"];
@@ -27,50 +33,41 @@ pub const NOTIFY_CHOICES: [&str; 3] = ["named", "every_thread", "never"];
 /// A key for the registry lock: stable, and not used by any other lock in the relay.
 const REGISTRY_LOCK_KEY: i64 = 0x5353_4348_414e; // "SSCHAN"
 
-/// The channels that are not archived, in board order, with their agents (in `$1` order), their
-/// post rules and the notify choice of admin `$2`. One statement, no query per channel.
-pub const LIST_SQL: &str = "\
-WITH members AS ( \
-    SELECT channel_slug, \
-           array_agg(agent_slug ORDER BY array_position($1::text[], agent_slug), agent_slug) AS agents \
-    FROM ss_channel_agents \
-    GROUP BY channel_slug \
-) \
-SELECT c.slug, c.name, c.purpose, c.is_default, c.position, c.created_by, c.created_at, \
-       c.archived_at, \
-       COALESCE(m.agents, ARRAY[]::text[]) AS agents, \
-       COALESCE(r.on_start, true) AS on_start, \
-       COALESCE(r.on_needs_person, true) AS on_needs_person, \
-       COALESCE(r.on_finished, true) AS on_finished, \
-       COALESCE(p.notify, 'named') AS notify \
-FROM ss_channels c \
-LEFT JOIN members m ON m.channel_slug = c.slug \
-LEFT JOIN ss_channel_post_rules r ON r.channel_slug = c.slug \
-LEFT JOIN ss_channel_admin_prefs p ON p.channel_slug = c.slug AND p.admin_id = $2 \
-WHERE c.archived_at IS NULL \
-ORDER BY c.position";
+/// The one select of a channel as the screens read it, followed by `$tail` (a WHERE clause). The
+/// parameters are the same for every statement built from it: `$1` the agent order, `$2` the
+/// asking admin, `$3` the default post rule (a bool), `$4` the default notify choice. A channel
+/// is joined to one grouped pass over `ss_channel_agents` (at most 7 x 30 rows), its post rules
+/// and this admin's pref (both by primary key), so there is no query per channel.
+macro_rules! channel_select {
+    ($tail:literal) => {
+        concat!(
+            "WITH members AS ( \
+                 SELECT channel_slug, \
+                        array_agg(agent_slug ORDER BY array_position($1::text[], agent_slug), agent_slug) AS agents \
+                 FROM ss_channel_agents \
+                 GROUP BY channel_slug \
+             ) \
+             SELECT c.slug, c.name, c.purpose, c.is_default, c.position, c.created_by, c.created_at, \
+                    c.archived_at, \
+                    COALESCE(m.agents, ARRAY[]::text[]) AS agents, \
+                    COALESCE(r.on_start, $3) AS on_start, \
+                    COALESCE(r.on_needs_person, $3) AS on_needs_person, \
+                    COALESCE(r.on_finished, $3) AS on_finished, \
+                    COALESCE(p.notify, $4) AS notify \
+             FROM ss_channels c \
+             LEFT JOIN members m ON m.channel_slug = c.slug \
+             LEFT JOIN ss_channel_post_rules r ON r.channel_slug = c.slug \
+             LEFT JOIN ss_channel_admin_prefs p ON p.channel_slug = c.slug AND p.admin_id = $2 ",
+            $tail
+        )
+    };
+}
 
-/// The same row for one channel, archived or not (`$3` is the slug).
-const GET_SQL: &str = "\
-WITH members AS ( \
-    SELECT channel_slug, \
-           array_agg(agent_slug ORDER BY array_position($1::text[], agent_slug), agent_slug) AS agents \
-    FROM ss_channel_agents \
-    WHERE channel_slug = $3 \
-    GROUP BY channel_slug \
-) \
-SELECT c.slug, c.name, c.purpose, c.is_default, c.position, c.created_by, c.created_at, \
-       c.archived_at, \
-       COALESCE(m.agents, ARRAY[]::text[]) AS agents, \
-       COALESCE(r.on_start, true) AS on_start, \
-       COALESCE(r.on_needs_person, true) AS on_needs_person, \
-       COALESCE(r.on_finished, true) AS on_finished, \
-       COALESCE(p.notify, 'named') AS notify \
-FROM ss_channels c \
-LEFT JOIN members m ON m.channel_slug = c.slug \
-LEFT JOIN ss_channel_post_rules r ON r.channel_slug = c.slug \
-LEFT JOIN ss_channel_admin_prefs p ON p.channel_slug = c.slug AND p.admin_id = $2 \
-WHERE c.slug = $3";
+/// The channels that are not archived, in board order. Parameters as in [`channel_select`].
+pub const LIST_SQL: &str = channel_select!("WHERE c.archived_at IS NULL ORDER BY c.position");
+
+/// One channel, archived or not (`$5` is the slug). Parameters as in [`channel_select`].
+const GET_SQL: &str = channel_select!("WHERE c.slug = $5");
 
 /// One channel as the screens read it.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
@@ -145,6 +142,8 @@ pub async fn list(
     sqlx::query_as(LIST_SQL)
         .bind(agent_order)
         .bind(admin_id)
+        .bind(DEFAULT_POST_WHEN)
+        .bind(DEFAULT_NOTIFY)
         .fetch_all(conn)
         .await
 }
@@ -159,6 +158,8 @@ pub async fn get(
     sqlx::query_as(GET_SQL)
         .bind(agent_order)
         .bind(admin_id)
+        .bind(DEFAULT_POST_WHEN)
+        .bind(DEFAULT_NOTIFY)
         .bind(slug)
         .fetch_optional(conn)
         .await
@@ -223,6 +224,14 @@ pub async fn insert(
     })
 }
 
+/// Whether a channel (archived or not) already has this address.
+pub async fn slug_exists(conn: &mut PgConnection, slug: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ss_channels WHERE slug = $1)")
+        .bind(slug)
+        .fetch_one(conn)
+        .await
+}
+
 /// Whether another channel already has this address or this name (in any case).
 pub async fn name_or_slug_taken(
     conn: &mut PgConnection,
@@ -260,18 +269,13 @@ pub async fn update_details(
     Ok(())
 }
 
-/// Make `agents` the whole membership of the channel: one delete of the ones that left and one
-/// insert of the ones that came, both set based.
-pub async fn replace_agents(
+/// Put `agents` in the channel. Only inserts: it is what a new channel needs, and what
+/// [`replace_agents`] does after it has removed the ones that left.
+pub async fn add_agents(
     conn: &mut PgConnection,
     slug: &str,
     agents: &[String],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM ss_channel_agents WHERE channel_slug = $1 AND agent_slug <> ALL($2)")
-        .bind(slug)
-        .bind(agents)
-        .execute(&mut *conn)
-        .await?;
     sqlx::query(
         "INSERT INTO ss_channel_agents (channel_slug, agent_slug) \
          SELECT $1, a FROM unnest($2::text[]) AS a \
@@ -282,6 +286,21 @@ pub async fn replace_agents(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Make `agents` the whole membership of an existing channel: one delete of the ones that left
+/// and one insert of the ones that came, both set based.
+pub async fn replace_agents(
+    conn: &mut PgConnection,
+    slug: &str,
+    agents: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM ss_channel_agents WHERE channel_slug = $1 AND agent_slug <> ALL($2)")
+        .bind(slug)
+        .bind(agents)
+        .execute(&mut *conn)
+        .await?;
+    add_agents(conn, slug, agents).await
 }
 
 /// Set when agents post in the channel.
@@ -329,16 +348,16 @@ pub async fn set_notify(
     Ok(())
 }
 
-/// Archive a channel. Returns false when it was archived already (nothing changes then).
-pub async fn archive(conn: &mut PgConnection, slug: &str) -> Result<bool, sqlx::Error> {
-    let changed = sqlx::query(
-        "UPDATE ss_channels SET archived_at = now() WHERE slug = $1 AND archived_at IS NULL",
+/// Archive a channel and return its name. `None` when it was archived already (nothing changes
+/// then) or does not exist.
+pub async fn archive(conn: &mut PgConnection, slug: &str) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "UPDATE ss_channels SET archived_at = now() \
+         WHERE slug = $1 AND archived_at IS NULL RETURNING name",
     )
     .bind(slug)
-    .execute(conn)
-    .await?
-    .rows_affected();
-    Ok(changed == 1)
+    .fetch_optional(conn)
+    .await
 }
 
 /// Whether `agent` is a member of the channel `slug` and the channel is not archived.

@@ -3,8 +3,9 @@
 //!
 //! * `GET /api/ss/channels`: the channels that are not archived, in board order, each with its
 //!   agents, post rules and the caller's notify choice (anyone who may see Home).
-//! * `POST /api/ss/channels` `{ name, purpose, agents, postWhen, tellMe }`: make a channel (needs
-//!   `CheckPreviewsAnswerChats`: it is work organising, no money).
+//! * `POST /api/ss/channels` `{ name, slug?, purpose, agents, postWhen, tellMe }`: make a channel
+//!   (`slug` is optional: when sent it must be a valid address and not taken, else it is worked
+//!   out from the name; needs `CheckPreviewsAnswerChats`: it is work organising, no money).
 //! * `PATCH /api/ss/channels/{slug}`: change the name, purpose, agents, post rules or the
 //!   caller's notify choice.
 //! * `POST /api/ss/channels/{slug}/archive`: archive a custom channel. The seven default channels
@@ -64,9 +65,38 @@ pub fn slug_of_normalized(name: &str) -> String {
     slug
 }
 
+/// Whether `slug` is an address the desktop rule could have produced: 1 to 64 characters, lower
+/// case letters and digits with single hyphens between them, none at either end. It is the rule
+/// the form applies to the name (`slugOf`), checked on the address itself.
+pub fn is_valid_slug(slug: &str) -> bool {
+    !slug.is_empty() && slug.chars().count() <= 64 && slug_of_normalized(slug) == slug
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slug_is_valid_only_when_the_desktop_rule_would_give_it_back() {
+        for good in ["going-live", "a", "q-a-money", "cafe2", "0"] {
+            assert!(is_valid_slug(good), "{good}");
+        }
+        for bad in [
+            "",
+            "Going-live",
+            "going live",
+            "going--live",
+            "-going",
+            "going-",
+            "caf\u{e9}",
+            "a_b",
+            "a/b",
+        ] {
+            assert!(!is_valid_slug(bad), "{bad:?}");
+        }
+        assert!(is_valid_slug(&"a".repeat(64)));
+        assert!(!is_valid_slug(&"a".repeat(65)));
+    }
 
     #[test]
     fn slug_follows_the_desktop_rule() {

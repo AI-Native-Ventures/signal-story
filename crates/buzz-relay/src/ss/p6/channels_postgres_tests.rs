@@ -613,6 +613,8 @@ async fn channels_list_plan_at_ten_times_the_size() {
                 "ARRAY['designer','publisher','success','bookkeeper','scout','messenger','support']"
             )
             .replace("$2", &format!("'{}'::uuid", t.owner_admin.id))
+            .replace("$3", "true")
+            .replace("$4", "'named'")
     );
     let mut ms = 0.0;
     for _ in 0..3 {
@@ -636,4 +638,182 @@ async fn channels_list_plan_at_ten_times_the_size() {
         .await
         .json();
     assert_eq!(slugs(&list).len(), 300);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The address (fix round 1, ruling R177)
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn create_takes_the_slug_the_desktop_draft_sends() {
+    let t = TestApp::new().await;
+    let owner = t.as_admin(&t.owner_admin);
+    // The desktop draft, as the form hands it over: name, slug, purpose, agents, postWhen, tellMe.
+    let res = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Late shift", "slug": "late-shift", "purpose": "Evenings",
+                   "agents": ["support"],
+                   "postWhen": {"start": true, "needsPerson": true, "finished": false},
+                   "tellMe": "named"}),
+        )
+        .await;
+    assert_eq!(res.status(), 201);
+    assert_eq!(res.json()["slug"], "late-shift");
+    assert_eq!(t.db.last_activity().await.target_id, "late-shift");
+
+    // A sent slug is the address even when it is not the one the name would give.
+    let res = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Night work", "slug": "nights", "agents": []}),
+        )
+        .await;
+    assert_eq!(res.status(), 201);
+    assert_eq!(res.json()["slug"], "nights");
+
+    // Left out, the server works it out from the name (the accent goes, the hyphen joins).
+    let res = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Café orders", "agents": []}),
+        )
+        .await;
+    assert_eq!(res.status(), 201);
+    assert_eq!(res.json()["slug"], "cafe-orders");
+    assert_eq!(count(&t, "ss_channels").await, 10);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_slug_that_breaks_the_rule_or_is_taken_is_refused_and_writes_nothing() {
+    let t = TestApp::new().await;
+    let owner = t.as_admin(&t.owner_admin);
+    for bad in [
+        "",
+        "Late-Shift",
+        "late shift",
+        "late--shift",
+        "-late",
+        "late-",
+        "café",
+        "late_shift",
+        "a/b",
+    ] {
+        let res = owner
+            .post(
+                "/api/ss/channels",
+                json!({"name": "Late shift", "slug": bad, "agents": []}),
+            )
+            .await;
+        assert_eq!(
+            (res.status(), res.json()["error"].clone()),
+            (400, json!("bad_slug")),
+            "{bad:?}"
+        );
+    }
+    let too_long = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Late shift", "slug": "a".repeat(65), "agents": []}),
+        )
+        .await;
+    assert_eq!(
+        (too_long.status(), too_long.json()["error"].clone()),
+        (400, json!("bad_slug"))
+    );
+    // The address of one of the seven, under another name.
+    let res = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Something else", "slug": "money", "agents": []}),
+        )
+        .await;
+    assert_eq!(
+        (res.status(), res.json()["error"].clone()),
+        (409, json!("slug_taken"))
+    );
+    // The address of an archived channel stays taken.
+    let made = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Old one", "slug": "old-one", "agents": []}),
+        )
+        .await;
+    assert_eq!(made.status(), 201);
+    assert_eq!(
+        owner
+            .post("/api/ss/channels/old-one/archive", json!({}))
+            .await
+            .status(),
+        200
+    );
+    let res = owner
+        .post(
+            "/api/ss/channels",
+            json!({"name": "Older one", "slug": "old-one", "agents": []}),
+        )
+        .await;
+    assert_eq!(
+        (res.status(), res.json()["error"].clone()),
+        (409, json!("slug_taken"))
+    );
+    // Only the one created channel exists beside the seven, with its two activity lines.
+    assert_eq!(count(&t, "ss_channels").await, 8);
+    assert_eq!(t.db.activity_count().await, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn two_creates_with_the_same_slug_make_one_channel() {
+    let t = TestApp::new().await;
+    let owner = t.as_admin(&t.owner_admin);
+    let a = owner.post(
+        "/api/ss/channels",
+        json!({"name": "First name", "slug": "shared", "agents": []}),
+    );
+    let b = owner.post(
+        "/api/ss/channels",
+        json!({"name": "Second name", "slug": "shared", "agents": []}),
+    );
+    let (a, b) = tokio::join!(a, b);
+    let mut statuses = [a.status(), b.status()];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [201, 409]);
+    assert_eq!(count(&t, "ss_channels").await, 8);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_list_and_one_channel_read_the_same_row() {
+    use buzz_db::ss_p6::channels as store;
+    let t = TestApp::new().await;
+    let order: Vec<String> = channels::CHANNEL_AGENT_ORDER
+        .iter()
+        .map(|a| (*a).to_owned())
+        .collect();
+    // A pref that differs from the default, so the notify column is not just the fallback.
+    let res = t
+        .as_admin(&t.owner_admin)
+        .patch("/api/ss/channels/money", json!({"tellMe": "never"}))
+        .await;
+    assert_eq!(res.status(), 200);
+    let mut conn = t.db.owner.acquire().await.unwrap();
+    let list = store::list(&mut conn, t.owner_admin.id, &order)
+        .await
+        .unwrap();
+    assert_eq!(list.len(), 7);
+    for row in &list {
+        let one = store::get(&mut conn, &row.slug, t.owner_admin.id, &order)
+            .await
+            .unwrap();
+        assert_eq!(one.as_ref(), Some(row), "{}", row.slug);
+    }
+    let money = list.iter().find(|r| r.slug == "money").unwrap();
+    assert_eq!(money.notify, "never");
+    // The defaults come from the one place: a channel with no pref says `named`, rules say true.
+    let previews = list.iter().find(|r| r.slug == "previews").unwrap();
+    assert_eq!(previews.notify, store::DEFAULT_NOTIFY);
+    assert!(previews.on_start && previews.on_needs_person && previews.on_finished);
 }

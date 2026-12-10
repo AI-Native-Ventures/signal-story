@@ -22,7 +22,7 @@ use sqlx::PgPool;
 
 use buzz_core::ss::roles::Permission;
 
-use super::{slug_of_normalized, CHANNEL_AGENT_ORDER};
+use super::{is_valid_slug, slug_of_normalized, CHANNEL_AGENT_ORDER};
 use crate::ss::activity::{self, Actor, Entry, Target};
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
 
@@ -41,6 +41,21 @@ fn name_taken() -> ApiError {
         code: "name_taken",
         message: "There is a channel with that name already.",
     }
+}
+
+fn slug_taken() -> ApiError {
+    ApiError {
+        status: StatusCode::CONFLICT,
+        code: "slug_taken",
+        message: "There is a channel with that address already.",
+    }
+}
+
+fn bad_slug() -> ApiError {
+    ApiError::bad_request(
+        "bad_slug",
+        "The address can have lower case letters, digits and single hyphens only.",
+    )
 }
 
 fn name_empty() -> ApiError {
@@ -99,10 +114,13 @@ struct PostWhenBody {
     finished: Option<bool>,
 }
 
+/// `slug` is the address the desktop form worked out from the name. It is optional: when it is
+/// left out the server works the address out from the name the same way.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CreateBody {
     name: String,
+    slug: Option<String>,
     #[serde(default)]
     purpose: String,
     #[serde(default)]
@@ -228,14 +246,28 @@ async fn create_channel(
     };
     let when = body.post_when.unwrap_or_default();
     let (on_start, on_needs_person, on_finished) = (
-        when.start.unwrap_or(true),
-        when.needs_person.unwrap_or(true),
-        when.finished.unwrap_or(true),
+        when.start.unwrap_or(store::DEFAULT_POST_WHEN),
+        when.needs_person.unwrap_or(store::DEFAULT_POST_WHEN),
+        when.finished.unwrap_or(store::DEFAULT_POST_WHEN),
     );
+    // A slug that was sent must pass the desktop rule as it stands; nothing is fixed up for it.
+    if let Some(slug) = &body.slug {
+        if !is_valid_slug(slug) {
+            return Err(bad_slug());
+        }
+    }
 
     let mut tx = pool.begin().await?;
     store::lock_registry(&mut tx).await?;
-    let slug = slug_for(&mut tx, &name).await?;
+    let slug = match body.slug {
+        Some(slug) => {
+            if store::slug_exists(&mut tx, &slug).await? {
+                return Err(slug_taken());
+            }
+            slug
+        }
+        None => slug_for(&mut tx, &name).await?,
+    };
     let position = store::next_position(&mut tx).await?;
     let made = store::insert(
         &mut tx,
@@ -251,7 +283,7 @@ async fn create_channel(
     if made == store::Inserted::NameTaken {
         return Err(name_taken());
     }
-    store::replace_agents(&mut tx, &slug, &agents).await?;
+    store::add_agents(&mut tx, &slug, &agents).await?;
     store::set_post_rules(&mut tx, &slug, on_start, on_needs_person, on_finished).await?;
     store::set_notify(&mut tx, &slug, me.id, &tell_me).await?;
     let row = store::get(&mut tx, &slug, me.id, &agent_order())
@@ -400,11 +432,7 @@ async fn archive_channel(
         return Err(default_channel());
     }
     // Archiving twice is the same answer the second time, and one activity line.
-    if store::archive(&mut tx, &slug).await? {
-        let name: String = sqlx::query_scalar("SELECT name FROM ss_channels WHERE slug = $1")
-            .bind(&slug)
-            .fetch_one(&mut *tx)
-            .await?;
+    if let Some(name) = store::archive(&mut tx, &slug).await? {
         activity::record(
             &mut tx,
             Entry {
