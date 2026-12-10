@@ -413,6 +413,115 @@ async fn a_change_is_logged_and_a_repeat_is_not() {
     );
 }
 
+/// The `from` of each `testmode.changed` or `clock.changed` line, in order, with its `to`.
+async fn change_chain(f: &Fixture, action: &str, key: &str) -> Vec<(Value, Value)> {
+    let rows: Vec<Value> =
+        sqlx::query_scalar("SELECT detail FROM audit_log WHERE action = $1 ORDER BY seq")
+            .bind(action)
+            .fetch_all(&f.db.owner)
+            .await
+            .expect("lines");
+    rows.into_iter()
+        .filter(|d| key.is_empty() || d["scope"] == key)
+        .map(|d| (d["from"].clone(), d["to"].clone()))
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn two_changes_at_once_log_the_value_they_replaced() {
+    let f = Fixture::new().await;
+    for round in 0..6 {
+        // Alternating values from four callers at once.
+        let calls = (0..4).map(|i| {
+            let on = (round + i) % 2 == 0;
+            f.call(
+                "PUT",
+                "/api/ss/testmode",
+                Some(&f.everything),
+                Some(json!({"global": on})),
+            )
+        });
+        for (status, body) in futures::future::join_all(calls).await {
+            assert_eq!(status, 200, "{body}");
+        }
+    }
+    let chain = change_chain(&f, "testmode.changed", "global").await;
+    assert!(!chain.is_empty());
+    let mut expected_from = json!(false);
+    for (from, to) in &chain {
+        assert_eq!(
+            from, &expected_from,
+            "every line names the value it replaced: {chain:?}"
+        );
+        assert_ne!(from, to, "a line is a real change: {chain:?}");
+        expected_from = to.clone();
+    }
+    let (_, now) = f
+        .call("GET", "/api/ss/testmode", Some(&f.everything), None)
+        .await;
+    assert_eq!(
+        now["global"], expected_from,
+        "the last line is the value in force"
+    );
+    // The same value at once: one change, one line.
+    let before = chain.len();
+    f.call(
+        "PUT",
+        "/api/ss/testmode",
+        Some(&f.everything),
+        Some(json!({"global": false})),
+    )
+    .await;
+    let again = futures::future::join_all((0..4).map(|_| {
+        f.call(
+            "PUT",
+            "/api/ss/testmode",
+            Some(&f.everything),
+            Some(json!({"global": true})),
+        )
+    }))
+    .await;
+    assert!(again.iter().all(|(s, _)| *s == 200));
+    let after = change_chain(&f, "testmode.changed", "global").await;
+    let added = after.len() - before;
+    assert!(
+        added <= 2,
+        "false then true, not one line per caller: {after:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn two_clock_changes_at_once_log_the_value_they_replaced() {
+    let f = Fixture::new().await;
+    for round in 0..4 {
+        let calls = (0..4).map(|i| {
+            let offset = 3_600 * (1 + (round * 4 + i) % 3);
+            f.call(
+                "PUT",
+                "/api/ss/test/clock",
+                Some(&f.everything),
+                Some(json!({"offsetSeconds": offset})),
+            )
+        });
+        for (status, body) in futures::future::join_all(calls).await {
+            assert_eq!(status, 200, "{body}");
+        }
+    }
+    let chain = change_chain(&f, "clock.changed", "").await;
+    assert!(!chain.is_empty());
+    let mut expected_from = json!(0);
+    for (from, to) in &chain {
+        assert_eq!(
+            from, &expected_from,
+            "every line names the value it replaced: {chain:?}"
+        );
+        assert_ne!(from, to, "a line is a real change: {chain:?}");
+        expected_from = to.clone();
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn the_test_mode_bodies_are_strict() {

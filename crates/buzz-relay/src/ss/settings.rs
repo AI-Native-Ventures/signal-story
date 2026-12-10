@@ -86,16 +86,25 @@ fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
     })
 }
 
+/// The value in force and its version, read on a connection the caller holds. A key with no stored
+/// row reports its default as version 1. The one body of [`get_versioned`] and [`get_conn`].
+async fn read_in_force(
+    conn: &mut sqlx::PgConnection,
+    key: &str,
+) -> Result<(i32, Value), SettingError> {
+    let def = find(key)?;
+    Ok(buzz_db::ss_settings::latest(conn, key)
+        .await?
+        .unwrap_or_else(|| (1, def.default.clone())))
+}
+
 /// The value in force and its version. A key with no stored row reports its default as version 1.
 pub async fn get_versioned<'c, A>(db: A, key: &str) -> Result<(i32, Value), SettingError>
 where
     A: Acquire<'c, Database = Postgres>,
 {
-    let def = find(key)?;
     let mut conn = db.acquire().await?;
-    Ok(buzz_db::ss_settings::latest(&mut conn, key)
-        .await?
-        .unwrap_or_else(|| (1, def.default.clone())))
+    read_in_force(&mut conn, key).await
 }
 
 /// The value in force for `key`.
@@ -106,29 +115,38 @@ where
     Ok(get_versioned(db, key).await?.1)
 }
 
-/// [`get`] on a connection or transaction the caller holds. Written without the generic
-/// [`Acquire`] bound on purpose: a route handler whose future holds the generic [`get`] future does
-/// not satisfy axum's `Handler` bound (the compiler cannot prove it `Send` for every lifetime),
-/// and this concrete one does.
+/// [`get`] on a connection or transaction the caller holds. A concrete signature: a route handler
+/// that called the generic [`get`] with `&mut *tx` would not satisfy axum's `Handler` bound (its
+/// future is not provably `Send` for every lifetime), and this one does.
 pub async fn get_conn(conn: &mut sqlx::PgConnection, key: &str) -> Result<Value, SettingError> {
-    let def = find(key)?;
-    Ok(buzz_db::ss_settings::latest(conn, key)
-        .await?
-        .map_or_else(|| def.default.clone(), |(_, value)| value))
+    Ok(read_in_force(conn, key).await?.1)
 }
 
-/// [`set_in_tx`] on a connection or transaction the caller holds (the change joins it and the
-/// caller commits). Concrete for the same reason as [`get_conn`].
-pub async fn set_conn(
+/// What a change did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Changed {
+    /// The version now in force (the same one when nothing changed).
+    pub version: i32,
+    /// The value that was in force when the change took the key's lock: the real "from".
+    pub from: Value,
+    /// `false` when the key already held the new value and nothing was written.
+    pub applied: bool,
+}
+
+/// Change a setting on a connection or transaction the caller holds (the change joins it and the
+/// caller commits), writing nothing when the key already holds `value`. The value it replaced is
+/// read after the key's lock is taken, so two callers at once cannot log a stale "from". Concrete
+/// for the same reason as [`get_conn`].
+pub async fn change_conn(
     conn: &mut sqlx::PgConnection,
     key: &str,
     value: Value,
     actor: Actor,
-) -> Result<i32, SettingError> {
+) -> Result<Changed, SettingError> {
     let mut tx = sqlx::Connection::begin(conn).await?;
-    let version = set_checked_tx(&mut tx, key, value, actor, None).await?;
+    let changed = set_checked_tx(&mut tx, key, value, actor, None, true).await?;
     tx.commit().await?;
-    Ok(version)
+    Ok(changed)
 }
 
 /// Change a setting and log it. Returns the new version.
@@ -164,19 +182,21 @@ where
     A: Acquire<'c, Database = Postgres>,
 {
     let mut tx = db.begin().await?;
-    let version = set_checked_tx(&mut tx, key, value, actor, expected_version).await?;
+    let changed = set_checked_tx(&mut tx, key, value, actor, expected_version, false).await?;
     tx.commit().await?;
-    Ok(version)
+    Ok(changed.version)
 }
 
-/// The body of [`set_checked`], on a transaction the caller commits.
+/// The body of [`set_checked`], on a transaction the caller commits. `skip_same` makes a change to
+/// the value already in force a no-op (nothing is written, `applied` is false).
 async fn set_checked_tx(
     tx: &mut sqlx::PgConnection,
     key: &str,
     value: Value,
     actor: Actor,
     expected_version: Option<i32>,
-) -> Result<i32, SettingError> {
+    skip_same: bool,
+) -> Result<Changed, SettingError> {
     let def = find(key)?;
     check(def, &value)?;
 
@@ -191,6 +211,16 @@ async fn set_checked_tx(
                 key: key.to_owned(),
                 current_version,
                 current_value,
+            });
+        }
+    }
+    if skip_same {
+        let (version, current) = stored.clone().unwrap_or_else(|| (1, def.default.clone()));
+        if current == value {
+            return Ok(Changed {
+                version,
+                from: current,
+                applied: false,
             });
         }
     }
@@ -215,7 +245,11 @@ async fn set_checked_tx(
         },
     )
     .await?;
-    Ok(version)
+    Ok(Changed {
+        version,
+        from,
+        applied: true,
+    })
 }
 
 // ---- HTTP ---------------------------------------------------------------------------------

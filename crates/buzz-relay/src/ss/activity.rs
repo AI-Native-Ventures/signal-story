@@ -178,17 +178,27 @@ pub enum ActivityError {
     Database(#[from] sqlx::Error),
 }
 
+/// The action lists that are chained after [`ACTIONS`]: each later phase's module lists its own
+/// actions beside its code and is named here.
+fn later_action_lists() -> [&'static [&'static str]; 2] {
+    [&super::jobs::ACTIONS, &super::testmode::ACTIONS]
+}
+
+/// Whether `action` is one the activity log accepts: Phase 1's [`ACTIONS`] or a chained list.
+pub fn is_known_action(action: &str) -> bool {
+    ACTIONS.contains(&action)
+        || later_action_lists()
+            .iter()
+            .any(|list| list.contains(&action))
+}
+
 /// Write one activity line inside the caller's transaction and return its `id`.
 ///
 /// The change and its line commit or roll back together, so call it in the transaction of the
 /// change it describes. It takes the community's chain lock until that transaction ends, so
 /// call it last, right before the commit.
 pub async fn record(conn: &mut PgConnection, entry: Entry<'_>) -> Result<i64, ActivityError> {
-    // Each later phase's module lists its own actions beside its code and is named here.
-    if !ACTIONS.contains(&entry.action)
-        && !super::jobs::ACTIONS.contains(&entry.action)
-        && !super::testmode::ACTIONS.contains(&entry.action)
-    {
+    if !is_known_action(entry.action) {
         return Err(ActivityError::UnknownAction(entry.action.to_owned()));
     }
     let id = buzz_audit::append_activity(
@@ -570,5 +580,32 @@ mod tests {
         assert_eq!(names.len(), 16);
         // The column is VARCHAR(64).
         assert!(ACTIONS.iter().all(|a| a.len() <= 64));
+    }
+
+    /// Phase 1's list and the chained lists together: no name twice (a name listed in two places
+    /// would be owned by two modules), every name fits the column, and the names the job queue
+    /// and test mode write are all accepted.
+    #[test]
+    fn every_chained_action_is_listed_once_and_fits() {
+        let mut all: Vec<&str> = ACTIONS.to_vec();
+        for list in later_action_lists() {
+            all.extend(list.iter().copied());
+        }
+        let total = all.len();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), total, "an action is listed twice");
+        assert!(all.iter().all(|a| !a.is_empty() && a.len() <= 64));
+        for name in [
+            "agent.paused_at_cap",
+            "job.failed",
+            "clock.changed",
+            "test.simulated",
+            "testclock.advanced",
+            "testmode.changed",
+        ] {
+            assert!(is_known_action(name), "{name} is not accepted");
+        }
+        assert!(!is_known_action("job.nonsense"));
     }
 }

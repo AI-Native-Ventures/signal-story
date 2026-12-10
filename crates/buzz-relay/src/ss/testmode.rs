@@ -372,22 +372,22 @@ async fn set_switch(
     to: bool,
 ) -> Result<(), ApiError> {
     let mut tx = pool.begin().await?;
-    let from = settings::get_conn(&mut tx, key)
+    // The value replaced is read under the key's lock, so two changes at once log a true "from".
+    let changed = settings::change_conn(&mut tx, key, json!(to), Actor::admin(me.id))
         .await
-        .map_err(setting_error)?
-        .as_bool()
-        .unwrap_or(false);
-    if from != to {
-        settings::set_conn(&mut tx, key, json!(to), Actor::admin(me.id))
-            .await
-            .map_err(setting_error)?;
+        .map_err(setting_error)?;
+    if changed.applied {
         activity::record(
             &mut tx,
             Entry {
                 actor: Actor::admin(me.id),
                 action: "testmode.changed",
                 target: Target::new("testmode", scope),
-                details: json!({ "scope": scope, "from": from, "to": to }),
+                details: json!({
+                    "scope": scope,
+                    "from": changed.from.as_bool().unwrap_or(false),
+                    "to": to,
+                }),
             },
         )
         .await?;
@@ -486,27 +486,25 @@ async fn put_global_clock(
     let body: GlobalClockBody = serde_json::from_slice(&body)
         .map_err(|_| ApiError::bad_request("bad_body", "Send { offsetSeconds }."))?;
     let mut tx = st.pool.begin().await?;
-    let from = settings::get_conn(&mut tx, TEST_CLOCK_OFFSET_KEY)
-        .await
-        .map_err(setting_error)?
-        .as_i64()
-        .unwrap_or(0);
-    if from != body.offset_seconds {
-        settings::set_conn(
-            &mut tx,
-            TEST_CLOCK_OFFSET_KEY,
-            json!(body.offset_seconds),
-            Actor::admin(me.id),
-        )
-        .await
-        .map_err(setting_error)?;
+    let changed = settings::change_conn(
+        &mut tx,
+        TEST_CLOCK_OFFSET_KEY,
+        json!(body.offset_seconds),
+        Actor::admin(me.id),
+    )
+    .await
+    .map_err(setting_error)?;
+    if changed.applied {
         activity::record(
             &mut tx,
             Entry {
                 actor: Actor::admin(me.id),
                 action: "clock.changed",
                 target: Target::new("clock", "global"),
-                details: json!({ "from": from, "to": body.offset_seconds }),
+                details: json!({
+                    "from": changed.from.as_i64().unwrap_or(0),
+                    "to": body.offset_seconds,
+                }),
             },
         )
         .await?;
