@@ -1812,5 +1812,111 @@
     "with": {
       "you": "You"
     }
+  },
+  "setup": {
+    "accounts": {
+      "columns": {
+        "action": "Action",
+        "client": "Client",
+        "facebook": "Facebook page",
+        "google": "Google profile",
+        "instagram": "Instagram",
+        "website": "Website address"
+      },
+      "states": {
+        "claiming": "Claiming",
+        "have": "We have it",
+        "missing": "Missing",
+        "mustLogIn": "He must log in",
+        "notNeeded": "Not needed",
+        "pointing": "Pointing",
+        "waitingForLogin": "Waiting for login"
+      },
+      "table": {
+        "label": "Client accounts"
+      },
+      "tiles": {
+        "blocks": "Blocks posting",
+        "google": "Google care clients",
+        "missing": "Access missing",
+        "postedFor": "Clients we post for"
+      }
+    },
+    "actions": {
+      "help": "Help him",
+      "nudge": "Nudge",
+      "open": "Open"
+    },
+    "addOns": {
+      "columns": {
+        "action": "Action",
+        "addOn": "Add-on",
+        "client": "Client",
+        "since": "Since",
+        "step": "Step",
+        "with": "With"
+      },
+      "steps": {
+        "claimingGoogle": "Claiming his Google profile",
+        "instagramMissing": "Instagram access missing",
+        "introduced": "{name} introduced",
+        "waitingMenu": "Waiting for her menu"
+      },
+      "table": {
+        "label": "Add-ons"
+      },
+      "tiles": {
+        "beingSetUp": "Being set up",
+        "running": "Running",
+        "waiting": "Waiting for the client"
+      },
+      "withClient": "Client"
+    },
+    "goingLive": {
+      "columns": {
+        "action": "Action",
+        "address": "Website address",
+        "client": "Client",
+        "since": "Since",
+        "source": "Where the address comes from",
+        "step": "Step"
+      },
+      "filters": {
+        "label": "Show clients",
+        "live": "Live",
+        "renewals": "Renewals",
+        "todo": "To do"
+      },
+      "source": {
+        "hasOneHe": "He has one",
+        "hasOneThey": "They have one",
+        "newBuy": "New, we buy it"
+      },
+      "steps": {
+        "buyingAddress": "Buying the address",
+        "cannotLogIn": "Cannot log in to the old one",
+        "checksBeforeLive": "Checks before live",
+        "pointing": "Pointing to the website",
+        "waitingForLogin": "Waiting for their login"
+      },
+      "table": {
+        "label": "Going live"
+      },
+      "tiles": {
+        "addresses": "Addresses to connect",
+        "goingLive": "Going live",
+        "paidNotLive": "Paid, not live yet",
+        "renewals": "Renewals in 30 days",
+        "stuck": "Stuck",
+        "stuckLine": "{business}, {age}"
+      }
+    },
+    "tabs": {
+      "accounts": "Client accounts",
+      "addOns": "Add-ons",
+      "goingLive": "Going live",
+      "label": "Setup sections"
+    },
+    "title": "Setup"
   }
 }
