@@ -1624,7 +1624,7 @@
     "daysError": "Use a whole number from 1 to 30.",
     "email": "Work email",
     "expires": "The invite stops working after",
-    "expiresValue": "Value",
+    "expiresValue": "Days until the invite expires",
     "eyebrow": "People and access",
     "name": "Name",
     "role": {

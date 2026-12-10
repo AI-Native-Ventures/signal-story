@@ -80,7 +80,7 @@ test("onSubmit gets the exact draft once, and never while the gate is closed", a
     target: { value: "edmund@example.test" },
   });
   t.fireEvent.click(t.screen.getByRole("button", { name: "See money only" }));
-  t.fireEvent.change(t.screen.getByLabelText("Value"), {
+  t.fireEvent.change(t.screen.getByLabelText("Days until the invite expires"), {
     target: { value: "7" },
   });
   t.fireEvent.click(send(t.screen));
@@ -151,7 +151,7 @@ test("the two switches show what the picked role allows, follow the role, and ca
 test("the days gate: 1 to 30 whole days open it, anything else closes it and says why", async () => {
   const t = await tools();
   t.render(t.createElement(t.InviteAdminScreen, { vm: load("InviteAdmin") }));
-  const days = t.screen.getByLabelText("Value");
+  const days = t.screen.getByLabelText("Days until the invite expires");
   const type = (value) => t.fireEvent.change(days, { target: { value } });
   const open = () => !isDisabled(send(t.screen));
   const message = "Use a whole number from 1 to 30.";
@@ -166,6 +166,59 @@ test("the days gate: 1 to 30 whole days open it, anything else closes it and say
     assert.equal(open(), false, `"${bad}"`);
     assert.ok(t.screen.getByText(message), `"${bad}" says why`);
   }
+});
+
+test("the send gate needs a name: empty or blank closes it, a name opens it", async () => {
+  const t = await tools();
+  t.render(t.createElement(t.InviteAdminScreen, { vm: load("InviteAdmin") }));
+  const name = t.screen.getByLabelText("Name");
+  const type = (value) => t.fireEvent.change(name, { target: { value } });
+  assert.equal(isDisabled(send(t.screen)), false, "the board's name");
+  type("");
+  assert.equal(isDisabled(send(t.screen)), true, "empty");
+  type("   ");
+  assert.equal(isDisabled(send(t.screen)), true, "blank");
+  type(" Ada ");
+  assert.equal(isDisabled(send(t.screen)), false, "a name");
+  assert.equal(t.canSend({ ...load("InviteAdmin"), name: " " }), false);
+});
+
+test("a name message from the server shows under the name", async () => {
+  const t = await tools();
+  t.render(
+    t.createElement(t.InviteAdminScreen, {
+      vm: {
+        ...load("InviteAdmin"),
+        nameError: "Use a name of 1 to 100 characters.",
+      },
+    }),
+  );
+  const name = t.screen.getByLabelText("Name");
+  assert.equal(name.getAttribute("aria-invalid"), "true");
+  assert.ok(t.screen.getByText("Use a name of 1 to 100 characters."));
+  const email = t.screen.getByLabelText("Work email");
+  assert.notEqual(email.getAttribute("aria-invalid"), "true");
+});
+
+test("Cancel calls onCancel on a plain left click only, and keeps its link", async () => {
+  const t = await tools();
+  let cancelled = 0;
+  t.render(
+    t.createElement(t.InviteAdminScreen, {
+      vm: load("InviteAdmin"),
+      onCancel: () => {
+        cancelled += 1;
+      },
+    }),
+  );
+  const cancel = t.screen.getByRole("link", { name: "Cancel" });
+  assert.equal(cancel.getAttribute("href"), "#cancel");
+  t.fireEvent.click(cancel, { button: 1 });
+  t.fireEvent.click(cancel, { ctrlKey: true });
+  t.fireEvent.click(cancel, { metaKey: true });
+  assert.equal(cancelled, 0, "a middle click or a modifier opens the link");
+  t.fireEvent.click(cancel);
+  assert.equal(cancelled, 1, "a plain left click");
 });
 
 test("a message from the server shows under the email", async () => {

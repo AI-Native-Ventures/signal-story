@@ -133,6 +133,11 @@ fn invite_days(raw: Option<&serde_json::Value>) -> Result<i64, ApiError> {
     }
 }
 
+/// Whether an admin with this stored role may send invites (the permission, not a role name).
+fn inviter_may_invite(role: &str) -> bool {
+    Role::parse(role).is_some_and(|r| r.allows(Permission::ConnectAccountsInviteAdmins))
+}
+
 fn too_soon() -> Response {
     super::auth_link::too_many(
         "too_soon",
@@ -182,8 +187,7 @@ async fn send_invite(
         .await?
         .filter(|row| row.status == "active")
         .ok_or_else(ApiError::not_allowed)?;
-    if !Role::parse(&acting.role).is_some_and(|r| r.allows(Permission::ConnectAccountsInviteAdmins))
-    {
+    if !inviter_may_invite(&acting.role) {
         return Err(ApiError::not_allowed());
     }
     if ss_admins::status_by_email(&mut tx, &email)
@@ -212,21 +216,6 @@ async fn send_invite(
         return Ok(too_soon());
     };
 
-    // The mail goes out before the commit: if it cannot be sent, nothing is saved and nothing is
-    // logged, so the admin can try again at once.
-    let link = format!("{origin}/auth/invite?t={token}");
-    let (subject, html, text) = invite_mail(&acting.name, &link, days);
-    if let Err(error) = auth.mailer.send(&email, &subject, &html, &text).await {
-        metrics::counter!("buzz_ss_invite_mail_total", "outcome" => "failed").increment(1);
-        tracing::warn!(error = %error, "signal story invite mail was not sent");
-        return Ok(error_response(
-            StatusCode::BAD_GATEWAY,
-            "mail_not_sent",
-            "We could not send the email. Try again.",
-        ));
-    }
-    metrics::counter!("buzz_ss_invite_mail_total", "outcome" => "sent").increment(1);
-
     activity::record(
         &mut tx,
         Entry {
@@ -237,7 +226,33 @@ async fn send_invite(
         },
     )
     .await?;
+    // Save first, then send: a link in someone's inbox always points at a saved invite, and the
+    // row lock is not held while the mail provider answers.
     tx.commit().await?;
+
+    let link = format!("{origin}/auth/invite?t={token}");
+    let (subject, html, text) = invite_mail(&acting.name, &link, days);
+    if let Err(error) = auth.mailer.send(&email, &subject, &html, &text).await {
+        metrics::counter!("buzz_ss_invite_mail_total", "outcome" => "failed").increment(1);
+        tracing::warn!(error = %error, "signal story invite mail was not sent");
+        // The invite stays saved. Open the resend gap again so a second POST can retry at once
+        // (it makes a new token and mails that). If this write fails too, the retry waits out the
+        // 30 seconds, which is still a retry.
+        let reopened = async {
+            let mut conn = auth.pool.acquire().await?;
+            store::reopen_resend(&mut conn, invite_id, &hash, now).await
+        }
+        .await;
+        if let Err(error) = reopened {
+            tracing::warn!(error = %error, "signal story invite resend gap was not reopened");
+        }
+        return Ok(error_response(
+            StatusCode::BAD_GATEWAY,
+            "mail_not_sent",
+            "The invite is saved, but we could not send the email. Send it again.",
+        ));
+    }
+    metrics::counter!("buzz_ss_invite_mail_total", "outcome" => "sent").increment(1);
 
     Ok((
         StatusCode::CREATED,
@@ -306,7 +321,9 @@ async fn preview(
     }
     .await;
     match found {
-        Ok(Some(invite)) => (
+        // The same rule as at accept time: an invite from an admin who may no longer invite is
+        // shown as gone, not as good and then refused at the exchange.
+        Ok(Some(invite)) if inviter_may_invite(&invite.inviter_role) => (
             StatusCode::OK,
             Json(json!({
                 "email": invite.email,
@@ -317,7 +334,7 @@ async fn preview(
             })),
         )
             .into_response(),
-        Ok(None) => link_used_or_expired(),
+        Ok(_) => link_used_or_expired(),
         Err(error) => {
             tracing::error!(error = %error, "signal story invite preview failed");
             unavailable()
@@ -483,11 +500,7 @@ async fn accept(
     // The invite is only good while whoever sent it may still invite.
     let inviter_ok = ss_admins::get(&mut tx, invite.invited_by)
         .await?
-        .is_some_and(|row| {
-            row.status == "active"
-                && Role::parse(&row.role)
-                    .is_some_and(|r| r.allows(Permission::ConnectAccountsInviteAdmins))
-        });
+        .is_some_and(|row| row.status == "active" && inviter_may_invite(&row.role));
     if !inviter_ok {
         return Ok(Accepted::Gone);
     }

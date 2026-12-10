@@ -50,6 +50,12 @@ struct SentMail {
 struct RecordingMailer {
     sent: Arc<Mutex<Vec<SentMail>>>,
     fail: Arc<Mutex<bool>>,
+    /// A connection that is not the request's: with it the mailer looks at what is saved at the
+    /// moment a mail is handed over.
+    probe: Arc<Mutex<Option<sqlx::PgPool>>>,
+    /// For each mail sent, how many invite rows and `admin.invited` activity rows were already
+    /// committed when it went out.
+    saved_at_send: Arc<Mutex<Vec<(i64, i64)>>>,
 }
 
 impl RecordingMailer {
@@ -93,6 +99,22 @@ impl EmailSender for RecordingMailer {
         html: &str,
         text: &str,
     ) -> Result<String, MailError> {
+        let probe = self.probe.lock().expect("mail lock").clone();
+        if let Some(pool) = probe {
+            let invites: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_admin_invites")
+                .fetch_one(&pool)
+                .await
+                .expect("count invites at send");
+            let logged: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'admin.invited'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("count activity at send");
+            self.saved_at_send
+                .lock()
+                .expect("mail lock")
+                .push((invites, logged));
+        }
         if *self.fail.lock().expect("mail lock") {
             return Err(MailError::Provider(500));
         }
@@ -358,7 +380,7 @@ impl InviteApp {
         let mut body = json!({
             "inviteToken": token,
             "devicePubkey": device.pubkey(),
-            "deviceName": "Edmund's laptop",
+            "deviceName": "Invitee laptop",
             "platform": "windows",
             "signature": device
                 .keys
@@ -444,7 +466,7 @@ async fn invite_then_accept_signs_in() {
         .exchange_invite(
             &tok,
             &device_b,
-            json!({"name": "Edmund Mokoena", "cell": "0725550164"}),
+            json!({"name": "Test Invitee", "cell": "0725550164"}),
         )
         .await;
     assert_eq!(res.status(), 200, "{}", res.text());
@@ -469,12 +491,7 @@ async fn invite_then_accept_signs_in() {
             role.as_str(),
             status.as_str()
         ),
-        (
-            "Edmund Mokoena",
-            Some("0725550164"),
-            "run_the_day",
-            "active"
-        )
+        ("Test Invitee", Some("0725550164"), "run_the_day", "active")
     );
     assert_eq!(created_by, t.ada.id);
     assert!(t.invite_row("edmund@example.test").await.0.is_some());
@@ -603,7 +620,7 @@ async fn two_accepts_at_once_let_exactly_one_in() {
     assert_eq!(statuses, [200, 401], "{} / {}", ra.text(), rb.text());
     assert_eq!(t.admin_count("race@example.test").await, 1);
     let devices: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_admin_devices WHERE name = $1")
-        .bind("Edmund's laptop")
+        .bind("Invitee laptop")
         .fetch_one(&t.db.owner)
         .await
         .expect("count devices");
@@ -711,6 +728,16 @@ async fn an_invite_dies_with_the_admin_who_sent_it() {
         .execute(&t.db.owner)
         .await
         .expect("demote the inviter");
+    let preview = t
+        .post("/api/ss/auth/invite/preview", json!({"inviteToken": tok}))
+        .await;
+    assert_eq!(
+        preview.status(),
+        401,
+        "the preview shows the expired card, not a good invite: {}",
+        preview.text()
+    );
+    assert_eq!(preview.error().as_deref(), Some("link_used_or_expired"));
     let res = t
         .exchange_invite(&tok, &TestDevice::new(), json!({"name": "Demoted"}))
         .await;
@@ -890,25 +917,78 @@ async fn a_second_invite_waits_30_seconds_and_replaces_the_first() {
     assert_eq!(res.json()["role"], "run_the_day", "the newest role wins");
 }
 
-/// A mail that cannot be sent saves nothing and logs nothing, and does not hold the 30 seconds.
+/// Order one: the invite is saved and logged before the mail goes out, so a link in an inbox always
+/// points at a saved invite (a commit that fails after the send can no longer leave a dead link).
 #[tokio::test]
 #[ignore = "requires Postgres"]
-async fn a_failed_mail_saves_nothing_and_can_be_retried_at_once() {
+async fn the_invite_is_saved_before_the_mail_goes_out() {
+    let t = InviteApp::new().await;
+    *t.mailer.probe.lock().expect("mail lock") = Some(t.db.owner.clone());
+    let res = t.invite(&t.ada, "order@example.test", "run_the_day").await;
+    assert_eq!(res.status(), 201, "{}", res.text());
+    assert_eq!(t.mailer.count(), 1);
+    assert_eq!(
+        *t.mailer.saved_at_send.lock().expect("mail lock"),
+        vec![(1, 1)],
+        "the invite row and its activity entry were committed when the mail was handed over"
+    );
+    // And the link in that mail is good.
+    let tok = t.mailer.last_invite_token("order@example.test");
+    let preview = t
+        .post("/api/ss/auth/invite/preview", json!({"inviteToken": tok}))
+        .await;
+    assert_eq!(preview.status(), 200, "{}", preview.text());
+}
+
+/// Order two: a mail that cannot be sent leaves the saved invite in place and says so, and a
+/// second POST (the resend) works at once, makes a new token, and kills the one nobody received.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failed_mail_keeps_the_saved_invite_and_a_second_post_resends() {
     let t = InviteApp::new().await;
     t.mailer.set_failing(true);
     let res = t.invite(&t.ada, "flaky@example.test", "run_the_day").await;
     assert_eq!(res.status(), 502);
     assert_eq!(res.error().as_deref(), Some("mail_not_sent"));
+    assert!(
+        res.json()["message"]
+            .as_str()
+            .expect("a message")
+            .contains("saved"),
+        "the answer says the invite is saved: {}",
+        res.text()
+    );
+    assert_eq!(t.mailer.count(), 0);
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_admin_invites")
         .fetch_one(&t.db.owner)
         .await
         .expect("count");
-    assert_eq!(rows, 0);
-    assert!(t.activity_actions().await.is_empty());
+    assert_eq!(rows, 1, "the invite stays saved");
+    assert_eq!(t.activity_actions().await, vec!["admin.invited"]);
+    let lost: Vec<u8> = sqlx::query_scalar("SELECT token_hash FROM ss_admin_invites")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("the saved hash");
 
     t.mailer.set_failing(false);
     let res = t.invite(&t.ada, "flaky@example.test", "run_the_day").await;
-    assert_eq!(res.status(), 201, "{}", res.text());
+    assert_eq!(res.status(), 201, "a resend at once: {}", res.text());
+    assert_eq!(t.mailer.count(), 1);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_admin_invites")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(rows, 1, "still one invite for the address");
+    let now: Vec<u8> = sqlx::query_scalar("SELECT token_hash FROM ss_admin_invites")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("the new hash");
+    assert_ne!(lost, now, "the resend made a new token");
+    let tok = t.mailer.last_invite_token("flaky@example.test");
+    let res = t
+        .exchange_invite(&tok, &TestDevice::new(), json!({"name": "Flaky"}))
+        .await;
+    assert_eq!(res.status(), 200, "{}", res.text());
 }
 
 /// Bad input is a 400 and changes nothing.

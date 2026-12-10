@@ -468,16 +468,13 @@ pub async fn bootstrap_first_admin(
     name: &str,
 ) -> Result<Uuid, BootstrapError> {
     let email = normalize_email(email).ok_or(BootstrapError::InvalidEmail)?;
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 100 {
-        return Err(BootstrapError::InvalidName);
-    }
+    let name = valid_name(name).ok_or(BootstrapError::InvalidName)?;
     let mut tx = pool.begin().await?;
     ss_admins::lock_bootstrap(&mut tx).await?;
     if ss_admins::any_admin(&mut tx).await? {
         return Err(BootstrapError::AlreadyExist);
     }
-    let id = ss_admins::insert(&mut tx, &email, name, Role::Everything.as_str(), None).await?;
+    let id = ss_admins::insert(&mut tx, &email, &name, Role::Everything.as_str(), None).await?;
     for (slug, cap) in AGENT_SEED {
         ss_admins::insert_agent(&mut tx, slug, id, cap).await?;
     }

@@ -118,10 +118,10 @@ test("the card names who invited you and what you can do, by role", async () => 
   assert.ok(t.screen.getByText("Run the day, not money"));
   view.rerender(
     t.createElement(t.AcceptScreen, {
-      vm: { ...vm, inviterName: "Edmund", role: "see_money" },
+      vm: { ...vm, inviterName: "Ada", role: "see_money" },
     }),
   );
-  assert.ok(t.screen.getByText("Edmund invited you to run Signal Story"));
+  assert.ok(t.screen.getByText("Ada invited you to run Signal Story"));
   assert.ok(t.screen.getByText("See money only"));
 });
 

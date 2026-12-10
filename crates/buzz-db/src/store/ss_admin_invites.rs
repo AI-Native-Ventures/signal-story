@@ -50,6 +50,8 @@ pub struct InvitePreview {
     pub role: String,
     /// The name of the admin who sent it.
     pub inviter_name: String,
+    /// The role of the admin who sent it, as stored now (the caller decides if it may still invite).
+    pub inviter_role: String,
     /// The name the inviting admin typed for the new person.
     pub name: Option<String>,
     /// When it stops working.
@@ -95,6 +97,28 @@ pub async fn upsert(
     Ok(row.map(|id| (id, expires_at)))
 }
 
+/// Open the resend gap again for the invite `id` whose token hash is `token_hash`: used when the
+/// mail for it could not be sent, so the admin can send it again at once. Does nothing when the
+/// invite was replaced meanwhile (another token).
+pub async fn reopen_resend(
+    conn: &mut PgConnection,
+    id: Uuid,
+    token_hash: &[u8],
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE ss_admin_invites SET created_at = $3 - make_interval(secs => $4) \
+         WHERE id = $1 AND token_hash = $2",
+    )
+    .bind(id)
+    .bind(token_hash)
+    .bind(now)
+    .bind(RESEND_GAP_SECS as f64)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// Spend the invite with this token hash: set `accepted_at` when it is unspent and not expired
 /// at `now`, and return it. `None` when there is no such invite, it was used or it expired.
 /// One statement, so two accepts at once cannot both get it.
@@ -122,7 +146,7 @@ pub async fn preview(
     now: DateTime<Utc>,
 ) -> Result<Option<InvitePreview>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT i.email, i.role, a.name AS inviter_name, i.name, i.expires_at \
+        "SELECT i.email, i.role, a.name AS inviter_name, a.role AS inviter_role, i.name, i.expires_at \
          FROM ss_admin_invites i JOIN ss_admins a ON a.id = i.invited_by \
          WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.expires_at > $2 \
            AND a.status = 'active'",

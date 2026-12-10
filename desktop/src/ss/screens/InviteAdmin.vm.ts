@@ -35,6 +35,8 @@ export type InviteAdminVm = InviteAdminDraft & {
   rolePermissions: Record<InviteRole, RolePermissions>;
   /** For example "That person is already an admin." (the server's words), shown under the email field. */
   emailError?: string;
+  /** For example "Use a name of 1 to 100 characters." (the server's words), shown under the name field. */
+  nameError?: string;
 };
 
 /** Looks like `name@domain.tld`: the same bar the server uses to keep typos out. It checks again. */
@@ -50,7 +52,11 @@ export function parseDays(text: string): number | null {
   return days >= MIN_INVITE_DAYS && days <= MAX_INVITE_DAYS ? days : null;
 }
 
-/** "Send the invite" can be pressed once the email looks like an email and the days are a number from 1 to 30. */
+/** "Send the invite" can be pressed once there is a name, the email looks like an email and the days are a number from 1 to 30. */
 export function canSend(draft: InviteAdminDraft): boolean {
-  return looksLikeEmail(draft.email) && parseDays(draft.expireDays) !== null;
+  return (
+    draft.name.trim().length > 0 &&
+    looksLikeEmail(draft.email) &&
+    parseDays(draft.expireDays) !== null
+  );
 }

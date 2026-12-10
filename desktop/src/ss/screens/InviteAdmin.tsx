@@ -10,6 +10,7 @@ import {
   Switch,
   TextField,
   WithUnit,
+  isPlainLeftClick,
 } from "@signal-story/ui";
 import { type CSSProperties, useId } from "react";
 import {
@@ -51,6 +52,8 @@ export type InviteAdminScreenProps = {
   vm: InviteAdminVm;
   /** "Send the invite" was pressed with an email that looks like one. */
   onSubmit?: (draft: InviteAdminDraft) => void;
+  /** Cancel was clicked with a plain left click. Without it the link goes to `#cancel`. */
+  onCancel?: () => void;
 };
 
 const ROLE_LABEL: Record<InviteRole, string> = {
@@ -59,8 +62,12 @@ const ROLE_LABEL: Record<InviteRole, string> = {
   see_money: "inviteAdmin.role.seeMoney",
 };
 
-/** The Invite a person dialog. "Send the invite" stays disabled until the email looks like an email. */
-export function InviteAdminScreen({ vm, onSubmit }: InviteAdminScreenProps) {
+/** The Invite a person dialog. "Send the invite" stays disabled until there is a name and the email looks like an email. */
+export function InviteAdminScreen({
+  vm,
+  onSubmit,
+  onCancel,
+}: InviteAdminScreenProps) {
   // Every field starts from the view model and follows it when it changes (useSyncedState).
   const [name, setName] = useSyncedState(vm.name);
   const [email, setEmail] = useSyncedState(vm.email);
@@ -90,7 +97,16 @@ export function InviteAdminScreen({ vm, onSubmit }: InviteAdminScreenProps) {
         title={t("inviteAdmin.title")}
         footer={
           <>
-            <Button size="admin-34" variant="secondary" href="#cancel">
+            <Button
+              size="admin-34"
+              variant="secondary"
+              href="#cancel"
+              onClick={(event) => {
+                if (!onCancel || !isPlainLeftClick(event)) return;
+                event.preventDefault();
+                onCancel();
+              }}
+            >
               {t("inviteAdmin.cancel")}
             </Button>
             <Button
@@ -111,6 +127,7 @@ export function InviteAdminScreen({ vm, onSubmit }: InviteAdminScreenProps) {
               label={t("inviteAdmin.name")}
               value={name}
               onChange={setName}
+              error={vm.nameError}
             />
           </div>
           <div style={CELL}>
