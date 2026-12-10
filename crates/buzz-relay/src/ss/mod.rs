@@ -36,6 +36,10 @@ mod auth_postgres_tests;
 #[cfg(test)]
 mod explain_postgres_tests;
 #[cfg(test)]
+mod p2_schema_postgres_tests;
+#[cfg(test)]
+mod p2_seed;
+#[cfg(test)]
 mod p4_schema_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
