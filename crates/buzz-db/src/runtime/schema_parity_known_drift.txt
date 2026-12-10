@@ -1,0 +1,110 @@
+# Known differences between a database built by `pgschema apply` plus the reconcile script and one
+# built by running every migration, found when the full-catalog schema parity test was added.
+# They predate Phase 4 and are listed so the test can fail on any NEW difference. The list may only
+# shrink: the parity test fails on a line whose difference no longer exists. A Signal Story object
+# (a name starting ss_, or the ss_app role) can never be listed; the parser refuses it.
+# Format: category TAB object, sorted. Regenerate with BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path>.
+
+# NIP-RS and Buzz mesh event guards: five guard and purge functions, their triggers on events and
+# event_mentions and their function grants. The migrations create them; schema.sql never gained
+# them.
+function	guard_event_mention_live()
+function	guard_nip_rs_hard_delete()
+function	guard_nip_rs_watermark()
+function	purge_soft_deleted_buzz_mesh_status()
+function	purge_soft_deleted_nip_rs()
+function_body	guard_event_mention_live()
+function_body	guard_nip_rs_hard_delete()
+function_body	guard_nip_rs_watermark()
+function_body	purge_soft_deleted_buzz_mesh_status()
+function_body	purge_soft_deleted_nip_rs()
+grant	function:guard_event_mention_live():PUBLIC
+grant	function:guard_event_mention_live():buzz
+grant	function:guard_nip_rs_hard_delete():PUBLIC
+grant	function:guard_nip_rs_hard_delete():buzz
+grant	function:guard_nip_rs_watermark():PUBLIC
+grant	function:guard_nip_rs_watermark():buzz
+grant	function:purge_soft_deleted_buzz_mesh_status():PUBLIC
+grant	function:purge_soft_deleted_buzz_mesh_status():buzz
+grant	function:purge_soft_deleted_nip_rs():PUBLIC
+grant	function:purge_soft_deleted_nip_rs():buzz
+trigger	event_mentions.trg_event_mentions_require_live_event
+trigger	events.trg_events_guard_nip_rs_hard_delete
+trigger	events.trg_events_nip_rs_watermark
+trigger	events.trg_events_purge_soft_deleted_buzz_mesh_status
+trigger	events.trg_events_purge_soft_deleted_nip_rs
+trigger	events_pN.trg_events_guard_nip_rs_hard_delete
+trigger	events_pN.trg_events_nip_rs_watermark
+trigger	events_pN.trg_events_purge_soft_deleted_buzz_mesh_status
+trigger	events_pN.trg_events_purge_soft_deleted_nip_rs
+
+# Operator-global registry rows (_operator_global_tables) that the migrations insert and neither
+# schema.sql nor the reconcile script converges.
+seed	_operator_global_tables:_operator_global_tables
+seed	_operator_global_tables:cloud_starter_grants
+seed	_operator_global_tables:communities
+seed	_operator_global_tables:community_deletion_approvals
+seed	_operator_global_tables:community_deletion_checkpoints
+seed	_operator_global_tables:community_deletion_executor_heartbeats
+seed	_operator_global_tables:community_deletion_manifest_keys
+seed	_operator_global_tables:community_deletion_requests
+seed	_operator_global_tables:community_serving_write_leases
+seed	_operator_global_tables:metrics_agent_daily
+seed	_operator_global_tables:metrics_ai_daily
+seed	_operator_global_tables:metrics_app_sessions_daily
+seed	_operator_global_tables:metrics_daily_active
+seed	_operator_global_tables:metrics_gateway_outcomes_hourly
+seed	_operator_global_tables:metrics_http_hourly
+seed	_operator_global_tables:metrics_person_daily
+seed	_operator_global_tables:product_feedback
+seed	_operator_global_tables:push_gateway_challenges
+seed	_operator_global_tables:push_gateway_delegations
+seed	_operator_global_tables:push_gateway_delivery_auth_replays
+seed	_operator_global_tables:push_gateway_delivery_request_replays
+seed	_operator_global_tables:push_gateway_endpoint_quotas
+seed	_operator_global_tables:push_gateway_installations
+seed	_operator_global_tables:rate_limit_violations
+seed	_operator_global_tables:relay_admin_actions
+seed	_operator_global_tables:relay_admin_outbox
+seed	_operator_global_tables:relay_operator_audit
+seed	_operator_global_tables:relay_operator_read_audit
+seed	_operator_global_tables:relay_operators
+seed	_operator_global_tables:replica_heartbeat
+seed	_operator_global_tables:storage_accounting_snapshots
+seed	_operator_global_tables:storage_taxonomy_sweeps
+
+# Multi-branch and cross-column CHECK constraints that pgschema parses away (the same cause as the
+# audit_log note in the reconcile script). They are keyed by definition because PostgreSQL names
+# them check, check1 and so on.
+constraint	account_ai_requests.check:CHECK (((status <> 'pending'::text) = (charged_nanousd IS
+constraint	cloud_agents.check:CHECK (((home = 'cloud'::text) = (status IS NOT NULL)))
+constraint	community_deletion_checkpoints.check:CHECK (((status = 'completed'::text) = (completed_at IS N
+constraint	community_deletion_checkpoints.check:CHECK (((status = 'failed'::text) = (error IS NOT NULL)))
+constraint	community_deletion_requests.check:CHECK (((stage = 'aborted'::text) = (aborted_at IS NOT NU
+constraint	company_work_watchdog_deliveries.check:CHECK ((((state = 'delivered'::text) AND (message_event_i
+constraint	company_work_watchdog_deliveries.check:CHECK ((((state = 'sending'::text) AND (lease_owner IS NO
+constraint	moderation_reports.check:CHECK ((((target_kind = 'event'::text) AND (target_event_
+constraint	money_rails_connections.check:CHECK ((((sealed_api_key IS NULL) AND (sealed_signing_sec
+constraint	push_leases.check:CHECK (((active AND (app_profile IS NOT NULL) AND (endpoi
+constraint	whatsapp_connections.check:CHECK (((owner_paused AND (owner_paused_by IS NOT NULL) A
+constraint	whatsapp_messages.check:CHECK (((state = 'sending'::text) = ((lease_token IS NOT 
+constraint	whatsapp_settings.check:CHECK (((owner_paused AND (owner_paused_by IS NOT NULL) A
+
+# The events search_tsv expression, the events primary key column order and the tags GIN indexes:
+# schema.sql declares them differently from the migrations.
+column	events.search_tsv
+column	events_pN.search_tsv
+constraint	events.events_pkey
+index	events.events_pkey
+index	events.idx_events_tags_gin
+index	events_pN.events_pN_pkey
+index	events_pN.events_pN_tags_idx
+
+# Other legacy differences: the pgcrypto extension (pgschema does not create it), the channels live
+# index shape, the run_status enum label order, the function bodies of
+# assert_community_write_allowed and enqueue_push_match_job.
+extension	pgcrypto
+function_body	assert_community_write_allowed(target uuid)
+function_body	enqueue_push_match_job()
+index	channels.idx_channels_id_live
+type	run_status

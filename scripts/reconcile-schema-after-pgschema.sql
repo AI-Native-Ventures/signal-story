@@ -467,3 +467,188 @@ BEGIN
         RAISE EXCEPTION 'audit_log_refuse_change must pin search_path with pg_temp last after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story Phase 4 registry rows (migrations 1300 to 1306): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_posts',                'Signal Story single community: weekly posts'),
+    ('ss_post_weeks',           'Signal Story single community: the week each set of posts belongs to'),
+    ('ss_client_prefs',         'Signal Story single community: client choices about posts, notices and language'),
+    ('ss_requests',             'Signal Story single community: client requests'),
+    ('ss_request_files',        'Signal Story single community: photos that came with a request'),
+    ('ss_addons',               'Signal Story single community: add-ons a client has bought'),
+    ('ss_client_access',        'Signal Story single community: which accounts we have from each client'),
+    ('ss_golive',               'Signal Story single community: going live, one row per client website'),
+    ('ss_client_roles',         'Signal Story single community: client portal roles (owner or helper)'),
+    ('ss_charges',              'Signal Story single community: every attempt to take money'),
+    ('ss_dunning',              'Signal Story single community: the failed-payment ladder'),
+    ('ss_site_serving',         'Signal Story single community: whether a website is serving'),
+    ('ss_subscription_events',  'Signal Story single community: append-only subscription history'),
+    ('ss_cancellations',        'Signal Story single community: requests to leave'),
+    ('ss_buyouts',              'Signal Story single community: websites a client bought'),
+    ('ss_mrr_snapshots',        'Signal Story single community: append-only daily revenue snapshots')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- The restricted relay role `ss_app` (migrations 1002, 1003 and 1300 to 1309). pgschema does not
+-- carry roles, grants, REVOKEs or default privileges, so a pgschema-built database would have no
+-- rights for the relay at all. This is the end state the migrations leave, stated once and safe
+-- to run again (GRANT and REVOKE are idempotent). Keep it in step with those migrations: the
+-- schema parity test in buzz-db compares every grant of both builds.
+--
+-- Append-only tables (ss_app keeps SELECT and INSERT): the list is the one in migration 1002 plus
+-- every later append-only table. A new append-only table is added to it here AND to the guard
+-- test's APPEND_ONLY_LATER list in crates/buzz-relay/src/ss/settings_postgres_tests.rs.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        BEGIN
+            CREATE ROLE ss_app NOLOGIN;
+        EXCEPTION
+            WHEN duplicate_object THEN NULL;
+            WHEN insufficient_privilege THEN
+                RAISE EXCEPTION 'role ss_app does not exist and this role cannot create it: run deploy/sql/create-roles.sql as an administrator first';
+        END;
+    END IF;
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO ss_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ss_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ss_app;
+REVOKE UPDATE ON ALL SEQUENCES IN SCHEMA public FROM ss_app;
+
+DO $$
+DECLARE
+    append_only CONSTANT text[] := ARRAY[
+        -- begin append-only list
+        'ss_settings',
+        'audit_log',
+        'relay_operator_audit',
+        'relay_operator_read_audit',
+        'relay_operator_email_login_audit',
+        'ss_subscription_events',
+        'ss_mrr_snapshots'
+        -- end append-only list
+    ];
+    named text;
+    target regclass;
+BEGIN
+    FOREACH named IN ARRAY append_only LOOP
+        FOR target IN
+            SELECT named::regclass
+            UNION
+            SELECT relid FROM pg_partition_tree(named::regclass)
+        LOOP
+            EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE %s FROM ss_app', target);
+        END LOOP;
+    END LOOP;
+END
+$$;
+GRANT SELECT, INSERT ON TABLE audit_log TO ss_app;
+
+-- Phase 4 (1309): read, insert and change rows, no delete, no truncate. ss_client_roles is the one
+-- table the relay may also delete from (a helper is removed by deleting the row).
+REVOKE DELETE, TRUNCATE ON TABLE
+    ss_posts, ss_post_weeks, ss_client_prefs, ss_requests, ss_request_files, ss_addons,
+    ss_client_access, ss_golive, ss_charges, ss_dunning, ss_site_serving, ss_cancellations,
+    ss_buyouts
+FROM ss_app;
+REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
+REVOKE UPDATE ON SEQUENCE ss_subscription_events_id_seq FROM ss_app;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ss_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO ss_app;
+
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY['ss_posts', 'ss_post_weeks', 'ss_client_prefs', 'ss_requests',
+                               'ss_request_files', 'ss_addons', 'ss_client_access', 'ss_golive',
+                               'ss_charges', 'ss_dunning', 'ss_site_serving', 'ss_cancellations',
+                               'ss_buyouts'] LOOP
+        IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'INSERT')
+           OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
+            RAISE EXCEPTION '% must give ss_app select, insert and update only after pgschema apply', tbl;
+        END IF;
+    END LOOP;
+    IF NOT has_table_privilege('ss_app', 'public.ss_client_roles', 'DELETE')
+       OR has_table_privilege('ss_app', 'public.ss_client_roles', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'ss_client_roles must give ss_app delete but not truncate after pgschema apply';
+    END IF;
+    FOREACH tbl IN ARRAY ARRAY['ss_settings', 'audit_log', 'ss_subscription_events',
+                               'ss_mrr_snapshots'] LOOP
+        IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'INSERT')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
+            RAISE EXCEPTION '% must be append-only for ss_app after pgschema apply', tbl;
+        END IF;
+    END LOOP;
+    IF has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'UPDATE')
+       OR NOT has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'USAGE') THEN
+        RAISE EXCEPTION 'ss_subscription_events_id_seq must give ss_app usage but not update after pgschema apply';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_default_acl d
+                   WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'r'
+                     AND d.defaclacl::text LIKE '%ss_app=arwd/%') THEN
+        RAISE EXCEPTION 'default privileges for ss_app must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM _operator_global_tables WHERE table_name LIKE 'ss\_%') < 17 THEN
+        RAISE EXCEPTION 'every Signal Story table must be in the operator-global registry after pgschema apply';
+    END IF;
+END
+$$;
+
+-- Signal Story Phase 4 objects pgschema loses (migrations 1300, 1301 and 1302): it parses away the
+-- two named table-level CHECKs below, and it drops NULLS FIRST from a partial index key. Converge
+-- them here, then assert that they exist. The parity test in buzz-db compares them with the
+-- migration-built database.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_posts_image_has_source'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_posts'))
+    ) THEN
+        ALTER TABLE ss_posts ADD CONSTRAINT ss_posts_image_has_source
+            CHECK (image_media_id IS NULL OR image_source IS NOT NULL);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_requests_person_is_named'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_requests'))
+    ) THEN
+        ALTER TABLE ss_requests ADD CONSTRAINT ss_requests_person_is_named
+            CHECK ((with_party = 'person') = (with_person_id IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'ss_client_access_open_idx'))
+          AND i.indoption[0] = 2
+    ) THEN
+        DROP INDEX IF EXISTS ss_client_access_open_idx;
+        CREATE INDEX ss_client_access_open_idx
+            ON ss_client_access (nudged_at NULLS FIRST)
+            WHERE facebook IN ('missing', 'claiming', 'waiting_login')
+               OR instagram IN ('missing', 'claiming', 'waiting_login')
+               OR google_profile IN ('missing', 'claiming', 'waiting_login')
+               OR website_address IN ('missing', 'claiming', 'waiting_login');
+    END IF;
+    IF (SELECT count(*) FROM pg_constraint
+        WHERE conname IN ('ss_posts_image_has_source', 'ss_requests_person_is_named')) <> 2 THEN
+        RAISE EXCEPTION 'the Signal Story Phase 4 table CHECKs must exist after pgschema apply';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'ss_client_access_open_idx'))
+          AND i.indoption[0] = 2
+    ) THEN
+        RAISE EXCEPTION 'ss_client_access_open_idx must sort NULLS FIRST after pgschema apply';
+    END IF;
+END $$;

@@ -2515,6 +2515,20 @@ mod postgres_tests {
             .expect("connect admin database");
         let (base_prefix, _) = base_url.rsplit_once('/').expect("database url has a path");
 
+        // The role is cluster-wide. Migration 1002 creates it when absent; the pgschema build
+        // needs it before the reconcile script grants to it, and both builds must see it.
+        sqlx::raw_sql(
+            "DO $$ BEGIN \
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN \
+                 CREATE ROLE ss_app NOLOGIN; \
+               END IF; \
+             EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; \
+             END $$",
+        )
+        .execute(&admin)
+        .await
+        .expect("create role ss_app");
+
         let desired_db = format!("buzz_admin_desired_{}", uuid::Uuid::new_v4().simple());
         let migrated_db = format!("buzz_admin_migrated_{}", uuid::Uuid::new_v4().simple());
         sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {desired_db}")))
@@ -2586,6 +2600,55 @@ mod postgres_tests {
             .run(&migrated)
             .await
             .expect("apply all committed migrations");
+
+        // The whole catalog, not a hand-picked list of tables: every table, column, constraint,
+        // index, view, function, trigger, policy and grant (and the seed rows) must be the same
+        // whichever way the database was built. A migration whose objects are missing from
+        // schema/schema.sql (and from the reconcile script, for what pgschema cannot express)
+        // fails here and is named.
+        let desired_catalog = super::super::schema_catalog::snapshot(&desired).await;
+        let migrated_catalog = super::super::schema_catalog::snapshot(&migrated).await;
+        for (category, object) in [
+            ("table", "ss_posts"),
+            ("table", "ss_mrr_snapshots"),
+            ("function", "ss_charges_guard_update()"),
+            ("trigger", "ss_charges.ss_charges_guard_update"),
+        ] {
+            assert!(
+                migrated_catalog.contains_key(&(category.to_owned(), object.to_owned())),
+                "the catalog snapshot must see {category} {object} in the migrated database, \
+                 or the parity check below proves nothing"
+            );
+        }
+        let found = super::super::schema_catalog::differences(&desired_catalog, &migrated_catalog);
+        // A maintainer who has fixed or accepted drift regenerates the known-drift file with
+        // BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path> and reviews the result.
+        if let Ok(path) = std::env::var("BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT") {
+            std::fs::write(
+                path,
+                super::super::schema_catalog::render_known_drift(&found),
+            )
+            .expect("write the known-drift file");
+        }
+        let known = super::super::schema_catalog::parse_known_drift(include_str!(
+            "schema_parity_known_drift.txt"
+        ));
+        let verdict = super::super::schema_catalog::judge(&found, &known);
+        assert!(
+            verdict.unexpected.is_empty(),
+            "{} catalog differences between the pgschema-bootstrapped desired state (schema.sql \
+             plus the reconcile script) and the migrations. Add the missing objects to \
+             schema/schema.sql, or to scripts/reconcile-schema-after-pgschema.sql when pgschema \
+             cannot express them:\n{}",
+            verdict.unexpected.len(),
+            verdict.unexpected.join("\n")
+        );
+        assert!(
+            verdict.stale.is_empty(),
+            "known drift that no longer exists, remove these lines from \
+             crates/buzz-db/src/runtime/schema_parity_known_drift.txt:\n{}",
+            verdict.stale.join("\n")
+        );
 
         for table in [
             "relay_admin_actions",
