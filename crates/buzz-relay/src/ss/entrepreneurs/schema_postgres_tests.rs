@@ -1867,9 +1867,10 @@ async fn the_single_key_put_is_closed_to_phase_five_keys() {
                 Some(json!({"value": def.default}).to_string()),
             )
             .await;
+        // The 403 body is the one every admin route answers a refused role with (`ApiError::not_allowed`).
         assert_eq!(
-            (status, &body["code"]),
-            (403, &json!("forbidden")),
+            (status, &body["error"]),
+            (403, &json!("not_allowed")),
             "{}",
             def.key
         );
