@@ -1303,9 +1303,11 @@ impl SsConfig {
         }
         if let Some(origin) = &public_origin {
             let api_host = url::Url::parse(origin).ok().and_then(|u| {
-                u.host_str().map(|h| match u.port() {
-                    Some(port) => format!("{h}:{port}"),
-                    None => h.to_string(),
+                u.host_str().map(|h| {
+                    normalize_host(&match u.port() {
+                        Some(port) => format!("{h}:{port}"),
+                        None => h.to_string(),
+                    })
                 })
             });
             if api_host.is_some() && api_host == portal_host {
@@ -1353,15 +1355,29 @@ impl SsConfig {
     }
 }
 
+/// The one spelling of a host for comparing: lower case, no surrounding space, no default port
+/// (`:443` or `:80`, which a proxy may add and a browser leaves out) and no trailing dot. Any
+/// other port is part of the name. Both the configured hosts and the `Host` header of a request
+/// go through this, so they are compared the same way.
+pub(crate) fn normalize_host(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    let name = lower
+        .strip_suffix(":443")
+        .or_else(|| lower.strip_suffix(":80"))
+        .unwrap_or(&lower);
+    name.strip_suffix('.').unwrap_or(name).to_owned()
+}
+
 /// A host name as the `Host` header carries it: letters, digits, dots and hyphens, with an
-/// optional `:port`. No scheme, path, user or wildcard. Returned lower case.
+/// optional `:port`. No scheme, path, user or wildcard. Returned in the [`normalize_host`]
+/// spelling: lower case, a default port and a trailing dot dropped.
 fn parse_host(var: &str, raw: &str) -> Result<String, ConfigError> {
     let bad = || {
         ConfigError::InvalidValue(format!(
             "{var} must be a host name such as my.example.com (no scheme or path), not {raw:?}"
         ))
     };
-    let lower = raw.to_ascii_lowercase();
+    let lower = normalize_host(raw);
     let (name, port) = match lower.split_once(':') {
         Some((name, port)) => (name, Some(port)),
         None => (lower.as_str(), None),
@@ -3085,6 +3101,24 @@ mod tests {
         );
         assert_eq!(c.portal_dir, Some(std::path::PathBuf::from("/srv/portal")));
 
+        // A default port, a trailing dot and capitals are dropped from a configured host, the
+        // same way the portal host match reads the `Host` header; another port stays.
+        for (spelled, kept) in [
+            ("my.example.test:443", "my.example.test"),
+            ("My.Example.Test:80", "my.example.test"),
+            ("my.example.test.", "my.example.test"),
+            ("MY.example.test.:443", "my.example.test"),
+            ("my.example.test:8443", "my.example.test:8443"),
+        ] {
+            let c = SsConfig::from_lookup(lookup(&[
+                ("SS_PORTAL_HOST", spelled),
+                ("SS_PREVIEW_HOST", "preview.example.test"),
+                ("SS_PORTAL_DIR", "/srv/portal"),
+            ]))
+            .unwrap();
+            assert_eq!(c.portal_host.as_deref(), Some(kept), "{spelled}");
+        }
+
         // Off by default; a preview host alone is allowed.
         let off = SsConfig::from_lookup(lookup(&[])).unwrap();
         assert!(off.portal_host.is_none() && off.preview_host.is_none());
@@ -3145,6 +3179,34 @@ mod tests {
                 ("SS_MAIL_FROM", "no-reply@example.invalid"),
             ],
             "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        // A default port and a trailing dot are the same host: they are dropped before the
+        // comparison, so they cannot be used to look different.
+        refuses(
+            &[
+                ("SS_PREVIEW_HOST", "api.example.test:443"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "API.example.test.:443"),
+                ("SS_PREVIEW_HOST", "p.example.test"),
+                ("SS_PORTAL_DIR", "/x"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PORTAL_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "same.example.test:80"),
+                ("SS_PREVIEW_HOST", "same.example.test."),
+                ("SS_PORTAL_DIR", "/x"),
+            ],
+            "must be different hosts",
         );
         // Three different hosts are fine, and so is a preview host on another port.
         assert!(SsConfig::from_lookup(lookup(&[

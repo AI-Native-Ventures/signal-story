@@ -305,8 +305,17 @@ async fn owner_api_is_404_on_every_other_host() {
     let dir = portal_dir();
     let identity = Arc::new(FakeIdentity::default());
     identity.add("s", Uuid::new_v4());
+    // A catch-all owner route stands in for the parameterised routes later tasks add: if the
+    // guard let a path through, this answers 200, so a path that slips by is seen, not hidden
+    // behind the router's own 404.
+    let owner_catch_all = Router::new().route(
+        "/api/ss/portal/{*rest}",
+        any(|| async { "portal: catch-all" }),
+    );
     let router = guard(
-        stand_in().merge(sse::router(SseState::new(identity, None))),
+        stand_in()
+            .merge(owner_catch_all)
+            .merge(sse::router(SseState::new(identity, None))),
         &ss_config(dir.path()),
     );
     for host in [API, PREVIEW, "canary.test", "my.canary.test:8443"] {
@@ -317,6 +326,15 @@ async fn owner_api_is_404_on_every_other_host() {
             "/api/ss/portal/",
             "/api/ss/%70ortal/events",
             "/api/ss/portal",
+            // A path that cannot be decoded is no way in either: the check reads as far as it
+            // can, and what follows `/api/ss/portal` does not matter.
+            "/api/ss/portal/%zz",
+            "/api/ss/portal/%FF",
+            "/api/ss/portal/events/%zz/x",
+            "/api/ss/portal/a%",
+            "/api/ss/portal/a%4",
+            "/api/ss/%70ortal/%FF",
+            "/API/ss/portal/%c3%28",
         ] {
             let response = send(&router, Method::GET, host, path).await;
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{host} {path}");
@@ -352,6 +370,63 @@ async fn owner_api_is_404_on_every_other_host() {
         header_of(&on_portal, header::CONTENT_SECURITY_POLICY),
         EXPECTED_CSP
     );
+}
+
+/// On the portal host itself a path that cannot be decoded is a plain 404 with the portal
+/// headers (never a 500, never passed on to a handler).
+#[tokio::test]
+async fn undecodable_paths_are_404_on_the_portal_host() {
+    let dir = portal_dir();
+    let router = guard(stand_in(), &ss_config(dir.path()));
+    for path in [
+        "/api/ss/portal/%zz",
+        "/api/ss/portal/%FF",
+        "/api/ss/portal/a%",
+        "/n/%zz",
+        "/n/%FF",
+        "/assets/%zz",
+        "/assets/%FF",
+        "/p/%zz",
+    ] {
+        let response = send(&router, Method::GET, PORTAL, path).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(
+            header_of(&response, header::CONTENT_SECURITY_POLICY),
+            EXPECTED_CSP,
+            "{path}"
+        );
+    }
+}
+
+/// A portal host configured with a default port or a trailing dot is the same host as its plain
+/// spelling: the configuration and the `Host` header go through one normalisation.
+#[tokio::test]
+async fn configured_portal_host_is_normalised_like_the_header() {
+    let dir = portal_dir();
+    for configured in [
+        "my.canary.test:443",
+        "My.Canary.Test.",
+        "MY.canary.test.:80",
+    ] {
+        let ss = SsConfig::from_lookup(|key| match key {
+            "SS_PORTAL_HOST" => Some(configured.to_owned()),
+            "SS_PREVIEW_HOST" => Some(PREVIEW.to_owned()),
+            "SS_PORTAL_DIR" => Some(dir.path().to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .unwrap();
+        let router = guard(stand_in(), &ss);
+        for host in [PORTAL, "my.canary.test:443", "MY.CANARY.TEST."] {
+            let response = send(&router, Method::GET, host, "/api/ss/me").await;
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "configured {configured:?}, request for {host:?}"
+            );
+        }
+        let other = send(&router, Method::GET, API, "/api/ss/me").await;
+        assert_eq!(other.status(), StatusCode::OK, "configured {configured:?}");
+    }
 }
 
 /// With no portal host configured the guard changes nothing.

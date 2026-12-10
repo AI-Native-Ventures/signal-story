@@ -35,7 +35,7 @@ use axum::Router;
 
 use super::csp::SecurityHeaders;
 use super::static_files::{not_found, StaticFiles, NO_STORE};
-use crate::config::SsConfig;
+use crate::config::{normalize_host, SsConfig};
 
 /// What a request on the portal host is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +70,34 @@ fn percent_decode(raw: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// Percent-decode `raw`, never failing: a malformed escape is kept as typed and bytes that are
+/// not UTF-8 become U+FFFD.
+fn percent_decode_lossy(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let escaped = (bytes[i] == b'%')
+            .then(|| {
+                let hi = hex_value(*bytes.get(i + 1)?)?;
+                let lo = hex_value(*bytes.get(i + 2)?)?;
+                Some(hi << 4 | lo)
+            })
+            .flatten();
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn hex_value(byte: u8) -> Option<u8> {
@@ -137,16 +165,12 @@ pub fn classify(method: &Method, raw_path: &str) -> Target {
     Target::Shell
 }
 
-/// Whether a `Host` value names `host` (already lower case, no port): the name matches in any
-/// case, with a trailing dot, and with the default port of either scheme (`:443`, `:80`) that a
-/// proxy may add. Any other port is another address and does not match.
+/// Whether a `Host` value names `host` (a configured host, already in the
+/// [`normalize_host`] spelling): the name matches in any case, with a trailing dot, and with the
+/// default port of either scheme (`:443`, `:80`) that a proxy may add. Any other port is another
+/// address and does not match.
 fn names_host(raw: &str, host: &str) -> bool {
-    let raw = raw.trim().to_ascii_lowercase();
-    let name = raw
-        .strip_suffix(":443")
-        .or_else(|| raw.strip_suffix(":80"))
-        .unwrap_or(&raw);
-    name.strip_suffix('.').unwrap_or(name) == host
+    normalize_host(raw) == host
 }
 
 /// The portal host's settings, built once from the configuration.
@@ -225,10 +249,13 @@ async fn guard_layer(
 
 /// Whether `raw_path` is under the owner API, in any spelling the router could read as such: the
 /// decoded path is checked, case-insensitively, so an encoded or upper-case spelling is no way in.
+///
+/// A path that cannot be decoded (a `%` not followed by two hex digits, bytes that are not UTF-8)
+/// is read as far as it goes: a bad escape stays as typed and a bad byte becomes a replacement
+/// character. Whatever follows `/api/ss/portal` therefore cannot make the check give up and let
+/// the request through, which matters once owner routes take path parameters.
 fn is_owner_api_path(raw_path: &str) -> bool {
-    let Some(decoded) = percent_decode(raw_path).and_then(|b| String::from_utf8(b).ok()) else {
-        return false;
-    };
+    let decoded = percent_decode_lossy(raw_path);
     let segments: Vec<&str> = decoded.split('/').filter(|s| !s.is_empty()).collect();
     matches!(
         segments.as_slice(),
