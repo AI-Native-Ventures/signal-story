@@ -174,27 +174,43 @@ impl HealthCheck for EmailSendingCheck {
             Ok(Some(connecting)) => connecting,
         };
         let Some(from) = self.from.as_deref() else {
-            // Nothing was asked of Resend: give the proof back.
-            let _ = self
+            // Nothing was asked of Resend: give the proof back. If the mark cannot be cleared the
+            // proof would be skipped for good, so that is a failed check, not a quiet success.
+            if self
                 .lookup
                 .finish_proof(ConnectionKind::EmailSending, None)
-                .await;
+                .await
+                .is_err()
+            {
+                return failed("check_failed");
+            }
             return failed("sender_missing");
         };
         let text = "This is a test from Signal Story. If you can read this, email sending works.";
         let html = format!("<p>{text}</p>");
-        let reply = probe::send(client.post(format!("{base}/emails")).bearer_auth(key).json(
-            &json!({
-                "from": from,
-                "to": [connecting.admin_email],
-                "subject": TEST_SUBJECT,
-                "html": html,
-                "text": text,
-            }),
-        ))
-        .await;
-        // Nothing heard back: nobody knows if the mail went, so the mark stays and a retry sends no second one.
+        let (reply, not_sent) =
+            probe::send_reporting(client.post(format!("{base}/emails")).bearer_auth(key).json(
+                &json!({
+                    "from": from,
+                    "to": [connecting.admin_email],
+                    "subject": TEST_SUBJECT,
+                    "html": html,
+                    "text": text,
+                }),
+            ))
+            .await;
         let Reply::Answered { status, body } = reply else {
+            // The connection could not be made: no mail went, so the mark is given back. Any other
+            // silence: nobody knows if the mail went, so the mark stays and a retry sends no second one.
+            if not_sent
+                && self
+                    .lookup
+                    .finish_proof(ConnectionKind::EmailSending, None)
+                    .await
+                    .is_err()
+            {
+                return failed("check_failed");
+            }
             return failed("unreachable");
         };
         let id = body.get("id").and_then(Value::as_str).unwrap_or_default();
@@ -534,6 +550,28 @@ mod tests {
         mock.on("GET /domains", verified());
         let c = EmailSendingCheck::new(&base, Some(FROM.to_owned()), Arc::new(Down));
         assert_eq!(c.check(Some(KEY), &json!({})).await, failed("check_failed"));
+        assert_eq!(mock.count("POST"), 0);
+    }
+
+    /// Guard: with no sender address the proof is given back; if that cannot be done the check fails
+    /// instead of reading as "sender_missing" while the mark skips the proof for good.
+    #[tokio::test]
+    async fn a_missing_sender_gives_the_proof_back_or_fails_when_it_cannot() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /domains", verified());
+        let back = Arc::new(super::super::probe::RecordingProof::new(false));
+        let c = EmailSendingCheck::new(&base, None, back.clone());
+        assert_eq!(
+            c.check(Some(KEY), &json!({"domain": "example.test"})).await,
+            failed("sender_missing")
+        );
+        assert_eq!(*back.finished.lock().unwrap(), vec![None]);
+        let stuck = Arc::new(super::super::probe::RecordingProof::new(true));
+        let c = EmailSendingCheck::new(&base, None, stuck);
+        assert_eq!(
+            c.check(Some(KEY), &json!({"domain": "example.test"})).await,
+            failed("check_failed")
+        );
         assert_eq!(mock.count("POST"), 0);
     }
 

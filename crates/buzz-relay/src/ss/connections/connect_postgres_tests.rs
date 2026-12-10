@@ -13,9 +13,9 @@ use serde_json::{json, Value};
 use sqlx::Row;
 
 use super::email::EmailSendingCheck;
-use super::github::GithubCheck;
+use super::github::{GithubCheck, PgRepoLog, RepoLog};
 use super::probe::mock::{self, Answer, Mock};
-use super::probe::{ConnectLookup, PgConnectLookup};
+use super::probe::{ConnectLookup, PgConnectLookup, CLAIMED_VERSION};
 use super::{claim, run_claimed, save, Checks, ConnectionKind, ConnectionsState};
 use crate::ss::test_support::{TestApp, TEST_SECRETS_KEK};
 
@@ -304,7 +304,7 @@ async fn the_connect_proof_is_claimed_once_and_settled_by_the_provider_answer() 
     let lookup = PgConnectLookup::new(t.db.app.clone());
     let kind = ConnectionKind::Github;
     let state = state_with(&t, Checks::new());
-    save(
+    let saved = save(
         &state,
         t.owner_admin.id,
         kind,
@@ -322,7 +322,7 @@ async fn the_connect_proof_is_claimed_once_and_settled_by_the_provider_answer() 
     assert_eq!(lookup.pending(kind).await.expect("read"), None);
     assert_eq!(
         detail(&t, "github").await,
-        Some(json!({"proof": "started"}))
+        Some(json!({"proof": "started", "version": saved.version}))
     );
 
     // The provider refused: the proof is given back and can be claimed again.
@@ -417,4 +417,154 @@ async fn an_aborted_email_proof_is_not_repeated() {
     run_claimed(&state, &claimed).await.expect("aborted run");
     run_again(&state, ConnectionKind::EmailSending).await;
     assert_eq!(mock.count("POST"), 1, "no second test email");
+}
+
+/// Guard (generation fence): a check that belongs to an old key can neither start a proof for the
+/// key saved after it nor clear that key's mark. Without the version in the mark and in the
+/// statements, an old key's refused proof clears the new key's mark and a third pass POSTs again
+/// while the new key's own proof is still in flight.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_old_keys_proof_cannot_start_or_clear_a_new_keys_proof() {
+    let t = TestApp::new().await;
+    let lookup = PgConnectLookup::new(t.db.app.clone());
+    let kind = ConnectionKind::Github;
+    let state = state_with(&t, Checks::new());
+    let config = json!({"org": "example-org"});
+    let old = save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        Some("ghp_first_key_0123456789"),
+        Some(&config),
+    )
+    .await
+    .expect("save")
+    .version;
+    assert!(CLAIMED_VERSION
+        .scope(old, lookup.begin_proof(kind))
+        .await
+        .expect("claim")
+        .is_some());
+
+    // A new key is saved while the old key's check is still running.
+    let new = save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        Some("ghp_second_key_012345678"),
+        None,
+    )
+    .await
+    .expect("new key")
+    .version;
+    assert!(new > old);
+    assert!(
+        CLAIMED_VERSION
+            .scope(old, lookup.begin_proof(kind))
+            .await
+            .expect("claim")
+            .is_none(),
+        "the old key's check cannot start the new key's proof"
+    );
+    assert!(CLAIMED_VERSION
+        .scope(new, lookup.begin_proof(kind))
+        .await
+        .expect("claim")
+        .is_some());
+
+    // The old key's proof was refused: its give-back leaves the new key's mark alone.
+    CLAIMED_VERSION
+        .scope(old, lookup.finish_proof(kind, None))
+        .await
+        .expect("old give-back");
+    assert_eq!(
+        detail(&t, "github").await,
+        Some(json!({"proof": "started", "version": new}))
+    );
+    // And the old key's settlement cannot write over it either.
+    CLAIMED_VERSION
+        .scope(
+            old,
+            lookup.finish_proof(kind, Some(json!({"org": "example-org", "testRepo": "old"}))),
+        )
+        .await
+        .expect("old settle");
+    assert_eq!(
+        detail(&t, "github").await,
+        Some(json!({"proof": "started", "version": new}))
+    );
+    // The new key's own answer does clear it.
+    CLAIMED_VERSION
+        .scope(new, lookup.finish_proof(kind, None))
+        .await
+        .expect("new give-back");
+    assert_eq!(detail(&t, "github").await, None);
+}
+
+/// Guard: the proof and its activity line are one transaction. If the line cannot be written the
+/// proof is not settled either (the mark stays, so no second repository), and when it can both land.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_github_proof_and_its_line_are_written_together_or_not_at_all() {
+    let t = TestApp::new().await;
+    let lookup = PgConnectLookup::new(t.db.app.clone());
+    let kind = ConnectionKind::Github;
+    let state = state_with(&t, Checks::new());
+    let saved = save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        Some("ghp_first_key_0123456789"),
+        Some(&json!({"org": "example-org"})),
+    )
+    .await
+    .expect("save");
+    assert!(lookup.begin_proof(kind).await.expect("claim").is_some());
+    let mark = Some(json!({"proof": "started", "version": saved.version}));
+    let log = PgRepoLog::new(t.db.app.clone());
+    let proof = json!({"org": "example-org", "testRepo": "r1"});
+    let system_lines = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_log \
+             WHERE action = 'connection.connected' AND actor_kind = 'system'",
+        )
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("count the lines")
+    };
+
+    // The line cannot be written: nothing of the proof is.
+    sqlx::query(
+        "CREATE FUNCTION ss_test_refuse_line() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+    )
+    .execute(&t.db.owner)
+    .await
+    .expect("function");
+    sqlx::query(
+        "CREATE TRIGGER ss_test_refuse_line BEFORE INSERT ON audit_log FOR EACH ROW \
+         WHEN (NEW.action = 'connection.connected') EXECUTE FUNCTION ss_test_refuse_line()",
+    )
+    .execute(&t.db.owner)
+    .await
+    .expect("trigger");
+    assert!(log.created("example-org", "r1", &proof).await.is_err());
+    assert_eq!(
+        detail(&t, "github").await,
+        mark,
+        "the proof was not settled"
+    );
+    assert_eq!(system_lines().await, 0);
+
+    // The line can be written: both land.
+    sqlx::query("DROP TRIGGER ss_test_refuse_line ON audit_log")
+        .execute(&t.db.owner)
+        .await
+        .expect("drop the trigger");
+    log.created("example-org", "r1", &proof)
+        .await
+        .expect("both written");
+    assert_eq!(detail(&t, "github").await, Some(proof));
+    assert_eq!(system_lines().await, 1);
 }

@@ -83,9 +83,21 @@ pub fn client(timeout: Duration) -> Option<reqwest::Client> {
 /// Send one request and read at most [`MAX_BODY_BYTES`] of the answer. The transport error is
 /// dropped on purpose: it can carry the request URL.
 pub async fn send(request: reqwest::RequestBuilder) -> Reply {
-    let Ok(mut response) = request.send().await else {
-        return Reply::Unreachable;
+    send_reporting(request).await.0
+}
+
+/// [`send`], also saying whether the request never left: the connection could not be made (refused,
+/// no route, a connect timeout), so the account cannot have acted. A timeout after the connection
+/// was made is not that: nobody knows what the account did.
+pub async fn send_reporting(request: reqwest::RequestBuilder) -> (Reply, bool) {
+    let mut response = match request.send().await {
+        Ok(response) => response,
+        Err(error) => return (Reply::Unreachable, error.is_connect()),
     };
+    (read_reply(&mut response).await, false)
+}
+
+async fn read_reply(response: &mut reqwest::Response) -> Reply {
     let status = response.status().as_u16();
     let mut bytes: Vec<u8> = Vec::new();
     loop {
@@ -177,12 +189,46 @@ impl std::fmt::Display for LookupError {
     }
 }
 
+/// The kind of a database error, and nothing else: a driver message can name a value, so it is never logged.
+pub(crate) fn error_kind(error: &sqlx::Error) -> &'static str {
+    match error {
+        sqlx::Error::Io(_) => "io",
+        sqlx::Error::Tls(_) => "tls",
+        sqlx::Error::Protocol(_) => "protocol",
+        sqlx::Error::RowNotFound => "row_not_found",
+        sqlx::Error::PoolTimedOut => "pool_timed_out",
+        sqlx::Error::PoolClosed => "pool_closed",
+        sqlx::Error::Database(_) => "database",
+        _ => "other",
+    }
+}
+
 impl From<sqlx::Error> for LookupError {
     fn from(error: sqlx::Error) -> Self {
-        // Only the kind goes on: a driver message can name a value.
-        tracing::warn!(%error, "a connection lookup failed");
+        // Only the kind (and the SQLSTATE, which is a fixed code) goes on, as the comment above says.
+        let code = error
+            .as_database_error()
+            .and_then(|e| e.code())
+            .map(|c| c.into_owned());
+        tracing::warn!(
+            kind = error_kind(&error),
+            sqlstate = code.as_deref().unwrap_or(""),
+            "a connection lookup failed"
+        );
         LookupError("database".to_owned())
     }
+}
+
+tokio::task_local! {
+    /// The `settings_version` of the claim the running check belongs to. A connect proof is fenced
+    /// by it: a check for an old key can neither start nor clear a proof of the key saved after it.
+    /// Set around every check that runs through the framework; a check run directly (a unit test)
+    /// has none and is not fenced.
+    pub static CLAIMED_VERSION: i64;
+}
+
+fn claimed_version() -> Option<i64> {
+    CLAIMED_VERSION.try_with(|version| *version).ok()
 }
 
 /// What a connect proof (a real test email, a real test repository) leaves in the account's
@@ -264,16 +310,21 @@ impl ConnectLookup for PgConnectLookup {
 
     async fn begin_proof(&self, kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
         // One statement: only the check that finds `detail` empty gets the proof, and it leaves the
-        // mark in the same breath. A second pass (a retry, a manual check) finds the mark.
+        // mark in the same breath. A second pass (a retry, a manual check) finds the mark. The mark
+        // carries the key's `settings_version`, and a check that belongs to an older key gets no
+        // proof at all (the new key's check will make it).
         let email: Option<String> = sqlx::query_scalar(
-            "UPDATE ss_connections c SET detail = jsonb_build_object('proof', $2::text) \
+            "UPDATE ss_connections c SET detail = jsonb_build_object('proof', $2::text, \
+                                                                     'version', c.settings_version) \
              FROM ss_admins a \
              WHERE c.kind = $1 AND c.detail IS NULL AND c.status <> 'not_connected' \
                AND a.id = c.connected_by \
+               AND ($3::bigint IS NULL OR c.settings_version = $3) \
              RETURNING a.email::text",
         )
         .bind(kind.as_str())
         .bind(PROOF_MARKER)
+        .bind(claimed_version())
         .fetch_optional(&self.pool)
         .await?;
         Ok(email.map(|admin_email| Connecting { admin_email }))
@@ -284,17 +335,33 @@ impl ConnectLookup for PgConnectLookup {
         kind: ConnectionKind,
         detail: Option<Value>,
     ) -> Result<(), LookupError> {
-        sqlx::query(
-            "UPDATE ss_connections SET detail = $3 \
-             WHERE kind = $1 AND detail = jsonb_build_object('proof', $2::text)",
-        )
-        .bind(kind.as_str())
-        .bind(PROOF_MARKER)
-        .bind(detail)
-        .execute(&self.pool)
-        .await?;
+        let mut conn = self.pool.acquire().await?;
+        settle_proof(&mut conn, kind, detail.as_ref()).await?;
         Ok(())
     }
+}
+
+/// Settle the account's connect-proof mark: `Some(detail)` keeps the proof, `None` clears the mark.
+/// Only the mark of the claim the running check belongs to is touched (see [`CLAIMED_VERSION`]), so
+/// an old key's refused proof cannot clear the mark a new key's check has since set. One statement,
+/// so a caller can run it in the same transaction as the line that records the proof.
+pub(crate) async fn settle_proof(
+    conn: &mut sqlx::PgConnection,
+    kind: ConnectionKind,
+    detail: Option<&Value>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE ss_connections SET detail = $3 \
+         WHERE kind = $1 AND detail ->> 'proof' = $2::text \
+           AND ($4::bigint IS NULL OR (detail ->> 'version')::bigint = $4)",
+    )
+    .bind(kind.as_str())
+    .bind(PROOF_MARKER)
+    .bind(detail.cloned())
+    .bind(claimed_version())
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// A lookup that answers from a fixed value (tests, and checks built without a database).
@@ -304,6 +371,47 @@ pub struct FixedConnect(pub Option<Connecting>);
 impl ConnectLookup for FixedConnect {
     async fn pending(&self, _kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
         Ok(self.0.clone())
+    }
+}
+
+/// A lookup for the unit tests of the proof flow: it says a proof is due, and records every
+/// settlement (`None` is "given back"). `fail_finish` makes the settlement fail.
+#[cfg(test)]
+pub(crate) struct RecordingProof {
+    pub(crate) finished: std::sync::Mutex<Vec<Option<Value>>>,
+    pub(crate) fail_finish: bool,
+}
+
+#[cfg(test)]
+impl RecordingProof {
+    pub(crate) fn new(fail_finish: bool) -> Self {
+        Self {
+            finished: std::sync::Mutex::new(Vec::new()),
+            fail_finish,
+        }
+    }
+}
+
+#[cfg(test)]
+#[async_trait]
+impl ConnectLookup for RecordingProof {
+    async fn pending(&self, _kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
+        Ok(Some(Connecting {
+            admin_email: "ada@example.test".to_owned(),
+        }))
+    }
+
+    async fn finish_proof(
+        &self,
+        _kind: ConnectionKind,
+        detail: Option<Value>,
+    ) -> Result<(), LookupError> {
+        self.finished.lock().expect("finished").push(detail);
+        if self.fail_finish {
+            Err(LookupError("database".to_owned()))
+        } else {
+            Ok(())
+        }
     }
 }
 

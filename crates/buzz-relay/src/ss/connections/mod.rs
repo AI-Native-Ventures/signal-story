@@ -537,11 +537,14 @@ async fn execute(state: &ConnectionsState, claimed: &Claimed) -> Option<CheckRes
         _ => None,
     };
     let config = claimed.config.clone();
-    let mut task = tokio::spawn(async move {
+    // The check runs under the claim's `settings_version`: a connect proof it starts or settles is
+    // fenced by it (see `probe::CLAIMED_VERSION`).
+    let version = claimed.version;
+    let mut task = tokio::spawn(probe::CLAIMED_VERSION.scope(version, async move {
         checker
             .check(secret.as_ref().map(|s| s.as_str()), &config)
             .await
-    });
+    }));
     let result = match tokio::time::timeout(state.check_timeout, &mut task).await {
         Ok(Ok(result)) => result,
         Ok(Err(_)) => failed("check_crashed"),

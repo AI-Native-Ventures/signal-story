@@ -41,22 +41,36 @@ const API_VERSION: &str = "2022-11-28";
 /// Where "now" comes from (a test fixes it).
 pub type NowFn = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
-/// Writes the activity line for a test repository. A seam so the HTTP tests need no database.
+/// Records a test repository that was made: the activity line and the settled proof, together. A
+/// seam so the HTTP tests need no database.
 #[async_trait]
 pub trait RepoLog: Send + Sync {
-    /// Record that `repo` was created in `org`. An error means the line was not written.
-    async fn created(&self, org: &str, repo: &str) -> Result<(), String>;
+    /// Record that `repo` was created in `org` and keep `detail` as the settled proof, in one
+    /// transaction: both happen or neither does. An error means neither was written.
+    async fn created(&self, org: &str, repo: &str, detail: &Value) -> Result<(), String>;
 }
 
-struct PgRepoLog {
+pub(super) struct PgRepoLog {
     pool: PgPool,
+}
+
+impl PgRepoLog {
+    pub(super) fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
 }
 
 #[async_trait]
 impl RepoLog for PgRepoLog {
-    async fn created(&self, org: &str, repo: &str) -> Result<(), String> {
+    async fn created(&self, org: &str, repo: &str, detail: &Value) -> Result<(), String> {
         {
-            let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+            // Only the kind of a database error leaves this function (see `probe::error_kind`).
+            let kind = |e: sqlx::Error| probe::error_kind(&e).to_owned();
+            let mut tx = self.pool.begin().await.map_err(kind)?;
+            // The proof is kept in the same transaction as its line, so neither can be left without the other.
+            probe::settle_proof(&mut tx, ConnectionKind::Github, Some(detail))
+                .await
+                .map_err(kind)?;
             // The existing line for this: a connection was connected. `keyChanged` is false
             // because this line is the proof, not the save; `testRepo` names what was made.
             activity::record(
@@ -74,8 +88,8 @@ impl RepoLog for PgRepoLog {
                 },
             )
             .await
-            .map_err(|e| e.to_string())?;
-            tx.commit().await.map_err(|e| e.to_string())
+            .map_err(|_| "activity".to_owned())?;
+            tx.commit().await.map_err(kind)
         }
     }
 }
@@ -231,7 +245,7 @@ impl GithubCheck {
         org: &str,
     ) -> CheckResult {
         let name = test_repo_name((self.now)());
-        let reply = probe::send(
+        let (reply, not_sent) = probe::send_reporting(
             github_request(
                 client,
                 reqwest::Method::POST,
@@ -245,26 +259,30 @@ impl GithubCheck {
             })),
         )
         .await;
-        // Nothing was heard back (a timeout, a dropped connection): nobody knows if GitHub made the
-        // repository, so the mark stays and a retry makes no second one.
         let Reply::Answered { status, .. } = reply else {
+            // The connection could not even be made: nothing reached GitHub, so it made nothing, and the
+            // mark is given back so the proof runs on the next pass. Any other silence (a timeout after
+            // the connection, a dropped answer): nobody knows if GitHub made the repository, so the mark
+            // stays and a retry makes no second one.
+            if not_sent
+                && self
+                    .lookup
+                    .finish_proof(ConnectionKind::Github, None)
+                    .await
+                    .is_err()
+            {
+                return failed("check_failed");
+            }
             return failed("unreachable");
         };
         if status == 201 {
             let detail = json!({"org": org, "testRepo": name});
-            // The proof is kept before anything else, so a failure below cannot lose the name.
-            if self
-                .lookup
-                .finish_proof(ConnectionKind::Github, Some(detail.clone()))
-                .await
-                .is_err()
-            {
-                return failed("check_failed");
-            }
-            return match self.log.created(org, &name).await {
+            // The proof and its activity line are written together. If that fails the mark stays (no
+            // second repository is made) and the check fails.
+            return match self.log.created(org, &name, &detail).await {
                 Ok(()) => CheckResult::Ok { detail },
-                Err(e) => {
-                    tracing::error!(error = %e, "could not log the GitHub test repository");
+                Err(kind) => {
+                    tracing::error!(kind = %kind, "could not record the GitHub test repository");
                     failed("check_failed")
                 }
             };
@@ -304,7 +322,7 @@ mod tests {
 
     #[async_trait]
     impl RepoLog for FakeLog {
-        async fn created(&self, org: &str, repo: &str) -> Result<(), String> {
+        async fn created(&self, org: &str, repo: &str, _: &Value) -> Result<(), String> {
             self.0
                 .lock()
                 .expect("log")
@@ -436,7 +454,7 @@ mod tests {
 
     #[async_trait]
     impl RepoLog for FailingLog {
-        async fn created(&self, _: &str, _: &str) -> Result<(), String> {
+        async fn created(&self, _: &str, _: &str, _: &Value) -> Result<(), String> {
             Err("database".to_owned())
         }
     }
@@ -459,6 +477,61 @@ mod tests {
             failed("check_failed")
         );
         assert_eq!(mock.count("POST"), 1);
+    }
+
+    /// Guard: when the connection to GitHub cannot be made, nothing was sent, so the proof is given
+    /// back and the next pass makes the repository. Without it the key would later read healthy
+    /// without ever having been proved.
+    #[tokio::test]
+    async fn a_connection_that_could_not_be_made_gives_the_proof_back() {
+        let lookup = Arc::new(super::super::probe::RecordingProof::new(false));
+        let check = GithubCheck::new(
+            "http://127.0.0.1:1",
+            lookup.clone(),
+            Arc::new(FakeLog::default()),
+            fixed_now(),
+        );
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            failed("unreachable")
+        );
+        assert_eq!(*lookup.finished.lock().unwrap(), vec![None]);
+    }
+
+    /// Guard: silence after the connection was made keeps the mark (nobody knows if GitHub acted).
+    #[tokio::test]
+    async fn silence_after_the_connection_keeps_the_proof_mark() {
+        let (base, mock) = mock::start().await;
+        mock.on("POST /orgs/example-org/repos", Answer::hang());
+        let lookup = Arc::new(super::super::probe::RecordingProof::new(false));
+        let check = GithubCheck::new(
+            &base,
+            lookup.clone(),
+            Arc::new(FakeLog::default()),
+            fixed_now(),
+        )
+        .with_timeout(Duration::from_millis(300));
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            failed("unreachable")
+        );
+        assert!(lookup.finished.lock().unwrap().is_empty());
+    }
+
+    /// Guard: giving the proof back failed, so the check fails (the mark would skip the proof for good).
+    #[tokio::test]
+    async fn a_proof_that_cannot_be_given_back_fails_the_check() {
+        let lookup = Arc::new(super::super::probe::RecordingProof::new(true));
+        let check = GithubCheck::new(
+            "http://127.0.0.1:1",
+            lookup,
+            Arc::new(FakeLog::default()),
+            fixed_now(),
+        );
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            failed("check_failed")
+        );
     }
 
     struct KeptDown;
