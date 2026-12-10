@@ -65,7 +65,11 @@ async fn a_key_is_pending_until_its_first_pass_and_again_after_a_new_key() {
     let t = TestApp::new().await;
     let lookup = PgConnectLookup::new(t.db.app.clone());
     let kind = ConnectionKind::EmailSending;
-    assert_eq!(lookup.pending(kind).await, None, "nothing saved yet");
+    assert_eq!(
+        lookup.pending(kind).await.expect("read"),
+        None,
+        "nothing saved yet"
+    );
 
     let mut checks = Checks::new();
     checks = checks.with(Arc::new(EmailSendingCheck::read_only(
@@ -82,7 +86,11 @@ async fn a_key_is_pending_until_its_first_pass_and_again_after_a_new_key() {
     )
     .await
     .expect("save");
-    let pending = lookup.pending(kind).await.expect("pending after a save");
+    let pending = lookup
+        .pending(kind)
+        .await
+        .expect("read")
+        .expect("pending after a save");
     assert_eq!(pending.admin_email, "ada@example.test");
 
     // A passing check fills `detail`, which ends the pending state.
@@ -93,7 +101,7 @@ async fn a_key_is_pending_until_its_first_pass_and_again_after_a_new_key() {
     .execute(&t.db.owner)
     .await
     .expect("pass");
-    assert_eq!(lookup.pending(kind).await, None);
+    assert_eq!(lookup.pending(kind).await.expect("read"), None);
 
     // A config-only save keeps it passed; a new key starts over.
     save(
@@ -105,7 +113,7 @@ async fn a_key_is_pending_until_its_first_pass_and_again_after_a_new_key() {
     )
     .await
     .expect("config only");
-    assert_eq!(lookup.pending(kind).await, None);
+    assert_eq!(lookup.pending(kind).await.expect("read"), None);
     save(
         &state,
         t.owner_admin.id,
@@ -115,7 +123,7 @@ async fn a_key_is_pending_until_its_first_pass_and_again_after_a_new_key() {
     )
     .await
     .expect("new key");
-    assert!(lookup.pending(kind).await.is_some());
+    assert!(lookup.pending(kind).await.expect("read").is_some());
 }
 
 /// Guard: the GitHub connect proof is one POST, once per key; every later check only reads; the
@@ -284,4 +292,129 @@ async fn a_failed_proof_is_tried_again_on_the_next_check() {
             .await
             .expect("code");
     assert_eq!(code.as_deref(), Some("cannot_create_repos"));
+}
+
+/// Guard: the proof is claimed in one statement. The first claim wins and leaves a mark, the second
+/// finds nothing; a refused proof is given back (`None`), a passed one is kept as the detail.
+/// Without the mark an aborted check would repeat the real email or repository.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_connect_proof_is_claimed_once_and_settled_by_the_provider_answer() {
+    let t = TestApp::new().await;
+    let lookup = PgConnectLookup::new(t.db.app.clone());
+    let kind = ConnectionKind::Github;
+    let state = state_with(&t, Checks::new());
+    save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        Some("ghp_first_key_0123456789"),
+        Some(&json!({"org": "example-org"})),
+    )
+    .await
+    .expect("save");
+
+    assert!(lookup.begin_proof(kind).await.expect("claim").is_some());
+    assert!(
+        lookup.begin_proof(kind).await.expect("claim").is_none(),
+        "a second claim finds the mark"
+    );
+    assert_eq!(lookup.pending(kind).await.expect("read"), None);
+    assert_eq!(
+        detail(&t, "github").await,
+        Some(json!({"proof": "started"}))
+    );
+
+    // The provider refused: the proof is given back and can be claimed again.
+    lookup.finish_proof(kind, None).await.expect("give back");
+    assert_eq!(detail(&t, "github").await, None);
+    assert!(lookup.begin_proof(kind).await.expect("claim").is_some());
+
+    // The provider acted: the proof is kept as the detail.
+    lookup
+        .finish_proof(kind, Some(json!({"org": "example-org", "testRepo": "r1"})))
+        .await
+        .expect("settle");
+    assert_eq!(
+        detail(&t, "github").await,
+        Some(json!({"org": "example-org", "testRepo": "r1"}))
+    );
+    assert!(lookup.begin_proof(kind).await.expect("claim").is_none());
+    // Settling again changes nothing: only the account's own mark is rewritten.
+    lookup.finish_proof(kind, None).await.expect("no-op");
+    assert_eq!(
+        detail(&t, "github").await,
+        Some(json!({"org": "example-org", "testRepo": "r1"}))
+    );
+}
+
+/// Guard: GitHub never answers the connect POST, so nobody knows if the repository was made. The
+/// next checks must not POST again. Without the mark each retry makes another private repository.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_aborted_github_proof_is_not_repeated() {
+    let t = TestApp::new().await;
+    let (base, mock) = mock::start().await;
+    mock.on("POST /orgs/example-org/repos", Answer::hang());
+    mock.on("GET /orgs/example-org/repos", Answer::json(200, json!([])));
+    let now = Arc::new(|| Utc.with_ymd_and_hms(2026, 12, 10, 12, 32, 5).unwrap());
+    let mut state = state_with(
+        &t,
+        Checks::new().with(Arc::new(GithubCheck::over_pool(
+            &base,
+            t.db.app.clone(),
+            now,
+        ))),
+    );
+    state.check_timeout = Duration::from_millis(700);
+    let claimed = save(
+        &state,
+        t.owner_admin.id,
+        ConnectionKind::Github,
+        Some("ghp_first_key_0123456789"),
+        Some(&json!({"org": "example-org"})),
+    )
+    .await
+    .expect("save");
+    run_claimed(&state, &claimed).await.expect("aborted run");
+    assert_eq!(mock.count("POST"), 1);
+    run_again(&state, ConnectionKind::Github).await;
+    run_again(&state, ConnectionKind::Github).await;
+    assert_eq!(mock.count("POST"), 1, "no second repository");
+    assert_eq!(mock.count("GET"), 2);
+}
+
+/// Same for email: a send that is never answered is not sent again.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_aborted_email_proof_is_not_repeated() {
+    let t = TestApp::new().await;
+    let (base, mock) = mock::start().await;
+    mock.on(
+        "GET /domains",
+        Answer::json(
+            200,
+            json!({"data": [{"name": "example.test", "status": "verified"}]}),
+        ),
+    );
+    mock.on("POST /emails", Answer::hang());
+    let check = EmailSendingCheck::new(
+        &base,
+        Some("Signal Story <no-reply@example.test>".to_owned()),
+        Arc::new(PgConnectLookup::new(t.db.app.clone())),
+    );
+    let mut state = state_with(&t, Checks::new().with(Arc::new(check)));
+    state.check_timeout = Duration::from_millis(700);
+    let claimed = save(
+        &state,
+        t.owner_admin.id,
+        ConnectionKind::EmailSending,
+        Some("re_0123456789abcdefghij"),
+        None,
+    )
+    .await
+    .expect("save");
+    run_claimed(&state, &claimed).await.expect("aborted run");
+    run_again(&state, ConnectionKind::EmailSending).await;
+    assert_eq!(mock.count("POST"), 1, "no second test email");
 }

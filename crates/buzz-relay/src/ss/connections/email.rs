@@ -2,6 +2,11 @@
 //!
 //! * **Every check**: `GET /domains` must list the sending domain with status `verified`. Nothing
 //!   is sent, so the 15-minute check costs no mail.
+//! * **A sending-only key** (least privilege) cannot read domains: Resend answers 401
+//!   `restricted_api_key`. That is not a bad key. The account is healthy with the note
+//!   `key_send_only` ("Works for sending. Domain checks need a full access key."), and the connect
+//!   proof below still runs, because sending is what that key is for. A key Resend does not know
+//!   stays `key_rejected`.
 //! * **On connect** (the saved key has not passed a check yet): after the domain is verified, one
 //!   real test email goes to the admin who connected the account, subject "Signal Story test
 //!   email". Resend must answer with an id.
@@ -10,7 +15,7 @@
 //! otherwise the domain of `SS_MAIL_FROM`, otherwise [`FALLBACK_DOMAIN`].
 //!
 //! Failure codes: `key_rejected`, `domain_not_verified`, `send_failed`, `unreachable`,
-//! `sender_missing`, `base_url_invalid`.
+//! `sender_missing`, `base_url_invalid`, `check_failed` (the database could not answer).
 //!
 //! Cost shape: one request per check, one more on connect; the database work is the primary-key
 //! read in [`probe::PgConnectLookup`].
@@ -118,41 +123,62 @@ impl HealthCheck for EmailSendingCheck {
             .or_else(|| self.from.as_deref().and_then(domain_of))
             .unwrap_or_else(|| FALLBACK_DOMAIN.to_owned());
 
-        // 1. Is the sending domain verified?
+        // 1. Is the sending domain verified? A sending-only key cannot say: it is accepted as it is.
         let reply = probe::send(client.get(format!("{base}/domains")).bearer_auth(key)).await;
+        let mut send_only = false;
         match reply {
             Reply::Unreachable => return failed("unreachable"),
             Reply::Answered { status, body } => {
                 if probe::is_outage(status) {
                     return failed("unreachable");
                 }
-                if status != 200 {
+                if status == 401 && is_restricted_key(&body) {
+                    send_only = true;
+                } else if status != 200 {
                     return failed("key_rejected");
-                }
-                let verified = body
-                    .get("data")
-                    .and_then(Value::as_array)
-                    .is_some_and(|domains| {
-                        domains.iter().any(|d| {
-                            d.get("name")
-                                .and_then(Value::as_str)
-                                .is_some_and(|n| n.eq_ignore_ascii_case(&domain))
-                                && d.get("status").and_then(Value::as_str) == Some("verified")
-                        })
-                    });
-                if !verified {
-                    return failed("domain_not_verified");
+                } else {
+                    let verified =
+                        body.get("data")
+                            .and_then(Value::as_array)
+                            .is_some_and(|domains| {
+                                domains.iter().any(|d| {
+                                    d.get("name")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|n| n.eq_ignore_ascii_case(&domain))
+                                        && d.get("status").and_then(Value::as_str)
+                                            == Some("verified")
+                                })
+                            });
+                    if !verified {
+                        return failed("domain_not_verified");
+                    }
                 }
             }
         }
+        let healthy = |extra: Value| {
+            let mut detail = json!({"domain": domain});
+            if send_only {
+                detail["note"] = json!(SEND_ONLY_NOTE);
+            }
+            if let (Some(map), Some(extra)) = (detail.as_object_mut(), extra.as_object()) {
+                map.extend(extra.clone());
+            }
+            CheckResult::Ok { detail }
+        };
 
-        // 2. On connect only: one real test email to the person who connected the account.
-        let Some(connecting) = self.lookup.pending(ConnectionKind::EmailSending).await else {
-            return CheckResult::Ok {
-                detail: json!({"domain": domain}),
-            };
+        // 2. On connect only: one real test email to the person who connected the account. The
+        // proof is claimed in one statement, so a pass that was aborted mid-send is not repeated.
+        let connecting = match self.lookup.begin_proof(ConnectionKind::EmailSending).await {
+            Err(_) => return failed("check_failed"),
+            Ok(None) => return healthy(json!({})),
+            Ok(Some(connecting)) => connecting,
         };
         let Some(from) = self.from.as_deref() else {
+            // Nothing was asked of Resend: give the proof back.
+            let _ = self
+                .lookup
+                .finish_proof(ConnectionKind::EmailSending, None)
+                .await;
             return failed("sender_missing");
         };
         let text = "This is a test from Signal Story. If you can read this, email sending works.";
@@ -167,26 +193,50 @@ impl HealthCheck for EmailSendingCheck {
             }),
         ))
         .await;
-        match reply {
-            Reply::Unreachable => failed("unreachable"),
-            Reply::Answered { status, body } => {
-                if probe::is_outage(status) {
-                    return failed("unreachable");
-                }
-                if status == 401 || status == 403 {
-                    return failed("key_rejected");
-                }
-                let id = body.get("id").and_then(Value::as_str).unwrap_or_default();
-                if status == 200 && !id.is_empty() {
-                    CheckResult::Ok {
-                        detail: json!({"domain": domain, "testEmail": "sent"}),
-                    }
-                } else {
-                    failed("send_failed")
+        // Nothing heard back: nobody knows if the mail went, so the mark stays and a retry sends no second one.
+        let Reply::Answered { status, body } = reply else {
+            return failed("unreachable");
+        };
+        let id = body.get("id").and_then(Value::as_str).unwrap_or_default();
+        if status == 200 && !id.is_empty() {
+            let sent = healthy(json!({"testEmail": "sent"}));
+            if let CheckResult::Ok { detail } = &sent {
+                if self
+                    .lookup
+                    .finish_proof(ConnectionKind::EmailSending, Some(detail.clone()))
+                    .await
+                    .is_err()
+                {
+                    return failed("check_failed");
                 }
             }
+            return sent;
+        }
+        // Resend answered and sent nothing: clear the mark so the proof is tried again.
+        if self
+            .lookup
+            .finish_proof(ConnectionKind::EmailSending, None)
+            .await
+            .is_err()
+        {
+            return failed("check_failed");
+        }
+        if probe::is_outage(status) {
+            failed("unreachable")
+        } else if status == 401 || status == 403 {
+            failed("key_rejected")
+        } else {
+            failed("send_failed")
         }
     }
+}
+
+/// The note a healthy account carries when its key can only send.
+pub const SEND_ONLY_NOTE: &str = "key_send_only";
+
+/// Resend's answer to a sending-only key on any call but a send: `{"name": "restricted_api_key"}`.
+fn is_restricted_key(body: &Value) -> bool {
+    body.get("name").and_then(Value::as_str) == Some("restricted_api_key")
 }
 
 #[cfg(test)]
@@ -396,6 +446,95 @@ mod tests {
                 Some(format!("Bearer {KEY}").as_str())
             );
         }
+    }
+
+    fn restricted() -> Answer {
+        Answer::json(
+            401,
+            json!({"statusCode": 401, "name": "restricted_api_key",
+                   "message": "This API key is restricted to only send emails"}),
+        )
+    }
+
+    /// Guard: a sending-only key is not a rejected key. Without the `restricted_api_key` test the
+    /// 401 would read as `key_rejected` and a least-privilege key could never connect.
+    #[tokio::test]
+    async fn a_sending_only_key_is_healthy_with_a_note_and_connect_still_sends() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /domains", restricted());
+        mock.on("POST /emails", Answer::json(200, json!({"id": "mail_1"})));
+        let result = check(&base, true).check(Some(KEY), &json!({})).await;
+        assert_eq!(
+            result,
+            CheckResult::Ok {
+                detail: json!({"domain": "example.test", "note": "key_send_only", "testEmail": "sent"})
+            }
+        );
+        assert_eq!(mock.count("POST"), 1, "sending is what the key is for");
+    }
+
+    #[tokio::test]
+    async fn a_sending_only_key_after_connect_is_healthy_and_sends_no_mail() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /domains", restricted());
+        let result = check(&base, false).check(Some(KEY), &json!({})).await;
+        assert_eq!(
+            result,
+            CheckResult::Ok {
+                detail: json!({"domain": "example.test", "note": "key_send_only"})
+            }
+        );
+        assert_eq!(mock.count("POST"), 0);
+    }
+
+    /// A full access key still gets the domain check (no note), and a key Resend does not know is
+    /// still rejected, whatever the 401 body says.
+    #[tokio::test]
+    async fn a_full_key_gets_the_domain_check_and_a_bad_key_is_still_rejected() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /domains", verified());
+        let ok = check(&base, false).check(Some(KEY), &json!({})).await;
+        assert_eq!(
+            ok,
+            CheckResult::Ok {
+                detail: json!({"domain": "example.test"})
+            }
+        );
+        for body in [
+            json!({"name": "invalid_api_key", "message": "API key is invalid"}),
+            json!({"name": "missing_api_key"}),
+            json!({}),
+        ] {
+            let (base, mock) = mock::start().await;
+            mock.on("GET /domains", Answer::json(401, body.clone()));
+            let result = check(&base, true).check(Some(KEY), &json!({})).await;
+            assert_eq!(result, failed("key_rejected"), "{body}");
+            assert_eq!(mock.count("POST"), 0);
+        }
+    }
+
+    /// A lookup whose database is down.
+    struct Down;
+
+    #[async_trait]
+    impl ConnectLookup for Down {
+        async fn pending(
+            &self,
+            _: ConnectionKind,
+        ) -> Result<Option<super::super::probe::Connecting>, super::super::probe::LookupError>
+        {
+            Err(super::super::probe::LookupError("database".to_owned()))
+        }
+    }
+
+    /// Guard: a database that cannot answer is a failed check, never "no connect proof due".
+    #[tokio::test]
+    async fn a_database_that_cannot_answer_fails_the_check() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /domains", verified());
+        let c = EmailSendingCheck::new(&base, Some(FROM.to_owned()), Arc::new(Down));
+        assert_eq!(c.check(Some(KEY), &json!({})).await, failed("check_failed"));
+        assert_eq!(mock.count("POST"), 0);
     }
 
     #[tokio::test]

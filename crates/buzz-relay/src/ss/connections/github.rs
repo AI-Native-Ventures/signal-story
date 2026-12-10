@@ -44,8 +44,8 @@ pub type NowFn = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 /// Writes the activity line for a test repository. A seam so the HTTP tests need no database.
 #[async_trait]
 pub trait RepoLog: Send + Sync {
-    /// Record that `repo` was created in `org`.
-    async fn created(&self, org: &str, repo: &str);
+    /// Record that `repo` was created in `org`. An error means the line was not written.
+    async fn created(&self, org: &str, repo: &str) -> Result<(), String>;
 }
 
 struct PgRepoLog {
@@ -54,8 +54,8 @@ struct PgRepoLog {
 
 #[async_trait]
 impl RepoLog for PgRepoLog {
-    async fn created(&self, org: &str, repo: &str) {
-        let outcome = async {
+    async fn created(&self, org: &str, repo: &str) -> Result<(), String> {
+        {
             let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
             // The existing line for this: a connection was connected. `keyChanged` is false
             // because this line is the proof, not the save; `testRepo` names what was made.
@@ -76,10 +76,6 @@ impl RepoLog for PgRepoLog {
             .await
             .map_err(|e| e.to_string())?;
             tx.commit().await.map_err(|e| e.to_string())
-        }
-        .await;
-        if let Err(e) = outcome {
-            tracing::error!(error = %e, "could not log the GitHub test repository");
         }
     }
 }
@@ -185,8 +181,12 @@ impl HealthCheck for GithubCheck {
             return failed("unreachable");
         };
 
-        if self.lookup.pending(ConnectionKind::Github).await.is_some() {
-            return self.prove_by_creating(base, &client, token, org).await;
+        // The proof is claimed in one statement, so an aborted pass is not repeated (see
+        // `ConnectLookup::begin_proof`). A database that cannot answer is a failed check, not "no proof due".
+        match self.lookup.begin_proof(ConnectionKind::Github).await {
+            Err(_) => return failed("check_failed"),
+            Ok(Some(_)) => return self.prove_by_creating(base, &client, token, org).await,
+            Ok(None) => {}
         }
 
         let reply = probe::send(github_request(
@@ -201,7 +201,11 @@ impl HealthCheck for GithubCheck {
             Reply::Answered { status, .. } => match status {
                 200 => {
                     // The repository made at connect time stays on the row, so the screen can keep naming it.
-                    let kept = self.lookup.kept(ConnectionKind::Github, "testRepo").await;
+                    // A read that failed must not drop the name for good: the check fails instead.
+                    let kept = match self.lookup.kept(ConnectionKind::Github, "testRepo").await {
+                        Ok(kept) => kept,
+                        Err(_) => return failed("check_failed"),
+                    };
                     CheckResult::Ok {
                         detail: match kept {
                             Some(name) => json!({"org": org, "testRepo": name}),
@@ -241,20 +245,44 @@ impl GithubCheck {
             })),
         )
         .await;
-        match reply {
-            Reply::Unreachable => failed("unreachable"),
-            Reply::Answered { status, .. } => match status {
-                201 => {
-                    self.log.created(org, &name).await;
-                    CheckResult::Ok {
-                        detail: json!({"org": org, "testRepo": name}),
-                    }
+        // Nothing was heard back (a timeout, a dropped connection): nobody knows if GitHub made the
+        // repository, so the mark stays and a retry makes no second one.
+        let Reply::Answered { status, .. } = reply else {
+            return failed("unreachable");
+        };
+        if status == 201 {
+            let detail = json!({"org": org, "testRepo": name});
+            // The proof is kept before anything else, so a failure below cannot lose the name.
+            if self
+                .lookup
+                .finish_proof(ConnectionKind::Github, Some(detail.clone()))
+                .await
+                .is_err()
+            {
+                return failed("check_failed");
+            }
+            return match self.log.created(org, &name).await {
+                Ok(()) => CheckResult::Ok { detail },
+                Err(e) => {
+                    tracing::error!(error = %e, "could not log the GitHub test repository");
+                    failed("check_failed")
                 }
-                401 => failed("token_rejected"),
-                404 => failed("org_not_found"),
-                s if probe::is_outage(s) => failed("unreachable"),
-                _ => failed("cannot_create_repos"),
-            },
+            };
+        }
+        // GitHub answered and made nothing: clear the mark so the proof is tried again.
+        if self
+            .lookup
+            .finish_proof(ConnectionKind::Github, None)
+            .await
+            .is_err()
+        {
+            return failed("check_failed");
+        }
+        match status {
+            401 => failed("token_rejected"),
+            404 => failed("org_not_found"),
+            s if probe::is_outage(s) => failed("unreachable"),
+            _ => failed("cannot_create_repos"),
         }
     }
 }
@@ -266,7 +294,7 @@ mod tests {
     use chrono::TimeZone;
 
     use super::super::probe::mock::{self, Answer};
-    use super::super::probe::{Connecting, FixedConnect};
+    use super::super::probe::{Connecting, FixedConnect, LookupError};
     use super::*;
 
     const TOKEN: &str = "ghp_0123456789abcdefghijklmnopqrstuv";
@@ -276,11 +304,12 @@ mod tests {
 
     #[async_trait]
     impl RepoLog for FakeLog {
-        async fn created(&self, org: &str, repo: &str) {
+        async fn created(&self, org: &str, repo: &str) -> Result<(), String> {
             self.0
                 .lock()
                 .expect("log")
                 .push((org.to_owned(), repo.to_owned()));
+            Ok(())
         }
     }
 
@@ -370,11 +399,18 @@ mod tests {
 
     #[async_trait]
     impl ConnectLookup for Remembers {
-        async fn pending(&self, _kind: ConnectionKind) -> Option<super::super::probe::Connecting> {
-            None
+        async fn pending(
+            &self,
+            _kind: ConnectionKind,
+        ) -> Result<Option<super::super::probe::Connecting>, LookupError> {
+            Ok(None)
         }
-        async fn kept(&self, _kind: ConnectionKind, field: &str) -> Option<String> {
-            (field == "testRepo").then(|| "ss-connection-check-20261210-1432".to_owned())
+        async fn kept(
+            &self,
+            _kind: ConnectionKind,
+            field: &str,
+        ) -> Result<Option<String>, LookupError> {
+            Ok((field == "testRepo").then(|| "ss-connection-check-20261210-1432".to_owned()))
         }
     }
 
@@ -394,6 +430,97 @@ mod tests {
                 detail: json!({"org": "example-org", "testRepo": "ss-connection-check-20261210-1432"})
             }
         );
+    }
+
+    struct FailingLog;
+
+    #[async_trait]
+    impl RepoLog for FailingLog {
+        async fn created(&self, _: &str, _: &str) -> Result<(), String> {
+            Err("database".to_owned())
+        }
+    }
+
+    /// Guard: an activity line that could not be written fails the check, so the connect is not
+    /// reported as proven with its only record missing.
+    #[tokio::test]
+    async fn a_lost_activity_line_fails_the_check() {
+        let (base, mock) = mock::start().await;
+        mock.on(
+            "POST /orgs/example-org/repos",
+            Answer::json(201, json!({"full_name": "example-org/x"})),
+        );
+        let lookup = FixedConnect(Some(Connecting {
+            admin_email: "ada@example.test".to_owned(),
+        }));
+        let check = GithubCheck::new(&base, Arc::new(lookup), Arc::new(FailingLog), fixed_now());
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            failed("check_failed")
+        );
+        assert_eq!(mock.count("POST"), 1);
+    }
+
+    struct KeptDown;
+
+    #[async_trait]
+    impl ConnectLookup for KeptDown {
+        async fn pending(
+            &self,
+            _: ConnectionKind,
+        ) -> Result<Option<super::super::probe::Connecting>, LookupError> {
+            Ok(None)
+        }
+        async fn kept(&self, _: ConnectionKind, _: &str) -> Result<Option<String>, LookupError> {
+            Err(LookupError("database".to_owned()))
+        }
+    }
+
+    /// Guard: a failed read of the kept repository name is a failed check, not a healthy answer
+    /// that quietly drops the name.
+    #[tokio::test]
+    async fn a_failed_read_of_the_kept_repo_fails_the_check() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /orgs/example-org/repos", Answer::json(200, json!([])));
+        let check = GithubCheck::new(
+            &base,
+            Arc::new(KeptDown),
+            Arc::new(FakeLog::default()),
+            fixed_now(),
+        );
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            failed("check_failed")
+        );
+    }
+
+    struct PendingDown;
+
+    #[async_trait]
+    impl ConnectLookup for PendingDown {
+        async fn pending(
+            &self,
+            _: ConnectionKind,
+        ) -> Result<Option<super::super::probe::Connecting>, LookupError> {
+            Err(LookupError("database".to_owned()))
+        }
+    }
+
+    /// Guard: when the database cannot say whether the proof is due, nothing is asked of GitHub.
+    #[tokio::test]
+    async fn a_database_that_cannot_answer_makes_no_request() {
+        let (base, mock) = mock::start().await;
+        let check = GithubCheck::new(
+            &base,
+            Arc::new(PendingDown),
+            Arc::new(FakeLog::default()),
+            fixed_now(),
+        );
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            failed("check_failed")
+        );
+        assert!(mock.requests().is_empty());
     }
 
     #[tokio::test]

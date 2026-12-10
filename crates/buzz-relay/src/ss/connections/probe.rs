@@ -166,15 +166,63 @@ pub struct Connecting {
     pub admin_email: String,
 }
 
-/// Whether an account's key was only just saved and has not passed a check yet.
+/// The database could not answer. A check that gets this fails with `check_failed`: a read that
+/// failed is never turned into "nothing found".
+#[derive(Debug)]
+pub struct LookupError(pub String);
+
+impl std::fmt::Display for LookupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<sqlx::Error> for LookupError {
+    fn from(error: sqlx::Error) -> Self {
+        // Only the kind goes on: a driver message can name a value.
+        tracing::warn!(%error, "a connection lookup failed");
+        LookupError("database".to_owned())
+    }
+}
+
+/// What a connect proof (a real test email, a real test repository) leaves in the account's
+/// `detail` while it is in flight. The framework writes the outcome over it when the check ends.
+pub const PROOF_MARKER: &str = "started";
+
+/// Whether an account's key was only just saved and has not passed a check yet, and the one-time
+/// connect proof that goes with that.
 #[async_trait]
 pub trait ConnectLookup: Send + Sync {
-    /// `Some` while the saved key has not passed a check, naming who saved it.
-    async fn pending(&self, kind: ConnectionKind) -> Option<Connecting>;
+    /// `Some` while the saved key has not passed a check and no proof is in flight, naming who
+    /// saved it. Read only.
+    async fn pending(&self, kind: ConnectionKind) -> Result<Option<Connecting>, LookupError>;
+
+    /// Claim the connect proof: like [`ConnectLookup::pending`], but it also marks the proof as in
+    /// flight (in one statement), so a retry after an abort or a timeout, when nobody knows if the
+    /// provider acted, finds the mark and makes no second repository or email. The default is a
+    /// lookup with no database behind it: it only reads.
+    async fn begin_proof(&self, kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
+        self.pending(kind).await
+    }
+
+    /// The provider answered, so the mark is settled: `Some(detail)` keeps the proof as passed
+    /// (the repository name, the mail sent), `None` clears the mark so a proof that was refused is
+    /// tried again. Only the account's own mark is touched.
+    async fn finish_proof(
+        &self,
+        _kind: ConnectionKind,
+        _detail: Option<Value>,
+    ) -> Result<(), LookupError> {
+        Ok(())
+    }
 
     /// A text field the last passing check left in the account's `detail` (so a later check can keep it).
-    async fn kept(&self, _kind: ConnectionKind, _field: &str) -> Option<String> {
-        None
+    async fn kept(
+        &self,
+        _kind: ConnectionKind,
+        _field: &str,
+    ) -> Result<Option<String>, LookupError> {
+        Ok(None)
     }
 }
 
@@ -192,35 +240,60 @@ impl PgConnectLookup {
 
 #[async_trait]
 impl ConnectLookup for PgConnectLookup {
-    async fn kept(&self, kind: ConnectionKind, field: &str) -> Option<String> {
-        sqlx::query_scalar::<_, Option<String>>(
-            "SELECT detail ->> $2 FROM ss_connections WHERE kind = $1",
-        )
-        .bind(kind.as_str())
-        .bind(field)
-        .fetch_optional(&self.pool)
-        .await
-        .ok()
-        .flatten()
-        .flatten()
+    async fn kept(&self, kind: ConnectionKind, field: &str) -> Result<Option<String>, LookupError> {
+        let text: Option<Option<String>> =
+            sqlx::query_scalar("SELECT detail ->> $2 FROM ss_connections WHERE kind = $1")
+                .bind(kind.as_str())
+                .bind(field)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(text.flatten())
     }
 
-    async fn pending(&self, kind: ConnectionKind) -> Option<Connecting> {
-        let row: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
+    async fn pending(&self, kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
+        let email: Option<String> = sqlx::query_scalar(
             "SELECT a.email::text FROM ss_connections c \
              JOIN ss_admins a ON a.id = c.connected_by \
              WHERE c.kind = $1 AND c.detail IS NULL AND c.status <> 'not_connected'",
         )
         .bind(kind.as_str())
         .fetch_optional(&self.pool)
-        .await;
-        match row {
-            Ok(email) => email.map(|admin_email| Connecting { admin_email }),
-            Err(e) => {
-                tracing::warn!(error = %e, kind = kind.as_str(), "could not tell if a key was just saved");
-                None
-            }
-        }
+        .await?;
+        Ok(email.map(|admin_email| Connecting { admin_email }))
+    }
+
+    async fn begin_proof(&self, kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
+        // One statement: only the check that finds `detail` empty gets the proof, and it leaves the
+        // mark in the same breath. A second pass (a retry, a manual check) finds the mark.
+        let email: Option<String> = sqlx::query_scalar(
+            "UPDATE ss_connections c SET detail = jsonb_build_object('proof', $2::text) \
+             FROM ss_admins a \
+             WHERE c.kind = $1 AND c.detail IS NULL AND c.status <> 'not_connected' \
+               AND a.id = c.connected_by \
+             RETURNING a.email::text",
+        )
+        .bind(kind.as_str())
+        .bind(PROOF_MARKER)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(email.map(|admin_email| Connecting { admin_email }))
+    }
+
+    async fn finish_proof(
+        &self,
+        kind: ConnectionKind,
+        detail: Option<Value>,
+    ) -> Result<(), LookupError> {
+        sqlx::query(
+            "UPDATE ss_connections SET detail = $3 \
+             WHERE kind = $1 AND detail = jsonb_build_object('proof', $2::text)",
+        )
+        .bind(kind.as_str())
+        .bind(PROOF_MARKER)
+        .bind(detail)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }
 
@@ -229,8 +302,8 @@ pub struct FixedConnect(pub Option<Connecting>);
 
 #[async_trait]
 impl ConnectLookup for FixedConnect {
-    async fn pending(&self, _kind: ConnectionKind) -> Option<Connecting> {
-        self.0.clone()
+    async fn pending(&self, _kind: ConnectionKind) -> Result<Option<Connecting>, LookupError> {
+        Ok(self.0.clone())
     }
 }
 
@@ -291,6 +364,12 @@ pub(crate) mod mock {
                 location: None,
                 content_type: Some(content_type.to_owned()),
             }
+        }
+
+        /// The same answer, after waiting `delay` (so concurrent callers overlap).
+        pub fn after(mut self, delay: Duration) -> Self {
+            self.delay = delay;
+            self
         }
 
         pub fn hang() -> Self {
