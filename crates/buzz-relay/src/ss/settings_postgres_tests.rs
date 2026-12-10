@@ -111,10 +111,18 @@ async fn unknown_key_is_refused_on_read_and_write() {
 async fn migration_seeds_every_phase_one_default_as_version_one() {
     let t = TestDb::new().await;
     // Later phases chain their settings into the same registry but are not seeded: a key with no
-    // row reads as its default at version 1. Only the Phase 1 areas are seeded by migration 1001.
+    // row reads as its default at version 1 (see `set_checked`). Only Phase 1's keys, the ones
+    // migration 1001 seeds, are listed here, by key: areas are shared between phases (`computers`).
+    const PHASE_ONE_KEYS: [&str; 5] = [
+        "computers.takeover_minutes",
+        "computers.offline_alert_minutes",
+        "computers.heartbeat_seconds",
+        "connections.check_interval_minutes",
+        "connections.failures_before_attention",
+    ];
     let phase_one: Vec<_> = buzz_core::ss::settings::defs()
         .iter()
-        .filter(|d| !buzz_core::ss::settings_p5::AREAS.contains(&d.area()))
+        .filter(|d| PHASE_ONE_KEYS.contains(&d.key))
         .collect();
     for d in &phase_one {
         assert_eq!(
@@ -586,7 +594,7 @@ async fn http_put_needs_the_permission_for_the_area() {
             )
             .await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{role:?} {uri}");
-            assert_eq!(body["code"], "forbidden");
+            assert_eq!(body["error"], "not_allowed");
         }
     }
 

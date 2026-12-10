@@ -244,7 +244,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         // turns a NIP-98 signed request from a live device key into a `CurrentAdmin`; a request
         // without one is answered 401. The public sign-in routes (link, exchange) sit beside
         // them, outside the layer.
-        .merge(crate::ss::session::routes(ss_auth))
+        .merge(crate::ss::session::routes(Arc::clone(&ss_auth)))
+        // Phase 3 (preview to payment): the registry of its routes. Each group wraps itself.
+        .merge(crate::ss::p3::routes(&state, ss_auth))
         .merge(media_router)
         .merge(git_router)
         .merge(git_policy_router);
@@ -303,6 +305,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         });
         merged = merged.fallback_service(spa_fallback);
     }
+
+    // The owner portal host answers only its own allow list; every other host is untouched.
+    let merged = crate::ss::p3::portal::host::guard(merged, &state.config.ss);
 
     merged
         .layer(middleware::from_fn(track_metrics))

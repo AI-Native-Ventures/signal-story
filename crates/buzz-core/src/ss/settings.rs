@@ -141,6 +141,7 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
     let mut all = phase_one_defs();
     // One registry: each later phase adds its settings here with one chained line.
     all.extend(super::settings_p5::defs());
+    all.extend(super::p3_settings::defs().iter().cloned());
     all
 });
 
@@ -323,9 +324,26 @@ mod tests {
                 own.key
             );
         }
+        // And the Phase 3 keys are neither Phase 1's nor Phase 5's.
+        for own in super::super::p3_settings::defs() {
+            assert!(
+                !phase_one.iter().any(|d| d.key == own.key),
+                "{} is registered by Phase 1 and Phase 3",
+                own.key
+            );
+            assert!(
+                !super::super::settings_p5::defs()
+                    .iter()
+                    .any(|d| d.key == own.key),
+                "{} is registered by Phase 3 and Phase 5",
+                own.key
+            );
+        }
         assert_eq!(
             defs().len(),
-            phase_one.len() + super::super::settings_p5::defs().len()
+            phase_one.len()
+                + super::super::settings_p5::defs().len()
+                + super::super::p3_settings::defs().len()
         );
     }
 

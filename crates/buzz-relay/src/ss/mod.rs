@@ -25,6 +25,8 @@ pub mod email;
 pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
+/// Phase 3, preview to payment: the registry of its routes and background workers.
+pub mod p3;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
