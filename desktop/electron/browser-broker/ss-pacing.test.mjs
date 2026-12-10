@@ -289,11 +289,43 @@ test("a run's own gap is used after its post", () => {
   assert.deepEqual(pacing.decide("meta"), { kind: "wait", secs: 218 });
 });
 
-test("posts reported in a burst never grow past the hourly limit", () => {
+test("a replayed finish counts one post, never a burst", () => {
   const pacing = pacingAt(clock(), { hourlyLimit: 3 });
   const lease = pacing.start("meta");
   for (let i = 0; i < 1000; i++) pacing.finish("meta", { posted: true, lease });
-  assert.ok(pacing.postsKept() <= 3, `kept ${pacing.postsKept()}`);
+  assert.equal(pacing.postsKept(), 1, "the lease is spent after the first");
+});
+
+test("finish with null or no options returns cleanly", () => {
+  const pacing = pacingAt(clock(), { hourlyLimit: 3 });
+  const lease = pacing.start("meta");
+  assert.doesNotThrow(() => pacing.finish("meta", null));
+  assert.doesNotThrow(() => pacing.finish("meta"));
+  assert.doesNotThrow(() => pacing.finish(null, null));
+  assert.equal(pacing.canStart("meta"), false, "still held");
+  assert.equal(pacing.heartbeat("meta", lease), true, "lease still valid");
+});
+
+test("a post counts only with the valid current lease", () => {
+  const c = clock();
+  const pacing = pacingAt(c, { hours: ALL_DAY, hourlyLimit: 5 });
+  const first = pacing.start("meta");
+  c.advance(31 * MIN); // lapses
+  const second = pacing.start("meta");
+  // Late finish of the old job: no post, and the new hold stays.
+  pacing.finish("meta", { posted: true, lease: first });
+  assert.equal(pacing.postsKept(), 0);
+  assert.equal(pacing.canStart("meta"), false);
+  // A wrong lease and an unknown site count nothing.
+  pacing.finish("meta", { posted: true, lease: second + 1 });
+  pacing.finish("other", { posted: true, lease: second });
+  assert.equal(pacing.postsKept(), 0);
+  pacing.finish("meta", { posted: true, lease: second });
+  assert.equal(pacing.postsKept(), 1);
+  // A spent lease cannot beat or finish again.
+  assert.equal(pacing.heartbeat("meta", second), false);
+  pacing.finish("meta", { posted: true, lease: second });
+  assert.equal(pacing.postsKept(), 1);
 });
 
 test("a long job keeps its site while it beats, for hours, on a fake clock", () => {
@@ -436,4 +468,13 @@ test("a wrong lease frees nothing, and release only clears the server's hold", (
   );
   pacing.finish("meta", { posted: false, lease });
   assert.equal(pacing.canStart("meta"), true);
+});
+
+test("a spent lease cannot be replayed as lease 0 or with no lease", () => {
+  const pacing = pacingAt(clock(), { hourlyLimit: 5 });
+  const lease = pacing.start("meta");
+  pacing.finish("meta", { posted: true, lease });
+  for (const bad of [0, undefined, null, -0])
+    pacing.finish("meta", { posted: true, lease: bad });
+  assert.equal(pacing.postsKept(), 1);
 });

@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
-import { detect, detectReason, HandOver } from "./ss-handover.mjs";
+import { ORDINARY_FORMS } from "./ss-ordinary-forms.fixture.mjs";
+import { SECRET_FIXTURES } from "./ss-secret-fixtures.fixture.mjs";
+import { detect, detectReason, fieldReport, HandOver } from "./ss-handover.mjs";
 
 const fixture = (name) =>
   readFileSync(
@@ -419,10 +421,17 @@ test("accents do not hide a code label", () => {
 test("codes that are plainly not secrets do not hand over", async () => {
   assert.equal(detect(await load("benign-codes.html")), false);
   assert.equal(detect(await load("planner.html")), false);
-  for (const label of ["Search", "Post title", "Business name", "Quantity"])
+  for (const label of ["Search", "Post title", "Business name"])
     assert.equal(
       detect(inline(`<label>${label}<input type="text"></label>`)),
       false,
+      label,
+    );
+  // R97: a label nobody listed is not safe, however ordinary it looks.
+  for (const label of ["Quantity", "Order notes", "Bio"])
+    assert.equal(
+      detect(inline(`<label>${label}<input type="text"></label>`)),
+      true,
       label,
     );
 });
@@ -444,10 +453,10 @@ test("a secret word wins over a benign one", () => {
   );
 });
 
-test("single-character boxes: four or more in one form hand over, three do not", () => {
+test("single-character boxes hand over, one by one and counted per page", () => {
   const many = (n, attrs = "") =>
     `<form>${Array.from({ length: n }, () => `<input type="text" maxlength="1" ${attrs}>`).join("")}</form>`;
-  for (const n of [4, 5, 6, 8, 12]) {
+  for (const n of [1, 3, 4, 5, 6, 8, 12]) {
     assert.equal(detect(inline(many(n))), true, `${n} plain boxes`);
     assert.equal(
       detect(inline(many(n, 'type="tel" inputmode="numeric"'))),
@@ -455,19 +464,23 @@ test("single-character boxes: four or more in one form hand over, three do not",
       `${n} numeric boxes`,
     );
   }
-  assert.equal(detect(inline(many(3))), false);
-  // Boxes in two different forms do not add up.
-  assert.equal(detect(inline(`${many(3)}${many(3)}`)), false);
-  // Boxes with no form at all count together.
+  // Boxes in separate forms, or owned by alternating forms, still add up.
+  const split = Array.from(
+    { length: 6 },
+    () => '<form><input type="text" maxlength="1" aria-label="Name"></form>',
+  ).join("");
+  assert.equal(detectReason(inline(split)).reason, "otp_input");
+  const owned = `<form id="f1"></form><form id="f2"></form>${Array.from(
+    { length: 6 },
+    (_, i) => `<input maxlength="1" form="f${(i % 2) + 1}">`,
+  ).join("")}`;
+  assert.equal(detectReason(inline(owned)).reason, "otp_input");
+  // Boxes with no maxlength but size 1 count too.
   assert.equal(
-    detect(
-      inline(
-        '<input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1">',
-      ),
-    ),
-    true,
+    detectReason(inline('<input size="1">'.repeat(6))).reason,
+    "otp_input",
   );
-  // A checkbox or hidden input with maxlength is not a box.
+  // A checkbox or hidden input with maxlength is not a box, and not a field.
   assert.equal(
     detect(
       inline(`<form>${'<input type="hidden" maxlength="1">'.repeat(6)}</form>`),
@@ -476,41 +489,83 @@ test("single-character boxes: four or more in one form hand over, three do not",
   );
 });
 
-test("an unlabelled numeric box of four to eight digits hands over", () => {
-  for (const len of [4, 6, 8])
+test("a numeric box hands over at any length from 1 to 8 or 12 to 19, unless it says postal code or tel", () => {
+  for (const len of [1, 3, 4, 6, 8, 12, 16, 19])
     assert.equal(
       detect(
-        inline(`<input type="text" inputmode="numeric" maxlength="${len}">`),
+        inline(
+          `<label>Email<input type="text" inputmode="numeric" maxlength="${len}"></label>`,
+        ),
       ),
       true,
-      String(len),
+      `inputmode numeric, maxlength ${len}`,
     );
-  for (const len of [3, 9, 20])
+  for (const len of [2, 5, 6])
     assert.equal(
       detect(
-        inline(`<input type="text" inputmode="numeric" maxlength="${len}">`),
+        inline(`<label>Email<input type="text" maxlength="${len}"></label>`),
+      ),
+      true,
+      `plain maxlength ${len}`,
+    );
+  // Lengths outside the code and card ranges are ordinary text.
+  for (const len of [9, 10, 11, 20, 255])
+    assert.equal(
+      detect(
+        inline(`<label>Email<input type="text" maxlength="${len}"></label>`),
       ),
       false,
-      String(len),
+      `plain maxlength ${len}`,
     );
+  // A postal code or a phone number says so with its autocomplete value.
+  for (const ac of ["postal-code", "tel", "tel-national"])
+    assert.equal(
+      detect(
+        inline(
+          `<label>${ac === "postal-code" ? "Postal code" : "Phone"}<input type="text" inputmode="numeric" maxlength="4" autocomplete="${ac}"></label>`,
+        ),
+      ),
+      false,
+      ac,
+    );
+  // A label that contradicts the autocomplete value keeps the shape.
+  assert.equal(
+    detect(
+      inline(
+        '<label>Promo code<input type="text" maxlength="6" inputmode="numeric" autocomplete="postal-code"></label>',
+      ),
+    ),
+    true,
+  );
+  // The label alone does not lift the shape.
   assert.equal(
     detect(
       inline(
         '<label>Postal code<input type="text" inputmode="numeric" maxlength="4"></label>',
       ),
     ),
+    true,
+  );
+  // type number and type tel are numeric shapes.
+  for (const type of ["number", "tel"])
+    assert.equal(
+      detect(inline(`<label>Email<input type="${type}"></label>`)),
+      true,
+      type,
+    );
+  assert.equal(
+    detect(inline('<label>Phone<input type="tel" autocomplete="tel"></label>')),
     false,
-    "a named benign field",
   );
 });
 
 test("the page-size budget counts only boxes you can type in", async () => {
   const got = detectReason(await load("many-checkboxes.html"));
   assert.equal(got.handOver, false, "600 checkboxes are not a hand-over");
-  const typed = '<input type="text" name="q">'.repeat(501);
+  const typed = '<input type="search" name="q">'.repeat(501);
   assert.equal(detectReason(inline(typed)).reason, "page_too_large");
   assert.equal(
-    detect(inline('<input type="text" name="q">'.repeat(500))),
+    detect(inline('<input type="search" name="q">'.repeat(500))),
     false,
     "500 is inside the budget",
   );
@@ -582,8 +637,9 @@ test("the not-secret exemption is only for an exact label and no code word elsew
 test("any other source with a code word cancels the exemption", () => {
   const field = (attrs) =>
     inline(`<label>Postal code<input type="text" ${attrs}></label>`);
+  // A harmless name for a harmless label is simply a postal code field.
+  assert.equal(detect(field('name="postal_code"')), false);
   for (const attrs of [
-    'name="postal_code"',
     'id="verify-code"',
     'placeholder="Code"',
     'aria-label="Enter the code"',
@@ -612,10 +668,10 @@ test("any other source with a code word cancels the exemption", () => {
       true,
       label,
     );
-  // No label at all, only an aria-label: not exempt.
+  // An aria-label is a visible label too (R97): the exact phrase is safe.
   assert.equal(
     detect(inline('<input type="text" aria-label="Postal code">')),
-    true,
+    false,
   );
 });
 
@@ -689,7 +745,7 @@ test("a token is a whole token: ordinary names do not match by accident", () => 
     "businessName",
   ])
     assert.equal(
-      detect(inline(`<input type="text" name="${name}">`)),
+      detect(inline(`<label>Email<input type="text" name="${name}"></label>`)),
       false,
       name,
     );
@@ -779,25 +835,39 @@ test("a numeric field with no length, or a digit pattern of 4 to 8, hands over",
       true,
       pattern,
     );
-  for (const pattern of ["\\d{3}", "[0-9]{9}", "[0-9]*", "\\d+", "[a-z]{6}"])
+  // Any digit pattern is a numeric shape (R97), whatever its length.
+  for (const pattern of ["\\d{3}", "[0-9]{9}", "[0-9]*", "\\d+"])
     assert.equal(
-      detect(inline(`<input type="text" pattern="${pattern}">`)),
-      false,
+      detect(
+        inline(`<label>Email<input type="text" pattern="${pattern}"></label>`),
+      ),
+      true,
       pattern,
     );
-  // A length that is clearly not a code stays quiet.
+  // A pattern with no digits is ordinary.
   assert.equal(
-    detect(inline('<input type="text" inputmode="numeric" maxlength="12">')),
+    detect(
+      inline('<label>Email<input type="text" pattern="[a-z]{6}"></label>'),
+    ),
     false,
   );
-  // The exact postal code label still lets a numeric box through.
+  // A postal code with its autocomplete value may be numeric.
+  assert.equal(
+    detect(
+      inline(
+        '<label>Postal code<input type="text" inputmode="numeric" pattern="\\d{4}" autocomplete="postal-code"></label>',
+      ),
+    ),
+    false,
+  );
   assert.equal(
     detect(
       inline(
         '<label>Postal code<input type="text" inputmode="numeric" pattern="\\d{4}"></label>',
       ),
     ),
-    false,
+    true,
+    "the label alone is not enough",
   );
 });
 
@@ -828,8 +898,9 @@ test("a field that was a password stays secret for the life of the page", async 
     "the same field hands over again after hand back",
   );
   // A different field on the same page is not caught by it.
-  const other = new JSDOM('<input id="q" type="text" name="q">').window
-    .document;
+  const other = new JSDOM(
+    '<label>Email<input id="q" type="text" name="q"></label>',
+  ).window.document;
   assert.equal(detect(other), false);
 });
 
@@ -870,4 +941,355 @@ test("the standard postal-code and country-code autocomplete values do not cance
     ),
     true,
   );
+});
+
+// ---- R97: the allowlist gate ------------------------------------------------
+
+const fieldVerdict = (html) => {
+  const report = fieldReport(
+    new JSDOM(`<body><form>${html}</form></body>`).window.document,
+  ).filter((r) => r.via !== "not_a_field");
+  assert.equal(report.length, 1, html);
+  return report[0];
+};
+
+test("the agent may type only into a field that is positively safe", () => {
+  // Safe by class.
+  for (const [html, via] of [
+    ['<input type="search" name="q">', "search"],
+    ['<input type="text" name="x" autocomplete="email">', "autocomplete"],
+    [
+      '<input type="text" name="x" autocomplete="shipping address-line1">',
+      "autocomplete",
+    ],
+    [
+      '<input type="text" name="x" autocomplete="section-a billing postal-code">',
+      "autocomplete",
+    ],
+    ['<input type="text" name="x" autocomplete="given-name">', "autocomplete"],
+    ['<label>City<input type="text"></label>', "label"],
+    ['<input type="text" aria-label="Email address">', "label"],
+    ["<label>Message<textarea></textarea></label>", "label"],
+    ['<select aria-label="Country"><option>A</option></select>', "label"],
+    ['<span id="l">Subject</span><input aria-labelledby="l">', "label"],
+  ]) {
+    const got = fieldVerdict(html);
+    assert.equal(got.safe, true, html);
+    assert.equal(got.via, via, html);
+  }
+  // Everything else hands over, even when no word list objects.
+  for (const html of [
+    '<input type="text" name="x">',
+    '<input type="text" name="x" placeholder="Your name">',
+    '<input type="email" name="x">',
+    '<label>Quantity<input type="text"></label>',
+    '<label>Name or something<input type="text"></label>',
+    '<input type="text" autocomplete="off" aria-label="Name">'.replace(
+      "Name",
+      "Handle",
+    ),
+    '<input type="text" autocomplete="name email">',
+    '<input type="text" autocomplete="honorific">',
+    "<textarea></textarea>",
+    "<select><option>A</option></select>",
+    '<div contenteditable="true"></div>',
+    '<div role="textbox"></div>',
+  ]) {
+    const got = fieldVerdict(html);
+    assert.equal(got.safe, false, html);
+    assert.equal(got.reason, "unclassified_field", html);
+  }
+});
+
+test("secret signals veto a safe class", () => {
+  for (const html of [
+    '<input type="search" name="password">',
+    '<input type="search" aria-label="Card number">',
+    '<input type="text" autocomplete="email" name="otp">',
+    '<input type="text" autocomplete="name" placeholder="PIN">',
+    '<label>Name<input type="text" data-field="verification"></label>',
+    '<label>Name<input type="text" class="cvv-box"></label>',
+    '<label>Name<input type="text" aria-roledescription="one time code"></label>',
+    '<label>Name<input type="text" aria-placeholder="mot de passe"></label>',
+    '<label>Name<input type="text" data-x="wagwoord"></label>',
+    '<label>Name<input type="text" data-x="iphasiwedi"></label>',
+    '<label>Name<input type="text" data-x="senha"></label>',
+    '<label>Name<input type="text" data-x="khadi"></label>',
+    '<label>Name<img alt="verification code"><input type="text"></label>',
+  ]) {
+    const got = fieldVerdict(html);
+    assert.equal(got.safe, false, html);
+    assert.notEqual(got.reason, "unclassified_field", html);
+  }
+});
+
+test("labels in Afrikaans, French, Zulu and Portuguese are safe; their secret words are not", () => {
+  for (const label of [
+    "Naam",
+    "E-pos",
+    "Boodskap",
+    "Nom",
+    "Courriel",
+    "Igama",
+    "I-imeyili",
+    "Umlayezo",
+    "Nome",
+    "Mensagem",
+    "Endereço de e-mail",
+  ])
+    assert.equal(
+      fieldVerdict(`<label>${label}<input type="text"></label>`).safe,
+      true,
+      label,
+    );
+  for (const label of [
+    "Iphasiwedi",
+    "Ikhodi yokuqinisekisa",
+    "Inombolo yekhadi",
+    "Senha",
+    "Código de verificação",
+    "Número do cartão",
+    "Wagwoord",
+    "Mot de passe",
+    "Code de sécurité",
+    "Kaartnommer",
+  ])
+    assert.equal(
+      fieldVerdict(`<label>${label}<input type="text"></label>`).safe,
+      false,
+      label,
+    );
+});
+
+test("a username next to a password is part of signing in", () => {
+  const doc = new JSDOM(
+    '<form><input type="text" autocomplete="username" aria-label="Email"><input type="password"></form>',
+  ).window.document;
+  assert.equal(detectReason(doc).reason, "password_input");
+  // On its own, an email-first sign in step is a safe field.
+  assert.equal(
+    fieldVerdict('<input type="text" autocomplete="username">').safe,
+    true,
+  );
+});
+
+test("a field with a long attribute is not read, so it hands over", () => {
+  const long = "x".repeat(600);
+  for (const attr of ["data-x", "class", "id", "name", "title", "placeholder"])
+    assert.equal(
+      fieldVerdict(`<label>Name<input type="text" ${attr}="${long}"></label>`)
+        .reason,
+      "read_limit",
+      attr,
+    );
+  assert.equal(
+    fieldVerdict(`<label>${long}<input type="text"></label>`).reason,
+    "read_limit",
+  );
+  const many = Array.from({ length: 70 }, (_, i) => `data-a${i}="1"`).join(" ");
+  assert.equal(
+    fieldVerdict(`<label>Name<input type="text" ${many}></label>`).reason,
+    "read_limit",
+  );
+  assert.equal(
+    detectReason(
+      inline(`<label>Name<input type="text" data-x="${long}"></label>`),
+    ).reason,
+    "read_limit",
+  );
+});
+
+test("select, contenteditable and role textbox fields are fields too", () => {
+  for (const html of [
+    '<select autocomplete="one-time-code"></select>',
+    '<select aria-label="Security code"></select>',
+    '<div contenteditable="true" aria-label="Verification code"></div>',
+    '<div contenteditable="" aria-label="Card number"></div>',
+    '<div role="textbox" aria-label="Password"></div>',
+    '<textarea autocomplete="cc-number"></textarea>',
+    '<textarea aria-label="Pin"></textarea>',
+  ])
+    assert.equal(detect(inline(html)), true, html);
+  // A select that is not in a form with any trouble, with a good label.
+  assert.equal(
+    detect(
+      inline('<label>Country<select autocomplete="country"></select></label>'),
+    ),
+    false,
+  );
+});
+
+test("nearby text about a code vetoes a harmless label", () => {
+  assert.equal(
+    detect(
+      inline(
+        '<p>We sent a verification code to your phone</p><label for="a">ZIP code</label><input id="a" name="q1">',
+      ),
+    ),
+    true,
+  );
+});
+
+test("a label that points at another label is not followed: it hands over", () => {
+  const doc = inline(
+    '<span id="a" aria-labelledby="b">Name</span><span id="b">Enter the code</span><input aria-labelledby="a">',
+  );
+  assert.equal(detect(doc), true);
+});
+
+test("the reviewer's 249 secret pages all hand over, and the controls behave as pinned", () => {
+  let slips = 0;
+  const staticHidden = new Set(["hidden-then-password-late"]);
+  const slipped = [];
+  for (const [id, html, mustHandOver] of SECRET_FIXTURES) {
+    const doc = new JSDOM(html).window.document;
+    const got = detectReason(doc).handOver;
+    if (mustHandOver && !got && !staticHidden.has(id)) {
+      slips += 1;
+      slipped.push(id);
+    }
+    if (!mustHandOver && id !== "ctl-email" && id !== "ctl-phone-country")
+      assert.equal(got, false, `control ${id} must not hand over`);
+  }
+  assert.deepEqual(slipped, []);
+  assert.equal(slips, 0);
+  assert.ok(SECRET_FIXTURES.length >= 256);
+  // The two known costs: an unlabelled type=email, and a field called cc2.
+  const cost = (id) =>
+    detect(
+      new JSDOM(SECRET_FIXTURES.find((f) => f[0] === id)[1]).window.document,
+    );
+  assert.equal(cost("ctl-email"), true);
+  assert.equal(cost("ctl-phone-country"), true);
+  // A hidden input is not a field you can type in: it is not a hand-over by itself.
+  assert.equal(detect(inline('<input type="hidden" name="q1">')), false);
+});
+
+test("ordinary forms: what the gate still lets through, pinned per form", () => {
+  const handed = [];
+  let fields = 0;
+  let fieldsHanded = 0;
+  for (const [id, html] of ORDINARY_FORMS) {
+    const doc = new JSDOM(`<body>${html}</body>`).window.document;
+    const report = fieldReport(doc).filter((r) => r.via !== "not_a_field");
+    fields += report.length;
+    fieldsHanded += report.filter((r) => !r.safe).length;
+    if (detectReason(doc).handOver) handed.push(id);
+  }
+  // Forms that are all labelled or carry autocomplete pass; placeholder-only,
+  // type=email without a label, type=tel, numbers, dates, unlisted labels and
+  // composers hand over. This list is the cost of the allowlist (R97).
+  for (const id of [
+    "signup-newsletter-labels",
+    "newsletter-email-label-autocomplete",
+    "contact-labels",
+    "contact-autocomplete",
+    "checkout-address-autocomplete",
+    "checkout-address-labels-only",
+    "checkout-phone-tel-autocomplete",
+    "coupon-field",
+    "search-type-search-placeholder",
+    "search-text-aria-label",
+    "comment-wordpress",
+    "post-composer-contenteditable",
+    "post-composer-textarea-label",
+    "review-reply",
+    "survey-comments",
+    "shipping-selects",
+    "signin-email-first-step",
+    "contact-afrikaans",
+    "contact-french",
+    "contact-zulu",
+    "contact-portuguese",
+    "react-style-no-labels-aria",
+    "orders-filter-search",
+  ])
+    assert.ok(!handed.includes(id), `${id} should pass`);
+  for (const id of [
+    "newsletter-email-only-placeholder",
+    "contact-placeholders-only",
+    "checkout-phone-tel-no-autocomplete",
+    "search-text-placeholder-only",
+    "post-composer-unlabelled",
+    "booking-with-guests-number",
+    "quantity-stepper",
+    "state-abbreviation-maxlength-2",
+  ])
+    assert.ok(handed.includes(id), `${id} should hand over`);
+  assert.ok(ORDINARY_FORMS.length >= 30);
+  assert.equal(`${handed.length}/${ORDINARY_FORMS.length}`, "17/40");
+  assert.equal(`${fieldsHanded}/${fields}`, "22/103");
+});
+
+test("shape and read-limit rules, each on its own", () => {
+  // inputmode alone, no length at all.
+  for (const mode of ["numeric", "decimal", "tel"])
+    assert.equal(
+      fieldVerdict(
+        `<label>Email<input type="text" inputmode="${mode}"></label>`,
+      ).reason,
+      "otp_input",
+      mode,
+    );
+  // Card-length boxes with nothing else numeric about them.
+  for (const len of [12, 16, 19])
+    assert.equal(
+      fieldVerdict(`<label>Email<input type="text" maxlength="${len}"></label>`)
+        .reason,
+      "otp_input",
+      String(len),
+    );
+  // A digit pattern on its own.
+  assert.equal(
+    fieldVerdict('<label>Email<input type="text" pattern="[0-9]{2}"></label>')
+      .reason,
+    "otp_input",
+  );
+  // A sample of digits in a hint is a code or a card.
+  for (const hint of ["000000", "1234 5678 9012 3456", "e.g. 4242"])
+    assert.equal(
+      fieldVerdict(
+        `<label>Name<input type="text" placeholder="${hint}"></label>`,
+      ).reason,
+      "otp_input",
+      hint,
+    );
+  // Attributes read through the attribute reader are limited too.
+  const long = "9".repeat(600);
+  for (const attr of [
+    "autocomplete",
+    "inputmode",
+    "pattern",
+    "maxlength",
+    "type",
+  ])
+    assert.equal(
+      fieldVerdict(`<label>Name<input ${attr}="${long}"></label>`).reason,
+      "read_limit",
+      attr,
+    );
+  // Too many references in aria-labelledby.
+  const ids = Array.from({ length: 11 }, (_, i) => `s${i}`);
+  const spans = ids.map((id) => `<span id="${id}">Name</span>`).join("");
+  assert.equal(
+    fieldVerdict(`${spans}<input aria-labelledby="${ids.join(" ")}">`).reason,
+    "read_limit",
+  );
+});
+
+test("a username next to a password is not a safe field on its own", () => {
+  const doc = new JSDOM(
+    '<form><input id="u" type="text" autocomplete="username" aria-label="Email"><input type="password"></form>',
+  ).window.document;
+  const user = fieldReport(doc).find((r) => r.element.id === "u");
+  assert.equal(user.safe, false);
+  assert.equal(user.reason, "password_input");
+});
+
+test("the field budget counts fields you cannot type in too", () => {
+  assert.equal(
+    detectReason(inline('<input type="hidden">'.repeat(2001))).reason,
+    "page_too_large",
+  );
+  assert.equal(detect(inline('<input type="hidden">'.repeat(2000))), false);
 });

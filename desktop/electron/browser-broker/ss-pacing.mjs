@@ -273,16 +273,23 @@ export function createPacing(options = {}) {
       return true;
     },
 
-    /** The job is over. A post starts the gap and counts toward the hourly limit. */
-    finish(site, { posted = false, lease } = {}) {
+    /**
+     * The job is over. Only the current holder (its lease) has any effect: a
+     * post starts the gap and counts toward the hourly limit once, and the
+     * lease is spent, so a replayed or late finish changes nothing. Called
+     * with no options, or null, it does nothing and does not throw.
+     */
+    finish(site, options) {
+      const { posted = false, lease } = options ?? {};
       // No lease, no effect: the wiring cannot forget it by accident.
       if (!Number.isSafeInteger(lease) || lease <= 0) return;
       const name = normalizeSite(site);
       const entry = name === null ? undefined : sites.get(name);
-      if (!entry) return;
+      // An older job ending late must not free a newer job's hold or count a post.
+      if (!entry || lease !== entry.lease) return;
       const t = now();
-      // An older job ending late must not free a newer job's hold; its post still counts.
-      if (lease === entry.lease) entry.busyUntil = 0;
+      entry.busyUntil = 0;
+      entry.lease = 0;
       if (posted === true) {
         entry.lastPostAt = t;
         if (hourlyLimit !== null && hourlyLimit > 0) {
