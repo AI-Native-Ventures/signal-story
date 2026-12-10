@@ -40,8 +40,11 @@ const REAL_COLONY: ColonyWhatsApp = {
 export type WhatsAppBindingDeps = {
   /** Colony's relay (the address its signed `/api/whatsapp/*` calls go to), `wss://` or `https://`. */
   relayUrl: () => string | null | undefined;
-  /** Where Meta reaches this relay, with no trailing slash: `https://api.canary.signalstory.co.za`. */
-  publicOrigin: string;
+  /**
+   * Where Meta reaches this relay, with no trailing slash: `https://api.canary.signalstory.co.za`. The app passes the same
+   * relay address its Signal Story calls go to (`ssApiBase`), read when a number is added.
+   */
+  publicOrigin: string | (() => string | Promise<string>);
   /** Signal Story's own link route (`ssApi.linkWhatsapp`): stores `config.connection_id` for the connection. */
   linkConnection: (connectionId: string) => Promise<void>;
   colony?: ColonyWhatsApp;
@@ -142,10 +145,16 @@ export function createWhatsAppApi(
     } catch (error) {
       throw new Error(wordsOf(error, t("connWhatsappAdd.error.linkFailed")));
     }
-    return {
-      connectionId,
-      webhookUrl: webhookUrlFor(deps.publicOrigin, connectionId),
-    };
+    let origin: string;
+    try {
+      origin =
+        typeof deps.publicOrigin === "function"
+          ? await deps.publicOrigin()
+          : deps.publicOrigin;
+    } catch {
+      throw new Error(t("connWhatsappAdd.error.noRelay"));
+    }
+    return { connectionId, webhookUrl: webhookUrlFor(origin, connectionId) };
   }
 
   return {

@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
+import { AppConnectionsServices } from "@/ss/connections/AppConnectionsServices";
 import { ConnWhatsAppPage } from "@/ss/connections/ConnWhatsAppPages";
 
 export const Route = createFileRoute("/settings/connections/whatsapp")({
@@ -10,8 +11,12 @@ export const Route = createFileRoute("/settings/connections/whatsapp")({
 function SettingsWhatsAppRoute() {
   const navigate = useNavigate();
   return (
-    <ConnWhatsAppPage
-      onAdd={() => void navigate({ to: "/settings/connections/whatsapp/add" })}
-    />
+    <AppConnectionsServices>
+      <ConnWhatsAppPage
+        onAdd={() =>
+          void navigate({ to: "/settings/connections/whatsapp/add" })
+        }
+      />
+    </AppConnectionsServices>
   );
 }
