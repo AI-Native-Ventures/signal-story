@@ -3,28 +3,71 @@
 //! All of these are `#[ignore = "requires Postgres"]`: the Postgres lane runs them with
 //! `--run-ignored ignored-only` (the module name contains `postgres_tests`).
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use buzz_core::ss::clock::{Clock, SystemClock};
 use buzz_core::ss::roles::Role;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Value};
+use sqlx::PgConnection;
 use ss_p6_rules::trust::{self as rule, Mode};
 use uuid::Uuid;
 
 use super::trust::{
-    decide, record, Decision, Outcome, OutcomeKind, TrustError, ACTION_MODE_CHANGED,
-    ACTION_WITHDRAWN,
+    decide, record, ApprovalDirectory, Decision, Outcome, OutcomeKind, TrustError,
+    ACTION_MODE_CHANGED, ACTION_WITHDRAWN,
 };
+use super::Wiring;
 use crate::ss::activity::Actor;
 use crate::ss::test_support::{TestApp, TestResponse};
 
+/// The approvals that exist, as the owning phases would say.
+#[derive(Default)]
+struct Known(Mutex<HashSet<Uuid>>);
+
+#[async_trait]
+impl ApprovalDirectory for Known {
+    async fn exists(&self, _conn: &mut PgConnection, approval_id: Uuid) -> anyhow::Result<bool> {
+        Ok(self.0.lock().unwrap().contains(&approval_id))
+    }
+}
+
+/// A clock that stands still.
+struct Fixed(DateTime<Utc>);
+
+impl Clock for Fixed {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
+
 struct T {
     app: TestApp,
+    known: Arc<Known>,
 }
 
 impl T {
     async fn new() -> Self {
+        Self::wired(Arc::new(SystemClock)).await
+    }
+
+    /// Every trust route reads `clock` for "now".
+    async fn wired(clock: Arc<dyn Clock>) -> Self {
+        let known = Arc::new(Known::default());
+        let wiring = Wiring::with_clock(clock).with_approvals(known.clone());
         Self {
-            app: TestApp::new().await,
+            app: TestApp::with_wiring(wiring).await,
+            known,
         }
+    }
+
+    /// An approval the owning phases know about.
+    fn approval(&self) -> Uuid {
+        let id = Uuid::new_v4();
+        self.known.0.lock().unwrap().insert(id);
+        id
     }
 
     fn ada(&self) -> Actor {
@@ -58,7 +101,7 @@ impl T {
     ) -> Result<super::trust::Recorded, TrustError> {
         record(
             &self.app.db.app,
-            Outcome::new(key, approval, kind, self.ada()),
+            Outcome::new(key, approval, kind, self.ada(), &SystemClock),
         )
         .await
     }
@@ -335,7 +378,9 @@ async fn trusted_type_auto_approves_and_the_auto_row_counts_in_the_record() {
     // Asking: nothing goes ahead, nothing is written.
     let mut tx = t.app.db.app.begin().await.unwrap();
     assert!(matches!(
-        decide(&mut tx, "daily_list_send", id).await.unwrap(),
+        decide(&mut tx, &SystemClock, "daily_list_send", id)
+            .await
+            .unwrap(),
         Decision::Ask
     ));
     tx.commit().await.unwrap();
@@ -344,7 +389,9 @@ async fn trusted_type_auto_approves_and_the_auto_row_counts_in_the_record() {
     t.set_mode("daily_list_send", "trusted").await;
     let mut tx = t.app.db.app.begin().await.unwrap();
     assert!(matches!(
-        decide(&mut tx, "daily_list_send", id).await.unwrap(),
+        decide(&mut tx, &SystemClock, "daily_list_send", id)
+            .await
+            .unwrap(),
         Decision::Auto { .. }
     ));
     tx.commit().await.unwrap();
@@ -352,17 +399,22 @@ async fn trusted_type_auto_approves_and_the_auto_row_counts_in_the_record() {
     assert_eq!(row["record"]["approvals"], 1);
     assert_eq!(row["record"]["autoApproved"], 1);
 
-    // Asking again about the same approval writes nothing more.
+    // Asking again about the same approval writes nothing more, and it does not go ahead a second
+    // time: only the first caller wins the automatic approval.
     assert!(matches!(
-        decide(&t.app.db.app, "daily_list_send", id).await.unwrap(),
-        Decision::Auto { .. }
+        decide(&t.app.db.app, &SystemClock, "daily_list_send", id)
+            .await
+            .unwrap(),
+        Decision::Ask
     ));
     assert_eq!(t.row_of("daily_list_send").await["record"]["approvals"], 1);
 
     // A rolled back caller leaves no automatic row.
     let other = Uuid::new_v4();
     let mut tx = t.app.db.app.begin().await.unwrap();
-    decide(&mut tx, "daily_list_send", other).await.unwrap();
+    decide(&mut tx, &SystemClock, "daily_list_send", other)
+        .await
+        .unwrap();
     tx.rollback().await.unwrap();
     assert_eq!(t.ledger("daily_list_send").await.len(), 1);
 
@@ -374,7 +426,9 @@ async fn trusted_type_auto_approves_and_the_auto_row_counts_in_the_record() {
         "no_such_kind",
     ] {
         assert!(matches!(
-            decide(&t.app.db.app, key, Uuid::new_v4()).await.unwrap(),
+            decide(&t.app.db.app, &SystemClock, key, Uuid::new_v4())
+                .await
+                .unwrap(),
             Decision::Ask
         ));
     }
@@ -389,17 +443,28 @@ async fn spot_check_asks_about_one_in_n_and_is_stable_per_approval() {
     let t = T::new().await;
     assert_eq!(t.mode("preview_send").await, "spot_check");
     let ids: Vec<Uuid> = (0..400).map(|_| Uuid::new_v4()).collect();
+    // Each ask runs in a transaction that is rolled back, so no automatic row is kept and the same
+    // approval can be asked about again: the answer comes from the id alone.
+    let ask = |id: Uuid| {
+        let pool = t.app.db.app.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            let d = decide(&mut tx, &SystemClock, "preview_send", id)
+                .await
+                .unwrap();
+            tx.rollback().await.unwrap();
+            matches!(d, Decision::Ask)
+        }
+    };
     let mut asked = Vec::new();
     for id in &ids {
-        let d = decide(&t.app.db.app, "preview_send", *id).await.unwrap();
-        asked.push(matches!(d, Decision::Ask));
+        asked.push(ask(*id).await);
     }
     let n = asked.iter().filter(|a| **a).count();
     assert!((15..=70).contains(&n), "about 1 in 10 of 400, got {n}");
     // Same ids, same answers.
     for (id, was_asked) in ids.iter().zip(&asked) {
-        let d = decide(&t.app.db.app, "preview_send", *id).await.unwrap();
-        assert_eq!(matches!(d, Decision::Ask), *was_asked);
+        assert_eq!(ask(*id).await, *was_asked);
     }
     // The setting is read live: asking every other one.
     let res = t
@@ -414,7 +479,7 @@ async fn spot_check_asks_about_one_in_n_and_is_stable_per_approval() {
     let mut asked_now = 0;
     for _ in 0..200 {
         if matches!(
-            decide(&t.app.db.app, "preview_send", Uuid::new_v4())
+            decide(&t.app.db.app, &SystemClock, "preview_send", Uuid::new_v4())
                 .await
                 .unwrap(),
             Decision::Ask
@@ -842,7 +907,7 @@ async fn minutes_per_day_clamps_each_approval_and_counts_unopened_as_zero() {
     assert_eq!(page["week"]["minutesPerDay"], 10);
 
     // Through the real path: opened by the route, decided by record(), counted.
-    let a = Uuid::new_v4();
+    let a = t.approval();
     let seen = t
         .app
         .as_admin(&t.app.owner_admin)
@@ -896,4 +961,236 @@ async fn the_page_needs_a_sign_in_and_any_role_may_read_it() {
     let res = t.app.as_admin(&money).get("/api/ss/trust").await;
     assert_eq!(res.status(), 200);
     assert_eq!(res.json()["rows"].as_array().unwrap().len(), 8);
+}
+
+/// Guard: a kind that is already trusted is not "ready to trust" again, whatever its record says.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_kind_already_trusted_is_not_ready_to_trust() {
+    let t = T::new().await;
+    t.seed_clean("small_change", 31).await;
+    t.seed_clean("review_reply", 21).await;
+    // Trusted from the start (the board's own example) and with a clean record.
+    t.seed_clean("address_buy", 25).await;
+    // Spot check can still be trusted, so it can be ready.
+    t.seed_clean("preview_send", 20).await;
+    let ready = |page: &Value| -> Vec<String> {
+        page["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["ready"] == true)
+            .map(|r| r["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let page = t.get_trust().await;
+    assert_eq!(
+        ready(&page),
+        ["preview_send", "review_reply", "small_change"]
+    );
+    assert_eq!(page["week"]["readyToTrust"], 3);
+    assert_eq!(page["rows"][5]["key"], "address_buy");
+    assert_eq!(page["rows"][5]["mode"], "trusted");
+    assert_eq!(page["rows"][5]["ready"], false);
+
+    // Trusting a ready kind takes it off the list and out of the count.
+    t.set_mode("small_change", "trusted").await;
+    let page = t.get_trust().await;
+    assert_eq!(ready(&page), ["preview_send", "review_reply"]);
+    assert_eq!(page["week"]["readyToTrust"], 2);
+    // The record itself is unchanged: 31 clean approvals.
+    assert_eq!(t.row_of("small_change").await["record"]["approvals"], 31);
+}
+
+/// Guard: `decide` never goes ahead on an approval a person already decided, and only one caller
+/// wins the automatic approval.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn decide_never_goes_ahead_on_a_resolved_approval() {
+    let t = T::new().await;
+    t.set_mode("daily_list_send", "trusted").await;
+    let rejected = Uuid::new_v4();
+    t.record("daily_list_send", Some(rejected), OutcomeKind::Rejected)
+        .await
+        .unwrap();
+    let before = t.ledger("daily_list_send").await.len();
+    assert!(matches!(
+        decide(&t.app.db.app, &SystemClock, "daily_list_send", rejected)
+            .await
+            .unwrap(),
+        Decision::Ask
+    ));
+    let approved = Uuid::new_v4();
+    t.record("daily_list_send", Some(approved), OutcomeKind::Approved)
+        .await
+        .unwrap();
+    assert!(matches!(
+        decide(&t.app.db.app, &SystemClock, "daily_list_send", approved)
+            .await
+            .unwrap(),
+        Decision::Ask
+    ));
+    assert_eq!(
+        t.ledger("daily_list_send").await.len(),
+        before + 1,
+        "no auto row written"
+    );
+
+    // Two callers racing for one fresh approval: exactly one wins `Auto`.
+    let fresh = Uuid::new_v4();
+    let (a, b) = tokio::join!(
+        decide(&t.app.db.app, &SystemClock, "daily_list_send", fresh),
+        decide(&t.app.db.app, &SystemClock, "daily_list_send", fresh)
+    );
+    let wins = [a.unwrap(), b.unwrap()]
+        .iter()
+        .filter(|d| matches!(d, Decision::Auto { .. }))
+        .count();
+    assert_eq!(wins, 1);
+}
+
+async fn post_seen(t: &T, who: &crate::ss::test_support::TestAdmin, id: Uuid) -> TestResponse {
+    t.app
+        .as_admin(who)
+        .post(&format!("/api/ss/approvals/{id}/seen"), json!({}))
+        .await
+}
+
+/// Guard: "seen" needs the role that sees what needs a person, before anything is looked up.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn seen_needs_the_role_that_sees_what_needs_a_person() {
+    let t = T::new().await;
+    let known = t.approval();
+    let money = t.app.admin(Role::SeeMoney).await;
+    let run_the_day = t.app.admin(Role::RunTheDay).await;
+    assert_eq!(post_seen(&t, &money, known).await.status(), 403);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_approval_seen")
+        .fetch_one(&t.app.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+    assert_eq!(post_seen(&t, &run_the_day, known).await.status(), 200);
+    assert_eq!(post_seen(&t, &t.app.owner_admin, known).await.status(), 200);
+}
+
+/// Guard: "seen" needs an approval somebody owns, and writes nothing for any other id.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn seen_needs_an_approval_somebody_owns() {
+    let t = T::new().await;
+    let run_the_day = t.app.admin(Role::RunTheDay).await;
+    for who in [&run_the_day, &t.app.owner_admin] {
+        let res = post_seen(&t, who, Uuid::new_v4()).await;
+        assert_eq!(res.status(), 404, "{}", res.text());
+        assert_eq!(res.json()["error"], "unknown_approval");
+    }
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_approval_seen")
+        .fetch_one(&t.app.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0, "an unknown id leaves no row");
+
+    // Until the owning phases are wired in (the default wiring), nothing is known: every id is a 404.
+    let bare = TestApp::new().await;
+    let id = Uuid::new_v4();
+    let res = bare
+        .as_admin(&bare.owner_admin)
+        .post(&format!("/api/ss/approvals/{id}/seen"), json!({}))
+        .await;
+    assert_eq!(res.status(), 404);
+}
+
+/// Guard: `decide` waits for a withdrawal that is in flight, so trust that has just been taken back
+/// is not used for one more automatic approval.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn decide_waits_for_a_withdrawal_in_flight() {
+    let t = T::new().await;
+    t.set_mode("daily_list_send", "trusted").await;
+    // An edit that withdraws trust, not yet committed: it holds the mode row.
+    let mut withdrawing = t.app.db.app.begin().await.unwrap();
+    let done = record(
+        &mut withdrawing,
+        Outcome::new(
+            "daily_list_send",
+            Some(Uuid::new_v4()),
+            OutcomeKind::Edited,
+            t.ada(),
+            &SystemClock,
+        ),
+    )
+    .await
+    .unwrap();
+    assert!(done.withdrawn.is_some());
+    let pool = t.app.db.app.clone();
+    let mut asking = tokio::spawn(async move {
+        decide(&pool, &SystemClock, "daily_list_send", Uuid::new_v4())
+            .await
+            .unwrap()
+    });
+    // It cannot answer while the withdrawal is open.
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(500), &mut asking)
+            .await
+            .is_err(),
+        "decide answered before the withdrawal committed"
+    );
+    withdrawing.commit().await.unwrap();
+    // Now trust is back at "ask", so nothing goes ahead.
+    assert!(matches!(asking.await.unwrap(), Decision::Ask));
+}
+
+/// Guard: every trust path reads "now" from the clock, so the canary test clock moves them all.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_moved_clock_moves_every_trust_path() {
+    // Sixty days on: the hours-old seeded approvals fall outside the 30 day window.
+    let later = Utc::now() + Duration::days(60);
+    let clock = Arc::new(Fixed(later));
+    let t = T::wired(clock.clone()).await;
+    t.seed_clean("daily_list_send", 22).await;
+    assert_eq!(
+        t.row_of("daily_list_send").await["record"]["approvals"],
+        0,
+        "the window follows the clock"
+    );
+
+    // A mode change is stamped with the clock's time.
+    let res = t.set("small_change", "trusted").await;
+    assert_eq!(res.status(), 200);
+    let since: DateTime<Utc> = res.json()["since"].as_str().unwrap().parse().unwrap();
+    assert!(
+        (since - later).num_seconds().abs() <= 1,
+        "{since} vs {later}"
+    );
+
+    // An outcome is stamped with it, and so is an automatic approval.
+    let approval = Uuid::new_v4();
+    let outcome = Outcome::new(
+        "review_reply",
+        Some(approval),
+        OutcomeKind::Approved,
+        t.ada(),
+        clock.as_ref(),
+    );
+    assert_eq!(outcome.at, later);
+    record(&t.app.db.app, outcome).await.unwrap();
+    t.set_mode("daily_list_send", "trusted").await;
+    let id = Uuid::new_v4();
+    assert!(matches!(
+        decide(&t.app.db.app, clock.as_ref(), "daily_list_send", id)
+            .await
+            .unwrap(),
+        Decision::Auto { .. }
+    ));
+    let at: Vec<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT decided_at FROM ss_trust_ledger WHERE approval_id = ANY($1) ORDER BY id",
+    )
+    .bind(vec![approval, id])
+    .fetch_all(&t.app.db.owner)
+    .await
+    .unwrap();
+    assert_eq!(at.len(), 2);
+    assert!(at.iter().all(|a| (*a - later).num_seconds().abs() <= 1));
 }

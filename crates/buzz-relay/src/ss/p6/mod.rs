@@ -31,7 +31,11 @@ pub mod testmode;
 /// Earned trust and its withdrawal.
 pub mod trust;
 
+/// What the routes read from outside their own tables.
+mod wiring;
+
 pub use routes::routes;
+pub use wiring::Wiring;
 
 #[cfg(test)]
 mod scaffold_tests;

@@ -10,6 +10,7 @@
 //! read of the resolving row, one insert, and (only when trust is taken back) one update and one
 //! activity line.
 
+use buzz_core::ss::clock::Clock;
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sqlx::{Acquire, PgConnection, Postgres};
@@ -107,19 +108,20 @@ pub struct Outcome<'a> {
 }
 
 impl<'a> Outcome<'a> {
-    /// An outcome that happened now.
+    /// An outcome that happened now, as the clock says (the canary test clock moves it).
     pub fn new(
         approval_type: &'a str,
         approval: Option<Uuid>,
         kind: OutcomeKind,
         actor: Actor,
+        clock: &dyn Clock,
     ) -> Self {
         Self {
             approval_type,
             approval,
             kind,
             actor,
-            at: Utc::now(),
+            at: clock.now(),
         }
     }
 

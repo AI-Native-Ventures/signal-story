@@ -19,8 +19,12 @@ mod decide;
 mod ledger;
 mod tools;
 
+use async_trait::async_trait;
 use axum::Router;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use super::Wiring;
 
 pub use decide::{decide, decide_at, Decision};
 pub(crate) use ledger::setting_value;
@@ -31,7 +35,29 @@ pub const ACTION_MODE_CHANGED: &str = "trust.mode_changed";
 /// The activity action written when trust is taken back.
 pub const ACTION_WITHDRAWN: &str = "trust.withdrawn";
 
+/// Which approvals exist, as the phases that own them know it. Phase 6 keeps no approval record of
+/// its own, so "this card was opened" (`POST /api/ss/approvals/{id}/seen`) asks the owner before it
+/// writes anything: an id nobody owns is a 404 and no row.
+#[async_trait]
+pub trait ApprovalDirectory: Send + Sync {
+    /// Whether `approval_id` is an approval somebody owns.
+    async fn exists(&self, conn: &mut PgConnection, approval_id: Uuid) -> anyhow::Result<bool>;
+}
+
+/// The directory used until the owning phases are wired in (P6-T35): it knows no approval, so
+/// "seen" answers 404 and writes nothing. Failing closed keeps the table from filling with ids that
+/// belong to nothing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoApprovals;
+
+#[async_trait]
+impl ApprovalDirectory for NoApprovals {
+    async fn exists(&self, _conn: &mut PgConnection, _approval_id: Uuid) -> anyhow::Result<bool> {
+        Ok(false)
+    }
+}
+
 /// The admin routes of this area.
-pub fn routes(pool: PgPool) -> Router {
-    api::router(pool)
+pub fn routes(pool: PgPool, wiring: &Wiring) -> Router {
+    api::router(pool, wiring.clock.clone(), wiring.approvals.clone())
 }

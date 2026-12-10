@@ -17,6 +17,7 @@
 //! keyed statements.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -30,10 +31,12 @@ use sqlx::PgPool;
 use ss_p6_rules::trust::{self as rule, AlwaysAdmin, ApprovalType, Mode};
 use uuid::Uuid;
 
+use buzz_core::ss::clock::Clock;
 use buzz_core::ss::roles::Permission;
 use buzz_db::ss_p6::trust as store;
 
 use super::tools;
+use super::ApprovalDirectory;
 use super::ACTION_MODE_CHANGED;
 use crate::ss::activity::{self, Actor, Entry, Target};
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
@@ -43,6 +46,14 @@ const WITHDRAW_SETTING: &str = "trust.withdraw_to_spot_check";
 const SECONDS_IN_A_DAY: i64 = 86_400;
 /// The week the tiles cover.
 const WEEK_DAYS: i64 = 7;
+
+/// What every route here needs: the pool, where "now" comes from and who knows the approvals.
+#[derive(Clone)]
+struct Ctx {
+    pool: PgPool,
+    clock: Arc<dyn Clock>,
+    approvals: Arc<dyn ApprovalDirectory>,
+}
 
 fn unprocessable(code: &'static str, message: &'static str) -> ApiError {
     ApiError {
@@ -65,16 +76,22 @@ async fn int_setting(conn: &mut sqlx::PgConnection, key: &str) -> Result<i64, Ap
     Ok(super::setting_value(conn, key).await?.as_i64().unwrap_or(0))
 }
 
-/// "Ready to trust": at least `earn` approvals in the window and nothing changed, undone or
-/// complained about in it. The same answer as `ss_p6_rules::trust::fold` (a test compares them).
-pub(super) fn ready(fold: &store::TypeFold, earn: i64) -> bool {
-    fold.approvals >= earn.max(1) && fold.changed == 0 && fold.undone == 0 && fold.complaints == 0
+/// "Ready to trust": at least `earn` approvals in the window, nothing changed, undone or complained
+/// about in it, and the kind is not trusted already. The same answer as
+/// `ss_p6_rules::trust::ready_to_trust` over `fold` (a test compares them).
+pub(super) fn ready(fold: &store::TypeFold, earn: i64, mode: Mode) -> bool {
+    fold.approvals >= earn.max(1)
+        && fold.changed == 0
+        && fold.undone == 0
+        && fold.complaints == 0
+        && mode != Mode::Trusted
 }
 
 // ---- GET /api/ss/trust ----------------------------------------------------------------------------
 
-async fn get_trust(State(pool): State<PgPool>, _me: CurrentAdmin) -> Result<Json<Value>, ApiError> {
-    let now = Utc::now();
+async fn get_trust(State(ctx): State<Ctx>, _me: CurrentAdmin) -> Result<Json<Value>, ApiError> {
+    let now = ctx.clock.now();
+    let pool = ctx.pool.clone();
     let mut conn = pool.acquire().await?;
     let types = store::list_types(&mut conn).await?;
     let modes: HashMap<String, Mode> = store::modes(&mut conn)
@@ -114,7 +131,7 @@ async fn get_trust(State(pool): State<PgPool>, _me: CurrentAdmin) -> Result<Json
         let default_mode =
             ApprovalType::from_key(&kind.key).map_or(Mode::Ask, ApprovalType::default_mode);
         let mode = modes.get(&kind.key).copied().unwrap_or(default_mode);
-        let is_ready = ready(&fold, earn);
+        let is_ready = ready(&fold, earn, mode);
         week_approvals += fold.week_approvals;
         week_changed += fold.week_changed;
         ready_count += i64::from(is_ready);
@@ -168,7 +185,7 @@ struct ModeBody {
 }
 
 async fn put_mode(
-    State(pool): State<PgPool>,
+    State(ctx): State<Ctx>,
     me: CurrentAdmin,
     Path(key): Path<String>,
     body: Bytes,
@@ -180,7 +197,8 @@ async fn put_mode(
     let mode = Mode::parse(&mode)
         .ok_or_else(|| unprocessable("bad_mode", "The mode is ask, spot_check or trusted."))?;
 
-    let now = Utc::now();
+    let now = ctx.clock.now();
+    let pool = ctx.pool.clone();
     let mut tx = pool.begin().await?;
     let kind = store::type_by_key(&mut tx, &key).await?.ok_or(ApiError {
         status: StatusCode::NOT_FOUND,
@@ -246,11 +264,12 @@ struct WithdrawBody {
 }
 
 async fn put_withdraw_to(
-    State(pool): State<PgPool>,
+    State(ctx): State<Ctx>,
     me: CurrentAdmin,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     require(&me, Permission::ChangeAgentInstructions)?;
+    let pool = ctx.pool.clone();
     let WithdrawBody { spot_check } = serde_json::from_slice(&body).map_err(|_| {
         ApiError::bad_request("bad_body", "Send the choice as {\"spotCheck\": true}.")
     })?;
@@ -274,21 +293,35 @@ async fn put_withdraw_to(
 // ---- POST /api/ss/approvals/{id}/seen -----------------------------------------------------------------
 
 async fn post_seen(
-    State(pool): State<PgPool>,
+    State(ctx): State<Ctx>,
     me: CurrentAdmin,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    // Whoever may see what needs a person may note that a card was opened. A See money admin may not.
+    require(&me, Permission::SeeHomePipelineNeeds)?;
     let id = Uuid::parse_str(&id)
         .map_err(|_| ApiError::bad_request("bad_id", "That is not an approval id."))?;
-    let mut conn = pool.acquire().await?;
-    let seen = store::mark_seen(&mut conn, id, Utc::now(), me.id).await?;
+    let mut conn = ctx.pool.acquire().await?;
+    if !ctx
+        .approvals
+        .exists(&mut conn, id)
+        .await
+        .map_err(internal)?
+    {
+        return Err(ApiError {
+            status: StatusCode::NOT_FOUND,
+            code: "unknown_approval",
+            message: "There is no approval with that id.",
+        });
+    }
+    let seen = store::mark_seen(&mut conn, id, ctx.clock.now(), me.id).await?;
     Ok(Json(json!({"approvalId": id, "seenAt": rfc3339(seen)})))
 }
 
 // ---- GET /api/ss/agents/tools -------------------------------------------------------------------------
 
-async fn get_tools(State(pool): State<PgPool>, _me: CurrentAdmin) -> Result<Json<Value>, ApiError> {
-    let mut conn = pool.acquire().await?;
+async fn get_tools(State(ctx): State<Ctx>, _me: CurrentAdmin) -> Result<Json<Value>, ApiError> {
+    let mut conn = ctx.pool.acquire().await?;
     let modes: HashMap<String, Mode> = store::modes(&mut conn)
         .await?
         .into_iter()
@@ -311,12 +344,20 @@ async fn get_tools(State(pool): State<PgPool>, _me: CurrentAdmin) -> Result<Json
 }
 
 /// The trust routes. The static `withdraw-to` segment wins over the `{type}` capture.
-pub(super) fn router(pool: PgPool) -> Router {
+pub(super) fn router(
+    pool: PgPool,
+    clock: Arc<dyn Clock>,
+    approvals: Arc<dyn ApprovalDirectory>,
+) -> Router {
     Router::new()
         .route("/api/ss/trust", get(get_trust))
         .route("/api/ss/trust/withdraw-to", put(put_withdraw_to))
         .route("/api/ss/trust/{approval_type}", put(put_mode))
         .route("/api/ss/approvals/{id}/seen", post(post_seen))
         .route("/api/ss/agents/tools", get(get_tools))
-        .with_state(pool)
+        .with_state(Ctx {
+            pool,
+            clock,
+            approvals,
+        })
 }

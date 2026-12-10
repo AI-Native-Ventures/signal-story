@@ -303,3 +303,15 @@ fn change_undo_or_complaint_takes_trust_back() {
         Mode::SpotCheck
     );
 }
+
+#[test]
+fn a_kind_already_trusted_is_never_ready_to_trust() {
+    use ss_p6_rules::trust::ready_to_trust;
+    let clean_record = fold(&clean(31), NOW, 30, 20);
+    assert!(clean_record.ready);
+    assert!(ready_to_trust(&clean_record, Mode::Ask));
+    assert!(ready_to_trust(&clean_record, Mode::SpotCheck));
+    assert!(!ready_to_trust(&clean_record, Mode::Trusted));
+    let short = fold(&clean(19), NOW, 30, 20);
+    assert!(!ready_to_trust(&short, Mode::Ask));
+}

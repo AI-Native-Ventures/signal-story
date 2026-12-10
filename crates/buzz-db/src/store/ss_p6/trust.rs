@@ -82,6 +82,18 @@ pub async fn mode_for_update(
         .await
 }
 
+/// A kind's mode under a share lock: waits for a withdrawal that is in flight (it holds the row for
+/// update) and keeps the mode from changing until the transaction ends.
+pub async fn mode_for_share(
+    conn: &mut PgConnection,
+    key: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT mode FROM ss_trust WHERE approval_type = $1 FOR SHARE")
+        .bind(key)
+        .fetch_optional(&mut *conn)
+        .await
+}
+
 /// A kind's mode without a lock.
 pub async fn mode_of(conn: &mut PgConnection, key: &str) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar("SELECT mode FROM ss_trust WHERE approval_type = $1")

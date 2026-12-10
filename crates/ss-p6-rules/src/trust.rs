@@ -340,6 +340,12 @@ pub fn fold(rows: &[Row], now: i64, window_days: u32, earn_n: u32) -> TypeRecord
     r
 }
 
+/// Whether to offer "trust it" for a kind: its record is ready and it is not trusted already. A kind in
+/// `Ask` or `SpotCheck` with a clean record is ready; a kind already `Trusted` never is, however clean.
+pub fn ready_to_trust(record: &TypeRecord, mode: Mode) -> bool {
+    record.ready && mode != Mode::Trusted
+}
+
 /// The mode a kind starts in, as a free function: `default_mode(kind)` is `kind.default_mode()`.
 pub fn default_mode(kind: ApprovalType) -> Mode {
     kind.default_mode()

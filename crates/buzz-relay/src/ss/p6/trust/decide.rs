@@ -13,6 +13,7 @@
 //! and ask the admin when that says so. A `Decision::Auto` here is never enough on its own for a
 //! purchase.
 
+use buzz_core::ss::clock::Clock;
 use chrono::{DateTime, Utc};
 use sqlx::{Acquire, Postgres};
 use ss_p6_rules::trust::{self as rule, Kind, Mode};
@@ -22,23 +23,28 @@ pub use ss_p6_rules::trust::Decision;
 
 use super::ledger::{int_setting, TrustError};
 
-/// Decide one ask now. See [`decide_at`].
+/// Decide one ask now, as the clock says. See [`decide_at`].
 pub async fn decide<'c, A>(
     db: A,
+    clock: &dyn Clock,
     approval_type: &str,
     approval_id: Uuid,
 ) -> Result<Decision, TrustError>
 where
     A: Acquire<'c, Database = Postgres>,
 {
-    decide_at(db, approval_type, approval_id, Utc::now()).await
+    decide_at(db, approval_type, approval_id, clock.now()).await
 }
 
 /// Decide one ask as of `now`. `db` may be a pool or the caller's transaction; a `Decision::Auto`
 /// leaves one `auto_approved` ledger row that commits or rolls back with the caller's transaction.
 ///
-/// Asking twice about the same approval is harmless: the second call finds the approval already
-/// resolved, writes nothing, and returns the answer the rule gives now.
+/// Only one caller wins `Auto` for an approval. If the approval already has its resolving row (a
+/// person approved or rejected it, or an earlier call went ahead on its own) nothing is written and
+/// the answer is `Ask`, so a retry or a second caller can never go ahead on something already decided.
+///
+/// The mode is read under a share lock, so a withdrawal that is committing at the same moment is
+/// waited for: trust that has just been taken back is never used for one more automatic approval.
 pub async fn decide_at<'c, A>(
     db: A,
     approval_type: &str,
@@ -54,15 +60,24 @@ where
         None => return Ok(Decision::Ask),
     };
     let mut tx = db.begin().await?;
-    let mode = buzz_db::ss_p6::trust::mode_of(&mut tx, approval_type)
+    let mode = buzz_db::ss_p6::trust::mode_for_share(&mut tx, approval_type)
         .await?
         .map_or_else(|| kind.default_mode(), |stored| Mode::from_stored(&stored));
     let spot_every =
         u64::try_from(int_setting(&mut tx, "trust.spot_check_every").await?).unwrap_or(0);
     let decision = rule::decide(kind, mode, approval_id, spot_every);
-    if matches!(decision, Decision::Auto { .. }) {
-        buzz_db::ss_p6::trust::insert_auto_ledger(&mut tx, approval_type, approval_id, now).await?;
-    }
+    let decision = if matches!(decision, Decision::Auto { .. }) {
+        let wrote =
+            buzz_db::ss_p6::trust::insert_auto_ledger(&mut tx, approval_type, approval_id, now)
+                .await?;
+        if wrote.is_some() {
+            decision
+        } else {
+            Decision::Ask
+        }
+    } else {
+        decision
+    };
     tx.commit().await?;
     Ok(decision)
 }
