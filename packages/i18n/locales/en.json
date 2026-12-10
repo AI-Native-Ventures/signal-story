@@ -1710,6 +1710,150 @@
         "posted": "Posted {time}",
         "due": "Due"
       }
+    },
+    "revenue": {
+      "title": "Revenue",
+      "periodLabel": "Cycle: {period}",
+      "export": "Export",
+      "exportFailed": "The export did not finish. Try again.",
+      "tabs": {
+        "label": "Revenue pages",
+        "overview": "Overview",
+        "leaving": "Leaving",
+        "credits": "Credits and refunds"
+      },
+      "tiles": {
+        "monthlyMoney": "Money each month",
+        "up": "Up {amount} on {month}",
+        "down": "Down {amount} on {month}",
+        "same": "Same as {month}",
+        "collected": "Collected this cycle",
+        "collectedCaption": "{run} on {date}, {since} since",
+        "nextRun": "Next run, {date}",
+        "nextRunCaption": "All {count} clients",
+        "failed": "Failed",
+        "failedCaption": "{count} clients",
+        "youKeep": "You keep",
+        "youKeepCaption": "After commission and credits"
+      },
+      "chart": {
+        "title": "Money each month",
+        "rangeLabel": "Period shown",
+        "grainLabel": "Group by",
+        "range": {
+          "twelve_months": "12 months",
+          "this_year": "This year",
+          "last_year": "Last year",
+          "all_time": "All time"
+        },
+        "grain": {
+          "months": "Months",
+          "quarters": "Quarters",
+          "years": "Years"
+        },
+        "summary": "Money each month, {from} to {to}"
+      },
+      "waterfall": {
+        "start": "Start of {month}",
+        "newClients": "New clients",
+        "addOns": "Add-ons",
+        "cancelled": "Cancelled",
+        "now": "Now"
+      },
+      "sources": {
+        "title": "Where it comes from",
+        "plan": "{price} plan",
+        "addOns": "Add-ons",
+        "clients": "{count} clients",
+        "entrepreneurs": "Closed by entrepreneurs",
+        "alone": "Signed up alone",
+        "friend": "Told by a friend",
+        "website": "From the website"
+      },
+      "cycle": {
+        "title": "This cycle",
+        "lastRun": "{date} run",
+        "fromClients": "from {count} clients",
+        "since": "First payments since",
+        "newClients": "{count} new clients, part month",
+        "failedOn": "Failed on {date}",
+        "clients": "{count} clients",
+        "nextRun": "{date} run",
+        "dueFrom": "due from {count} clients"
+      },
+      "failed": {
+        "title": "Failed payments",
+        "seeAll": "See all {count}",
+        "stage": {
+          "retrying": "Retrying",
+          "being_called": "Being called",
+          "paused": "Paused",
+          "taken_down": "Taken down"
+        }
+      },
+      "out": {
+        "title": "Going out",
+        "seePayouts": "See payouts",
+        "commission": "Entrepreneur commission",
+        "supportPay": "Entrepreneur support pay",
+        "friendCredits": "Friend credits used"
+      },
+      "years": {
+        "title": "Year by year",
+        "soFar": "So far",
+        "columns": {
+          "year": "Year",
+          "collected": "Collected",
+          "monthly": "Monthly money at year end",
+          "clients": "Clients at year end",
+          "joined": "Joined",
+          "left": "Left",
+          "stayed": "Stayed"
+        }
+      },
+      "payments": {
+        "filterLabel": "Show payments",
+        "filters": {
+          "all": "All payments",
+          "paid": "Paid",
+          "due": "Due",
+          "failed": "Failed"
+        },
+        "searchLabel": "Search payments",
+        "searchPlaceholder": "Client or invoice number",
+        "planLabel": "Plan",
+        "anyPlan": "Any plan",
+        "methodLabel": "Payment method",
+        "anyMethod": "Any method",
+        "tableLabel": "Payments",
+        "columns": {
+          "date": "Date",
+          "client": "Client",
+          "for": "For",
+          "amount": "Amount",
+          "method": "Paid with",
+          "status": "Status",
+          "action": "Action"
+        },
+        "for": {
+          "firstPayment": "First payment, {days} of {of} days",
+          "plan": "{price} plan",
+          "withAddOn": "{plan}, {count} add-on",
+          "withAddOns": "{plan}, {count} add-ons"
+        },
+        "method": {
+          "card": "Card",
+          "debitOrder": "Debit order"
+        },
+        "status": {
+          "paid": "Paid",
+          "due": "Due",
+          "failed": "Failed"
+        },
+        "invoice": "Invoice",
+        "invoiceFailed": "Could not get the invoice. Try again.",
+        "open": "Open"
+      }
     }
   }
 }

@@ -2,7 +2,6 @@ import { t } from "@signal-story/i18n";
 import {
   AdminNav,
   AdminShell,
-  Avatar,
   Badge,
   Breadcrumb,
   Button,
@@ -15,6 +14,7 @@ import {
   navigateClick,
 } from "@signal-story/ui";
 import type { CSSProperties, MouseEvent } from "react";
+import { ClientCell } from "./ClientCell.tsx";
 import { GuardedButton } from "./GuardedButton.tsx";
 import {
   type PostQueueVm,
@@ -38,11 +38,6 @@ const ACTIONS: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
   gap: "var(--ss-space-10)",
-};
-const CLIENT: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "var(--ss-space-12)",
 };
 
 export type PostQueueScreenProps = {
@@ -167,12 +162,7 @@ export function PostQueueScreen({
             id: row.id,
             cells: {
               time: <b>{row.time}</b>,
-              client: (
-                <span style={CLIENT}>
-                  <Avatar initials={row.initials} size={36} shape="square" />
-                  <b>{row.client}</b>
-                </span>
-              ),
+              client: <ClientCell name={row.client} initials={row.initials} />,
               post: row.post,
               where: t(WHERE_KEY[row.where]),
               access: (
