@@ -5,7 +5,8 @@
 //   - an English key has no French key,
 //   - the {placeholders} of a French value differ from the English ones,
 //   - a French value holds an em-dash (U+2014),
-//   - a French value is identical to the English one, for a key not on the allow list.
+//   - a French value is identical to the English one, for a key not on the allow list,
+//   - a French key has no English key (a leftover after a rename or removal).
 //
 // The allow list is locales/fr/allow-identical.txt: one key per line, "prefix.*" for a whole group,
 // "#" starts a comment. With no French file at all it says "no French catalogue yet" and exits 0,
@@ -162,6 +163,7 @@ function main() {
     }
   }
   for (const [key, french] of fr) {
+    if (!en.has(key)) problems.push([key, "French key has no English key"]);
     if (french.includes(EM_DASH))
       problems.push([key, "French text holds an em-dash"]);
   }

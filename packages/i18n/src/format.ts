@@ -4,7 +4,8 @@ import { languageOf } from "./plural.ts";
 // whatever zone the machine is set to.
 const ZONE = "Africa/Johannesburg";
 
-const THIN_SPACE = " "; // narrow no-break space, the French thousands separator
+// Narrow no-break space, the French thousands separator. Built from the code point so the file holds no literal one.
+const THIN_SPACE = String.fromCodePoint(0x202f);
 
 /**
  * Money from whole cents, with the rand sign in front: R1,500 and R1,500.50 in English,
@@ -75,7 +76,25 @@ const MONTHS = {
 
 // A full timestamp with a zone. Text with no zone would be read in the machine's zone, so it is refused.
 const TIMESTAMP =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** True when the written date and time exist: Date alone rolls 30 February over to 2 March. */
+function exists(match: RegExpExecArray): boolean {
+  const [year, month, day, hour, minute, second] = match
+    .slice(1)
+    .map((digits) => (digits === undefined ? 0 : Number(digits)));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return (
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= lengths[month - 1] &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59
+  );
+}
 
 const parts = new Intl.DateTimeFormat("en-US", {
   timeZone: ZONE,
@@ -97,8 +116,9 @@ type Wall = {
 
 /** The calendar and clock reading in Johannesburg for an instant. */
 function wallClock(iso: string): Wall {
+  const match = TIMESTAMP.exec(iso);
   const date = new Date(iso);
-  if (!TIMESTAMP.test(iso) || Number.isNaN(date.getTime())) {
+  if (match === null || !exists(match) || Number.isNaN(date.getTime())) {
     throw new Error(`invalid timestamp: ${iso}`);
   }
   const wall: Record<string, number> = {};

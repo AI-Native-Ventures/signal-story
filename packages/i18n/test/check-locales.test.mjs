@@ -80,6 +80,17 @@ test("check:fr catches untranslated copy that is not on the allow list", () => {
   );
 });
 
+test("check:fr catches a French key that has no English key", () => {
+  const r = run(join(fixtures, "extra-key"));
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /greeting\.welcome: French key has no English key/);
+  assert.equal(
+    r.lines.filter((l) => !l.startsWith("check:fr")).length,
+    1,
+    r.out,
+  );
+});
+
 test("the allow list is what lets brand.name stay identical", () => {
   const dir = mkdtempSync(join(tmpdir(), "ss-check-fr-"));
   try {

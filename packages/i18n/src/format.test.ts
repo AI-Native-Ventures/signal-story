@@ -3,11 +3,14 @@ import { test } from "node:test";
 import { formatDate, formatMoney, formatTime } from "./format.ts";
 import { plural } from "./plural.ts";
 
+// Narrow no-break space, the French thousands separator (built from the code point, never typed).
+const NNBSP = String.fromCodePoint(0x202f);
+
 test("money", () => {
   assert.equal(formatMoney(150000, "en"), "R1,500");
   assert.equal(formatMoney(150050, "en"), "R1,500.50");
-  assert.equal(formatMoney(150000, "fr"), "R1 500"); // narrow no-break space
-  assert.equal(formatMoney(150050, "fr"), "R1 500,50");
+  assert.equal(formatMoney(150000, "fr"), `R1${NNBSP}500`);
+  assert.equal(formatMoney(150050, "fr"), `R1${NNBSP}500,50`);
 });
 
 test("money edge cases", () => {
@@ -15,11 +18,11 @@ test("money edge cases", () => {
   assert.equal(formatMoney(5, "en"), "R0.05");
   assert.equal(formatMoney(5, "fr"), "R0,05");
   assert.equal(formatMoney(99900, "fr"), "R999");
-  assert.equal(formatMoney(100000, "fr"), "R1 000");
+  assert.equal(formatMoney(100000, "fr"), `R1${NNBSP}000`);
   assert.equal(formatMoney(123456789, "en"), "R1,234,567.89");
-  assert.equal(formatMoney(123456789, "fr"), "R1 234 567,89");
+  assert.equal(formatMoney(123456789, "fr"), `R1${NNBSP}234${NNBSP}567,89`);
   assert.equal(formatMoney(-150050, "en"), "-R1,500.50");
-  assert.equal(formatMoney(-150000, "fr"), "-R1 500");
+  assert.equal(formatMoney(-150000, "fr"), `-R1${NNBSP}500`);
   assert.equal(formatMoney(-5, "en"), "-R0.05");
 });
 
@@ -37,7 +40,7 @@ test("money refuses a value that is not whole cents", () => {
 });
 
 test("a locale tag with a region uses its language, an unknown language is refused", () => {
-  assert.equal(formatMoney(150050, "fr-ZA"), "R1 500,50");
+  assert.equal(formatMoney(150050, "fr-ZA"), `R1${NNBSP}500,50`);
   assert.equal(formatMoney(150050, "en-ZA"), "R1,500.50");
   assert.throws(() => formatMoney(100, "de"), /unsupported locale: de/);
   assert.throws(() => formatDate("2026-12-09T22:00:00Z", "de"), /unsupported/);
@@ -84,6 +87,32 @@ test("dates and times refuse text that is not a full timestamp with a zone", () 
   // No zone designator would be read in the machine's zone, so it is refused.
   assert.throws(() => formatTime("2026-12-09T06:20:00"), /invalid timestamp/);
   assert.throws(() => formatTime("2026-13-45T06:20:00Z"), /invalid timestamp/);
+});
+
+test("dates that do not exist are refused, not rolled over", () => {
+  assert.throws(
+    () => formatDate("2026-02-30T10:00:00Z", "en"),
+    /invalid timestamp/,
+  );
+  assert.throws(() => formatTime("2026-02-30T10:00:00Z"), /invalid timestamp/);
+  // 2026 is not a leap year.
+  assert.throws(
+    () => formatDate("2026-02-29T10:00:00Z", "fr"),
+    /invalid timestamp/,
+  );
+  assert.throws(
+    () => formatDate("2026-04-31T10:00:00Z", "en"),
+    /invalid timestamp/,
+  );
+  assert.throws(
+    () => formatDate("1900-02-29T10:00:00Z", "en"),
+    /invalid timestamp/,
+  );
+  assert.throws(() => formatTime("2026-12-09T24:00:00Z"), /invalid timestamp/);
+  assert.throws(() => formatTime("2026-12-09T06:60:00Z"), /invalid timestamp/);
+  // 2028 and 2000 are leap years.
+  assert.equal(formatDate("2028-02-29T10:00:00Z", "en"), "Tuesday 29 February");
+  assert.equal(formatDate("2000-02-29T10:00:00Z", "fr"), "mardi 29 février");
 });
 
 test("french treats 0 as singular", () => {
