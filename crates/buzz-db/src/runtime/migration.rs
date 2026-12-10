@@ -594,6 +594,8 @@ mod postgres_tests {
             "ss_payout_lines",
             "ss_entrepreneur_alerts",
             "ss_client_notes",
+            "ss_agent_placements",
+            "ss_computer_presence",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
