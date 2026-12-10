@@ -116,7 +116,7 @@
     "assetPath": {
       "type": "string",
       "maxLength": 200,
-      "pattern": "^assets/[a-z0-9][a-z0-9_./-]*\\.(png|jpg|jpeg|webp|avif|gif)$",
+      "pattern": "^assets/[a-z0-9][a-z0-9_./-]*\\.(png|jpg|jpeg|webp|gif)$",
       "not": { "pattern": "\\.\\." }
     },
     "check": {

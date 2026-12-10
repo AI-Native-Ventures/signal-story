@@ -1,0 +1,87 @@
+{
+  "needsCount": 5,
+  "tabs": {
+    "now": 3,
+    "approvals": 16
+  },
+  "day": "Today",
+  "rows": [
+    {
+      "id": "run-nomsa",
+      "time": "13:40",
+      "agent": "publisher",
+      "did": "Scheduled 3 posts for Nomsa Beauty",
+      "site": "Meta",
+      "outcome": "Approved",
+      "outcomeTone": "success"
+    },
+    {
+      "id": "run-sbu-review",
+      "time": "12:15",
+      "agent": "success",
+      "did": "Answered a review for Sbu's Car Wash",
+      "site": "Google",
+      "outcome": "You edited",
+      "outcomeTone": "success"
+    },
+    {
+      "id": "run-jabus",
+      "time": "11:02",
+      "agent": "designer",
+      "did": "Bought jabustyres.co.za for R99",
+      "site": "Registrar",
+      "outcome": "From the balance",
+      "outcomeTone": "success"
+    },
+    {
+      "id": "run-khaya",
+      "time": "10:30",
+      "agent": "publisher",
+      "did": "Tried to post for Khaya Locksmith",
+      "site": "Meta",
+      "outcome": "No Instagram access",
+      "outcomeTone": "danger"
+    },
+    {
+      "id": "run-leads",
+      "time": "08:10",
+      "agent": "scout",
+      "did": "Read 34 lead pages",
+      "site": "Lead pages",
+      "outcome": "Done",
+      "outcomeTone": "success"
+    }
+  ],
+  "open": {
+    "id": "run-nomsa",
+    "title": "Scheduled 3 posts for Nomsa Beauty",
+    "outcome": "Done",
+    "outcomeTone": "success",
+    "steps": [
+      {
+        "title": "Opened the planner",
+        "time": "13:38"
+      },
+      {
+        "title": "Chose the Nomsa Beauty page",
+        "time": "13:38"
+      },
+      {
+        "title": "Added 3 posts",
+        "time": "13:39"
+      },
+      {
+        "title": "You approved",
+        "time": "13:40"
+      },
+      {
+        "title": "Scheduled",
+        "time": "13:40"
+      }
+    ],
+    "took": "2 minutes",
+    "approvedBy": "You, on your phone",
+    "savedOn": "Nomsa Beauty, next week's posts",
+    "clientSees": "Scheduled, in her Posts tab"
+  }
+}

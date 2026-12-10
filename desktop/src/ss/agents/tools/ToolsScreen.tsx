@@ -8,10 +8,10 @@ import {
   CheckBadge,
   PageTitle,
   Table,
+  VisuallyHidden,
 } from "@signal-story/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { AgentsSubNav } from "../AgentsSubNav.tsx";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import type { ToolAccess, ToolsVm } from "./ToolsScreen.vm.ts";
 
 // admin/AgentTools: which agent may use which tool. A read-only grid: a tick where it may, "Asks you" where it may after
