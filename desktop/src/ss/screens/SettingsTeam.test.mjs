@@ -115,28 +115,118 @@ test("editing three rows, Undo puts all three back, Save sends ONE call with exa
   ]);
 });
 
-test("every choice row sends the stored word", async () => {
+// Every choice row, both ways: the stored words the server keeps. Round one starts from the board and clicks the other pill of each
+// row; round two starts from those other words and clicks back. Each goes through Save and the one onSave payload.
+const CHOICES = [
+  ["apply.who_can_apply", "anyone", "Anyone", "invited", "Invited people only"],
+  [
+    "entrepreneurs.approval_by",
+    "admin",
+    "You",
+    "agent_clear",
+    "An agent, for the clear ones",
+  ],
+  [
+    "entrepreneurs.break_pay",
+    "nothing",
+    "Nothing for those days",
+    "normal",
+    "As normal",
+  ],
+  [
+    "entrepreneurs.cover_paid_when",
+    "work_days",
+    "Only on days they did work",
+    "every_day",
+    "Every day",
+  ],
+  [
+    "entrepreneurs.cover_pays",
+    "absent_earns",
+    "What the absent person earns on that client",
+    "support_only",
+    "Support pay only",
+  ],
+  [
+    "entrepreneurs.leave_commission",
+    "stops",
+    "Stops at once",
+    "carries_on",
+    "Carries on",
+  ],
+  [
+    "entrepreneurs.leave_clients_to",
+    "another",
+    "Another entrepreneur",
+    "success",
+    "Success",
+  ],
+];
+
+const PAGE_ORDER = [
+  "apply.who_can_apply",
+  "entrepreneurs.approval_by",
+  "entrepreneurs.break_pay",
+  "entrepreneurs.cover_paid_when",
+  "entrepreneurs.cover_pays",
+  "entrepreneurs.leave_commission",
+  "entrepreneurs.leave_clients_to",
+];
+const order = (key) => PAGE_ORDER.indexOf(key);
+
+async function saveByClicking(startWith, clickLabel) {
   const saves = [];
+  const vm = { ...fixture(), unsaved: false };
+  vm.values = { ...vm.values, ...startWith };
   const view = await show({
-    vm: { ...fixture(), unsaved: false },
-    onChange: (change) => saves.push(change),
+    vm,
+    onSave: (changes) => {
+      saves.push(changes);
+    },
   });
-  for (const [label, key, value] of [
-    ["Invited people only", "apply.who_can_apply", "invited"],
-    [
-      "An agent, for the clear ones",
-      "entrepreneurs.approval_by",
-      "agent_clear",
-    ],
-    ["As normal", "entrepreneurs.break_pay", "normal"],
-    ["Every day", "entrepreneurs.cover_paid_when", "every_day"],
-    ["Support pay only", "entrepreneurs.cover_pays", "support_only"],
-    ["Carries on", "entrepreneurs.leave_commission", "carries_on"],
-    ["Success", "entrepreneurs.leave_clients_to", "success"],
-  ]) {
-    await click(view.getByText(label));
-    assert.deepEqual(saves.at(-1), { key, value }, label);
-  }
+  for (const label of clickLabel) await click(view.getByText(label));
+  await click(view.getByText("Save changes"));
+  await flush();
+  assert.equal(saves.length, 1, "one request");
+  (await import("@testing-library/react")).cleanup();
+  return saves[0];
+}
+
+test("every choice row sends its stored word through Save: anyone, invited, nothing, normal, work_days, every_day, stops, carries_on, another, success (and admin, agent_clear, absent_earns, support_only)", async () => {
+  const forward = await saveByClicking(
+    {},
+    CHOICES.map((c) => c[4]),
+  );
+  assert.deepEqual(
+    forward,
+    CHOICES.map((c) => ({ key: c[0], value: c[3] })).sort(
+      (x, y) => order(x.key) - order(y.key),
+    ),
+  );
+  const back = await saveByClicking(
+    Object.fromEntries(CHOICES.map((c) => [c[0], c[3]])),
+    CHOICES.map((c) => c[2]),
+  );
+  assert.deepEqual(
+    back,
+    CHOICES.map((c) => ({ key: c[0], value: c[1] })).sort(
+      (x, y) => order(x.key) - order(y.key),
+    ),
+  );
+  const words = new Set([...forward, ...back].map((c) => c.value));
+  for (const word of [
+    "anyone",
+    "invited",
+    "nothing",
+    "normal",
+    "work_days",
+    "every_day",
+    "stops",
+    "carries_on",
+    "another",
+    "success",
+  ])
+    assert.ok(words.has(word), `${word} was sent`);
 });
 
 test("Most active at once: 0 and 101 show the error and block Save, 6 clears it", async () => {

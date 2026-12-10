@@ -54,7 +54,7 @@ const editing = () => ({ ...fixture(), unsaved: false });
 const mustPass = (view, step) =>
   view.getByRole("switch", { name: `Must pass ${step}` });
 
-test("five steps in the board's order with their details, and Must pass on for all", async () => {
+test("five steps in the ui-refs board order (R109: not the portal order) with their details, and Must pass on for all", async () => {
   const view = await show();
   const titles = [
     "What we sell and what it costs",
