@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -37,6 +38,9 @@ async function fakeNode(body) {
 }
 
 const noFind = async () => null;
+/** What readCodexAccount resolves with for a signed in and for a signed out Codex. */
+const signedIn = async () => ({ account: { type: "chatgpt" }, limits: null });
+const signedOut = async () => ({ account: null, limits: null });
 
 test("signed in and answering", posixOnly, async () => {
   const s = await checkRunner({
@@ -51,6 +55,7 @@ test("signed in and answering", posixOnly, async () => {
 test("signed in and answering on both platforms", async () => {
   const s = await checkRunner({
     runner: "codex",
+    readAccount: signedIn,
     ...(await fakeNode('console.log("OK");')),
   });
   assert.deepEqual(
@@ -205,6 +210,7 @@ test(
     const codexArgs = next("args");
     await checkRunner({
       runner: "codex",
+      readAccount: signedIn,
       bin: await fake(`printf '%s\\n' "$@" > "${codexArgs}"\necho OK`),
     });
     const codex = (await readFile(codexArgs, "utf8")).trimEnd().split("\n");
@@ -242,7 +248,7 @@ test("the runner gets only PATH and HOME", posixOnly, async () => {
   assert.ok(lines.some((l) => l === `HOME=${os.homedir()}`));
 });
 
-test("on Windows the runner gets USERPROFILE, not HOME", async () => {
+test("on Windows the runner gets USERPROFILE and the system variables, never a key", async () => {
   const seen = next("env");
   const { bin, binArgs } = await fakeNode(
     `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(Object.keys(process.env).map((k) => k.toUpperCase()).sort()));\nconsole.log("OK");`,
@@ -253,14 +259,45 @@ test("on Windows the runner gets USERPROFILE, not HOME", async () => {
     binArgs,
     platform: "win32",
     home: "C:\\Users\\ada",
-    env: { PATH: process.env.PATH, USERPROFILE: "C:\\Users\\ada", SECRET: "x" },
+    env: {
+      PATH: process.env.PATH,
+      USERPROFILE: "C:\\Users\\ada",
+      // Windows spells these any way it likes: they are found without regard to case.
+      SYSTEMROOT: "C:\\Windows",
+      windir: "C:\\Windows",
+      Temp: "C:\\Users\\ada\\AppData\\Local\\Temp",
+      TMP: "C:\\Users\\ada\\AppData\\Local\\Temp",
+      APPDATA: "C:\\Users\\ada\\AppData\\Roaming",
+      LOCALAPPDATA: "C:\\Users\\ada\\AppData\\Local",
+      SECRET: "x",
+      ANTHROPIC_API_KEY: "sk-fake-not-a-real-key",
+      OPENAI_API_KEY: "sk-fake-not-a-real-key",
+      CODEX_API_KEY: "sk-fake-not-a-real-key",
+      GITHUB_TOKEN: "ghp-fake",
+    },
   });
   assert.equal(s.detail, "ok");
   const names = JSON.parse(await readFile(seen, "utf8"));
-  assert.ok(names.includes("PATH"));
-  assert.ok(names.includes("USERPROFILE"));
-  assert.ok(!names.includes("SECRET"));
-  assert.ok(!names.includes("HOME"));
+  for (const wanted of [
+    "PATH",
+    "USERPROFILE",
+    "SYSTEMROOT",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "APPDATA",
+    "LOCALAPPDATA",
+  ])
+    assert.ok(names.includes(wanted), `${wanted} is passed`);
+  for (const leaked of [
+    "SECRET",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "GITHUB_TOKEN",
+    "HOME",
+  ])
+    assert.ok(!names.includes(leaked), `${leaked} is not passed`);
 });
 
 test(
@@ -299,6 +336,133 @@ test(
 
 test("an unknown runner is refused", async () => {
   await assert.rejects(() => checkRunner({ runner: "gemini" }), /runner/);
+});
+
+// ---- the Codex sign-in -----------------------------------------------------------------------------------------
+
+/** A fake runner that leaves a file behind when it is started, so a test can tell whether the CLI ran. */
+async function marked(answer = "OK") {
+  const marker = next("started");
+  const fakeRunner = await fakeNode(
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "started");\nconsole.log(${JSON.stringify(answer)});`,
+  );
+  const started = () =>
+    readFile(marker, "utf8").then(
+      () => true,
+      () => false,
+    );
+  return { ...fakeRunner, started };
+}
+
+test("Codex with no account is not signed in, and the CLI is not started", async () => {
+  for (const readAccount of [signedOut, async () => ({ account: undefined })]) {
+    const { bin, binArgs, started } = await marked();
+    const s = await checkRunner({ runner: "codex", bin, binArgs, readAccount });
+    assert.equal(s.detail, "not_signed_in");
+    assert.deepEqual([s.signedIn, s.testOk], [false, false]);
+    assert.equal(await started(), false, "the CLI was not started");
+  }
+});
+
+test("Codex with an account runs the test", async () => {
+  const { bin, binArgs, started } = await marked();
+  const s = await checkRunner({
+    runner: "codex",
+    bin,
+    binArgs,
+    readAccount: signedIn,
+  });
+  assert.deepEqual([s.signedIn, s.testOk, s.detail], [true, true, "ok"]);
+  assert.equal(await started(), true);
+});
+
+test("Codex signed in but not answering is a failed test, not a sign-in problem", async () => {
+  const { bin, binArgs } = await marked("Rate limit reached");
+  const s = await checkRunner({
+    runner: "codex",
+    bin,
+    binArgs,
+    readAccount: signedIn,
+  });
+  assert.equal(s.detail, "test_failed");
+});
+
+test("a sign-in read that fails tells nothing, so the test decides", async () => {
+  const { bin, binArgs, started } = await marked();
+  const s = await checkRunner({
+    runner: "codex",
+    bin,
+    binArgs,
+    readAccount: async () => {
+      throw new Error(
+        "Codex closed the connection. Update Codex and try again.",
+      );
+    },
+  });
+  assert.equal(s.detail, "ok");
+  assert.equal(await started(), true);
+});
+
+test("the sign-in is read from the program the check will run, with the clean environment", async () => {
+  const { bin, binArgs } = await marked();
+  const calls = [];
+  process.env.OPENAI_API_KEY = "sk-fake-not-a-real-key";
+  try {
+    await checkRunner({
+      runner: "codex",
+      bin,
+      binArgs,
+      readAccount: async (binary, options) => {
+        calls.push({ binary, options });
+        return { account: { type: "chatgpt" } };
+      },
+    });
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].binary, bin);
+  assert.ok(!("OPENAI_API_KEY" in calls[0].options.env));
+  assert.ok(calls[0].options.deadlineMs <= 15_000);
+});
+
+test("Claude Code's sign-in is never read: a signed out Claude Code is a failed test", async () => {
+  let read = 0;
+  const { bin, binArgs } = await marked("Please log in");
+  const s = await checkRunner({
+    runner: "claude_code",
+    bin,
+    binArgs,
+    readAccount: async () => {
+      read += 1;
+      return { account: null };
+    },
+  });
+  assert.equal(read, 0);
+  assert.equal(s.detail, "test_failed");
+});
+
+test("the sign-in read counts against the same time limit", async () => {
+  const { bin, binArgs, started } = await marked();
+  let spawned = 0;
+  const spy = (...args) => {
+    spawned += 1;
+    return spawn(...args);
+  };
+  const s = await checkRunner({
+    runner: "codex",
+    bin,
+    binArgs,
+    timeoutMs: 150,
+    spawnProcess: spy,
+    readAccount: async () => {
+      await new Promise((r) => setTimeout(r, 400));
+      return { account: { type: "chatgpt" } };
+    },
+  });
+  assert.equal(s.detail, "timeout");
+  assert.equal(spawned, 0, "no CLI was started with no time left");
+  assert.equal(await started(), false);
 });
 
 // ---- when the check runs ---------------------------------------------------------------------------------------

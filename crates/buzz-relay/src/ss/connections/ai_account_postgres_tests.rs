@@ -339,6 +339,54 @@ async fn the_deployed_checks_include_the_ai_account() {
         .contains(&"ai_account".to_owned()));
 }
 
+/// Guard: a passing test that says anything but `ok` is not healthy, through the real scheduler.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_passing_test_with_a_word_other_than_ok_is_not_healthy() {
+    let m = Mac::new().await;
+    let office = m.computer("Office Mac").await;
+    m.make_home(office).await;
+    m.report(office, true, "ok", 1).await;
+    m.wake().await;
+    m.scheduled_check().await;
+    assert_eq!(m.conn().await.status, "healthy");
+
+    sqlx::query("UPDATE ss_computer_ai_status SET test_ok = true, detail = 'timeout'")
+        .execute(&m.t.db.owner)
+        .await
+        .expect("make the report contradict itself");
+    m.scheduled_check().await;
+    let conn = m.conn().await;
+    assert_eq!(conn.status, "checking", "{conn:?}");
+    assert_eq!(conn.last_error.as_deref(), Some("test_failed"));
+}
+
+/// Guard: the list says the AI account is measured on the Mac, not keyed; the keyed accounts still
+/// say `key`, and the other two special modes are unchanged.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_list_says_the_ai_account_is_on_the_mac() {
+    let t = TestApp::new().await;
+    let res = t.as_admin(&t.owner_admin).get("/api/ss/connections").await;
+    assert_eq!(res.status(), 200, "{}", res.text());
+    let body = res.json();
+    let mode = |kind: &str| -> String {
+        body["rows"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|r| r["kind"] == kind)
+            .unwrap_or_else(|| panic!("no row for {kind}"))["mode"]
+            .as_str()
+            .expect("a mode")
+            .to_owned()
+    };
+    assert_eq!(mode("ai_account"), "on_the_mac");
+    assert_eq!(mode("cloudflare"), "key");
+    assert_eq!(mode("payfast"), "shared_with_colony");
+    assert_eq!(mode("facebook_instagram"), "by_browser");
+}
+
 /// Guard: there is no key to paste. Saving one is refused before anything is stored, and the
 /// refusal does not echo it.
 #[tokio::test]

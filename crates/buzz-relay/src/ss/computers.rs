@@ -347,7 +347,8 @@ async fn heartbeat(
              ON CONFLICT (computer_id) DO UPDATE \
                 SET runner = EXCLUDED.runner, signed_in = EXCLUDED.signed_in, \
                     test_ok = EXCLUDED.test_ok, checked_at = EXCLUDED.checked_at, \
-                    detail = EXCLUDED.detail",
+                    detail = EXCLUDED.detail \
+                WHERE ss_computer_ai_status.checked_at < EXCLUDED.checked_at",
         )
         .bind(id)
         .bind(ai.runner)
@@ -357,6 +358,8 @@ async fn heartbeat(
         .bind(ai.detail)
         .execute(&mut *tx)
         .await?;
+        // Only a newer result replaces the stored one (the WHERE above), so a delayed or replayed
+        // older heartbeat cannot put an old passing report over a newer failing one.
         // The first report from a home computer starts the AI account's checks.
         super::connections::ai_account::wake(&mut tx).await?;
     }

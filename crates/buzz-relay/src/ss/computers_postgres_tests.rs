@@ -1650,6 +1650,63 @@ async fn only_the_home_computers_ai_report_starts_the_ai_account() {
     assert_eq!(t.ai_account_started_lines().await, 1);
 }
 
+/// Guard: the AI status upsert only takes a newer result. A delayed or replayed older heartbeat
+/// (a passing report) cannot replace a newer failing one, and the same time is not rewritten.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_older_ai_report_cannot_replace_a_newer_one() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let send = |checked_at: &'static str, test_ok: bool, detail: &'static str| {
+        let office = office.clone();
+        let t = &t;
+        async move {
+            let mut body = App::heartbeat_body();
+            body["ai"] = json!({
+                "runner": "claude_code", "signedIn": test_ok, "testOk": test_ok,
+                "checkedAt": checked_at, "detail": detail,
+            });
+            let res = t
+                .post(
+                    &office.device,
+                    &format!("/api/ss/computers/{}/heartbeat", office.id),
+                    body,
+                )
+                .await;
+            assert_eq!(res.status(), 200, "{}", res.text());
+        }
+    };
+    let stored = || async {
+        sqlx::query_as::<_, (bool, String, String)>(
+            "SELECT test_ok, detail, checked_at::text FROM ss_computer_ai_status",
+        )
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("read the status")
+    };
+
+    send("2026-12-10T08:00:00Z", true, "ok").await;
+    // A newer failing report replaces it.
+    send("2026-12-10T08:30:00Z", false, "timeout").await;
+    assert_eq!(stored().await.1, "timeout");
+    // The older passing one arrives late: it changes nothing.
+    send("2026-12-10T08:00:00Z", true, "ok").await;
+    let (test_ok, detail, _) = stored().await;
+    assert!(!test_ok, "the newer failing report was kept");
+    assert_eq!(detail, "timeout");
+    // The same time again changes nothing either (a heartbeat repeats the last result).
+    send("2026-12-10T08:30:00Z", true, "ok").await;
+    assert_eq!(stored().await.1, "timeout");
+    // A newer one still replaces it.
+    send("2026-12-10T09:00:00Z", true, "ok").await;
+    assert_eq!(stored().await.1, "ok");
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_computer_ai_status")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(rows, 1);
+}
+
 /// Guard: setting the home calls `ai_account::wake` too, for a computer that reported before it
 /// was given the agents.
 #[tokio::test]

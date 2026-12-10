@@ -125,6 +125,10 @@ fn judge_one(home: &HomeReport) -> Result<Value, &'static str> {
             _ => "test_failed",
         });
     }
+    // A passing test and a word other than `ok` contradict each other: it is not healthy.
+    if report.detail != "ok" {
+        return Err("test_failed");
+    }
     Ok(json!({
         "runner": report.runner,
         "computerName": home.computer_name,
@@ -306,6 +310,20 @@ mod tests {
             code(judge(&[home("Office Mac", false, "ok", 10.0)])),
             "test_failed"
         );
+        // And a passing test that says anything but ok is not healthy either.
+        for detail in [
+            "timeout",
+            "not_installed",
+            "not_signed_in",
+            "test_failed",
+            "?",
+        ] {
+            assert_eq!(
+                code(judge(&[home("Office Mac", true, detail, 10.0)])),
+                "test_failed",
+                "{detail}"
+            );
+        }
     }
 
     #[test]

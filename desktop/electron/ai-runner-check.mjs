@@ -6,16 +6,21 @@
 // (crates/buzz-relay/src/ss/connections/ai_account.rs).
 //
 // What this module never does:
-// - It never reads the keychain or a credential file. "Signed in" here means "answered": the runner proved it by
-//   replying. (The keychain prompt is in claude-credential-access.mjs, behind an explicit button, and is not used here.)
+// - It never reads the keychain. Codex's sign-in is read with `readCodexAccount` (ai-subscriptions.mjs), which forces
+//   Codex's file credential store and so cannot reach the keychain: no account there is reported as `not_signed_in`,
+//   before the CLI is started. Claude Code's credential lives in the keychain on a Mac (the prompt is in
+//   claude-credential-access.mjs, behind an explicit button, and automatic scanning stays away from it), so Claude
+//   Code's sign-in cannot be read here. LIMIT: a signed-out Claude Code is reported as `test_failed`, never as
+//   `not_signed_in`, and `signedIn` for Claude Code only means "answered".
 // - It never keeps or logs what the runner said. The result carries a verdict word and nothing else.
-// - It never hands the runner the app's environment: the runner gets PATH and the home folder variable, nothing more.
+// - It never hands the runner the app's environment: the runner gets PATH, the home folder variable and, on Windows, the
+//   few system variables a Windows process needs to start and reach the network. No key or token variable is passed.
 import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { findCodex } from "./ai-subscriptions.mjs";
+import { findCodex, readCodexAccount } from "./ai-subscriptions.mjs";
 
 /** The question both runners are asked. */
 export const TEST_PROMPT = "Reply with the single word OK.";
@@ -31,6 +36,8 @@ export const DEFAULT_RUNNER = "claude_code";
 
 /** A reply is a few words. Anything longer than this is not an answer to the test, and is not kept. */
 const MAX_OUTPUT_BYTES = 64 * 1024;
+/** The longest the Codex sign-in read may take (it is also cut to the check's own timeout). */
+const SIGN_IN_READ_MS = 15_000;
 /** Longest wait for the Windows process tree to close after a timeout. */
 const KILL_WAIT_MS = 3000;
 
@@ -93,18 +100,43 @@ export async function findClaude({
   return null;
 }
 
-/** The only variables the runner sees: PATH, and the home folder variable the platform uses. */
+/**
+ * Windows variables copied from the app's environment when present. A Windows process without `SystemRoot` usually
+ * cannot start the network stack, so Claude Code and Codex would always fail the check. None of these is a secret.
+ */
+const WINDOWS_SYSTEM_VARIABLES = [
+  "SystemRoot",
+  "windir",
+  "TEMP",
+  "TMP",
+  "APPDATA",
+  "LOCALAPPDATA",
+];
+
+/** A variable by name, ignoring case (Windows variable names are not case sensitive). */
+function variable(env, name) {
+  const key = Object.keys(env).find(
+    (candidate) => candidate.toLowerCase() === name.toLowerCase(),
+  );
+  return key === undefined ? undefined : env[key];
+}
+
+/** The only variables the runner sees: PATH, the home folder variable the platform uses, and on Windows the system ones. */
 function runnerEnv({ binary, env, home, platform }) {
   const dirs = [
     path.isAbsolute(binary) ? path.dirname(binary) : null,
-    ...(env.PATH ?? env.Path ?? "").split(path.delimiter),
+    ...(variable(env, "PATH") ?? "").split(path.delimiter),
     ...(platform === "darwin" ? ["/opt/homebrew/bin", "/usr/local/bin"] : []),
     ...(platform !== "win32" ? ["/usr/bin", "/bin"] : []),
   ].filter(Boolean);
   const PATH = [...new Set(dirs)].join(path.delimiter);
-  return platform === "win32"
-    ? { PATH, USERPROFILE: env.USERPROFILE || home }
-    : { PATH, HOME: env.HOME || home };
+  if (platform !== "win32") return { PATH, HOME: env.HOME || home };
+  const out = { PATH, USERPROFILE: variable(env, "USERPROFILE") || home };
+  for (const name of WINDOWS_SYSTEM_VARIABLES) {
+    const value = variable(env, name);
+    if (value) out[name] = value;
+  }
+  return out;
 }
 
 function argumentsFor(runner) {
@@ -150,12 +182,14 @@ async function stopTree(child, platform) {
  * Ask the runner to reply "OK" and say whether it did.
  *
  * Resolves with `{ runner, signedIn, testOk, checkedAt, detail }`, where `detail` is one of `ok`, `not_installed`,
- * `test_failed` or `timeout`. (`not_signed_in` exists in the heartbeat's vocabulary but is not produced: a runner that
- * is signed out says so in words, and the brief fixes any reply that is not OK as `test_failed`.) It never rejects for
- * a runner problem; a runner name the app does not know is a programming error and does reject.
+ * `not_signed_in` (Codex only), `test_failed` or `timeout`. For Codex the sign-in is read first, without the keychain;
+ * when there is no account the CLI is not started. For Claude Code a signed-out runner can only be told by its words, and
+ * any reply that is not OK is `test_failed` (see the limit in the module header). The whole check, sign-in read
+ * included, stays within `timeoutMs`. It never rejects for a runner problem; a runner name the app does not know is a
+ * programming error and does reject.
  *
- * `bin` and `binArgs` replace the runner program (tests put a fake first); `find`, `env`, `home` and `platform` are
- * seams for the same reason.
+ * `bin` and `binArgs` replace the runner program (tests put a fake first); `find`, `readAccount`, `spawnProcess`, `env`,
+ * `home` and `platform` are seams for the same reason.
  */
 export async function checkRunner({
   runner,
@@ -163,6 +197,8 @@ export async function checkRunner({
   bin,
   binArgs = [],
   find,
+  readAccount = readCodexAccount,
+  spawnProcess = spawn,
   env = process.env,
   home = os.homedir(),
   platform = process.platform,
@@ -170,6 +206,7 @@ export async function checkRunner({
 } = {}) {
   if (!isRunner(runner)) throw new Error("The runner is claude_code or codex.");
   const done = (detail) => verdict(runner, detail, now);
+  const startedAt = Date.now();
 
   const binary =
     bin ??
@@ -179,6 +216,24 @@ export async function checkRunner({
       platform,
     }));
   if (!binary) return done("not_installed");
+  const childEnv = runnerEnv({ binary, env, home, platform });
+
+  if (runner === "codex") {
+    // The sign-in first, with Codex's own file store (no keychain). No account: say so and do not start the CLI.
+    // A read that fails (old Codex, closed early) tells nothing, so the test below decides.
+    let read = null;
+    try {
+      read = await readAccount(binary, {
+        env: childEnv,
+        deadlineMs: Math.min(SIGN_IN_READ_MS, timeoutMs),
+      });
+    } catch {
+      read = null;
+    }
+    if (read && !read.account) return done("not_signed_in");
+  }
+  const remainingMs = timeoutMs - (Date.now() - startedAt);
+  if (remainingMs <= 0) return done("timeout");
 
   return new Promise((resolve) => {
     let settled = false;
@@ -195,8 +250,8 @@ export async function checkRunner({
       resolve(result);
     };
     try {
-      child = spawn(binary, [...binArgs, ...argumentsFor(runner)], {
-        env: runnerEnv({ binary, env, home, platform }),
+      child = spawnProcess(binary, [...binArgs, ...argumentsFor(runner)], {
+        env: childEnv,
         cwd: os.tmpdir(),
         stdio: ["ignore", "pipe", "ignore"],
         windowsHide: true,
@@ -206,7 +261,7 @@ export async function checkRunner({
     } catch {
       return finish("test_failed");
     }
-    timer = setTimeout(() => finish("timeout", { kill: true }), timeoutMs);
+    timer = setTimeout(() => finish("timeout", { kill: true }), remainingMs);
     child.once("error", (error) =>
       finish(
         error?.code === "ENOENT" || error?.code === "ENOTDIR"
