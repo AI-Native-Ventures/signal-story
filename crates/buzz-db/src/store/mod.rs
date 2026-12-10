@@ -73,6 +73,8 @@ pub mod replaceable;
 pub mod ss_admin_invites;
 /// Signal Story admins, their devices and the seven agents.
 pub mod ss_admins;
+/// Signal Story Phase 5: the entrepreneur tables (migrations 1400 to 1406).
+pub mod ss_entrepreneurs;
 /// Signal Story typed settings: the versioned `ss_settings` table.
 pub mod ss_settings;
 /// Durable completed snapshots from the isolated media-storage worker.

@@ -74,6 +74,10 @@ pub enum Actor {
     },
     /// The system itself (a scheduled check, a migration).
     System,
+    /// An entrepreneur acting in the portal. Stored as actor kind `person` with the entrepreneur's
+    /// id, so `who=person:<id>` finds their lines. They are not an admin, so no admin is
+    /// responsible for the line ([`Actor::admin_id`] is `None`).
+    Entrepreneur(Uuid),
 }
 
 impl Actor {
@@ -100,13 +104,13 @@ impl Actor {
         match self {
             Actor::Person(id) => Some(*id),
             Actor::Agent { owner_admin_id, .. } => Some(*owner_admin_id),
-            Actor::System => None,
+            Actor::System | Actor::Entrepreneur(_) => None,
         }
     }
 
     fn kind(&self) -> &'static str {
         match self {
-            Actor::Person(_) => "person",
+            Actor::Person(_) | Actor::Entrepreneur(_) => "person",
             Actor::Agent { .. } => "agent",
             Actor::System => "system",
         }
@@ -114,7 +118,7 @@ impl Actor {
 
     fn id_text(&self) -> Option<String> {
         match self {
-            Actor::Person(id) => Some(id.to_string()),
+            Actor::Person(id) | Actor::Entrepreneur(id) => Some(id.to_string()),
             Actor::Agent { slug, .. } => Some(slug.clone()),
             Actor::System => None,
         }

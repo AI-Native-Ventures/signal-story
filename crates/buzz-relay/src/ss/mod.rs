@@ -21,6 +21,8 @@ pub mod connections;
 pub mod devices;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
 pub mod email;
+/// Phase 5: entrepreneurs, their portal, calls, commission and payouts.
+pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
 /// The signed-in admin and the permission check every admin route runs.

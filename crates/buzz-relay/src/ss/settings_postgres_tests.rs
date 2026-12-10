@@ -110,7 +110,13 @@ async fn unknown_key_is_refused_on_read_and_write() {
 #[ignore = "requires Postgres"]
 async fn migration_seeds_every_phase_one_default_as_version_one() {
     let t = TestDb::new().await;
-    for d in buzz_core::ss::settings::defs() {
+    // Later phases chain their settings into the same registry but are not seeded: a key with no
+    // row reads as its default at version 1. Only the Phase 1 areas are seeded by migration 1001.
+    let phase_one: Vec<_> = buzz_core::ss::settings::defs()
+        .iter()
+        .filter(|d| !buzz_core::ss::settings_p5::AREAS.contains(&d.area()))
+        .collect();
+    for d in &phase_one {
         assert_eq!(
             settings::get(&t.app, d.key).await.unwrap(),
             d.default,
@@ -122,7 +128,7 @@ async fn migration_seeds_every_phase_one_default_as_version_one() {
         .fetch_one(&t.owner)
         .await
         .unwrap();
-    assert_eq!(seeded as usize, buzz_core::ss::settings::defs().len());
+    assert_eq!(seeded as usize, phase_one.len());
 }
 
 /// Guard: `set_in_tx` joins the caller's transaction, so a rolled back caller leaves neither a

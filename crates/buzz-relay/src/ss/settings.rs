@@ -364,9 +364,15 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry belongs to one of the two areas that have a permission.
+        // Every key in the registry belongs to an area that has a permission, except the Phase 5
+        // areas, which have none here on purpose: those keys are saved only through the batch
+        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
         for def in registry::defs() {
-            assert!(permission_for(def).is_some(), "{}", def.key);
+            if buzz_core::ss::settings_p5::AREAS.contains(&def.area()) {
+                assert_eq!(permission_for(def), None, "{}", def.key);
+            } else {
+                assert!(permission_for(def).is_some(), "{}", def.key);
+            }
         }
     }
 
