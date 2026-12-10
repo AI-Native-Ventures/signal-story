@@ -203,28 +203,7 @@ export function NeedsChatPanel({
           ))}
         </div>
       </Panel>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: Enter in the reply box sends it; the box is the focusable control */}
-      <div
-        style={REPLY}
-        onKeyDown={(event) => {
-          if (
-            event.key !== "Enter" ||
-            (event.target as HTMLElement).tagName !== "TEXTAREA"
-          )
-            return;
-          // Shift+Enter (and Ctrl, Cmd, Alt) keep their usual meaning. A plain Enter sends, and sends nothing from an empty box.
-          if (
-            event.shiftKey ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.altKey ||
-            event.nativeEvent.isComposing
-          )
-            return;
-          event.preventDefault();
-          if (reply.trim() !== "") onSendReply();
-        }}
-      >
+      <div style={REPLY}>
         <label htmlFor={replyId} style={REPLY_LABEL}>
           {t("needs.replyLabel")}
         </label>

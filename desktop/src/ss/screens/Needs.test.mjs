@@ -391,28 +391,29 @@ test("Send reply keeps the board's ready look while it announces as disabled", a
   assert.equal(button.getAttribute("data-variant"), "primary");
 });
 
-test("an empty press and Enter in an empty or blank box never call onReply", async () => {
+test("an empty or blank press never calls onReply", async () => {
   const calls = [];
   const t = await show({ onReply: (id, text) => calls.push([id, text]) });
   t.fireEvent.click(sendReply(t.screen));
-  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter" });
   t.fireEvent.change(replyBox(t.screen), { target: { value: " \n " } });
-  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter" });
   t.fireEvent.click(sendReply(t.screen));
   assert.deepEqual(calls, []);
   assert.ok(row(t.screen, /Kasi Coals/));
 });
 
-test("Enter in a box with text sends it; Shift+Enter does not", async () => {
+test("Enter in the reply box never sends: only the Send reply button does, and the text keeps its newline", async () => {
   const calls = [];
   const t = await show({ onReply: (id, text) => calls.push([id, text]) });
-  t.fireEvent.change(replyBox(t.screen), {
-    target: { value: "  Yes, R450  " },
-  });
-  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter", shiftKey: true });
+  const box = replyBox(t.screen);
+  t.fireEvent.change(box, { target: { value: "Yes, R450\nCall me" } });
+  t.fireEvent.keyDown(box, { key: "Enter" });
+  t.fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+  t.fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+  t.fireEvent.keyDown(box, { key: "Enter", metaKey: true });
   assert.deepEqual(calls, []);
-  t.fireEvent.keyDown(replyBox(t.screen), { key: "Enter" });
-  assert.deepEqual(calls, [[KASI, "Yes, R450"]]);
+  assert.equal(replyBox(t.screen).value, "Yes, R450\nCall me");
+  t.fireEvent.click(sendReply(t.screen));
+  assert.deepEqual(calls, [[KASI, "Yes, R450\nCall me"]]);
 });
 
 test("an empty list says so and keeps the tabs", async () => {
