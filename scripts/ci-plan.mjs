@@ -42,6 +42,7 @@ const startsWithAny = (file, prefixes) =>
   prefixes.some((prefix) => file.startsWith(prefix));
 
 const CODE_DIRS = [
+  ".config/",
   "crates/",
   "desktop/",
   "web/",
@@ -72,10 +73,10 @@ const RUST_GLOBAL = [
   /^Cargo\.(toml|lock)$/,
   /^rust-toolchain\.toml$/,
   /^\.cargo\//,
-  /^\.config\/nextest\.toml$/,
+  /^\.config\/nextest(\.toml|-quarantine\.txt)$/,
   /^justfile$/i,
   /^scripts\/(run-tests|test-ensure-local-relay-key)\.sh$/,
-  /^scripts\/(postgres-test-|check-postgres-test-discovery|reconcile-schema)/,
+  /^scripts\/(postgres-test-|postgres-quarantine-|test-postgres-quarantine|check-postgres-test-discovery|reconcile-schema)/,
   /^bin\/(pgschema|\.pgschema)/,
 ];
 
@@ -86,7 +87,12 @@ const RUST_OWNED = [
 ];
 
 /** Changes that must also run every PostgreSQL package. */
-const PG_ALL = [/^(migrations|schema)\//, /^scripts\/postgres-test-/];
+const PG_ALL = [
+  /^(migrations|schema)\//,
+  /^scripts\/postgres-test-/,
+  /^scripts\/(postgres-quarantine-|test-postgres-quarantine)/,
+  /^\.config\/nextest-quarantine\.txt$/,
+];
 
 /** The CI definition itself: validate it with the whole essential gate. */
 const CI_DEFINITION = [

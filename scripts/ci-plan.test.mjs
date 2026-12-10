@@ -86,6 +86,19 @@ test("migrations run every PostgreSQL package; Cargo.lock runs every crate and c
   assert.equal(lock.deny, true);
 });
 
+test("the PostgreSQL quarantine list and its scripts run the whole database lane", () => {
+  for (const file of [
+    ".config/nextest-quarantine.txt",
+    "scripts/postgres-quarantine-filter.sh",
+    "scripts/test-postgres-quarantine.sh",
+  ]) {
+    const result = plan(file);
+    assert.equal(result.docs_only, false, `${file} is not documentation`);
+    assert.equal(result.rust_all, true, `${file} reruns every crate`);
+    assert.deepEqual(result.pg_packages, postgresPackages);
+  }
+});
+
 test("a single-feature desktop change runs lint, related unit tests and mapped specs only", () => {
   const result = plan("desktop/src/features/money/ui/MoneyPage.ts");
   assert.equal(result.desktop_js, true);

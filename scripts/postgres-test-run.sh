@@ -76,7 +76,57 @@ if [[ "$#" -eq 0 ]]; then
   nextest_args=("${package_args[@]}" --lib --tests)
 fi
 
+# Known failures (ruling R95): .config/nextest-quarantine.txt names tests that fail on develop. The main run leaves
+# exactly those out, so any other failure fails the lane. A second run then runs only those and fails the lane if any
+# of them passes, so the list can only shrink. Cost of the second run: no compile (same binaries), one more template
+# database, and 85 tests that fail within a few seconds each, bounded to 60 s each by the postgres-quarantine profile.
+# BUZZ_POSTGRES_QUARANTINE_FILE points the lane at another list: scripts/test-postgres-quarantine.sh uses it.
+quarantine_filter="$("$repo_root/scripts/postgres-quarantine-filter.sh" ${BUZZ_POSTGRES_QUARANTINE_FILE:+"$BUZZ_POSTGRES_QUARANTINE_FILE"})"
+
+main_filter=()
+if [[ -n "$quarantine_filter" ]]; then
+  main_filter=(-E "not ($quarantine_filter)")
+fi
+
+status=0
 cargo nextest run \
   --profile postgres-ci \
   --run-ignored ignored-only \
-  "${nextest_args[@]}"
+  "${nextest_args[@]}" \
+  ${main_filter[@]+"${main_filter[@]}"} || status=$?
+
+if [[ -n "$quarantine_filter" ]]; then
+  quarantine_log="$(mktemp)"
+  quarantine_status=0
+  echo "--- quarantined tests: each must still fail ---"
+  set +e
+  cargo nextest run \
+    --profile postgres-quarantine \
+    --run-ignored ignored-only \
+    --no-fail-fast \
+    --no-tests=pass \
+    --status-level pass \
+    --color never \
+    "${nextest_args[@]}" \
+    -E "$quarantine_filter" 2>&1 | tee "$quarantine_log"
+  quarantine_status="${PIPESTATUS[0]}"
+  set -e
+  # 0: nothing failed (all passed), 100: some failed (expected), 4: none selected (the package was not in this run).
+  # Anything else means the run itself broke (build, setup script), which proves nothing about the tests.
+  case "$quarantine_status" in
+    0 | 100 | 4) ;;
+    *)
+      echo "error: the quarantine run itself failed (exit $quarantine_status), so it proved nothing" >&2
+      status=1
+      ;;
+  esac
+  passed="$(grep -E '^[[:space:]]*PASS ' "$quarantine_log" | sed -E 's/^.*\) //' | sort -u || true)"
+  if [[ -n "$passed" ]]; then
+    echo "error: quarantined tests now pass. Delete these lines from .config/nextest-quarantine.txt:" >&2
+    printf '  %s\n' "$passed" >&2
+    status=1
+  fi
+  rm -f "$quarantine_log"
+fi
+
+exit "$status"

@@ -50,6 +50,13 @@ filter = "(test(/postgres_tests::/) or binary(/^postgres_/)) and not test(/(^|::
 setup = "postgres-template"
 run-wrapper = "postgres-isolation"
 
+[profile.postgres-quarantine]
+# The second run of the PostgreSQL lane: only the tests in .config/nextest-quarantine.txt, which are expected to fail
+# (scripts/postgres-test-run.sh fails the lane if one passes). Same filter, scripts and test groups as postgres-ci;
+# a quarantined test that hangs is stopped after 60 seconds instead of holding the lane.
+inherits = "postgres-ci"
+slow-timeout = { period = "20s", terminate-after = 3 }
+
 [profile.rust-ci]
 # The pull request and nightly Rust test lane: every test that runs without a database or other infrastructure.
 # `just test-unit` (Colony) listed its crates and filters by hand because nothing ran `cargo test --workspace`, so

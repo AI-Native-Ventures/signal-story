@@ -128,7 +128,10 @@ jobs:
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
               - '.config/nextest.toml'
+              - '.config/nextest-quarantine.txt'
               - 'scripts/postgres-test-*'
+              - 'scripts/postgres-quarantine-*'
+              - 'scripts/test-postgres-quarantine.sh'
               - 'scripts/check-postgres-test-discovery.py'
               - 'scripts/reconcile-schema-after-pgschema.sql'
               - 'bin/pgschema'
@@ -547,6 +550,7 @@ jobs:
         run: |
           scripts/test-postgres-test-discovery.sh
           scripts/test-postgres-test-wrapper.sh
+          scripts/test-postgres-quarantine.sh
       # The optimized `ci` profile, as Colony ran it: unoptimized test binaries made the pool-timeout tests flaky.
       - name: PostgreSQL tests
         run: |
