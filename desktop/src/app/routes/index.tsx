@@ -1,65 +1,19 @@
-import * as React from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useCallback } from "react";
 
-import { useAppNavigation } from "@/app/navigation/useAppNavigation";
-import { useChannelsQuery } from "@/features/channels/hooks";
-import {
-  HomeFeedRouteContent,
-  validateHomeSearch,
-} from "@/features/home/ui/HomeFeedRouteContent";
-import {
-  consumePendingWelcomeChannel,
-  WELCOME_CHANNEL_READY_EVENT,
-} from "@/features/onboarding/welcome";
+import { ssApi } from "@/ss/auth/ssSession";
+import { HomeRoute } from "@/ss/shell/HomeRoute";
 
 export const Route = createFileRoute("/")({
-  validateSearch: validateHomeSearch,
-  component: HomeRouteComponent,
+  component: SsHomeRoute,
 });
 
-function HomeRouteComponent() {
-  const { goChannel } = useAppNavigation();
-  const channelsQuery = useChannelsQuery();
-  const channels = channelsQuery.data ?? [];
-  const availableChannelIds = React.useMemo(
-    () => new Set(channels.map((channel) => channel.id)),
-    [channels],
+/** Signal Story Home: the admin's first page (admin/Main). Colony's home feed no longer lives at "/". */
+function SsHomeRoute() {
+  const router = useRouter();
+  const open = useCallback(
+    (path: string) => router.history.push(path),
+    [router],
   );
-  const availableChannelIdsRef = React.useRef(availableChannelIds);
-  const { filter } = Route.useSearch();
-  const openPendingWelcomeChannel = React.useCallback(
-    (ids: ReadonlySet<string>) => {
-      const welcomeChannelId = consumePendingWelcomeChannel(ids);
-      if (!welcomeChannelId) return;
-      void goChannel(welcomeChannelId, { replace: true });
-    },
-    [goChannel],
-  );
-
-  React.useEffect(() => {
-    availableChannelIdsRef.current = availableChannelIds;
-  }, [availableChannelIds]);
-
-  React.useEffect(() => {
-    function handleWelcomeChannelReady() {
-      openPendingWelcomeChannel(availableChannelIdsRef.current);
-    }
-
-    window.addEventListener(
-      WELCOME_CHANNEL_READY_EVENT,
-      handleWelcomeChannelReady,
-    );
-    return () => {
-      window.removeEventListener(
-        WELCOME_CHANNEL_READY_EVENT,
-        handleWelcomeChannelReady,
-      );
-    };
-  }, [openPendingWelcomeChannel]);
-
-  React.useEffect(() => {
-    openPendingWelcomeChannel(availableChannelIds);
-  }, [availableChannelIds, openPendingWelcomeChannel]);
-
-  return <HomeFeedRouteContent filter={filter} />;
+  return <HomeRoute load={ssApi.home} onOpen={open} />;
 }
