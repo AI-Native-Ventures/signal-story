@@ -1697,5 +1697,93 @@
     "setupFee": "Setup fee",
     "setupFeeLabel": "Setup fee, in rand",
     "title": "Plans and prices"
+  },
+  "settingsBiz": {
+    "errors": {
+      "creditNoteShape": "Write it like CN-000004.",
+      "email": "Write an email address, for example billing@example.test.",
+      "invoiceShape": "Write it like INV-000143.",
+      "numberUsed": "That number is already used. The lowest you can use is {lowest}.",
+      "tradingName": "Write the name clients see on invoices."
+    },
+    "forbidden": "Your role cannot change business details.",
+    "invoice": {
+      "address": "Address",
+      "company": "Registered company",
+      "email": "Email for billing questions",
+      "registrationNumber": "Registration number",
+      "title": "On every invoice",
+      "tradingName": "Trading name"
+    },
+    "numbers": {
+      "creditNote": "Next credit note",
+      "creditNoteLabel": "Next credit note, number",
+      "invoice": "Next invoice",
+      "invoiceLabel": "Next invoice, number",
+      "title": "Invoice numbers"
+    },
+    "placeholders": {
+      "address": "[ADDRESS]",
+      "company": "[COMPANY NAME]",
+      "email": "[EMAIL]",
+      "registrationNumber": "[REG NUMBER]"
+    },
+    "title": "Business details",
+    "vat": {
+      "label": "Registered for VAT",
+      "noteOff": "Invoices say Invoice, with no VAT line",
+      "noteOn": "Invoices say Tax invoice, with a VAT line",
+      "title": "VAT"
+    }
+  },
+  "settingsPayfast": {
+    "card": {
+      "title": "PayFast"
+    },
+    "failure": {
+      "days": "days",
+      "pause": "Pause the website after",
+      "pauseLabel": "Pause the website after, days",
+      "retry": "Try again after",
+      "retryLabel": "Try again after, days",
+      "takeDown": "Take the website down after",
+      "takeDownLabel": "Take the website down after, days",
+      "tell": "Tell the client on WhatsApp each time",
+      "title": "When a payment fails"
+    },
+    "forbidden": "Your role cannot change payment settings.",
+    "lastMessage": {
+      "day": "{count} day ago",
+      "days": "{count} days ago",
+      "hour": "{count} hour ago",
+      "hours": "{count} hours ago",
+      "label": "Last message from PayFast",
+      "minute": "{count} minute ago",
+      "minutes": "{count} minutes ago",
+      "none": "No message yet",
+      "now": "Just now"
+    },
+    "merchant": {
+      "label": "Merchant account",
+      "value": "Shared with Colony, ID ending {last4}"
+    },
+    "methods": {
+      "card": "Card payments",
+      "cardLabel": "Card payments on or off",
+      "debitOrder": "Debit orders",
+      "debitOrderLabel": "Debit orders on or off"
+    },
+    "off": "Off",
+    "on": "On",
+    "payout": "Money reaches your bank",
+    "reconnect": "Reconnect",
+    "reconnectFailed": "PayFast could not be reconnected. Try again.",
+    "reference": {
+      "label": "Signal Story payments carry",
+      "value": "A reference starting SS"
+    },
+    "test": "Test a R5 payment",
+    "testFailed": "The test payment did not go through. Try again.",
+    "title": "Payment provider"
   }
 }
