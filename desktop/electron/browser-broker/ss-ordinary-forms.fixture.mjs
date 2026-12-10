@@ -234,4 +234,65 @@ export const ORDINARY_FORMS = [
     "orders-filter-search",
     `<div class="toolbar"><input type="search" class="form-control form-control-sm" placeholder="Filter orders" aria-label="Filter orders"></div>`,
   ],
+  // ---- added for R98: shapes that real pages have around their forms
+  [
+    "skip-link-main-tabindex-minus-one",
+    `<a href="#m">Skip to content</a><main id="m" tabindex="-1"><form role="search" action="/s"><label for="s">Search</label><input id="s" type="search" name="s"></form></main>`,
+  ],
+  [
+    "card-grid-tabindex-zero",
+    `<div class="grid"><div class="card" tabindex="0"><h3>Plan A</h3></div><div class="card" tabindex="0"><h3>Plan B</h3></div></div><form action="/contact" method="post"><label for="e">Email</label><input id="e" type="email" name="email" autocomplete="email"></form>`,
+  ],
+  [
+    "role-button-tabindex-menu",
+    `<div role="button" tabindex="0" aria-label="Menu">Menu</div><form action="/s"><input type="search" name="q"></form>`,
+  ],
+  [
+    "ordinary-maxlengths",
+    `<form action="/contact" method="post"><label for="n">Name</label><input id="n" name="name" maxlength="50"><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email" maxlength="100"><label for="m">Message</label><textarea id="m" name="message" maxlength="255"></textarea></form>`,
+  ],
+  [
+    "name-maxlength-15",
+    `<form action="/contact" method="post"><label for="n">Name</label><input id="n" name="name" maxlength="15"></form>`,
+  ],
+  [
+    "phone-text-maxlength-15",
+    `<form action="/contact" method="post"><label for="p">Phone number</label><input id="p" name="phone" type="text" maxlength="15"></form>`,
+  ],
+  [
+    "address-placeholder-example",
+    `<form action="/ship" method="post"><label for="a">Address</label><input id="a" name="address" placeholder="e.g. 12 Main Street"></form>`,
+  ],
+  [
+    "email-placeholder-example",
+    `<form action="/join" method="post"><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email" placeholder="name@example.com"></form>`,
+  ],
+  [
+    "phone-placeholder-international",
+    `<form action="/ship" method="post"><label for="p">Phone</label><input id="p" name="phone" type="text" placeholder="+27 82 000 0000"></form>`,
+  ],
+  [
+    "name-placeholder-required-asterisk",
+    `<form action="/contact" method="post"><label for="n">Name</label><input id="n" name="name" placeholder="Name *"></form>`,
+  ],
+  [
+    "terms-text-3000-in-form",
+    `<form action="/join" method="post"><p>${"Please read these terms of service before you subscribe to our newsletter. ".repeat(40)}</p><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email"></form>`,
+  ],
+  [
+    "terms-text-30000-in-form",
+    `<form action="/join" method="post"><p>${"Please read these terms of service before you subscribe to our newsletter. ".repeat(400)}</p><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email"></form>`,
+  ],
+  [
+    "undefined-custom-elements-around-form",
+    `<site-header><nav><a href="/">Home</a></nav></site-header><form action="/join" method="post"><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email"></form><site-footer>Footer</site-footer>`,
+  ],
+  [
+    "dialog-tabindex-minus-one",
+    `<div role="dialog" tabindex="-1" aria-label="Subscribe"><form action="/join" method="post"><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email"></form></div>`,
+  ],
+  [
+    "aria-labelledby-heading-label",
+    `<h2 id="h">Subject</h2><form action="/contact" method="post"><input name="subject" aria-labelledby="h"></form>`,
+  ],
 ];

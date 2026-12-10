@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
+import { FRESH_FIXTURES } from "./ss-fresh-fixtures.fixture.mjs";
 import { ORDINARY_FORMS } from "./ss-ordinary-forms.fixture.mjs";
 import { SECRET_FIXTURES } from "./ss-secret-fixtures.fixture.mjs";
 import { detect, detectReason, fieldReport, HandOver } from "./ss-handover.mjs";
@@ -508,8 +509,17 @@ test("a numeric box hands over at any length from 1 to 8 or 12 to 19, unless it 
       true,
       `plain maxlength ${len}`,
     );
-  // Lengths outside the code and card ranges are ordinary text.
-  for (const len of [9, 10, 11, 20, 255])
+  // 9 to 11 are code shaped too (R98); 20 and up are ordinary text, because
+  // names and addresses use 30, 50, 100 and 255 all the time.
+  for (const len of [9, 10, 11])
+    assert.equal(
+      detect(
+        inline(`<label>Email<input type="text" maxlength="${len}"></label>`),
+      ),
+      true,
+      `plain maxlength ${len}`,
+    );
+  for (const len of [20, 50, 255])
     assert.equal(
       detect(
         inline(`<label>Email<input type="text" maxlength="${len}"></label>`),
@@ -522,11 +532,22 @@ test("a numeric box hands over at any length from 1 to 8 or 12 to 19, unless it 
     assert.equal(
       detect(
         inline(
-          `<label>${ac === "postal-code" ? "Postal code" : "Phone"}<input type="text" inputmode="numeric" maxlength="4" autocomplete="${ac}"></label>`,
+          `<label>${ac === "postal-code" ? "Postal code" : "Phone"}<input type="text" inputmode="numeric" maxlength="${ac === "postal-code" ? 4 : 12}" autocomplete="${ac}"></label>`,
         ),
       ),
       false,
       ac,
+    );
+  // A phone box that is only 4 to 8 digits long is a code box, not a phone.
+  for (const len of [4, 6, 8, 16, 19])
+    assert.equal(
+      detect(
+        inline(
+          `<label>Phone<input type="tel" maxlength="${len}" autocomplete="tel"></label>`,
+        ),
+      ),
+      true,
+      `tel maxlength ${len}`,
     );
   // A label that contradicts the autocomplete value keeps the shape.
   assert.equal(
@@ -1203,6 +1224,16 @@ test("ordinary forms: what the gate still lets through, pinned per form", () => 
     "contact-portuguese",
     "react-style-no-labels-aria",
     "orders-filter-search",
+    "skip-link-main-tabindex-minus-one",
+    "role-button-tabindex-menu",
+    "ordinary-maxlengths",
+    "address-placeholder-example",
+    "email-placeholder-example",
+    "name-placeholder-required-asterisk",
+    "terms-text-3000-in-form",
+    "undefined-custom-elements-around-form",
+    "dialog-tabindex-minus-one",
+    "aria-labelledby-heading-label",
   ])
     assert.ok(!handed.includes(id), `${id} should pass`);
   for (const id of [
@@ -1214,11 +1245,16 @@ test("ordinary forms: what the gate still lets through, pinned per form", () => 
     "booking-with-guests-number",
     "quantity-stepper",
     "state-abbreviation-maxlength-2",
+    "card-grid-tabindex-zero",
+    "name-maxlength-15",
+    "phone-text-maxlength-15",
+    "phone-placeholder-international",
+    "terms-text-30000-in-form",
   ])
     assert.ok(handed.includes(id), `${id} should hand over`);
-  assert.ok(ORDINARY_FORMS.length >= 30);
-  assert.equal(`${handed.length}/${ORDINARY_FORMS.length}`, "17/40");
-  assert.equal(`${fieldsHanded}/${fields}`, "22/103");
+  assert.ok(ORDINARY_FORMS.length >= 55);
+  assert.equal(`${handed.length}/${ORDINARY_FORMS.length}`, "22/55");
+  assert.equal(`${fieldsHanded}/${fields}`, "28/122");
 });
 
 test("shape and read-limit rules, each on its own", () => {
@@ -1292,4 +1328,474 @@ test("the field budget counts fields you cannot type in too", () => {
     "page_too_large",
   );
   assert.equal(detect(inline('<input type="hidden">'.repeat(2000))), false);
+});
+
+// ---- R98: gate bugs and enumeration ------------------------------------------
+
+const page = (html) => new JSDOM(`<body>${html}</body>`).window.document;
+
+test("type is parsed as the HTML parser does: only exact keywords are skipped", () => {
+  // Not an exact keyword (leading or trailing space, Kelvin sign, newline):
+  // these are text fields and go through the classifier.
+  for (const type of [
+    " hidden",
+    "hidden ",
+    "chec\u212abox",
+    "file ",
+    "radio\n",
+    "image ",
+    "range ",
+    "color ",
+    "hid​den",
+  ])
+    assert.equal(
+      detect(page(`<input type="${type}" aria-label="Verification code">`)),
+      true,
+      JSON.stringify(type),
+    );
+  // An unlabelled one is an unclassified text field, not "not a field".
+  assert.equal(
+    fieldVerdict('<input type=" hidden" name="q">').reason,
+    "unclassified_field",
+  );
+  // A harmless one with a phrase label is a safe text field.
+  assert.equal(
+    fieldVerdict('<label>Name<input type="text "></label>').via,
+    "label",
+  );
+  // The real keywords, in any ASCII case, are still skipped.
+  for (const type of ["hidden", "HIDDEN", "Checkbox", "FILE", "radio", "range"])
+    assert.equal(
+      detect(page(`<input type="${type}" aria-label="Verification code">`)),
+      false,
+      type,
+    );
+  // type=SEARCH is a search box.
+  assert.equal(fieldVerdict('<input type="SEARCH">').via, "search");
+});
+
+test("a nested aria-labelledby is a veto, whatever the field says", () => {
+  const nested = (attrs) =>
+    page(
+      `<span id="a" aria-labelledby="b"></span><span id="b">Email</span><input ${attrs}>`,
+    );
+  assert.equal(
+    detect(nested('autocomplete="email" aria-labelledby="a"')),
+    true,
+  );
+  assert.equal(detect(nested('type="search" aria-labelledby="a"')), true);
+  assert.equal(
+    detect(nested('aria-describedby="a" autocomplete="email"')),
+    true,
+  );
+  assert.equal(
+    detect(nested('aria-errormessage="a" autocomplete="email"')),
+    true,
+  );
+  assert.equal(detect(nested('aria-details="a" autocomplete="email"')), true);
+  // A field that labels itself is a loop.
+  assert.equal(
+    detect(page('<input id="s" aria-labelledby="s" autocomplete="email">')),
+    true,
+  );
+});
+
+test("every reference target is read in full: text, aria-label, title and pictures", () => {
+  for (const attr of [
+    "aria-labelledby",
+    "aria-describedby",
+    "aria-errormessage",
+    "aria-details",
+  ])
+    for (const target of [
+      '<span id="t">Verification code</span>',
+      '<span id="t" aria-label="Verification code"></span>',
+      '<span id="t" title="Security code"></span>',
+      '<span id="t"><img alt="Security code" src="x.png"></span>',
+      '<span id="t"><b aria-label="Enter OTP"></b></span>',
+      '<span id="t"><i title="Card number"></i></span>',
+    ])
+      assert.equal(
+        detect(page(`${target}<input autocomplete="email" ${attr}="t">`)),
+        true,
+        `${attr} ${target}`,
+      );
+  // A harmless target is fine.
+  assert.equal(
+    detect(page('<span id="t">Subject</span><input aria-labelledby="t">')),
+    false,
+  );
+  // A label's own pictures are read too.
+  assert.equal(
+    detect(
+      page(
+        '<label for="a">Email<img alt="Verification code" src="x.png"></label><input id="a" autocomplete="email">',
+      ),
+    ),
+    true,
+  );
+  // And a target that is too big is not read, so it hands over.
+  assert.equal(
+    fieldVerdict(
+      `<span id="t">${"Email ".repeat(120)}</span><input aria-describedby="t" autocomplete="email">`,
+    ).reason,
+    "read_limit",
+  );
+});
+
+test("parent text is read in full; too much to read hands over", () => {
+  const filler = "Please read these terms before you subscribe. ".repeat(300); // ~14k
+  assert.equal(
+    detect(
+      page(
+        `<div>${filler}Enter your one time passcode<label for="a">Message</label><input id="a"></div>`,
+      ),
+    ),
+    true,
+    "a secret phrase far down the parent is still seen",
+  );
+  assert.equal(
+    detect(
+      page(`<div>${filler}<label for="a">Message</label><input id="a"></div>`),
+    ),
+    false,
+  );
+  assert.equal(
+    fieldVerdict(
+      `<div>${filler.repeat(3)}<label for="a">Message</label><input id="a"></div>`.replace(
+        /^/u,
+        "",
+      ),
+    ).reason,
+    "read_limit",
+  );
+});
+
+test("placeholder and hint code shapes hand over", () => {
+  for (const hint of [
+    "000",
+    "123456",
+    "123 456",
+    "1 2 3",
+    "••••••",
+    "******",
+    "_ _ _ _ _ _",
+    "- - - -",
+    "####",
+    "Code ***",
+    "١٢٣",
+    "１２３",
+  ])
+    for (const attr of [
+      "placeholder",
+      "aria-placeholder",
+      "data-placeholder",
+      "title",
+    ])
+      assert.equal(
+        fieldVerdict(`<input autocomplete="email" ${attr}="${hint}">`).reason,
+        "otp_input",
+        `${attr} ${hint}`,
+      );
+  // Ordinary placeholders pass.
+  for (const hint of [
+    "name@example.com",
+    "Name *",
+    "Search...",
+    "12 Main Street",
+  ])
+    assert.equal(
+      fieldVerdict(`<input autocomplete="email" placeholder="${hint}">`).safe,
+      true,
+      hint,
+    );
+});
+
+test("look-alikes, hidden characters, spaced letters and leet cannot hide a word", () => {
+  for (const label of [
+    "Passw\u043e\u0433d", // Cyrillic o and ghe
+    "Pa⠀ssword", // braille blank
+    "Passㅤword", // Hangul filler
+    "Pass​word",
+    "Pass­word",
+    "Ｐａｓｓｗｏｒｄ",
+    "ᴏᴛᴘ", // small capitals OTP
+    "P a s s w o r d",
+    "p-a-s-s-w-o-r-d",
+    "P4ssword",
+    "P@ssw0rd",
+    "0TP",
+    "V3rification code",
+    "Раssword", // Cyrillic Er and a
+    "Cаrd number",
+  ]) {
+    assert.equal(
+      detect(page(`<label>${label}<input autocomplete="email"></label>`)),
+      true,
+      `label ${JSON.stringify(label)}`,
+    );
+    assert.equal(
+      detect(page(`<input autocomplete="email" name="${label}">`)),
+      true,
+      `name ${JSON.stringify(label)}`,
+    );
+  }
+  // Ordinary words with digits are not turned into secrets.
+  for (const label of [
+    "Address 1",
+    "Address line 2",
+    "Name",
+    "Phone 2",
+    "H0me",
+  ])
+    assert.equal(
+      detect(page(`<label>${label}<input autocomplete="email"></label>`)),
+      false,
+      label,
+    );
+  // A pre-filled value with an unmistakable word hands over.
+  assert.equal(
+    detect(
+      page(
+        '<label>Message<input value="Enter your verification code"></label>',
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    detect(page('<label>Message<input value="Hello there"></label>')),
+    false,
+  );
+});
+
+test("digit-class patterns and 9 to 11 character limits are code shaped", () => {
+  for (const pattern of [
+    "[0-9]{6}",
+    "[0123456789]{6}",
+    "\\d{6}",
+    "\\D*\\d\\D*",
+    "\\p{N}{6}",
+    "\\p{Nd}{6}",
+    "\\p{Number}{6}",
+    "[[:digit:]]{6}",
+    "[a-z0-9]{8}",
+  ])
+    assert.equal(
+      detect(
+        page(`<label>Email<input type="email" pattern="${pattern}"></label>`),
+      ),
+      true,
+      pattern,
+    );
+  for (const max of [9, 10, 11])
+    assert.equal(
+      detect(
+        page(`<label>Email<input type="email" maxlength="${max}"></label>`),
+      ),
+      true,
+      String(max),
+    );
+});
+
+test("custom elements, shadow roots and widgets that take keys are fields too", () => {
+  const unclassified = (html) =>
+    assert.equal(detectReason(page(html)).handOver, true, html);
+  // A password in an open shadow root is found.
+  const doc = page("<x-input></x-input>");
+  const host = doc.querySelector("x-input");
+  host.attachShadow({ mode: "open" }).innerHTML = '<input type="password">';
+  assert.equal(detectReason(doc).reason, "password_input");
+  // A harmless labelled field in a shadow root passes; an unlabelled one does not.
+  const ok = page("<x-box></x-box>");
+  ok.querySelector("x-box").attachShadow({ mode: "open" }).innerHTML =
+    '<label>Name<input type="text"></label>';
+  assert.equal(detect(ok), false);
+  const bad = page("<x-box></x-box>");
+  bad.querySelector("x-box").attachShadow({ mode: "open" }).innerHTML =
+    '<input type="text">';
+  assert.equal(detectReason(bad).reason, "unclassified_field");
+  // Nested shadow roots too.
+  const deep = page("<x-a></x-a>");
+  const inner = deep.createElement("x-b");
+  deep.querySelector("x-a").attachShadow({ mode: "open" }).append(inner);
+  inner.attachShadow({ mode: "open" }).innerHTML = '<input type="password">';
+  assert.equal(detectReason(deep).reason, "password_input");
+  // role token lists, tabindex widgets, contenteditable in every spelling.
+  unclassified('<div role="textbox foo" aria-label="Verification code"></div>');
+  unclassified('<div role="FOO Searchbox"></div>');
+  unclassified('<div role="spinbutton"></div>');
+  unclassified('<div tabindex="0" aria-label="Enter PIN">PIN</div>');
+  unclassified('<div tabindex="0"></div>');
+  unclassified('<div tabindex="-1" aria-label="Enter PIN"></div>');
+  unclassified('<div tabindex="-1" onkeydown="k()"></div>');
+  unclassified('<my-otp tabindex="0"></my-otp>');
+  for (const value of ["", "true", "TRUE", "plaintext-only", " false", "nope"])
+    unclassified(`<div contenteditable="${value}"></div>`);
+  // Plain focus management is not a widget.
+  for (const html of [
+    '<main tabindex="-1">Hi</main>',
+    '<div role="dialog" tabindex="-1">Hi</div>',
+    '<div role="button" tabindex="0">Menu</div>',
+    '<a href="/x" tabindex="0">x</a>',
+    '<button tabindex="0">x</button>',
+    '<div role="tab" tabindex="0">One</div>',
+    '<div contenteditable="false">x</div>',
+    '<div contenteditable="FALSE">x</div>',
+    "<site-header>Hi</site-header>",
+  ])
+    assert.equal(detectReason(page(html)).handOver, false, html);
+  // designMode makes the whole page a text box.
+  const design = page("<p>Hi</p>");
+  design.designMode = "on";
+  assert.equal(detectReason(design).handOver, true);
+});
+
+test("a defined custom element with no shadow root to see may hold a closed one", () => {
+  const dom = new JSDOM("<body><closed-box></closed-box></body>", {
+    runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  assert.equal(detect(doc), false, "not defined: just an unknown tag");
+  window.customElements.define(
+    "closed-box",
+    class extends window.HTMLElement {},
+  );
+  assert.equal(detectReason(doc).reason, "shadow_unreadable");
+  // An open one is read instead.
+  const open = new JSDOM("<body><open-box></open-box></body>", {
+    runScripts: "outside-only",
+  }).window;
+  open.customElements.define(
+    "open-box",
+    class extends open.HTMLElement {
+      constructor() {
+        super();
+        this.attachShadow({ mode: "open" }).innerHTML =
+          '<label>Name<input type="text"></label>';
+      }
+    },
+  );
+  open.document.body.append(open.document.createElement("open-box"));
+  assert.equal(detectReason(open.document).handOver, false);
+});
+
+test("frames: srcdoc and blank frames are read, unreadable ones hand over", () => {
+  assert.equal(
+    detectReason(page('<iframe srcdoc="<input type=password>"></iframe>'))
+      .reason,
+    "password_input",
+  );
+  assert.equal(
+    detectReason(page('<iframe srcdoc="<input name=q>"></iframe>')).reason,
+    "unclassified_field",
+  );
+  assert.equal(
+    detectReason(
+      page('<iframe srcdoc="<label>Name<input type=text></label>"></iframe>'),
+    ).handOver,
+    false,
+  );
+  // Frames in frames, up to three deep.
+  assert.equal(
+    detectReason(
+      page(
+        '<iframe srcdoc="&lt;iframe srcdoc=&quot;&lt;input type=password&gt;&quot;&gt;&lt;/iframe&gt;"></iframe>',
+      ),
+    ).reason,
+    "password_input",
+  );
+  // A frame with no source is an empty page that script may fill: it is read.
+  assert.equal(detectReason(page("<iframe></iframe>")).handOver, false);
+  assert.equal(
+    detectReason(page('<iframe src="about:blank"></iframe>')).handOver,
+    false,
+  );
+  // Too big to read.
+  assert.equal(
+    detectReason(page(`<iframe srcdoc="${"x".repeat(200001)}"></iframe>`))
+      .reason,
+    "unreadable_frame",
+  );
+  // A frame that cannot be reached at all.
+  const odd = page('<iframe srcdoc="x"></iframe>');
+  Object.defineProperty(odd.querySelector("iframe"), "contentDocument", {
+    get() {
+      throw new Error("cross-origin");
+    },
+  });
+  odd.defaultView.DOMParser = undefined;
+  assert.equal(detectReason(odd).reason, "unreadable_frame");
+  // Remote frames are not read here: the known ones are named, others pass.
+  assert.equal(
+    detectReason(page('<iframe src="https://js.stripe.com/v3"></iframe>'))
+      .reason,
+    "card_form",
+  );
+  assert.equal(
+    detectReason(page('<iframe src="https://example.test/embed"></iframe>'))
+      .handOver,
+    false,
+  );
+});
+
+test("the reviewer's fresh pages: every gate bug hands over, every residual is documented", () => {
+  let residuals = 0;
+  for (const [id, html, mustHandOver, residual] of FRESH_FIXTURES) {
+    const got = detectReason(new JSDOM(html).window.document).handOver;
+    if (residual !== null) {
+      // A documented design limit: expected NOT to hand over, and why.
+      residuals += 1;
+      assert.equal(got, false, `residual ${id}: ${residual}`);
+    } else assert.equal(got, mustHandOver, id);
+  }
+  assert.equal(residuals, 14);
+  assert.ok(FRESH_FIXTURES.length >= 94);
+});
+
+test("budgets and nesting limits fail closed", () => {
+  // Digit groups next to words.
+  for (const hint of ["Enter 1 2", "Code 4 2"])
+    assert.equal(
+      fieldVerdict(`<input autocomplete="email" placeholder="${hint}">`).reason,
+      "otp_input",
+      hint,
+    );
+  // Shadow roots nested too deep.
+  const doc = page("<x-a></x-a>");
+  let host = doc.querySelector("x-a");
+  for (let i = 0; i < 10; i += 1) {
+    const root = host.attachShadow({ mode: "open" });
+    host = doc.createElement("x-a");
+    root.append(host);
+  }
+  assert.equal(detectReason(doc).reason, "shadow_unreadable");
+  // Too many elements to walk.
+  assert.equal(
+    detectReason(page("<i></i>".repeat(100001))).reason,
+    "page_too_large",
+  );
+  // Frames nested four deep.
+  let html = "<input type=password>";
+  for (let i = 0; i < 4; i += 1)
+    html = `<iframe srcdoc="${html.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></iframe>`;
+  assert.equal(detectReason(page(html)).reason, "unreadable_frame");
+});
+
+test("ids resolve inside the shadow root the field lives in", () => {
+  const doc = page("<x-a></x-a>");
+  doc.querySelector("x-a").attachShadow({ mode: "open" }).innerHTML =
+    '<span id="t">Verification code</span><input aria-labelledby="t" autocomplete="email">';
+  assert.equal(detectReason(doc).reason, "otp_input");
+});
+
+test("what a frame holds now is read as well as what it was given", () => {
+  const doc = page('<iframe src="about:blank"></iframe>');
+  doc.querySelector("iframe").contentDocument.body.innerHTML =
+    '<input type="password">';
+  assert.equal(detectReason(doc).reason, "password_input");
+  const given = page('<iframe srcdoc="<p>hi</p>"></iframe>');
+  given.querySelector("iframe").contentDocument.body.innerHTML =
+    '<input type="password">';
+  assert.equal(detectReason(given).reason, "password_input");
 });

@@ -16,6 +16,26 @@ import { CONFUSABLES, isCredentialField } from "./classifier.mjs";
  *               label (own label, aria-labelledby, aria-label) exactly matches
  *               a short harmless phrase
  *
+ * Enumeration fails closed (R98): beside inputs, textareas and selects, every
+ * contenteditable element, every role textbox/searchbox/combobox/spinbutton,
+ * every tabindex widget that is not plainly a button or a link, every open
+ * shadow root, and every same-origin frame is walked. A defined custom element
+ * whose shadow root cannot be seen (closed), a frame that cannot be read, a
+ * page in designMode, or any text cut by a read limit hands over.
+ *
+ * WIRING REQUIREMENT (accepted residual, R98): this module judges what a page
+ * says about its own fields. A page whose safe signal contradicts its real
+ * purpose (autocomplete=email on a one-time code box, a harmless label over a
+ * card field, a code request written in the grandparent) can pass. That is
+ * accepted: honest sites label fields truthfully, and a lying page gains
+ * nothing, because the agent never holds the person's passwords, codes or card
+ * numbers. The wiring MUST keep it so: no secret value (password, code, card
+ * number) may be handed to the agent, stored where the agent can read it, or
+ * typed on the agent's behalf. The check must also run before every agent
+ * action, not once per navigation, and cross-origin frames and closed shadow
+ * roots must be covered by the host (for example CDP DOM.getDocument with
+ * pierce) because they cannot be read from here.
+ *
  * Pure functions over DOM elements; no timers, no state except a WeakSet of
  * elements that were ever passwords.
  */
@@ -25,7 +45,11 @@ const MAX_ATTRS = 64;
 const MAX_ID_REFS = 10;
 const MAX_LABELS = 8;
 const MAX_LABEL_TEXT = 500;
-const MAX_NEARBY_TEXT = 1000;
+const MAX_NEARBY_TEXT = 20000;
+const MAX_NAMED_DESCENDANTS = 50;
+const MAX_ELEMENTS = 100000;
+const MAX_FIELDS = 2000;
+const MAX_SHADOW_DEPTH = 8;
 
 /** A source is longer than the read limit: not read, so not safe. */
 class ReadLimit extends Error {}
@@ -46,20 +70,86 @@ export function rememberPassword(element) {
 const ZERO = "(?<![\\p{L}\\p{N}])";
 const END = "(?![\\p{L}\\p{N}])";
 
+const MORE_LOOKALIKES = Object.entries({
+  // Cyrillic and Greek letters that read as Latin ones.
+  г: "r",
+  ґ: "r",
+  п: "n",
+  ш: "w",
+  ь: "b",
+  ӏ: "l",
+  ǀ: "l",
+  ԛ: "q",
+  ԝ: "w",
+  ɡ: "g",
+  ε: "e",
+  η: "n",
+  μ: "u",
+  π: "n",
+  β: "b",
+  γ: "y",
+  ω: "w",
+  υ: "u",
+  χ: "x",
+  ϲ: "c",
+  ς: "s",
+  σ: "o",
+  // Latin look-alikes and small capitals.
+  ı: "i",
+  ſ: "s",
+  ᴀ: "a",
+  ʙ: "b",
+  ᴄ: "c",
+  ᴅ: "d",
+  ᴇ: "e",
+  ꜰ: "f",
+  ɢ: "g",
+  ʜ: "h",
+  ɪ: "i",
+  ᴊ: "j",
+  ᴋ: "k",
+  ʟ: "l",
+  ᴍ: "m",
+  ɴ: "n",
+  ᴏ: "o",
+  ᴘ: "p",
+  ǫ: "q",
+  ʀ: "r",
+  ꜱ: "s",
+  ᴛ: "t",
+  ᴜ: "u",
+  ᴠ: "v",
+  ᴡ: "w",
+  ʏ: "y",
+  ᴢ: "z",
+});
+const LOOKALIKES = new Map([...CONFUSABLES, ...MORE_LOOKALIKES]);
+
+// Characters that draw nothing: zero-width, joiners, soft hyphen, the braille
+// blank and the Hangul fillers. They are dropped before any matching, so they
+// cannot split a word.
+const INVISIBLE =
+  /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800\u3164\u115f\u1160\uffa0\u17b4\u17b5\u180e]/gu;
+
+/** The text with every invisible character removed. */
+function strip(text) {
+  return text.replace(INVISIBLE, "");
+}
+
 /**
- * Accents removed, width and look-alike letters folded to plain Latin, hidden
- * format characters dropped, lower case. Used for every comparison.
+ * Invisible characters dropped, accents removed, width and look-alike letters
+ * folded to plain Latin (NFKC, Cyrillic, Greek, small capitals), lower case.
+ * Used for every comparison.
  */
 export function fold(text) {
-  const base = text
+  const base = strip(text)
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .normalize("NFKC")
-    .replace(/\p{Cf}/gu, "")
     .toLowerCase();
   let out = "";
-  for (const ch of base) out += CONFUSABLES.get(ch) ?? ch;
-  return out;
+  for (const ch of base) out += LOOKALIKES.get(ch) ?? ch;
+  return strip(out);
 }
 
 /** Letters and digits only, one space between words. */
@@ -72,12 +162,72 @@ function words(text) {
 /** Words of an attribute: camelCase, digits and separators all split. */
 function attributeWords(text) {
   return words(
-    text
+    strip(text)
       .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
       .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
       .replace(/(\p{L})(\p{N})/gu, "$1 $2")
       .replace(/(\p{N})(\p{L})/gu, "$1 $2"),
   );
+}
+
+const LEET = new Map(
+  Object.entries({
+    0: "o",
+    1: "i",
+    3: "e",
+    4: "a",
+    5: "s",
+    7: "t",
+    "@": "a",
+    $: "s",
+    "!": "i",
+    "+": "t",
+  }),
+);
+
+/** "p4ssw0rd" read the way a person reads it: "password". */
+function leet(text) {
+  let out = "";
+  for (const ch of text) out += LEET.get(ch) ?? ch;
+  return out;
+}
+
+/** "p a s s w o r d" (single letters in a run of three or more) joined up. */
+function joinSingles(text) {
+  const tokens = text.split(" ");
+  const out = [];
+  let run = [];
+  const flush = () => {
+    if (run.length >= 3) out.push(run.join(""));
+    else out.push(...run);
+    run = [];
+  };
+  for (const token of tokens) {
+    if (/^\p{L}$/u.test(token)) run.push(token);
+    else {
+      flush();
+      out.push(token);
+    }
+  }
+  flush();
+  return out.join(" ");
+}
+
+/**
+ * The text a list of raw strings says, for the secret scan: the plain words,
+ * the words with spaced-out letters joined, and the same read as leet.
+ */
+function signalText(raws) {
+  const plain = [];
+  const leeted = [];
+  for (const raw of raws) {
+    const a = attributeWords(raw);
+    plain.push(a, joinSingles(a));
+    const leetRaw = leet(strip(raw));
+    for (const b of [attributeWords(leetRaw), words(leetRaw)])
+      leeted.push(b, joinSingles(b));
+  }
+  return { plain: plain.join(" "), leet: leeted.join(" ") };
 }
 
 const wordRegex = (list) =>
@@ -113,6 +263,11 @@ const PASSWORD_ALL = wordRegex([
   "iphasiwedi",
   "secret",
   "secretkey",
+  "clave",
+  "chave",
+  "geheimzahl",
+  "geheimnis",
+  "mot secret",
 ]);
 const OTP_ALL = wordRegex([
   "otp",
@@ -295,14 +450,23 @@ const HARMLESS_CODES = new RegExp(
   "gu",
 );
 
-/** The kind of secret a folded text carries, or null. */
-function secretKind(text, strongOnly) {
+function kindOfText(text, strongOnly) {
   const t = text.replace(HARMLESS_CODES, " ");
   if ((strongOnly ? PASSWORD_STRONG : PASSWORD_ALL).test(t))
     return "password_input";
   if ((strongOnly ? CARD_STRONG : CARD_ALL).test(t)) return "card_form";
   if ((strongOnly ? OTP_STRONG : OTP_ALL).test(t)) return "otp_input";
   return null;
+}
+
+/**
+ * The kind of secret that raw strings carry, or null. The leet reading only
+ * matches the unmistakable words, so "4" and "1" in ordinary names do not
+ * turn into card words.
+ */
+function secretKind(raws, strongOnly) {
+  const { plain, leet: leeted } = signalText(raws);
+  return kindOfText(plain, strongOnly) ?? kindOfText(leeted, true);
 }
 
 // ---- safe classes ----------------------------------------------------------
@@ -605,6 +769,32 @@ function safeAutocomplete(value) {
 
 // ---- reading a field -------------------------------------------------------
 
+/** The input types the HTML parser knows. Anything else is a text field. */
+const KNOWN_TYPES = new Set([
+  "hidden",
+  "text",
+  "search",
+  "tel",
+  "url",
+  "email",
+  "password",
+  "date",
+  "month",
+  "week",
+  "time",
+  "datetime-local",
+  "number",
+  "range",
+  "color",
+  "checkbox",
+  "radio",
+  "file",
+  "submit",
+  "image",
+  "reset",
+  "button",
+]);
+/** Input types nobody types text into. */
 const SKIP_TYPES = new Set([
   "hidden",
   "button",
@@ -618,6 +808,95 @@ const SKIP_TYPES = new Set([
   "color",
 ]);
 const SKIPPED_ATTRIBUTES = new Set(["value", "style", "href", "src"]);
+const TEXT_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
+// Roles a tabindex element may carry and still not be somewhere to type.
+const NON_TEXT_ROLES = new Set([
+  "button",
+  "link",
+  "tab",
+  "tablist",
+  "tabpanel",
+  "menu",
+  "menubar",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "listbox",
+  "checkbox",
+  "radio",
+  "radiogroup",
+  "switch",
+  "treeitem",
+  "tree",
+  "row",
+  "rowgroup",
+  "cell",
+  "gridcell",
+  "columnheader",
+  "rowheader",
+  "grid",
+  "listitem",
+  "list",
+  "dialog",
+  "alertdialog",
+  "region",
+  "main",
+  "navigation",
+  "banner",
+  "contentinfo",
+  "complementary",
+  "article",
+  "group",
+  "toolbar",
+  "img",
+  "heading",
+  "separator",
+  "status",
+  "alert",
+  "progressbar",
+  "slider",
+  "tooltip",
+  "presentation",
+  "none",
+]);
+const NATIVE_INTERACTIVE = new Set([
+  "a",
+  "button",
+  "summary",
+  "details",
+  "iframe",
+  "frame",
+  "audio",
+  "video",
+  "object",
+  "embed",
+  "area",
+  "label",
+]);
+// An element with any of these says it is a widget, even at tabindex -1.
+const WIDGET_HINTS = [
+  "aria-label",
+  "aria-labelledby",
+  "aria-roledescription",
+  "aria-placeholder",
+  "aria-multiline",
+  "onkeydown",
+  "onkeypress",
+  "onkeyup",
+  "onbeforeinput",
+  "oninput",
+];
+const RESERVED_CUSTOM = new Set([
+  "annotation-xml",
+  "color-profile",
+  "font-face",
+  "font-face-src",
+  "font-face-uri",
+  "font-face-format",
+  "font-face-name",
+  "missing-glyph",
+]);
 
 function attribute(element, name) {
   const value = element.getAttribute(name);
@@ -626,33 +905,76 @@ function attribute(element, name) {
   return value;
 }
 
-function typeOf(element) {
-  return attribute(element, "type").toLowerCase().trim();
+/** A short raw attribute for enumeration: never throws, never long. */
+function rawAttribute(element, name) {
+  const value = element.getAttribute(name);
+  return value === null ? null : value.slice(0, 200);
+}
+
+const asciiLower = (text) => text.replace(/[A-Z]/gu, (c) => c.toLowerCase());
+
+/**
+ * The input type as the HTML parser sees it: ASCII case-insensitive, no
+ * trimming, no Unicode folding, and any value that is not exactly a known
+ * keyword is a text field.
+ */
+function inputType(element) {
+  const raw = rawAttribute(element, "type");
+  if (raw === null) return "text";
+  const lower = asciiLower(raw);
+  return KNOWN_TYPES.has(lower) ? lower : "text";
 }
 
 function tagOf(element) {
   return String(element.tagName ?? "").toLowerCase();
 }
 
+function roleTokens(element) {
+  const raw = rawAttribute(element, "role");
+  if (raw === null) return [];
+  return asciiLower(raw)
+    .split(/[\t\n\f\r ]+/u)
+    .filter(Boolean);
+}
+
+/** contenteditable is on for anything but exactly "false". */
 function isEditable(element) {
-  const editable = element.getAttribute("contenteditable");
-  if (editable !== null && editable.trim().toLowerCase() !== "false")
-    return true;
-  return /^(?:textbox|searchbox|combobox)$/iu.test(
-    element.getAttribute("role") ?? "",
-  );
+  const editable = rawAttribute(element, "contenteditable");
+  if (editable !== null && asciiLower(editable) !== "false") return true;
+  return roleTokens(element).some((t) => TEXT_ROLES.has(t));
+}
+
+/** A custom element tag: it has a hyphen and is not a reserved SVG/MathML name. */
+function isCustomTag(tag) {
+  return tag.includes("-") && !RESERVED_CUSTOM.has(tag);
+}
+
+/**
+ * A focusable element that is not plainly a button, a link or a layout role
+ * may take key presses: it is judged as a field.
+ */
+function isKeyWidget(element) {
+  const tag = tagOf(element);
+  if (NATIVE_INTERACTIVE.has(tag)) return false;
+  const tabindex = rawAttribute(element, "tabindex");
+  if (tabindex === null) return false;
+  if (roleTokens(element).some((t) => NON_TEXT_ROLES.has(t))) return false;
+  if (tabindex.trim() === "-1")
+    return WIDGET_HINTS.some((name) => element.hasAttribute(name));
+  return true;
 }
 
 /** True for anything a person or an agent can type into or choose in. */
 export function isTypable(element) {
   const tag = tagOf(element);
-  if (tag === "input") return !SKIP_TYPES.has(typeOf(element));
+  if (tag === "input") return !SKIP_TYPES.has(inputType(element));
   if (tag === "textarea" || tag === "select") return true;
-  return isEditable(element);
+  return isEditable(element) || isKeyWidget(element);
 }
 
 function isPasswordLike(element) {
-  if (typeOf(element).includes("password")) return true;
+  const raw = rawAttribute(element, "type") ?? "";
+  if (raw.toLowerCase().includes("password")) return true;
   return attribute(element, "autocomplete")
     .toLowerCase()
     .split(/\s+/u)
@@ -660,16 +982,24 @@ function isPasswordLike(element) {
 }
 
 /** Text of every attribute except the page's own values, names and values both. */
-function attributeText(element) {
+function attributeRaws(element) {
   const attrs = element.attributes;
   if (attrs && attrs.length > MAX_ATTRS) throw new ReadLimit("attributes");
   const parts = [];
   for (const attr of attrs ?? []) {
     if (SKIPPED_ATTRIBUTES.has(attr.name)) continue;
     if (attr.value.length > MAX_ATTR) throw new ReadLimit(attr.name);
-    parts.push(attributeWords(attr.name), attributeWords(attr.value));
+    parts.push(attr.name, attr.value);
   }
-  return parts.join(" ");
+  return parts;
+}
+
+/** A veto that is not a read limit: the page is built in a way nobody can follow. */
+class Veto extends Error {
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
 }
 
 function textOf(node) {
@@ -679,10 +1009,56 @@ function textOf(node) {
   return text;
 }
 
-/** The visible labels of a field and the text of the images inside them. */
+/** The root a field lives in: the document, or the shadow root around it. */
+function rootOf(element) {
+  const root = element.getRootNode?.();
+  return typeof root?.getElementById === "function"
+    ? root
+    : element.ownerDocument;
+}
+
+/** What an element says besides its text: its own and its pictures' names. */
+function namesInside(node) {
+  const out = [];
+  const found = node.querySelectorAll?.("[alt], [title], [aria-label]") ?? [];
+  if (found.length > MAX_NAMED_DESCENDANTS) throw new ReadLimit("descendants");
+  for (const el of found)
+    out.push(
+      attribute(el, "alt"),
+      attribute(el, "title"),
+      attribute(el, "aria-label"),
+    );
+  return out;
+}
+
+/**
+ * The elements an aria reference attribute points at, read in full: text plus
+ * the names inside. A target that is itself labelled by something else is not
+ * followed, so it is a veto.
+ */
+function readRefs(element, name) {
+  const ids = attribute(element, name).split(/\s+/u).filter(Boolean);
+  if (ids.length > MAX_ID_REFS) throw new ReadLimit(name);
+  const root = rootOf(element);
+  const out = [];
+  for (const id of ids) {
+    const target = root?.getElementById(id);
+    if (!target) continue;
+    if (target.hasAttribute("aria-labelledby"))
+      throw new Veto("unclassified_field");
+    out.push({
+      text: textOf(target),
+      own: attribute(target, "aria-label"),
+      extras: [attribute(target, "title"), ...namesInside(target)],
+    });
+  }
+  return out;
+}
+
+/** The visible labels of a field and the other names that go with them. */
 function readLabels(element) {
   const visible = [];
-  const alts = [];
+  const extras = [];
   let own = [];
   try {
     own = [...(element.labels ?? [])];
@@ -691,69 +1067,100 @@ function readLabels(element) {
   }
   if (own.length > MAX_LABELS) throw new ReadLimit("labels");
   for (const label of own) {
-    visible.push(textOf(label));
-    for (const img of label.querySelectorAll?.("[alt], [title]") ?? [])
-      alts.push(attribute(img, "alt"), attribute(img, "title"));
+    visible.push(textOf(label), attribute(label, "aria-label"));
+    extras.push(...namesInside(label));
   }
-  const ids = attribute(element, "aria-labelledby")
-    .split(/\s+/u)
-    .filter(Boolean);
-  if (ids.length > MAX_ID_REFS) throw new ReadLimit("aria-labelledby");
-  for (const id of ids) {
-    const target = element.ownerDocument?.getElementById(id);
-    if (!target) continue;
-    // A label that is itself labelled by something else is not followed.
-    if (target.hasAttribute("aria-labelledby"))
-      visible.push("\u0000unresolved");
-    else visible.push(textOf(target));
+  for (const ref of readRefs(element, "aria-labelledby")) {
+    visible.push(ref.text, ref.own);
+    extras.push(...ref.extras);
   }
-  const aria = attribute(element, "aria-label");
-  if (aria) visible.push(aria);
-  return { visible: visible.filter((t) => t.trim() !== ""), alts };
+  visible.push(attribute(element, "aria-label"));
+  return { visible: visible.filter((t) => t.trim() !== ""), extras };
 }
+
+const HINT_ATTRIBUTES = [
+  "placeholder",
+  "aria-placeholder",
+  "data-placeholder",
+  "title",
+];
 
 /** The other things a field says about itself, read for secret signals. */
-function otherText(element) {
-  const parts = [
-    attribute(element, "placeholder"),
-    attribute(element, "title"),
-  ];
-  for (const name of ["aria-describedby"]) {
-    const ids = attribute(element, name).split(/\s+/u).filter(Boolean);
-    if (ids.length > MAX_ID_REFS) throw new ReadLimit(name);
-    for (const id of ids)
-      parts.push(textOf(element.ownerDocument?.getElementById(id)));
-  }
-  return parts;
+function readHints(element) {
+  const hints = HINT_ATTRIBUTES.map((name) => attribute(element, name));
+  const more = [];
+  for (const name of ["aria-describedby", "aria-errormessage", "aria-details"])
+    for (const ref of readRefs(element, name))
+      more.push(ref.text, ref.own, ...ref.extras);
+  return { hints, more };
 }
 
-/** A parent or a form: only the unmistakable words count there. */
-function surroundingText(node, withText) {
-  if (!node) return "";
-  try {
-    const own = attributeText(node);
-    if (!withText) return own;
-    // The words written next to the field, first part only: a sentence like
-    // "we sent a verification code" beside a field is a veto, never a pass.
-    const text = String(node.textContent ?? "").slice(0, MAX_NEARBY_TEXT);
-    return `${own} ${words(text)}`;
-  } catch (error) {
-    if (error instanceof ReadLimit) throw error;
-    return "";
+/**
+ * A sample of a code or a card in a hint: three or more digits, digits in
+ * groups, bullets, asterisks or underscores, or no letters at all.
+ */
+function codeShapedHint(text) {
+  const t = strip(text).normalize("NFKC").trim();
+  if (t === "") return false;
+  if (!/\p{L}/u.test(t)) return true;
+  if (/\p{Nd}{3}/u.test(t)) return true;
+  if (/\p{Nd}\s+\p{Nd}/u.test(t)) return true;
+  return /(?:[*_•●∙·○◦]\s*){3,}/u.test(t);
+}
+
+/**
+ * The parent's attributes and, when asked, the text written in it. The text is
+ * read in full once per scan; over the limit is a read limit, not a pass.
+ */
+function surroundingRaws(node, withText, ctx) {
+  if (!node) return [];
+  const cached = ctx.surrounding.get(node);
+  if (cached && cached.withText === withText) return cached.raws;
+  const raws = attributeRaws(node);
+  if (withText) {
+    const text = node.textContent;
+    if (typeof text === "string") {
+      if (text.length > MAX_NEARBY_TEXT) throw new ReadLimit("parent text");
+      raws.push(text);
+    }
   }
+  ctx.surrounding.set(node, { withText, raws });
+  return raws;
+}
+
+/** Per scan scratch space: parent text is read once per parent, not per field. */
+function newContext() {
+  return { surrounding: new Map() };
 }
 
 function digitShape(element, type) {
-  const inputmode = attribute(element, "inputmode").toLowerCase().trim();
   if (type === "number" || type === "tel") return true;
+  const inputmode = attribute(element, "inputmode").toLowerCase().trim();
   if (/^(?:numeric|decimal|tel)$/u.test(inputmode)) return true;
-  if (/\\d|0-9/u.test(attribute(element, "pattern"))) return true;
+  // Any digit class: \d, \p{N}, [:digit:], [0-9], [0123456789].
+  const pattern = attribute(element, "pattern");
+  if (
+    /\\[dD]|\\[pP]\{\s*(?:N|Nd|Number|Decimal_Number)|\[:digit:\]/u.test(
+      pattern,
+    ) ||
+    (pattern.match(/[0-9]/gu) ?? []).length >= 2
+  )
+    return true;
+  const max = Number.parseInt(attribute(element, "maxlength"), 10);
+  return Number.isInteger(max) && max >= 1 && max <= 19;
+}
+
+/** True when a visible label contradicts what autocomplete says about a number. */
+function numericLiftHolds(element, token, visible) {
+  if (!AUTOCOMPLETE_NUMERIC_OK.has(token)) return false;
+  if (!visible.every((t) => NUMERIC_PHRASES.has(words(t)))) return false;
+  if (token === "postal-code") return true;
+  // A phone number is not short: a 4 to 8 digit box that calls itself a phone
+  // is a code box.
   const raw = attribute(element, "maxlength");
+  if (raw === "") return true;
   const max = Number.parseInt(raw, 10);
-  return (
-    Number.isInteger(max) &&
-    ((max >= 1 && max <= 8) || (max >= 12 && max <= 19))
-  );
+  return !Number.isInteger(max) || (max >= 9 && max <= 15) || max >= 20;
 }
 
 const unsafe = (reason) => ({ safe: false, reason, via: null });
@@ -763,12 +1170,13 @@ const safe = (via) => ({ safe: true, reason: null, via });
  * Decide whether the agent may type into this field.
  *
  * @param {Element} element
+ * @param {{surrounding: Map}} [ctx] scratch shared by one scan
  * @returns {{safe: boolean, reason: string|null, via: string|null}}
  *   reason when not safe: password_input, otp_input, card_form,
  *   unclassified_field or read_limit. via when safe: search, autocomplete,
  *   label or not_a_field.
  */
-export function classifyField(element) {
+export function classifyField(element, ctx = newContext()) {
   if (everPassword.has(element)) return unsafe("password_input");
   try {
     if (isPasswordLike(element)) {
@@ -781,30 +1189,33 @@ export function classifyField(element) {
     if (acTokens.some((t) => t.startsWith("cc-"))) return unsafe("card_form");
     if (!isTypable(element)) return safe("not_a_field");
 
-    const type = typeOf(element);
-    const { visible, alts } = readLabels(element);
+    const type = tagOf(element) === "input" ? inputType(element) : "text";
+    const { visible, extras } = readLabels(element);
     const phraseLabel =
       visible.length > 0 && visible.every((t) => PHRASES.has(words(t)));
 
     // Secret signals, everywhere: the field's own attributes, its labels (not
-    // a label that is exactly a harmless phrase), its placeholder and hints,
-    // the pictures in its label, and (unmistakable words only) its parent and
-    // its form.
-    const hints = otherText(element);
-    // A sample of digits ("000000", "1234 5678 9012 3456") in a hint is a code or a card.
-    if (hints.some((t) => /\d{4}/u.test(fold(t)))) return unsafe("otp_input");
+    // a label that is exactly a harmless phrase), its hints, everything its
+    // references point at, the pictures in its label, and (unmistakable words
+    // only) its parent and its form.
+    const { hints, more } = readHints(element);
+    if (hints.some(codeShapedHint)) return unsafe("otp_input");
     const own = [
-      attributeText(element),
-      ...(phraseLabel ? [] : visible.map(words)),
-      ...hints.map(attributeWords),
-      ...alts.map(words),
-    ].join(" ");
+      ...attributeRaws(element),
+      ...(phraseLabel ? [] : visible),
+      ...hints,
+      ...more,
+      ...extras,
+    ];
     const kind = secretKind(own, false);
     if (kind) return unsafe(kind);
+    // What the page pre-filled: only the unmistakable words count there.
+    const valueKind = secretKind([attribute(element, "value")], true);
+    if (valueKind) return unsafe(valueKind);
     const around = [
-      surroundingText(element.parentElement, true),
-      surroundingText(element.form, false),
-    ].join(" ");
+      ...surroundingRaws(element.parentElement, true, ctx),
+      ...surroundingRaws(element.form, false, ctx),
+    ];
     const aroundKind = secretKind(around, true);
     if (aroundKind) return unsafe(aroundKind);
     if (
@@ -812,27 +1223,24 @@ export function classifyField(element) {
         role: "textbox",
         inputType: type,
         autocomplete,
-        name: own,
+        name: signalText(own).plain,
       })
     )
       return unsafe("password_input");
 
     // Shape: a numeric field is shaped like a code, a card or a PIN.
     const safeToken = safeAutocomplete(autocomplete);
-    if (digitShape(element, type)) {
-      // Autocomplete may lift the shape, but only if no visible label
-      // contradicts it ("Promo code" with autocomplete=postal-code is not).
-      const lifted =
-        AUTOCOMPLETE_NUMERIC_OK.has(safeToken) &&
-        visible.every((t) => NUMERIC_PHRASES.has(words(t)));
-      if (!lifted) return unsafe("otp_input");
-    }
+    if (
+      digitShape(element, type) &&
+      !numericLiftHolds(element, safeToken, visible)
+    )
+      return unsafe("otp_input");
 
     if (tagOf(element) === "input" && type === "search") return safe("search");
     if (safeToken !== null) {
       // A username next to a password is part of signing in.
       if (safeToken === "username") {
-        const scope = element.form ?? element.ownerDocument;
+        const scope = element.form ?? rootOf(element);
         if (scope?.querySelector?.(PASSWORD_SELECTOR))
           return unsafe("password_input");
       }
@@ -842,6 +1250,72 @@ export function classifyField(element) {
     return unsafe("unclassified_field");
   } catch (error) {
     if (error instanceof ReadLimit) return unsafe("read_limit");
+    if (error instanceof Veto) return unsafe(error.reason);
     throw error;
   }
 }
+
+// ---- enumeration -----------------------------------------------------------
+
+/**
+ * Collect everything on a page (or in a shadow root) that could take typing,
+ * and every frame. A defined custom element with no readable shadow root may
+ * hold a closed one, so it sets `unreadable`.
+ *
+ * @param {Document|ShadowRoot} root
+ * @param {{fields: Element[], frames: Element[], elements: number,
+ *   tooLarge: boolean, unreadable: string|null}} acc
+ * @param {number} [depth]
+ */
+export function collectFields(root, acc, depth = 0) {
+  if (depth > MAX_SHADOW_DEPTH) {
+    acc.unreadable = "shadow_unreadable";
+    return;
+  }
+  for (const el of root.querySelectorAll("*")) {
+    acc.elements += 1;
+    if (acc.elements > MAX_ELEMENTS) {
+      acc.tooLarge = true;
+      return;
+    }
+    const tag = tagOf(el);
+    if (tag === "iframe" || tag === "frame") {
+      acc.frames.push(el);
+      continue;
+    }
+    if (
+      tag === "input" ||
+      tag === "textarea" ||
+      tag === "select" ||
+      isTypable(el)
+    ) {
+      acc.fields.push(el);
+      if (acc.fields.length > MAX_FIELDS) {
+        acc.tooLarge = true;
+        return;
+      }
+    }
+    if (el.shadowRoot) {
+      collectFields(el.shadowRoot, acc, depth + 1);
+      if (acc.tooLarge) return;
+    } else if (isCustomTag(tag)) {
+      // Defined, yet no shadow root to see: it may be closed.
+      const registry = el.ownerDocument?.defaultView?.customElements;
+      if (registry?.get(tag)) acc.unreadable = "shadow_unreadable";
+    }
+  }
+}
+
+/** An empty accumulator for {@link collectFields}. */
+export function newCollection() {
+  return {
+    fields: [],
+    frames: [],
+    elements: 0,
+    tooLarge: false,
+    unreadable: null,
+  };
+}
+
+/** Scratch space for classifying many fields of one page. */
+export const newScan = newContext;

@@ -1,6 +1,9 @@
 import {
   classifyField,
+  collectFields,
   isTypable,
+  newCollection,
+  newScan,
   PASSWORD_SELECTOR,
   rememberPassword,
 } from "./ss-fields.mjs";
@@ -38,8 +41,6 @@ export class HandOverError extends Error {
 }
 
 const CAPTCHA_CONTAINERS = ".g-recaptcha, .h-captcha, .cf-turnstile";
-const FIELD_SELECTOR =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false" i]), [role="textbox" i], [role="searchbox" i], [role="combobox" i]';
 
 const verdict = (reason) => ({ handOver: true, reason });
 const CLEAR = Object.freeze({ handOver: false, reason: null });
@@ -76,24 +77,114 @@ function frameKind(src) {
 
 /**
  * Every field on the page with the verdict for it, for tests and measuring.
- * A field is safe only when ss-fields.mjs positively classifies it.
+ * A field is safe only when ss-fields.mjs positively classifies it. Open
+ * shadow roots are walked; frames are not.
  *
  * @param {Document} doc
  * @returns {{element: Element, safe: boolean, reason: string|null, via: string|null}[]}
  */
 export function fieldReport(doc) {
-  const out = [];
-  for (const element of doc.querySelectorAll(FIELD_SELECTOR))
-    out.push({ element, ...classifyField(element) });
-  return out;
+  const acc = newCollection();
+  collectFields(doc, acc);
+  const ctx = newScan();
+  return acc.fields.map((element) => ({
+    element,
+    ...classifyField(element, ctx),
+  }));
+}
+
+const MAX_FRAME_DEPTH = 3;
+const FRAME_NEEDS_READING = /^(?:about:|javascript:|data:|blob:)/iu;
+
+/** A frame whose page the broker must read itself, or hand over. */
+function mustReadFrame(frame) {
+  if (frame.hasAttribute("srcdoc")) return true;
+  const src = (frame.getAttribute("src") ?? "").trim();
+  return src === "" || FRAME_NEEDS_READING.test(src);
+}
+
+/** The document inside a frame, or null when it is cross-origin or closed. */
+function frameDocument(frame) {
+  try {
+    return frame.contentDocument ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const MAX_SRCDOC = 200000;
+
+/** The markup of a srcdoc frame as a document of its own, or null. */
+function parseSrcdoc(frame, fallback) {
+  try {
+    const text = frame.getAttribute("srcdoc") ?? "";
+    if (text.length > MAX_SRCDOC) return null;
+    const Parser = frame.ownerDocument?.defaultView?.DOMParser ?? fallback;
+    if (typeof Parser !== "function") return null;
+    return new Parser().parseFromString(text, "text/html");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Scan one document (and the frames it holds that can be read) into `acc`.
+ * Returns a verdict when the page already says "hand over", else null.
+ */
+function scanDocument(doc, acc, depth) {
+  // A page in designMode is one big text box.
+  if (doc.designMode === "on") return verdict("unclassified_field");
+  // Strongest and cheapest first: a real password field is decisive. Every
+  // one is remembered, so it stays secret if a toggle turns it into text.
+  const passwords = doc.querySelectorAll(PASSWORD_SELECTOR);
+  if (passwords.length > 0) {
+    let seen = 0;
+    for (const field of passwords) {
+      if (seen++ >= MAX_FIELDS) break;
+      rememberPassword(field);
+    }
+    return verdict("password_input");
+  }
+  if (doc.querySelector(CAPTCHA_CONTAINERS)) return verdict("robot_check");
+
+  acc.parser ??= doc.defaultView?.DOMParser;
+  const before = acc.frames.length;
+  collectFields(doc, acc);
+  if (acc.tooLarge) return verdict("page_too_large");
+  if (acc.unreadable) return verdict(acc.unreadable);
+  const frames = acc.frames.slice(before);
+  if (acc.frames.length > MAX_FRAMES) return verdict("page_too_large");
+  for (const frame of frames) {
+    const kind = frameKind(frame.getAttribute("src") ?? "");
+    if (kind) return verdict(kind);
+  }
+  for (const frame of frames) {
+    if (!mustReadFrame(frame)) continue;
+    if (depth >= MAX_FRAME_DEPTH) return verdict("unreadable_frame");
+    // The page the frame holds now, and the markup it was given: both are read.
+    const inner = frameDocument(frame);
+    const given = frame.hasAttribute("srcdoc")
+      ? parseSrcdoc(frame, acc.parser)
+      : null;
+    if (inner === null && given === null) return verdict("unreadable_frame");
+    if (frame.hasAttribute("srcdoc") && given === null)
+      return verdict("unreadable_frame");
+    for (const part of [inner, given]) {
+      if (part === null) continue;
+      const found = scanDocument(part, acc, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 /**
  * Look at one page and say whether the person must take over, and why.
  * Reasons: password_input, otp_input, card_form, robot_check (the page says
- * so), unclassified_field (a field nobody can positively call safe),
- * read_limit, page_too_large, detection_error. Anything that cannot be read
- * is a hand-over.
+ * so), unclassified_field (a field or widget nobody can positively call
+ * safe), read_limit, page_too_large, shadow_unreadable and unreadable_frame
+ * (something that may hold a field cannot be read), detection_error. Anything
+ * that cannot be read is a hand-over.
  *
  * @param {Document} doc
  * @returns {{handOver: boolean, reason: string|null}}
@@ -102,28 +193,9 @@ export function detectReason(doc) {
   try {
     if (doc === null || typeof doc !== "object")
       return verdict("detection_error");
-    // Strongest and cheapest first: a real password field is decisive. Every
-    // one is remembered, so it stays secret if a toggle turns it into text.
-    const passwords = doc.querySelectorAll(PASSWORD_SELECTOR);
-    if (passwords.length > 0) {
-      let seen = 0;
-      for (const field of passwords) {
-        if (seen++ >= MAX_FIELDS) break;
-        rememberPassword(field);
-      }
-      return verdict("password_input");
-    }
-    if (doc.querySelector(CAPTCHA_CONTAINERS)) return verdict("robot_check");
-
-    const frames = doc.querySelectorAll("iframe, frame");
-    if (frames.length > MAX_FRAMES) return verdict("page_too_large");
-    for (const frame of frames) {
-      const kind = frameKind(frame.getAttribute("src") ?? "");
-      if (kind) return verdict(kind);
-    }
-
-    const fields = doc.querySelectorAll(FIELD_SELECTOR);
-    if (fields.length > MAX_FIELDS) return verdict("page_too_large");
+    const acc = newCollection();
+    const early = scanDocument(doc, acc, 0);
+    if (early) return early;
 
     // Budget first: only fields you can type in count, so a list of 600
     // checkboxes is not a reason to hand over. Digit boxes (one character
@@ -131,23 +203,21 @@ export function detectReason(doc) {
     // forms hides nothing.
     let typable = 0;
     let boxes = 0;
-    for (const field of fields) {
+    for (const field of acc.fields) {
       if (!isTypable(field)) continue;
       typable += 1;
       if (typable > MAX_INPUTS) return verdict("page_too_large");
-      if (
-        field.getAttribute("maxlength")?.trim() === "1" ||
-        (field.getAttribute("maxlength") === null &&
-          field.getAttribute("size")?.trim() === "1")
-      )
-        boxes += 1;
+      const max = Number.parseInt(field.getAttribute("maxlength") ?? "", 10);
+      const size = Number.parseInt(field.getAttribute("size") ?? "", 10);
+      if (max === 1 || (Number.isNaN(max) && size === 1)) boxes += 1;
     }
     if (boxes >= BOX_RUN) return verdict("otp_input");
 
     // The gate: every field must be positively safe.
-    for (const field of fields) {
-      const verdictForField = classifyField(field);
-      if (!verdictForField.safe) return verdict(verdictForField.reason);
+    const ctx = newScan();
+    for (const field of acc.fields) {
+      const got = classifyField(field, ctx);
+      if (!got.safe) return verdict(got.reason);
     }
     return CLEAR;
   } catch {
