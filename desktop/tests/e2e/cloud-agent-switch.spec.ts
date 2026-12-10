@@ -139,7 +139,7 @@ test("an agent whose key is not on the relay stays on the Mac and says why", asy
   await page.getByTestId("agent-home-trigger").click();
   await page.getByRole("menuitemradio", { name: /^Cloud/ }).click();
   await expect(page.getByTestId("agent-home-message")).toHaveText(
-    "Open Colony on your Mac once to make Scout cloud-ready.",
+    "Open Signal Story on your Mac once to make Scout cloud-ready.",
   );
   await expect(page.getByTestId("agent-home-trigger")).toHaveText(
     "Working on: This Mac",
@@ -281,7 +281,9 @@ test("the profile page has the switch, and flipping to Cloud swaps Start for the
     0,
   );
   const setup = page.getByTestId("agent-cloud-setup");
-  await expect(setup).toContainText("Colony credits · DeepSeek V4.1 Flash");
+  await expect(setup).toContainText(
+    "Signal Story credits · DeepSeek V4.1 Flash",
+  );
   await expect(page.getByTestId("agent-cloud-status")).toHaveText("Asleep");
   await expect(page.getByTestId("agent-model-selection")).not.toContainText(
     "Not running",

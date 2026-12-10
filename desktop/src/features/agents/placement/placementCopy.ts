@@ -43,7 +43,7 @@ export function settingsTitle(name: string): string {
 }
 
 export function notCloudReadyMessage(name: string): string {
-  return `Open Colony on your Mac once to make ${name} cloud-ready.`;
+  return `Open Signal Story on your Mac once to make ${name} cloud-ready.`;
 }
 
 export function macOffMessage(name: string): string {
@@ -145,8 +145,8 @@ export function cloudSetupLabel(modelId: string | null): string {
     return `Free AI · OpenCode · ${openCodeModelName(modelId)}`;
   }
   return modelId
-    ? `Colony credits · ${cloudModelLabel(modelId)}`
-    : "Colony credits";
+    ? `Signal Story credits · ${cloudModelLabel(modelId)}`
+    : "Signal Story credits";
 }
 
 /** The step label for a tool step of an agent that works in the cloud. */

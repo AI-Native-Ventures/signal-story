@@ -321,7 +321,7 @@ export function ConnectSetupStep({
           ...data,
           harnessLabel: testedRuntime
             ? getRuntimeDisplayLabel(testedRuntime)
-            : "Colony AI",
+            : "Signal Story AI",
           connectionPhase,
           connectionReply: proof?.reply,
           effectiveModel: proofModelLabel,
@@ -395,12 +395,12 @@ export function ConnectSetupStep({
         </ConnectCard>
         <ConnectCard
           chips={<ConnectChip>OpenRouter</ConnectChip>}
-          description="Runs inside Colony. Bring an OpenRouter key."
+          description="Runs inside Signal Story. Bring an OpenRouter key."
           id="colony"
           onSelect={() => choose("colony")}
           selected={colonyPath}
           testId="onboarding-colony-agent-card"
-          title="Colony Agent"
+          title="Signal Story Agent"
         >
           {colonyPath ? (
             <div
@@ -409,8 +409,8 @@ export function ConnectSetupStep({
             >
               {!bundled && !runtimes.isFetching && !runtimes.error ? (
                 <FirstRunError>
-                  Colony Agent is not available on this computer. Choose Claude
-                  Code or Codex.
+                  Signal Story Agent is not available on this computer. Choose
+                  Claude Code or Codex.
                 </FirstRunError>
               ) : null}
               {!bundledPrerequisite.ready &&
@@ -437,8 +437,8 @@ export function ConnectSetupStep({
                   data-testid="onboarding-colony-agent-saved"
                   role="status"
                 >
-                  Colony Agent already has an AI connection saved in Settings.
-                  Test it to continue.
+                  Signal Story Agent already has an AI connection saved in
+                  Settings. Test it to continue.
                 </p>
               ) : null}
               <OpenRouterConnectionPanel
@@ -474,7 +474,7 @@ export function ConnectSetupStep({
       connectionContentOverride={form}
       data={{
         ...data,
-        harnessLabel: colonyPath ? "Colony Agent" : undefined,
+        harnessLabel: colonyPath ? "Signal Story Agent" : undefined,
         harnessStatus: scanning && choice === "own" ? "Checking" : undefined,
       }}
       onNavigate={onBack}

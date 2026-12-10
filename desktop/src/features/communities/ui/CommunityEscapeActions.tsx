@@ -69,7 +69,7 @@ export function useCommunityEscape({
       // Without this marker a default-relay build would reconnect the same
       // community on the next launch instead of showing first-run setup.
       setActionError(
-        "Colony could not save this change. Restart Colony and try again.",
+        "Signal Story could not save this change. Restart Signal Story and try again.",
       );
       return;
     }

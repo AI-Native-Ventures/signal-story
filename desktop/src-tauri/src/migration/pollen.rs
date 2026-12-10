@@ -461,8 +461,24 @@ fn remove_pollen_from_legacy_fizz_name_pool(
     record: &mut serde_json::Map<String, serde_json::Value>,
 ) -> bool {
     const LEGACY_FIZZ_NAME_POOL: &[&str] = &[
-        "Nectar", "Comet", "Bramble", "Clover", "Pollen", "Amber", "Daisy", "Mason", "Thistle",
-        "Waxwing", "Hive", "Meadow", "Juniper", "Aster", "Sage", "Willow", "Orchard", "Buzz",
+        "Nectar",
+        "Comet",
+        "Bramble",
+        "Clover",
+        "Pollen",
+        "Amber",
+        "Daisy",
+        "Mason",
+        "Thistle",
+        "Waxwing",
+        "Hive",
+        "Meadow",
+        "Juniper",
+        "Aster",
+        "Sage",
+        "Willow",
+        "Orchard",
+        "Signal Story",
     ];
     let Some(names) = record
         .get("name_pool")
@@ -826,8 +842,24 @@ mod tests {
         // This compatibility fixture must describe the historical Fizz pool,
         // independently of the current Scout starter definition.
         legacy_fizz.name_pool = [
-            "Nectar", "Comet", "Bramble", "Clover", "Pollen", "Amber", "Daisy", "Mason", "Thistle",
-            "Waxwing", "Hive", "Meadow", "Juniper", "Aster", "Sage", "Willow", "Orchard", "Buzz",
+            "Nectar",
+            "Comet",
+            "Bramble",
+            "Clover",
+            "Pollen",
+            "Amber",
+            "Daisy",
+            "Mason",
+            "Thistle",
+            "Waxwing",
+            "Hive",
+            "Meadow",
+            "Juniper",
+            "Aster",
+            "Sage",
+            "Willow",
+            "Orchard",
+            "Signal Story",
         ]
         .into_iter()
         .map(str::to_string)

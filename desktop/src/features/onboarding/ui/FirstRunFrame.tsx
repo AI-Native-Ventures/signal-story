@@ -233,7 +233,7 @@ export function FirstRunStoryPanel({ story }: { story: FirstRunStory }) {
     <aside aria-label="Scout, your Chief of Staff" className="c3fr-story">
       <StoryField />
       <span className="c3fr-wordmark" data-testid="onboarding-logo">
-        colony
+        Signal Story
       </span>
       <div className="c3fr-story-main">
         <div className="c3fr-scout" data-pose={story.pose}>

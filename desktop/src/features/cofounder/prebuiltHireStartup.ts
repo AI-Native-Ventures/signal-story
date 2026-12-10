@@ -43,7 +43,7 @@ function statusKey(input: StartPrebuiltHireAgentInput) {
 
 function failureMessage(error: unknown) {
   if (error instanceof Error && error.message.trim()) return error.message;
-  return "Colony could not start this head. Retry start from the company map.";
+  return "Signal Story could not start this head. Retry start from the company map.";
 }
 
 /**

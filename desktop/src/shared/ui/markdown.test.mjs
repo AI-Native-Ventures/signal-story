@@ -941,7 +941,7 @@ function nudgeBody(agentPubkey) {
     "**Fizz** needs configuration before it can respond:",
     "- set `ANTHROPIC_API_KEY` in Edit Agent → Environment variables",
     "",
-    "Open Edit Agent in the Buzz app to set these.",
+    "Open Edit Agent in the Signal Story app to set these.",
     "",
     "```buzz:config-nudge",
     JSON.stringify({
@@ -1067,7 +1067,7 @@ test("nudgeGuard_noSentinel_proseRenderedCardAbsent", () => {
   );
 });
 
-test("bare Buzz permalinks render cohesive icon-prefixed chips", () => {
+test("bare Signal Story permalinks render cohesive icon-prefixed chips", () => {
   const channelId = "580ca78b-9dae-46f3-8854-bd671853ba32";
   const messageLink = `buzz://message?channel=${channelId}&id=${EVENT_HEX}`;
   const compatibilityMessageLink = `buzz://channel/${channelId}/${EVENT_HEX}`;
@@ -1175,7 +1175,7 @@ test("inline message chips omit fetched metadata and the event hash", () => {
   assert.doesNotMatch(visibleText, /·/);
 });
 
-test("authored Buzz permalink labels remain ordinary links", () => {
+test("authored Signal Story permalink labels remain ordinary links", () => {
   const channelId = "580ca78b-9dae-46f3-8854-bd671853ba32";
   const links = [
     `[the message](buzz://message?channel=${channelId}&id=${EVENT_HEX})`,
@@ -1258,7 +1258,7 @@ test("generic audio attachments render outside paragraph markup", () => {
   assert.doesNotMatch(html, /<p[^>]*>\s*<div/);
 });
 
-test("bare Buzz permalinks shorten unavailable channel identifiers", () => {
+test("bare Signal Story permalinks shorten unavailable channel identifiers", () => {
   const channelId = "580ca78b-9dae-46f3-8854-bd671853ba32";
   const markdown = renderCachedMarkdown({
     components: createMarkdownComponents(true, false),

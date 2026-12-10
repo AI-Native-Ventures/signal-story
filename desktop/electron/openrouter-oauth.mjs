@@ -322,7 +322,7 @@ export function createOpenRouterService({
             response
               .writeHead(400)
               .end(
-                "This sign-in request is no longer valid. Return to Colony.",
+                "This sign-in request is no longer valid. Return to Signal Story.",
               );
             return;
           }
@@ -334,7 +334,7 @@ export function createOpenRouterService({
             !url.searchParams.has("state")
           ) {
             consumed = true;
-            response.end("Sign-in cancelled. Return to Colony.");
+            response.end("Sign-in cancelled. Return to Signal Story.");
             accept(null);
             bringToFront();
             server.close();
@@ -350,7 +350,9 @@ export function createOpenRouterService({
             return;
           }
           consumed = true;
-          response.end("Return to Colony to finish connecting OpenRouter.");
+          response.end(
+            "Return to Signal Story to finish connecting OpenRouter.",
+          );
           accept(url.searchParams.has("error") ? null : codes[0] || null);
           bringToFront();
           server.close();
@@ -372,7 +374,7 @@ export function createOpenRouterService({
       const auth = new URL("https://openrouter.ai/auth");
       auth.searchParams.set("callback_url", redirect.href);
       auth.searchParams.set("state", state);
-      auth.searchParams.set("key_label", "Colony");
+      auth.searchParams.set("key_label", "Signal Story");
       auth.searchParams.set("code_challenge", challenge);
       auth.searchParams.set("code_challenge_method", "S256");
       await openExternal(auth.href);

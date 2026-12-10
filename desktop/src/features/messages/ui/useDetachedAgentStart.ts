@@ -246,7 +246,9 @@ export function useDetachedAgentStart(): (
             const latest = latestScopeRef.current;
             if (!latest.expectedRelayUrl || !latest.expectedSignerPubkey) {
               return Promise.reject(
-                new Error("Colony is still connecting to this community."),
+                new Error(
+                  "Signal Story is still connecting to this community.",
+                ),
               );
             }
             return startOrRetry({
@@ -260,11 +262,11 @@ export function useDetachedAgentStart(): (
         });
         failAgentStartWatches(
           agent.pubkey,
-          "Colony is still connecting to this community.",
+          "Signal Story is still connecting to this community.",
         );
         warnAgentMayNotRespond(
           agent.name,
-          "Colony is still connecting to this community. Mention the agent again in a moment.",
+          "Signal Story is still connecting to this community. Mention the agent again in a moment.",
         );
         return false;
       }

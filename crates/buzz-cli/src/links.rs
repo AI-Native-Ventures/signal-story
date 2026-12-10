@@ -39,7 +39,7 @@ pub struct MessageLink {
 /// configured for this CLI process. It cannot override the relay or identity.
 pub fn parse_message_link(input: &str) -> Result<MessageLink, CliError> {
     let url = url::Url::parse(input.trim())
-        .map_err(|_| CliError::Usage("invalid Colony message link".into()))?;
+        .map_err(|_| CliError::Usage("invalid Signal Story message link".into()))?;
 
     if !MESSAGE_LINK_SCHEMES.contains(&url.scheme())
         || url.host_str() != Some("message")
@@ -63,32 +63,32 @@ pub fn parse_message_link(input: &str) -> Result<MessageLink, CliError> {
             "thread" => &mut thread,
             _ => {
                 return Err(CliError::Usage(
-                    "Colony message link contains an unsupported query parameter".into(),
+                    "Signal Story message link contains an unsupported query parameter".into(),
                 ))
             }
         };
         if slot.replace(value.into_owned()).is_some() {
             return Err(CliError::Usage(format!(
-                "Colony message link contains more than one {key} parameter"
+                "Signal Story message link contains more than one {key} parameter"
             )));
         }
     }
 
     let channel = channel
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| CliError::Usage("Colony message link is missing channel".into()))?;
+        .ok_or_else(|| CliError::Usage("Signal Story message link is missing channel".into()))?;
     let message = message
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| CliError::Usage("Colony message link is missing id".into()))?;
+        .ok_or_else(|| CliError::Usage("Signal Story message link is missing id".into()))?;
     if thread.as_deref() == Some("") {
         return Err(CliError::Usage(
-            "Colony message link contains an empty thread parameter".into(),
+            "Signal Story message link contains an empty thread parameter".into(),
         ));
     }
 
     let channel_id = uuid::Uuid::parse_str(&channel)
         .map_err(|_| {
-            CliError::Usage("Colony message link contains an invalid channel UUID".into())
+            CliError::Usage("Signal Story message link contains an invalid channel UUID".into())
         })?
         .to_string();
     let message_id = canonical_event_id(&message, "id")?;
@@ -107,7 +107,7 @@ pub fn parse_message_link(input: &str) -> Result<MessageLink, CliError> {
 fn canonical_event_id(value: &str, parameter: &str) -> Result<String, CliError> {
     if value.len() != 64 || !value.chars().all(|character| character.is_ascii_hexdigit()) {
         return Err(CliError::Usage(format!(
-            "Colony message link contains an invalid {parameter} event ID"
+            "Signal Story message link contains an invalid {parameter} event ID"
         )));
     }
     Ok(value.to_ascii_lowercase())
@@ -232,7 +232,7 @@ pub fn parse_campaign_reference(input: &str) -> Result<uuid::Uuid, CliError> {
 /// A WhatsApp template named in a message or on the command line.
 #[derive(Debug, PartialEq, Eq)]
 pub struct TemplateReference {
-    /// The Meta template name from a link, or the name or Colony title as typed.
+    /// The Meta template name from a link, or the name or Signal Story title as typed.
     pub name: String,
     /// The language from a link's `lang` parameter.
     pub language: Option<String>,
@@ -249,7 +249,7 @@ fn is_template_link_name(name: &str) -> bool {
 }
 
 /// Build a `buzz://template/<meta name>?lang=<code>` link, or `None` when the name needs
-/// escaping (a Colony title is never put in a link; only the Meta name is).
+/// escaping (a Signal Story title is never put in a link; only the Meta name is).
 pub fn template_link(name: &str, language: &str) -> Option<String> {
     let language_ok = !language.is_empty()
         && language.len() <= 16
@@ -261,7 +261,7 @@ pub fn template_link(name: &str, language: &str) -> Option<String> {
 }
 
 /// Read a template reference: a `buzz://template/<meta name>[?lang=<code>]` link, or plain text
-/// (the Meta name or the Colony title, any case). There is no numbered form.
+/// (the Meta name or the Signal Story title, any case). There is no numbered form.
 pub fn parse_template_reference(input: &str) -> Result<TemplateReference, CliError> {
     let input = input.trim();
     let invalid = || {
@@ -456,7 +456,7 @@ mod tests {
     #[test]
     fn message_link_errors_say_colony() {
         let err = parse_message_link("not a link").unwrap_err().to_string();
-        assert!(err.contains("Colony message link"), "{err}");
+        assert!(err.contains("Signal Story message link"), "{err}");
         let err = parse_message_link("other://message")
             .unwrap_err()
             .to_string();

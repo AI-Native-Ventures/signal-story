@@ -259,7 +259,7 @@ test("real Electron default access: an agent's own site opens with no approval c
       response.end("<!doctype html><title>Next page</title><p>Next</p>");
       return;
     }
-    response.end(`<!doctype html><title>Colony fixture home</title><body>
+    response.end(`<!doctype html><title>Signal Story fixture home</title><body>
       <h1>Home</h1><a href="/next">Next page</a>
       <iframe src="/next" title="Frame"></iframe>
     </body>`);

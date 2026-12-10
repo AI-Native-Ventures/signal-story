@@ -104,7 +104,7 @@ export async function createChatGptRelay({
           ...(body
             ? {
                 "Content-Type": "application/json",
-                originator: "Colony",
+                originator: "Signal Story",
                 ...preview,
               }
             : {}),

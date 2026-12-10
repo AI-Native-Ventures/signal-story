@@ -3,7 +3,7 @@ import { waitForAnimations } from "../helpers/animations";
 import { openR17BusinessSetup } from "../helpers/onboarding";
 
 const metadata = {
-  title: "Colony",
+  title: "Signal Story",
   description: "A team for your business.",
   faviconDataUrl:
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRz0AAAAASUVORK5CYII=",

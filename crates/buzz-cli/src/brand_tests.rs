@@ -44,7 +44,7 @@ fn root_help_invoked_as_colony_never_says_buzz() {
     for flag in ["--help", "-h"] {
         let help = help_for(&["colony", flag]);
         assert!(help.contains("Usage: colony"), "{flag}:\n{help}");
-        assert!(help.contains("Colony CLI"), "{flag}:\n{help}");
+        assert!(help.contains("Signal Story CLI"), "{flag}:\n{help}");
         assert!(
             !leaks_old_name(&help),
             "root {flag} leaks the old name:\n{help}"

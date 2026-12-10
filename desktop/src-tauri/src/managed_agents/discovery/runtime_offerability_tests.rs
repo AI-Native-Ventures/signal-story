@@ -20,6 +20,6 @@ fn auto_installability_requires_the_prerequisites_to_finish_setup() {
     assert_eq!(
         runtime_can_auto_install(codex, false),
         managed_binary_runtime("codex"),
-        "Codex is installable only where Colony has a managed runtime"
+        "Codex is installable only where Signal Story has a managed runtime"
     );
 }

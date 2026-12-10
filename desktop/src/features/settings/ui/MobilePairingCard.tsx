@@ -96,7 +96,8 @@ function PairingSteps({ step }: { step: PairingStep }) {
         <span>
           <strong>Scan QR code</strong>
           <span>
-            Open Colony on your mobile device and scan the code shown here.
+            Open Signal Story on your mobile device and scan the code shown
+            here.
           </span>
         </span>
       </li>
@@ -347,9 +348,9 @@ export function MobilePairingCard({
       <div className="cs-pairing-head">
         <h2 className="cs-section-title">Mobile</h2>
         <p>
-          Connect the Colony mobile app to this relay by scanning a QR code. The
-          connection is secured with end-to-end encryption and a verification
-          code.
+          Connect the Signal Story mobile app to this relay by scanning a QR
+          code. The connection is secured with end-to-end encryption and a
+          verification code.
         </p>
       </div>
 

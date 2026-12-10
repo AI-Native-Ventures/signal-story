@@ -78,7 +78,7 @@ export function AccountForm({
         headingRef={headingRef}
         lede={
           inviteBrand
-            ? "Create an account to join your team’s workspace on Colony."
+            ? "Create an account to join your team’s workspace on Signal Story."
             : "Create an account. Make room for what’s next."
         }
         title={inviteBrand ? "You’re invited." : "Let’s get you started."}
@@ -162,7 +162,7 @@ export function SignInForm({
         headingRef={headingRef}
         lede={
           inviteBrand
-            ? "Sign in to join your team’s workspace on Colony."
+            ? "Sign in to join your team’s workspace on Signal Story."
             : "Let’s pick up where you left off."
         }
         title="Welcome back."
@@ -213,7 +213,7 @@ export function SignInForm({
       />
       <div className="c3fr-foot">
         <span className="c3fr-foot-line">
-          New to Colony?{" "}
+          New to Signal Story?{" "}
           <FirstRunLink onClick={() => onNavigate?.("account")}>
             Create an account
           </FirstRunLink>
@@ -481,7 +481,7 @@ export function BusinessChooser({
         >
           {pending
             ? "Checking your AI connection"
-            : "When you pick a business, Colony checks its AI connection first."}
+            : "When you pick a business, Signal Story checks its AI connection first."}
         </span>
       </p>
       <button

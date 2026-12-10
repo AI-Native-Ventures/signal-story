@@ -362,7 +362,7 @@ fn normalize_relay_mesh_rejects_empty_model_ref() {
 
     assert_eq!(
         normalize_relay_mesh(Some(&config), &BackendKind::Local).unwrap_err(),
-        "Colony shared compute model is required"
+        "Signal Story shared compute model is required"
     );
 }
 
@@ -378,7 +378,7 @@ fn normalize_relay_mesh_rejects_non_local_backend() {
 
     assert_eq!(
         normalize_relay_mesh(Some(&config), &backend).unwrap_err(),
-        "Colony shared compute agents must use the local backend"
+        "Signal Story shared compute agents must use the local backend"
     );
 }
 
@@ -416,7 +416,7 @@ fn deploy_refuses_resolved_credits_provider_with_padding() {
     let global = crate::managed_agents::GlobalAgentConfig::default();
     let (_, provider) = resolve_deploy_model_provider(&record, &personas, &global);
     let error = ensure_remote_provider_supported(provider.as_deref()).unwrap_err();
-    assert!(error.contains("bundled Colony Agent"));
+    assert!(error.contains("bundled Signal Story Agent"));
 }
 
 #[test]

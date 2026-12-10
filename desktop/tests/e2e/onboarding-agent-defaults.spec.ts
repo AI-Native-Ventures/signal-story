@@ -107,12 +107,14 @@ test("R17 connection setup discovers local apps and keeps its route choices avai
     page.getByTestId("onboarding-connect-runtime-buzz-agent"),
   ).toHaveCount(0);
 
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Your OpenRouter account" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Colony credits", exact: true }),
+    page.getByRole("heading", { name: "Signal Story credits", exact: true }),
   ).toHaveCount(0);
   await expect(page.getByLabel("LLM provider", { exact: true })).toHaveCount(0);
   await page
@@ -134,7 +136,7 @@ test("R17 onboarding can continue when provider discovery fails", async ({
   await expect(discoveryNotice).toBeVisible();
   await expect(discoveryNotice).not.toContainText("Mock ACP runtime discovery");
   await expect(
-    page.getByRole("radio", { name: "Colony Agent", exact: true }),
+    page.getByRole("radio", { name: "Signal Story Agent", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("radio", { name: "Start free", exact: true }),
@@ -316,16 +318,18 @@ test("R17 bundled agent without a provider is not ready and credits stay hidden"
   ).toHaveCount(0);
   await expect(page.getByTestId("onboarding-ai-not-ready")).toHaveCount(0);
   await mockOpenRouterUnlinked(page);
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   await expect(
-    page.getByRole("radio", { name: "Colony Agent", exact: true }),
+    page.getByRole("radio", { name: "Signal Story Agent", exact: true }),
   ).toBeChecked();
   // Colony credits stay out of onboarding until the launch flag is on.
   await expect(page.getByTestId("onboarding-credits-coming-soon")).toHaveCount(
     0,
   );
   await expect(page.getByTestId("onboarding-colony-agent")).not.toContainText(
-    "Colony credits",
+    "Signal Story credits",
   );
   await expect(page.getByTestId("onboarding-colony-agent-saved")).toHaveCount(
     0,
@@ -343,7 +347,7 @@ test("R17 bundled agent without a provider is not ready and credits stay hidden"
   await expect(page.getByTestId("onboarding-test-connection")).toBeDisabled();
 });
 
-test("R17 Colony Agent saved in Settings is tested from onboarding without editing keys", async ({
+test("R17 Signal Story Agent saved in Settings is tested from onboarding without editing keys", async ({
   page,
 }) => {
   await openR17ConnectionSetup(page, {
@@ -363,7 +367,9 @@ test("R17 Colony Agent saved in Settings is tested from onboarding without editi
       },
     },
   });
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   const saved = page.getByTestId("onboarding-colony-agent-saved");
   await expect(saved).toContainText("saved in Settings");
   await expect(page.getByTestId("onboarding-provider-key")).toHaveCount(0);
@@ -410,7 +416,9 @@ test("bundled agent readiness names missing Git for Windows before claiming Read
       },
     },
   });
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   await expect(
     page
       .getByTestId("onboarding-colony-agent")

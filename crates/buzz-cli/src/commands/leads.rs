@@ -302,7 +302,7 @@ fn build_update(
 ) -> Result<ProspectAction, CliError> {
     if head.status != "active" {
         return Err(CliError::Usage(
-            "this lead is archived; restore it in Colony before changing it".into(),
+            "this lead is archived; restore it in Signal Story before changing it".into(),
         ));
     }
     let mut prospect = head.prospect.clone();

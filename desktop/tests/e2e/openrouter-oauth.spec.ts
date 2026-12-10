@@ -118,7 +118,9 @@ async function openRouterTab(page: Page) {
     ],
   });
   await mockOAuth(page);
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Connect OpenRouter", exact: true }),
   ).toBeEnabled();
@@ -392,7 +394,7 @@ for (const status of ["linked", "reauth", "unmanaged"] as const) {
           };
     await mockOAuth(page, connected, false, initial);
     await page
-      .getByRole("radio", { name: "Colony Agent", exact: true })
+      .getByRole("radio", { name: "Signal Story Agent", exact: true })
       .click();
     const panel = page.getByTestId("openrouter-connection");
     await expect(panel).toHaveAttribute("aria-busy", "false");
@@ -521,7 +523,9 @@ test("balance, spending and key limits share currency formatting with thousands 
   await page
     .getByRole("radio", { name: "Claude Code or Codex", exact: true })
     .click();
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   await expect(
     panel.getByRole("status", {
       name: "Spent so far on this key",
@@ -557,7 +561,9 @@ test("OpenRouter reload failure updates Scout and clears connection readiness", 
   await page
     .getByRole("radio", { name: "Claude Code or Codex", exact: true })
     .click();
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   await expect(
     page.getByTestId("onboarding-scene-openrouter-error"),
   ).toBeVisible();
