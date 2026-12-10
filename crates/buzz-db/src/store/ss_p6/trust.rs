@@ -5,9 +5,10 @@
 //! writes the ledger row and the activity line in one transaction.
 //!
 //! Cost shape: the keyed reads and writes touch one row by primary key or by the resolved-once
-//! index. [`fold`] is the only read that touches many rows: it is one grouped query over the
-//! `(approval_type, decided_at DESC)` index for the window, about 12,000 rows a month (120,000 at
-//! ten times), and it never reads the rest of the ledger.
+//! index. [`fold`] is the only read that spans the window: it sums `ss_trust_hourly` (one row per
+//! kind per UTC hour, kept by a trigger in the same transaction as every ledger insert), so it reads
+//! at most kinds x 720 summary rows plus the ledger rows of the partial hours at the edges. It never
+//! reads the rest of the ledger, however big the ledger is.
 
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
@@ -270,14 +271,16 @@ pub struct FoldRow {
     pub fold: TypeFold,
 }
 
-/// Fold the ledger for the given kinds in one grouped query.
+/// Fold the ledger rows for the given kinds directly, in one grouped query over every row in the
+/// window. This is the reference [`fold`] must agree with; it reads the whole window, so the
+/// Autonomy page does not use it.
 ///
 /// `window_start` is `now` minus the window; a row exactly on it is inside. Approvals are counted by
 /// their own time and must not be after `now`; edits, undos and complaints are counted by theirs and
 /// a future one still counts (fail closed). A correction row (it has `reverses_id`) is never an
 /// approval. Time on an approval is the gap between `seen_at` and `decided_at`, clamped to 5 to 600
 /// seconds; an approval nobody opened counts nothing.
-pub async fn fold(
+pub async fn fold_from_ledger(
     conn: &mut PgConnection,
     types: &[String],
     window_start: DateTime<Utc>,
@@ -310,6 +313,157 @@ pub async fn fold(
     .bind(now)
     .fetch_all(&mut *conn)
     .await
+}
+
+const FOLD_SQL: &str = "\
+WITH edge AS ( \
+    SELECT approval_type, decided_at, outcome, reverses_id, seen_at, true AS in_window \
+      FROM ss_trust_ledger \
+     WHERE approval_type = ANY($1) AND decided_at >= $2 AND decided_at < $5 \
+    UNION ALL \
+    SELECT approval_type, decided_at, outcome, reverses_id, seen_at, true \
+      FROM ss_trust_ledger \
+     WHERE approval_type = ANY($1) AND decided_at >= $6 \
+    UNION ALL \
+    SELECT approval_type, decided_at, outcome, reverses_id, seen_at, false \
+      FROM ss_trust_ledger \
+     WHERE approval_type = ANY($1) AND decided_at >= greatest($3, $5) AND decided_at < $7 \
+), \
+edge_sums AS ( \
+    SELECT approval_type, \
+        count(*) FILTER (WHERE in_window AND reverses_id IS NULL AND decided_at <= $4 \
+            AND outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved')) AS approvals, \
+        count(*) FILTER (WHERE in_window AND reverses_id IS NULL AND decided_at <= $4 \
+            AND outcome = 'auto_approved') AS auto_approved, \
+        count(*) FILTER (WHERE in_window AND outcome = 'approved_edited') AS changed, \
+        count(*) FILTER (WHERE in_window AND outcome = 'undone') AS undone, \
+        count(*) FILTER (WHERE in_window AND outcome = 'complaint') AS complaints, \
+        count(*) FILTER (WHERE reverses_id IS NULL AND decided_at >= $3 AND decided_at <= $4 \
+            AND outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved')) AS week_approvals, \
+        count(*) FILTER (WHERE decided_at >= $3 AND outcome = 'approved_edited') AS week_changed, \
+        coalesce(sum(least(600, greatest(5, extract(epoch FROM decided_at - seen_at)))) \
+            FILTER (WHERE seen_at IS NOT NULL AND reverses_id IS NULL AND decided_at >= $3 \
+                AND decided_at <= $4 \
+                AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected')), 0) AS week_seconds \
+      FROM edge GROUP BY approval_type \
+), \
+bucket_sums AS ( \
+    SELECT approval_type, \
+        sum(approvals) AS approvals, sum(auto_approved) AS auto_approved, sum(changed) AS changed, \
+        sum(undone) AS undone, sum(complaints) AS complaints, \
+        coalesce(sum(approvals) FILTER (WHERE bucket >= $7), 0) AS week_approvals, \
+        coalesce(sum(changed) FILTER (WHERE bucket >= $7), 0) AS week_changed, \
+        coalesce(sum(seconds) FILTER (WHERE bucket >= $7), 0) AS week_seconds \
+      FROM ss_trust_hourly \
+     WHERE approval_type = ANY($1) AND bucket >= $5 AND bucket < $6 \
+     GROUP BY approval_type \
+) \
+SELECT coalesce(e.approval_type, b.approval_type) AS approval_type, \
+    (coalesce(e.approvals, 0) + coalesce(b.approvals, 0))::bigint AS approvals, \
+    (coalesce(e.auto_approved, 0) + coalesce(b.auto_approved, 0))::bigint AS auto_approved, \
+    (coalesce(e.changed, 0) + coalesce(b.changed, 0))::bigint AS changed, \
+    (coalesce(e.undone, 0) + coalesce(b.undone, 0))::bigint AS undone, \
+    (coalesce(e.complaints, 0) + coalesce(b.complaints, 0))::bigint AS complaints, \
+    (coalesce(e.week_approvals, 0) + coalesce(b.week_approvals, 0))::bigint AS week_approvals, \
+    (coalesce(e.week_changed, 0) + coalesce(b.week_changed, 0))::bigint AS week_changed, \
+    (coalesce(e.week_seconds, 0) + coalesce(b.week_seconds, 0))::bigint AS week_seconds \
+  FROM edge_sums e FULL JOIN bucket_sums b ON b.approval_type = e.approval_type";
+
+/// The start of the UTC hour a moment is in.
+fn floor_hour(t: DateTime<Utc>) -> DateTime<Utc> {
+    let secs = t.timestamp().div_euclid(3600) * 3600;
+    DateTime::from_timestamp(secs, 0).unwrap_or(t)
+}
+
+/// The first whole UTC hour that starts at or after a moment.
+fn ceil_hour(t: DateTime<Utc>) -> DateTime<Utc> {
+    let floor = floor_hour(t);
+    if floor == t {
+        t
+    } else {
+        floor + chrono::Duration::hours(1)
+    }
+}
+
+/// Fold the ledger for the given kinds, reading the hourly summary for every whole hour inside the
+/// window and the ledger only for the partial hours at its edges.
+///
+/// `window_start` is `now` minus the window; a row exactly on it is inside. Approvals are counted by
+/// their own time and must not be after `now`; edits, undos and complaints are counted by theirs and
+/// a future one still counts (fail closed). A correction row (it has `reverses_id`) is never an
+/// approval. Time on an approval is the gap between `seen_at` and `decided_at`, clamped to 5 to 600
+/// seconds; an approval nobody opened counts nothing.
+///
+/// The answer is exactly [`fold_from_ledger`]'s. A summary hour is used only when the whole hour lies
+/// inside `[window_start, now]` (a whole hour inside the week for the week figures), so the hours
+/// that need the row-level conditions (`decided_at <= now`, the week start) are read from the ledger.
+/// The cost is bounded by kinds x hours in the window plus the rows of at most three hours.
+pub async fn fold(
+    conn: &mut PgConnection,
+    types: &[String],
+    window_start: DateTime<Utc>,
+    week_start: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<Vec<FoldRow>, sqlx::Error> {
+    let (lo, hi, week_lo) = bounds(window_start, week_start, now);
+    sqlx::query_as(FOLD_SQL)
+        .bind(types)
+        .bind(window_start)
+        .bind(week_start)
+        .bind(now)
+        .bind(lo)
+        .bind(hi)
+        .bind(week_lo)
+        .fetch_all(&mut *conn)
+        .await
+}
+
+/// The summary hours [`fold`] reads: whole hours from `lo` up to `hi` for the window, and from
+/// `week_lo` for the week. With no whole hour inside the window, everything is read from the ledger.
+fn bounds(
+    window_start: DateTime<Utc>,
+    week_start: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> (DateTime<Utc>, DateTime<Utc>, DateTime<Utc>) {
+    let lo = ceil_hour(window_start);
+    let hi = floor_hour(now);
+    if lo >= hi {
+        (window_start, window_start, window_start)
+    } else {
+        (lo, hi, ceil_hour(week_start).clamp(lo, hi))
+    }
+}
+
+/// The plan and timings Postgres reports for [`fold`]'s statement, one line per row (for the size
+/// checks, which paste it into the report).
+pub async fn explain_fold(
+    conn: &mut PgConnection,
+    types: &[String],
+    window_start: DateTime<Utc>,
+    week_start: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<Vec<String>, sqlx::Error> {
+    let (lo, hi, week_lo) = bounds(window_start, week_start, now);
+    // FOLD_SQL is a constant of this file: nothing a caller passes reaches the text.
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, BUFFERS) {FOLD_SQL}"
+    )))
+    .bind(types)
+    .bind(window_start)
+    .bind(week_start)
+    .bind(now)
+    .bind(lo)
+    .bind(hi)
+    .bind(week_lo)
+    .fetch_all(&mut *conn)
+    .await
+}
+
+/// Recompute `ss_trust_hourly` from the ledger (idempotent) and return how many buckets it holds.
+pub async fn rebuild_hourly(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT ss_trust_hourly_rebuild()")
+        .fetch_one(&mut *conn)
+        .await
 }
 
 /// One ledger row as a test or the ledger reads it.

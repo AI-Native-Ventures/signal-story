@@ -17,12 +17,17 @@
 -- ss_approval_seen: the first time an admin opened an approval card. The ledger copies seen_at when
 --   the approval is decided, so "time on approvals" can be worked out from the ledger alone.
 --
+-- ss_trust_hourly: the ledger folded by kind and UTC hour, kept by a trigger on the ledger in the
+--   same transaction as every insert (see the table below). The Autonomy page reads this, not the
+--   ledger.
+--
 -- COST SHAPE. The ledger grows by about 400 rows a day (13 kinds), 150,000 a year; ten times that is
--- 1,500,000. The Autonomy page folds the last 30 days (about 12,000 rows, 120,000 at ten times) in
--- one grouped query that reads only ss_trust_ledger_type_time_idx (approval_type, decided_at DESC),
--- never the whole table. Recording an outcome is one primary key lookup on ss_trust, one on
--- ss_approval_seen, one on the resolved-once index and one insert. ss_approval_seen gets one row per
--- approval card opened: primary key reads and writes only.
+-- 1,500,000. The Autonomy page sums ss_trust_hourly for the window (8 kinds x 720 hours = 5,760
+-- rows at most, whatever the ledger holds) and reads from the ledger only the partial hours at the
+-- two edges of the window and the hour in progress (an index range scan on
+-- ss_trust_ledger_type_time_idx). Recording an outcome is one primary key lookup on ss_trust, one
+-- on ss_approval_seen, one on the resolved-once index, one insert and one upsert of its bucket.
+-- ss_approval_seen gets one row per approval card opened: primary key reads and writes only.
 
 CREATE TABLE ss_approval_types (
     key           TEXT    PRIMARY KEY CHECK (key ~ '^[a-z_]{3,40}$'),
@@ -75,6 +80,89 @@ CREATE TRIGGER ss_trust_ledger_append_only_truncate
     BEFORE TRUNCATE ON ss_trust_ledger
     FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
 
+-- ss_trust_hourly: the ledger folded by kind and UTC hour, kept by an AFTER INSERT trigger on the
+-- ledger so it is updated in the same transaction as every ledger row and can never miss one. The
+-- Autonomy page sums these buckets for the window (kinds x 720 hours) and reads only the partial
+-- hours at the edges from the ledger. It is derived data: ss_trust_hourly_rebuild() recomputes it
+-- from the ledger and gives the same rows the trigger built.
+CREATE TABLE ss_trust_hourly (
+    approval_type  TEXT        NOT NULL,
+    bucket         TIMESTAMPTZ NOT NULL,
+    approvals      BIGINT      NOT NULL DEFAULT 0,
+    auto_approved  BIGINT      NOT NULL DEFAULT 0,
+    changed        BIGINT      NOT NULL DEFAULT 0,
+    undone         BIGINT      NOT NULL DEFAULT 0,
+    complaints     BIGINT      NOT NULL DEFAULT 0,
+    seconds        NUMERIC     NOT NULL DEFAULT 0,
+    PRIMARY KEY (approval_type, bucket)
+);
+
+CREATE FUNCTION ss_trust_hourly_add() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO ss_trust_hourly AS h
+        (approval_type, bucket, approvals, auto_approved, changed, undone, complaints, seconds)
+    VALUES (
+        NEW.approval_type,
+        date_trunc('hour', NEW.decided_at, 'UTC'),
+        (NEW.reverses_id IS NULL
+            AND NEW.outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved'))::int,
+        (NEW.reverses_id IS NULL AND NEW.outcome = 'auto_approved')::int,
+        (NEW.outcome = 'approved_edited')::int,
+        (NEW.outcome = 'undone')::int,
+        (NEW.outcome = 'complaint')::int,
+        CASE WHEN NEW.seen_at IS NOT NULL AND NEW.reverses_id IS NULL
+                  AND NEW.outcome IN ('approved_unchanged', 'approved_edited', 'rejected')
+             THEN least(600, greatest(5, extract(epoch FROM NEW.decided_at - NEW.seen_at)))
+             ELSE 0 END
+    )
+    ON CONFLICT (approval_type, bucket) DO UPDATE SET
+        approvals     = h.approvals + EXCLUDED.approvals,
+        auto_approved = h.auto_approved + EXCLUDED.auto_approved,
+        changed       = h.changed + EXCLUDED.changed,
+        undone        = h.undone + EXCLUDED.undone,
+        complaints    = h.complaints + EXCLUDED.complaints,
+        seconds       = h.seconds + EXCLUDED.seconds;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_trust_ledger_hourly
+    AFTER INSERT ON ss_trust_ledger
+    FOR EACH ROW EXECUTE FUNCTION ss_trust_hourly_add();
+
+-- Recompute every bucket from the ledger and return how many buckets there are. Safe to run at any
+-- time and any number of times: the table lock makes an insert that is in flight finish first and
+-- makes later ones wait until the new buckets are committed.
+CREATE FUNCTION ss_trust_hourly_rebuild() RETURNS bigint
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    buckets bigint;
+BEGIN
+    LOCK TABLE ss_trust_hourly IN SHARE ROW EXCLUSIVE MODE;
+    DELETE FROM ss_trust_hourly;
+    INSERT INTO ss_trust_hourly
+        (approval_type, bucket, approvals, auto_approved, changed, undone, complaints, seconds)
+    SELECT approval_type,
+           date_trunc('hour', decided_at, 'UTC'),
+           count(*) FILTER (WHERE reverses_id IS NULL
+               AND outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved')),
+           count(*) FILTER (WHERE reverses_id IS NULL AND outcome = 'auto_approved'),
+           count(*) FILTER (WHERE outcome = 'approved_edited'),
+           count(*) FILTER (WHERE outcome = 'undone'),
+           count(*) FILTER (WHERE outcome = 'complaint'),
+           coalesce(sum(least(600, greatest(5, extract(epoch FROM decided_at - seen_at))))
+               FILTER (WHERE seen_at IS NOT NULL AND reverses_id IS NULL
+                   AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected')), 0)
+      FROM ss_trust_ledger
+     GROUP BY approval_type, date_trunc('hour', decided_at, 'UTC');
+    GET DIAGNOSTICS buckets = ROW_COUNT;
+    RETURN buckets;
+END
+$$;
+
 CREATE TABLE ss_approval_seen (
     approval_id  UUID        PRIMARY KEY,
     seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -112,6 +200,7 @@ GRANT SELECT, INSERT ON TABLE ss_trust_ledger TO ss_app;
 -- The seeded kinds are fixed: the app role changes modes in ss_trust but cannot delete or truncate.
 REVOKE DELETE, TRUNCATE ON TABLE ss_approval_types, ss_trust FROM ss_app;
 REVOKE UPDATE ON TABLE ss_approval_types FROM ss_app;
+REVOKE TRUNCATE ON TABLE ss_trust_hourly FROM ss_app;
 REVOKE DELETE, TRUNCATE ON TABLE ss_approval_seen FROM ss_app;
 REVOKE UPDATE ON TABLE ss_approval_seen FROM ss_app;
 
@@ -119,4 +208,5 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_approval_types',  'Signal Story single community: the 13 kinds of ask and which can be trusted'),
     ('ss_trust',           'Signal Story single community: how much each trustable kind of ask comes to an admin'),
     ('ss_trust_ledger',    'Signal Story single community: append-only record of how each approval went'),
-    ('ss_approval_seen',   'Signal Story single community: when an admin first opened an approval');
+    ('ss_approval_seen',   'Signal Story single community: when an admin first opened an approval'),
+    ('ss_trust_hourly',    'Signal Story single community: the trust ledger folded by kind and hour');

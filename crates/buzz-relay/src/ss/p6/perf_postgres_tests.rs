@@ -31,7 +31,16 @@ fn enabled() -> bool {
 }
 
 /// Median of several runs, in milliseconds.
-async fn median<F, Fut>(label: &str, runs: usize, mut f: F) -> f64
+async fn median<F, Fut>(label: &str, runs: usize, f: F) -> f64
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    timed(label, runs, f).await.0
+}
+
+/// Median and slowest of several runs, in milliseconds.
+async fn timed<F, Fut>(label: &str, runs: usize, mut f: F) -> (f64, f64)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = ()>,
@@ -49,7 +58,7 @@ where
         times[0],
         times[times.len() - 1]
     );
-    mid
+    (mid, times[times.len() - 1])
 }
 
 /// A port that knows every id it was asked about is open.
@@ -108,7 +117,13 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
     let t = TestApp::with_wiring(Wiring::system().with_standin_port(ports.clone())).await;
     let owner = &t.db.owner;
 
-    // 1,500,000 ledger rows over the last 30 days, appended in time order, 13 kinds.
+    // 1,500,000 ledger rows over the last 30 days, appended in time order, 13 kinds. The summary
+    // trigger is off while they go in (1,500,000 upserts would only slow the seeding), then the
+    // rebuild builds the summary, which is timed.
+    sqlx::raw_sql("ALTER TABLE ss_trust_ledger DISABLE TRIGGER ss_trust_ledger_hourly")
+        .execute(owner)
+        .await
+        .expect("pause the summary trigger");
     sqlx::query(
         "INSERT INTO ss_trust_ledger (approval_type, approval_id, outcome, actor_kind, seen_at, decided_at) \
          SELECT k.key, gen_random_uuid(), \
@@ -128,7 +143,20 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
     .execute(owner)
     .await
     .expect("seed the ledger");
-    sqlx::raw_sql("VACUUM (ANALYZE) ss_trust_ledger")
+    sqlx::raw_sql("ALTER TABLE ss_trust_ledger ENABLE TRIGGER ss_trust_ledger_hourly")
+        .execute(owner)
+        .await
+        .expect("resume the summary trigger");
+    let started = Instant::now();
+    let buckets: i64 = sqlx::query_scalar("SELECT ss_trust_hourly_rebuild()")
+        .fetch_one(owner)
+        .await
+        .expect("rebuild the summary");
+    eprintln!(
+        "PERF ss_trust_hourly_rebuild(): {buckets} buckets from 1,500,000 rows in {:.0} ms",
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    sqlx::raw_sql("VACUUM (ANALYZE) ss_trust_ledger, ss_trust_hourly")
         .execute(owner)
         .await
         .expect("vacuum");
@@ -138,13 +166,79 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
         .unwrap();
     eprintln!("PERF seeded {rows} ledger rows, all inside the window");
 
-    // The whole Autonomy page, through the router and the sign-in layer.
-    let page = median("GET /api/ss/trust (whole handler)", 7, || async {
+    // The fold alone: its plan, its answer against the ledger's, and its time.
+    let keys: Vec<String> =
+        sqlx::query_scalar("SELECT key FROM ss_approval_types WHERE NOT always_admin")
+            .fetch_all(owner)
+            .await
+            .unwrap();
+    let now = Utc::now();
+    let window_start = now - chrono::Duration::days(30);
+    let week_start = now - chrono::Duration::days(7);
+    {
+        let mut conn = t.db.app.acquire().await.unwrap();
+        let mut summary =
+            buzz_db::ss_p6::trust::fold(&mut conn, &keys, window_start, week_start, now)
+                .await
+                .unwrap();
+        let mut direct = buzz_db::ss_p6::trust::fold_from_ledger(
+            &mut conn,
+            &keys,
+            window_start,
+            week_start,
+            now,
+        )
+        .await
+        .unwrap();
+        summary.sort_by(|a, b| a.approval_type.cmp(&b.approval_type));
+        direct.sort_by(|a, b| a.approval_type.cmp(&b.approval_type));
+        assert_eq!(
+            summary, direct,
+            "at 1,500,000 rows the summary fold must equal the ledger fold"
+        );
+        let _ =
+            buzz_db::ss_p6::trust::explain_fold(&mut conn, &keys, window_start, week_start, now)
+                .await
+                .unwrap();
+        let plan =
+            buzz_db::ss_p6::trust::explain_fold(&mut conn, &keys, window_start, week_start, now)
+                .await
+                .unwrap();
+        eprintln!(
+            "PERF EXPLAIN (ANALYZE, BUFFERS) of the fold:\n{}",
+            plan.join("\n")
+        );
+    }
+    let fold_only = median(
+        "fold alone (8 kinds, 1,500,000 rows in the window)",
+        15,
+        || {
+            let (app, keys) = (t.db.app.clone(), keys.clone());
+            async move {
+                let mut c = app.acquire().await.unwrap();
+                let rows =
+                    buzz_db::ss_p6::trust::fold(&mut c, &keys, window_start, week_start, now)
+                        .await
+                        .unwrap();
+                assert_eq!(rows.len(), 8);
+            }
+        },
+    )
+    .await;
+    assert!(fold_only < 50.0, "the fold took {fold_only} ms");
+
+    // The whole Autonomy page, through the router and the sign-in layer. The brief's budget is
+    // 100 ms for the whole handler, with every row inside the window.
+    let _ = t.as_admin(&t.owner_admin).get("/api/ss/trust").await;
+    let (page, slowest) = timed("GET /api/ss/trust (whole handler)", 15, || async {
         let res = t.as_admin(&t.owner_admin).get("/api/ss/trust").await;
         assert_eq!(res.status(), 200);
     })
     .await;
-    assert!(page < 1000.0, "the page took {page} ms");
+    assert!(
+        page < 100.0 && slowest < 100.0,
+        "the page took {page} ms (slowest {slowest}), over the 100 ms budget"
+    );
 
     // record(): an approval, and an edit that withdraws trust.
     t.db.app.acquire().await.unwrap();
