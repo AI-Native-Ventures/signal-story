@@ -53,10 +53,14 @@ function saysOk(output) {
   return /(^|[^A-Z0-9])OK($|[^A-Z0-9])/.test(output.trim().toUpperCase());
 }
 
-const verdict = (runner, detail, now) => ({
+/**
+ * `signedIn` is true when the runner answered, or when Codex's file login was found even though its test failed (a rate
+ * limit, say). It is false for `not_signed_in` and for anything the app cannot tell. Claude Code's login is in the
+ * keychain, which is never read, so for Claude Code it only means "answered".
+ */
+const verdict = (runner, detail, now, loginFound = false) => ({
   runner,
-  // The app cannot read the sign-in (no keychain, no credential files): a runner is signed in when it answers.
-  signedIn: detail === "ok",
+  signedIn: detail === "ok" || loginFound,
   testOk: detail === "ok",
   checkedAt: new Date(now()).toISOString(),
   detail,
@@ -206,7 +210,8 @@ export async function checkRunner({
   now = Date.now,
 } = {}) {
   if (!isRunner(runner)) throw new Error("The runner is claude_code or codex.");
-  const done = (detail) => verdict(runner, detail, now);
+  let loginFound = false;
+  const done = (detail) => verdict(runner, detail, now, loginFound);
   const startedAt = Date.now();
 
   const binary =
@@ -280,6 +285,7 @@ export async function checkRunner({
           deadlineMs: Math.min(SIGN_IN_READ_MS, remainingMs),
         });
         if (read && !read.account) detail = "not_signed_in";
+        else if (read?.account) loginFound = true;
       } catch {
         /* the failed test stands */
       }

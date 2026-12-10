@@ -393,7 +393,8 @@ test("a file login and the test fails gives test_failed", async () => {
   const { readAccount, calls } = counted({ account: { type: "chatgpt" } });
   const s = await checkRunner({ runner: "codex", bin, binArgs, readAccount });
   assert.equal(s.detail, "test_failed");
-  assert.deepEqual([s.signedIn, s.testOk], [false, false]);
+  // A login was found, so the computer is signed in; only the test failed.
+  assert.deepEqual([s.signedIn, s.testOk], [true, false]);
   assert.equal(calls.length, 1);
 });
 

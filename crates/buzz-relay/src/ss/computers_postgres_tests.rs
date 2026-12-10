@@ -1707,6 +1707,68 @@ async fn an_older_ai_report_cannot_replace_a_newer_one() {
     assert_eq!(rows, 1);
 }
 
+/// Guard: a report dated far ahead of the clock (a Mac whose clock was set ahead) is stored, but the
+/// next correct report replaces it instead of being refused as older. A report only a little
+/// ahead (inside the tolerance) is an ordinary newest report, and an older one still cannot
+/// replace it.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_future_dated_ai_report_does_not_block_the_correct_ones() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let at = |minutes: i64| (chrono::Utc::now() + chrono::Duration::minutes(minutes)).to_rfc3339();
+    let send = |checked_at: String, detail: &'static str| {
+        let office = office.clone();
+        let t = &t;
+        async move {
+            let mut body = App::heartbeat_body();
+            body["ai"] = json!({
+                "runner": "claude_code", "signedIn": detail == "ok", "testOk": detail == "ok",
+                "checkedAt": checked_at, "detail": detail,
+            });
+            let res = t
+                .post(
+                    &office.device,
+                    &format!("/api/ss/computers/{}/heartbeat", office.id),
+                    body,
+                )
+                .await;
+            assert_eq!(res.status(), 200, "{}", res.text());
+        }
+    };
+    let stored = || async {
+        sqlx::query_scalar::<_, String>("SELECT detail FROM ss_computer_ai_status")
+            .fetch_one(&t.db.owner)
+            .await
+            .expect("read the status")
+    };
+
+    // One day ahead: stored (the judge calls it clock_off), and a correct report replaces it.
+    send(at(24 * 60), "timeout").await;
+    assert_eq!(stored().await, "timeout");
+    send(at(-1), "ok").await;
+    assert_eq!(
+        stored().await,
+        "ok",
+        "the correct report replaced the future one"
+    );
+
+    // Inside the tolerance (4 minutes ahead) it is a normal newest report: an older one loses.
+    send(at(4), "not_installed").await;
+    assert_eq!(stored().await, "not_installed");
+    send(at(-10), "ok").await;
+    assert_eq!(
+        stored().await,
+        "not_installed",
+        "an older, not future, report cannot replace a newer one"
+    );
+    // Just past the tolerance (6 minutes ahead) it is replaceable.
+    send(at(6), "test_failed").await;
+    assert_eq!(stored().await, "test_failed");
+    send(at(-1), "ok").await;
+    assert_eq!(stored().await, "ok");
+}
+
 /// Guard: setting the home calls `ai_account::wake` too, for a computer that reported before it
 /// was given the agents.
 #[tokio::test]
