@@ -276,7 +276,7 @@ function InviteForm({ isOwner }: { isOwner: boolean }) {
       if (await copyInviteLink()) {
         setMessage({
           tone: "ok",
-          text: `Invite link copied. Colony does not email invites yet, so paste it into your message to ${entry}.`,
+          text: `Invite link copied. Signal Story does not email invites yet, so paste it into your message to ${entry}.`,
         });
         setValue("");
       } else {

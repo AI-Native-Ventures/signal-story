@@ -148,7 +148,7 @@ export function usePrebuiltHireRecovery({
     if ((!isJobHire && accessQuery.isError) || managedAgentsQuery.isError) {
       onRecoveryStateChange("failed");
       onFailureChange(
-        "Colony could not check for an unfinished hire, so it will not start another one. Close this and try again.",
+        "Signal Story could not check for an unfinished hire, so it will not start another one. Close this and try again.",
       );
       return;
     }
@@ -189,7 +189,7 @@ export function usePrebuiltHireRecovery({
         if (!proposal.modelId) {
           onRecoveryStateChange("failed");
           onFailureChange(
-            "This unfinished hire has no model selected. Choose a model before hiring. Colony will not create another agent without one.",
+            "This unfinished hire has no model selected. Choose a model before hiring. Signal Story will not create another agent without one.",
           );
           return;
         }
@@ -246,7 +246,7 @@ export function usePrebuiltHireRecovery({
         if (cancelled) return;
         onRecoveryStateChange("failed");
         onFailureChange(
-          "Colony found an unfinished hire but could not read it, so it will not start another one. Close this and try again.",
+          "Signal Story found an unfinished hire but could not read it, so it will not start another one. Close this and try again.",
         );
       }
     };
@@ -284,7 +284,7 @@ export function usePrebuiltHireRecovery({
       if (recoveryState === "checking") {
         onRecoveryStateChange("failed");
         onFailureChange(
-          "Colony found an unfinished hire but could not read it, so it will not start another one. Close this and try again.",
+          "Signal Story found an unfinished hire but could not read it, so it will not start another one. Close this and try again.",
         );
       }
       return;
@@ -299,7 +299,7 @@ export function usePrebuiltHireRecovery({
     if (managedAgentsQuery.isError) {
       onRecoveryStateChange("failed");
       onFailureChange(
-        "Colony could not check this employee on this Mac. Close this and try again.",
+        "Signal Story could not check this employee on this Mac. Close this and try again.",
       );
       return;
     }

@@ -11,7 +11,7 @@ use nostr::{EventBuilder, Keys, Kind, Tag, Timestamp};
 use serde_json::{json, Value};
 
 const FALLBACK_LINE: &str = "I couldn't finish that. Try asking again.";
-const ANSWER: &str = "The title is \"Colony | Run your business with AI employees\".";
+const ANSWER: &str = "The title is \"Signal Story | Run your business with AI employees\".";
 
 // ── in-process relay ────────────────────────────────────────────────────────
 

@@ -136,7 +136,7 @@ test.describe("GATE-304: the harness queued the mention and was stopped before i
     await expect(
       indicator(page).getByTestId("agent-working-indicator-label"),
     ).toHaveText(
-      "Scout stopped before answering, and Colony did not receive an error detail.",
+      "Scout stopped before answering, and Signal Story did not receive an error detail.",
     );
     await expect(
       indicator(page).getByRole("button", { name: "Try starting Scout again" }),

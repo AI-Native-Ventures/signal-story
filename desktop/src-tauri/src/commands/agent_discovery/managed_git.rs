@@ -31,7 +31,7 @@ pub(super) const MANAGED_GIT_UNSUPPORTED_STEP: &str = "git-bash-unsupported";
 pub(super) const MANAGED_GIT_STEP: &str = "git-bash";
 
 const INSTALL_GIT_HINT: &str =
-    "Install Git for Windows from https://git-scm.com/download/win and restart Colony.";
+    "Install Git for Windows from https://git-scm.com/download/win and restart Signal Story.";
 const LABEL: &str = "shell tools";
 
 /// Files the unpacked folder must contain before it replaces anything.
@@ -43,7 +43,7 @@ const REQUIRED_FILES: &[&str] = &[
 ];
 
 fn command_label() -> String {
-    format!("Colony shell tools (MinGit {MANAGED_GIT_VERSION})")
+    format!("Signal Story shell tools (MinGit {MANAGED_GIT_VERSION})")
 }
 
 pub(super) fn unsupported_step() -> InstallStepResult {
@@ -52,7 +52,7 @@ pub(super) fn unsupported_step() -> InstallStepResult {
         command: command_label(),
         success: false,
         stdout: String::new(),
-        stderr: "Colony cannot set up its shell tools on this PC yet.".to_string(),
+        stderr: "Signal Story cannot set up its shell tools on this PC yet.".to_string(),
         exit_code: None,
         hint: Some(INSTALL_GIT_HINT.to_string()),
     }
@@ -151,7 +151,7 @@ pub(super) fn ensure_managed_git_blocking(
     reporter.start_attempt();
     let observer = reporter.line_observer();
     if let Some(observer) = observer.as_ref() {
-        observer("Setting up shell tools for the Colony Agent (one time, about 40 MB)");
+        observer("Setting up shell tools for the Signal Story Agent (one time, about 40 MB)");
     }
     install(
         &final_dir,
@@ -242,7 +242,7 @@ fn complete_tree(dir: &Path) -> Result<(), String> {
     let bin = dir.join("usr").join("bin");
     std::fs::copy(bin.join("sh.exe"), bin.join("bash.exe"))
         .map_err(|e| format!("create bash.exe: {e}"))?;
-    std::fs::write(dir.join("COLONY-NOTICE.txt"), notice_text())
+    std::fs::write(dir.join("SIGNAL-STORY-NOTICE.txt"), notice_text())
         .map_err(|e| format!("write the shell tools notice: {e}"))?;
     std::fs::write(dir.join(MANAGED_GIT_MARKER), expected_marker())
         .map_err(|e| format!("write the shell tools marker: {e}"))
@@ -252,7 +252,7 @@ fn complete_tree(dir: &Path) -> Result<(), String> {
 fn notice_text() -> String {
     format!(
         "These files are MinGit {MANAGED_GIT_VERSION}, the minimal build of Git for Windows,\n\
-         downloaded by Colony from the official release:\n\
+         downloaded by Signal Story from the official release:\n\
          https://github.com/git-for-windows/git/releases\n\
          \n\
          Git for Windows is free software under the GNU General Public License\n\
@@ -260,7 +260,7 @@ fn notice_text() -> String {
          ucrt64/share/licenses. Source code: https://github.com/git-for-windows/git\n\
          and https://github.com/msys2/MSYS2-packages\n\
          \n\
-         Colony adds two files and changes nothing else:\n\
+         Signal Story adds two files and changes nothing else:\n\
          - usr/bin/bash.exe is a copy of usr/bin/sh.exe (both are GNU bash).\n\
          - {MANAGED_GIT_MARKER} marks a finished install.\n"
     )

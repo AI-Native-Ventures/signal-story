@@ -86,3 +86,8 @@ fn guard_corpus_covers_the_bootstrap_and_every_tool() {
         "expected the full tool listing"
     );
 }
+
+#[test]
+fn guarded_text_names_signal_story() {
+    brand_guard::assert_names_the_product(&surfaces());
+}

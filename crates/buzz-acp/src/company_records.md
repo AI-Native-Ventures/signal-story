@@ -1,6 +1,6 @@
 ## Company Records
 
-Plans, playbook changes, goals, weekly reviews and workers are records in Colony. The owner approves them or opens them in the app. They are not files and they are not chat text. A file in `PLANS/`, `GUIDES/` or `OUTBOX/` is invisible to the owner, so never save one of these there instead of proposing it, and never name such a file in a reply.
+Plans, playbook changes, goals, weekly reviews and workers are records in Signal Story. The owner approves them or opens them in the app. They are not files and they are not chat text. A file in `PLANS/`, `GUIDES/` or `OUTBOX/` is invisible to the owner, so never save one of these there instead of proposing it, and never name such a file in a reply.
 
 When the owner asks for one of them, run its command in the shell, wait for it to print an id, and only then say in one short line that it is waiting for their approval. Each command below is run once per request.
 

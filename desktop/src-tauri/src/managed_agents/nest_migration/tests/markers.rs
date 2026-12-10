@@ -10,8 +10,8 @@ use crate::managed_agents::{ensure_nest_at, upsert_managed_section, AGENTS_MD};
 const LEGACY_AGENTS_MD: &str = "# Nest\nstatic\n<!-- BEGIN BUZZ MANAGED \u{2014} regenerated automatically, do not edit below -->\n## Active Agents\n\nold roster\n<!-- END BUZZ MANAGED -->\nmine\n\nmore of mine\n";
 
 const CURRENT_BEGIN: &str =
-    "<!-- BEGIN COLONY MANAGED - regenerated automatically, do not edit below -->";
-const CURRENT_END: &str = "<!-- END COLONY MANAGED -->";
+    "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->";
+const CURRENT_END: &str = "<!-- END SIGNAL STORY MANAGED -->";
 const OWNER_NOTES: &str = "mine\n\nmore of mine\n";
 
 /// The template text above its managed section.

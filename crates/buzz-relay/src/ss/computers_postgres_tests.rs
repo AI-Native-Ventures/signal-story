@@ -1386,3 +1386,198 @@ async fn keys_never_leave_and_the_database_keeps_its_rules() {
         "a second open alert for the same target is refused"
     );
 }
+
+// ---- GET /api/ss/computers/this (the desktop gate's "do I have a row" question) ---------------
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn this_computer_is_404_before_first_run_and_the_list_row_after_linking() {
+    let t = App::new().await;
+    // Before first run: signed in, but no computer row for this device.
+    let none = t.get(&t.dev_laptop, "/api/ss/computers/this").await;
+    assert_eq!(none.status(), 404, "{}", none.text());
+    assert_eq!(none.error().as_deref(), Some("not_found"));
+
+    // Another device's row is not this device's row.
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let still_none = t.get(&t.dev_laptop, "/api/ss/computers/this").await;
+    assert_eq!(still_none.status(), 404, "{}", still_none.text());
+
+    // After linking: 200 and exactly the row the list gives this computer.
+    let laptop = t.register_computer(&t.dev_laptop, "Laptop").await;
+    let mine = t.get(&t.dev_laptop, "/api/ss/computers/this").await;
+    assert_eq!(mine.status(), 200, "{}", mine.text());
+    let list = t.get(&t.dev_laptop, "/api/ss/computers").await.json();
+    assert_eq!(mine.json(), App::by_id(&list, &laptop.id));
+    assert_eq!(mine.json()["id"], laptop.id.as_str());
+    assert_eq!(mine.json()["thisComputer"], true);
+    // And the office device sees its own.
+    let office_row = t.get(&t.dev_mac, "/api/ss/computers/this").await;
+    assert_eq!(office_row.status(), 200);
+    assert_eq!(office_row.json()["id"], office.id.as_str());
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn this_computer_needs_a_session_and_never_answers_with_another_devices_row() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    // No session: 401.
+    let unsigned = t
+        .send(None, Method::GET, "/api/ss/computers/this", None)
+        .await;
+    assert_eq!(unsigned.status(), 401, "{}", unsigned.text());
+    // A device key nobody signed in: 401, not the office row.
+    let stranger = Device {
+        keys: Keys::generate(),
+    };
+    let res = t.get(&stranger, "/api/ss/computers/this").await;
+    assert_eq!(res.status(), 401, "{}", res.text());
+    // A revoked device (signed out everywhere): 401, and the office device still gets its own row.
+    let revoked = t.dev_laptop.clone();
+    t.register_computer(&revoked, "Laptop").await;
+    sqlx::query("UPDATE ss_admin_devices SET revoked_at = now() WHERE pubkey = $1")
+        .bind(revoked.pubkey())
+        .execute(&t.db.owner)
+        .await
+        .expect("sign the device out");
+    let res = t.get(&revoked, "/api/ss/computers/this").await;
+    assert_eq!(res.status(), 401, "{}", res.text());
+    assert!(res.json().get("id").is_none());
+    let mine = t.get(&t.dev_mac, "/api/ss/computers/this").await;
+    assert_eq!(mine.status(), 200);
+    assert_eq!(mine.json()["id"], office.id.as_str());
+    // A removed admin's device is refused too.
+    let other = t.other_admin(Role::Everything).await;
+    t.register_computer(&other, "Other laptop").await;
+    sqlx::query(
+        "UPDATE ss_admins SET status = 'removed' \
+         WHERE id = (SELECT admin_id FROM ss_admin_devices WHERE pubkey = $1)",
+    )
+    .bind(other.pubkey())
+    .execute(&t.db.owner)
+    .await
+    .expect("remove the admin");
+    let res = t.get(&other, "/api/ss/computers/this").await;
+    assert_eq!(res.status(), 401, "{}", res.text());
+}
+
+/// Every route the computers router serves answers a signed request with something other than 405
+/// ("method not allowed"), which is what a route missing from the table looks like when its path
+/// still matches `/api/ss/computers/{id}`. The list is the one the desktop test checks its client
+/// against, so a client call to a path in neither place fails one of the two.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn every_served_computers_route_is_in_the_route_table() {
+    let t = App::new().await;
+    let id = Uuid::new_v4();
+    for (method, path) in super::computers::SERVED {
+        let uri = path.replace("{id}", &id.to_string());
+        let method = Method::from_bytes(method.as_bytes()).expect("a method");
+        let res = t
+            .send(
+                Some(&t.dev_mac),
+                method.clone(),
+                &uri,
+                Some("{}".to_owned()),
+            )
+            .await;
+        assert_ne!(
+            res.status(),
+            405,
+            "{method} {path} is not served: {}",
+            res.text()
+        );
+    }
+    // The list is not a superset trick: a method the router does not serve is a 405.
+    let res = t
+        .send(
+            Some(&t.dev_mac),
+            Method::DELETE,
+            "/api/ss/computers/this",
+            None,
+        )
+        .await;
+    assert_eq!(res.status(), 405);
+}
+
+/// The desktop calls only computers routes the relay serves. The client's calls and the typed API's
+/// documented routes under `desktop/src/ss` are read from the source and compared with
+/// [`super::computers::SERVED`]. No database needed.
+#[test]
+fn the_desktop_only_calls_computers_routes_the_relay_serves() {
+    use std::path::Path;
+
+    fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                let source = [".ts", ".tsx"].iter().any(|ext| name.ends_with(ext));
+                if source && !name.contains(".test.") {
+                    out.push(path);
+                }
+            }
+        }
+    }
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../desktop/src/ss");
+    let mut files = Vec::new();
+    walk(&root, &mut files);
+    assert!(!files.is_empty(), "no desktop sources found under {root:?}");
+    let mut found: Vec<(String, String)> = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("read a desktop source");
+        let mut from = 0;
+        while let Some(at) = text[from..].find("/api/ss/computers") {
+            let start = from + at;
+            let rest = &text[start..];
+            let end = rest
+                .find(|c: char| c.is_whitespace() || "`'\"),;".contains(c))
+                .unwrap_or(rest.len());
+            let mut path = rest[..end].to_owned();
+            // A template literal `${id}` is the route's `{id}`.
+            while let (Some(a), Some(b)) = (path.find("${"), path.find('}')) {
+                if b > a {
+                    path.replace_range(a..=b, "{id}");
+                } else {
+                    break;
+                }
+            }
+            // The method is the nearest HTTP verb before the path.
+            let before = &text[start.saturating_sub(80)..start];
+            let method = ["GET", "POST", "PATCH", "PUT", "DELETE"]
+                .iter()
+                .filter_map(|m| before.rfind(m).map(|p| (p, *m)))
+                .max_by_key(|(p, _)| *p)
+                .map(|(_, m)| m.to_owned());
+            match method {
+                Some(method) => found.push((method, path)),
+                None => panic!("{file:?}: {path} has no HTTP method before it"),
+            }
+            from = start + end.max(1);
+        }
+    }
+    assert!(
+        found.contains(&("GET".to_owned(), "/api/ss/computers/this".to_owned())),
+        "the scan must see the gate's own call: {found:?}"
+    );
+    assert!(
+        found.len() >= 5,
+        "the scan must see the typed API's routes: {found:?}"
+    );
+    for (method, path) in &found {
+        assert!(
+            super::computers::SERVED
+                .iter()
+                .any(|(m, p)| m == method && p == path),
+            "the desktop calls {method} {path}, which the relay does not serve: {:?}",
+            super::computers::SERVED
+        );
+    }
+}

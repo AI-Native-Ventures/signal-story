@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{Read as _, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -153,15 +152,9 @@ trait KeyStore {
     /// Read a key. `Ok(None)` is "no such entry" (absent); `Err` is a backend
     /// failure (keyring unreachable) — the caller MUST NOT collapse the two.
     fn load(&self, name: &str) -> Result<Option<String>, String>;
-    /// Read the entire blob as a map without any side effects.
-    /// `Ok(None)` when no blob exists yet; `Err` only on backend failure.
-    /// Callers must not call `migrate_legacy_key` — this is a read-only view.
-    fn load_all_readonly(&self) -> Result<Option<HashMap<String, String>>, String>;
     /// Write `value` and read it back to confirm before the caller strips the
     /// inline copy.
     fn write_and_verify(&self, name: &str, value: &str) -> Result<(), String>;
-    /// Insert all entries from `entries` in a single blob mutation.
-    fn store_all(&self, entries: &HashMap<String, String>) -> Result<(), String>;
 }
 
 impl KeyStore for SecretStore {
@@ -171,18 +164,12 @@ impl KeyStore for SecretStore {
     fn load(&self, name: &str) -> Result<Option<String>, String> {
         SecretStore::load(self, name)
     }
-    fn load_all_readonly(&self) -> Result<Option<HashMap<String, String>>, String> {
-        SecretStore::load_all_readonly(self)
-    }
     fn write_and_verify(&self, name: &str, value: &str) -> Result<(), String> {
         self.store(name, value)?;
         match self.load(name)? {
             Some(stored) if stored == value => Ok(()),
             _ => Err("keyring read-back verify failed".to_string()),
         }
-    }
-    fn store_all(&self, entries: &HashMap<String, String>) -> Result<(), String> {
-        SecretStore::store_all(self, entries)
     }
 }
 
@@ -260,7 +247,7 @@ fn key_refusal_message(pubkey: &str, keyring_build: bool) -> String {
         )
     } else {
         format!(
-            "agent {pubkey} has no private key on this device. An earlier Colony version kept \
+            "agent {pubkey} has no private key on this device. An earlier Signal Story version kept \
              it in the macOS Keychain, and this version stores keys in private files instead, \
              so it cannot read that one. Delete this agent and add it again to give it a new key."
         )
@@ -550,138 +537,6 @@ fn persist_agent_keys_with(store: &impl KeyStore, records: &mut [ManagedAgentRec
         if migrate_inline_key(store, record) == KeyMigration::Persisted {
             record.private_key_nsec.clear();
         }
-    }
-}
-
-/// One-time migration of agent keys from the production keyring service
-/// (`"buzz-desktop"`) to the dev service (`"buzz-desktop-dev"`). Only runs
-/// in debug builds — release builds never touch `"buzz-desktop"` from this
-/// path.
-///
-/// Idempotent: skips any key that already exists in the dev service so
-/// repeated boots after migration are no-ops. Leaves the production keyring
-/// untouched — a dev build and a prod install can coexist without sharing
-/// keys after this migration.
-///
-/// Call this at boot before `hydrate_keys` runs (i.e. before
-/// `load_managed_agents` is called) so agents find their keys on first boot
-/// after the service-name change.
-#[cfg(debug_assertions)]
-pub fn migrate_agent_keys_to_dev_service(app: &tauri::AppHandle) {
-    if !cfg!(feature = "system-keyring") || keyring_service() != "buzz-desktop-dev" {
-        return;
-    }
-
-    // Read the JSON store for pubkeys only — we want every instance
-    // record without running hydrate_keys (which would try the dev
-    // keyring that is empty, and log noisy "has no key" warnings).
-    let records = match load_agent_store(app) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("buzz-desktop: keyring-dev-migration: cannot read agent store: {e}");
-            return;
-        }
-    };
-
-    let pubkeys: Vec<String> = records
-        .into_iter()
-        .filter(|r| !r.pubkey.is_empty())
-        .map(|r| r.pubkey)
-        .collect();
-    // A fresh non-singleton store for the prod service — its own empty
-    // cache so reads go to the OS keyring without polluting the dev
-    // singleton's cache.
-    let prod_store = crate::secret_store::SecretStore::keyring("buzz-desktop");
-    let dev_store = crate::secret_store::SecretStore::shared(keyring_service());
-    copy_agent_keys_between_stores(&pubkeys, &prod_store, dev_store);
-}
-
-/// Marker key stored inside the dev blob after a successful agent-key migration.
-/// Its presence means all agent keys that existed in the prod service at
-/// migration time have been copied; subsequent dev boots skip the migration
-/// entirely (no prod keyring access).
-#[cfg(debug_assertions)]
-const DEV_MIGRATION_MARKER: &str = "_dev_migration_v1";
-
-/// Testable core of [`migrate_agent_keys_to_dev_service`]: copy `agent:<pubkey>`
-/// entries from `src` to `dst` for each pubkey, then write a migration-complete
-/// marker so future boots skip the entire function with zero prod-keyring access.
-///
-/// On the first migration boot:
-///   1. One `dst.load_all_readonly()` — dev blob read (1 keychain prompt)
-///   2. One `src.load_all_readonly()` — prod blob read (1 keychain prompt)
-///   3. One `dst.store_all()` — dev blob write (same service as #1; macOS may
-///      skip the ACL prompt if the initial grant was "Always Allow")
-///
-/// On subsequent boots (marker already present):
-///   1. One `dst.load_all_readonly()` — dev blob read (1 keychain prompt)
-///      Returns immediately — prod keyring is NEVER accessed.
-///
-/// Idempotency: keys already present in `dst` are not overwritten (the agent
-/// may have rotated their key in the dev service after initial migration).
-/// New agents (pubkey not in `src`) are silently skipped — they will mint a
-/// fresh key on their next onboarding run.
-#[cfg(debug_assertions)]
-fn copy_agent_keys_between_stores(pubkeys: &[String], src: &impl KeyStore, dst: &impl KeyStore) {
-    // One read of the dev blob. If the migration-complete marker is present,
-    // all prior agent keys are already in the dev service — skip entirely.
-    let dst_map: HashMap<String, String> = match dst.load_all_readonly() {
-        Ok(Some(map)) if map.contains_key(DEV_MIGRATION_MARKER) => {
-            return; // already migrated: 0 prod keyring accesses
-        }
-        Ok(Some(map)) => map,
-        Ok(None) => HashMap::new(),
-        Err(e) => {
-            eprintln!("buzz-desktop: keyring-dev-migration: cannot read dev keyring: {e}");
-            return;
-        }
-    };
-    // Skip production when a reset left no agents or onboarding created every dev key.
-    let src_map: HashMap<String, String> = if pubkeys
-        .iter()
-        .all(|pubkey| dst_map.contains_key(&agent_keyring_name(pubkey)))
-    {
-        HashMap::new()
-    } else {
-        match src.load_all_readonly() {
-            Ok(Some(map)) => map,
-            Ok(None) => HashMap::new(), // prod has no blob yet — nothing to copy
-            Err(e) => {
-                eprintln!("buzz-desktop: keyring-dev-migration: cannot read prod keyring: {e}");
-                return;
-            }
-        }
-    };
-
-    // Compute the set of entries to write: agent keys absent from dst, plus
-    // the migration-complete marker.
-    let mut to_write: HashMap<String, String> = HashMap::new();
-    let mut copied = 0usize;
-    for pubkey in pubkeys {
-        let name = agent_keyring_name(pubkey);
-        if dst_map.contains_key(&name) {
-            continue; // already in dev service — do not overwrite (idempotent)
-        }
-        if let Some(nsec) = src_map.get(&name) {
-            to_write.insert(name, nsec.clone());
-            copied += 1;
-        }
-        // absent from src → new agent, will mint a fresh key
-    }
-
-    // Always write the marker so future boots skip the prod read entirely,
-    // even when there were no keys to copy (empty dev environment).
-    to_write.insert(DEV_MIGRATION_MARKER.to_string(), "done".to_string());
-
-    if let Err(e) = dst.store_all(&to_write) {
-        eprintln!("buzz-desktop: keyring-dev-migration: cannot write to dev keyring: {e}");
-        return;
-    }
-
-    if copied > 0 {
-        eprintln!(
-            "buzz-desktop: keyring-dev-migration: copied {copied} agent key(s) from buzz-desktop"
-        );
     }
 }
 

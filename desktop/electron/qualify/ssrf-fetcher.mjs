@@ -3,7 +3,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 
-export const QUALIFY_USER_AGENT = "Colony-Qualify/1.0";
+export const QUALIFY_USER_AGENT = "Signal-Story-Qualify/1.0";
 export const MAX_PAGE_BYTES = 1024 * 1024;
 export const MAX_REQUEST_MS = 8_000;
 export const MAX_REDIRECTS = 4;

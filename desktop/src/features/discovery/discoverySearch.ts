@@ -76,7 +76,7 @@ export function cursorHasPages(cursor: number | null | undefined): boolean {
 export const NETWORK_ERROR_MESSAGE =
   "Could not reach the server. Check your connection and retry.";
 export const UNREADABLE_RESULT_MESSAGE =
-  "The server sent a search result this app cannot read. Update Colony and try again.";
+  "The server sent a search result this app cannot read. Update Signal Story and try again.";
 export const UNSUPPORTED_SERVER_MESSAGE =
   "This server does not support prospect search yet. The server owner needs to update it.";
 export const MEMBERSHIP_MESSAGE =
@@ -84,7 +84,7 @@ export const MEMBERSHIP_MESSAGE =
 export const SEARCH_FAILED_MESSAGE =
   "The prospect search did not finish. Try again.";
 export const RATE_LIMIT_EXHAUSTED_MESSAGE =
-  "Colony is searching too fast for the server right now. Try again in a minute.";
+  "Signal Story is searching too fast for the server right now. Try again in a minute.";
 
 /** Server codes worth a quiet retry on a later page; everything else is final. */
 const TRANSIENT_CODES = new Set([

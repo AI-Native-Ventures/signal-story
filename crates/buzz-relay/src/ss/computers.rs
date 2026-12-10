@@ -49,7 +49,7 @@ use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::routing::{patch, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -511,6 +511,24 @@ async fn list_computers(
     })))
 }
 
+/// The caller's own computer: the row linked to the device that signed this request, in the shape
+/// the list gives that computer. `404 not_found` when the device has no row yet (the first-run case
+/// the desktop gate keys on). No permission beyond being signed in: it is the caller's own device,
+/// and the sign-in layer has already refused an unknown, revoked or removed-admin device. Cost: the
+/// list statement, which is bounded by [`LIST_LIMIT`] and always includes this device's computer.
+async fn this_computer(
+    State(pool): State<PgPool>,
+    me: CurrentAdmin,
+) -> Result<Json<Value>, ApiError> {
+    let listing = fetch_computers(&pool, &me.device_pubkey).await?;
+    let row = listing
+        .rows
+        .iter()
+        .find(|r| r.device_pubkey == me.device_pubkey)
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(computer_view(row, &me.device_pubkey)))
+}
+
 // ---- rename ---------------------------------------------------------------------------------
 
 #[derive(Deserialize)]
@@ -563,11 +581,25 @@ async fn rename_computer(
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route("/api/ss/computers", post(link_computer).get(list_computers))
+        // The static `this` segment wins over `{id}` (axum prefers it), so it is never read as an id.
+        .route("/api/ss/computers/this", get(this_computer))
         .route("/api/ss/computers/{id}", patch(rename_computer))
         .route("/api/ss/computers/{id}/heartbeat", post(heartbeat))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(pool)
 }
+
+/// Every (method, path) the computers router serves. A test sends each through the real router and
+/// another checks the desktop's calls against this list, so a route cannot be dropped, or called
+/// from the desktop, without one of them failing.
+#[cfg(test)]
+pub(super) const SERVED: &[(&str, &str)] = &[
+    ("POST", "/api/ss/computers"),
+    ("GET", "/api/ss/computers"),
+    ("GET", "/api/ss/computers/this"),
+    ("PATCH", "/api/ss/computers/{id}"),
+    ("POST", "/api/ss/computers/{id}/heartbeat"),
+];
 
 /// The computers list as the route builds it, for tests that count statements.
 #[cfg(test)]

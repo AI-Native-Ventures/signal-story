@@ -285,7 +285,7 @@ impl RestClient {
     /// matches this key. Missing, malformed, or unavailable identity data fails
     /// closed by returning an error/`None` to the caller. NIP-11 is standardized
     /// at the relay root; `/info` remains a compatibility fallback for relays
-    /// that expose the document through Buzz's explicit alias.
+    /// that expose the document through Signal Story's explicit alias.
     pub async fn relay_self(&self) -> Result<Option<String>, RelayError> {
         let mut failures = Vec::new();
         let mut saw_document_without_self = false;
@@ -690,7 +690,7 @@ type WsStream = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// Harness-side relay client.
 ///
-/// Connects to the Buzz relay, authenticates via NIP-42, and streams
+/// Connects to the Signal Story relay, authenticates via NIP-42, and streams
 /// matching events for subscribed channels.
 ///
 /// A background tokio task owns the WebSocket connection and responds to
@@ -3641,7 +3641,7 @@ fn extract_h_tag_uuid(event: &nostr::Event) -> Option<Uuid> {
 
 /// Build the signed NIP-42 AUTH event.
 ///
-/// Carries the optional NIP-OA owner attestation (`auth_tag`) and, on a Colony
+/// Carries the optional NIP-OA owner attestation (`auth_tag`) and, on a Signal Story
 /// cloud machine only, the home fence tag `["colony_home", token]`
 /// (`home_tag`). A harness on the Mac passes `None` and sends exactly the AUTH
 /// event it always has.

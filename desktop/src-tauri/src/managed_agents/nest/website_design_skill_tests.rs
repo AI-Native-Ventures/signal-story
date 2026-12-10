@@ -54,7 +54,7 @@ fn skill_names_no_business() {
 #[test]
 fn skill_written_by_the_previous_release_is_regenerated_with_the_design_section() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What the previous release left on disk: the skill without the workflow, at version 29.
@@ -90,7 +90,7 @@ fn skill_carries_the_whole_design_workflow() {
         // One fluid home page, no design system, footer line.
         "Use no design system",
         "fluid page",
-        "~/.colony/site-host.json",
+        "~/.signal-story/site-host.json",
         "Preview by <the company's name>",
         // Hosting.
         "`domain`, `deployCommand`, `footer`",

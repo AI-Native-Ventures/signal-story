@@ -6458,7 +6458,8 @@ fn handle_prompt_result_inner(
                 }
                 .unwrap_or_else(|| provider_failure::credits_interrupted_notice().to_owned());
                 spawn_turn_failure_notice(rest_client, config, &batch, &result.outcome, notice);
-                hard_timeout_fate_suffix = Some(" (automatic replay stopped for Colony credits)");
+                hard_timeout_fate_suffix =
+                    Some(" (automatic replay stopped for Signal Story credits)");
             } else if matches!(
                 result.outcome,
                 PromptOutcome::Cancelled | PromptOutcome::CancelDrainTimeout(_)
@@ -7099,7 +7100,7 @@ mod agent_draft_prompt_tests {
     fn shared_base_prompt_teaches_portable_agent_drafts() {
         let prompt = include_str!("base_prompt.md");
         assert!(prompt.starts_with(
-            "You are an agent operating inside Colony, a Nostr-based messaging platform for human-agent collaboration.\nColony is a desktop and mobile collaboration app organized around channels, conversations, and shared work."
+            "You are an agent operating inside Signal Story, a Nostr-based messaging platform for human-agent collaboration.\nSignal Story is a desktop and mobile collaboration app organized around channels, conversations, and shared work."
         ));
         assert!(prompt.contains("colony agents draft-create"));
         assert!(prompt.contains("ask for at most two things"));
@@ -7169,13 +7170,13 @@ mod agent_draft_prompt_tests {
         let prompt = include_str!("base_prompt.md");
         assert!(prompt.contains("do **not** run `colony projects create`"));
         assert!(prompt.contains("colony issues create --channel"));
-        assert!(prompt.contains("is not a Colony repository"));
+        assert!(prompt.contains("is not a Signal Story repository"));
     }
 
     #[test]
     fn shared_base_prompt_teaches_single_command_mentions_and_preflight() {
         let prompt = include_str!("base_prompt.md");
-        assert!(prompt.contains("use the person's **exact display name as shown in Colony**"));
+        assert!(prompt.contains("use the person's **exact display name as shown in Signal Story**"));
         assert!(prompt.contains("Do not expand a short display name, infer a surname"));
         assert!(prompt.contains("Preserve it exactly; do not infer, expand, or look up a surname"));
         assert!(prompt.contains("--mention <hex-or-npub>"));
@@ -7737,7 +7738,7 @@ async fn run_models(args: ModelsArgs) -> Result<()> {
 
 /// Provider selectors forwarded to the shell tool so `colony workers spawn`
 /// reaches the provider this employee already runs on. They name a provider,
-/// model or Colony credits session; API keys are never forwarded.
+/// model or Signal Story credits session; API keys are never forwarded.
 const WORKER_PROVIDER_ENV: &[&str] = &[
     "BUZZ_AGENT_PROVIDER",
     "BUZZ_AGENT_MODEL",
@@ -13304,20 +13305,20 @@ mod error_outcome_emission_tests {
     #[tokio::test]
     async fn credits_refusals_post_one_safe_threaded_notice_without_requeueing() {
         for message in [
-            "Out of credits. Top up to keep your Colony Agent working.",
-            "Your Colony Agents are busy. Try again shortly.",
+            "Out of credits. Top up to keep your Signal Story Agent working.",
+            "Your Signal Story Agents are busy. Try again shortly.",
             "Usage is being recovered automatically. This turn was stopped; do not resend it automatically.",
             "This request was already charged. Its response could not be recovered. Start a new conversation turn.",
-            "Managed session expired or unauthorized. Restart your Colony Agent.",
-            "Colony credits are unavailable. Try again later.",
-            "Colony AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents.",
-            "Colony credits currently support bounded text and function tools. This input cannot be sent.",
+            "Managed session expired or unauthorized. Restart your Signal Story Agent.",
+            "Signal Story credits are unavailable. Try again later.",
+            "Signal Story AI has reached its limit for today. Try again tomorrow, or connect Claude Code, Codex or an OpenRouter key in Settings > Agents.",
+            "Signal Story credits currently support bounded text and function tools. This input cannot be sent.",
         ] {
             let notice = format!("⚠️ {message}");
             assert_terminal_notice(-32004, message, &notice).await;
             assert_eq!(provider_failure::onboarding_notice(&AcpError::AgentError { code: -32004, message: message.into() }).as_deref(), Some(message));
         }
-        assert_terminal_notice(-32004, "must-not-leak-upstream-payload", "⚠️ Colony credits could not complete this turn. Automatic replay was stopped. Check your balance and restart your Colony Agent if needed.").await;
+        assert_terminal_notice(-32004, "must-not-leak-upstream-payload", "⚠️ Signal Story credits could not complete this turn. Automatic replay was stopped. Check your balance and restart your Signal Story Agent if needed.").await;
     }
 
     #[tokio::test]
@@ -13800,7 +13801,10 @@ mod observer_payload_trim_tests {
             "[Agent Memory — core]\nremember this".to_string(),
             "[Context]\nScope: thread".to_string(),
             // The triggering event body, oversized on its own.
-            format!("[Buzz event: @mention]\nContent: {}", "E".repeat(90_000)),
+            format!(
+                "[Signal Story event: @mention]\nContent: {}",
+                "E".repeat(90_000)
+            ),
         ];
         let block_refs: Vec<&str> = sections.iter().map(String::as_str).collect();
         // Mirror the wire shape build_prompt_params produces: each block is its
@@ -13836,7 +13840,7 @@ mod observer_payload_trim_tests {
             "[Agent Instructions]",
             "[Agent Memory — core]",
             "[Context]",
-            "[Buzz event: @mention]",
+            "[Signal Story event: @mention]",
         ] {
             assert!(
                 texts.iter().any(|t| t.starts_with(header)),
@@ -13846,7 +13850,7 @@ mod observer_payload_trim_tests {
         // The oversized event body was elided in place (header kept, middle cut).
         let event_block = texts
             .iter()
-            .find(|t| t.starts_with("[Buzz event: @mention]"))
+            .find(|t| t.starts_with("[Signal Story event: @mention]"))
             .unwrap();
         assert!(
             event_block.contains("…[elided"),

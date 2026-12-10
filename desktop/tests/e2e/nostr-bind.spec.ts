@@ -472,7 +472,7 @@ test("keeps the signed response available when clipboard access fails", async ({
   await expect(
     page
       .getByTestId("nostr-bind-manual-fallback-content")
-      .getByText("Colony couldn't access the clipboard. Try again."),
+      .getByText("Signal Story couldn't access the clipboard. Try again."),
   ).toBeVisible();
   const technicalDetails = page.getByTestId("nostr-bind-technical-details");
   await expect(technicalDetails).toHaveAttribute("aria-expanded", "false");

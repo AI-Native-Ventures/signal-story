@@ -490,9 +490,12 @@ test("the stale-version case allows only AGENTS.md and its stamp to change, and 
           )
           .replace(
             /<!-- BEGIN BUZZ MANAGED[^\n]*-->/,
-            "<!-- BEGIN COLONY MANAGED - regenerated automatically, do not edit below -->",
+            "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->",
           )
-          .replace("<!-- END BUZZ MANAGED -->", "<!-- END COLONY MANAGED -->"),
+          .replace(
+            "<!-- END BUZZ MANAGED -->",
+            "<!-- END SIGNAL STORY MANAGED -->",
+          ),
       );
       await writeFile(path.join(home, ".colony/.nest-agents-version"), "7\n");
       return out;
@@ -507,8 +510,8 @@ test("the stale-version case allows only AGENTS.md and its stamp to change, and 
   // A refresh that leaves the old markers in place must fail the marker row, and the notes row with it.
   const kept = result.after.files[".colony/AGENTS.md"];
   result.after.files[".colony/AGENTS.md"] = kept
-    .replace("<!-- BEGIN COLONY MANAGED", "<!-- BEGIN BUZZ MANAGED")
-    .replace("<!-- END COLONY MANAGED -->", "<!-- END BUZZ MANAGED -->");
+    .replace("<!-- BEGIN SIGNAL STORY MANAGED", "<!-- BEGIN BUZZ MANAGED")
+    .replace("<!-- END SIGNAL STORY MANAGED -->", "<!-- END BUZZ MANAGED -->");
   const legacy = statuses(evaluateCase(result, contract).rows);
   assert.equal(legacy["COLONY-MARKERS-ONLY"], FAIL);
   assert.equal(legacy["USER-NOTES-KEPT"], FAIL);

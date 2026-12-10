@@ -10,12 +10,18 @@ fn appimage_binary_matches_truncated_linux_comm_name() {
     assert!(super::is_desktop_binary("buzz-desktop.bi"));
 }
 
+#[test]
+fn the_packaged_executable_name_is_a_desktop_binary() {
+    // `mainBinaryName` in tauri.conf.json (R125).
+    assert!(super::is_desktop_binary("signal-story"));
+}
+
 // ── a second desktop must not treat an Electron desktop as dead ─────────
 
 /// What the Electron native host carries: the profile id, never the full
-/// `xyz.block.buzz.app.electron.<profile>` identifier it builds from it.
+/// `za.co.signalstory.admin.electron.<profile>` identifier it builds from it.
 fn electron_host_args(profile: &str) -> Vec<u8> {
-    let mut buf = b"/Applications/Colony.app/Contents/Resources/colony-native-host".to_vec();
+    let mut buf = b"/Applications/Signal Story.app/Contents/Resources/signal-story-host".to_vec();
     buf.push(0);
     for entry in [
         "PATH=/usr/bin:/bin".to_owned(),
@@ -29,14 +35,14 @@ fn electron_host_args(profile: &str) -> Vec<u8> {
     buf
 }
 
-const ELECTRON_INSTANCE: &str = "xyz.block.buzz.app.electron.dfd1a6cdc8c8c71e";
+const ELECTRON_INSTANCE: &str = "za.co.signalstory.admin.electron.dfd1a6cdc8c8c71e";
 
 #[test]
 fn electron_native_host_keeps_its_own_instance_alive() {
     // GATE-309-R2: the sweep of a second Colony reaped Scout every minute
     // because no process carried the full identifier.
     assert!(super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("dfd1a6cdc8c8c71e"),
         ELECTRON_INSTANCE,
     ));
@@ -45,26 +51,26 @@ fn electron_native_host_keeps_its_own_instance_alive() {
 #[test]
 fn electron_native_host_name_survives_the_os_truncating_it() {
     // macOS p_comm keeps 16 bytes, Linux comm 15.
-    for name in ["colony-native-ho", "colony-native-h"] {
+    for name in ["signal-story-hos", "signal-story-ho"] {
         assert!(super::desktop_process_keeps_instance_alive(
             name,
             &electron_host_args("dfd1a6cdc8c8c71e"),
             ELECTRON_INSTANCE,
         ));
     }
-    assert!(!super::is_desktop_binary("colony-native"));
+    assert!(!super::is_desktop_binary("signal-story-h"));
 }
 
 #[test]
 fn electron_native_host_of_another_profile_does_not_keep_an_instance_alive() {
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("0000000000000000"),
         ELECTRON_INSTANCE,
     ));
     // A longer value that merely starts with the profile is another profile.
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("dfd1a6cdc8c8c71e0"),
         ELECTRON_INSTANCE,
     ));
@@ -82,33 +88,33 @@ fn only_a_desktop_process_keeps_an_instance_alive() {
 
 #[test]
 fn a_profile_id_only_stands_for_an_electron_identifier() {
-    // `xyz.block.buzz.app` is the Tauri desktop: matched by its own args only.
+    // `za.co.signalstory.admin` is the Tauri desktop: matched by its own args only.
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("dfd1a6cdc8c8c71e"),
-        "xyz.block.buzz.app",
+        "za.co.signalstory.admin",
     ));
     // A malformed profile never matches anything.
     assert!(!super::desktop_process_keeps_instance_alive(
-        "colony-native-host",
+        "signal-story-host",
         &electron_host_args("short"),
-        "xyz.block.buzz.app.electron.short",
+        "za.co.signalstory.admin.electron.short",
     ));
 }
 
 #[test]
 fn a_tauri_desktop_still_matches_by_its_identifier() {
-    let mut buf = br#"--config {"identifier":"xyz.block.buzz.app.dev"}"#.to_vec();
+    let mut buf = br#"--config {"identifier":"za.co.signalstory.admin.dev"}"#.to_vec();
     buf.push(0);
     assert!(super::desktop_process_keeps_instance_alive(
         "buzz-desktop",
         &buf,
-        "xyz.block.buzz.app.dev",
+        "za.co.signalstory.admin.dev",
     ));
     assert!(!super::desktop_process_keeps_instance_alive(
         "buzz-desktop",
         &buf,
-        "xyz.block.buzz.app",
+        "za.co.signalstory.admin",
     ));
 }
 
@@ -117,52 +123,52 @@ fn a_tauri_desktop_still_matches_by_its_identifier() {
 #[test]
 fn identifier_prefix_does_not_match_longer_id() {
     // DMG identifier should NOT match inside a dev desktop's config JSON.
-    let buf = br#""identifier":"xyz.block.buzz.app.dev""#;
-    let id = b"xyz.block.buzz.app";
+    let buf = br#""identifier":"za.co.signalstory.admin.dev""#;
+    let id = b"za.co.signalstory.admin";
     assert!(!super::buffer_contains_identifier(buf, id));
 }
 
 #[test]
 fn identifier_prefix_does_not_match_worktree_slug() {
     // Main dev identifier should NOT match inside a worktree desktop's buffer.
-    let buf = br#""identifier":"xyz.block.buzz.app.dev.my-branch""#;
-    let id = b"xyz.block.buzz.app.dev";
+    let buf = br#""identifier":"za.co.signalstory.admin.dev.my-branch""#;
+    let id = b"za.co.signalstory.admin.dev";
     assert!(!super::buffer_contains_identifier(buf, id));
 }
 
 #[test]
 fn identifier_exact_match_with_quote_boundary() {
     // Exact match followed by closing quote — should match.
-    let buf = br#""identifier":"xyz.block.buzz.app.dev""#;
-    let id = b"xyz.block.buzz.app.dev";
+    let buf = br#""identifier":"za.co.signalstory.admin.dev""#;
+    let id = b"za.co.signalstory.admin.dev";
     assert!(super::buffer_contains_identifier(buf, id));
 }
 
 #[test]
 fn identifier_match_with_null_boundary() {
     // In KERN_PROCARGS2, entries are null-delimited.
-    let mut buf = b"BUZZ_MANAGED_AGENT=xyz.block.buzz.app.dev".to_vec();
+    let mut buf = b"BUZZ_MANAGED_AGENT=za.co.signalstory.admin.dev".to_vec();
     buf.push(0);
     buf.extend_from_slice(b"OTHER_VAR=value");
-    let id = b"xyz.block.buzz.app.dev";
+    let id = b"za.co.signalstory.admin.dev";
     assert!(super::buffer_contains_identifier(&buf, id));
 }
 
 #[test]
 fn identifier_exact_match_at_end_of_buffer() {
     // Exact match with end-of-buffer as the boundary — Thufir's case 1.
-    let buf = b"xyz.block.buzz.app.dev";
-    let id = b"xyz.block.buzz.app.dev";
+    let buf = b"za.co.signalstory.admin.dev";
+    let id = b"za.co.signalstory.admin.dev";
     assert!(super::buffer_contains_identifier(buf, id));
 }
 
 #[test]
 fn longer_id_matches_when_short_prefix_also_present() {
     // The longer ID still matches when a shorter prefix token appears earlier.
-    let mut buf = b"xyz.block.buzz.app".to_vec();
+    let mut buf = b"za.co.signalstory.admin".to_vec();
     buf.push(0);
-    buf.extend_from_slice(br#""identifier":"xyz.block.buzz.app.dev""#);
-    let id = b"xyz.block.buzz.app.dev";
+    buf.extend_from_slice(br#""identifier":"za.co.signalstory.admin.dev""#);
+    let id = b"za.co.signalstory.admin.dev";
     assert!(super::buffer_contains_identifier(&buf, id));
 }
 
@@ -180,12 +186,12 @@ fn marker_entry_is_namespaced_by_instance_id() {
     // format and guards against a dev build (`...app.dev`) matching a
     // release build's (`...app`) agents.
     assert_eq!(
-        super::buzz_marker_entry("xyz.block.buzz.app"),
-        b"BUZZ_MANAGED_AGENT=xyz.block.buzz.app".to_vec()
+        super::buzz_marker_entry("za.co.signalstory.admin"),
+        b"BUZZ_MANAGED_AGENT=za.co.signalstory.admin".to_vec()
     );
     assert_ne!(
-        super::buzz_marker_entry("xyz.block.buzz.app"),
-        super::buzz_marker_entry("xyz.block.buzz.app.dev")
+        super::buzz_marker_entry("za.co.signalstory.admin"),
+        super::buzz_marker_entry("za.co.signalstory.admin.dev")
     );
 }
 

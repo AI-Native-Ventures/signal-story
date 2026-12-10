@@ -132,8 +132,7 @@ pub(crate) use start_free::apply_start_free_env;
 #[cfg(test)]
 pub(crate) use teams::delete_catalog_team_at;
 
-/// Returns the nest directory (`~/.colony` for a new install, `~/.buzz` for an
-/// existing one) if it exists as a real directory (not a symlink), falling back
+/// Returns the nest directory (`~/.signal-story`, or `~/.signal-story-dev` for dev) if it exists as a real directory (not a symlink), falling back
 /// to the user's home directory.
 ///
 /// Used as the default working directory for spawned agent processes.

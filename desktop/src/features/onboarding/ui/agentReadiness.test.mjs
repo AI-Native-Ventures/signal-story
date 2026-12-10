@@ -189,7 +189,7 @@ test("resolveAgentReadiness_cli_ignores_buzz_agent_runtime", () => {
 test("resolveAgentReadiness_buzz_agent_ready_when_provider_model_and_key_set", () => {
   // anthropic requires ANTHROPIC_API_KEY
   const result = resolveAgentReadiness(
-    [makeRuntime({ id: "buzz-agent", label: "Buzz Agent" })],
+    [makeRuntime({ id: "buzz-agent", label: "Signal Story Agent" })],
     makeConfig({
       preferred_runtime: "buzz-agent",
       provider: "anthropic",
@@ -257,7 +257,9 @@ test("resolveAgentReadiness_welcome_readiness_uses_ready_cli_without_preference"
 });
 
 test("resolveAgentReadiness_legacy_config_without_preference_uses_buzz_agent_fields", () => {
-  const runtimes = [makeRuntime({ id: "buzz-agent", label: "Buzz Agent" })];
+  const runtimes = [
+    makeRuntime({ id: "buzz-agent", label: "Signal Story Agent" }),
+  ];
   const result = resolveAgentReadiness(
     runtimes,
     makeConfig({
@@ -289,7 +291,7 @@ test("resolveAgentReadiness_legacy_config_does_not_treat_goose_binary_as_ready",
 test("resolveAgentReadiness_preferred_goose_does_not_borrow_ready_buzz_agent_config", () => {
   const runtimes = [
     makeRuntime({ id: "goose", label: "Goose" }),
-    makeRuntime({ id: "buzz-agent", label: "Buzz Agent" }),
+    makeRuntime({ id: "buzz-agent", label: "Signal Story Agent" }),
   ];
   const result = resolveAgentReadiness(
     runtimes,
@@ -538,7 +540,7 @@ test("saved keyless credits route keeps native prerequisites and bundled availab
 test("resolveAgentReadiness_start_free_colony_gateway_uses_the_saved_keyless_route", () => {
   const colonyAgent = makeRuntime({
     id: "buzz-agent",
-    label: "Colony Agent",
+    label: "Signal Story Agent",
     command: "buzz-agent",
     authStatus: { status: "not_applicable" },
   });
@@ -620,7 +622,7 @@ test("the_colony_agent_is_ready_once_shell_tools_exist_and_other_runtimes_never_
     resolveAgentPrerequisiteReadiness("buzz-agent", {
       ...missingGit,
       available: true,
-      path: "C:\\Users\\Judge\\Colony\\usr\\bin\\bash.exe",
+      path: "C:\\Users\\Judge\\Signal Story\\usr\\bin\\bash.exe",
       managedInstallSupported: true,
     }),
     { ready: true },

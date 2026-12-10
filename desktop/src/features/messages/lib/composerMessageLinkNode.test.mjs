@@ -130,7 +130,7 @@ test("exact link paste leaves entity links alone", () => {
   }
 });
 
-test("exact link paste canonicalizes Colony links", () => {
+test("exact link paste canonicalizes Signal Story links", () => {
   assert.deepEqual(
     exactLinkPaste(
       `BUZZ://channel/${CHANNEL_ID.toUpperCase()}/${CHANNEL_MESSAGE_ID.toUpperCase()}`,
@@ -165,7 +165,7 @@ for (const [label, input, expectedHref] of [
   ["exact http", "https://example.com", "https://example.com"],
   ["wrapped http", "<https://example.com>", "https://example.com"],
   [
-    "canonical Colony link",
+    "canonical Signal Story link",
     CHANNEL_MESSAGE_HREF,
     `buzz://message?channel=${CHANNEL_ID}&id=${CHANNEL_MESSAGE_ID}`,
   ],
@@ -293,7 +293,7 @@ test("paste handler links selected text instead of replacing it", () => {
   assert.deepEqual(view.state.storedMarks, []);
 });
 
-test("paste handler canonicalizes Colony links over selected text", () => {
+test("paste handler canonicalizes Signal Story links over selected text", () => {
   const doc = document(paragraph(text("selected")));
   const view = createMockView(stateFromDocument(doc, 1, 9));
   const event = createPasteEvent(CHANNEL_MESSAGE_HREF);
@@ -555,7 +555,7 @@ test("real markdown-it parsing materializes a restored message link", () => {
   assert.match(html, /data-href="buzz:\/\/message\?channel=.*&amp;id=/);
 });
 
-test("real markdown-it parsing materializes mixed Buzz permalink chips", () => {
+test("real markdown-it parsing materializes mixed Signal Story permalink chips", () => {
   const md = new MarkdownIt();
   registerComposerMessageLinkMarkdownIt(md, {
     resolveChannelName: (channelId) =>
@@ -744,7 +744,7 @@ test("composer node keeps list, campaign and template names on reference chips",
     assert.match(named[1]["aria-label"], new RegExp(name));
 
     const unnamed = render(href);
-    assert.notEqual(renderedChipLabel(unnamed), "Colony link");
+    assert.notEqual(renderedChipLabel(unnamed), "Signal Story link");
   }
 });
 

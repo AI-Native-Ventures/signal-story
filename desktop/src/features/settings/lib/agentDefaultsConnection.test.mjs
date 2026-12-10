@@ -42,7 +42,7 @@ test("provider credentials alone never claim a tested connection", () => {
   const providerRuntime = {
     ...runtime,
     id: "buzz-agent",
-    label: "Colony Agent",
+    label: "Signal Story Agent",
     providerEnvVar: "BUZZ_AGENT_PROVIDER",
     authStatus: { status: "not_applicable" },
   };
@@ -93,7 +93,7 @@ test("keyless credits describe the saved route without claiming a live connectio
   const bundled = {
     ...runtime,
     id: "buzz-agent",
-    label: "Colony Agent",
+    label: "Signal Story Agent",
     providerEnvVar: "BUZZ_AGENT_PROVIDER",
     authStatus: { status: "not_applicable" },
   };
@@ -105,7 +105,7 @@ test("keyless credits describe the saved route without claiming a live connectio
   };
   assert.equal(
     agentDefaultsConnection(saved, [bundled]).label,
-    "Colony credits selected",
+    "Signal Story credits selected",
   );
   assert.equal(
     agentDefaultsConnection(saved, [
