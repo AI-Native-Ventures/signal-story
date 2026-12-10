@@ -14,7 +14,7 @@
 //! build the whole phase over them with [`Ports::fakes`].
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -66,8 +66,16 @@ impl<T> Default for Recorder<T> {
 impl<T: Clone> Recorder<T> {
     /// Record a call. A failing fake still records the call it refused, then returns the failure.
     pub fn record(&self, call: T) -> PortResult<()> {
-        self.calls.lock().expect("recorder lock").push(call);
-        match self.fault.lock().expect("recorder lock").clone() {
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(call);
+        match self
+            .fault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        {
             Some(message) => Err(PortError::Failed(message)),
             None => Ok(()),
         }
@@ -75,12 +83,18 @@ impl<T: Clone> Recorder<T> {
 
     /// Every call so far, oldest first.
     pub fn calls(&self) -> Vec<T> {
-        self.calls.lock().expect("recorder lock").clone()
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// How many calls so far.
     pub fn len(&self) -> usize {
-        self.calls.lock().expect("recorder lock").len()
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
     }
 
     /// Whether nothing has been called yet.
@@ -90,12 +104,12 @@ impl<T: Clone> Recorder<T> {
 
     /// Make every later call fail with `message`.
     pub fn fail_with(&self, message: &str) {
-        *self.fault.lock().expect("recorder lock") = Some(message.to_owned());
+        *self.fault.lock().unwrap_or_else(PoisonError::into_inner) = Some(message.to_owned());
     }
 
     /// Let calls succeed again.
     pub fn recover(&self) {
-        *self.fault.lock().expect("recorder lock") = None;
+        *self.fault.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -214,7 +228,7 @@ impl FakeThreads {
     pub fn set_messages(&self, business_id: Uuid, messages: Vec<ThreadMessage>) {
         self.messages
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(business_id, messages);
     }
 }
@@ -235,7 +249,7 @@ impl ThreadsPort for FakeThreads {
         })?;
         self.participants
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .insert((business_id, entrepreneur_id));
         Ok(())
     }
@@ -252,7 +266,7 @@ impl ThreadsPort for FakeThreads {
         })?;
         self.participants
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .remove(&(business_id, entrepreneur_id));
         Ok(())
     }
@@ -269,7 +283,7 @@ impl ThreadsPort for FakeThreads {
         if !self
             .participants
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .contains(&(business_id, entrepreneur_id))
         {
             return Ok(None);
@@ -277,7 +291,7 @@ impl ThreadsPort for FakeThreads {
         let messages = self
             .messages
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .get(&business_id)
             .cloned()
             .unwrap_or_default();
@@ -445,14 +459,14 @@ pub struct FakePipelineFacts {
 impl FakePipelineFacts {
     /// The businesses `quiet` answers with.
     pub fn set_quiet(&self, quiet: Vec<QuietBusiness>) {
-        *self.quiet.lock().expect("fake lock") = quiet;
+        *self.quiet.lock().unwrap_or_else(PoisonError::into_inner) = quiet;
     }
 
     /// What `timeline` answers for one business.
     pub fn set_timeline(&self, business_id: Uuid, timeline: call_rules::Business) {
         self.timelines
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(business_id, timeline);
     }
 }
@@ -470,7 +484,11 @@ impl PipelineFacts for FakePipelineFacts {
             ignored_hours,
             limit,
         })?;
-        let all = self.quiet.lock().expect("fake lock").clone();
+        let all = self
+            .quiet
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         Ok(all
             .into_iter()
             .take(usize::try_from(limit).unwrap_or(0))
@@ -483,7 +501,7 @@ impl PipelineFacts for FakePipelineFacts {
         Ok(self
             .timelines
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .get(&business_id)
             .copied())
     }
@@ -535,7 +553,7 @@ impl StopListPort for FakeStopList {
         })?;
         self.stopped
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(cell.to_owned());
         Ok(())
     }
@@ -544,7 +562,11 @@ impl StopListPort for FakeStopList {
         self.calls.record(StopListCall::IsStopped {
             cell: cell.to_owned(),
         })?;
-        Ok(self.stopped.lock().expect("fake lock").contains(cell))
+        Ok(self
+            .stopped
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(cell))
     }
 }
 
@@ -590,7 +612,7 @@ pub struct FakePayLink {
 impl FakePayLink {
     /// The time `send` reports.
     pub fn set_sent_at(&self, at: DateTime<Utc>) {
-        *self.sent_at.lock().expect("fake lock") = Some(at);
+        *self.sent_at.lock().unwrap_or_else(PoisonError::into_inner) = Some(at);
     }
 }
 
@@ -609,7 +631,7 @@ impl PayLinkPort for FakePayLink {
         let sent_at = self
             .sent_at
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
         Ok(PayLinkSent { sent_at })
     }
@@ -920,12 +942,12 @@ impl FakeFacts {
     /// The billing facts `month_billing` answers from (any month: the fake does not filter by it).
     pub fn set_billing(&self, mut billing: Vec<BusinessBilling>) {
         billing.sort_by_key(|b| b.business_id);
-        *self.billing.lock().expect("fake lock") = billing;
+        *self.billing.lock().unwrap_or_else(PoisonError::into_inner) = billing;
     }
 
     /// The refunds `refunds_since` answers from.
     pub fn set_refunds(&self, refunds: Vec<RefundFact>) {
-        *self.refunds.lock().expect("fake lock") = refunds;
+        *self.refunds.lock().unwrap_or_else(PoisonError::into_inner) = refunds;
     }
 }
 
@@ -942,7 +964,11 @@ impl FactsSource for FakeFacts {
             after,
             limit,
         })?;
-        let all = self.billing.lock().expect("fake lock").clone();
+        let all = self
+            .billing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         Ok(all
             .into_iter()
             .filter(|b| after.is_none_or(|a| b.business_id > a))
@@ -960,7 +986,7 @@ impl FactsSource for FakeFacts {
         Ok(self
             .refunds
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter(|r| r.refunded_at >= since && r.payment_month == month_start)
             .cloned()
@@ -1060,7 +1086,7 @@ impl FakePartMonth {
     pub fn set(&self, price_cents: i64, on: NaiveDate, answer: i64) {
         self.answers
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .insert((price_cents, on), answer);
     }
 }
@@ -1071,7 +1097,7 @@ impl PartMonthPort for FakePartMonth {
         let _ = self.calls.record(PartMonthCall { price_cents, on });
         self.answers
             .lock()
-            .expect("fake lock")
+            .unwrap_or_else(PoisonError::into_inner)
             .get(&(price_cents, on))
             .copied()
             .unwrap_or(price_cents)

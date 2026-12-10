@@ -74,6 +74,14 @@ pub async fn note(
 }
 
 /// [`note`] when the caller already knows whom `cover` is covering for.
+///
+/// Locking: the (day, business, cover) advisory lock is a transaction lock. On a bare connection
+/// this function opens its own transaction and the lock is released when it returns. Inside a
+/// caller's transaction it runs in a savepoint, and releasing a savepoint does NOT release the
+/// lock: it is held until the caller's own transaction commits or rolls back. A caller already in
+/// a transaction should therefore call this late in it, and never while holding a lock that
+/// another path takes after this one (two paths taking the same two locks in opposite orders can
+/// deadlock).
 pub async fn note_for(
     conn: &mut PgConnection,
     day: NaiveDate,
