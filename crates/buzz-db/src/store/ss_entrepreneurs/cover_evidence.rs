@@ -11,7 +11,7 @@
 //! trigger repeats that key read. About six index probes, whatever the size of the table.
 
 use chrono::NaiveDate;
-use sqlx::PgConnection;
+use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
 /// What kind of evidence a cover day rests on.
@@ -83,8 +83,12 @@ pub async fn note_for(
     kind: CoverKind,
     evidence_ref: Uuid,
 ) -> Result<Option<Uuid>, sqlx::Error> {
-    // The same key the insert trigger locks, so two callers for one (day, business, cover) are
-    // served one after the other and the second one finds the first one's row.
+    // The lock is a transaction lock, so lock and insert must share one transaction: on a bare
+    // connection each statement would be its own transaction and the lock would be gone before the
+    // insert. `begin` makes a transaction here, or a savepoint when the caller already has one.
+    // Same key as the insert trigger, so two callers for one (day, business, cover) are served one
+    // after the other and the second one finds the first one's row.
+    let mut tx = conn.begin().await?;
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended( \
              'ss_cover_days:' || $1::date::text || ':' || $2::uuid::text || ':' || $3::uuid::text, 0))",
@@ -92,9 +96,9 @@ pub async fn note_for(
     .bind(day)
     .bind(business)
     .bind(cover)
-    .execute(&mut *conn)
+    .execute(&mut *tx)
     .await?;
-    sqlx::query_scalar(
+    let noted = sqlx::query_scalar(
         "INSERT INTO ss_cover_days \
              (day, business_id, cover_entrepreneur_id, covers_for_entrepreneur_id, kind, evidence_ref) \
          SELECT $1::date, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::uuid \
@@ -111,8 +115,10 @@ pub async fn note_for(
     .bind(covers_for)
     .bind(kind.as_str())
     .bind(evidence_ref)
-    .fetch_optional(&mut *conn)
-    .await
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(noted)
 }
 
 #[cfg(test)]
