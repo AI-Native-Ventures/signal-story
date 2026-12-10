@@ -7,13 +7,15 @@
 //! URL, and is never logged: [`ClaimToken`] has no `Display` and prints as `ClaimToken(<hidden>)`.
 //!
 //! What a token is good for, checked on every call ([`verify`]):
-//! * a token that does not parse, names no job, or whose secret does not match: 401
-//!   `invalid_job_token` (the same answer for all three, so a probe learns nothing);
-//! * a token from an earlier claim of the job (its generation is older than the job's): 409
-//!   `job_reassigned`. The lease ran out and another claim took the job, so the first claimer's
-//!   late calls change nothing;
-//! * a valid token for a job that is queued again after its lease ran out: 409 `job_reassigned`;
-//! * a valid token for a job that finished: 409 `job_finished`;
+//! * a token that does not parse, names no job, whose secret is not the one the job holds now, or
+//!   whose generation is not the job's: 401 `invalid_job_token`. The secret is checked first and
+//!   the answer is the same for every one of these, so a probe, a guess or a stale token learns
+//!   nothing, not even that the job exists or was claimed again. The first claimer's late calls
+//!   after another claim took the job are refused this way and change nothing (the job keeps only
+//!   the hash of the newest secret);
+//! * the token the job last gave out, for a job that is queued again after its lease ran out (its
+//!   secret still matches until the next claim): 409 `job_reassigned`;
+//! * the token the job last gave out, for a job that finished: 409 `job_finished`;
 //! * otherwise the call is allowed, for that job only. [`JobAuth`] carries the job's agent and
 //!   its [`JobScope`] (the typed ids it was given), which the tool endpoints of later tasks check
 //!   before touching anything.
@@ -180,17 +182,17 @@ pub async fn verify(
         ss_agent_jobs::get(conn, parsed.job_id).await?
     }
     .ok_or_else(invalid)?;
-    if parsed.generation > job.claim_generation {
-        return Err(invalid());
-    }
-    if parsed.generation < job.claim_generation {
-        return Err(VerifyError::Token(TokenError::Reassigned));
-    }
-    // The same generation: the secret must be the one issued for it. The comparison is constant
-    // time, and an absent hash fails it the same way a wrong one does.
+    // The secret first: it must be the one the job holds now. The comparison is constant time, and
+    // an absent hash fails it the same way a wrong one does. Nothing else about the token is
+    // looked at until it passes, so a wrong or stale token gets one answer whatever it names.
     let stored = job.claim_token_hash.as_deref().unwrap_or(&[0u8; 32]);
     let secret_matches: bool = parsed.secret_hash.ct_eq(stored).into();
     if !secret_matches || job.claim_token_hash.is_none() {
+        return Err(invalid());
+    }
+    // Each claim issues a new secret, so a matching secret has the job's generation. A token that
+    // names another generation was made up.
+    if parsed.generation != job.claim_generation {
         return Err(invalid());
     }
     match job.status.as_str() {

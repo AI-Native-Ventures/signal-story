@@ -203,29 +203,28 @@ pub async fn candidates(
         .await
 }
 
-/// The daily cap count: `$1` agent, `$2` start of the day, `$3` oldest creation time looked at,
-/// `$4` the most to count.
+/// The daily cap count: `$1` agent, `$2` start of the day, `$3` start of the next day, `$4` the most
+/// to count. Counts the jobs started inside the day whenever they were made (a range of
+/// `ss_agent_jobs_started_idx`, newest start first, stopped at `$4`).
 pub const COUNT_STARTED_SQL: &str = "SELECT count(*) FROM ( \
          SELECT 1 FROM ss_agent_jobs \
-         WHERE agent_slug = $1 AND created_at >= $3 AND started_at >= $2 \
-         ORDER BY created_at DESC \
+         WHERE agent_slug = $1 AND started_at >= $2 AND started_at < $3 \
+         ORDER BY started_at DESC \
          LIMIT $4 \
      ) t";
 
-/// How many jobs of `agent` were started since `day_start`, counting at most `limit`. Jobs are
-/// found by `created_at >= created_since` (newest first, through the history index), so a job
-/// created before `created_since` and started today is not counted.
-pub async fn count_started_since(
+/// How many jobs of `agent` were started in `[day_start, day_end)`, counting at most `limit`.
+pub async fn count_started_between(
     conn: &mut PgConnection,
     agent: &str,
     day_start: DateTime<Utc>,
-    created_since: DateTime<Utc>,
+    day_end: DateTime<Utc>,
     limit: i64,
 ) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(COUNT_STARTED_SQL)
         .bind(agent)
         .bind(day_start)
-        .bind(created_since)
+        .bind(day_end)
         .bind(limit)
         .fetch_one(&mut *conn)
         .await
@@ -454,9 +453,37 @@ pub const LIST_AFTER_SQL: &str = concat!(
      ) j ORDER BY j.created_at DESC, j.id DESC LIMIT $3"
 );
 
+/// The first page of the list for a status other than `done` (`$2`, never null): as
+/// [`LIST_FIRST_SQL`], with `status <> 'done'` named so the planner reads `ss_agent_jobs_open_idx`,
+/// which holds only the jobs that are not done. A rare status is then a bounded range, not a walk
+/// through the agent's whole history.
+pub const LIST_OPEN_FIRST_SQL: &str = concat!(
+    "SELECT j.* FROM unnest($1::text[]) AS a(slug) \
+     CROSS JOIN LATERAL ( \
+         SELECT ",
+    job_columns!(),
+    " FROM ss_agent_jobs \
+         WHERE agent_slug = a.slug AND status <> 'done' AND status = $2 \
+         ORDER BY created_at DESC, id DESC LIMIT $3 \
+     ) j ORDER BY j.created_at DESC, j.id DESC LIMIT $3"
+);
+
+/// A later page of [`LIST_OPEN_FIRST_SQL`], after the keyset cursor `($4, $5)`.
+pub const LIST_OPEN_AFTER_SQL: &str = concat!(
+    "SELECT j.* FROM unnest($1::text[]) AS a(slug) \
+     CROSS JOIN LATERAL ( \
+         SELECT ",
+    job_columns!(),
+    " FROM ss_agent_jobs \
+         WHERE agent_slug = a.slug AND status <> 'done' AND status = $2 \
+           AND (created_at, id) < ($4, $5) \
+         ORDER BY created_at DESC, id DESC LIMIT $3 \
+     ) j ORDER BY j.created_at DESC, j.id DESC LIMIT $3"
+);
+
 /// One page of jobs, newest first, for the given agents and an optional status, after an
 /// optional cursor. Returns at most `limit` rows (ask for one more than a page to know whether
-/// there is a next one).
+/// there is a next one). Any status but `done` goes through the not-done index.
 pub async fn list_page(
     conn: &mut PgConnection,
     agents: &[String],
@@ -464,8 +491,9 @@ pub async fn list_page(
     after: Option<(DateTime<Utc>, Uuid)>,
     limit: i64,
 ) -> Result<Vec<JobRow>, sqlx::Error> {
-    match after {
-        None => {
+    let open = status.is_some_and(|s| s != "done");
+    match (after, open) {
+        (None, false) => {
             sqlx::query_as(LIST_FIRST_SQL)
                 .bind(agents)
                 .bind(status)
@@ -473,8 +501,26 @@ pub async fn list_page(
                 .fetch_all(&mut *conn)
                 .await
         }
-        Some((at, id)) => {
+        (None, true) => {
+            sqlx::query_as(LIST_OPEN_FIRST_SQL)
+                .bind(agents)
+                .bind(status)
+                .bind(limit)
+                .fetch_all(&mut *conn)
+                .await
+        }
+        (Some((at, id)), false) => {
             sqlx::query_as(LIST_AFTER_SQL)
+                .bind(agents)
+                .bind(status)
+                .bind(limit)
+                .bind(at)
+                .bind(id)
+                .fetch_all(&mut *conn)
+                .await
+        }
+        (Some((at, id)), true) => {
+            sqlx::query_as(LIST_OPEN_AFTER_SQL)
                 .bind(agents)
                 .bind(status)
                 .bind(limit)

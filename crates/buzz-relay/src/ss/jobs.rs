@@ -73,11 +73,6 @@ pub const JOB_FAILED_ALERT: &str = "job_failed";
 /// The alert an agent raises when it reaches its daily cap.
 pub const AT_CAP_ALERT: &str = "agent_at_cap";
 
-/// How far back (in days before the Johannesburg day started) the daily cap looks for jobs that
-/// were started today. A job created earlier than this and started today is not counted: it can
-/// only exist after a job sat queued for longer than this, and it costs at most the cap again.
-pub const CAP_LOOKBACK_DAYS: i64 = 2;
-
 /// The most steps one job may record.
 pub const MAX_STEPS_PER_JOB: i64 = 500;
 
@@ -280,7 +275,10 @@ pub async fn claim(
         .as_i64()
         .unwrap_or(10);
     let day_start = johannesburg_day_start(now);
-    let created_since = day_start - Duration::days(CAP_LOOKBACK_DAYS);
+    // The daily cap counts the jobs STARTED (claimed) inside this Johannesburg day, whenever they
+    // were created: a backlog from a long outage, or a job scheduled days ahead, counts on the day
+    // it runs. The day is a fixed 24 hours (South Africa has no daylight saving).
+    let day_end = day_start + Duration::days(1);
 
     for job in candidates {
         let Some(agent) = mine.iter().find(|a| a.slug == job.agent_slug) else {
@@ -290,7 +288,7 @@ pub async fn claim(
         let started_today = if cap == 0 {
             0
         } else {
-            store::count_started_since(tx, &agent.slug, day_start, created_since, i64::from(cap))
+            store::count_started_between(tx, &agent.slug, day_start, day_end, i64::from(cap))
                 .await?
         };
         let started_today = u32::try_from(started_today).unwrap_or(u32::MAX);

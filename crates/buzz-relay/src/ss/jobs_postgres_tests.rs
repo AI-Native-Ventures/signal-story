@@ -388,33 +388,88 @@ fn secret_of(token: &str) -> &str {
 #[ignore = "requires Postgres"]
 async fn two_computers_claim_one_job_once() {
     let f = Fixture::new().await;
-    let job = f.queue_scout().await;
-    // Two claims at the same moment on one queued job: one gets it, the other gets 204.
-    let (a, b) = tokio::join!(f.claim(), f.claim());
-    let mut codes = [a.0, b.0];
-    codes.sort_unstable();
-    assert_eq!(codes, [200, 204], "{a:?} {b:?}");
-    let winner = if a.0 == 200 { &a.1 } else { &b.1 };
-    assert_eq!(winner["job"]["id"], json!(job));
-    assert_eq!(f.status(job).await, ("claimed".to_owned(), 0));
-    // Many at once, many jobs: every job goes to exactly one claim.
-    let ids: Vec<Uuid> = {
-        let mut ids = Vec::new();
-        for _ in 0..6 {
-            ids.push(f.queue_scout().await);
-        }
+    // Two real computers: the Mac is the scout's home, the laptop the messenger's.
+    sqlx::query("UPDATE ss_agents SET home_computer_id = $1 WHERE slug = 'messenger'")
+        .bind(f.laptop)
+        .execute(&f.db.owner)
+        .await
+        .expect("move the messenger home");
+    let scout_job = f.queue_scout().await;
+    let reply_job = f.queue_reply().await;
+    // Both computers poll at the same moment, twice each, on one job apiece: each job goes out
+    // once, to the computer that is its agent's home, and the other polls get 204.
+    let (m1, m2, l1, l2) = tokio::join!(
+        f.claim_as(&f.mac_device, f.mac),
+        f.claim_as(&f.mac_device, f.mac),
+        f.claim_as(&f.laptop_device, f.laptop),
+        f.claim_as(&f.laptop_device, f.laptop),
+    );
+    let mac_codes = {
+        let mut c = [m1.0, m2.0];
+        c.sort_unstable();
+        c
+    };
+    let laptop_codes = {
+        let mut c = [l1.0, l2.0];
+        c.sort_unstable();
+        c
+    };
+    assert_eq!(mac_codes, [200, 204], "{m1:?} {m2:?}");
+    assert_eq!(laptop_codes, [200, 204], "{l1:?} {l2:?}");
+    let mac_win = if m1.0 == 200 { &m1.1 } else { &m2.1 };
+    let laptop_win = if l1.0 == 200 { &l1.1 } else { &l2.1 };
+    assert_eq!(mac_win["job"]["id"], json!(scout_job));
+    assert_eq!(laptop_win["job"]["id"], json!(reply_job));
+    assert_ne!(
+        mac_win["job"]["claimToken"],
+        laptop_win["job"]["claimToken"]
+    );
+    assert_eq!(f.status(scout_job).await, ("claimed".to_owned(), 0));
+    assert_eq!(f.status(reply_job).await, ("claimed".to_owned(), 0));
+    let computers: Vec<(Uuid, Uuid)> =
+        sqlx::query_as("SELECT id, claimed_by_computer_id FROM ss_agent_jobs WHERE id = ANY($1)")
+            .bind(vec![scout_job, reply_job])
+            .fetch_all(&f.db.owner)
+            .await
+            .expect("who holds what");
+    for (job, computer) in computers {
+        assert_eq!(computer, if job == scout_job { f.mac } else { f.laptop });
+    }
+
+    // Many at once, many jobs, both computers: every job goes to exactly one claim.
+    let mut scouts = Vec::new();
+    let mut replies = Vec::new();
+    for _ in 0..6 {
+        scouts.push(f.queue_scout().await);
+        replies.push(f.queue_reply().await);
+    }
+    let (mac_results, laptop_results) = tokio::join!(
+        futures::future::join_all((0..12).map(|_| f.claim_as(&f.mac_device, f.mac))),
+        futures::future::join_all((0..12).map(|_| f.claim_as(&f.laptop_device, f.laptop))),
+    );
+    let won = |results: &[(u16, Value)]| {
+        let mut ids: Vec<String> = results
+            .iter()
+            .filter(|(s, _)| *s == 200)
+            .map(|(_, b)| b["job"]["id"].as_str().expect("id").to_owned())
+            .collect();
+        ids.sort();
         ids
     };
-    let results = futures::future::join_all((0..12).map(|_| f.claim())).await;
-    let mut won: Vec<String> = results
-        .iter()
-        .filter(|(s, _)| *s == 200)
-        .map(|(_, b)| b["job"]["id"].as_str().expect("id").to_owned())
-        .collect();
-    assert_eq!(won.len(), ids.len(), "six jobs, six winners: {results:?}");
-    won.sort();
-    won.dedup();
-    assert_eq!(won.len(), ids.len(), "no job was handed out twice");
+    let mut want_mac: Vec<String> = scouts.iter().map(Uuid::to_string).collect();
+    want_mac.sort();
+    let mut want_laptop: Vec<String> = replies.iter().map(Uuid::to_string).collect();
+    want_laptop.sort();
+    assert_eq!(
+        won(&mac_results),
+        want_mac,
+        "the Mac got each scout job once"
+    );
+    assert_eq!(
+        won(&laptop_results),
+        want_laptop,
+        "the laptop got each messenger job once"
+    );
 }
 
 /// The row lock itself, without the per-computer lock in front of it: a job another transaction
@@ -603,7 +658,8 @@ async fn late_complete_is_refused() {
         "{body}"
     );
 
-    // Claimed again: still refused, and nothing is stored.
+    // Claimed again: still refused, and nothing is stored. The old token's secret is no longer
+    // the one the job holds, so it learns nothing: the same 401 a wrong token gets.
     let (second_job, second) = f.claim_job().await;
     assert_eq!(second_job, job);
     assert_ne!(first, second);
@@ -619,7 +675,7 @@ async fn late_complete_is_refused() {
         let (status, body) = f.job_call(job, action, &first, body).await;
         assert_eq!(
             (status, body["error"].as_str()),
-            (409, Some("job_reassigned")),
+            (401, Some("invalid_job_token")),
             "{action}: {body}"
         );
     }
@@ -1407,6 +1463,106 @@ async fn the_list_pages_by_keyset_and_filters() {
 
 #[tokio::test]
 #[ignore = "requires Postgres"]
+async fn a_rare_status_pages_through_the_open_index() {
+    let f = Fixture::new().await;
+    // Five failed and two cancelled jobs among done ones, over three agents.
+    let now = f.clock.now();
+    let mut failed = Vec::new();
+    for i in 0..5i64 {
+        let agent = ["scout", "messenger", "designer"][(i % 3) as usize];
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO ss_agent_jobs \
+                 (agent_slug, job_type, status, origin_kind, origin_ref, dedupe_key, attempts, \
+                  run_after, started_at, finished_at, error_code, created_at) \
+             VALUES ($1, 'seed_job', 'failed', 'rule', 't', $2, 3, $3, $3, $3, 'timeout', $3) \
+             RETURNING id",
+        )
+        .bind(agent)
+        .bind(format!("failed-{i}"))
+        .bind(now - Duration::hours(i))
+        .fetch_one(&f.db.owner)
+        .await
+        .expect("a failed job");
+        failed.push(id.to_string());
+    }
+    for i in 0..2i64 {
+        insert_started_job(
+            &f,
+            "scout",
+            now - Duration::hours(i + 20),
+            now - Duration::hours(i + 20),
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO ss_agent_jobs \
+                 (agent_slug, job_type, status, origin_kind, origin_ref, dedupe_key, run_after, \
+                  created_at) \
+             VALUES ('scout', 'seed_job', 'cancelled', 'rule', 't', $1, $2, $2)",
+        )
+        .bind(format!("cancelled-{i}"))
+        .bind(now - Duration::hours(i + 30))
+        .execute(&f.db.owner)
+        .await
+        .expect("a cancelled job");
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut pages = 0;
+    loop {
+        let uri = match &cursor {
+            Some(c) => format!("/api/ss/jobs?status=failed&limit=2&cursor={c}"),
+            None => "/api/ss/jobs?status=failed&limit=2".to_owned(),
+        };
+        let (status, body) = f.call("GET", &uri, Some(&f.mac_device), None, None).await;
+        assert_eq!(status, 200, "{body}");
+        for job in body["jobs"].as_array().expect("jobs") {
+            assert_eq!(job["status"], "failed");
+            seen.push(job["id"].as_str().expect("id").to_owned());
+        }
+        pages += 1;
+        cursor = body["nextCursor"].as_str().map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+        assert!(pages < 10);
+    }
+    assert_eq!(pages, 3);
+    assert_eq!(seen, failed, "newest first, each once, none skipped");
+    let (_, body) = f
+        .call(
+            "GET",
+            "/api/ss/jobs?status=cancelled",
+            Some(&f.mac_device),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(body["jobs"].as_array().expect("jobs").len(), 2);
+    let (_, body) = f
+        .call(
+            "GET",
+            "/api/ss/jobs?status=failed&agent=designer",
+            Some(&f.mac_device),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(body["jobs"].as_array().expect("jobs").len(), 1);
+    // Done still pages by the history order, and never shows a failed job.
+    let (_, body) = f
+        .call(
+            "GET",
+            "/api/ss/jobs?status=done",
+            Some(&f.mac_device),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(body["jobs"].as_array().expect("jobs").len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
 async fn waiting_counts_the_queue_for_one_computer() {
     let f = Fixture::new().await;
     for _ in 0..3 {
@@ -1463,6 +1619,202 @@ async fn the_claim_body_is_strict() {
             .await;
         assert_eq!(status, 400, "{body}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_stale_or_guessed_token_learns_nothing() {
+    let f = Fixture::new().await;
+    let job = f.queue_scout().await;
+    let (_, first) = f.claim_job().await;
+    let (head, secret) = first.rsplit_once('.').expect("dot");
+    let head_parts: Vec<&str> = head.split('.').collect();
+    let job_part = head_parts[1];
+    // While the job is queued again, the old holder still proves it held the job: 409.
+    f.clock.advance(Duration::minutes(11));
+    f.sweep().await;
+    let (status, body) = f.job_call(job, "heartbeat", &first, json!({})).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (409, Some("job_reassigned"))
+    );
+    // Once another claim has the job, the old token's secret proves nothing, and neither does a
+    // guess: an older generation, a newer one and a made up secret all get the one wrong token
+    // answer, so a probe cannot tell that the job exists or was claimed again.
+    let (_, second) = f.claim_job().await;
+    let guessed = [
+        first.clone(),
+        format!("ssjt.{job_part}.1.{}", "A".repeat(43)),
+        format!("ssjt.{job_part}.2.{}", "A".repeat(43)),
+        format!("ssjt.{job_part}.99.{}", "A".repeat(43)),
+        format!("ssjt.{job_part}.0.{secret}"),
+    ];
+    for token in &guessed {
+        for action in ["heartbeat", "complete", "fail", "steps"] {
+            let body = match action {
+                "complete" => json!({"result": {}}),
+                "fail" => json!({"code": "timeout"}),
+                "steps" => {
+                    json!({"label": "x", "costCents": 0, "startedAt": "2026-12-10T08:00:00Z"})
+                }
+                _ => json!({}),
+            };
+            let (status, body) = f.job_call(job, action, token, body).await;
+            assert_eq!(
+                (status, body["error"].as_str()),
+                (401, Some("invalid_job_token")),
+                "{action} with {token}: {body}"
+            );
+        }
+    }
+    // The current holder still works.
+    let (status, _) = f.job_call(job, "heartbeat", &second, json!({})).await;
+    assert_eq!(status, 200);
+}
+
+/// Start a done job of `agent` by SQL: created and started at the given times.
+async fn insert_started_job(
+    f: &Fixture,
+    agent: &str,
+    created_at: DateTime<Utc>,
+    started_at: DateTime<Utc>,
+) {
+    sqlx::query(
+        "INSERT INTO ss_agent_jobs \
+             (agent_slug, job_type, status, origin_kind, origin_ref, dedupe_key, attempts, \
+              run_after, started_at, finished_at, created_at) \
+         VALUES ($1, 'seed_job', 'done', 'rule', 'test', $2, 1, $3, $4, $4, $3)",
+    )
+    .bind(agent)
+    .bind(format!("started-{}", Uuid::new_v4()))
+    .bind(created_at)
+    .bind(started_at)
+    .execute(&f.db.owner)
+    .await
+    .expect("insert a started job");
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_job_made_long_ago_counts_on_the_day_it_starts() {
+    let f = Fixture::new().await;
+    sqlx::query("UPDATE ss_agents SET daily_job_cap = 1 WHERE slug = 'scout'")
+        .execute(&f.db.owner)
+        .await
+        .expect("cap");
+    // Made three days ago, started an hour ago: today's work.
+    insert_started_job(
+        &f,
+        "scout",
+        f.clock.now() - Duration::days(3),
+        f.clock.now() - Duration::hours(1),
+    )
+    .await;
+    f.queue_scout().await;
+    assert_eq!(f.claim().await.0, 204, "the old job already used the cap");
+    assert_eq!(
+        f.count(
+            "SELECT count(*) FROM ss_alerts WHERE kind = 'agent_at_cap' AND cleared_at IS NULL"
+        )
+        .await,
+        1
+    );
+    // A job started yesterday (Johannesburg) does not count.
+    let g = Fixture::new().await;
+    sqlx::query("UPDATE ss_agents SET daily_job_cap = 1 WHERE slug = 'scout'")
+        .execute(&g.db.owner)
+        .await
+        .expect("cap");
+    insert_started_job(
+        &g,
+        "scout",
+        g.clock.now() - Duration::days(3),
+        g.clock.now() - Duration::hours(12),
+    )
+    .await;
+    g.queue_scout().await;
+    assert_eq!(g.claim().await.0, 200, "yesterday's job is not today's");
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_job_started_on_another_day_does_not_count_today() {
+    let f = Fixture::new().await;
+    sqlx::query("UPDATE ss_agents SET daily_job_cap = 1 WHERE slug = 'scout'")
+        .execute(&f.db.owner)
+        .await
+        .expect("cap");
+    // Started tomorrow (Johannesburg), as when a test clock was moved back afterwards.
+    insert_started_job(
+        &f,
+        "scout",
+        f.clock.now(),
+        f.clock.now() + Duration::days(1),
+    )
+    .await;
+    f.queue_scout().await;
+    assert_eq!(f.claim().await.0, 200, "tomorrow's job is not today's");
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_backlog_after_a_long_outage_cannot_exceed_the_cap() {
+    let f = Fixture::new().await;
+    sqlx::query("UPDATE ss_agents SET daily_job_cap = 2 WHERE slug = 'scout'")
+        .execute(&f.db.owner)
+        .await
+        .expect("cap");
+    let mut ids = Vec::new();
+    for _ in 0..5 {
+        ids.push(f.queue_scout().await);
+    }
+    // The Mac was away for four days: every queued job is four days old.
+    sqlx::query("UPDATE ss_agent_jobs SET created_at = $1")
+        .bind(f.clock.now() - Duration::days(4))
+        .execute(&f.db.owner)
+        .await
+        .expect("age the backlog");
+    let codes = [
+        f.claim().await.0,
+        f.claim().await.0,
+        f.claim().await.0,
+        f.claim().await.0,
+    ];
+    assert_eq!(
+        codes,
+        [200, 200, 204, 204],
+        "two jobs run, then the cap holds"
+    );
+    assert_eq!(
+        f.count("SELECT count(*) FROM ss_agent_jobs WHERE status = 'queued'")
+            .await,
+        3
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_job_scheduled_days_ahead_counts_on_the_day_it_runs() {
+    let f = Fixture::new().await;
+    sqlx::query("UPDATE ss_agents SET daily_job_cap = 1 WHERE slug = 'scout'")
+        .execute(&f.db.owner)
+        .await
+        .expect("cap");
+    let due = f.clock.now() + Duration::days(3);
+    for offset in [0, 1] {
+        f.queue(
+            JobInputs::ScoutFindProspects {
+                campaign_id: Uuid::new_v4(),
+            },
+            due + Duration::seconds(offset),
+        )
+        .await;
+    }
+    // Made today, due in three days: nothing runs today.
+    assert_eq!(f.claim().await.0, 204);
+    f.clock.advance(Duration::days(3) + Duration::minutes(1));
+    assert_eq!(f.claim().await.0, 200, "the first runs on its day");
+    assert_eq!(f.claim().await.0, 204, "and it counted: the cap is one");
 }
 
 // ---- the cost at one million jobs -------------------------------------------------------------
@@ -1595,19 +1947,19 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
 
     let (plan, ms) = explain_bound(
         &mut tx,
-        "cap: jobs started today, counted up to the cap",
+        "cap: jobs started today (whenever made), counted up to the cap",
         store::COUNT_STARTED_SQL,
         &[
             Bind::Text("scout".to_owned()),
             Bind::Time(day_start),
-            Bind::Time(day_start - Duration::days(2)),
+            Bind::Time(day_start + Duration::days(1)),
             Bind::Int(100),
         ],
     )
     .await;
     assert!(
-        plan.contains("ss_agent_jobs_history_idx"),
-        "the cap count uses the history index:\n{plan}"
+        plan.contains("ss_agent_jobs_started_idx"),
+        "the cap count uses the started index:\n{plan}"
     );
     assert!(!plan.contains("Seq Scan"), "{plan}");
     assert!(ms < 20.0, "cap count took {ms} ms");
@@ -1623,12 +1975,13 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         &[
             Bind::Text("scout".to_owned()),
             Bind::Time(day_start),
-            Bind::Time(day_start - Duration::days(2)),
+            Bind::Time(day_start + Duration::days(1)),
             Bind::Int(100_000),
         ],
     )
     .await;
-    assert!(plan.contains("ss_agent_jobs_history_idx"), "{plan}");
+    assert!(plan.contains("ss_agent_jobs_started_idx"), "{plan}");
+    assert!(!plan.contains("Seq Scan"), "{plan}");
     assert!(ms < 100.0, "the worst cap count took {ms} ms");
     times.push((
         "cap count, worst case (cap never reached, 3 days at 100x density)",
@@ -1673,7 +2026,7 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
     let (_, ms) = explain_bound(
         &mut tx,
         "list, first page, status queued only (the rare status)",
-        store::LIST_FIRST_SQL,
+        store::LIST_OPEN_FIRST_SQL,
         &[
             Bind::TextList(all.clone()),
             Bind::OptText(Some("queued".to_owned())),
@@ -1683,6 +2036,50 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
     .await;
     assert!(ms < 100.0, "the rare status took {ms} ms");
     times.push(("list rare status", ms));
+
+    let (plan, ms) = explain_bound(
+        &mut tx,
+        "list, a later page by keyset cursor, status failed",
+        store::LIST_OPEN_AFTER_SQL,
+        &[
+            Bind::TextList(all.clone()),
+            Bind::OptText(Some("failed".to_owned())),
+            Bind::Int(51),
+            Bind::Time(now - Duration::days(6)),
+            Bind::Uuid(Uuid::nil()),
+        ],
+    )
+    .await;
+    assert!(plan.contains("ss_agent_jobs_open_idx"), "{plan}");
+    assert!(ms < 100.0, "a later page of failed took {ms} ms");
+    times.push(("list later page, rare status", ms));
+
+    // The worst case of the list: a status almost nothing has. `failed` and `cancelled` have no
+    // rows in this seed, so a plan that walks the agent's history to find them reads every job.
+    for status in ["failed", "cancelled", "running", "claimed"] {
+        let (plan, ms) = explain_bound(
+            &mut tx,
+            &format!("list, first page, status {status} (rare, worst case)"),
+            store::LIST_OPEN_FIRST_SQL,
+            &[
+                Bind::TextList(all.clone()),
+                Bind::OptText(Some(status.to_owned())),
+                Bind::Int(51),
+            ],
+        )
+        .await;
+        // The not-done index, or for the in-flight statuses the lease index (the planner may
+        // take either: both hold only the unfinished jobs, so both are a bounded range).
+        let in_flight = matches!(status, "running" | "claimed");
+        assert!(
+            plan.contains("ss_agent_jobs_open_idx")
+                || (in_flight && plan.contains("ss_agent_jobs_lease_idx")),
+            "{status} reads only the unfinished jobs:\n{plan}"
+        );
+        assert!(!plan.contains("Seq Scan"), "{status}:\n{plan}");
+        assert!(ms < 100.0, "the list at status {status} took {ms} ms");
+        times.push(("list rare status, worst case", ms));
+    }
 
     let (plan, ms) = explain_bound(
         &mut tx,
