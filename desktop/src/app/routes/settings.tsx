@@ -1,4 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Outlet, createFileRoute, useLocation } from "@tanstack/react-router";
+
+import { SettingsIndex } from "@/ss/shell/SettingsIndex";
 
 import {
   type SettingsSection,
@@ -26,10 +28,9 @@ export const Route = createFileRoute("/settings")({
   component: SettingsRouteComponent,
 });
 
-// Settings renders at the AppShell level (it replaces the sidebar, top
-// chrome, and router outlet wholesale), keyed off this route's presence —
-// see AppShell. The outlet is unmounted while settings is open, so this
-// component never actually renders.
+// Settings is built in P1-T13. Until then the Settings address draws the holding page (the nav's Settings item is live on
+// every build, so it must not open an empty page), and a page below it (`/settings/computer`) draws through the outlet.
 function SettingsRouteComponent() {
-  return null;
+  const { pathname } = useLocation();
+  return <SettingsIndex pathname={pathname} outlet={<Outlet />} />;
 }

@@ -1,5 +1,9 @@
-import { type ReactNode, useCallback } from "react";
-import { keepFirstRun, useAppComputerServices } from "../shell/appServices.ts";
+import { type ReactNode, useCallback, useEffect } from "react";
+import {
+  keepFirstRun,
+  stopFirstRun,
+  useAppComputerServices,
+} from "../shell/appServices.ts";
 import { GateStages } from "./GateStages.tsx";
 import { SignInPage } from "./SignInPage.tsx";
 import { UnreachablePage } from "./UnreachablePage.tsx";
@@ -9,6 +13,8 @@ function Gate({ children }: { children: ReactNode }) {
   const { state, flow } = useSignInState();
   const services = useAppComputerServices();
   const recheck = useCallback(() => void flow.recheck(), [flow]);
+  // The heartbeat the first run started belongs to the app: it stops when the app goes.
+  useEffect(() => stopFirstRun, []);
   return (
     <GateStages
       stage={state.stage}

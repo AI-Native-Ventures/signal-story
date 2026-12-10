@@ -1,6 +1,8 @@
 // P1-T12: the admin shell. The nav's 15 labels in order under their 4 headings, which address belongs to which section,
 // what a canary and a release build do with a section that is not built, and what SsShell gives the pages below it.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { after, afterEach, before, test } from "node:test";
 import { JSDOM } from "jsdom";
 import { HELD_SECTIONS } from "./holding.ts";
@@ -219,4 +221,105 @@ test("shell_services: the pages below the shell read the computer services it wa
     ),
   );
   assert.equal(some.container.textContent, "Ada M.");
+});
+
+// ---- fix round 1: every address draws something, one address map, no silent bounce ----
+
+const routesText = readFileSync(
+  fileURLToPath(new URL("../../app/routes.ts", import.meta.url)),
+  "utf8",
+);
+const routePaths = new Set(
+  [...routesText.matchAll(/route\("([^"]+)"/g)].map((m) => m[1]),
+);
+
+test("every_section_draws: a section the registry does not hold has a route and draws something; a held one draws the holding page", async () => {
+  const t = await tools();
+  const { SettingsIndex } = await import("./SettingsIndex.tsx");
+  const held = new Set(Object.keys(HELD_SECTIONS));
+  for (const section of SECTIONS) {
+    const path = SECTION_PATHS[section];
+    if (held.has(section)) {
+      // On a canary build the address is the holding page for that section, which draws its name and the later-phase words.
+      assert.deepEqual(chooseRoute(path, true), { kind: "holding", section });
+      const view = t.render(t.createElement(t.Holding, { section }));
+      assert.ok(
+        view.container.textContent.includes("Coming in a later phase"),
+        section,
+      );
+      assert.ok(
+        view.container.querySelector("h1").textContent.length > 0,
+        section,
+      );
+      view.unmount();
+    } else {
+      // Not held: a route file serves the address (Home is the index route), and it is never a blank page.
+      assert.ok(
+        path === "/" || routePaths.has(path),
+        `no route for ${section}`,
+      );
+      assert.deepEqual(chooseRoute(path, true), { kind: "page" });
+      assert.deepEqual(chooseRoute(path, false), { kind: "page" });
+    }
+  }
+  // Settings is not held, and until P1-T13 builds it its address draws the holding page, not nothing.
+  const settings = t.render(
+    t.createElement(SettingsIndex, { pathname: "/settings", outlet: null }),
+  );
+  assert.ok(settings.container.textContent.includes("Coming in a later phase"));
+  assert.equal(settings.container.querySelector("h1").textContent, "Settings");
+  settings.unmount();
+  // A page below Settings draws through the outlet.
+  const below = t.render(
+    t.createElement(SettingsIndex, {
+      pathname: "/settings/computer",
+      outlet: t.createElement("p", null, "this computer"),
+    }),
+  );
+  assert.equal(below.container.textContent, "this computer");
+});
+
+test("home_links_resolve: every link target on Home is an address of a real section, and its href is the router's", async () => {
+  const { HOME_TARGET_PATHS, homePath } = await import(
+    "../shared/homeTargets.ts"
+  );
+  for (const [target, path] of Object.entries(HOME_TARGET_PATHS)) {
+    assert.notEqual(sectionOf(path), null, target);
+    assert.equal(
+      sectionOf(homePath(target, "item-1")),
+      sectionOf(path),
+      target,
+    );
+  }
+  assert.equal(homePath("need", "need-1"), "/needs/need-1");
+  assert.equal(homePath("find"), "/discovery");
+  assert.equal(homePath("prices"), "/settings");
+});
+
+test("home_unavailable: on a release build the links to held sections are switched off, and on a canary build they are open", async () => {
+  const { unavailableTargets } = await import("./HomeRoute.tsx");
+  const release = unavailableTargets(false);
+  for (const target of [
+    "needs",
+    "need",
+    "agents",
+    "entrepreneurs",
+    "clients",
+    "find",
+    "addEntrepreneur",
+    "noAddOn",
+  ])
+    assert.ok(release.has(target), target);
+  // Settings is built in Phase 1: the "Change a price or template" link stays open.
+  assert.ok(!release.has("prices"));
+  assert.equal(unavailableTargets(true).size, 0);
+});
+
+test("services_waiting: a computer page without services says so in words", async () => {
+  const t = await tools();
+  const { ServicesWaiting } = await import("./ServicesWaiting.tsx");
+  const view = t.render(t.createElement(ServicesWaiting));
+  assert.ok(
+    view.container.textContent.includes("This computer is still being set up"),
+  );
 });

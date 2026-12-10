@@ -130,7 +130,7 @@ test("first_run_gate_done: when the last step is done the gate asks again, and t
   assert.equal(view.container.textContent, "the app");
 });
 
-test("first_run_gate_waits: with no services yet, the gate draws nothing and the placeholder is gone", async () => {
+test("first_run_gate_waits: with no services yet, the gate says so in words (not a blank page) and the placeholder is gone", async () => {
   const t = await setup();
   await t.flow.start();
   const view = t.rtl.render(
@@ -140,5 +140,56 @@ test("first_run_gate_waits: with no services yet, the gate draws nothing and the
     view.container.querySelector("[data-testid='ss-first-run']"),
     null,
   );
-  assert.equal(view.container.textContent, "");
+  assert.ok(
+    view.container.querySelector("[data-testid='ss-services-waiting']"),
+  );
+  assert.ok(
+    view.container.textContent.includes("This computer is still being set up"),
+  );
+  assert.ok(
+    view.container.textContent.includes(
+      "Setup opens here once the computer link is ready.",
+    ),
+  );
+  assert.equal(t.rtl.screen.queryAllByRole("button").length, 0);
+});
+
+test("first_run_heartbeat: the kept heartbeat has one owner, a second is stopped on arrival, and unmount stops it", async () => {
+  const { keepFirstRun, stopFirstRun, heldFirstRun } = await import(
+    "../shell/appServices.ts"
+  );
+  const beat = () => {
+    const state = { stops: 0 };
+    return {
+      state,
+      done: {
+        computerId: "c1",
+        home: true,
+        heartbeat: {
+          stop: () => {
+            state.stops += 1;
+          },
+          beatNow: async () => {},
+        },
+      },
+    };
+  };
+  stopFirstRun();
+  const first = beat();
+  const second = beat();
+  keepFirstRun(first.done);
+  assert.equal(heldFirstRun(), first.done);
+  // A second first run does not replace the owner; its own loop is stopped so two never run.
+  keepFirstRun(second.done);
+  assert.equal(heldFirstRun(), first.done);
+  assert.equal(first.state.stops, 0);
+  assert.equal(second.state.stops, 1);
+  // Handing over the same one again is a no-op.
+  keepFirstRun(first.done);
+  assert.equal(first.state.stops, 0);
+  stopFirstRun();
+  assert.equal(first.state.stops, 1);
+  assert.equal(heldFirstRun(), undefined);
+  stopFirstRun();
+  assert.equal(first.state.stops, 1);
 });

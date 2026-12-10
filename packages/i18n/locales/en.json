@@ -92,7 +92,11 @@
         "title": "Signed in"
       }
     },
-    "stepsLabel": "Setup steps"
+    "stepsLabel": "Setup steps",
+    "waiting": {
+      "title": "This computer is still being set up",
+      "body": "Setup opens here once the computer link is ready."
+    }
   },
   "frames": {
     "browser": {

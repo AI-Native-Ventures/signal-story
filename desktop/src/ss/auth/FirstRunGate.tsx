@@ -6,6 +6,7 @@ import {
 import { FirstRunFlow } from "../computer/FirstRunFlow.tsx";
 import type { FirstRunDone } from "../computer/firstRun.ts";
 import { isCanary } from "../shell/channel.ts";
+import { ServicesWaiting } from "../shell/ServicesWaiting.tsx";
 import { SsShell } from "../shell/SsShell.tsx";
 
 /** Nothing to navigate to from the first run: the nav is not drawn, and the first run ends by asking the gate again. */
@@ -25,7 +26,7 @@ function Pane({
   onDone,
 }: Pick<FirstRunGateProps, "onFinished" | "onDone">) {
   const services = useComputerServices();
-  if (!services) return null;
+  if (!services) return <ServicesWaiting />;
   return (
     <FirstRunFlow
       api={services.api}
