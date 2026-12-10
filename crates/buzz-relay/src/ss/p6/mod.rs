@@ -31,9 +31,21 @@ pub mod testmode;
 /// Earned trust and its withdrawal.
 pub mod trust;
 
-pub use routes::routes;
+/// What the routes read from outside their own tables.
+mod wiring;
 
+pub use routes::routes;
+pub use wiring::Wiring;
+
+#[cfg(test)]
+mod perf_postgres_tests;
 #[cfg(test)]
 mod scaffold_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
+#[cfg(test)]
+mod standin_postgres_tests;
+#[cfg(test)]
+mod trust_hourly_postgres_tests;
+#[cfg(test)]
+mod trust_postgres_tests;

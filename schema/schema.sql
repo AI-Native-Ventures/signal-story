@@ -4983,3 +4983,184 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1502: ss trust.
+CREATE TABLE ss_approval_types (
+    key           TEXT    PRIMARY KEY CHECK (key ~ '^[a-z_]{3,40}$'),
+    label         TEXT    NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+    always_admin  BOOLEAN NOT NULL,
+    position      INTEGER NOT NULL UNIQUE CHECK (position >= 1),
+    agent_slug    TEXT    CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support', 'success',
+                                                'publisher', 'bookkeeper')),
+    UNIQUE (key, always_admin)
+);
+
+CREATE TABLE ss_trust (
+    approval_type  TEXT        PRIMARY KEY,
+    always_admin   BOOLEAN     NOT NULL DEFAULT false CHECK (always_admin = false),
+    mode           TEXT        NOT NULL CHECK (mode IN ('ask', 'spot_check', 'trusted')),
+    since          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    changed_by     UUID        REFERENCES ss_admins (id),
+    FOREIGN KEY (approval_type, always_admin) REFERENCES ss_approval_types (key, always_admin)
+);
+
+CREATE TABLE ss_trust_ledger (
+    id             BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    approval_type  TEXT        NOT NULL REFERENCES ss_approval_types (key),
+    approval_id    UUID,
+    outcome        TEXT        NOT NULL CHECK (outcome IN ('approved_unchanged', 'approved_edited', 'rejected',
+                                                           'undone', 'complaint', 'auto_approved',
+                                                           'spot_checked')),
+    actor_kind     TEXT        NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
+    actor_id       TEXT,
+    seen_at        TIMESTAMPTZ,
+    decided_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    reverses_id    BIGINT      REFERENCES ss_trust_ledger (id)
+);
+
+CREATE INDEX ss_trust_ledger_type_time_idx
+    ON ss_trust_ledger (approval_type, decided_at DESC);
+
+CREATE UNIQUE INDEX ss_trust_ledger_resolved_once_idx
+    ON ss_trust_ledger (approval_id)
+    WHERE approval_id IS NOT NULL AND reverses_id IS NULL
+      AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected', 'auto_approved');
+
+CREATE INDEX ss_trust_ledger_reverses_idx
+    ON ss_trust_ledger (reverses_id) WHERE reverses_id IS NOT NULL;
+
+CREATE TRIGGER ss_trust_ledger_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_trust_ledger
+    FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
+CREATE TRIGGER ss_trust_ledger_append_only_truncate
+    BEFORE TRUNCATE ON ss_trust_ledger
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
+
+-- ss_trust_hourly: the ledger folded by kind and UTC hour, kept by an AFTER INSERT trigger on the
+-- ledger so it is updated in the same transaction as every ledger row and can never miss one. The
+-- Autonomy page sums these buckets for the window (kinds x 720 hours) and reads only the partial
+-- hours at the edges from the ledger. It is derived data: ss_trust_hourly_rebuild() recomputes it
+-- from the ledger and gives the same rows the trigger built.
+-- The summary must never drift from the ledger, so only the trigger function and the rebuild
+-- write it: both are SECURITY DEFINER (they run as the table owner) with a pinned search_path,
+-- and the app role has SELECT only on the table (and no EXECUTE on either function).
+CREATE TABLE ss_trust_hourly (
+    approval_type  TEXT        NOT NULL,
+    bucket         TIMESTAMPTZ NOT NULL,
+    approvals      BIGINT      NOT NULL DEFAULT 0,
+    auto_approved  BIGINT      NOT NULL DEFAULT 0,
+    changed        BIGINT      NOT NULL DEFAULT 0,
+    undone         BIGINT      NOT NULL DEFAULT 0,
+    complaints     BIGINT      NOT NULL DEFAULT 0,
+    seconds        NUMERIC     NOT NULL DEFAULT 0,
+    PRIMARY KEY (approval_type, bucket)
+);
+
+CREATE FUNCTION ss_trust_hourly_add() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    INSERT INTO ss_trust_hourly AS h
+        (approval_type, bucket, approvals, auto_approved, changed, undone, complaints, seconds)
+    VALUES (
+        NEW.approval_type,
+        date_trunc('hour', NEW.decided_at, 'UTC'),
+        (NEW.reverses_id IS NULL
+            AND NEW.outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved'))::int,
+        (NEW.reverses_id IS NULL AND NEW.outcome = 'auto_approved')::int,
+        (NEW.outcome = 'approved_edited')::int,
+        (NEW.outcome = 'undone')::int,
+        (NEW.outcome = 'complaint')::int,
+        CASE WHEN NEW.seen_at IS NOT NULL AND NEW.reverses_id IS NULL
+                  AND NEW.outcome IN ('approved_unchanged', 'approved_edited', 'rejected')
+             THEN least(600, greatest(5, extract(epoch FROM NEW.decided_at - NEW.seen_at)))
+             ELSE 0 END
+    )
+    ON CONFLICT (approval_type, bucket) DO UPDATE SET
+        approvals     = h.approvals + EXCLUDED.approvals,
+        auto_approved = h.auto_approved + EXCLUDED.auto_approved,
+        changed       = h.changed + EXCLUDED.changed,
+        undone        = h.undone + EXCLUDED.undone,
+        complaints    = h.complaints + EXCLUDED.complaints,
+        seconds       = h.seconds + EXCLUDED.seconds;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_trust_ledger_hourly
+    AFTER INSERT ON ss_trust_ledger
+    FOR EACH ROW EXECUTE FUNCTION ss_trust_hourly_add();
+
+-- Recompute every bucket from the ledger and return how many buckets there are. An operator repair,
+-- run as the table owner: it is idempotent, and safe to run at any time and any number of times: the table lock makes an insert that is in flight finish first and
+-- makes later ones wait until the new buckets are committed.
+CREATE FUNCTION ss_trust_hourly_rebuild() RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    buckets bigint;
+BEGIN
+    LOCK TABLE ss_trust_hourly IN SHARE ROW EXCLUSIVE MODE;
+    DELETE FROM ss_trust_hourly;
+    INSERT INTO ss_trust_hourly
+        (approval_type, bucket, approvals, auto_approved, changed, undone, complaints, seconds)
+    SELECT approval_type,
+           date_trunc('hour', decided_at, 'UTC'),
+           count(*) FILTER (WHERE reverses_id IS NULL
+               AND outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved')),
+           count(*) FILTER (WHERE reverses_id IS NULL AND outcome = 'auto_approved'),
+           count(*) FILTER (WHERE outcome = 'approved_edited'),
+           count(*) FILTER (WHERE outcome = 'undone'),
+           count(*) FILTER (WHERE outcome = 'complaint'),
+           coalesce(sum(least(600, greatest(5, extract(epoch FROM decided_at - seen_at))))
+               FILTER (WHERE seen_at IS NOT NULL AND reverses_id IS NULL
+                   AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected')), 0)
+      FROM ss_trust_ledger
+     GROUP BY approval_type, date_trunc('hour', decided_at, 'UTC');
+    GET DIAGNOSTICS buckets = ROW_COUNT;
+    RETURN buckets;
+END
+$$;
+
+CREATE TABLE ss_approval_seen (
+    approval_id  UUID        PRIMARY KEY,
+    seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    seen_by      UUID        REFERENCES ss_admins (id)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_types',  'Signal Story single community: the 13 kinds of ask and which can be trusted'),
+    ('ss_trust',           'Signal Story single community: how much each trustable kind of ask comes to an admin'),
+    ('ss_trust_ledger',    'Signal Story single community: append-only record of how each approval went'),
+    ('ss_approval_seen',   'Signal Story single community: when an admin first opened an approval'),
+    ('ss_trust_hourly',    'Signal Story single community: the trust ledger folded by kind and hour');
+
+-- Migration 1505: ss standin.
+CREATE TABLE ss_approval_stand_in (
+    approval_id        UUID        PRIMARY KEY,
+    stand_in_admin_id  UUID        NOT NULL REFERENCES ss_admins (id),
+    handed_at          TIMESTAMPTZ NOT NULL,
+    auto_resolved_at   TIMESTAMPTZ,
+    closed_at          TIMESTAMPTZ
+);
+
+CREATE INDEX ss_approval_stand_in_open_idx
+    ON ss_approval_stand_in (handed_at DESC) WHERE closed_at IS NULL;
+
+CREATE TABLE ss_stand_in_runs (
+    id        BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind      TEXT        NOT NULL CHECK (kind IN ('daily_list', 'posts')),
+    due_on    DATE        NOT NULL,
+    outcome   TEXT        NOT NULL CHECK (outcome IN ('auto_approved', 'held_changed', 'held_setting',
+                                                      'held_no_stand_in', 'person_approved')),
+    at        TIMESTAMPTZ NOT NULL,
+    UNIQUE (kind, due_on)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_stand_in', 'Signal Story single community: approvals handed to the named stand-in'),
+    ('ss_stand_in_runs',     'Signal Story single community: one row each time a stand-in rule acted or held');
