@@ -2,6 +2,7 @@
 // the first run's five steps driven through the controller with a fake API and a fake native host. No network, no disk,
 // no key store: every seam is a plain object, and the timers are a fake clock.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { afterEach, test } from "node:test";
 import {
   defaultBuildsFolder,
@@ -10,7 +11,7 @@ import {
   readBuildsFolder,
   resolveBuildsFolder,
 } from "./buildsFolder.ts";
-import { toComputerVm } from "./computerVm.ts";
+import { AGENT_ORDER, toComputerVm } from "./computerVm.ts";
 import { createFirstRunController } from "./firstRun.ts";
 import { startHeartbeat } from "./heartbeat.ts";
 import { ComputerApiError } from "./types.ts";
@@ -585,4 +586,21 @@ test("first_run_unreachable_relay_on_step_3_does_not_move_on", async () => {
   assert.equal(vm.step, 3);
   assert.equal(vm.error, "We could not reach Signal Story. Try again.");
   c.dispose();
+});
+
+test("agent_order_is_the_computer_boards_order_the_relay_sorts_by", async () => {
+  const fixture = JSON.parse(
+    await readFile(
+      new URL(
+        "../../../../ui-refs/fixtures/admin/Computer.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  // The relay pins the same file in `the_agent_order_is_the_computer_boards_order`.
+  assert.deepEqual(
+    AGENT_ORDER,
+    fixture.agents.map((a) => a.agent),
+  );
 });

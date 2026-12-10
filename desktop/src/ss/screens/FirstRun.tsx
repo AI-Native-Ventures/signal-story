@@ -90,6 +90,7 @@ const PROBLEM_HEAD: CSSProperties = {
 };
 const PROBLEM_NAME: CSSProperties = {
   fontSize: "var(--ss-type-admin-emphasis-size)",
+  fontWeight: "var(--ss-type-admin-emphasis-weight)",
 };
 const PROBLEM_TEXT: CSSProperties = {
   flex: "1 1 200px",
@@ -222,9 +223,9 @@ export function FirstRunScreen({
                       {spec.n === 4 && connections?.problem ? (
                         <span style={PROBLEM}>
                           <span style={PROBLEM_HEAD}>
-                            <b style={PROBLEM_NAME}>
+                            <span style={PROBLEM_NAME}>
                               {connections.problem.name}
-                            </b>
+                            </span>
                             <StatusBadge status="needs-attention" />
                           </span>
                           <Notice surface="admin" tone="danger" layout="row">

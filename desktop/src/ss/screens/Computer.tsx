@@ -112,6 +112,9 @@ function patchOf(from: Draft, to: Draft): ComputerPatch {
   return patch;
 }
 
+const COMPUTER_NAME: CSSProperties = {
+  fontWeight: "var(--ss-type-admin-emphasis-weight)",
+};
 const LIST_TONE: Record<ComputerListStatus, BadgeTone> = {
   working: "success",
   "standing-by": "neutral",
@@ -199,7 +202,7 @@ export function ComputerScreen({
   const computerRows = vm.computers.map((c) => ({
     id: c.id,
     cells: {
-      name: <b>{c.name}</b>,
+      name: <span style={COMPUTER_NAME}>{c.name}</span>,
       note: c.note,
       agents: c.agents,
       status: (

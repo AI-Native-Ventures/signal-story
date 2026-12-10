@@ -36,7 +36,10 @@ export type ComputerRecord = {
 
 export type ComputersResponse = {
   computers: ComputerRecord[];
+  /** Whether any agent has a home computer, over every computer, not only the ones listed. */
   agentsHaveHome: boolean;
+  /** More computers exist than the list holds (it keeps the oldest 200 and this device's own). */
+  truncated?: boolean;
 };
 
 export type HeartbeatBody = {

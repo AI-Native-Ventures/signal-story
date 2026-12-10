@@ -1,4 +1,5 @@
 import { t } from "@signal-story/i18n";
+import { Button, Notice } from "@signal-story/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComputerPatch } from "../screens/Computer.vm.ts";
 import { ComputerScreen } from "../screens/Computer.tsx";
@@ -66,12 +67,12 @@ export function ComputerSettings({
 
   if (failed && !loaded)
     return (
-      <p role="alert">
-        {t("computer.loadError")}{" "}
-        <button type="button" onClick={() => void load()}>
+      <Notice surface="admin" tone="danger" layout="row">
+        <span>{t("computer.loadError")}</span>
+        <Button size="admin-34" variant="secondary" onClick={() => void load()}>
           {t("firstRun.checkAgain")}
-        </button>
-      </p>
+        </Button>
+      </Notice>
     );
   if (!loaded) return <p role="status">{t("computer.loading")}</p>;
   const vm = toComputerVm({

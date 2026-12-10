@@ -8,7 +8,10 @@ import type {
 import { formatBytes } from "./buildsFolder.ts";
 import type { ComputerRecord, ComputersResponse } from "./types.ts";
 
-/** The seven agents in the order the boards list them (the relay lists them the same way). */
+/**
+ * The seven agents in the order the Computer board lists them. The relay sorts its list the same way
+ * (`AGENT_ORDER` in `computers.rs`); both are pinned to `ui-refs/fixtures/admin/Computer.json` by a test.
+ */
 export const AGENT_ORDER: readonly AgentName[] = [
   "scout",
   "designer",
