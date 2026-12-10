@@ -13,6 +13,7 @@
 // Each function returns a list of plain findings (strings). An empty list means the
 // bundle passes. Everything not named here is refused (allow-list, fail closed).
 
+import { CHECKER, DESIGNER, LIMITS } from "./site-tables.generated.mjs";
 import {
   CSS_BUNDLE_BYTES,
   CSS_PAGE_BYTES,
@@ -38,67 +39,32 @@ export {
 } from "./css-rules.mjs";
 
 /** Hard limits per page (R73, R90b: 5,000 elements, 100,000 bytes of visible text). */
-export const MAX_ELEMENTS = 5000;
-export const MAX_TEXT_BYTES = 100000;
+export const MAX_ELEMENTS = LIMITS.pageElements;
+export const MAX_TEXT_BYTES = LIMITS.pageTextBytes;
 export const MAX_DEPTH = 64;
 /** `<meta charset>` must end inside this many bytes from the start of the page. */
-export const CHARSET_WINDOW = 1024;
+export const CHARSET_WINDOW = LIMITS.charsetWindow;
 /** Most url(#...) references per page, and most children in a mask, clipPath, pattern, marker or filter (R83). */
-export const MAX_URL_REFS = 200;
-export const MAX_CHILDREN = 200;
+export const MAX_URL_REFS = LIMITS.svgReferenceCap;
+export const MAX_CHILDREN = LIMITS.svgContainerCap;
 /** Most svg elements on one page, summed over every svg on it (R87). */
-export const MAX_SVG_ELEMENTS = 2000;
+export const MAX_SVG_ELEMENTS = LIMITS.svgElementCap;
 const CONTAINERS = new Set(["mask", "clippath", "pattern", "marker", "filter"]);
 /** The one accepted viewport content, with all whitespace taken out. */
 export const VIEWPORT = "width=device-width,initial-scale=1";
 
-/** Elements a page may never hold. `script` and svg `use` are here too (R59, R73). */
+/** The only html elements a page may use (the checker's list minus what the Designer never uses). */
+export const HTML_ELEMENTS = new Set(DESIGNER.htmlElements);
+/** Elements a page may never hold (the checker's list, plus the Designer's own removals). */
 export const BANNED = new Set([
-  "script",
-  "plaintext",
-  "xmp",
-  "noembed",
-  "noframes",
-  "noscript",
-  "iframe",
-  "frame",
-  "frameset",
-  "object",
-  "embed",
-  "applet",
-  "base",
-  "math",
-  "template",
-  "textarea",
-  "form",
-  "input",
+  ...CHECKER.bannedElements,
+  ...DESIGNER.stricter.removedElements,
   "video",
   "audio",
-  "source",
   "track",
-  "area",
-  "map",
 ]);
-
 /** The only elements inside `<svg>`. There is no `use` (R73). */
-export const SVG_ELEMENTS = new Set([
-  "svg",
-  "g",
-  "path",
-  "circle",
-  "rect",
-  "line",
-  "polyline",
-  "polygon",
-  "ellipse",
-  "defs",
-  "lineargradient",
-  "radialgradient",
-  "stop",
-  "clippath",
-  "mask",
-  "symbol",
-]);
+export const SVG_ELEMENTS = new Set(CHECKER.svgElements);
 
 export const HEAD_ELEMENTS = new Set(["meta", "title", "link", "style"]);
 
@@ -120,85 +86,14 @@ export const VOID_ELEMENTS = new Set([
 ]);
 
 /** Attributes any element may carry (R74). `aria-*` and `data-*` are allowed too. */
-export const GLOBAL_ATTRIBUTES = new Set([
-  "id",
-  "class",
-  "style",
-  "lang",
-  "dir",
-  "title",
-  "hidden",
-  "tabindex",
-  "role",
-]);
-
-/** The normal per element HTML attributes (R74). */
-export const HTML_ATTRIBUTES = new Set([
-  "href",
-  "src",
-  "srcset",
-  "sizes",
-  "alt",
-  "width",
-  "height",
-  "loading",
-  "decoding",
-  "rel",
-  "type",
-  "name",
-  "content",
-  "charset",
-  "media",
-  "for",
-  "http-equiv",
-]);
-
-/** SVG presentation and geometry attributes (R74). No `href`, no `xlink:href`. */
-export const SVG_ATTRIBUTES = new Set([
-  "xmlns",
-  "viewbox",
-  "preserveaspectratio",
-  "focusable",
-  "d",
-  "x",
-  "y",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "cx",
-  "cy",
-  "r",
-  "rx",
-  "ry",
-  "width",
-  "height",
-  "points",
-  "transform",
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "clip-rule",
-  "stroke",
-  "stroke-width",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-miterlimit",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "stroke-opacity",
-  "opacity",
-  "offset",
-  "stop-color",
-  "stop-opacity",
-  "gradientunits",
-  "gradienttransform",
-  "clip-path",
-  "mask",
-  "color",
-  "display",
-  "visibility",
-]);
+export const GLOBAL_ATTRIBUTES = new Set(CHECKER.globalAttributes);
+export const GLOBAL_ATTRIBUTE_PREFIXES = CHECKER.globalAttributePrefixes;
+/** The extra html attributes of each element (R74), bound to the element. */
+export const HTML_ATTRIBUTES = new Map(
+  Object.entries(DESIGNER.htmlAttributes).map(([el, a]) => [el, new Set(a)]),
+);
+/** SVG attributes (R74, R90b): the whole list, no `href`, no `xlink:href`, no stroke-dasharray. */
+export const SVG_ATTRIBUTES = new Set(CHECKER.svgAttributes);
 
 const EM_DASH = "\u2014";
 
@@ -475,9 +370,9 @@ export function checkPage(
     const inSvg = svgDepth > 0 || el === "svg";
     if (inSvg && ++svgElements === MAX_SVG_ELEMENTS + 1)
       bad(`more than ${MAX_SVG_ELEMENTS} svg elements on the page`);
-    if (BANNED.has(el)) bad(`<${el}> is not allowed`);
-    else if (inSvg && !SVG_ELEMENTS.has(el))
-      bad(`<${el}> is not allowed inside svg`);
+    if (inSvg) {
+      if (!SVG_ELEMENTS.has(el)) bad(`<${el}> is not allowed inside svg`);
+    } else if (!HTML_ELEMENTS.has(el)) bad(`<${el}> is not allowed`);
     if (el === "html") {
       if (stack.length) bad("<html> in the wrong place");
       seen.html++;
@@ -504,9 +399,10 @@ export function checkPage(
       else if (
         !(
           GLOBAL_ATTRIBUTES.has(n) ||
-          n.startsWith("aria-") ||
-          n.startsWith("data-") ||
-          (inSvg ? SVG_ATTRIBUTES.has(n) : HTML_ATTRIBUTES.has(n))
+          GLOBAL_ATTRIBUTE_PREFIXES.some(
+            (p) => n.length > p.length && n.startsWith(p),
+          ) ||
+          (inSvg ? SVG_ATTRIBUTES.has(n) : HTML_ATTRIBUTES.get(el)?.has(n))
         )
       ) {
         bad(`the ${n} attribute is not allowed on <${el}>`);
@@ -547,11 +443,15 @@ export function checkPage(
         );
       }
       if (n === "href" && el === "a") link(a.value);
+      if (n === "cite")
+        out.push(...resource(a.value, "cite", { fragment: true }));
       if (n === "src" && el === "img") {
         const r = resource(a.value, "img src");
         out.push(...r);
         if (!r.length) useImage(dir + decodeURIComponent(a.value));
       }
+      if (n === "srcset" && a.value.split(",").length > LIMITS.srcsetCap)
+        bad(`a srcset has more than ${LIMITS.srcsetCap} entries`);
       if (n === "srcset")
         for (const entry of a.value.split(","))
           if (entry.trim()) {
@@ -711,14 +611,75 @@ export function checkPage(
   return out;
 }
 
+// ---------------------------------------------------------------- file names
+
+const DEVICE_NAMES = new Set(CHECKER.reservedDeviceNames);
+const WINDOWS_CHARS = new Set(CHECKER.windowsReservedChars);
+const isInvisible = (cp) =>
+  CHECKER.invisibleRanges.some(([a, b]) => cp >= a && cp <= b);
+
+/**
+ * Why `name` is not a safe relative path in a bundle, or null. Mirrors
+ * Limits::path_problem of the checker (limits.rs): empty, over 260 bytes, absolute,
+ * backslash, colon, control and invisible characters, Windows characters, empty, "." and
+ * ".." segments, a segment ending in a dot or space, Windows device names, over 16 deep.
+ */
+export function pathProblem(name) {
+  if (name === "") return "empty_name";
+  if (Buffer.byteLength(name) > LIMITS.max_path_len) return "name_too_long";
+  if (name.startsWith("/")) return "absolute_path";
+  if (name.includes("\\")) return "backslash";
+  if (name.includes(":")) return "colon";
+  if (/\p{Cc}/u.test(name)) return "control_character";
+  for (const ch of name)
+    if (isInvisible(ch.codePointAt(0))) return "invisible_or_bidi_character";
+  for (const ch of name)
+    if (WINDOWS_CHARS.has(ch)) return "windows_reserved_character";
+  let depth = 0;
+  for (const seg of name.split("/")) {
+    depth++;
+    if (seg === "") return "empty_segment";
+    if (seg === ".") return "dot_segment";
+    if (seg === "..") return "parent_segment";
+    if (seg.endsWith(".") || seg.endsWith(" "))
+      return "windows_trailing_dot_or_space";
+    const stem = seg.split(".")[0].replace(/ +$/, "").toLowerCase();
+    if (DEVICE_NAMES.has(stem)) return "reserved_device_name";
+  }
+  if (depth > LIMITS.max_path_depth) return "too_deep";
+  return null;
+}
+/** The key two names collide on: composed, upper then lower case, composed again. */
+const collisionKey = (name) =>
+  name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+
 // ---------------------------------------------------------------- the bundle
 
 /**
  * Every file of a bundle: `files` is a Map of path to Buffer. Pages and css files are
  * read; no .js file, no .json file but the root manifest.json, only the named kinds.
  */
-export function checkBundle(files, facts) {
+export function checkBundle(input, facts) {
   const out = [];
+  // names first (R76 is only a lint, but the contract is never looser than the checker)
+  const files = new Map();
+  const keys = new Map();
+  for (const [path, bytes] of input) {
+    const why = pathProblem(path);
+    if (why) {
+      out.push(`${path}: unsafe name: ${why}`);
+      continue;
+    }
+    files.set(path, bytes);
+    const key = collisionKey(path);
+    keys.set(key, [...(keys.get(key) ?? []), path]);
+  }
+  for (const group of keys.values())
+    if (group.length > 1)
+      for (const p of group)
+        out.push(
+          `${p}: case collision, ${group.length} names are the same once case and unicode form are ignored`,
+        );
   const names = new Set(files.keys());
   const stats = newCssStats();
   const cssTexts = new Map();

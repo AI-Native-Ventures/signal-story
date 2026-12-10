@@ -2,12 +2,13 @@
 // 526897f, rulings R90b, R93, R94): it reads png, jpeg, gif and webp headers only, no pixel
 // is decoded. AVIF is not an allowed image type (R94).
 
+import { CHECKER, LIMITS } from "./site-tables.generated.mjs";
+
 /** The image kinds a Designer bundle may hold. */
-export const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
-const MEGAPIXEL = 1024 * 1024;
+export const IMAGE_EXTENSIONS = new Set(CHECKER.imageExtensions);
 /** Most pixels one image may have, and the images of one page together, each use counted. */
-export const MAX_IMAGE_PIXELS = 16 * MEGAPIXEL;
-export const MAX_PAGE_PIXELS = 60 * MEGAPIXEL;
+export const MAX_IMAGE_PIXELS = LIMITS.imageMaxPixels;
+export const MAX_PAGE_PIXELS = LIMITS.pageMaxPixels;
 
 const UNREADABLE =
   "the image header cannot be read (png, jpeg, gif and webp headers are checked)";
