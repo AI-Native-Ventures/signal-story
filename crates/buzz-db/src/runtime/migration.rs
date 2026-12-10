@@ -2449,6 +2449,43 @@ mod postgres_tests {
         .expect("read applied migrations")
     }
 
+    /// Drops probe databases when it goes out of scope, including when the test panics (a failed
+    /// parity run used to leave two `buzz_admin_*` databases behind). The drop runs on its own
+    /// thread and runtime because `Drop` cannot await.
+    struct DropDatabases {
+        admin_url: String,
+        names: Vec<String>,
+    }
+
+    impl Drop for DropDatabases {
+        fn drop(&mut self) {
+            let url = self.admin_url.clone();
+            let names = std::mem::take(&mut self.names);
+            let _ = std::thread::spawn(move || {
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                else {
+                    return;
+                };
+                runtime.block_on(async move {
+                    let Ok(pool) = PgPool::connect(&url).await else {
+                        return;
+                    };
+                    for name in names {
+                        let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                            "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+                        )))
+                        .execute(&pool)
+                        .await;
+                    }
+                    pool.close().await;
+                });
+            })
+            .join();
+        }
+    }
+
     /// The desired-state file (`schema/schema.sql`) and incremental migrations
     /// are independent sources of the same schema. This test bootstraps one
     /// probe database through the real `bin/pgschema apply` binary, runs the
@@ -2535,6 +2572,10 @@ mod postgres_tests {
 
         let desired_db = format!("buzz_admin_desired_{}", uuid::Uuid::new_v4().simple());
         let migrated_db = format!("buzz_admin_migrated_{}", uuid::Uuid::new_v4().simple());
+        let _probe_databases = DropDatabases {
+            admin_url: base_url.clone(),
+            names: vec![desired_db.clone(), migrated_db.clone()],
+        };
         sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {desired_db}")))
             .execute(&admin)
             .await
@@ -2625,18 +2666,35 @@ mod postgres_tests {
             );
         }
         let found = super::super::schema_catalog::differences(&desired_catalog, &migrated_catalog);
-        // A maintainer who has fixed or accepted drift regenerates the known-drift file with
-        // BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path> and reviews the result.
+        // A maintainer who has fixed or accepted drift regenerates the known-drift file with the
+        // command in its header (BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path>), then reviews the
+        // diff. That run only writes the file and ends; the next run judges it.
         if let Ok(path) = std::env::var("BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT") {
             std::fs::write(
-                path,
+                &path,
                 super::super::schema_catalog::render_known_drift(&found),
             )
             .expect("write the known-drift file");
+            eprintln!("wrote {} known-drift entries to {path}", found.len());
+            return;
         }
-        let known = super::super::schema_catalog::parse_known_drift(include_str!(
-            "schema_parity_known_drift.txt"
-        ));
+        // Everything the Signal Story migrations (1000 and above) create or alter must match.
+        let protected = super::super::schema_catalog::created_names(
+            &MIGRATOR
+                .iter()
+                .filter(|migration| migration.version >= 1000)
+                .map(|migration| migration.sql.as_ref())
+                .collect::<Vec<&str>>()
+                .join("\n"),
+        );
+        assert!(
+            protected.contains("ss_posts") && protected.contains("audit_log"),
+            "the Signal Story migrations must be read: {protected:?}"
+        );
+        let known = super::super::schema_catalog::parse_known_drift(
+            include_str!("schema_parity_known_drift.txt"),
+            &protected,
+        );
         let verdict = super::super::schema_catalog::judge(&found, &known);
         assert!(
             verdict.unexpected.is_empty(),
@@ -2649,8 +2707,9 @@ mod postgres_tests {
         );
         assert!(
             verdict.stale.is_empty(),
-            "known drift that no longer exists, remove these lines from \
-             crates/buzz-db/src/runtime/schema_parity_known_drift.txt:\n{}",
+            "known drift that no longer exists: regenerate crates/buzz-db/src/runtime/\
+             schema_parity_known_drift.txt with the command in its header, or remove these \
+             lines:\n{}",
             verdict.stale.join("\n")
         );
 
@@ -2736,16 +2795,9 @@ mod postgres_tests {
             );
         }
 
+        // The probe databases are dropped by `_probe_databases`, here and on failure.
         desired.close().await;
         migrated.close().await;
-        for probe_db in [desired_db, migrated_db] {
-            sqlx::query(AssertSqlSafe(format!(
-                "DROP DATABASE {probe_db} WITH (FORCE)"
-            )))
-            .execute(&admin)
-            .await
-            .expect("drop probe database");
-        }
     }
 
     #[tokio::test]

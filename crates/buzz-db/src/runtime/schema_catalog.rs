@@ -107,9 +107,9 @@ SELECT c.relname || '.' || a.attname,
    AND a.attnum > 0 AND NOT a.attisdropped";
 
 const CONSTRAINTS: &str = "\
-SELECT c.relname || '.' || CASE WHEN k.contype = 'c' AND k.conname ~ '_check[0-9]*$'
+SELECT c.relname::text || '.' || (CASE WHEN k.contype = 'c' AND k.conname ~ '_check[0-9]*$'
                                 THEN 'check:' || regexp_replace(pg_get_constraintdef(k.oid), '\\s+', ' ', 'g')
-                                ELSE k.conname END,
+                                ELSE k.conname::text END),
        concat_ws(' ', k.contype::text, pg_get_constraintdef(k.oid),
                  CASE WHEN k.condeferrable THEN 'deferrable' END,
                  CASE WHEN k.condeferred THEN 'initially-deferred' END,
@@ -322,11 +322,32 @@ fn first_difference(left: &str, right: &str) -> String {
     )
 }
 
+/// A short, stable fingerprint of a definition: the first 16 hex characters of its SHA-256.
+/// `-` stands for "this build does not have the object".
+fn fingerprint(definition: Option<&str>) -> String {
+    use sha2::{Digest, Sha256};
+    match definition {
+        None => "-".to_owned(),
+        Some(text) => {
+            let digest = Sha256::digest(text.as_bytes());
+            digest
+                .iter()
+                .take(8)
+                .map(|byte| format!("{byte:02x}"))
+                .collect()
+        }
+    }
+}
+
 /// One difference between the two builds, keyed by category and object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Difference {
     pub(crate) category: String,
     pub(crate) object: String,
+    /// Fingerprint of the definition in the pgschema build (`-` when it has none).
+    pub(crate) desired_hash: String,
+    /// Fingerprint of the definition in the migrated build (`-` when it has none).
+    pub(crate) migrated_hash: String,
     /// The human line: what is missing, extra or different.
     pub(crate) line: String,
 }
@@ -352,6 +373,8 @@ pub(crate) fn differences(desired: &Snapshot, migrated: &Snapshot) -> Vec<Differ
         found.push(Difference {
             category: key.0.clone(),
             object: key.1.clone(),
+            desired_hash: fingerprint(desired.get(key).map(String::as_str)),
+            migrated_hash: fingerprint(Some(migrated_definition)),
             line,
         });
     }
@@ -360,6 +383,8 @@ pub(crate) fn differences(desired: &Snapshot, migrated: &Snapshot) -> Vec<Differ
             found.push(Difference {
                 category: key.0.clone(),
                 object: key.1.clone(),
+                desired_hash: fingerprint(Some(desired_definition)),
+                migrated_hash: fingerprint(None),
                 line: format!(
                     "EXTRA in the pgschema build: {} {} = {}",
                     key.0, key.1, desired_definition
@@ -370,34 +395,132 @@ pub(crate) fn differences(desired: &Snapshot, migrated: &Snapshot) -> Vec<Differ
     found
 }
 
-/// True when the object name carries a Signal Story identifier: a name that starts with `ss_`
-/// (the tables and their indexes, constraints, triggers and functions) or the app role `ss_app`.
-/// Such an object can never be listed as known drift.
-fn mentions_signal_story(object: &str) -> bool {
-    object
+/// The identifiers the Signal Story migrations create or alter, lower-cased: every table, index,
+/// function, trigger, sequence, view, type, policy, statistics object and constraint named by a
+/// `CREATE`, `CONSTRAINT` or `ALTER TABLE` statement in `sql` (the text of the migrations
+/// numbered 1000 and above, comments included or not). Known drift may not name any of them.
+pub(crate) fn created_names(sql: &str) -> BTreeSet<String> {
+    let stripped: String = sql
+        .lines()
+        .map(|line| line.split_once("--").map_or(line, |(before, _)| before))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let words: Vec<String> = stripped
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .any(|word| word.starts_with("ss_"))
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    const KINDS: [&str; 9] = [
+        "table",
+        "index",
+        "function",
+        "trigger",
+        "sequence",
+        "view",
+        "type",
+        "policy",
+        "statistics",
+    ];
+    const NOISE: [&str; 7] = [
+        "if",
+        "not",
+        "exists",
+        "only",
+        "concurrently",
+        "or",
+        "replace",
+    ];
+    let mut names = BTreeSet::new();
+    let mut i = 0;
+    while i < words.len() {
+        let is_create = words[i] == "create";
+        let is_alter_table =
+            words[i] == "alter" && words.get(i + 1).map(String::as_str) == Some("table");
+        let is_constraint = words[i] == "constraint";
+        if is_create || is_alter_table {
+            // Skip the object kind and noise words, then take the next word as the name.
+            let mut j = i + 1;
+            let mut saw_kind = is_alter_table;
+            if is_alter_table {
+                j = i + 2;
+            }
+            while j < words.len() {
+                let word = words[j].as_str();
+                if KINDS.contains(&word) {
+                    saw_kind = true;
+                } else if NOISE.contains(&word) || word == "unique" || word == "temporary" {
+                    // keep looking
+                } else {
+                    break;
+                }
+                j += 1;
+            }
+            if saw_kind && j < words.len() {
+                names.insert(words[j].clone());
+            }
+            i = j.max(i + 1);
+            continue;
+        }
+        if is_constraint && i + 1 < words.len() {
+            names.insert(words[i + 1].clone());
+        }
+        i += 1;
+    }
+    names
 }
 
-/// Parse the known-drift file: one `category<TAB>object` per line, `#` starts a comment line.
-/// Panics on a malformed line or on an entry for a Signal Story object, so the list cannot be
-/// used to hide a Signal Story difference.
-pub(crate) fn parse_known_drift(text: &str) -> BTreeSet<(String, String)> {
-    let mut known = BTreeSet::new();
+/// True when the object carries a Signal Story identifier: a word that starts with `ss_` (the
+/// tables and their indexes, constraints, triggers and functions, and the `ss_app` role) or a
+/// name one of the Signal Story migrations created or altered (`protected`, from
+/// [`created_names`]; for example `audit_log` and its constraints and indexes). Such an object can
+/// never be listed as known drift.
+fn mentions_signal_story(object: &str, protected: &BTreeSet<String>) -> bool {
+    object
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .map(str::to_ascii_lowercase)
+        .any(|word| word.starts_with("ss_") || protected.contains(&word))
+}
+
+/// One known-drift entry: the fingerprints of both builds' definitions when it was recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KnownDrift {
+    pub(crate) desired_hash: String,
+    pub(crate) migrated_hash: String,
+}
+
+/// Parse the known-drift file: one `category TAB object TAB desired-hash TAB migrated-hash` per
+/// line, `#` starts a comment line. Panics on a malformed line, a duplicate, or an entry that
+/// names a Signal Story object (see [`mentions_signal_story`]), so the list cannot be used to
+/// hide a Signal Story difference.
+pub(crate) fn parse_known_drift(
+    text: &str,
+    protected: &BTreeSet<String>,
+) -> BTreeMap<(String, String), KnownDrift> {
+    let mut known = BTreeMap::new();
     for (number, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
         }
-        let (category, object) = line
-            .split_once('\t')
-            .unwrap_or_else(|| panic!("known-drift line {} has no tab: {line}", number + 1));
+        let fields: Vec<&str> = line.split('\t').collect();
         assert!(
-            !mentions_signal_story(object),
-            "known-drift line {} names a Signal Story object, which must match: {line}",
+            fields.len() == 4,
+            "known-drift line {} needs category, object, desired hash and migrated hash \
+             separated by tabs: {line}",
             number + 1
         );
         assert!(
-            known.insert((category.to_owned(), object.to_owned())),
+            !mentions_signal_story(fields[1], protected),
+            "known-drift line {} names a Signal Story object, which must match: {line}",
+            number + 1
+        );
+        let entry = KnownDrift {
+            desired_hash: fields[2].to_owned(),
+            migrated_hash: fields[3].to_owned(),
+        };
+        assert!(
+            known
+                .insert((fields[0].to_owned(), fields[1].to_owned()), entry)
+                .is_none(),
             "known-drift line {} is listed twice: {line}",
             number + 1
         );
@@ -408,7 +531,8 @@ pub(crate) fn parse_known_drift(text: &str) -> BTreeSet<(String, String)> {
 /// What a comparison with the known-drift list found.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Verdict {
-    /// Differences that are not in the known-drift list: new drift, which fails the test.
+    /// Differences that are not in the known-drift list, or listed ones whose definition has
+    /// changed on either side since they were recorded: new or worse drift, which fails the test.
     pub(crate) unexpected: Vec<String>,
     /// Known-drift entries that no longer differ: remove them, which fails the test so the list
     /// only ever shrinks.
@@ -416,18 +540,35 @@ pub(crate) struct Verdict {
 }
 
 /// Split `found` into new drift and stale known-drift entries.
-pub(crate) fn judge(found: &[Difference], known: &BTreeSet<(String, String)>) -> Verdict {
+pub(crate) fn judge(
+    found: &[Difference],
+    known: &BTreeMap<(String, String), KnownDrift>,
+) -> Verdict {
     let mut verdict = Verdict::default();
     let mut seen = BTreeSet::new();
     for difference in found {
         let key = (difference.category.clone(), difference.object.clone());
-        if known.contains(&key) {
-            seen.insert(key);
-        } else {
-            verdict.unexpected.push(difference.line.clone());
+        match known.get(&key) {
+            None => verdict.unexpected.push(difference.line.clone()),
+            Some(recorded) => {
+                seen.insert(key);
+                if recorded.desired_hash != difference.desired_hash
+                    || recorded.migrated_hash != difference.migrated_hash
+                {
+                    verdict.unexpected.push(format!(
+                        "KNOWN DRIFT CHANGED (recorded desired {} migrated {}, now desired {} \
+                         migrated {}): {}",
+                        recorded.desired_hash,
+                        recorded.migrated_hash,
+                        difference.desired_hash,
+                        difference.migrated_hash,
+                        difference.line
+                    ));
+                }
+            }
         }
     }
-    for (category, object) in known {
+    for (category, object) in known.keys() {
         if !seen.contains(&(category.clone(), object.clone())) {
             verdict.stale.push(format!("{category}\t{object}"));
         }
@@ -435,15 +576,110 @@ pub(crate) fn judge(found: &[Difference], known: &BTreeSet<(String, String)>) ->
     verdict
 }
 
-/// The known-drift file text for `found`, sorted, for a maintainer to paste in after review.
+/// The groups of the known-drift file, in order: a heading and the test that puts an entry in it.
+/// The first group an entry matches wins; the last group takes everything else.
+type DriftGroup = (&'static str, fn(&str, &str) -> bool);
+const DRIFT_GROUPS: [DriftGroup; 8] = [
+    (
+        "NIP-RS and Buzz mesh event guards: five guard and purge functions, their bodies, their \
+         triggers on events and event_mentions, and the EXECUTE grants that follow from the \
+         functions existing. The migrations create them; schema.sql never gained them.",
+        |_, object| {
+            object.contains("nip_rs")
+                || object.contains("event_mention_live")
+                || object.contains("trg_event_mentions_require_live_event")
+                || object.contains("buzz_mesh_status")
+        },
+    ),
+    (
+        "Operator-global registry rows (_operator_global_tables) that the migrations insert and \
+         neither schema.sql nor the reconcile script converges.",
+        |category, _| category == "seed",
+    ),
+    (
+        "Multi-branch and cross-column CHECK constraints that pgschema parses away (the same cause \
+         as the audit_log note in the reconcile script), keyed by definition because PostgreSQL \
+         names them check, check1 and so on.",
+        |category, object| category == "constraint" && object.contains(".check:"),
+    ),
+    (
+        "events.search_tsv: schema.sql indexes every kind except a denylist, the migrations index \
+         only an allowlist of kinds.",
+        |_, object| object.contains("search_tsv"),
+    ),
+    (
+        "events primary key column order (constraint, index, partitions) and the channels live \
+         index shape: same uniqueness, different key order.",
+        |_, object| {
+            (object.starts_with("events") && object.contains("pkey"))
+                || object.contains("idx_channels_id_live")
+        },
+    ),
+    (
+        "Missing tag GIN indexes on events and its partitions.",
+        |_, object| object.contains("tags_gin") || object.contains("tags_idx"),
+    ),
+    (
+        "Function bodies that differ only in comments.",
+        |category, _| category == "function_body",
+    ),
+    (
+        "Other: the pgcrypto extension (pgschema does not create it) and the run_status enum label \
+         order.",
+        |_, _| true,
+    ),
+];
+
+/// The known-drift file text for `found`: the header, then the entries grouped under the headings
+/// above and sorted within a group, each with both fingerprints. A maintainer regenerates the file
+/// with one command (see the header) and reviews the diff.
 pub(crate) fn render_known_drift(found: &[Difference]) -> String {
-    let mut keys: Vec<String> = found
-        .iter()
-        .map(|d| format!("{}\t{}", d.category, d.object))
-        .collect();
-    keys.sort();
-    keys.dedup();
-    keys.join("\n") + "\n"
+    let mut out = String::from(
+        "# Known differences between a database built by `pgschema apply` plus the reconcile script and one\n\
+         # built by running every migration, found when the full-catalog schema parity test was added.\n\
+         # They predate Phase 4 and are listed so the test can fail on any NEW difference. The list may only\n\
+         # shrink: the parity test fails on a line whose difference no longer exists, and it fails when the\n\
+         # definition on either side of a listed object changes (the two hashes are the first 16 hex\n\
+         # characters of the SHA-256 of the normalised definition in the pgschema build and in the\n\
+         # migrated build; `-` means that build lacks the object). An object a Signal Story migration\n\
+         # (1000 and above) created or altered can never be listed; the parser refuses it.\n\
+         # Format: category TAB object TAB desired-hash TAB migrated-hash. Groups and order are generated.\n\
+         # Regenerate (needs Postgres, rewrites this file, then review the diff):\n\
+         #   BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=$PWD/crates/buzz-db/src/runtime/schema_parity_known_drift.txt \\\n\
+         #     cargo test -p buzz-db --lib schema_parity -- --ignored\n",
+    );
+    let mut remaining: Vec<&Difference> = found.iter().collect();
+    for (heading, belongs) in DRIFT_GROUPS {
+        let (mut chosen, rest): (Vec<&Difference>, Vec<&Difference>) = remaining
+            .into_iter()
+            .partition(|d| belongs(&d.category, &d.object));
+        remaining = rest;
+        if chosen.is_empty() {
+            continue;
+        }
+        chosen.sort_by(|a, b| (&a.category, &a.object).cmp(&(&b.category, &b.object)));
+        out.push('\n');
+        // Wrap the heading at about 100 columns.
+        let mut line = String::from("#");
+        for word in heading.split_whitespace() {
+            if line.len() + 1 + word.len() > 100 {
+                out.push_str(&line);
+                out.push('\n');
+                line = String::from("#");
+            }
+            line.push(' ');
+            line.push_str(word);
+        }
+        out.push_str(&line);
+        out.push('\n');
+        for d in chosen {
+            out.push_str(&format!(
+                "{}\t{}\t{}\t{}\n",
+                d.category, d.object, d.desired_hash, d.migrated_hash
+            ));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -456,10 +692,13 @@ mod tests {
             .collect()
     }
 
-    fn known(rows: &[(&str, &str)]) -> BTreeSet<(String, String)> {
-        rows.iter()
-            .map(|(c, o)| (c.to_string(), o.to_string()))
-            .collect()
+    fn none() -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+
+    /// A known-drift map that records the current state of `found`.
+    fn recorded(found: &[Difference]) -> BTreeMap<(String, String), KnownDrift> {
+        parse_known_drift(&render_known_drift(found), &none())
     }
 
     #[test]
@@ -509,9 +748,13 @@ mod tests {
 
     #[test]
     fn judge_accepts_listed_drift_and_flags_new_drift() {
-        let migrated = snap(&[("table", "old_gap", "a"), ("table", "new_gap", "a")]);
-        let found = differences(&Snapshot::new(), &migrated);
-        let verdict = judge(&found, &known(&[("table", "old_gap")]));
+        let old = differences(&Snapshot::new(), &snap(&[("table", "old_gap", "a")]));
+        let known = recorded(&old);
+        let both = differences(
+            &Snapshot::new(),
+            &snap(&[("table", "old_gap", "a"), ("table", "new_gap", "a")]),
+        );
+        let verdict = judge(&both, &known);
         assert_eq!(verdict.unexpected.len(), 1, "{verdict:?}");
         assert!(verdict.unexpected[0].contains("new_gap"));
         assert!(verdict.stale.is_empty());
@@ -519,34 +762,140 @@ mod tests {
 
     #[test]
     fn judge_flags_listed_drift_that_no_longer_exists() {
-        let found = differences(&Snapshot::new(), &Snapshot::new());
-        let verdict = judge(&found, &known(&[("table", "fixed_since")]));
+        let old = differences(&Snapshot::new(), &snap(&[("table", "fixed_since", "a")]));
+        let known = recorded(&old);
+        let verdict = judge(&differences(&Snapshot::new(), &Snapshot::new()), &known);
         assert!(verdict.unexpected.is_empty());
         assert_eq!(verdict.stale, vec!["table\tfixed_since".to_owned()]);
     }
 
     #[test]
-    fn known_drift_file_parses_and_rejects_signal_story_objects() {
-        let ok = parse_known_drift("# why\ntable\tevents_pN\n\nindex\tbusiness_x.idx\n");
-        assert_eq!(ok.len(), 2);
-        for bad in [
-            "table\tss_posts\n",
-            "grant\trelation:events:ss_app\n",
-            "index\tss_golive.ss_golive_step_idx\n",
+    fn judge_fails_when_a_listed_object_drifts_further_on_either_side() {
+        let function = ("function_body", "enqueue_push_match_job()");
+        let recorded_state = differences(
+            &snap(&[(function.0, function.1, "BEGIN a; END")]),
+            &snap(&[(function.0, function.1, "BEGIN b; END")]),
+        );
+        let known = recorded(&recorded_state);
+
+        // Unchanged: accepted.
+        let verdict = judge(&recorded_state, &known);
+        assert_eq!(verdict, Verdict::default());
+
+        // The pgschema side changes (a kind added to the function): refused.
+        let desired_moved = differences(
+            &snap(&[(function.0, function.1, "BEGIN a; x := 99999; END")]),
+            &snap(&[(function.0, function.1, "BEGIN b; END")]),
+        );
+        let verdict = judge(&desired_moved, &known);
+        assert_eq!(verdict.unexpected.len(), 1, "{verdict:?}");
+        assert!(verdict.unexpected[0].starts_with("KNOWN DRIFT CHANGED"));
+        assert!(verdict.stale.is_empty());
+
+        // The migrated side changes: refused too.
+        let migrated_moved = differences(
+            &snap(&[(function.0, function.1, "BEGIN a; END")]),
+            &snap(&[(function.0, function.1, "BEGIN c; END")]),
+        );
+        let verdict = judge(&migrated_moved, &known);
+        assert_eq!(verdict.unexpected.len(), 1, "{verdict:?}");
+        assert!(verdict.unexpected[0].starts_with("KNOWN DRIFT CHANGED"));
+
+        // A missing object that gains a definition on the pgschema side is a change as well.
+        let was_missing = differences(&Snapshot::new(), &snap(&[("table", "t", "kind=r")]));
+        let known_missing = recorded(&was_missing);
+        let now_different = differences(
+            &snap(&[("table", "t", "kind=p")]),
+            &snap(&[("table", "t", "kind=r")]),
+        );
+        let verdict = judge(&now_different, &known_missing);
+        assert!(verdict.unexpected[0].starts_with("KNOWN DRIFT CHANGED"));
+    }
+
+    #[test]
+    fn created_names_reads_what_migrations_create_or_alter() {
+        let sql = "
+            -- CREATE TABLE in_a_comment (id int);
+            CREATE TABLE IF NOT EXISTS widgets (id int, CONSTRAINT widgets_pk PRIMARY KEY (id));
+            CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS widgets_name_idx ON gadgets (name);
+            CREATE OR REPLACE FUNCTION widgets_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN END $$;
+            CREATE TRIGGER widgets_trg BEFORE UPDATE ON widgets FOR EACH ROW EXECUTE FUNCTION widgets_guard();
+            ALTER TABLE audit_log ADD COLUMN actor_kind text;
+            ALTER TABLE ONLY other ADD CONSTRAINT other_ck CHECK (true);
+            CREATE STATISTICS widgets_stats (dependencies) ON a, b FROM widgets;
+        ";
+        let names = created_names(sql);
+        for expected in [
+            "widgets",
+            "widgets_pk",
+            "widgets_name_idx",
+            "widgets_guard",
+            "widgets_trg",
+            "audit_log",
+            "other",
+            "other_ck",
+            "widgets_stats",
         ] {
-            let caught = std::panic::catch_unwind(|| parse_known_drift(bad));
+            assert!(names.contains(expected), "{expected} in {names:?}");
+        }
+        assert!(!names.contains("in_a_comment"), "{names:?}");
+        assert!(!names.contains("if"), "{names:?}");
+    }
+
+    #[test]
+    fn known_drift_file_parses_and_rejects_signal_story_objects() {
+        let protected: BTreeSet<String> = ["audit_log", "audit_log_refuse_change", "stats_x"]
+            .iter()
+            .map(|n| n.to_string())
+            .collect();
+        let ok = parse_known_drift(
+            "# why\ntable\tevents_pN\taaaa\tbbbb\n\nindex\tbusiness_x.idx\t-\tcccc\n",
+            &protected,
+        );
+        assert_eq!(ok.len(), 2);
+        assert_eq!(
+            ok[&("table".to_owned(), "events_pN".to_owned())].desired_hash,
+            "aaaa"
+        );
+        for bad in [
+            "table\tss_posts\ta\tb\n",
+            "grant\trelation:events:ss_app\ta\tb\n",
+            "index\tss_golive.ss_golive_step_idx\ta\tb\n",
+            // Not ss_ prefixed, but created or altered by a Signal Story migration.
+            "column\taudit_log.actor_kind\ta\tb\n",
+            "function\taudit_log_refuse_change()\ta\tb\n",
+            // Malformed: no hashes, duplicates.
+            "table\tevents_pN\n",
+            "table\tx\ta\tb\ntable\tx\ta\tb\n",
+        ] {
+            let caught = std::panic::catch_unwind(|| parse_known_drift(bad, &protected));
             assert!(caught.is_err(), "{bad:?} must be refused");
         }
     }
 
     #[test]
-    fn rendered_known_drift_round_trips() {
-        let migrated = snap(&[("table", "b", "x"), ("index", "a.i", "x")]);
-        let found = differences(&Snapshot::new(), &migrated);
-        let text = render_known_drift(&found);
-        assert_eq!(
-            parse_known_drift(&text),
-            known(&[("table", "b"), ("index", "a.i")])
+    fn rendered_known_drift_round_trips_and_keeps_its_groups() {
+        let found = differences(
+            &Snapshot::new(),
+            &snap(&[
+                ("table", "b", "x"),
+                ("index", "a.i", "x"),
+                ("seed", "_operator_global_tables:t", "r"),
+                ("function", "guard_nip_rs_watermark()", "f"),
+            ]),
         );
+        let text = render_known_drift(&found);
+        assert!(
+            text.contains("# NIP-RS and Buzz mesh event guards"),
+            "{text}"
+        );
+        assert!(text.contains("# Operator-global registry rows"), "{text}");
+        assert!(text.contains("# Other:"), "{text}");
+        assert!(text.contains("schema_parity -- --ignored"), "{text}");
+        let known = parse_known_drift(&text, &none());
+        assert_eq!(known.len(), 4);
+        // Regenerating from the same differences gives the same text.
+        assert_eq!(render_known_drift(&found), text);
+        assert_eq!(judge(&found, &known), Verdict::default());
     }
 }

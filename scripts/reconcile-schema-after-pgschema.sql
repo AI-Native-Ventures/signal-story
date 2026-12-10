@@ -610,13 +610,42 @@ BEGIN
        OR NOT has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'USAGE') THEN
         RAISE EXCEPTION 'ss_subscription_events_id_seq must give ss_app usage but not update after pgschema apply';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_default_acl d
-                   WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'r'
-                     AND d.defaclacl::text LIKE '%ss_app=arwd/%') THEN
-        RAISE EXCEPTION 'default privileges for ss_app must exist after pgschema apply';
+    IF NOT has_schema_privilege('ss_app', 'public', 'USAGE')
+       OR has_schema_privilege('ss_app', 'public', 'CREATE') THEN
+        RAISE EXCEPTION 'ss_app must have usage but not create on schema public after pgschema apply';
     END IF;
-    IF (SELECT count(*) FROM _operator_global_tables WHERE table_name LIKE 'ss\_%') < 17 THEN
-        RAISE EXCEPTION 'every Signal Story table must be in the operator-global registry after pgschema apply';
+    -- Default privileges: new tables get select, insert, update and delete; new sequences get
+    -- usage and select and nothing else.
+    IF (SELECT array_agg(x.privilege_type ORDER BY x.privilege_type)
+          FROM pg_default_acl d, aclexplode(d.defaclacl) x
+         WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'r'
+           AND x.grantee = 'ss_app'::regrole::oid)
+       IS DISTINCT FROM ARRAY['DELETE', 'INSERT', 'SELECT', 'UPDATE'] THEN
+        RAISE EXCEPTION 'default table privileges for ss_app must be select, insert, update and delete after pgschema apply';
+    END IF;
+    IF (SELECT array_agg(x.privilege_type ORDER BY x.privilege_type)
+          FROM pg_default_acl d, aclexplode(d.defaclacl) x
+         WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'S'
+           AND x.grantee = 'ss_app'::regrole::oid)
+       IS DISTINCT FROM ARRAY['SELECT', 'USAGE'] THEN
+        RAISE EXCEPTION 'default sequence privileges for ss_app must be select and usage after pgschema apply';
+    END IF;
+    -- Every sequence: usage and select, never update (no setval).
+    IF EXISTS (SELECT 1 FROM pg_class c
+                WHERE c.relkind = 'S' AND c.relnamespace = 'public'::regnamespace
+                  AND (NOT has_sequence_privilege('ss_app', c.oid, 'USAGE')
+                       OR NOT has_sequence_privilege('ss_app', c.oid, 'SELECT')
+                       OR has_sequence_privilege('ss_app', c.oid, 'UPDATE'))) THEN
+        RAISE EXCEPTION 'every sequence must give ss_app usage and select but not update after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM _operator_global_tables
+         WHERE table_name = ANY (ARRAY['ss_posts', 'ss_post_weeks', 'ss_client_prefs', 'ss_requests',
+                                       'ss_request_files', 'ss_addons', 'ss_client_access',
+                                       'ss_golive', 'ss_client_roles', 'ss_charges', 'ss_dunning',
+                                       'ss_site_serving', 'ss_subscription_events',
+                                       'ss_cancellations', 'ss_buyouts', 'ss_mrr_snapshots']))
+       <> 16 THEN
+        RAISE EXCEPTION 'all 16 Phase 4 tables must be in the operator-global registry after pgschema apply';
     END IF;
 END
 $$;
