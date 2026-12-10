@@ -1722,11 +1722,19 @@ fn team_auth_numbers_are_read_the_way_people_type_them() {
 
 // ---- speed ---------------------------------------------------------------------------------
 
-/// Speed: `/auth/verify` p95 under 50 ms (the whole request: Redis check, person lookup and the
-/// session transaction), measured over 200 sign-ins at 10 times the expected number of people.
+/// Ruling R142: the always-on speed checks are safe on a busy CI machine (verify p95 under 500 ms,
+/// `/me` p95 under 100 ms, a statement under 50 ms); the strict ones (50 ms, 5 ms, 5 ms) run only
+/// with `SS_PERF_STRICT=1`, on a quiet machine. The measurements are printed either way.
+fn strict_speed() -> bool {
+    std::env::var("SS_PERF_STRICT").is_ok_and(|v| v == "1")
+}
+
+/// Speed: `/auth/verify` p95 (the whole request: Redis check, person lookup and the session
+/// transaction), measured over 200 sign-ins at 10 times the expected number of people. Under
+/// 500 ms always, under 50 ms with `SS_PERF_STRICT=1`.
 #[tokio::test]
 #[ignore = "requires Postgres and Redis"]
-async fn team_auth_verify_p95_under_50_ms_at_ten_times_size() {
+async fn team_auth_verify_and_me_speed_at_ten_times_size() {
     let h = Harness::new().await;
     seed_ten_times(&h).await;
     let mut times = Vec::new();
@@ -1761,7 +1769,11 @@ async fn team_auth_verify_p95_under_50_ms_at_ten_times_size() {
         p95,
         max
     );
-    assert!(p95.as_millis() < 50, "p95 {p95:?}");
+    let verify_limit = if strict_speed() { 50 } else { 500 };
+    assert!(
+        p95.as_millis() < verify_limit,
+        "verify p95 {p95:?} (limit {verify_limit} ms)"
+    );
 
     // And the session lookup every other request pays.
     let token = h
@@ -1780,13 +1792,21 @@ async fn team_auth_verify_p95_under_50_ms_at_ten_times_size() {
         "team_auth /me: p50 {:?} p95 {:?}",
         me_times[100], me_times[189]
     );
-    assert!(me_times[189].as_millis() < 50);
+    let me_limit = if strict_speed() { 5 } else { 100 };
+    assert!(
+        me_times[189].as_millis() < me_limit,
+        "/me p95 {:?} (limit {me_limit} ms)",
+        me_times[189]
+    );
 }
 
 impl Harness {
     /// Make a code for `cell` the way `/auth/code` does, without the gap and the hourly limits.
     async fn team_issue(&self, cell: &str) -> String {
-        self.team.issue_code(cell).await.expect("a code")
+        match self.team.issue_code(cell).await.expect("redis") {
+            Issued::Code { code, .. } => code,
+            other => panic!("no code was made: {other:?}"),
+        }
     }
 }
 
@@ -1911,6 +1931,7 @@ async fn team_auth_every_query_uses_an_index_at_ten_times_size() {
             .find_map(|l| l.strip_prefix("Execution Time: "))
             .and_then(|l| l.trim_end_matches(" ms").parse().ok())
             .unwrap_or(f64::MAX);
-        assert!(ms < 5.0, "{name} took {ms} ms:\n{text}");
+        let limit = if strict_speed() { 5.0 } else { 50.0 };
+        assert!(ms < limit, "{name} took {ms} ms (limit {limit}):\n{text}");
     }
 }
