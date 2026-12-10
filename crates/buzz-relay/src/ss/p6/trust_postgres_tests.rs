@@ -16,7 +16,7 @@ use ss_p6_rules::trust::{self as rule, Mode};
 use uuid::Uuid;
 
 use super::trust::{
-    decide, record, ApprovalDirectory, Decision, Outcome, OutcomeKind, TrustError,
+    decide, decide_at, record, ApprovalDirectory, Decision, Outcome, OutcomeKind, TrustError,
     ACTION_MODE_CHANGED, ACTION_WITHDRAWN,
 };
 use super::Wiring;
@@ -1139,6 +1139,99 @@ async fn decide_waits_for_a_withdrawal_in_flight() {
     withdrawing.commit().await.unwrap();
     // Now trust is back at "ask", so nothing goes ahead.
     assert!(matches!(asking.await.unwrap(), Decision::Ask));
+}
+
+/// How many automatic approvals the ledger holds for one approval.
+async fn auto_rows(t: &T, approval: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM ss_trust_ledger WHERE approval_id = $1 AND outcome = 'auto_approved'",
+    )
+    .bind(approval)
+    .fetch_one(&t.app.db.owner)
+    .await
+    .unwrap()
+}
+
+/// Guard, with real transactions: two deciders racing for one approval cannot both go ahead. The
+/// first one's automatic approval is written but not committed when the second asks, so the second
+/// has to wait on it, and answers `Ask` once the first is done (exactly one `Auto`, one ledger row).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn two_deciders_racing_on_one_approval_only_one_goes_ahead() {
+    let t = T::new().await;
+    t.set_mode("daily_list_send", "trusted").await;
+    let approval = Uuid::new_v4();
+    let now = Utc::now();
+
+    let mut first = t.app.db.app.begin().await.unwrap();
+    let a = decide_at(&mut first, "daily_list_send", approval, now)
+        .await
+        .unwrap();
+    assert!(matches!(a, Decision::Auto { .. }));
+
+    let pool = t.app.db.app.clone();
+    let mut second = tokio::spawn(async move {
+        decide_at(&pool, "daily_list_send", approval, now)
+            .await
+            .unwrap()
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(500), &mut second)
+            .await
+            .is_err(),
+        "the second decider answered while the first was still open"
+    );
+    first.commit().await.unwrap();
+    let b = second.await.unwrap();
+    assert!(matches!(b, Decision::Ask), "the loser asks: {b:?}");
+    assert_eq!(auto_rows(&t, approval).await, 1);
+}
+
+/// Guard, with real transactions: a person deciding an approval at the moment a decider asks wins
+/// (nothing goes ahead on its own): no automatic row, one resolving row.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_person_deciding_beats_a_decider_with_real_transactions() {
+    let t = T::new().await;
+    t.set_mode("daily_list_send", "trusted").await;
+    let approval = Uuid::new_v4();
+    let mut person = t.app.db.app.begin().await.unwrap();
+    record(
+        &mut person,
+        Outcome::new(
+            "daily_list_send",
+            Some(approval),
+            OutcomeKind::Approved,
+            t.ada(),
+            &SystemClock,
+        ),
+    )
+    .await
+    .unwrap();
+    let pool = t.app.db.app.clone();
+    let mut asking = tokio::spawn(async move {
+        decide(&pool, &SystemClock, "daily_list_send", approval)
+            .await
+            .unwrap()
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(300), &mut asking)
+            .await
+            .is_err(),
+        "the decider answered while the person's decision was open"
+    );
+    person.commit().await.unwrap();
+    let decided = asking.await.unwrap();
+    assert!(matches!(decided, Decision::Ask), "{decided:?}");
+    assert_eq!(auto_rows(&t, approval).await, 0);
+    let resolving: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ss_trust_ledger WHERE approval_id = $1 AND reverses_id IS NULL",
+    )
+    .bind(approval)
+    .fetch_one(&t.app.db.owner)
+    .await
+    .unwrap();
+    assert_eq!(resolving, 1, "one resolving row");
 }
 
 /// Guard: every trust path reads "now" from the clock, so the canary test clock moves them all.
