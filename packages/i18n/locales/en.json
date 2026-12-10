@@ -315,6 +315,15 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentProblem": {
+      "actionFailed": "That did not go through. Try again.",
+      "everythingElse": "Everything else",
+      "eyebrow": "Needs you",
+      "remind": "Remind me in an hour",
+      "since": "Since",
+      "still_running": "Still running",
+      "waitingBecause": "Waiting because of it"
+    },
     "agentProfile": {
       "about": {
         "answersTo": "Answers to",
@@ -465,6 +474,215 @@
         "complaint": "A client or owner complains",
         "goesBackTo": "It goes back to",
         "title": "Trust is taken back when"
+      }
+    },
+    "browserApprovals": {
+      "actionFailed": "That did not go through. Try again.",
+      "agentOn": "{agent}, on {site}",
+      "approve": "Approve",
+      "approveAll": "Approve the {posts} posts",
+      "approveFor": "for {client}",
+      "approveReplyFor": "reply for {client}",
+      "askFirst": "Ask {owner} first",
+      "checksPassed": "{count} checks passed",
+      "edit": "Edit",
+      "groups": {
+        "answer_review": "Answer a Google review",
+        "schedule_posts": "Schedule next week's posts"
+      },
+      "include": "Include {client}",
+      "look": "Look",
+      "lookFor": "at {client}",
+      "oldest": {
+        "both": "{hours} h {minutes} min",
+        "hours": "{hours} h",
+        "minutes": "{minutes} min"
+      },
+      "replyAs": "Reply, as {client}",
+      "reviewBy": "{reviewer}, {stars} stars, for {client}",
+      "stats": {
+        "clients": "{clients} clients",
+        "clientsEach": "{clients} clients, {each} each",
+        "last30": "Last 30 days",
+        "noChange": "Approved with no change",
+        "oldest": "Oldest",
+        "posts": "Posts for next week",
+        "waiting": "Waiting for you"
+      }
+    },
+    "browserHandoff": {
+      "actionFailed": "That did not go through. Try again.",
+      "agentSees": {
+        "nothing": "{agent} sees nothing"
+      },
+      "alsoHandsOver": "Also hands you the tab for",
+      "handBack": "Hand back to {agent}",
+      "needsYou": "Needs you",
+      "pictureLabel": "Picture of the page on {host}",
+      "pictures": "Pictures of this step",
+      "picturesState": {
+        "not_kept": "Not kept"
+      },
+      "remind": "Remind me in an hour",
+      "waiting": "Waiting behind it",
+      "whileYouType": "While you type",
+      "yourTurn": "Your turn. {agent} has stepped away from this tab."
+    },
+    "browserHistory": {
+      "approvedBy": "Approved by",
+      "clientSees": "The client sees",
+      "columns": {
+        "agent": "Agent",
+        "did": "Did",
+        "on": "On",
+        "open": "Open",
+        "outcome": "Outcome",
+        "when": "When"
+      },
+      "dayLabel": "Day: {day}",
+      "open": "Open",
+      "savedOn": "Saved on",
+      "tableLabel": "Browser runs",
+      "took": "Took"
+    },
+    "browserNow": {
+      "approve": "Approve",
+      "asks": "{agent} asks",
+      "checks": {
+        "not_there_already": "Not there already",
+        "page": "Right page",
+        "words_and_picture": "Right words and pictures"
+      },
+      "drivingStopped": "{agent} is driving. It has stopped at a button.",
+      "edit": "Edit",
+      "next": "Next",
+      "pause": "Pause",
+      "skip": "Skip",
+      "state": {
+        "asks_to_schedule": "Asks to schedule",
+        "reading_only": "Reading only"
+      },
+      "steps": "Steps",
+      "stopAsking": "Stop asking for this client",
+      "takeOver": "Take over",
+      "waiting": "Waiting for you",
+      "working": "Working"
+    },
+    "browserRules": {
+      "checks": {
+        "lastNote": "If a button has moved, the agent stops and asks",
+        "title": "Checked before anything is posted"
+      },
+      "columns": {
+        "action": "What",
+        "decision": "What happens",
+        "example": "For example"
+      },
+      "decision": {
+        "always": "Asks you every time",
+        "goes": "Goes ahead",
+        "handOver": "Never. Hands you the tab.",
+        "untilTrusted": "Asks you, until trusted on that site"
+      },
+      "errors": {
+        "days": "Use a whole number from 1 to 365",
+        "gap": {
+          "format": "Write it like 2 to 5",
+          "order": "The first number must be the smaller one"
+        },
+        "time": "Write a time like 08:00",
+        "timeOrder": "Start before {end}"
+      },
+      "pace": {
+        "ahead": "Schedule the week ahead",
+        "aheadNote": "Posts go out even when this computer is off",
+        "between": "Work in the browser between",
+        "betweenEnd": "and {end}",
+        "betweenLabel": "Start of the working hours",
+        "gap": "Gap between two posts",
+        "gapLabel": "Gap between two posts, as a range in minutes",
+        "gapUnit": "minutes",
+        "oneJob": "One job on a site at a time",
+        "title": "Pace"
+      },
+      "proof": {
+        "days": "Keep them for",
+        "daysLabel": "Days to keep the pictures",
+        "daysUnit": "days",
+        "keep": "Keep a picture of every step",
+        "saveLink": "Save the link to the live post on the client's post",
+        "title": "Proof"
+      },
+      "title": "What an agent may do in the browser"
+    },
+    "browserShell": {
+      "title": "Agents"
+    },
+    "browserSites": {
+      "add": "Add a site",
+      "clientPages": {
+        "facebook": "Facebook pages",
+        "instagram": "Instagram accounts",
+        "instagramValue": "{have} of {of}",
+        "passwords": "Client passwords we hold",
+        "passwordsHeld": {
+          "none": "None, ever"
+        },
+        "seeEach": "See each client",
+        "through": "Through",
+        "throughValue": "Signal Story's Meta business account",
+        "title": "Client pages we can reach"
+      },
+      "columns": {
+        "hourly": "An hour",
+        "may": "Agents may",
+        "open": "Open",
+        "signIn": "Sign-in",
+        "signedInAs": "Signed in as",
+        "site": "Site",
+        "usedBy": "Used by"
+      },
+      "errors": {
+        "approvals": "Use a whole number from 1 to 999"
+      },
+      "live": {
+        "kept": "Kept",
+        "keptValue": {
+          "on_this_computer_locked": "On this computer, locked"
+        },
+        "others": "Other admins",
+        "othersValue": "Sign in on their own computer",
+        "read": "Agents can read passwords",
+        "readValue": {
+          "never": "Never"
+        },
+        "signOut": "Sign out everything",
+        "signOutButton": "Sign out",
+        "title": "Where sign-ins live"
+      },
+      "may": {
+        "buy_from_balance": "Buy from the balance",
+        "prepare_you_approve": "Prepare, you approve",
+        "read_only": "Read only"
+      },
+      "noLimit": "No limit",
+      "noSignInTitle": "No sign-in needed",
+      "open": "Open",
+      "signIn": {
+        "good": "Good"
+      },
+      "signedInTitle": "Signed in on this computer",
+      "trust": {
+        "after": "Stop asking on a site after",
+        "afterLabel": "Approvals with no change before it stops asking",
+        "afterUnit": "approvals with no change",
+        "mistake": "One mistake takes it back",
+        "only": "Only for",
+        "scope": {
+          "anything": "Anything on that site",
+          "scheduling": "Scheduling posts"
+        },
+        "title": "Earning trust"
       }
     },
     "browserTabs": {
