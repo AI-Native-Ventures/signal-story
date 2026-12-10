@@ -1728,5 +1728,57 @@
       "tableLabel": "Who won each step",
       "title": "Who won each step"
     }
+  },
+  "payouts": {
+    "actions": {
+      "approve": "Approve the {month} run",
+      "export": "Export",
+      "markPaid": "Mark as paid",
+      "opensOn": "Opens on {date}"
+    },
+    "bank": "{bank}, ending {last4}",
+    "columns": {
+      "bank": "Pays into",
+      "commission": "Commission",
+      "entrepreneur": "Entrepreneur",
+      "state": "State",
+      "statement": "Statement",
+      "support": "Support pay",
+      "total": "Total"
+    },
+    "earlier": {
+      "columns": {
+        "month": "Month",
+        "open": "Open",
+        "people": "People",
+        "state": "State",
+        "total": "Total"
+      },
+      "open": "Open",
+      "paid": "Paid {date}",
+      "tableLabel": "Earlier runs",
+      "title": "Earlier runs"
+    },
+    "failed": "That did not go through. Try again.",
+    "line": {
+      "approved": "Approved",
+      "bankMissing": "Bank details missing",
+      "bankNotSet": "Not set up",
+      "paid": "Paid",
+      "ready": "Ready",
+      "statement": "Statement"
+    },
+    "statement": {
+      "close": "Close",
+      "title": "{month} statement"
+    },
+    "tableLabel": "Payout lines",
+    "tiles": {
+      "bankMissing": "Bank details missing",
+      "commission": "Commission",
+      "paysOn": "Pays on {date}",
+      "run": "{month} run",
+      "support": "Support pay"
+    }
   }
 }
