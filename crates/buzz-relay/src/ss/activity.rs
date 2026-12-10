@@ -35,9 +35,13 @@ pub const DEFAULT_LIMIT: u16 = 50;
 /// The most rows one page may hold.
 pub const MAX_LIMIT: u16 = 200;
 
+/// What reading the log needs. The Roles board has no row for the log (it sits in Settings next
+/// to People and access), so it asks for the permission that guards that group: Everything only.
+pub const VIEW_ACTIVITY: Permission = Permission::ConnectAccountsInviteAdmins;
+
 /// Every action a Phase 1 line may carry. [`record`] refuses any other name, so a typo in a
 /// caller cannot create a line nobody can filter for. A later phase adds its actions here.
-pub const ACTIONS: [&str; 15] = [
+pub const ACTIONS: [&str; 16] = [
     "admin.link_requested",
     "admin.signed_in",
     "admin.signed_out",
@@ -45,6 +49,7 @@ pub const ACTIONS: [&str; 15] = [
     "admin.invited",
     "admin.invite_accepted",
     "admin.role_changed",
+    "admin.removed",
     "admin.profile_changed",
     "computer.linked",
     "computer.renamed",
@@ -433,7 +438,7 @@ async fn get_activity(
             "Sign in to continue.",
         );
     };
-    if !session.allows(Permission::ViewActivity) {
+    if !session.allows(VIEW_ACTIVITY) {
         return error(
             StatusCode::FORBIDDEN,
             "forbidden",
@@ -497,7 +502,7 @@ async fn get_activity(
 }
 
 /// `GET /api/ss/activity?who=&what=&from=&to=&cursor=`. Needs an `AdminSession` holding
-/// [`Permission::ViewActivity`]; until Task 8's sign-in middleware exists every request is 401.
+/// [`VIEW_ACTIVITY`]; until Task 9's sign-in layer exists every request is 401.
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route("/api/ss/activity", get_route(get_activity))
@@ -554,7 +559,7 @@ mod tests {
         let mut names = ACTIONS.to_vec();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 15);
+        assert_eq!(names.len(), 16);
         // The column is VARCHAR(64).
         assert!(ACTIONS.iter().all(|a| a.len() <= 64));
     }

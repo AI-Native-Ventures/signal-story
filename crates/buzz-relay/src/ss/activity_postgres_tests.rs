@@ -1028,7 +1028,7 @@ async fn get(t: &TestDb, permissions: Option<&[Permission]>, uri: &str) -> (Stat
     )
 }
 
-/// Guard: the route answers 401 with no session and 403 without `ViewActivity`, and never
+/// Guard: the route answers 401 with no session and 403 without `VIEW_ACTIVITY`, and never
 /// touches the log in either case.
 #[tokio::test]
 #[ignore = "requires Postgres"]
@@ -1047,12 +1047,7 @@ async fn http_needs_a_session_and_the_permission() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, body) = get(
-        &t,
-        Some(&[Permission::ViewActivity][..]),
-        "/api/ss/activity",
-    )
-    .await;
+    let (status, body) = get(&t, Some(&[activity::VIEW_ACTIVITY][..]), "/api/ss/activity").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["rows"].as_array().unwrap().len(), 1);
     assert_eq!(body["next"], Value::Null);
@@ -1064,7 +1059,7 @@ async fn http_needs_a_session_and_the_permission() {
 #[ignore = "requires Postgres"]
 async fn http_pages_filters_and_refuses_bad_input() {
     let t = TestDb::new().await;
-    let view: &[Permission] = &[Permission::ViewActivity];
+    let view: &[Permission] = &[activity::VIEW_ACTIVITY];
     t.insert_lines_at(60, "2026-12-01T08:00:00Z", "admin.signed_in", "person")
         .await;
     t.insert_lines_at(5, "2026-12-02T08:00:00Z", "agents.home_set", "agent")

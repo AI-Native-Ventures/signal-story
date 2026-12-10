@@ -1,0 +1,56 @@
+{
+  "needsCount": 5,
+  "tab": "waiting",
+  "counts": {
+    "waiting": 4,
+    "following": 9,
+    "doneToday": 31
+  },
+  "rows": [
+    {
+      "id": "zodwa-preview",
+      "title": "Zodwa Hair Studio preview",
+      "channelSlug": "previews",
+      "from": {
+        "slug": "designer",
+        "name": "Designer"
+      },
+      "lastText": "Rebuilt. Send to the owner?",
+      "action": "approve",
+      "lookFirst": true
+    },
+    {
+      "id": "tomorrow-list",
+      "title": "Tomorrow's list of 30",
+      "channelSlug": "outreach",
+      "from": {
+        "slug": "messenger",
+        "name": "Messenger"
+      },
+      "lastText": "Ready for your OK",
+      "action": "approve"
+    },
+    {
+      "id": "posts-next-week",
+      "title": "15 posts for next week",
+      "channelSlug": "posts",
+      "from": {
+        "slug": "publisher",
+        "name": "Publisher"
+      },
+      "lastText": "Ready to schedule",
+      "action": "approve"
+    },
+    {
+      "id": "khaya-address",
+      "title": "Khaya Locksmith address",
+      "channelSlug": "going-live",
+      "from": {
+        "slug": "designer",
+        "name": "Designer"
+      },
+      "lastText": "He cannot log in to the old one",
+      "action": "call"
+    }
+  ]
+}

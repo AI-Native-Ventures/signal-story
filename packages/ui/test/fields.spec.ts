@@ -64,6 +64,26 @@ test.describe("fields admin", () => {
     await expect(page.locator(".ss-field-message")).toHaveText("Use numbers only");
   });
 
+  test("search trailingLive: the count is a status that stays in the page while empty and takes no room", async ({ page }) => {
+    await open(page, "fields-admin-search-page");
+    await expect(page.getByRole("status")).toHaveText("4 results");
+    await open(page, "fields-admin-search-page-live-empty");
+    const status = page.getByRole("status");
+    await expect(status).toHaveCount(1);
+    await expect(status).toHaveText("");
+    const box = await status.boundingBox();
+    expect(box?.width ?? 0).toBe(0);
+  });
+
+  test("number field readOnly shows its value and takes no typing", async ({ page }) => {
+    await open(page, "fields-admin-number-readonly");
+    const input = page.getByLabel("Value");
+    await expect(input).toHaveAttribute("readonly", "");
+    await input.click();
+    await page.keyboard.type("9");
+    await expect(input).toHaveValue("72");
+  });
+
   test("text area and search take typing", async ({ page }) => {
     await open(page, "fields-live-textarea");
     await page.getByLabel("Reply").fill("hello");
