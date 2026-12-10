@@ -1,0 +1,22 @@
+{
+  "needsCount": 5,
+  "status": "connected",
+  "org": "signalstory-sites",
+  "websites": { "total": 45, "live": 42, "previews": 3 },
+  "changesThisWeek": 61,
+  "rolledBack": 1,
+  "changes": {
+    "from": 1,
+    "to": 5,
+    "total": 61,
+    "hasPrevious": false,
+    "hasNext": true,
+    "rows": [
+      { "id": "c1", "website": "corner-bakery", "change": "New cake prices", "by": "Designer", "when": "Today 09:53" },
+      { "id": "c2", "website": "royal-funeral", "change": "Logo option B", "by": "Designer", "when": "Today 08:07" },
+      { "id": "c3", "website": "jabus-tyres", "change": "Opening hours", "by": "Designer", "when": "Today 07:40" },
+      { "id": "c4", "website": "kasi-coals", "change": "Three new photos", "by": "Publisher", "when": "Yesterday" },
+      { "id": "c5", "website": "nomsa-beauty", "change": "First version", "by": "Designer", "when": "5 December" }
+    ]
+  }
+}

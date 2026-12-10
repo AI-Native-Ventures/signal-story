@@ -579,6 +579,36 @@ async fn embedded_migrations_differ_from_disk(pool: &PgPool) -> Option<String> {
             ));
         }
     }
+    // A file on disk that the compiled-in set lacks (added after buzz-db was last built): the
+    // template would silently miss it. Compiler caches that key on source text alone (sccache)
+    // keep serving the old migration set until the source of `migration.rs` changes.
+    let applied_versions: std::collections::HashSet<i64> =
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await
+            .expect("read the migration versions")
+            .into_iter()
+            .collect();
+    for entry in std::fs::read_dir(&dir).expect("read the migrations directory") {
+        let name = entry
+            .expect("migration entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        let version = name
+            .split('_')
+            .next()
+            .and_then(|digits| digits.parse::<i64>().ok());
+        if let Some(version) = version.filter(|_| name.ends_with(".sql")) {
+            if !applied_versions.contains(&version) {
+                return Some(format!(
+                    "migration {name} is on disk but was not compiled into buzz-db: change \
+                     crates/buzz-db/src/runtime/migration.rs (a compiler cache keyed on source text \
+                     ignores a mere touch) and run again"
+                ));
+            }
+        }
+    }
     None
 }
 

@@ -3478,6 +3478,242 @@
       "title": "Training before they start"
     }
   },
+  "connDetail": {
+    "breadcrumb": {
+      "settings": "Settings",
+      "connections": "Connections"
+    },
+    "noMark": "Never allowed",
+    "problem": {
+      "key_rejected": "The key was turned away. Paste a new one.",
+      "token_rejected": "The token was turned away. Paste a new one.",
+      "token_inactive": "The token is switched off. Paste a new one.",
+      "domain_not_verified": "The sending address is not verified yet.",
+      "send_failed": "The test email did not go out.",
+      "cannot_create_repos": "The token cannot make new stores. Check its permissions.",
+      "org_not_found": "The organisation was not found.",
+      "zone_not_found": "The address list was not found for this token.",
+      "unreachable": "Could not reach the service. It will be tried again.",
+      "timeout": "The service took too long to answer. It will be tried again.",
+      "number_not_connected": "A number is not connected.",
+      "quality_red": "A number's quality is red.",
+      "webhook_silent": "No messages have arrived from the service for a day.",
+      "base_url_invalid": "The address this account is checked at is not allowed. Ask support.",
+      "check_failed": "The check could not finish. It will be tried again.",
+      "check_crashed": "The check stopped unexpectedly. It will be tried again.",
+      "no_balance": "The account has no credit left. Top it up.",
+      "account_not_active": "The account is not active. Check it with Outscraper.",
+      "sender_missing": "No sending address is set, so the test email could not go out.",
+      "secret_unreadable": "The saved key could not be read. Paste it again.",
+      "secrets_key_missing": "Saving keys is switched off on this server. Ask support.",
+      "not_configured": "This account is not set up on the server yet. Ask support.",
+      "live_merchant_on_canary": "A live payment account is set on a test server. Ask support.",
+      "signature_rejected": "PayFast turned the request away. Check the account details.",
+      "other": "The last check did not pass."
+    },
+    "note": {
+      "key_send_only": "Works for sending. Domain checks need a full access key."
+    },
+    "loadFailed": "This page could not be loaded. Try again in a moment.",
+    "notConnected": "This account is not connected yet. Connect it from Connections."
+  },
+  "connGithub": {
+    "title": "GitHub",
+    "open": "Open on GitHub",
+    "tiles": {
+      "org": "Organisation",
+      "testRepo": "Test store: {name}",
+      "websites": "Websites kept here",
+      "websitesNote": "{live} live, {previews} previews",
+      "changes": "Changes this week",
+      "rolledBack": "Rolled back"
+    },
+    "changes": {
+      "title": "Latest changes",
+      "website": "Website",
+      "change": "Change",
+      "by": "By",
+      "when": "When",
+      "action": "Action",
+      "history": "History"
+    },
+    "may": {
+      "title": "What agents may do",
+      "makeStore": {
+        "label": "Make a new website store"
+      },
+      "saveChanges": {
+        "label": "Save changes to a website"
+      },
+      "putLive": {
+        "label": "Put a change live",
+        "detail": "Only after its own checks pass"
+      },
+      "undo": {
+        "label": "Undo a change",
+        "detail": "One click, for you too"
+      },
+      "delete": {
+        "label": "Delete a website store",
+        "detail": "Never. Only you, on GitHub."
+      }
+    }
+  },
+  "connCloudflare": {
+    "title": "Cloudflare",
+    "open": "Open on Cloudflare",
+    "tiles": {
+      "hosted": "Websites hosted",
+      "hostedNote": "{live} live, {previews} previews",
+      "addresses": "Website addresses",
+      "waiting": "Waiting for the owner",
+      "expiring": "Certificates expiring",
+      "zone": "Address list"
+    },
+    "addresses": {
+      "title": "Addresses",
+      "address": "Address",
+      "state": "State",
+      "padlock": "Secure padlock",
+      "action": "Action"
+    },
+    "state": {
+      "live": "Live",
+      "pointingHour": "Pointing, about {count} hour left",
+      "pointingHours": "Pointing, about {count} hours left",
+      "owner_must_change": "Owner must change name servers",
+      "waiting_for_login": "Waiting for their login"
+    },
+    "padlock": {
+      "on": "On",
+      "being_issued": "Being issued",
+      "waiting": "Waiting"
+    },
+    "action": {
+      "open": "Open",
+      "help": "Help him",
+      "nudge": "Nudge"
+    },
+    "may": {
+      "title": "What agents may do",
+      "putLive": {
+        "label": "Put a preview or website live"
+      },
+      "add": {
+        "label": "Add an address"
+      },
+      "point": {
+        "label": "Point it at the website"
+      },
+      "padlock": {
+        "label": "Turn on the padlock"
+      },
+      "remove": {
+        "label": "Remove an address",
+        "detail": "Asks you first"
+      },
+      "buy": {
+        "label": "Buy or renew an address",
+        "detail": "The registrar does this, with your OK"
+      }
+    }
+  },
+  "connWhatsapp": {
+    "title": "WhatsApp Business",
+    "sendTest": "Send a test message",
+    "add": "Add a number",
+    "tiles": {
+      "numbers": "Numbers",
+      "newChats": "New chats allowed a day",
+      "newChatsNote": "Set by Meta, grows with good quality",
+      "quality": "Quality",
+      "lastMessage": "Last message in"
+    },
+    "setup": {
+      "title": "Setup",
+      "items": {
+        "business": "Meta business account verified",
+        "account": "WhatsApp Business account",
+        "displayName": "Display name approved",
+        "numbers": "Numbers verified",
+        "numbersDetail": "{count} numbers",
+        "messages": "Messages reach us",
+        "messagesDetail": "Replies, button taps, delivery and read ticks",
+        "templates": "Templates",
+        "card": "Card on file with Meta for message fees"
+      }
+    },
+    "numbers": {
+      "title": "Numbers",
+      "number": "Number",
+      "brand": "Brand",
+      "quality": "Quality",
+      "cap": "Our cap",
+      "sentToday": "Sent today",
+      "open": "Open",
+      "name": "Number {n}"
+    },
+    "who": {
+      "title": "Who can send",
+      "offers": "First offers",
+      "offersValue": "Messenger, after you approve the list",
+      "notices": "Notices",
+      "noticesValue": "Support, Success, Bookkeeper",
+      "codes": "Sign in codes",
+      "codesValue": "The server only",
+      "freeText": "Free text to a business",
+      "freeTextValue": "Nobody. Chat stays in the app."
+    },
+    "quality": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "unknown": "Unknown"
+    },
+    "ago": {
+      "justNow": "Just now",
+      "minutes": "{n} min ago",
+      "hours": "{n} hours ago",
+      "days": "{n} days ago"
+    }
+  },
+  "connWhatsappAdd": {
+    "eyebrow": "WhatsApp Business",
+    "title": "Add a WhatsApp number",
+    "steps": "Steps",
+    "step": {
+      "facebook": "Sign in with Facebook",
+      "business": "Pick the business",
+      "verify": "Verify the number",
+      "test": "Test message"
+    },
+    "number": "Number",
+    "numberPlaceholder": "+27 00 000 0000",
+    "name": "Name people see",
+    "sendBy": "Send the code by",
+    "method": {
+      "sms": "SMS",
+      "call": "Phone call"
+    },
+    "check": {
+      "notUsed": "This number is not used in the WhatsApp app on a phone",
+      "canReceive": "It can receive an SMS or a call right now"
+    },
+    "back": "Back",
+    "sendCode": "Send the code",
+    "numberError": "Type the number with its country code, for example +27 60 000 0000.",
+    "nameError": "Type the name people will see.",
+    "webhook": "Webhook address",
+    "error": {
+      "noService": "Adding a number is not available right now. Restart the app and try again.",
+      "noRelay": "No company is open, so the number cannot be added. Open your company and try again.",
+      "listFailed": "Meta's list of numbers could not be read. Try again in a moment.",
+      "notInMeta": "That number is not in your WhatsApp account. Add it in Meta first, then try again.",
+      "notReady": "Meta has not finished setting that number up. Try again in a few minutes.",
+      "addFailed": "The number could not be added. Try again.",
+      "linkFailed": "The number was added but could not be linked here. Try again."
+    }
+  },
   "testMode": {
     "agentSwitch": "Test mode for {name}",
     "banner": {
