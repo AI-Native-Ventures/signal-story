@@ -94,12 +94,11 @@ test("R17 connection setup discovers local apps and keeps its route choices avai
     });
   expect(selectStyle).toEqual({ alignment: "left", border: "0px" });
 
-  // Onboarding offers three paths: Claude Code or Codex, Colony Agent and
-  // Start free. Bring-your-own-key and the other harnesses stay under
-  // Settings > Agents.
+  // Onboarding offers two paths: Claude Code or Codex and Colony Agent.
+  // Bring-your-own-key and the other harnesses stay under Settings > Agents.
   await expect(
     page.getByRole("radiogroup", { name: "AI connection" }).getByRole("radio"),
-  ).toHaveCount(3);
+  ).toHaveCount(2);
   await expect(
     page.getByRole("radio", { name: "Bring your own key" }),
   ).toHaveCount(0);
@@ -139,7 +138,7 @@ test("R17 onboarding can continue when provider discovery fails", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("radio", { name: "Start free", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   const savedBusiness = await page.evaluate((key) => {
     return JSON.parse(window.localStorage.getItem(key) ?? "null");

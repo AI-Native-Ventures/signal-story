@@ -12,7 +12,7 @@
 // Default: transmitting=true (open mic for VAD mode compatibility).
 //
 // Note: when the worklet is disconnected, any partial buffer (< 960 samples)
-// is silently dropped. The last ~20ms of speech may be lost on huddle leave.
+// is silently dropped. The last ~20ms of speech may be lost when recording stops.
 // This is acceptable for voice — losing a partial syllable at disconnect is
 // imperceptible compared to the natural end-of-conversation flow.
 class SttTapProcessor extends AudioWorkletProcessor {

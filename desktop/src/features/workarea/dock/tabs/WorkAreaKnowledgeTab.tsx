@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { useChannelsQuery } from "@/features/channels/hooks";
-import { PinnedMessagesList } from "@/features/pins/ui/PinnedMessagesList";
 import { plainRelayErrorMessage } from "@/shared/lib/relayError";
 
 import type { WorkAreaTabPanelProps } from "../workAreaTabRegistry";
@@ -84,19 +83,6 @@ export function WorkAreaKnowledgeTab({ channelId }: WorkAreaTabPanelProps) {
             purpose={channel?.purpose ?? null}
             topic={channel?.topic ?? null}
           />
-          <section
-            aria-labelledby={`${TEST_ID}-pins-title`}
-            className="shrink-0 border-b border-border"
-            data-testid={`${TEST_ID}-pins`}
-          >
-            <h2
-              className="px-3 pt-3 text-xs font-semibold text-foreground"
-              id={`${TEST_ID}-pins-title`}
-            >
-              Pinned
-            </h2>
-            <PinnedMessagesList channelId={channelId} />
-          </section>
         </div>
       );
     }

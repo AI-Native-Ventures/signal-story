@@ -1,9 +1,5 @@
 import * as React from "react";
 
-import {
-  commitTerminalPanelMode,
-  registerTerminalPanelHost,
-} from "@/features/terminal/terminalPanelStore";
 import { hasPrimaryShortcutModifier } from "@/shared/lib/platform";
 import { useRelayOrigin } from "@/shared/lib/useRelayOrigin";
 
@@ -163,35 +159,6 @@ export function WorkAreaLayout({
     : (tabs[0]?.id ?? null);
   const openChannelId = state.open ? channelId : null;
   const open = openChannelId !== null;
-  const activeKind = tabs.find((tab) => tab.id === activeTabId)?.kind;
-  const terminalVisible = open && activeKind === "terminal";
-
-  // The terminal's visibility is derived from the dock and nothing else. A
-  // layout effect, so the store is already correct when the terminal's own
-  // effects run in the same commit (no PTY is spawned for a hidden tab).
-  React.useLayoutEffect(() => {
-    commitTerminalPanelMode(
-      terminalVisible ? "docked" : "closed",
-      terminalVisible ? channelId : null,
-    );
-  }, [terminalVisible, channelId]);
-  const channelIdRef = React.useRef(channelId);
-  channelIdRef.current = channelId;
-  React.useEffect(() => {
-    const unregister = registerTerminalPanelHost({
-      request: (mode) => {
-        const current = channelIdRef.current;
-        if (!current) return;
-        if (mode === "closed") closeWorkAreaRestoringFocus(current);
-        else openWorkAreaFrom(current, "terminal", document.activeElement);
-      },
-    });
-    return () => {
-      unregister();
-      commitTerminalPanelMode("closed");
-    };
-  }, []);
-
   // File links and cards in messages open the file on its own tab.
   React.useEffect(
     () =>

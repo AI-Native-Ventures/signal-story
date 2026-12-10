@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { isDmNotifiableKind } from "./isDmNotifiableKind.ts";
-import {
-  KIND_HUDDLE_ENDED,
-  KIND_HUDDLE_PARTICIPANT_JOINED,
-  KIND_HUDDLE_PARTICIPANT_LEFT,
-  KIND_HUDDLE_STARTED,
-} from "@/shared/constants/kinds";
 
 // Regression guard for the phantom-DM-notification bug: when kind:5 deletes
 // gained an `h` tag, they started matching the live DM subscription. Without
@@ -30,24 +24,4 @@ test("non-message kinds do NOT fire DM notifications", () => {
   assert.equal(isDmNotifiableKind(40003), false, "kind:40003 message edit");
   assert.equal(isDmNotifiableKind(40008), false, "kind:40008 message diff");
   assert.equal(isDmNotifiableKind(40099), false, "kind:40099 system message");
-  assert.equal(
-    isDmNotifiableKind(KIND_HUDDLE_STARTED),
-    false,
-    "kind:48100 huddle start card",
-  );
-  assert.equal(
-    isDmNotifiableKind(KIND_HUDDLE_PARTICIPANT_JOINED),
-    false,
-    "kind:48101 huddle participant joined",
-  );
-  assert.equal(
-    isDmNotifiableKind(KIND_HUDDLE_PARTICIPANT_LEFT),
-    false,
-    "kind:48102 huddle participant left",
-  );
-  assert.equal(
-    isDmNotifiableKind(KIND_HUDDLE_ENDED),
-    false,
-    "kind:48103 huddle ended",
-  );
 });

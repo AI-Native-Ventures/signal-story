@@ -5,7 +5,6 @@ import {
   type UserProfileLookup,
 } from "@/features/profile/lib/identity";
 import { isBroadcastReply } from "@/features/messages/lib/threading";
-import { KIND_HUDDLE_STARTED } from "@/shared/constants/kinds";
 
 type ThreadPanelData = {
   threadHead: TimelineMessage | null;
@@ -491,18 +490,12 @@ export function buildMainTimelineEntries(
       const relaySummary = relaySummaries.get(message.id);
       return {
         message,
-        summary:
-          message.kind === KIND_HUDDLE_STARTED
-            ? null
-            : mergeThreadSummaries(
-                buildSummaryForDirectReplies(
-                  message.id,
-                  descendantStatsByMessageId,
-                ),
-                relaySummary
-                  ? buildRelayThreadSummary(message.id, relaySummary, profiles)
-                  : null,
-              ),
+        summary: mergeThreadSummaries(
+          buildSummaryForDirectReplies(message.id, descendantStatsByMessageId),
+          relaySummary
+            ? buildRelayThreadSummary(message.id, relaySummary, profiles)
+            : null,
+        ),
       };
     });
 }

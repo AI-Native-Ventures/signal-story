@@ -186,11 +186,7 @@ test("Channel settings board", async ({ page }) => {
     bridge: colony3MembersBridgeOptions(),
   });
   await openChannelSettings(page);
-  await expect(
-    page
-      .getByTestId("channel-management-sheet")
-      .getByTestId("channel-pins-trigger"),
-  ).toBeVisible();
+  await expect(page.getByTestId("channel-management-sheet")).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
   await shot(page, {
     name: "ChannelSettings",
@@ -314,28 +310,6 @@ test("Message dialogs board", async ({ page }) => {
       messages: colony3OliveBackdropMessages(),
     },
   });
-  const other = page
-    .getByTestId("message-row")
-    .filter({ hasText: "Saturday market" });
-  await other.hover();
-  await other.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Report message" }).click();
-  const report = page.getByRole("dialog");
-  await expect(report).toBeVisible();
-  await report.getByRole("button", { name: "Spam" }).click();
-  await shot(
-    page,
-    {
-      name: "MessageDialogs-report",
-      board: "MessageDialogs",
-      refRect: [288, 109, 440, 742],
-      title: "Report message",
-    },
-    report,
-  );
-  await page.keyboard.press("Escape");
-  await expect(report).toBeHidden();
-
   const own = page
     .getByTestId("message-row")
     .filter({ hasText: "slower spring" });

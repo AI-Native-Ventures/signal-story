@@ -23,7 +23,7 @@ type DesktopMessage =
 /** Bridge exposed by `electron/preload.cjs`. */
 export type ColonyDesktopBridge = {
   platform: string;
-  /** Tauri-style label of this window: `main` or `huddle-<uuid>`. */
+  /** Tauri-style label of this window: `main`. */
   windowLabel?: string;
   request: (type: string, payload: unknown) => Promise<unknown>;
   subscribe: (callback: (message: DesktopMessage) => void) => () => void;

@@ -2,7 +2,7 @@ import { AgentManagementMarker } from "@/features/agents/ui/OtherSetupAgentMarke
 import { SmilePlus } from "lucide-react";
 import * as React from "react";
 
-import { EmojiPicker } from "@/features/custom-emoji/ui/EmojiPicker";
+import { EmojiPicker } from "@/shared/ui/EmojiPicker";
 import type {
   TimelineMessage,
   TimelineReaction,

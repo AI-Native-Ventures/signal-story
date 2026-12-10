@@ -3,10 +3,9 @@ import test from "node:test";
 
 import { applyWindowAction, validWindowLabel } from "./window-rules.mjs";
 
-test("window labels match Tauri's main and huddle-<uuid> forms only", () => {
+test("window labels match Tauri's main form only", () => {
   assert.ok(validWindowLabel("main"));
-  assert.ok(validWindowLabel("huddle-11111111-2222-4333-8444-555555555555"));
-  assert.ok(!validWindowLabel("huddle-../../x"));
+  assert.ok(!validWindowLabel("../../x"));
   assert.ok(!validWindowLabel("settings"));
 });
 

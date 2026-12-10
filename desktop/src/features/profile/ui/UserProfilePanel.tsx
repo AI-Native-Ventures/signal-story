@@ -38,7 +38,6 @@ import {
 } from "@/features/agents/ui/personaDialogState";
 import { useChannelsQuery } from "@/features/channels/hooks";
 import { useCommunities } from "@/features/communities/useCommunities";
-import { useIdentityArchive } from "@/features/identity-archive/hooks";
 import { useAgentAvailabilityLookup } from "@/features/agents/lib/useAgentAvailability";
 import {
   useProfileQuery,
@@ -77,7 +76,6 @@ import {
   useRetainedPersona,
 } from "@/features/profile/ui/UserProfilePanelUtils";
 import { useProfileInteractionActions } from "@/features/profile/ui/useProfileInteractionActions";
-import { useUserStatusQuery } from "@/features/user-status/hooks";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import { useIsThreadPanelOverlay } from "@/shared/hooks/use-mobile";
 import { AuxiliaryPanelBody } from "@/shared/layout/AuxiliaryPanel";
@@ -233,9 +231,6 @@ export function UserProfilePanel({
     effectivePubkey ? [effectivePubkey] : [],
   );
   const presenceStatus = getAvailability(effectivePubkey);
-  const userStatusQuery = useUserStatusQuery(
-    effectivePubkey ? [effectivePubkey] : [],
-  );
   const { activeCommunity } = useCommunities();
   const { goChannel } = useAppNavigation();
   const profile = resolvePanelProfile({
@@ -245,9 +240,6 @@ export function UserProfilePanel({
   });
   const ownerPubkey = profile?.ownerPubkey ?? null;
   const ownerProfileQuery = useUserProfileQuery(ownerPubkey ?? undefined);
-  const userStatus = pubkeyLower
-    ? userStatusQuery.data?.[pubkeyLower]
-    : undefined;
 
   const relayAgent = relayAgentsQuery.data?.find(
     (agent) => agent.pubkey.toLowerCase() === pubkeyLower,
@@ -652,10 +644,8 @@ export function UserProfilePanel({
       (canInstantiateAgent && canDeletePersona));
   const handleDeleteProfileAgent =
     viewerIsOwner && managedAgent ? handleDeleteAgent : handleDeletePersona;
-  const archiveActions = useIdentityArchive(effectivePubkey);
   const agentSettingsMenu = isBot ? null : (
     <UserProfileAgentSettingsMenuSlot
-      archiveActions={archiveActions}
       canInstantiateAgent={canInstantiateAgent}
       canManagePersona={canManagePersona}
       isAgentActionPending={isAgentActionPending}
@@ -718,7 +708,6 @@ export function UserProfilePanel({
           agentInfoFields={agentInfoFields}
           agentInstruction={agentInstruction}
           agentSettingsFields={agentSettingsFields}
-          archiveActions={archiveActions}
           canAddToChannel={managedAgent !== undefined && isOwner === true}
           canDeleteAgent={canDeleteProfileAgent}
           canEditAgent={canEditAgent}
@@ -739,7 +728,6 @@ export function UserProfilePanel({
           handleToggleAgentAutoStart={handleToggleAgentAutoStart}
           handleWave={canWave ? handleWave : undefined}
           isAgentActionPending={isAgentActionPending}
-          isArchived={archiveActions.isArchived === true}
           isBot={isBot}
           isMessagePending={pendingAction === "message"}
           isOwner={viewerIsOwner}
@@ -762,7 +750,6 @@ export function UserProfilePanel({
           pubkey={effectivePubkey}
           relayAgent={relayAgent}
           tab={tab}
-          userStatus={userStatus}
         />
       ) : null}
       {view === "info" ? (

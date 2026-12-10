@@ -720,7 +720,7 @@
   opacity: 1;
 }
 
-/* Status cards (relay, update, huddle) ------------------------------------- */
+/* Status cards (relay, update) ------------------------------------- */
 
 .colony-sidebar-notice {
   position: relative;
@@ -999,7 +999,7 @@
   height: 2.5rem;
 }
 
-/* Notice cards (relay, update, huddle) --------------------------------------- */
+/* Notice cards (relay, update) --------------------------------------- */
 .colony-sidebar-notice {
   gap: 0.75rem;
 }

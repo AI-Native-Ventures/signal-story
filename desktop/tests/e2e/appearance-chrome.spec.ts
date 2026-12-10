@@ -59,7 +59,6 @@ async function start(page: Page, auth = "logged_in", provider?: "openrouter") {
   );
   await page.goto("/");
   await expect(page.getByTestId("app-sidebar")).toBeVisible();
-  await expect(page.getByTestId("community-rail")).toBeVisible();
 }
 async function appearance(page: Page) {
   await page.goto("/#/settings?section=appearance");

@@ -87,7 +87,7 @@ test("explicit selection persists only after a completed reply", async () => {
   assert.equal(writes, 1);
   assert.equal(result.config.model, "explicit-model");
 });
-test("a missing model keeps its machine code for the Start free ended screen", async () => {
+test("a missing model keeps its machine code for the caller", async () => {
   await assert.rejects(
     runOnboardingConnectionTest(
       config,

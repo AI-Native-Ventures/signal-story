@@ -1,0 +1,108 @@
+{
+  "needsAPerson": 5,
+  "tab": "all",
+  "who": "everyone",
+  "tabs": [
+    { "tab": "all", "count": 5 },
+    { "tab": "chats", "count": 2 },
+    { "tab": "domains", "count": 1 },
+    { "tab": "previews", "count": 1 },
+    { "tab": "queries", "count": 1 }
+  ],
+  "filters": [
+    { "who": "everyone", "count": 5 },
+    { "who": "signal_story", "count": 4 },
+    { "who": "entrepreneurs", "count": 1 }
+  ],
+  "canGiveToEntrepreneur": true,
+  "rows": [
+    {
+      "id": "need-kasi-coals",
+      "kind": "chat_handed_over",
+      "kindLabel": "Chat handed over",
+      "tone": "info",
+      "age": "2 hours",
+      "name": "Kasi Coals",
+      "summary": "Asks to pay R400 a month instead of R500.",
+      "owner": { "name": "Signal Story", "entrepreneur": false }
+    },
+    {
+      "id": "need-zodwa-hair-studio",
+      "kind": "preview_held_back",
+      "kindLabel": "Preview held back",
+      "tone": "attention",
+      "age": "1 hour",
+      "name": "Zodwa Hair Studio",
+      "summary": "Photos do not match the business.",
+      "owner": { "name": "Signal Story", "entrepreneur": false }
+    },
+    {
+      "id": "need-jozi-glass",
+      "kind": "commission_query",
+      "kindLabel": "Commission query",
+      "tone": "info",
+      "age": "1 day",
+      "name": "Jozi Glass",
+      "summary": "Thabo M. says he got the yes on his call.",
+      "owner": { "name": "Signal Story", "entrepreneur": false }
+    },
+    {
+      "id": "need-nomsa-beauty",
+      "kind": "wants_to_talk",
+      "kindLabel": "Wants to talk",
+      "tone": "info",
+      "age": "3 hours",
+      "name": "Nomsa Beauty",
+      "summary": "Pays for a person. Asks about a second branch.",
+      "owner": { "name": "Thabo M.", "entrepreneur": true }
+    },
+    {
+      "id": "need-khaya-locksmith",
+      "kind": "domain_stuck",
+      "kindLabel": "Domain stuck",
+      "tone": "attention",
+      "age": "8 days",
+      "name": "Khaya Locksmith",
+      "summary": "Cannot log in to the old address.",
+      "owner": { "name": "Signal Story", "entrepreneur": false }
+    }
+  ],
+  "selectedId": "need-kasi-coals",
+  "detail": {
+    "id": "need-kasi-coals",
+    "leadId": "lead-kasi-coals",
+    "name": "Kasi Coals",
+    "kindLabel": "Chat handed over",
+    "tone": "info",
+    "sub": "Shisa nyama, Tembisa. Thabo, 082 555 0142",
+    "phone": "082 555 0142",
+    "facts": [
+      { "value": "Signal Story", "label": "with, no entrepreneur linked" },
+      { "value": "Preview", "label": "stage" },
+      { "value": "3 times", "label": "opened the preview" },
+      { "value": "2 hours", "label": "waiting" }
+    ],
+    "transcript": [
+      {
+        "from": "owner",
+        "name": "Thabo",
+        "text": "Can I change the photos on the website?"
+      },
+      {
+        "from": "assistant",
+        "name": "Assistant",
+        "text": "Yes. Any photo can change, before or after you go live."
+      },
+      {
+        "from": "owner",
+        "name": "Thabo",
+        "text": "Can I pay R400 a month instead of R500?"
+      },
+      {
+        "from": "assistant",
+        "name": "Assistant",
+        "text": "That is not something I can decide. I have passed it to a person at Signal Story."
+      }
+    ]
+  }
+}
