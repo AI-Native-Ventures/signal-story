@@ -14,6 +14,7 @@ import type { ConnWhatsAppAddVm } from "../screens/ConnWhatsAppAdd.vm.ts";
 import { REFRESH_MS, useConnectionRow } from "./ConnPages.tsx";
 import {
   type ConnectionsServices,
+  type WhatsAppAdded,
   type WhatsAppOverview,
   useConnectionsServices,
 } from "./ConnectionsServices.tsx";
@@ -133,24 +134,38 @@ function ConnWhatsAppLoaded({
 export type ConnWhatsAppAddPageProps = {
   /** Back: the route returns to the WhatsApp page. */
   onBack?: () => void;
-  /** The code was sent. */
-  onCodeSent?: () => void;
+  /** The number was added to Colony and linked here. The page stays open to show the webhook address. */
+  onCodeSent?: (added: WhatsAppAdded | undefined) => void;
 };
 
-/** The add dialog's page: the code request goes to Colony's flow, and a refusal is shown under the number. */
+/**
+ * The add dialog's page. "Send the code" adds the typed number through Colony's endpoints and links it here; a refusal is
+ * shown under the number; when no service is wired it says so instead of doing nothing. Once the number is added the
+ * dialog moves to the test step and shows the webhook address to give Meta.
+ */
 export function ConnWhatsAppAddPage({
   onBack,
   onCodeSent,
 }: ConnWhatsAppAddPageProps) {
   const services = useConnectionsServices();
   const [refused, setRefused] = useState<string | undefined>(undefined);
+  const [added, setAdded] = useState<WhatsAppAdded | undefined>(undefined);
   if (!services) return null;
+  const done = added !== undefined;
   const vm: ConnWhatsAppAddVm = {
     steps: (["facebook", "business", "verify", "test"] as const).map(
       (id, index) => ({
         id,
         label: t(`connWhatsappAdd.step.${id}`),
-        state: index < 2 ? "done" : index === 2 ? "current" : "todo",
+        state: done
+          ? index < 3
+            ? "done"
+            : "current"
+          : index < 2
+            ? "done"
+            : index === 2
+              ? "current"
+              : "todo",
       }),
     ),
     number: "",
@@ -161,6 +176,7 @@ export function ConnWhatsAppAddPage({
       { id: "canReceive", label: t("connWhatsappAdd.check.canReceive") },
     ],
     ...(refused ? { numberError: refused } : {}),
+    ...(added ? { webhookUrl: added.webhookUrl } : {}),
   };
   return (
     <ConnWhatsAppAddScreen
@@ -169,9 +185,16 @@ export function ConnWhatsAppAddPage({
       onSendCode={(draft) => {
         setRefused(undefined);
         const send = services.api.requestWhatsappCode;
-        if (!send) return;
+        if (!send) {
+          // Never a button that does nothing: no service means the number cannot be added from here.
+          setRefused(t("connWhatsappAdd.error.noService"));
+          return;
+        }
         send(draft).then(
-          () => onCodeSent?.(),
+          (result) => {
+            setAdded(result ?? undefined);
+            onCodeSent?.(result ?? undefined);
+          },
           (error: unknown) =>
             setRefused(
               error instanceof Error && error.message

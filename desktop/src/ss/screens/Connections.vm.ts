@@ -30,6 +30,8 @@ export type ConnectionRow = {
   status: ConnectionStatus;
   /** The address registrar's balance in rand, when its last check reported one. */
   balanceRand?: number;
+  /** A note the last passing check left (for example `key_send_only`): the account works, with a caveat to read. */
+  note?: string;
 };
 
 /** The Settings, Connections screen's view model. Rows are in board order, grouped by consecutive `group`. */
@@ -50,7 +52,7 @@ export type ConnectionApiRow = {
   group: ConnectionGroupId;
   mode: ConnectionMode;
   status: ConnectionStatus;
-  detail?: { balanceRand?: unknown } | null;
+  detail?: { balanceRand?: unknown; note?: unknown } | null;
 };
 
 /** The relay's `GET /api/ss/connections` answer. */
@@ -77,6 +79,7 @@ export function connectionsVmFromApi(
     needYou: api.needYou,
     rows: api.rows.map((row) => {
       const balance = row.detail?.balanceRand;
+      const note = row.detail?.note;
       const live = row.status !== "not_connected";
       return {
         kind: row.kind,
@@ -86,6 +89,7 @@ export function connectionsVmFromApi(
         ...(live && typeof balance === "number" && balance >= 0
           ? { balanceRand: balance }
           : {}),
+        ...(live && typeof note === "string" ? { note } : {}),
       };
     }),
   };

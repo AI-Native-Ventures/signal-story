@@ -112,6 +112,16 @@ export function problemText(code: string | undefined): string {
     "number_not_connected",
     "quality_red",
     "webhook_silent",
+    "base_url_invalid",
+    "check_failed",
+    "check_crashed",
+    "no_balance",
+    "sender_missing",
+    "secret_unreadable",
+    "secrets_key_missing",
+    "not_configured",
+    "live_merchant_on_canary",
+    "signature_rejected",
   ];
   return code !== undefined && known.includes(code)
     ? t(`connDetail.problem.${code}`)

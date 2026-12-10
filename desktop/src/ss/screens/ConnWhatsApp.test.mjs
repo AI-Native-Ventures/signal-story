@@ -489,3 +489,58 @@ test("Add page: a refusal from Colony is shown and the dialog stays", async () =
   await rtl.screen.findByText("Meta says this number is already in use.");
   assert.equal(sentBack, 0);
 });
+
+test("Add page: Send the code with no service wired says so, and does not close or pretend", async () => {
+  let sentBack = 0;
+  const { ui } = mount({ list: async () => ({ rows: [] }) });
+  rtl.render(ui(mod.ConnWhatsAppAddPage, { onCodeSent: () => sentBack++ }));
+  rtl.fireEvent.change(rtl.screen.getByLabelText("Number"), {
+    target: { value: "+27 60 000 0000" },
+  });
+  rtl.fireEvent.change(rtl.screen.getByLabelText("Name people see"), {
+    target: { value: "Signal Story" },
+  });
+  await rtl.act(async () => {
+    rtl.fireEvent.click(
+      rtl.screen.getByRole("button", { name: "Send the code" }),
+    );
+  });
+  await rtl.screen.findByText(
+    "Adding a number is not available right now. Restart the app and try again.",
+  );
+  assert.equal(sentBack, 0);
+});
+
+test("Add page: an added number moves to the test step and shows the webhook address to give Meta", async () => {
+  const added = {
+    connectionId: "5195e000-0000-4000-8000-0000000000aa",
+    webhookUrl:
+      "https://api.canary.signalstory.co.za/hooks/whatsapp/5195e000-0000-4000-8000-0000000000aa",
+  };
+  const seen = [];
+  const { ui } = mount({
+    list: async () => ({ rows: [] }),
+    requestWhatsappCode: async () => added,
+  });
+  rtl.render(ui(mod.ConnWhatsAppAddPage, { onCodeSent: (a) => seen.push(a) }));
+  assert.equal(rtl.screen.queryByLabelText("Webhook address"), null);
+  rtl.fireEvent.change(rtl.screen.getByLabelText("Number"), {
+    target: { value: "+27 60 000 0000" },
+  });
+  rtl.fireEvent.change(rtl.screen.getByLabelText("Name people see"), {
+    target: { value: "Signal Story" },
+  });
+  await rtl.act(async () => {
+    rtl.fireEvent.click(
+      rtl.screen.getByRole("button", { name: "Send the code" }),
+    );
+  });
+  const field = await rtl.screen.findByLabelText("Webhook address");
+  assert.equal(field.value, added.webhookUrl);
+  assert.deepEqual(seen, [added]);
+  const current = rtl.screen
+    .getAllByRole("listitem")
+    .filter((li) => li.getAttribute("aria-current") === "step");
+  assert.equal(current.length, 1);
+  assert.equal(current[0].textContent.includes("Test message"), true);
+});

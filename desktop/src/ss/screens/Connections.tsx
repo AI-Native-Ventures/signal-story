@@ -59,6 +59,25 @@ function StatusCell({ row }: { row: ConnectionRow }) {
   }
 }
 
+/** The words for a note a passing check left. Only the notes the relay writes have words; any other is not shown. */
+function noteText(note: string | undefined): string | undefined {
+  return note === "key_send_only"
+    ? t("connDetail.note.key_send_only")
+    : undefined;
+}
+
+/** The badge, and under it the caveat when the check left one (a sending-only email key). */
+function StatusWithNote({ row }: { row: ConnectionRow }) {
+  const note = row.status === "healthy" ? noteText(row.note) : undefined;
+  if (note === undefined) return <StatusCell row={row} />;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <StatusCell row={row} />
+      <Badge tone="neutral">{note}</Badge>
+    </div>
+  );
+}
+
 /** Rows next to each other with the same group make one card, in the order given. */
 function groupsOf(rows: readonly ConnectionRow[]) {
   const groups: Array<{ id: ConnectionGroupId; rows: ConnectionRow[] }> = [];
@@ -145,7 +164,7 @@ export function ConnectionsScreen({
                     account: <b>{t(`connections.kinds.${row.kind}.name`)}</b>,
                     usedFor: t(`connections.kinds.${row.kind}.usedFor`),
                     usedBy: t(`connections.kinds.${row.kind}.usedBy`),
-                    status: <StatusCell row={row} />,
+                    status: <StatusWithNote row={row} />,
                     action: (
                       <Button
                         size="admin-34"

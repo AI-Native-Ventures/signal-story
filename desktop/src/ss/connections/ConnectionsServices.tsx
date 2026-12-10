@@ -20,6 +20,14 @@ export type WhatsAppNumberData = {
   sentToday: number;
 };
 
+/** A number that was added to Colony and linked here. */
+export type WhatsAppAdded = {
+  /** Colony's connection id (the one in the webhook address). */
+  connectionId: string;
+  /** The address to paste into Meta's webhook settings for this number. */
+  webhookUrl: string;
+};
+
 /** What the WhatsApp page reads from Colony besides the relay's connection row. */
 export type WhatsAppOverview = {
   numbers: WhatsAppNumberData[];
@@ -35,8 +43,12 @@ export type ConnectionsApi = {
   list(): Promise<ConnectionsListResponse>;
   /** Colony's WhatsApp numbers, quality, caps and the last message in (`/api/whatsapp`). */
   whatsappOverview?(): Promise<WhatsAppOverview>;
-  /** Asks Meta to send the verification code for a number (Colony's add flow). Rejects with the reason in words. */
-  requestWhatsappCode?(draft: VerifyDraft): Promise<void>;
+  /**
+   * "Send the code" on the Add page: adds the typed number to Colony and links it to Signal Story (see
+   * `createWhatsAppApi`). Resolves with the new connection and the webhook address to give Meta; rejects with the
+   * reason in words.
+   */
+  requestWhatsappCode?(draft: VerifyDraft): Promise<WhatsAppAdded>;
   /** Sends the test message from the first number. */
   sendWhatsappTest?(): Promise<void>;
 };
