@@ -1,11 +1,16 @@
 # PostgreSQL lane quarantine (ruling R95).
 #
 # These tests FAIL on develop, and no CI lane ran them before the PostgreSQL lane existed (run 48384498162 on 962fb0d: 92 of 968 failed).
-# The lane (scripts/postgres-test-run.sh) leaves exactly these out of the main run, so every other failure fails the lane, and
-# then runs only these: the lane FAILS if any of them passes. The list can only shrink: when you fix a test, delete its line
-# (the lane tells you when it starts passing); when you delete a test, delete its line.
+# The lane (scripts/postgres-test-run.sh) leaves every listed test out of its main run, so any other failure fails the lane.
+# A second run then runs only the listed tests:
+#   [fails]  must still fail there. The lane FAILS if one passes, so this list can only shrink: when you fix a test, delete
+#            its line (the lane names it when it starts passing).
+#   [flaky]  pass or fail depending on order or state. Run, never asserted. Each group says why. Fix the cause, then delete the line.
+# Every listed test must still exist: the lane fails and names a line whose test was renamed or deleted.
 # Never add a line to hide a new failure. Format: <nextest binary id> <full test name>, one per line, # starts a comment.
-# Regenerate the names from a run log with: grep "FAIL \[" log | sed -E 's/^.*\/[0-9]+\) //' | sort -u
+# Regenerate names from a run log with: grep "FAIL \[" log | sed -E 's/^.*\/[0-9]+\) //' | sort -u
+
+[fails]
 
 # api::credits_gateway::postgres_tests: 35 tests
 # Cause: Colony credits gateway (cut, ruling R80). Seen: 403 "Managed session expired or unauthorized. Restart your Colony Agent" where the test expects 200 or 503, and 403 where it expects 409. Delete the tests with the credits code.
@@ -86,15 +91,6 @@ buzz-relay api::cloud_agents::postgres_tests::bundle_rejects_secret_env
 buzz-relay api::cloud_agents::postgres_tests::bundle_seals_the_key_publishes_a_ready_head_and_refuses_stale_versions
 buzz-relay api::cloud_agents::postgres_tests::delete_removes_the_cloud_copy_for_its_owner_only
 
-# api::invites::postgres_tests: 6 tests
-# Cause: Seen: 403 where the test expects 200. Cause not diagnosed.
-buzz-relay api::invites::postgres_tests::bounded_v2_claims_publish_side_effects_only_for_joined
-buzz-relay api::invites::postgres_tests::claim_rejects_replayed_nip98_auth
-buzz-relay api::invites::postgres_tests::code_minted_for_one_community_fails_on_another
-buzz-relay api::invites::postgres_tests::join_policy_gate_end_to_end
-buzz-relay api::invites::postgres_tests::mint_validates_max_uses_and_ttl_bounds
-buzz-relay api::invites::postgres_tests::owner_mints_and_new_pubkey_claims
-
 # api::admin::postgres_tests: 4 tests
 # Cause: Seen: 409 or 404 where the test expects 200 or 409. Cause not diagnosed.
 buzz-relay api::admin::postgres_tests::cancel_route_returns_open_and_embeds_the_cancelled_action_dto
@@ -112,3 +108,17 @@ buzz-relay api::self_provisioning::postgres_tests::create_rejects_invalid_slug_o
 # api::accounts::postgres_tests: 1 tests
 # Cause: Seen: the kind-zero profile row the test reads after sign-up is missing (RowNotFound at postgres_tests.rs:627). Cause not diagnosed.
 buzz-relay api::accounts::postgres_tests::signup_stores_server_signed_profile_and_reset_check_keeps_code_for_confirmation
+
+[flaky]
+
+# api::invites::postgres_tests: 6 tests
+# Cause: order or state dependent, cause not diagnosed. In the full run on 962fb0d all six failed with 403 where the test expects 200.
+# In a run of only the quarantined tests on 130c458, code_minted_for_one_community_fails_on_another, join_policy_gate_end_to_end and
+# owner_mints_and_new_pubkey_claims passed, and the other three failed in invite_test_state ("requires reachable Postgres and
+# relay test state", invites.rs:861, 972 and 1606). Same module and fixture, so all six are treated alike.
+buzz-relay api::invites::postgres_tests::bounded_v2_claims_publish_side_effects_only_for_joined
+buzz-relay api::invites::postgres_tests::claim_rejects_replayed_nip98_auth
+buzz-relay api::invites::postgres_tests::code_minted_for_one_community_fails_on_another
+buzz-relay api::invites::postgres_tests::join_policy_gate_end_to_end
+buzz-relay api::invites::postgres_tests::mint_validates_max_uses_and_ttl_bounds
+buzz-relay api::invites::postgres_tests::owner_mints_and_new_pubkey_claims

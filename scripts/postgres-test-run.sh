@@ -76,12 +76,19 @@ if [[ "$#" -eq 0 ]]; then
   nextest_args=("${package_args[@]}" --lib --tests)
 fi
 
-# Known failures (ruling R95): .config/nextest-quarantine.txt names tests that fail on develop. The main run leaves
-# exactly those out, so any other failure fails the lane. A second run then runs only those and fails the lane if any
-# of them passes, so the list can only shrink. Cost of the second run: no compile (same binaries), one more template
-# database, and 85 tests that fail within a few seconds each, bounded to 60 s each by the postgres-quarantine profile.
+# Known failures (ruling R95): .config/nextest-quarantine.txt names tests that fail on develop, in two sections. The main
+# run leaves out every listed test, so any other failure fails the lane. A second run then runs only the listed tests.
+# [fails] tests must still fail there: the lane fails if one passes, so that list can only shrink. [flaky] tests (pass or
+# fail depending on order or state) may do either. Every listed test must be selected by that run (a renamed or deleted
+# test with its line left behind fails the lane). Cost of the second run: no compile (same binaries), one more template
+# database, and the listed tests, which fail fast, bounded to 60 s each by the postgres-quarantine profile.
 # BUZZ_POSTGRES_QUARANTINE_FILE points the lane at another list: scripts/test-postgres-quarantine.sh uses it.
-quarantine_filter="$("$repo_root/scripts/postgres-quarantine-filter.sh" ${BUZZ_POSTGRES_QUARANTINE_FILE:+"$BUZZ_POSTGRES_QUARANTINE_FILE"})"
+quarantine_filter_script="$repo_root/scripts/postgres-quarantine-filter.sh"
+quarantine_file_arg=()
+if [[ -n "${BUZZ_POSTGRES_QUARANTINE_FILE:-}" ]]; then
+  quarantine_file_arg=("$BUZZ_POSTGRES_QUARANTINE_FILE")
+fi
+quarantine_filter="$("$quarantine_filter_script" ${quarantine_file_arg[@]+"${quarantine_file_arg[@]}"})"
 
 main_filter=()
 if [[ -n "$quarantine_filter" ]]; then
@@ -98,7 +105,7 @@ cargo nextest run \
 if [[ -n "$quarantine_filter" ]]; then
   quarantine_log="$(mktemp)"
   quarantine_status=0
-  echo "--- quarantined tests: each must still fail ---"
+  echo "--- quarantined tests: [fails] must still fail, [flaky] may do either ---"
   set +e
   cargo nextest run \
     --profile postgres-quarantine \
@@ -120,20 +127,27 @@ if [[ -n "$quarantine_filter" ]]; then
       status=1
       ;;
   esac
+  # What run 2 ran, as "<binary id> <test name>" lines.
+  ran="$(sed -n -E 's/^[[:space:]]+[A-Z][A-Z-]+ +\[[^]]*\] +\( *[0-9]+\/[0-9]+\) +//p' "$quarantine_log" | sort -u)"
+  # A [fails] test that passed. A [flaky] test that passed is fine.
   passed="$(grep -E '^[[:space:]]*PASS ' "$quarantine_log" | sed -E 's/^.*\) //' | sort -u || true)"
-  if [[ -n "$passed" ]]; then
-    echo "error: quarantined tests now pass. Delete these lines from .config/nextest-quarantine.txt:" >&2
-    printf '  %s\n' "$passed" >&2
+  must_fail_but_passed="$(
+    awk 'NR == FNR { fails[$0] = 1; next } ($0 in fails)' \
+      <("$quarantine_filter_script" --entries --section fails ${quarantine_file_arg[@]+"${quarantine_file_arg[@]}"}) \
+      <(printf '%s\n' "$passed")
+  )"
+  if [[ -n "$must_fail_but_passed" ]]; then
+    echo "error: tests listed under [fails] in .config/nextest-quarantine.txt now pass. Delete these lines:" >&2
+    printf '  %s\n' "$must_fail_but_passed" >&2
     status=1
   fi
-  # Run 2 must also select every listed test of the binaries it ran: a test renamed or deleted without removing its
-  # line would otherwise drop out of the check unnoticed. A binary that run 2 did not touch at all (its package was
-  # not in this run) is skipped, as is the whole check when nothing was selected.
-  ran="$(sed -n -E 's/^[[:space:]]+[A-Z][A-Z-]+ +\[[^]]*\] +\( *[0-9]+\/[0-9]+\) +//p' "$quarantine_log" | sort -u)"
+  # Run 2 must also select every listed test (both sections) of the binaries it ran: a test renamed or deleted without
+  # removing its line would otherwise drop out of the check unnoticed. A binary that run 2 did not touch at all (its
+  # package was not in this run) is skipped, as is the whole check when nothing was selected.
   missing="$(
     awk 'NR == FNR { seen[$0] = 1; binary[$1] = 1; next } ($1 in binary) && !($0 in seen)' \
       <(printf '%s\n' "$ran") \
-      <("$repo_root/scripts/postgres-quarantine-filter.sh" --entries ${BUZZ_POSTGRES_QUARANTINE_FILE:+"$BUZZ_POSTGRES_QUARANTINE_FILE"})
+      <("$quarantine_filter_script" --entries ${quarantine_file_arg[@]+"${quarantine_file_arg[@]}"})
   )"
   if [[ -n "$missing" ]]; then
     echo "error: the quarantine run did not select these listed tests (renamed or deleted?). Fix or delete their lines in .config/nextest-quarantine.txt:" >&2
