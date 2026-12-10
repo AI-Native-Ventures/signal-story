@@ -979,8 +979,12 @@ mod postgres_tests {
     }
 
     /// Cost shapes at 10 times launch size, measured with EXPLAIN (ANALYZE, BUFFERS): 50,000
-    /// websites and previews, 500,000 events, 100,000 outbox rows. Prints each time; fails when a
-    /// user-triggered call is over 1 second or the outbox claim is over 20 ms.
+    /// websites and previews, 500,000 events, 100,000 outbox rows. Explains the REAL statements
+    /// (the SQL the functions run, shared from the SQL layer), prints each plan and time, and
+    /// fails when a plan has a Seq Scan or a user-triggered statement runs over 1 second inside
+    /// the database. The speed gate is the in-database time (R139): a wall-clock bound on a
+    /// shared CI runner measures the runner, so the only wall-clock check is a 1 second smoke
+    /// bound on the whole claim call.
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn cost_shapes_at_ten_times_launch_size() {
@@ -1009,9 +1013,20 @@ mod postgres_tests {
         // The seeded token of that preview is sha256(preview id text).
         let hash = token::hash(&token_text).to_vec();
 
-        async fn explain(db: &TestDb, name: &str, sql: &str, binds: Vec<Bind>) -> f64 {
+        enum Bind {
+            Uuid(Uuid),
+            Bytes(Vec<u8>),
+            Text(&'static str),
+            Time(DateTime<Utc>),
+            Int(i64),
+            Float(f64),
+            Ints(Vec<i64>),
+        }
+
+        /// Explain one statement with its binds in a transaction that is rolled back (so an
+        /// UPDATE leaves the data as it was). Returns the execution time in ms and the plan.
+        async fn explain(db: &TestDb, name: &str, sql: &str, binds: Vec<Bind>) -> (f64, String) {
             let mut conn = db.owner.acquire().await.unwrap();
-            // Use a transaction that is rolled back, so an UPDATE leaves the data as it was.
             let mut tx = sqlx::Acquire::begin(&mut *conn).await.unwrap();
             let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
                 "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) {sql}"
@@ -1020,6 +1035,7 @@ mod postgres_tests {
                 q = match b {
                     Bind::Uuid(v) => q.bind(v),
                     Bind::Bytes(v) => q.bind(v),
+                    Bind::Text(v) => q.bind(v),
                     Bind::Time(v) => q.bind(v),
                     Bind::Int(v) => q.bind(v),
                     Bind::Float(v) => q.bind(v),
@@ -1034,77 +1050,129 @@ mod postgres_tests {
                 .and_then(|l| l.strip_suffix(" ms"))
                 .and_then(|v| v.parse::<f64>().ok())
                 .unwrap_or(f64::MAX);
-            println!("--- {name}: {total} ms\n{}", lines.join("\n"));
-            total
-        }
-        enum Bind {
-            Uuid(Uuid),
-            Bytes(Vec<u8>),
-            Time(DateTime<Utc>),
-            Int(i64),
-            Float(f64),
-            Ints(Vec<i64>),
+            let plan = lines.join("\n");
+            println!("--- {name}: {total} ms\n{plan}");
+            (total, plan)
         }
 
         let now = Utc::now();
         let mut worst_user_ms: f64 = 0.0;
-        for (name, sql, binds) in [
+        let user_statements = [
             (
                 "resolve token (token row + preview by primary key)",
-                "SELECT t.preview_id, p.business_id, p.state, t.revoked_at \
-                 FROM ss_preview_tokens t JOIN ss_previews p ON p.id = t.preview_id \
-                 WHERE t.token_hash = $1",
+                db::LOOKUP_TOKEN_SQL.to_owned(),
                 vec![Bind::Bytes(hash)],
             ),
             (
                 "active preview of a business",
-                "SELECT id FROM ss_previews WHERE business_id = $1 AND state <> 'closed'",
+                db::active_preview_sql(),
                 vec![Bind::Uuid(business_id)],
             ),
             (
                 "count an open",
-                "UPDATE ss_previews SET open_count = open_count + 1, \
-                        first_opened_at = COALESCE(first_opened_at, $2), updated_at = $2 \
-                 WHERE id = $1 AND state IN ('sent', 'opened', 'changes_asked', 'paid')",
+                db::count_open_sql(),
                 vec![Bind::Uuid(preview_id), Bind::Time(now)],
             ),
             (
                 "events of a preview",
-                "SELECT id, preview_id, kind, at FROM ss_preview_events WHERE preview_id = $1 \
-                 ORDER BY at DESC, id DESC LIMIT $2",
+                db::EVENTS_SQL.to_owned(),
                 vec![Bind::Uuid(preview_id), Bind::Int(50)],
             ),
             (
                 "revoke all links of a preview",
-                "UPDATE ss_preview_tokens SET revoked_at = $2, revoked_reason = 'admin' \
-                 WHERE preview_id = $1 AND revoked_at IS NULL",
-                vec![Bind::Uuid(preview_id), Bind::Time(now)],
+                db::REVOKE_TOKENS_SQL.to_owned(),
+                vec![Bind::Uuid(preview_id), Bind::Text("admin"), Bind::Time(now)],
             ),
-        ] {
-            worst_user_ms = worst_user_ms.max(explain(&t, name, sql, binds).await);
+        ];
+        for (name, sql, binds) in user_statements {
+            let (ms, plan) = explain(&t, name, &sql, binds).await;
+            assert!(!plan.contains("Seq Scan"), "{name} scans a table:\n{plan}");
+            worst_user_ms = worst_user_ms.max(ms);
         }
         assert!(
             worst_user_ms < 1_000.0,
             "a user call took {worst_user_ms} ms"
         );
 
-        // The outbox claim on 100,000 rows, 1% of them due.
-        // The real statement, from the SQL layer (not a copy).
-        let claim_ms = explain(
-            &t,
-            "outbox claim (FOR UPDATE SKIP LOCKED, limit 10)",
-            &db::claim_outbox_sql(false),
+        // The outbox claim on 100,000 rows, 1% of them due: the real statements.
+        let claim_binds = || {
             vec![
                 Bind::Time(now),
                 Bind::Int(10),
-                Bind::Float(600.0),
+                Bind::Float(outbox::CLAIM_LEASE_SECS as f64),
                 Bind::Ints(outbox::BACKOFF_SECS.to_vec()),
-            ],
+            ]
+        };
+        let (claim_ms, plan) = explain(
+            &t,
+            "outbox claim (FOR UPDATE SKIP LOCKED, limit 10)",
+            &db::claim_outbox_sql(false),
+            claim_binds(),
         )
         .await;
+        assert!(
+            !plan.contains("Seq Scan"),
+            "the claim scans a table:\n{plan}"
+        );
         assert!(claim_ms < 20.0, "the outbox claim took {claim_ms} ms");
+        let (scoped_ms, plan) = explain(
+            &t,
+            "outbox claim of one website",
+            &db::claim_outbox_sql(true),
+            {
+                let mut binds = claim_binds();
+                binds.push(Bind::Uuid(
+                    sqlx::query_scalar("SELECT website_id FROM ss_website_outbox LIMIT 1")
+                        .fetch_one(&t.owner)
+                        .await
+                        .unwrap(),
+                ));
+                binds
+            },
+        )
+        .await;
+        assert!(
+            !plan.contains("Seq Scan"),
+            "the scoped claim scans a table:\n{plan}"
+        );
+        assert!(
+            scoped_ms < 1_000.0,
+            "the scoped outbox claim took {scoped_ms} ms"
+        );
+        let (fail_ms, plan) = {
+            // The row the fail statement acts on: claim one for real, in a transaction that is
+            // rolled back after the explain.
+            let mut conn = t.owner.acquire().await.unwrap();
+            let mut tx = sqlx::Acquire::begin(&mut *conn).await.unwrap();
+            let claimed = outbox::claim(&mut tx, now, 1).await.unwrap().remove(0);
+            let lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) {}",
+                db::FAIL_OUTBOX_SQL
+            )))
+            .bind(claimed.id)
+            .bind(claimed.claim_id.unwrap())
+            .bind("boom")
+            .bind(outbox::BACKOFF_SECS.to_vec())
+            .bind(now)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+            tx.rollback().await.unwrap();
+            let total = lines
+                .iter()
+                .find_map(|l| l.strip_prefix("Execution Time: "))
+                .and_then(|l| l.strip_suffix(" ms"))
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(f64::MAX);
+            let plan = lines.join("\n");
+            println!("--- outbox fail: {total} ms\n{plan}");
+            (total, plan)
+        };
+        assert!(!plan.contains("Seq Scan"), "fail scans a table:\n{plan}");
+        assert!(fail_ms < 1_000.0, "the outbox fail took {fail_ms} ms");
 
-        // And the real function, timed from the outside, on the app role.
+        // And the real function, timed from the outside, on the app role. Only a smoke bound:
+        // the speed gate is the in-database time above.
         let mut conn = t.app.acquire().await.unwrap();
         let started = Instant::now();
         let claimed = outbox::claim(&mut conn, now, 10).await.unwrap();
@@ -1114,6 +1182,9 @@ mod postgres_tests {
             claimed.len()
         );
         assert_eq!(claimed.len(), 10);
-        assert!(wall.as_millis() < 20, "outbox::claim took {wall:?}");
+        assert!(
+            wall < std::time::Duration::from_secs(1),
+            "outbox::claim took {wall:?}"
+        );
     }
 }

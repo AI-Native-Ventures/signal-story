@@ -274,17 +274,22 @@ pub async fn preview_for_update(
     .await
 }
 
+/// The SQL of [`active_preview_for_business`] (`$1` the business), shared with the cost test.
+pub fn active_preview_sql() -> String {
+    format!(
+        "SELECT {PREVIEW_COLUMNS} FROM ss_previews WHERE business_id = $1 AND state <> 'closed'"
+    )
+}
+
 /// The one active (not closed) preview of a business.
 pub async fn active_preview_for_business(
     conn: &mut PgConnection,
     business_id: Uuid,
 ) -> Result<Option<PreviewRow>, sqlx::Error> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PREVIEW_COLUMNS} FROM ss_previews WHERE business_id = $1 AND state <> 'closed'"
-    )))
-    .bind(business_id)
-    .fetch_optional(&mut *conn)
-    .await
+    sqlx::query_as(sqlx::AssertSqlSafe(active_preview_sql()))
+        .bind(business_id)
+        .fetch_optional(&mut *conn)
+        .await
 }
 
 /// Make a building preview. `None` when the business already has an active one (the partial
@@ -331,6 +336,18 @@ pub async fn move_state(
     .await
 }
 
+/// The SQL of [`count_open`] (`$1` the preview, `$2` now), shared with the cost test.
+pub fn count_open_sql() -> String {
+    format!(
+        "UPDATE ss_previews SET open_count = open_count + 1, \
+                first_opened_at = COALESCE(first_opened_at, $2), \
+                state = CASE WHEN state = 'sent' THEN 'opened' ELSE state END, \
+                updated_at = $2 \
+         WHERE id = $1 AND state IN ('sent', 'opened', 'changes_asked', 'paid') \
+         RETURNING {PREVIEW_COLUMNS}"
+    )
+}
+
 /// Count one open of a preview: `open_count` goes up by one, `first_opened_at` is set once (it
 /// never changes after the first open) and a `sent` preview becomes `opened`. Only a preview the
 /// owner could have been sent (`sent`, `opened`, `changes_asked`, `paid`) counts; any other state
@@ -340,18 +357,11 @@ pub async fn count_open(
     id: Uuid,
     now: DateTime<Utc>,
 ) -> Result<Option<PreviewRow>, sqlx::Error> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE ss_previews SET open_count = open_count + 1, \
-                first_opened_at = COALESCE(first_opened_at, $2), \
-                state = CASE WHEN state = 'sent' THEN 'opened' ELSE state END, \
-                updated_at = $2 \
-         WHERE id = $1 AND state IN ('sent', 'opened', 'changes_asked', 'paid') \
-         RETURNING {PREVIEW_COLUMNS}"
-    )))
-    .bind(id)
-    .bind(now)
-    .fetch_optional(&mut *conn)
-    .await
+    sqlx::query_as(sqlx::AssertSqlSafe(count_open_sql()))
+        .bind(id)
+        .bind(now)
+        .fetch_optional(&mut *conn)
+        .await
 }
 
 /// Count one Designer try; returns the new total, or `None` when there is no such preview.
@@ -417,20 +427,21 @@ pub async fn insert_event(
     Ok(())
 }
 
+/// The SQL of [`events`] (`$1` the preview, `$2` the limit), shared with the cost test.
+pub const EVENTS_SQL: &str = "SELECT id, preview_id, kind, at FROM ss_preview_events \
+     WHERE preview_id = $1 ORDER BY at DESC, id DESC LIMIT $2";
+
 /// The newest events of a preview, newest first, at most `limit`.
 pub async fn events(
     conn: &mut PgConnection,
     preview_id: Uuid,
     limit: i64,
 ) -> Result<Vec<EventRow>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT id, preview_id, kind, at FROM ss_preview_events WHERE preview_id = $1 \
-         ORDER BY at DESC, id DESC LIMIT $2",
-    )
-    .bind(preview_id)
-    .bind(limit)
-    .fetch_all(&mut *conn)
-    .await
+    sqlx::query_as(EVENTS_SQL)
+        .bind(preview_id)
+        .bind(limit)
+        .fetch_all(&mut *conn)
+        .await
 }
 
 // ---- tokens ---------------------------------------------------------------------------------
@@ -466,21 +477,27 @@ pub async fn insert_token(
     Ok(())
 }
 
+/// The SQL of [`lookup_token`] (`$1` the token hash), shared with the cost test.
+pub const LOOKUP_TOKEN_SQL: &str = "SELECT t.preview_id, p.business_id, p.state, t.revoked_at \
+     FROM ss_preview_tokens t JOIN ss_previews p ON p.id = t.preview_id \
+     WHERE t.token_hash = $1";
+
 /// Find a link by the hash of its token: the token row by primary key, then its preview by
 /// primary key.
 pub async fn lookup_token(
     conn: &mut PgConnection,
     token_hash: &[u8],
 ) -> Result<Option<TokenLookup>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT t.preview_id, p.business_id, p.state, t.revoked_at \
-         FROM ss_preview_tokens t JOIN ss_previews p ON p.id = t.preview_id \
-         WHERE t.token_hash = $1",
-    )
-    .bind(token_hash)
-    .fetch_optional(&mut *conn)
-    .await
+    sqlx::query_as(LOOKUP_TOKEN_SQL)
+        .bind(token_hash)
+        .fetch_optional(&mut *conn)
+        .await
 }
+
+/// The SQL of [`revoke_tokens`] (`$1` the preview, `$2` the reason, `$3` now), shared with the
+/// cost test.
+pub const REVOKE_TOKENS_SQL: &str = "UPDATE ss_preview_tokens SET revoked_at = $3, \
+        revoked_reason = $2 WHERE preview_id = $1 AND revoked_at IS NULL";
 
 /// Revoke every working link of a preview. Returns how many were revoked.
 pub async fn revoke_tokens(
@@ -489,15 +506,12 @@ pub async fn revoke_tokens(
     reason: &str,
     now: DateTime<Utc>,
 ) -> Result<u64, sqlx::Error> {
-    let done = sqlx::query(
-        "UPDATE ss_preview_tokens SET revoked_at = $3, revoked_reason = $2 \
-         WHERE preview_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(preview_id)
-    .bind(reason)
-    .bind(now)
-    .execute(&mut *conn)
-    .await?;
+    let done = sqlx::query(REVOKE_TOKENS_SQL)
+        .bind(preview_id)
+        .bind(reason)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
     Ok(done.rows_affected())
 }
 
