@@ -423,6 +423,13 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_settings', 'Signal Story is a single community; versioned admin settings')
 ON CONFLICT (table_name) DO NOTHING;
 
+-- Signal Story admins (migration 1004): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_admins',        'Signal Story is a single community; the people who run it'),
+    ('ss_admin_devices', 'Signal Story is a single community; admin device keys'),
+    ('ss_agents',        'Signal Story is a single community; the seven agents')
+ON CONFLICT (table_name) DO NOTHING;
+
 -- Signal Story activity log (migration 1003): pgschema drops the multi-branch CHECK on
 -- audit_log (it parses it away), and extended statistics are not part of the desired state, so
 -- converge both here. The statistics keep the planner right for "who and what together".

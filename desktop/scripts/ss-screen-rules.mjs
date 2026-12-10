@@ -7,6 +7,22 @@
 // Allowed: literal layout sizes (width, height, gap, padding, margin, top, left) where the board's value has no token,
 // and plain layout elements (div, main, section, form).
 
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// The hooks every area shares: desktop/src/ss/shared. They hold no markup and no colours.
+const SHARED_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../src/ss/shared",
+);
+
+/** A relative import of a file that sits directly in desktop/src/ss/shared, resolved from the importing file's folder. */
+const importsShared = (spec, dir) =>
+  dir !== undefined &&
+  spec.startsWith(".") &&
+  /\.ts$/.test(spec) &&
+  path.dirname(path.resolve(dir, spec)) === SHARED_DIR;
+
 const NAMED_COLOURS = new Set(
   `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue
 chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey
@@ -57,7 +73,9 @@ const unquote = (v) => v.trim().replace(/^["'`]|["'`]$/g, "");
 /**
  * @param {string} file name, for messages
  * @param {string} source
- * @param {{ allowImport?: (specifier: string) => boolean }} [options] allowImport: also accept a relative import the caller
+ * @param {{ allowImport?: (specifier: string) => boolean, dir?: string }} [options] dir: the absolute folder of the file, so an
+ *   import of a hook in desktop/src/ss/shared can be resolved and allowed (and one that only looks like it is refused).
+ *   allowImport: also accept a relative import the caller
  *   has checked (a Phase 6 screen imports the shared parts one folder up, such as ../AgentFrame.tsx). Without it only
  *   `./File` is accepted, as for the screens in desktop/src/ss/screens.
  * @returns {{ rule: string, line: number, message: string }[]}
@@ -91,6 +109,7 @@ export function scanScreenSource(file, source, options = {}) {
       spec === "@signal-story/ui" ||
       spec === "@signal-story/i18n" ||
       /^\.\/[A-Za-z0-9.]+\.(?:vm\.ts|tsx|ts)$/.test(spec) ||
+      importsShared(spec, options.dir) ||
       options.allowImport?.(spec) === true;
     if (!ok)
       add(

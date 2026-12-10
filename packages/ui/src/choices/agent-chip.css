@@ -1,0 +1,57 @@
+/* Agent chip (admin/ChannelNew "Agents in it"): 40 high inside its ring, so the picked 2px ring and the idle 1px ring
+   are drawn outside the 40, as the board's span is (content box). Hover, press and focus are the admin chip ones. */
+.ss-agent-chip {
+  box-sizing: content-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ss-space-8);
+  height: 2.5rem;
+  margin: 0;
+  padding: 0 var(--ss-space-12) 0 var(--ss-space-6);
+  border: var(--ss-border-hairline);
+  border-radius: var(--ss-radius-20);
+  background: var(--ss-color-surface);
+  color: var(--ss-color-muted);
+  font-family: var(--ss-font-text);
+  font-size: var(--ss-type-admin-label-size);
+  font-weight: var(--ss-type-admin-label-weight);
+  cursor: pointer;
+  appearance: none;
+}
+
+.ss-agent-chip[data-ss-state="hover"] {
+  background: var(--ss-color-fill);
+}
+
+@media (hover: hover) {
+  .ss-agent-chip:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):hover {
+    background: var(--ss-color-fill);
+  }
+}
+
+.ss-agent-chip[data-ss-state="pressed"] {
+  background: var(--ss-color-fill);
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-agent-chip:not([aria-disabled="true"], [aria-busy="true"], [aria-pressed="true"]):active {
+  background: var(--ss-color-fill);
+  transform: var(--ss-phone-button-primary-pressed-transform);
+}
+
+.ss-agent-chip:focus-visible,
+.ss-agent-chip[data-ss-state="focus"] {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-ring-offset);
+}
+
+.ss-agent-chip[aria-pressed="true"] {
+  border: 2px solid var(--ss-color-ink);
+  color: var(--ss-color-ink);
+}
+
+.ss-agent-chip[aria-disabled="true"] {
+  background: var(--ss-color-fill);
+  color: var(--ss-color-disabled);
+  cursor: not-allowed;
+}
