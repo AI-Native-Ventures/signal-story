@@ -77,6 +77,29 @@ async fn check_codes() {
     }
     let (result, _) = outscraper(Answer::json(200, json!({"nothing": true}))).await;
     assert_eq!(result, failed("unreachable"), "no readable balance");
+    // A postpaid account is billed by invoice: a zero or missing balance is fine, not "no_balance".
+    for body in [
+        json!({"balance": 0, "upcoming_invoice": {"amount_due": 1200}}),
+        json!({"balance": 0.0, "collection_method": "send_invoice"}),
+        json!({"collection_method": "charge_automatically"}),
+        json!({"account_status": "active"}),
+    ] {
+        let (result, _) = outscraper(Answer::json(200, body.clone())).await;
+        assert_eq!(
+            result,
+            CheckResult::Ok {
+                detail: json!({"postpaid": true})
+            },
+            "{body}"
+        );
+    }
+    // A prepaid account at zero is still out of money, even with an account status.
+    let (result, _) = outscraper(Answer::json(
+        200,
+        json!({"balance": 0, "account_status": "active"}),
+    ))
+    .await;
+    assert_eq!(result, failed("no_balance"));
     let (result, _) = outscraper(Answer::json(404, json!({}))).await;
     assert_eq!(result, failed("unreachable"), "an odd answer");
 
@@ -349,4 +372,14 @@ mod postgres_tests {
             assert_eq!(lines, 1, "{kind}: one activity line");
         }
     }
+}
+
+/// Guard: the Outscraper key header is marked sensitive (so a debug print of the request never shows
+/// it), and a key a header cannot carry is a rejected key rather than a panic.
+#[test]
+fn the_outscraper_key_header_is_sensitive() {
+    let header = super::connections::outscraper::key_header(KEY).expect("a header");
+    assert!(header.is_sensitive());
+    assert_eq!(header.to_str().unwrap(), KEY);
+    assert!(super::connections::outscraper::key_header("bad\nkey").is_none());
 }

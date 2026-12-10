@@ -14,8 +14,20 @@
 //! * The reply is read with a cap of 256 KiB and must be a raster image (no SVG: it can carry
 //!   script). Redirects are not followed. The call times out after 10 seconds.
 //!
+//! * One HTTP client is built when the proxy starts and shared by every fetch (connection reuse).
+//! * Logo.dev is asked with `fallback=404`, so a domain it has no logo for answers 404 (remembered
+//!   as "no logo") instead of a generated placeholder picture that would be cached for 7 days.
+//! * Concurrent misses for the same domain share one fetch (single flight): 40 rows of the same
+//!   client list ask Logo.dev once, and all 40 get the same answer. A failed fetch is shared by the
+//!   requests that were waiting on it but is not remembered afterwards.
+//!
+//! PER MACHINE. The caches, the single-flight table and the 120-a-minute allowance live in this
+//! process. The canary runs two machines, so the allowance is per machine (an admin can reach 240 a
+//! minute across both) and each machine fetches a domain once for itself. That is acceptable for a
+//! logo: the sealed token is the only shared state and nothing here is a security limit.
+//!
 //! Cost shape: a cache hit is two in-memory reads. A miss is one `ss_connections` primary key read
-//! (the sealed token) and one HTTP call. No list or scan.
+//! (the sealed token) and one HTTP call, once per domain however many ask at once. No list or scan.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -145,7 +157,26 @@ pub struct LogoState {
     found: moka::sync::Cache<String, Arc<Logo>>,
     missing: moka::sync::Cache<String, ()>,
     asked: Mutex<HashMap<Uuid, VecDeque<Instant>>>,
-    timeout: Duration,
+    /// Fetches in flight, one per domain: a second request for the same domain waits for the first.
+    flights: Mutex<HashMap<String, Arc<tokio::sync::OnceCell<Outcome>>>>,
+    /// The one client every fetch uses. `None` when it could not be built: every fetch then fails.
+    client: Option<reqwest::Client>,
+}
+
+/// What a shared fetch came to, as every waiting request sees it.
+#[derive(Clone)]
+enum Outcome {
+    Found(Arc<Logo>),
+    Missing,
+    Failed,
+}
+
+fn build_client(timeout: Duration) -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()
 }
 
 impl LogoState {
@@ -167,7 +198,8 @@ impl LogoState {
                 .time_to_live(MISSING_TTL)
                 .build(),
             asked: Mutex::new(HashMap::new()),
-            timeout: FETCH_TIMEOUT,
+            flights: Mutex::new(HashMap::new()),
+            client: build_client(FETCH_TIMEOUT),
         }
     }
 
@@ -186,7 +218,7 @@ impl LogoState {
     /// A shorter wait, for the timeout test.
     #[cfg(test)]
     pub(crate) fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
+        self.client = build_client(timeout);
         self
     }
 
@@ -227,11 +259,7 @@ async fn fetch(state: &LogoState, domain: &str) -> Fetched {
     let Some(url) = logo_url(base, domain, &token, LOGO_SIZE) else {
         return Fetched::Failed;
     };
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(state.timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-    else {
+    let Some(client) = &state.client else {
         return Fetched::Failed;
     };
     // The URL carries the token. Nothing below logs it, and a transport error is reduced to a kind.
@@ -354,26 +382,59 @@ async fn logo_route(
             "There is no logo for that address.",
         );
     }
-    match fetch(&state, &domain).await {
-        Fetched::Found(logo) => {
-            let logo = Arc::new(logo);
-            state.found.insert(domain, Arc::clone(&logo));
-            picture(&logo)
-        }
-        Fetched::Missing => {
-            state.missing.insert(domain, ());
-            refuse(
-                StatusCode::NOT_FOUND,
-                "no_logo",
-                "There is no logo for that address.",
-            )
-        }
-        Fetched::Failed => refuse(
+    match fetch_once(&state, &domain).await {
+        Outcome::Found(logo) => picture(&logo),
+        Outcome::Missing => refuse(
+            StatusCode::NOT_FOUND,
+            "no_logo",
+            "There is no logo for that address.",
+        ),
+        Outcome::Failed => refuse(
             StatusCode::BAD_GATEWAY,
             "logo_unavailable",
             "Logos are not available right now.",
         ),
     }
+}
+
+/// One fetch per domain at a time. The first request for a domain starts the fetch and fills the
+/// caches; requests that arrive while it runs wait for it and share its answer. The entry is removed
+/// when the fetch is over, so a failure is not remembered and the next request asks again.
+async fn fetch_once(state: &LogoState, domain: &str) -> Outcome {
+    let cell = match state.flights.lock() {
+        Ok(mut flights) => Arc::clone(flights.entry(domain.to_owned()).or_default()),
+        Err(_) => return Outcome::Failed,
+    };
+    let outcome = cell
+        .get_or_init(|| async {
+            // A request that was waiting behind an earlier flight may find the answer already kept.
+            if let Some(logo) = state.found.get(domain) {
+                return Outcome::Found(logo);
+            }
+            match fetch(state, domain).await {
+                Fetched::Found(logo) => {
+                    let logo = Arc::new(logo);
+                    state.found.insert(domain.to_owned(), Arc::clone(&logo));
+                    Outcome::Found(logo)
+                }
+                Fetched::Missing => {
+                    state.missing.insert(domain.to_owned(), ());
+                    Outcome::Missing
+                }
+                Fetched::Failed => Outcome::Failed,
+            }
+        })
+        .await
+        .clone();
+    if let Ok(mut flights) = state.flights.lock() {
+        if flights
+            .get(domain)
+            .is_some_and(|current| Arc::ptr_eq(current, &cell))
+        {
+            flights.remove(domain);
+        }
+    }
+    outcome
 }
 
 /// `GET /api/ss/logo?domain=`. Needs a signed-in admin (any role).

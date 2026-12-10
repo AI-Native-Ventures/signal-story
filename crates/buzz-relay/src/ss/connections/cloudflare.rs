@@ -234,7 +234,14 @@ mod tests {
             let result = check.check(Some(TOKEN), &config).await;
             assert_eq!(result, failed("zone_not_found"), "{config}");
         }
-        assert!(mock.requests().iter().all(|r| r.uri != "/zones"));
+        // The request line carries the query (`/zones?name=...`), so match the path by prefix: an exact
+        // comparison with "/zones" is true of every request and proves nothing.
+        assert!(
+            mock.requests().iter().all(|r| !r.uri.starts_with("/zones")),
+            "a zone name that is not plain was sent to Cloudflare"
+        );
+        // Only the token verification went out, once per attempt.
+        assert_eq!(mock.requests().len(), 4);
     }
 
     #[tokio::test]

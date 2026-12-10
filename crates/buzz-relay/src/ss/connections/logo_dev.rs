@@ -1,6 +1,6 @@
 //! The Logo.dev check: the token fetches a logo (P2-T33).
 //!
-//! One small logo request for a fixed domain: `GET {base}/{domain}?token={token}&size=32&format=png`.
+//! One small logo request for a fixed domain: `GET {base}/{domain}?token={token}&size=32&format=png&fallback=404`.
 //! Logo.dev takes its publishable token in the query string, so unlike the other checks this call
 //! carries the token in the URL it sends to Logo.dev. That URL is never logged, never returned and
 //! never shown (the checks keep no request text), and the logo proxy ([`crate::ss::logo`]) is the only
@@ -75,7 +75,9 @@ pub fn logo_url(base: &str, domain: &str, token: &str, size: u32) -> Option<url:
     url.query_pairs_mut()
         .append_pair("token", token)
         .append_pair("size", &size.to_string())
-        .append_pair("format", "png");
+        .append_pair("format", "png")
+        // An unknown domain answers 404 instead of a generated placeholder picture.
+        .append_pair("fallback", "404");
     Some(url)
 }
 

@@ -5,11 +5,17 @@
 //! starts no search. The reply carries `balance` (a number, in the account's currency).
 //!
 //! * 401 or 403: `key_rejected`.
-//! * 200 with a balance of zero or less: `no_balance`.
 //! * 200 with a balance above zero: healthy, and the balance is kept in `detail` (`balance`).
-//! * An outage, a timeout, a reply without a readable balance: `unreachable`.
+//! * 200 on a **postpaid** account: healthy. A postpaid account is billed by invoice, so its balance
+//!   can sit at zero or be left out while the account works. It is recognised by the account fields
+//!   Outscraper sends for it: a filled `upcoming_invoice` (a prepaid account sends an empty one), a `collection_method` of `charge_automatically`
+//!   or `send_invoice`, or an `account_status` with no `balance` at all. No balance is kept for it.
+//! * 200 on a prepaid account with a balance of zero or less: `no_balance`.
+//! * An outage, a timeout, a reply that is neither of the above (no balance and not postpaid):
+//!   `unreachable`.
 //!
-//! The key is sent only as a header, never in a URL. No redirect is followed.
+//! The key is sent only as a header (marked sensitive, so it is never printed by the HTTP client's
+//! debug output), never in a URL. No redirect is followed.
 //!
 //! Cost shape: one request per check and no database work.
 
@@ -59,6 +65,31 @@ impl OutscraperCheck {
     }
 }
 
+/// The `x-api-key` value for `key`: marked sensitive, so the HTTP client's debug output and the
+/// connection pool never print it. `None` when the key has characters a header cannot carry.
+pub(crate) fn key_header(key: &str) -> Option<reqwest::header::HeaderValue> {
+    let mut value = reqwest::header::HeaderValue::from_str(key).ok()?;
+    value.set_sensitive(true);
+    Some(value)
+}
+
+/// Whether the reply is a postpaid account's (see the module note).
+fn is_postpaid(body: &Value) -> bool {
+    // A prepaid account sends `upcoming_invoice: {}` (empty), so only a filled one counts.
+    body.get("upcoming_invoice")
+        .is_some_and(|invoice| match invoice {
+            Value::Object(fields) => !fields.is_empty(),
+            Value::Null => false,
+            _ => true,
+        })
+        || body
+            .get("collection_method")
+            .and_then(Value::as_str)
+            .is_some_and(|m| matches!(m, "charge_automatically" | "send_invoice"))
+        || (body.get("balance").is_none()
+            && body.get("account_status").and_then(Value::as_str).is_some())
+}
+
 fn failed(code: &str) -> CheckResult {
     CheckResult::Failed {
         code: code.to_owned(),
@@ -81,10 +112,15 @@ impl HealthCheck for OutscraperCheck {
         let Some(client) = probe::client(self.timeout) else {
             return failed("unreachable");
         };
+        // The key header is marked sensitive: `bearer_auth` does this for the other checks, a plain
+        // `.header` does not.
+        let Some(key_header) = key_header(key) else {
+            return failed("key_rejected");
+        };
         let reply = probe::send(
             client
                 .get(format!("{base}/profile/balance"))
-                .header("x-api-key", key),
+                .header("x-api-key", key_header),
         )
         .await;
         match reply {
@@ -98,6 +134,11 @@ impl HealthCheck for OutscraperCheck {
                 }
                 if status != 200 {
                     return failed("unreachable");
+                }
+                if is_postpaid(&body) {
+                    return CheckResult::Ok {
+                        detail: json!({ "postpaid": true }),
+                    };
                 }
                 match body.get("balance").and_then(Value::as_f64) {
                     Some(balance) if balance > 0.0 => CheckResult::Ok {

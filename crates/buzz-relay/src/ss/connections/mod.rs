@@ -193,8 +193,9 @@ impl ConnectionsState {
     }
 }
 
-/// The checks the deployed relay runs. The adapters (e-mail, PayFast, GitHub, Cloudflare,
-/// WhatsApp) add theirs here as they land; until then no account is checked.
+/// The checks the deployed relay runs: one for each account that has an adapter (Cloudflare, e-mail,
+/// GitHub, Logo.dev, Outscraper, PayFast, WhatsApp). An account with no check here is saved but never
+/// checked (the framework reports `no_check_yet` for it).
 pub fn production_checks(state: &crate::state::AppState) -> Checks {
     let pool = state.db.ss_writer_pool().clone();
     Checks::new()

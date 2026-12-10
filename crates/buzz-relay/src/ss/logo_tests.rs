@@ -273,6 +273,12 @@ async fn token_never_leaves() {
         }
     }
     let logs = String::from_utf8_lossy(&sink.0.lock().unwrap()).into_owned();
+    // The capture must have caught something, or "no token in the logs" proves nothing: the failed
+    // fetches above each log a line (with their domain and status, never the URL).
+    assert!(
+        logs.contains("logo service did not give a logo") && logs.contains("broken.co.za"),
+        "the log capture is empty or missed the fetch warnings: {logs}"
+    );
     assert!(!logs.contains(TOKEN), "a log line has the token: {logs}");
     assert!(
         !logs.contains("token="),
@@ -403,4 +409,71 @@ async fn no_token_a_slow_upstream_and_a_redirect_are_all_a_clean_502() {
         StatusCode::BAD_GATEWAY
     );
     assert!(other_mock.requests().is_empty());
+}
+
+/// Guard: Logo.dev is asked with `fallback=404`, so an unknown domain is a 404 (kept as "no logo")
+/// and never a generated placeholder that would be cached as if it were the real logo.
+#[tokio::test]
+async fn the_upstream_request_asks_for_a_404_when_there_is_no_logo() {
+    let p = proxy().await;
+    p.mock.on("GET /example.co.za", png());
+    p.get("example.co.za").await;
+    let seen = p.mock.requests();
+    assert_eq!(seen.len(), 1);
+    assert!(
+        seen[0].uri.contains("fallback=404"),
+        "the upstream URL has no fallback=404: {}",
+        seen[0].uri.replace(TOKEN, "TOKEN")
+    );
+}
+
+/// Guard: twenty requests for the same new domain at once reach Logo.dev once, and all twenty get
+/// the picture. Without the single flight all twenty would fetch before the first one filled the
+/// cache. A different domain is not held up behind it.
+#[tokio::test]
+async fn concurrent_requests_for_one_domain_share_one_fetch() {
+    let p = Arc::new(proxy().await);
+    p.mock
+        .on("GET /busy.co.za", png().after(Duration::from_millis(300)));
+    p.mock.on("GET /other.co.za", png());
+    let mut tasks = Vec::new();
+    for _ in 0..20 {
+        let p = Arc::clone(&p);
+        tasks.push(tokio::spawn(async move { p.get("busy.co.za").await }));
+    }
+    let other = p.get("other.co.za").await;
+    assert_eq!(other.status, StatusCode::OK);
+    for task in tasks {
+        let reply = task.await.expect("task");
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body, b"PNG-BYTES");
+    }
+    let busy: Vec<_> = p
+        .mock
+        .requests()
+        .into_iter()
+        .filter(|r| r.uri.starts_with("/busy.co.za"))
+        .collect();
+    assert_eq!(busy.len(), 1, "one upstream call for twenty requests");
+}
+
+/// A failed shared fetch reaches the requests that were waiting on it, and is not remembered.
+#[tokio::test]
+async fn a_failed_shared_fetch_is_not_remembered() {
+    let p = Arc::new(proxy().await);
+    p.mock.on(
+        "GET /down.co.za",
+        Answer::json(503, serde_json::json!({})).after(Duration::from_millis(200)),
+    );
+    let mut tasks = Vec::new();
+    for _ in 0..5 {
+        let p = Arc::clone(&p);
+        tasks.push(tokio::spawn(async move { p.get("down.co.za").await }));
+    }
+    for task in tasks {
+        assert_eq!(task.await.expect("task").status, StatusCode::BAD_GATEWAY);
+    }
+    assert_eq!(p.mock.requests().len(), 1);
+    p.mock.on("GET /down.co.za", png());
+    assert_eq!(p.get("down.co.za").await.status, StatusCode::OK);
 }
