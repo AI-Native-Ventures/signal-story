@@ -1,0 +1,25 @@
+{
+  "needsCount": 5,
+  "paymentId": "payment-142",
+  "business": "Jabu's Tyres",
+  "amountCents": 30000,
+  "status": "paid",
+  "purpose": {
+    "text": "First payment, 8 to 25 December",
+    "planCents": 50000,
+    "days": { "charged": 18, "of": 30 }
+  },
+  "method": { "kind": "card", "last4": "3317" },
+  "payfastReference": "1482-2291-07",
+  "invoiceNumber": "INV-000142",
+  "split": {
+    "keepsCents": 27000,
+    "commission": { "name": "Lerato K.", "percent": 10, "cents": 3000 },
+    "feeText": "[FEE]"
+  },
+  "history": [
+    { "id": "paid", "dateText": "8 Dec", "text": "Paid. Receipt sent." },
+    { "id": "live", "dateText": "8 Dec", "text": "Website set to go live." }
+  ],
+  "unrefundedCents": 30000
+}

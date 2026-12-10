@@ -26,10 +26,6 @@ import {
 import { clearChannelHeadCache } from "@/shared/api/tauriChannelHeadCache";
 import { getIdentity } from "@/shared/api/tauriIdentity";
 import { clearSavedCommunitySnapshot } from "@/features/agents/activeAgentTurnsStore";
-import {
-  clearCommunityDestinations,
-  removeCommunityDestination,
-} from "./communityNavigationStorage";
 
 export type UpdateCommunityResult =
   | { kind: "updated"; requiresReinit: boolean }
@@ -117,42 +113,6 @@ export function mergeAddedCommunity(
   );
 }
 
-/**
- * Permute `communities` so that its order matches `orderedIds`.
- *
- * - Communities whose id appears in `orderedIds` are placed first, in the
- *   order given by `orderedIds`.
- * - Communities not mentioned in `orderedIds` (e.g. added after the drag
- *   completed) are appended at the end in their original relative order.
- *
- * Pure and side-effect-free — extracted so it can be unit-tested without
- * a DOM or React.
- */
-export function applyCommunitiesOrder(
-  communities: Community[],
-  orderedIds: string[],
-): Community[] {
-  const byId = new Map(communities.map((c) => [c.id, c]));
-  const seen = new Set<string>();
-  const reordered: Community[] = [];
-
-  for (const id of orderedIds) {
-    const c = byId.get(id);
-    if (c && !seen.has(id)) {
-      reordered.push(c);
-      seen.add(id);
-    }
-  }
-
-  for (const c of communities) {
-    if (!seen.has(c.id)) {
-      reordered.push(c);
-    }
-  }
-
-  return reordered;
-}
-
 export type CommunityRemovalResult = {
   communities: Community[];
   activeId: string | null;
@@ -188,8 +148,6 @@ export type UseCommunitiesReturn = {
       Pick<Community, "name" | "relayUrl" | "token" | "pubkey" | "reposDir">
     >,
   ) => UpdateCommunityResult;
-  /** Persist a new display order for the rail. IDs not in orderedIds keep their relative position at the end. */
-  reorderCommunities: (orderedIds: string[]) => void;
 };
 
 const CommunitiesContext = createContext<UseCommunitiesReturn | null>(null);
@@ -251,7 +209,6 @@ function useCommunitiesInternal(): UseCommunitiesReturn {
   const clearCommunities = useCallback(() => {
     void forgetAllBrowserProfiles();
     clearCommunityStorage();
-    clearCommunityDestinations();
     setCommunitiesState([]);
     setActiveId(null);
   }, []);
@@ -280,7 +237,6 @@ function useCommunitiesInternal(): UseCommunitiesReturn {
           console.warn("Failed to clear persisted channel heads", error);
         });
       clearSavedCommunitySnapshot(id);
-      removeCommunityDestination(id);
       // Its browser logins and cookies leave the device with it. This covers
       // leaving a community and the stuck-community "Remove this community from
       // this device"; a refusal is recorded and retried at the next start.
@@ -352,14 +308,6 @@ function useCommunitiesInternal(): UseCommunitiesReturn {
     [activeId],
   );
 
-  const reorderCommunities = useCallback((orderedIds: string[]) => {
-    setCommunitiesState((prev) => {
-      const next = applyCommunitiesOrder(prev, orderedIds);
-      saveCommunities(next);
-      return next;
-    });
-  }, []);
-
   return {
     communities,
     activeCommunity,
@@ -370,6 +318,5 @@ function useCommunitiesInternal(): UseCommunitiesReturn {
     switchCommunity,
     reconnectCommunity,
     updateCommunity,
-    reorderCommunities,
   };
 }

@@ -1,13 +1,11 @@
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
-import { customEmojiQueryKey } from "@/features/custom-emoji/hooks";
 import type {
   TimelineMessage,
   TimelineReaction,
 } from "@/features/messages/types";
 import { reactionEmojiUrl } from "@/shared/api/customEmoji";
-import type { CustomEmoji } from "@/shared/lib/remarkCustomEmoji";
+import { NO_CUSTOM_EMOJI } from "@/shared/lib/remarkCustomEmoji";
 
 type ReactionHandler = {
   /** Reactions in chronological order (earliest first) as emitted by the formatter. */
@@ -104,7 +102,6 @@ export function useReactionHandler(
     remove: boolean,
   ) => Promise<void>,
 ): ReactionHandler {
-  const queryClient = useQueryClient();
   const [pending, setPending] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const sourceReactions = message.reactions;
@@ -135,10 +132,7 @@ export function useReactionHandler(
 
       setErrorMessage(null);
       setPending(true);
-      const emojiUrl = reactionEmojiUrl(
-        emoji,
-        queryClient.getQueryData<CustomEmoji[]>(customEmojiQueryKey),
-      );
+      const emojiUrl = reactionEmojiUrl(emoji, NO_CUSTOM_EMOJI);
       setOptimisticState((current) => {
         const baseReactions =
           current && current.sourceReactions === sourceReactions
@@ -169,14 +163,7 @@ export function useReactionHandler(
         setPending(false);
       }
     },
-    [
-      message,
-      onToggleReaction,
-      pending,
-      queryClient,
-      reactions,
-      sourceReactions,
-    ],
+    [message, onToggleReaction, pending, reactions, sourceReactions],
   );
 
   return { reactions, canToggle, pending, errorMessage, select };

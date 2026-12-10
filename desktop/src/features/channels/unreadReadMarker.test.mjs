@@ -22,11 +22,7 @@ import {
   trackSeenEvent,
   withChannelTagFallback,
 } from "./useLiveChannelUpdates.ts";
-import {
-  KIND_HUDDLE_ENDED,
-  KIND_HUDDLE_STARTED,
-  KIND_STREAM_MESSAGE,
-} from "@/shared/constants/kinds";
+import { KIND_STREAM_MESSAGE } from "@/shared/constants/kinds";
 
 function topLevel(id, createdAt) {
   return { id, createdAt, author: "a", time: "", body: "", depth: 0 };
@@ -102,25 +98,10 @@ test("notification event guard suppresses reconnect replay and stays bounded", (
   assert.deepEqual([...seen], ["event-b", "event-c"]);
 });
 
-test("huddle cards are not unread triggers in any channel", () => {
-  for (const isDmChannel of [true, false]) {
-    assert.equal(
-      isChannelUnreadTriggerKind(KIND_HUDDLE_STARTED, isDmChannel),
-      false,
-    );
-    assert.equal(
-      isChannelUnreadTriggerKind(KIND_HUDDLE_ENDED, isDmChannel),
-      false,
-    );
-  }
-});
-
-test("catch-up fetch kinds never include huddle cards", () => {
+test("catch-up fetch kinds include stream messages", () => {
   for (const channelType of ["dm", "stream"]) {
     const kinds = channelCatchUpEventKinds(channelType);
     assert.equal(kinds.includes(KIND_STREAM_MESSAGE), true);
-    assert.equal(kinds.includes(KIND_HUDDLE_STARTED), false);
-    assert.equal(kinds.includes(KIND_HUDDLE_ENDED), false);
   }
 });
 

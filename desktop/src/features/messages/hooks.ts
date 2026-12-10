@@ -40,15 +40,10 @@ import { splitOutgoingTags } from "@/features/messages/lib/imetaMediaMarkdown";
 import { alignLinkPreviewTagsWithContent } from "@/shared/lib/linkPreviewSnapshot";
 import { messageMentionPubkeys } from "@/features/messages/lib/messageMentionPubkeys";
 import { buildSentFromThreadTag } from "@/features/messages/lib/sentFromThread";
-import {
-  clearTimeoutState,
-  recordTimeoutFromRejection,
-} from "@/features/moderation/lib/timeoutStore";
 import { relayClient, setVisibleChannel } from "@/shared/api/relayClient";
-import { customEmojiQueryKey } from "@/features/custom-emoji/hooks";
 import { channelsQueryKey } from "@/features/channels/hooks";
 import { reactionEmojiUrl } from "@/shared/api/customEmoji";
-import type { CustomEmoji } from "@/shared/lib/remarkCustomEmoji";
+import { NO_CUSTOM_EMOJI } from "@/shared/lib/remarkCustomEmoji";
 import {
   addReaction,
   deleteMessage,
@@ -735,11 +730,7 @@ export function useSendMessageMutation(
         queryKey,
       };
     },
-    onError: (error, _variables, context) => {
-      // A community timeout surfaces here as the relay's `OK false` reason.
-      // Record it so the composer can show the timeout chip and block further
-      // sends until it expires; other errors fall through to the caller.
-      recordTimeoutFromRejection(error?.message);
+    onError: (_error, _variables, context) => {
       if (!context) {
         return;
       }
@@ -751,9 +742,6 @@ export function useSendMessageMutation(
       );
     },
     onSuccess: (message, _variables, context) => {
-      // An accepted send proves the write-block is lifted; clear any recorded
-      // timeout so the chip and disable state fall away immediately.
-      clearTimeoutState();
       if (!context) {
         return;
       }
@@ -779,7 +767,6 @@ export function useSendMessageMutation(
 }
 
 export function useToggleReactionMutation() {
-  const queryClient = useQueryClient();
   return useMutation<
     void,
     Error,
@@ -798,10 +785,7 @@ export function useToggleReactionMutation() {
       // Custom-emoji reaction: emoji is `:shortcode:`. Resolve its image URL
       // from the cached community palette so the kind:7 carries the NIP-30
       // `["emoji", shortcode, url]` tag. Unicode reactions resolve to no URL.
-      const emojiUrl = reactionEmojiUrl(
-        emoji,
-        queryClient.getQueryData<CustomEmoji[]>(customEmojiQueryKey),
-      );
+      const emojiUrl = reactionEmojiUrl(emoji, NO_CUSTOM_EMOJI);
       await addReaction(eventId, emoji, emojiUrl);
     },
   });

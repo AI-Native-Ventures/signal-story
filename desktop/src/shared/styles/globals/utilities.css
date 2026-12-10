@@ -52,64 +52,6 @@
     contain-intrinsic-size: auto 3.75rem;
   }
 
-  .buzz-huddle-tooltip {
-    background: hsl(
-      var(--huddle-tooltip-surface, var(--huddle-control-surface, 0 0% 20%))
-    );
-    border: 1px solid
-      hsl(
-        var(
-          --huddle-control-chevron-hover-surface,
-          var(--huddle-control-chevron-surface, 0 0% 22%)
-        ) /
-        0.72
-      );
-    box-shadow: 0 10px 22px rgb(0 0 0 / 35%);
-    color: hsl(
-      var(
-        --huddle-tooltip-foreground,
-        var(--huddle-control-foreground, 0 0% 98%)
-      )
-    );
-  }
-
-  .buzz-huddle-drawer .buzz-huddle-control-button,
-  .buzz-huddle-drawer .buzz-huddle-split-main {
-    background: hsl(var(--huddle-control-surface, var(--secondary)));
-  }
-
-  .buzz-huddle-drawer .buzz-huddle-control-button:hover,
-  .buzz-huddle-drawer .buzz-huddle-split-main:hover {
-    background: hsl(
-      var(
-        --huddle-control-hover-surface,
-        var(--huddle-control-surface, var(--secondary))
-      )
-    );
-  }
-
-  .buzz-huddle-drawer .buzz-huddle-control-button[aria-pressed="true"] {
-    background: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
-  }
-
-  .buzz-huddle-drawer .buzz-huddle-control-button[aria-pressed="true"]:hover {
-    background: hsl(var(--primary) / 90%);
-  }
-
-  .buzz-huddle-drawer .buzz-huddle-split-chevron {
-    background: hsl(var(--huddle-control-chevron-surface, var(--secondary)));
-  }
-
-  .buzz-huddle-drawer .buzz-huddle-split-chevron:hover {
-    background: hsl(
-      var(
-        --huddle-control-chevron-hover-surface,
-        var(--huddle-control-chevron-surface, var(--secondary))
-      )
-    );
-  }
-
   /*
    * Clamp HDR (gain-map) images to the standard SDR range. Some uploaded
    * avatars carry HDR gain maps, which capable displays render brighter than

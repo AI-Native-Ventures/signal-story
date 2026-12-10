@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { waitForAnimations } from "../helpers/animations";
 import { installDiscoveryImageMocks } from "../helpers/discoveryImages";
 import { answerFirstSearchWordOnly } from "./helpers/discoveryFirstWord";
-import { prepareMapShell } from "./mapShellTestSupport";
+import { installMockBridge } from "../helpers/bridge";
 
 const PROOF_DIR =
   process.env.MULTI_CITY_DISCOVERY_PROOF_DIR ??
@@ -187,19 +187,29 @@ async function installMultiCityFixture(
     await answerFirstSearchWordOnly(page);
   }
   await installDiscoveryImageMocks(page);
-  await prepareMapShell(page, {
-    cofounderEnabled: true,
-    featureEnabled: true,
-    height: scenario.height,
-    referenceWorkspaceLeadCount: scenario.referenceWorkspaceLeadCount,
-    referenceWorkspaceDiscoveryStandIn: scenario.realDiscovery
-      ? false
-      : undefined,
-    theme: scenario.dark ? "dark" : "light",
-    width: scenario.width,
+  await page.emulateMedia({ colorScheme: scenario.dark ? "dark" : "light" });
+  await page.addInitScript((dark) => {
+    window.localStorage.setItem("buzz-theme", dark ? "buzz-dark" : "buzz");
+    window.localStorage.setItem("buzz-follow-system", "false");
+  }, scenario.dark);
+  await installMockBridge(page, {
+    referenceWorkspace: true,
+    referenceWorkspaceBusinessName: "Horizon Labs",
+    ...(scenario.referenceWorkspaceLeadCount === undefined
+      ? {}
+      : { referenceWorkspaceLeadCount: scenario.referenceWorkspaceLeadCount }),
+    ...(scenario.realDiscovery
+      ? { referenceWorkspaceDiscoveryStandIn: false }
+      : {}),
   });
-  await expect(page.getByTestId("map-shell-bar")).toBeVisible();
-  await expect(page.getByTestId("cofounder-company-map")).toBeVisible();
+  await page.setViewportSize({
+    width: scenario.width,
+    height: scenario.height,
+  });
+  await page.goto("/#/discovery");
+  await expect(page.getByTestId("w10-discovery-page")).toBeVisible({
+    timeout: 15_000,
+  });
 }
 
 async function capture(page: Page, name: string) {
@@ -213,15 +223,6 @@ async function capture(page: Page, name: string) {
 
 async function openCampaignDialog(page: Page) {
   const discovery = page.getByTestId("w10-discovery-page");
-  if (!(await discovery.isVisible())) {
-    await page.getByTestId("cofounder-map-sales").click();
-    const leadFinding = page.getByTestId(
-      "cofounder-map-job-sales-lead-finding",
-    );
-    await expect(leadFinding).toBeVisible();
-    await leadFinding.click();
-    await expect(page.getByTestId("fullmap-window")).toBeVisible();
-  }
   await expect(discovery).toBeVisible();
   await discovery
     .getByRole("textbox", { name: /Search industries/ })
@@ -391,7 +392,7 @@ async function createFourCityCampaign(
 }
 
 async function exerciseFourCityGroup(page: Page, screenshotPrefix: string) {
-  await expect(page.getByTestId("fullmap-window")).toBeVisible();
+  await expect(page.getByTestId("w10-campaign-page")).toBeVisible();
   await expect(page.getByRole("tab", { name: /All cities/ })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(5);
   await assertCityTabGeometry(page, 5, true);
@@ -809,7 +810,7 @@ test("owner-sized Sales records still start the first three 500-per-city campaig
   );
 });
 
-test("the map-shell catalog opens a starting group and a single campaign", async ({
+test("the campaigns catalog opens a starting group and a single campaign", async ({
   page,
 }) => {
   await installMultiCityFixture(page, {
@@ -829,17 +830,15 @@ test("the map-shell catalog opens a starting group and a single campaign", async
 
   const groupRow = page
     .getByTestId("discovery-campaign-row")
-    .filter({ hasText: "Home furnishing prospects" });
-  await expect(groupRow).toContainText("Starting");
+    .filter({ hasText: "3 cities" });
+  await expect(groupRow).toContainText(/Starting|Searching/);
   await expect(groupRow).not.toContainText("Ended early");
   await groupRow.click();
   await expect(page.getByTestId("w10-campaign-page")).toBeVisible();
   await expect(
     page.getByRole("tablist", { name: "Campaign cities" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("tab", { name: /All cities.*Starting/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /All cities/ })).toBeVisible();
 
   await page.goBack();
   await expect(page.getByTestId("discovery-campaigns-page")).toBeVisible();

@@ -1,8 +1,6 @@
 import * as React from "react";
 import type { LucideIcon } from "lucide-react";
 
-import type { IdentityArchiveActions } from "@/features/identity-archive/hooks";
-import { ArchiveConfirmDialog } from "@/features/profile/ui/ArchiveConfirmDialog";
 import type { ManagedAgent } from "@/shared/api/types";
 import {
   AlertDialog,
@@ -17,8 +15,6 @@ import {
 import { Button, buttonVariants } from "@/shared/ui/button";
 
 export function UserProfileAgentManagementRows({
-  archiveActions,
-  canArchiveAgent,
   canDeleteAgent,
   isDeletePending,
   managedAgent,
@@ -28,8 +24,6 @@ export function UserProfileAgentManagementRows({
   onDuplicateAgent,
   onExportAgent,
 }: {
-  archiveActions: IdentityArchiveActions;
-  canArchiveAgent: boolean;
   canDeleteAgent: boolean;
   isDeletePending: boolean;
   managedAgent?: ManagedAgent;
@@ -45,7 +39,6 @@ export function UserProfileAgentManagementRows({
     !onDuplicateAgent &&
     !onExportAgent &&
     !supplementalAction &&
-    !canArchiveAgent &&
     !canDeleteAgent
   ) {
     return null;
@@ -81,9 +74,6 @@ export function UserProfileAgentManagementRows({
         />
       ) : null}
       {supplementalAction}
-      {canArchiveAgent ? (
-        <ProfileArchiveAgentRow archiveActions={archiveActions} />
-      ) : null}
       {canDeleteAgent ? (
         <ProfileDeleteAgentRow
           isPending={isDeletePending}
@@ -125,53 +115,6 @@ export function ProfileAgentActionRow({
     >
       {label}
     </button>
-  );
-}
-
-function ProfileArchiveAgentRow({
-  archiveActions,
-}: {
-  archiveActions: IdentityArchiveActions;
-}) {
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-  const isArchived = archiveActions.isArchived === true;
-  const label = archiveActions.isPending
-    ? isArchived
-      ? "Unarchiving…"
-      : "Archiving…"
-    : isArchived
-      ? "Unarchive agent"
-      : "Archive agent";
-
-  return (
-    <>
-      <ProfileAgentActionRow
-        disabled={archiveActions.isPending}
-        label={label}
-        onClick={() => {
-          if (isArchived) {
-            archiveActions.unarchive();
-            return;
-          }
-          setConfirmOpen(true);
-        }}
-        testId={
-          isArchived
-            ? "user-profile-unarchive-agent-row"
-            : "user-profile-archive-agent-row"
-        }
-      />
-      <ArchiveConfirmDialog
-        isBot
-        isPending={archiveActions.isPending}
-        onConfirm={() => {
-          archiveActions.archive();
-          setConfirmOpen(false);
-        }}
-        onOpenChange={setConfirmOpen}
-        open={confirmOpen}
-      />
-    </>
   );
 }
 
@@ -256,9 +199,6 @@ function AgentDeleteConfirmDialog({
               : "Stops any local agent process before deleting the record"}
           </li>
         </ul>
-        <p className="text-sm text-muted-foreground">
-          Archive this agent if you want to hide it instead of removing it.
-        </p>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button type="button" variant="outline">

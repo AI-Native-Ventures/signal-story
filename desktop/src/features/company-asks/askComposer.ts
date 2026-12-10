@@ -1,13 +1,10 @@
 import type { EmployeeAllowanceAction } from "@/features/power/spendModels";
-import type { AskType, HireProposal } from "./askRecords";
+import type { AskType } from "./askRecords";
 
-export type AskComposerType =
-  | AskType
-  | "hire_proposal"
-  | "money_allowance_proposal";
+export type AskComposerType = AskType | "money_allowance_proposal";
 export type AskComposerAllowancePeriod = "day" | "week" | "month";
 
-/** Editable fields for the supported ask types and typed hire proposals. */
+/** Editable fields for the supported ask types and allowance proposals. */
 export type AskComposerDraft = {
   type: AskComposerType;
   title: string;
@@ -18,12 +15,6 @@ export type AskComposerDraft = {
   decideBy: string;
   options: string;
   items: string;
-  hireRolePackId: string;
-  hireName: string;
-  hireTitle: string;
-  hireReason: string;
-  hireAllowance: string;
-  hireAllowancePeriod: "" | "day" | "week" | "month";
   moneyEmployeePubkey: string;
   moneyDuration: "" | "permanent" | "temporary";
   moneyAllowance: string;
@@ -39,14 +30,7 @@ export type AskComposerCoordinates = {
   channelId: string;
   threadRootEventId?: string;
   askId: string;
-  hireId?: string;
 };
-
-/** Existing role and runtime details used to build a typed hire proposal. */
-export type AskComposerHireContext = Pick<
-  HireProposal,
-  "rolePack" | "runtimeId" | "providerId" | "modelId"
->;
 
 /** Live employee allowance head used to prepare a versioned approval ask. */
 export type AskComposerMoneyAllowanceContext = {
@@ -69,7 +53,7 @@ export type AskCreateAction = {
     schemaVersion: 1;
     askId: string;
     type: AskType;
-    category: "general" | "hire" | "money";
+    category: "general" | "money";
     title: string;
     body?: string;
     threadRootEventId?: string;
@@ -78,8 +62,7 @@ export type AskCreateAction = {
     decideBy?: string;
     options?: Array<{ id: string; label: string }>;
     items?: Array<{ id: string; label: string }>;
-    subject?: { kind: "hire" | "companyMember"; id: string };
-    hireProposal?: HireProposal;
+    subject?: { kind: "companyMember"; id: string };
     spendAllowanceProposal?: EmployeeAllowanceAction;
   };
 };
@@ -95,12 +78,6 @@ export const EMPTY_ASK_COMPOSER_DRAFT: AskComposerDraft = {
   decideBy: "",
   options: "",
   items: "",
-  hireRolePackId: "",
-  hireName: "",
-  hireTitle: "",
-  hireReason: "",
-  hireAllowance: "",
-  hireAllowancePeriod: "",
   moneyEmployeePubkey: "",
   moneyDuration: "",
   moneyAllowance: "",
@@ -135,50 +112,11 @@ function listItems(value: string) {
 export function validateAskComposerDraft(
   draft: AskComposerDraft,
   coordinates?: Pick<AskComposerCoordinates, "channelId" | "threadRootEventId">,
-  hire?: AskComposerHireContext,
   moneyAllowance?: AskComposerMoneyAllowanceContext,
   now = new Date(),
 ): AskComposerErrors {
   const errors: AskComposerErrors = {};
-  if (draft.type === "hire_proposal") {
-    if (
-      !draft.hireRolePackId ||
-      !hire ||
-      hire.rolePack.personaId !== draft.hireRolePackId
-    ) {
-      errors.hireRolePackId = "Choose a company role pack.";
-    }
-    if (!draft.hireName.trim()) errors.hireName = "Add the proposed name.";
-    else if (draft.hireName.trim().length > 120) {
-      errors.hireName = "Use 120 characters or fewer.";
-    }
-    if (!draft.hireTitle.trim()) errors.hireTitle = "Add the job title.";
-    else if (draft.hireTitle.trim().length > 120) {
-      errors.hireTitle = "Use 120 characters or fewer.";
-    }
-    if (!draft.hireReason.trim()) {
-      errors.hireReason =
-        "A reason is required. Spaces alone are not a reason.";
-    } else if (Array.from(draft.hireReason).length > 1000) {
-      errors.hireReason = "Use 1,000 characters or fewer.";
-    }
-    if (
-      !/^\d+(?:\.\d{1,2})?$/.test(draft.hireAllowance) ||
-      Number(draft.hireAllowance) <= 0
-    ) {
-      errors.hireAllowance = "Enter a positive allowance amount.";
-    }
-    if (draft.hireAllowancePeriod !== "week") {
-      errors.hireAllowancePeriod = "Choose an available allowance period.";
-    }
-    if (
-      hire &&
-      (!hire.runtimeId.trim() ||
-        !hire.rolePack.workerMenu.includes(hire.runtimeId))
-    ) {
-      errors.hireRolePackId = "The selected role has no configured runtime.";
-    }
-  } else if (draft.type === "money_allowance_proposal") {
+  if (draft.type === "money_allowance_proposal") {
     if (!HEX_ID_PATTERN.test(draft.moneyEmployeePubkey)) {
       errors.moneyEmployeePubkey =
         "Choose an employee with a real allowance record.";
@@ -301,44 +239,16 @@ export function validateAskComposerDraft(
 export function buildAskCreateAction(
   draft: AskComposerDraft,
   coordinates: AskComposerCoordinates,
-  hire?: AskComposerHireContext,
   moneyAllowance?: AskComposerMoneyAllowanceContext,
 ): AskCreateAction {
-  const errors = validateAskComposerDraft(
-    draft,
-    coordinates,
-    hire,
-    moneyAllowance,
-  );
+  const errors = validateAskComposerDraft(draft, coordinates, moneyAllowance);
   if (Object.keys(errors).length > 0) {
     throw new Error("The ask draft is not valid.");
   }
 
-  const isHireProposal = draft.type === "hire_proposal";
   const isMoneyAllowanceProposal = draft.type === "money_allowance_proposal";
   const askType: AskType =
-    draft.type === "hire_proposal" || draft.type === "money_allowance_proposal"
-      ? "approval"
-      : draft.type;
-  let hireProposal: HireProposal | undefined;
-  if (isHireProposal) {
-    if (!hire) throw new Error("Choose an existing company role pack.");
-    hireProposal = {
-      hireId: coordinates.hireId ?? "",
-      rolePack: hire.rolePack,
-      displayName: draft.hireName.trim(),
-      title: draft.hireTitle.trim(),
-      introductionChannelId: coordinates.channelId,
-      runtimeId: hire.runtimeId,
-      ...(hire.providerId ? { providerId: hire.providerId } : {}),
-      ...(hire.modelId ? { modelId: hire.modelId } : {}),
-      weeklyAllowance: draft.hireAllowance.trim(),
-    };
-    if (!UUID_PATTERN.test(hireProposal.hireId)) {
-      throw new Error("The hire proposal coordinates are not valid.");
-    }
-  }
-
+    draft.type === "money_allowance_proposal" ? "approval" : draft.type;
   let spendAllowanceProposal: EmployeeAllowanceAction | undefined;
   if (isMoneyAllowanceProposal) {
     if (!moneyAllowance) {
@@ -388,23 +298,15 @@ export function buildAskCreateAction(
     schemaVersion: 1,
     askId: coordinates.askId,
     type: askType,
-    category: isHireProposal
-      ? "hire"
-      : isMoneyAllowanceProposal
-        ? "money"
-        : "general",
-    title: isHireProposal
-      ? draft.hireTitle.trim()
-      : isMoneyAllowanceProposal
-        ? "Allowance change request"
-        : draft.title.trim(),
-    ...(isHireProposal
-      ? { body: draft.hireReason.trim() }
-      : isMoneyAllowanceProposal
-        ? { body: draft.moneyReason.trim() }
-        : draft.body.trim()
-          ? { body: draft.body.trim() }
-          : {}),
+    category: isMoneyAllowanceProposal ? "money" : "general",
+    title: isMoneyAllowanceProposal
+      ? "Allowance change request"
+      : draft.title.trim(),
+    ...(isMoneyAllowanceProposal
+      ? { body: draft.moneyReason.trim() }
+      : draft.body.trim()
+        ? { body: draft.body.trim() }
+        : {}),
     ...(coordinates.threadRootEventId
       ? { threadRootEventId: coordinates.threadRootEventId }
       : {
@@ -416,22 +318,17 @@ export function buildAskCreateAction(
           },
         }),
     addresseePubkey: draft.addresseePubkey.toLowerCase(),
-    ...(hireProposal
+    ...(spendAllowanceProposal
       ? {
-          subject: { kind: "hire" as const, id: hireProposal.hireId },
-          hireProposal,
+          subject: {
+            kind: "companyMember" as const,
+            id: spendAllowanceProposal.employeePubkey,
+          },
+          spendAllowanceProposal,
         }
-      : spendAllowanceProposal
-        ? {
-            subject: {
-              kind: "companyMember" as const,
-              id: spendAllowanceProposal.employeePubkey,
-            },
-            spendAllowanceProposal,
-          }
-        : decideBy
-          ? { decideBy }
-          : {}),
+      : decideBy
+        ? { decideBy }
+        : {}),
     ...(draft.type === "choice"
       ? {
           options: listItems(draft.options).map((label, index) => ({

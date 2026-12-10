@@ -1,7 +1,6 @@
 import * as React from "react";
 import type { Editor } from "@tiptap/react";
 
-import type { MediaUploadController } from "@/features/messages/lib/useMediaUpload";
 import { cn } from "@/shared/lib/cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import {
@@ -36,7 +35,6 @@ export const MessageComposerToolbar = React.memo(
     editor,
     extraActions,
     formattingDisabled = false,
-    gifMediaController,
     isEmojiPickerOpen,
     isFormattingOpen,
     isSending,
@@ -76,7 +74,6 @@ export const MessageComposerToolbar = React.memo(
      * (the forum composer): the message composer draws it above the editor.
      */
     formattingDisabled?: boolean;
-    gifMediaController: Pick<MediaUploadController, "setPendingImeta">;
     isEmojiPickerOpen: boolean;
     isFormattingOpen: boolean;
     isSending: boolean;
@@ -150,8 +147,6 @@ export const MessageComposerToolbar = React.memo(
     const emojiPicker = showEmoji ? (
       <ComposerEmojiPicker
         disabled={composerDisabled || isVoiceNoteRecording}
-        gifsDisabled={hasVoiceNoteAttachment}
-        gifMediaController={gifMediaController}
         onClose={() => editor?.commands.focus()}
         onEmojiSelect={onEmojiSelect}
         onOpenChange={onEmojiPickerOpenChange}

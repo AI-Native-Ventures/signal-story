@@ -210,7 +210,7 @@ export function useCofounderPhase2Chat(activeChannel: Channel | null) {
       kind: "reject_map",
       expectedHeadEventId: head.eventId,
     });
-    await navigate({ to: "/company/map" });
+    await navigate({ to: "/" });
   }
 
   async function completeOnboarding() {

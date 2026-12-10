@@ -61,12 +61,6 @@ const ASK_TYPES: Array<{
     description: "Pass or fail",
     Icon: AskVerdictIcon,
   },
-  {
-    value: "hire_proposal",
-    label: "Hire proposal",
-    description: "Propose a new employee",
-    Icon: AskHireIcon,
-  },
 ];
 
 type AskStandardComposerProps = {

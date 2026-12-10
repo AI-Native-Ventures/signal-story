@@ -13,7 +13,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { EmojiPicker } from "@/features/custom-emoji/ui/EmojiPicker";
+import { EmojiPicker } from "@/shared/ui/EmojiPicker";
 import { MessageComposer } from "@/features/messages/ui/MessageComposer";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import type { ChannelType } from "@/shared/api/types";

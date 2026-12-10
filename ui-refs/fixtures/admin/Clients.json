@@ -1,0 +1,25 @@
+{
+  "needsCount": 5,
+  "filter": "all",
+  "counts": {
+    "all": 42,
+    "plan500": 38,
+    "plan1500": 4,
+    "addOn": 5,
+    "paymentProblem": 3,
+    "cancelling": 1
+  },
+  "search": "",
+  "filters": {},
+  "rows": [
+    { "id": "nomsa-beauty", "name": "Nomsa Beauty", "trade": "Beauty salon", "area": "Soweto", "planCents": 150000, "addOns": ["personSupport"], "paysCents": 200000, "payment": { "state": "paid" }, "joined": "Sat 5 Dec", "broughtIn": { "kind": "person", "name": "Thabo M." } },
+    { "id": "jabus-tyres", "name": "Jabu's Tyres", "trade": "Tyres", "area": "Tembisa", "planCents": 50000, "addOns": [], "paysCents": 50000, "payment": { "state": "paid" }, "joined": "Today", "broughtIn": { "kind": "source", "source": "offer" } },
+    { "id": "mama-thandis-kitchen", "name": "Mama Thandi's Kitchen", "trade": "Restaurant", "area": "Soweto", "planCents": 50000, "addOns": ["googleCare"], "paysCents": 80000, "payment": { "state": "failed", "failures": 2 }, "joined": "October", "broughtIn": { "kind": "source", "source": "offer" } },
+    { "id": "khaya-locksmith", "name": "Khaya Locksmith", "trade": "Locksmith", "area": "Vosloorus", "planCents": 50000, "addOns": [], "paysCents": 50000, "payment": { "state": "paid" }, "joined": "Fri 4 Dec", "broughtIn": { "kind": "source", "source": "friend" } },
+    { "id": "tembisa-spares", "name": "Tembisa Spares", "trade": "Car parts", "area": "Tembisa", "planCents": 50000, "addOns": [], "paysCents": 50000, "payment": { "state": "paid" }, "joined": "Fri 4 Dec", "broughtIn": { "kind": "source", "source": "website" } },
+    { "id": "sbus-car-wash", "name": "Sbu's Car Wash", "trade": "Car wash", "area": "Katlehong", "planCents": 50000, "addOns": ["wePost"], "paysCents": 100000, "payment": { "state": "paid" }, "joined": "November", "broughtIn": { "kind": "person", "name": "Lerato K." } },
+    { "id": "royal-funeral-services", "name": "Royal Funeral Services", "trade": "Funeral services", "area": "Soweto", "planCents": 150000, "addOns": [], "paysCents": 150000, "payment": { "state": "dueTomorrow" }, "joined": "October", "broughtIn": { "kind": "person", "name": "Sipho N." } },
+    { "id": "elegant-touch-upholstery", "name": "Elegant Touch Upholstery", "trade": "Upholstery", "area": "Tembisa", "planCents": 50000, "addOns": [], "paysCents": 50000, "payment": { "state": "cancelling" }, "joined": "October", "broughtIn": { "kind": "source", "source": "offer" } }
+  ],
+  "page": { "from": 1, "to": 8, "total": 42, "hasPrevious": false, "hasNext": true, "previousCursor": null, "nextCursor": "after:elegant-touch-upholstery" }
+}
