@@ -315,6 +315,41 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentHistory": {
+      "changes": {
+        "title": "Changes to its instructions"
+      },
+      "weeks": {
+        "cost": "Cost",
+        "held": "Held back",
+        "jobs": "Jobs",
+        "paid": "Owners who paid",
+        "title": "Week by week",
+        "weekOf": "Week of",
+        "without": "Without a person"
+      }
+    },
+    "agentJob": {
+      "actionFailed": "That did not go through. Try again.",
+      "facts": {
+        "askedBy": "Asked by",
+        "cost": "Cost",
+        "ranOn": "Ran on",
+        "started": "Started",
+        "title": "This job",
+        "took": "Took"
+      },
+      "openPreview": "Open the preview",
+      "runAgain": "Run it again",
+      "steps": {
+        "minutes": "{n} min",
+        "title": "What it did"
+      },
+      "used": {
+        "title": "It used"
+      },
+      "work": "Work"
+    },
     "agentProblem": {
       "actionFailed": "That did not go through. Try again.",
       "everythingElse": "Everything else",
@@ -359,6 +394,82 @@
       },
       "worksWith": {
         "title": "Works with"
+      }
+    },
+    "agentRules": {
+      "actionFailed": "That did not go through. Try again.",
+      "changes": {
+        "title": "Changes"
+      },
+      "checks": {
+        "spotCheck": "A person looks at 1 in {n}",
+        "title": "Checks before sending"
+      },
+      "editor": {
+        "addLabel": "New instruction",
+        "cancel": "Cancel",
+        "done": "Done",
+        "editLabel": "Edit instruction: {text}",
+        "empty": "Write the instruction first.",
+        "tooLong": "Use at most 500 characters."
+      },
+      "instructions": {
+        "add": "Add an instruction",
+        "edit": "Edit",
+        "title": "Instructions",
+        "version": "Version {n}"
+      },
+      "levels": {
+        "alone": "Alone",
+        "askFirst": "Ask first",
+        "groupFor": "How far it may go: {what}",
+        "never": "Never"
+      },
+      "limits": {
+        "numbersOnly": "Use numbers only",
+        "title": "Limits"
+      },
+      "mayDo": {
+        "title": "What {name} may do"
+      }
+    },
+    "agentTalk": {
+      "actionFailed": "That did not go through. Try again.",
+      "canSee": {
+        "title": "It can see"
+      },
+      "cannot": {
+        "title": "It cannot"
+      },
+      "message": "Message",
+      "placeholder": "Ask or tell {name}",
+      "quick": "Quick answers",
+      "send": "Send",
+      "thinking": "Thinking",
+      "thread": "Conversation with {name}",
+      "you": "You"
+    },
+    "agentWork": {
+      "table": {
+        "business": "Business",
+        "job": "Job",
+        "label": "Jobs",
+        "open": "Open",
+        "started": "Started",
+        "state": "State",
+        "took": "Took"
+      },
+      "tabs": {
+        "heldBack": "Held back",
+        "label": "Show jobs",
+        "today": "Today",
+        "week": "This week"
+      },
+      "tiles": {
+        "heldBack": "Held back",
+        "jobsToday": "Jobs today",
+        "usualTime": "Usual time for a preview",
+        "withoutPerson": "Finished without a person"
       }
     },
     "agentsOverview": {
