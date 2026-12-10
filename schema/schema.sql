@@ -5068,3 +5068,69 @@ INSERT INTO ss_channel_agents (channel_slug, agent_slug) VALUES
     ('money',         'support'),
     ('entrepreneurs', 'support'),
     ('entrepreneurs', 'success');
+
+-- Migration 1501: ss inbox.
+CREATE TABLE ss_inbox_threads (
+    thread_id             UUID        PRIMARY KEY,
+    channel_slug          TEXT        NOT NULL CHECK (char_length(channel_slug) BETWEEN 1 AND 64),
+    business_id           UUID,
+    title                 TEXT        NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+    state                 TEXT        NOT NULL CHECK (state IN ('waiting', 'quiet')),
+    ask_id                UUID,
+    ask_kind              TEXT        CHECK (char_length(ask_kind) BETWEEN 1 AND 64),
+    with_kind             TEXT        CHECK (with_kind IN ('signal_story', 'entrepreneur')),
+    with_entrepreneur_id  UUID,
+    waiting_since         TIMESTAMPTZ,
+    last_author           TEXT        NOT NULL CHECK (char_length(last_author) BETWEEN 1 AND 200),
+    last_preview          TEXT        NOT NULL CHECK (char_length(last_preview) <= 160),
+    last_at               TIMESTAMPTZ NOT NULL,
+    resolved_at           TIMESTAMPTZ,
+    resolved_by           TEXT        CHECK (char_length(resolved_by) BETWEEN 1 AND 200),
+    CONSTRAINT ss_inbox_threads_waiting_has_since
+        CHECK ((state = 'waiting') = (waiting_since IS NOT NULL)),
+    -- "a implies b" is written (a) <= (b) on booleans, so no CHECK needs an OR.
+    CONSTRAINT ss_inbox_threads_waiting_has_ask
+        CHECK ((state = 'waiting') <= (ask_id IS NOT NULL)),
+    CONSTRAINT ss_inbox_threads_waiting_not_resolved
+        CHECK ((state = 'waiting') <= (resolved_at IS NULL AND resolved_by IS NULL)),
+    CONSTRAINT ss_inbox_threads_entrepreneur_has_id
+        CHECK ((with_kind = 'entrepreneur') = (with_entrepreneur_id IS NOT NULL))
+);
+
+-- The waiting tab: oldest waiting first, keyset on (waiting_since, thread_id).
+CREATE INDEX ss_inbox_threads_waiting_idx
+    ON ss_inbox_threads (waiting_since, thread_id)
+    WHERE state = 'waiting';
+
+-- Done today: newest resolved first.
+CREATE INDEX ss_inbox_threads_resolved_idx
+    ON ss_inbox_threads (resolved_at DESC, thread_id DESC)
+    WHERE resolved_at IS NOT NULL;
+
+-- A channel's feed, newest first.
+CREATE INDEX ss_inbox_threads_channel_idx
+    ON ss_inbox_threads (channel_slug, last_at DESC, thread_id DESC);
+
+CREATE TABLE ss_inbox_follows (
+    thread_id   UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
+    admin_id    UUID        NOT NULL REFERENCES ss_admins (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (thread_id, admin_id)
+);
+
+-- The Following tab starts from the admin.
+CREATE INDEX ss_inbox_follows_admin_idx ON ss_inbox_follows (admin_id, thread_id);
+
+CREATE TABLE ss_inbox_checkpoint (
+    source      TEXT        PRIMARY KEY CHECK (char_length(source) BETWEEN 1 AND 64),
+    last_seq    BIGINT      NOT NULL CHECK (last_seq >= 0),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A thread is history (resolved asks are what "done today" shows), never deleted; the projector
+-- only moves rows forward. Following is undone by deleting the follow row.
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_inbox_threads',    'Signal Story single community: the inbox read model, one row per thread'),
+    ('ss_inbox_follows',    'Signal Story single community: which admin follows which thread'),
+    ('ss_inbox_checkpoint', 'Signal Story single community: how far the inbox projector has read');

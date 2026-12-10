@@ -36,6 +36,8 @@ pub use routes::routes;
 #[cfg(test)]
 mod channels_postgres_tests;
 #[cfg(test)]
+mod inbox_projector_postgres_tests;
+#[cfg(test)]
 mod scaffold_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
