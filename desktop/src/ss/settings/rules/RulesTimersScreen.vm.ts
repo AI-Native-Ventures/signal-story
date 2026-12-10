@@ -3,9 +3,12 @@
 /** Quiet owners: settings outreach.ignored_hours and calls.max_tries. */
 export type QuietValues = { quietHours: number; callTries: number };
 
-/** A failed payment: the days after day 0 at which each step happens. */
+/**
+ * A failed payment: the days after day 0 at which each step happens. `retryDays` is the setting billing.retry_days: the
+ * server sends the list of days ([1, 3, 7]); the board draws one number (3), and a single number is read as a list of one.
+ */
 export type PaymentFailsValues = {
-  retryDays: number;
+  retryDays: number | number[];
   callDays: number;
   pauseDays: number;
   downDays: number;
@@ -45,13 +48,22 @@ export type RulesTimersVm = {
   freePreviews: FreePreviewsValues;
 };
 
+/** What a Save changed in "When a payment fails": the retry days as a list, the other steps as day counts. */
+export type PaymentFailsPatch = {
+  retryDays?: number[];
+  callDays?: number;
+  pauseDays?: number;
+  downDays?: number;
+};
+
 /**
  * What one Save press changed, in one object: for each section with an edit, only the fields the person edited, with
- * parsed values. "When a payment fails" and "Posts we put up for clients" are not here: Phase 4 owns them (P4-T17) and
- * the screen draws them as the board shows them, with nothing to edit.
+ * parsed values.
  */
 export type RulesPatch = {
   quiet?: Partial<QuietValues>;
+  paymentFails?: PaymentFailsPatch;
+  posts?: Partial<PostsValues>;
   sending?: Partial<SendingValues>;
   freePreviews?: Partial<FreePreviewsValues>;
 };

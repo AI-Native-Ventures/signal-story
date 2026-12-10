@@ -1,0 +1,108 @@
+{
+  "needsCount": 5,
+  "month": "2026-12",
+  "tiles": {
+    "active": 3,
+    "joining": 1,
+    "callsWaiting": 14,
+    "oldestWaiting": "1 day",
+    "closesOneIn": 5,
+    "previousClosesOneIn": 6
+  },
+  "filter": "everyone",
+  "sort": "clients",
+  "people": [
+    {
+      "id": "thabo",
+      "name": "Thabo M.",
+      "area": "Tembisa",
+      "status": "active",
+      "statusText": "Active",
+      "waiting": 6,
+      "waitingMax": 8,
+      "waitingBusy": true,
+      "callsThisWeek": 22,
+      "closedThisMonth": 2,
+      "closesOneIn": 4,
+      "clients": 10,
+      "supports": 1,
+      "lastActive": "10 min ago",
+      "money": { "bringsInCents": 600000, "earnsCents": 100000 }
+    },
+    {
+      "id": "lerato",
+      "name": "Lerato K.",
+      "area": "Soweto",
+      "status": "active",
+      "statusText": "Active",
+      "waiting": 5,
+      "waitingMax": 8,
+      "waitingBusy": false,
+      "callsThisWeek": 18,
+      "closedThisMonth": 1,
+      "closesOneIn": 5,
+      "clients": 8,
+      "supports": 1,
+      "lastActive": "1 hour ago",
+      "money": { "bringsInCents": 500000, "earnsCents": 80000 }
+    },
+    {
+      "id": "sipho",
+      "name": "Sipho N.",
+      "area": "Vosloorus",
+      "status": "active",
+      "statusText": "Active",
+      "waiting": 3,
+      "waitingMax": 8,
+      "waitingBusy": false,
+      "callsThisWeek": 9,
+      "closedThisMonth": 1,
+      "closesOneIn": 6,
+      "clients": 4,
+      "supports": 0,
+      "lastActive": "Yesterday",
+      "money": { "bringsInCents": 200000, "earnsCents": 40000 }
+    },
+    {
+      "id": "zanele",
+      "name": "Zanele D.",
+      "area": "Katlehong",
+      "status": "joining",
+      "statusText": "Agreement not signed",
+      "waiting": null,
+      "waitingMax": 8,
+      "waitingBusy": false,
+      "callsThisWeek": 0,
+      "closedThisMonth": 0,
+      "closesOneIn": null,
+      "clients": 0,
+      "supports": 0,
+      "lastActive": "Invited 5 Dec",
+      "money": { "bringsInCents": 0, "earnsCents": 0 }
+    }
+  ],
+  "queue": {
+    "offerIgnored": 6,
+    "previewUnopened": 7,
+    "askedForPerson": 1,
+    "notGivenYet": 3,
+    "calledNoAnswer": 4,
+    "commissionQueries": 1
+  },
+  "money": {
+    "closed": { "count": 22, "percentOfClients": 52 },
+    "bringsInCents": 1300000,
+    "payout": {
+      "payDate": "2026-12-31",
+      "owedCents": 220000,
+      "commissionCents": 180000,
+      "supportCents": 40000,
+      "supportClients": 2,
+      "lines": [
+        { "id": "thabo", "name": "Thabo M.", "cents": 100000 },
+        { "id": "lerato", "name": "Lerato K.", "cents": 80000 },
+        { "id": "sipho", "name": "Sipho N.", "cents": 40000 }
+      ]
+    }
+  }
+}
