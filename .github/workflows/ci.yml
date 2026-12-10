@@ -526,7 +526,7 @@ jobs:
   # a Rust-only change has 4 jobs running at once, not 5.
   postgres-test:
     needs: [changes, rust-lint]
-    if: always() && needs.changes.outputs.postgres == 'true' && needs.rust-lint.result == 'success'
+    if: ${{ !cancelled() && needs.changes.outputs.postgres == 'true' && needs.rust-lint.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -564,7 +564,7 @@ jobs:
   # visual shards, `screens` and this at once: 5 macOS jobs is the org limit.
   desktop:
     needs: [changes, ui]
-    if: always() && needs.changes.outputs.desktop == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: ${{ !cancelled() && needs.changes.outputs.desktop == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: macos-latest
     timeout-minutes: 15
     env:
