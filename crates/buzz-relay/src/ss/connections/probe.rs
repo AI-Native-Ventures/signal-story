@@ -282,6 +282,17 @@ pub(crate) mod mock {
             }
         }
 
+        /// `body` as a picture of `content_type` (the text stands in for the bytes).
+        pub fn image(content_type: &str, body: &str) -> Self {
+            Self {
+                status: 200,
+                body: body.to_owned(),
+                delay: Duration::ZERO,
+                location: None,
+                content_type: Some(content_type.to_owned()),
+            }
+        }
+
         pub fn hang() -> Self {
             Self {
                 status: 200,

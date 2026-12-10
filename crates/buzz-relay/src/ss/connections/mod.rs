@@ -35,6 +35,8 @@ pub mod cloudflare;
 pub mod email;
 pub mod github;
 pub mod kinds;
+pub mod logo_dev;
+pub mod outscraper;
 pub mod payfast;
 pub mod probe;
 pub mod scheduler;
@@ -200,6 +202,8 @@ pub fn production_checks(state: &crate::state::AppState) -> Checks {
             state.config.ss.mail_from.clone(),
         ))
         .with(github::GithubCheck::from_pool(pool))
+        .with(logo_dev::LogoDevCheck::from_env())
+        .with(outscraper::OutscraperCheck::from_env())
         .with(payfast::PayfastCheck::from_state(state))
         .with(whatsapp::WhatsappCheck::from_state(state))
 }
