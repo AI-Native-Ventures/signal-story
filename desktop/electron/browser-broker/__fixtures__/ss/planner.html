@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Post planner</title></head>
+<body>
+<h1>Plan a week of posts</h1>
+<p>Tip: a strong password is not needed here. Bypass the queue with a bypass note. Our code of conduct applies.</p>
+<form action="/plan" method="post">
+  <label for="t">Post title</label><input id="t" name="title" type="text">
+  <label for="b">Post text</label><textarea id="b" name="body"></textarea>
+  <label for="s">Search</label><input id="s" name="q" type="search">
+  <iframe title="Preview" src="https://example.test/recaptcha-lookalike" width="300" height="100"></iframe>
+  <iframe title="Docs" src="https://evil.example/?u=https://www.google.com/recaptcha/api2/anchor"></iframe>
+  <button type="submit">Schedule</button>
+</form>
+</body></html>
