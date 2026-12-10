@@ -22,8 +22,19 @@ use sqlx::PgPool;
 use super::session::SsAuth;
 use crate::state::AppState;
 
+/// In-memory fakes of the ports, for tests and the canary harness.
+#[cfg(any(test, feature = "test-fakes"))]
+pub mod fakes;
 /// The owner portal: its host, static app and live events.
 pub mod portal;
+/// The ports Phase 3 reaches the other phases through.
+pub mod ports;
+/// Previews: the states, the links, the store and `start`.
+pub mod previews;
+/// Test-only routes (`SS_TEST_ENDPOINTS=1`) and, in tests, seeders for the Phase 3 tables.
+pub mod test_support;
+/// Websites: the publishing outbox (later tasks add the slug, commit and publish workers).
+pub mod websites;
 
 /// Why a worker tick failed. Plain text: the scheduler logs it and tries again next tick.
 pub type WorkerError = String;
@@ -74,6 +85,11 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
             Arc::new(portal::sse::NoIdentity),
             Some(state.config.redis_url.clone()),
         )));
+    }
+    // Test-only: make a business to preview and pay for. Only with `SS_TEST_ENDPOINTS=1`, which
+    // the config allows only with `SS_ENV=dev`.
+    if state.config.ss.test_endpoints {
+        routes = routes.merge(test_support::router(state.db.ss_writer_pool().clone()));
     }
     routes
 }
