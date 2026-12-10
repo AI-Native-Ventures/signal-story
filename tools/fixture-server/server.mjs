@@ -12,7 +12,7 @@
 // * Which side of sign-in the app sees follows the board: the sign-in boards (admin/SignIn, SignInSent, SignInExpired)
 //   are signed out, every other board is signed in as the fixture admin.
 //
-// Routes: GET /api/ss/me, GET /api/ss/computers/this, GET /api/ss/fixture (the board's data), POST /api/ss/auth/link,
+// Routes: GET /api/ss/me, GET /api/ss/computers/this (404 on the first-run boards, like a device with no row), GET /api/ss/fixture (the board's data), POST /api/ss/auth/link,
 // POST /api/ss/auth/exchange. Anything else under /api/ss is 404 `not_in_fixture`, so a screen that asks for more
 // than its board shows fails loudly rather than silently getting nothing.
 
@@ -42,12 +42,30 @@ const FIXTURE_ADMIN = {
   permissions: [],
 };
 
-/** The computer row this computer has on every signed-in board, so none of them lands on first run. */
+/**
+ * The computer row this computer has on every signed-in board except the first-run ones, so none of them lands on
+ * first run. It is the shape the relay's computer list gives that computer (`computer_view` in
+ * crates/buzz-relay/src/ss/computers.rs), and `GET /api/ss/computers/this` returns it.
+ */
 const FIXTURE_COMPUTER = {
   id: "00000000-0000-4000-8000-0000000000c1",
   name: "Fixture Mac",
   platform: "macos",
+  appVersion: "0.1.0",
+  buildsFolder: "",
+  buildsFolderBytes: 0,
+  lastHeartbeatAt: "2026-01-01T00:00:00Z",
+  linkedAt: "2026-01-01T00:00:00Z",
+  online: true,
+  role: "standing_by",
+  agents: [],
+  ai: null,
+  thisComputer: true,
+  jobsWaiting: 0,
 };
+
+/** The boards drawn before this device has a computer row: the relay answers 404 not_found there. */
+const NO_COMPUTER_BOARD = /^admin\/FirstRun/;
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -157,6 +175,11 @@ export async function startFixtureServer({ board, env = process.env }) {
       if (method === "GET" && url.pathname === "/api/ss/computers/this") {
         if (!signed || signedOut) {
           fail(response, 401, "not_signed_in", "Sign in to continue.");
+          return;
+        }
+        if (NO_COMPUTER_BOARD.test(board)) {
+          // The relay's ApiError::not_found.
+          fail(response, 404, "not_found", "There is nothing there.");
           return;
         }
         send(response, 200, FIXTURE_COMPUTER);
