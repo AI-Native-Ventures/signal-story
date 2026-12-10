@@ -32,7 +32,10 @@ export function LimitsCard({ rows, fieldError, onLimit }: LimitsCardProps) {
     <Card title={t("p6.agentRules.limits.title")}>
       {rows.map((row) => (
         <div key={row.key} style={ROW}>
-          <span style={LABEL}>{row.label}</span>
+          {/* The field's own name says it; the words beside it are for the eye, so a screen reader does not stop on them twice. */}
+          <span aria-hidden="true" style={LABEL}>
+            {row.label}
+          </span>
           <WithUnit unit={row.unit}>
             <NumberField
               ariaLabel={row.label}

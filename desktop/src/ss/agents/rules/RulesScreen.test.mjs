@@ -422,6 +422,57 @@ test("Cancel and Done act from their own press even when the browser reports no 
   ]);
 });
 
+test("a right-click in the field does not leave the press stuck: clicking away still commits", async () => {
+  for (const [name, press] of [
+    // A right-click goes down inside the editor and its mouseup is lost to the context menu.
+    ["right button", (field, t) => t.fireEvent.mouseDown(field, { button: 2 })],
+    // A primary press whose mouseup is lost because a context menu opened over it.
+    [
+      "primary button then a context menu",
+      (field, t) => {
+        t.fireEvent.mouseDown(field, { button: 0 });
+        t.fireEvent.contextMenu(field);
+      },
+    ],
+  ]) {
+    const log = [];
+    const t = await show({ vm: clean(), onChange: (c) => log.push(c) });
+    t.fireEvent.click(t.screen.getByRole("link", { name: `Edit ${FIRST}` }));
+    const field = t.screen.getByRole("textbox", {
+      name: `Edit instruction: ${FIRST}`,
+    });
+    t.fireEvent.change(field, { target: { value: "Right-clicked." } });
+    press(field, t);
+    t.fireEvent.blur(field, { relatedTarget: null });
+    assert.deepEqual(
+      log,
+      [{ kind: "instruction", id: "instr-1", text: "Right-clicked." }],
+      name,
+    );
+    t.cleanup();
+  }
+});
+
+test("the press is also let go when the window loses focus or the pointer is cancelled", async () => {
+  for (const release of [
+    () => window.dispatchEvent(new window.Event("blur")),
+    () => document.dispatchEvent(new window.Event("pointercancel")),
+  ]) {
+    const log = [];
+    const t = await show({ vm: clean(), onChange: (c) => log.push(c) });
+    t.fireEvent.click(t.screen.getByRole("link", { name: `Edit ${FIRST}` }));
+    const field = t.screen.getByRole("textbox", {
+      name: `Edit instruction: ${FIRST}`,
+    });
+    t.fireEvent.change(field, { target: { value: "Let go." } });
+    t.fireEvent.mouseDown(field, { button: 0 });
+    release();
+    t.fireEvent.blur(field, { relatedTarget: null });
+    assert.equal(log.length, 1);
+    t.cleanup();
+  }
+});
+
 test("an edit in progress survives the parent sending an equal model", async () => {
   const t = await show({ vm: clean() });
   t.fireEvent.click(t.screen.getByRole("link", { name: `Edit ${FIRST}` }));
@@ -518,6 +569,21 @@ test("a message the server sent shows under its field, blocks Save and goes when
   );
   t.fireEvent.change(field, { target: { value: "R70" } });
   assert.equal(t.screen.queryByText("That is more than the daily cap."), null);
+});
+
+test("a limit field has one accessible name and its visible label is not a second stop", async () => {
+  const t = await show({ vm: clean() });
+  const vm = clean();
+  for (const row of vm.limits) {
+    // Exactly one control carries the name, and it is the field.
+    const named = t.screen.getAllByRole("textbox", { name: row.label });
+    assert.equal(named.length, 1, row.label);
+    // The words drawn beside it are hidden from assistive technology: no text node outside the field answers to the name.
+    const echoes = t.screen
+      .queryAllByText(row.label)
+      .filter((el) => el.getAttribute("aria-hidden") !== "true");
+    assert.deepEqual(echoes, [], row.label);
+  }
 });
 
 test("each check and the spot check is a switch that reports", async () => {

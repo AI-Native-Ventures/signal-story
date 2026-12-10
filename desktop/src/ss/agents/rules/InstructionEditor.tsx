@@ -58,7 +58,7 @@ export function InstructionEditor({
   onClose,
 }: InstructionEditorProps) {
   const root = useRef<HTMLDivElement>(null);
-  // True while a mouse press that began inside the editor is down: the field then loses focus to the button being pressed
+  // True while a primary-button press that began inside the editor is down: the field then loses focus to the button being pressed
   // (or to nothing, in engines that do not focus a button on click), and that is not the person leaving the editor.
   const pressing = useRef(false);
   // The editor has been closed: a late blur must not commit again.
@@ -72,14 +72,21 @@ export function InstructionEditor({
   });
   const { text, setText } = committed;
 
-  // Focus the field when the editor opens; clear the press flag whenever the mouse is let go anywhere.
+  // Focus the field when the editor opens. The press flag is let go by anything that ends or abandons a press: the button coming
+  // up, the pointer being cancelled, a context menu opening (its mouseup never reaches the page), the window losing focus.
   useEffect(() => {
     root.current?.querySelector("textarea")?.focus();
     const release = () => {
       pressing.current = false;
     };
-    document.addEventListener("mouseup", release, true);
-    return () => document.removeEventListener("mouseup", release, true);
+    const events = ["mouseup", "pointerup", "pointercancel", "contextmenu"];
+    for (const name of events) document.addEventListener(name, release, true);
+    window.addEventListener("blur", release);
+    return () => {
+      for (const name of events)
+        document.removeEventListener(name, release, true);
+      window.removeEventListener("blur", release);
+    };
   }, []);
 
   const tooLong = text.length > INSTRUCTION_MAX;
@@ -151,8 +158,9 @@ export function InstructionEditor({
       style={EDITOR}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
-      onMouseDownCapture={() => {
-        pressing.current = true;
+      onMouseDownCapture={(event) => {
+        // Only the primary button is a press that ends in a click; a right-click's mouseup can be lost to its menu.
+        if (event.button === 0) pressing.current = true;
       }}
     >
       <TextArea
