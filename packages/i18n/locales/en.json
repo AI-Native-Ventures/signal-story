@@ -1615,5 +1615,23 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "previews": {
+    "group": {
+      "building": "Building",
+      "change_asked": "Change asked",
+      "held_back": "Held back",
+      "opened": "Opened",
+      "sent_not_opened": "Sent, not opened",
+      "with_entrepreneur": "With an entrepreneur"
+    },
+    "random": "Check a random preview",
+    "stats": {
+      "built": "Built this week",
+      "heldBack": "Held back",
+      "opened": "Opened",
+      "paidAfterOpening": "Paid after opening"
+    },
+    "title": "Previews"
   }
 }
