@@ -48,6 +48,8 @@ pub mod settings;
 pub mod socket_guard;
 /// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
 pub mod test_endpoints;
+/// Test mode (agents work, nothing leaves) and the test clock (dev and canary only).
+pub mod testmode;
 
 #[cfg(test)]
 mod activity_postgres_tests;
@@ -73,3 +75,5 @@ mod p4_schema_postgres_tests;
 mod settings_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod testmode_postgres_tests;

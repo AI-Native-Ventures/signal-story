@@ -887,6 +887,30 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         info!("Signal Story job lease sweep started");
     }
 
+    // Signal Story test clock (dev and canary with SS_TEST_CLOCK on only): load the stored offsets
+    // now, then keep them current so another machine's change reaches this one.
+    if let Some(test_clock) = state.test_clock.clone() {
+        let clock_pool = state.db.ss_writer_pool().clone();
+        if let Err(error) = test_clock.refresh(&clock_pool).await {
+            tracing::warn!(error = %error, "Signal Story test clock could not load its offsets");
+        }
+        let cancel = state.community_revalidator_cancel.clone();
+        tokio::spawn(run_periodic_until_cancelled(
+            buzz_relay::ss::testmode::REFRESH_EVERY,
+            cancel,
+            move || {
+                let pool = clock_pool.clone();
+                let test_clock = Arc::clone(&test_clock);
+                async move {
+                    if let Err(error) = test_clock.refresh(&pool).await {
+                        tracing::warn!(error = %error, "Signal Story test clock refresh failed");
+                    }
+                }
+            },
+        ));
+        info!("Signal Story test clock started");
+    }
+
     // Cloud agents: durable journal of Fly operations (idle without a host).
     buzz_relay::cloud_agents::ops::spawn_ops_worker(Arc::clone(&state));
     buzz_relay::cloud_agents::reconcile::spawn_reconciler(Arc::clone(&state));

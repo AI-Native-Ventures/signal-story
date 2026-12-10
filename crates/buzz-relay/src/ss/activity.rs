@@ -187,6 +187,7 @@ pub async fn record(conn: &mut PgConnection, entry: Entry<'_>) -> Result<i64, Ac
     // Each later phase's module lists its own actions beside its code and is named here.
     if !ACTIONS.contains(&entry.action)
         && !super::jobs::ACTIONS.contains(&entry.action)
+        && !super::testmode::ACTIONS.contains(&entry.action)
     {
         return Err(ActivityError::UnknownAction(entry.action.to_owned()));
     }
