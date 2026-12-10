@@ -3,11 +3,9 @@ import { useLocation } from "@tanstack/react-router";
 import * as React from "react";
 import { SidebarDndContext } from "@/features/sidebar/ui/SidebarDnd";
 
-import { AddCommunityDialog } from "@/features/communities/ui/AddCommunityDialog";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { ColonyField } from "@/shared/ui/ColonyField";
 import { SettingsIcon } from "@/shared/ui/colonyIcons";
-import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useDeferredLoad } from "@/shared/hooks/useDeferredStartup";
 import {
   useChannelSections,
@@ -87,20 +85,16 @@ import {
 } from "@protected-feature-components";
 
 export function AppSidebar({
-  addCommunityPrefill,
   activeCommunity,
   channels,
   currentPubkey,
   fallbackDisplayName,
   homeBadgeCount,
-  workspaceDialogMode,
   onBackgroundClick,
-  isAddCommunityOpen,
   isLoading,
   isCreatingChannel,
   profile,
   relayConnectionCard,
-  selfPresenceStatus,
   showSidebarCollapseButton,
   errorMessage,
   selectedChannelId,
@@ -109,12 +103,7 @@ export function AppSidebar({
   unreadChannelIds,
   highPriorityUnreadChannelIds,
   previewActivityChannelIds,
-  communities,
-  onAddCommunity,
-  onAddCommunityOpenChange,
   onCreateChannel,
-  onOpenWorkspaceDialog,
-  onOpenWorkspaceSettings,
   onSendFeedback,
   onHideDm,
   onMarkChannelUnread,
@@ -132,13 +121,6 @@ export function AppSidebar({
   searchChannels,
   searchFocusRequests,
   onSelectSettings,
-  onSetPresenceStatus,
-  onSetUserStatus,
-  onClearUserStatus,
-  onSwitchCommunity,
-  onRemoveWorkspace,
-  selfUserStatus,
-  isPresencePending,
   onNewMessage,
   isCreateChannelOpen: isCreateChannelOpenProp,
   onCreateChannelOpenChange,
@@ -521,9 +503,7 @@ export function AppSidebar({
       className="app-sidebar-full-shell !z-[100] !border-r-0"
       collapsible="icon"
       data-colony-workspace-route={
-        selectedView === "today" ||
-        selectedView === "channel" ||
-        selectedView === "pins"
+        selectedView === "today" || selectedView === "channel"
           ? "true"
           : undefined
       }
@@ -544,32 +524,17 @@ export function AppSidebar({
         <ColonyField />
         <AppSidebarPinnedHeader
           activeWorkspace={activeCommunity}
-          workspaces={communities}
           channelLabels={dmChannelLabels}
           currentPubkey={currentPubkey}
           currentChannelId={
             selectedView === "channel" ? selectedChannelId : null
           }
           onBrowseChannels={onBrowseChannels}
-          onCopyWorkspaceLink={() => {
-            if (activeCommunity) {
-              copyTextToClipboard(
-                activeCommunity.relayUrl,
-                "Workspace link copied.",
-              );
-            }
-          }}
-          onCreateWorkspace={() => onOpenWorkspaceDialog("create")}
           onCreateAgent={onCreateAgent}
           onCreateChannel={handleOpenCreateChannel}
           onOpenDm={onOpenDm}
           onOpenSearchResult={onOpenSearchResult}
-          onInvitePeople={() => onSelectSettings("community-members")}
-          onJoinWorkspace={() => onOpenWorkspaceDialog("join")}
-          onOpenWorkspaceSettings={onOpenWorkspaceSettings}
-          onRemoveWorkspace={onRemoveWorkspace}
           onSelectChannel={onSelectChannel}
-          onSwitchWorkspace={onSwitchCommunity}
           searchChannels={searchChannels}
           searchFocusRequest={searchFocusRequests[0]}
           showSidebarCollapseButton={showSidebarCollapseButton}
@@ -931,16 +896,10 @@ export function AppSidebar({
             ) : null}
             <div className="colony-sidebar-footer-row">
               <SidebarProfileCard
-                isPresencePending={isPresencePending}
                 onOpenSettings={onSelectSettings}
                 onSendFeedback={onSendFeedback}
-                onSetPresenceStatus={onSetPresenceStatus}
-                onSetUserStatus={onSetUserStatus}
-                onClearUserStatus={onClearUserStatus}
                 profile={profile}
                 resolvedDisplayName={resolvedDisplayName}
-                selfPresenceStatus={selfPresenceStatus}
-                selfUserStatus={selfUserStatus}
               />
               <button
                 aria-label="Settings"
@@ -971,15 +930,6 @@ export function AppSidebar({
           }
         }}
         onCreate={handleCreateFromDialog}
-      />
-
-      <AddCommunityDialog
-        mode={workspaceDialogMode}
-        onOpenWorkspaceDialog={onOpenWorkspaceDialog}
-        prefill={addCommunityPrefill}
-        onOpenChange={onAddCommunityOpenChange ?? (() => {})}
-        onSubmit={onAddCommunity}
-        open={isAddCommunityOpen ?? false}
       />
 
       <CreateSectionDialog

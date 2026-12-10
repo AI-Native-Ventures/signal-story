@@ -22,7 +22,6 @@ import { WorkAreaFileTab } from "./tabs/WorkAreaFileTab";
 import { WorkAreaFilesTab } from "./tabs/WorkAreaFilesTab";
 import { WorkAreaKnowledgeTab } from "./tabs/WorkAreaKnowledgeTab";
 import { WorkAreaDesignTab } from "./tabs/WorkAreaDesignTab";
-import { WorkAreaTerminalTab } from "./tabs/WorkAreaTerminalTab";
 import {
   WorkAreaWhatsAppTab,
   WhatsAppUnreadBadge,
@@ -104,8 +103,10 @@ const DEFINITIONS: Record<WorkAreaTabKind, WorkAreaTabDefinition> = {
     kind: "terminal",
     label: "Terminal",
     icon: TerminalTabIcon,
-    available: true,
-    Panel: WorkAreaTerminalTab,
+    // The terminal was removed in the first cut. The kind stays in the type so
+    // persisted snapshots and the tab store keep working, but it is never offered.
+    available: false,
+    Panel: () => null,
   },
   files: {
     kind: "files",

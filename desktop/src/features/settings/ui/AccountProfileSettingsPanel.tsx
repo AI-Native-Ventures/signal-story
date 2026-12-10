@@ -3,21 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useCommunities } from "@/features/communities/useCommunities";
 import { useMyRelayMembershipQuery } from "@/features/community-members/hooks";
-import { usePresenceQuery } from "@/features/presence/hooks";
 import {
   useProfileQuery,
   useUpdateProfileMutation,
 } from "@/features/profile/hooks";
-import {
-  useSetUserStatusMutation,
-  useUserStatusQuery,
-  visibleUserStatus,
-} from "@/features/user-status/hooks";
-import { SetStatusDialog } from "@/features/user-status/ui/SetStatusDialog";
-import {
-  DEFAULT_USER_STATUS_EMOJI,
-  StatusEmoji,
-} from "@/features/user-status/ui/StatusEmoji";
 import { getAccountAuthClient } from "@/features/onboarding/accountAuthAdapter";
 import { WorkspaceMark } from "@/features/communities/ui/WorkspaceMark";
 import { ProfileAvatar } from "@/features/profile/ui/ProfileAvatar";
@@ -31,7 +20,6 @@ import {
 } from "../lib/timezonePreference";
 import type { SettingsSection } from "./SettingsPanels";
 import { membershipRoleLabel } from "./membershipRoleLabel";
-import { StatusFaceIcon } from "./settingsIcons";
 
 type AccountProfileSettingsPanelProps = {
   avatarSaved?: boolean;
@@ -53,11 +41,6 @@ export function AccountProfileSettingsPanel({
   const identityQuery = useIdentityQuery();
   const membershipQuery = useMyRelayMembershipQuery();
   const pubkey = identityQuery.data?.pubkey?.toLowerCase() ?? "";
-  const statusQuery = useUserStatusQuery(pubkey ? [pubkey] : []);
-  const presenceQuery = usePresenceQuery(pubkey ? [pubkey] : [], {
-    enabled: pubkey.length > 0,
-  });
-  const setUserStatus = useSetUserStatusMutation(pubkey);
   const accountQuery = useQuery({
     queryKey: accountQueryKey,
     queryFn: () => getAccountAuthClient().getAccount(),
@@ -68,7 +51,6 @@ export function AccountProfileSettingsPanel({
   const profileName =
     profileQuery.data?.displayName ?? fallbackDisplayName ?? "";
   const [nameDraft, setNameDraft] = React.useState(profileName);
-  const [statusDialogOpen, setStatusDialogOpen] = React.useState(false);
   const dirtyRef = React.useRef(false);
   const savedZone = readTimeZonePreference(pubkey || undefined);
   const [zoneDraft, setZoneDraft] = React.useState(
@@ -79,14 +61,11 @@ export function AccountProfileSettingsPanel({
     setZoneDraft(savedZone ?? detectedTimeZone());
   }, [savedZone]);
   const zones = React.useMemo(() => timeZoneOptions(zoneDraft), [zoneDraft]);
-  const status = visibleUserStatus(statusQuery.data?.[pubkey]);
-  const presence = presenceQuery.data?.[pubkey] ?? "online";
   const membershipRole = membershipRoleLabel(membershipQuery.data?.role);
   const isLoading =
     profileQuery.isLoading ||
     identityQuery.isLoading ||
     membershipQuery.isLoading ||
-    statusQuery.isLoading ||
     accountQuery.isLoading;
 
   React.useEffect(() => {
@@ -151,12 +130,6 @@ export function AccountProfileSettingsPanel({
                 pubkey={profileQuery.data?.pubkey}
                 testId="account-profile-avatar"
               />
-              <span
-                aria-label={presence}
-                className="cs-presence-dot"
-                data-presence={presence}
-                role="img"
-              />
               <span className="sr-only">{initials}</span>
             </span>
             <div className="cs-photo-copy">
@@ -217,32 +190,6 @@ export function AccountProfileSettingsPanel({
                 type="button"
               >
                 Change your sign-in email
-              </button>
-            </div>
-
-            <div className="cs-field">
-              <span className="cs-label" id="account-profile-status-label">
-                Status
-              </span>
-              <button
-                aria-labelledby="account-profile-status-label account-profile-status"
-                className="cs-status-field"
-                data-has-status={status ? "true" : undefined}
-                data-testid="account-profile-status"
-                id="account-profile-status"
-                onClick={() => setStatusDialogOpen(true)}
-                type="button"
-              >
-                {status ? (
-                  <StatusEmoji
-                    className="size-4.5 shrink-0 text-base"
-                    showTitle={false}
-                    value={status.emoji || DEFAULT_USER_STATUS_EMOJI}
-                  />
-                ) : (
-                  <StatusFaceIcon size={18} />
-                )}
-                <span>{status?.text || "Set a status"}</span>
               </button>
             </div>
 
@@ -358,20 +305,6 @@ export function AccountProfileSettingsPanel({
           </button>
         </div>
       </section>
-
-      <SetStatusDialog
-        hasExistingStatus={Boolean(status)}
-        initialEmoji={status?.emoji}
-        initialExpiresAt={status?.expiresAt}
-        initialText={status?.text}
-        initialUpdatedAt={status?.updatedAt}
-        onClear={() =>
-          setUserStatus.mutate({ text: "", emoji: "", expiresAt: undefined })
-        }
-        onOpenChange={setStatusDialogOpen}
-        onSave={(next) => setUserStatus.mutate(next)}
-        open={statusDialogOpen}
-      />
     </div>
   );
 }

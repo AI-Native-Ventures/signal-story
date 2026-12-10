@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { parsePubkeyInput } from "@/shared/lib/nostrUtils";
 import { resolveIdentityLabel } from "@/features/profile/lib/identity";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import { useUserSearchQuery } from "@/features/profile/hooks";
 import type {
   AddChannelMembersResult,
@@ -97,21 +97,15 @@ export function ChannelMemberInviteCard({
     // refined client-side. The Tauri command clamps at 50.
     limit: 25,
   });
-  const isArchivedDiscovery = useIsArchivedPredicate();
+
   const inviteSearchResults = React.useMemo(
     () =>
       (userSearchQuery.data ?? []).filter(
         (user) =>
           !memberPubkeys.has(user.pubkey.toLowerCase()) &&
-          !selectedInviteePubkeys.has(user.pubkey.toLowerCase()) &&
-          !isArchivedDiscovery(user.pubkey),
+          !selectedInviteePubkeys.has(user.pubkey.toLowerCase()),
       ),
-    [
-      isArchivedDiscovery,
-      memberPubkeys,
-      selectedInviteePubkeys,
-      userSearchQuery.data,
-    ],
+    [memberPubkeys, selectedInviteePubkeys, userSearchQuery.data],
   );
 
   // Someone without a kind:0 profile on the relay is invisible to user

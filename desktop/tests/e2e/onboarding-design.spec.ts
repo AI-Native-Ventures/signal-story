@@ -104,7 +104,7 @@ test("connection choices preserve keyboard and pointer radio behavior", async ({
   await completeR17BusinessSetup(page);
   await page.getByTestId("onboarding-mode-own").click();
   const group = page.getByRole("radiogroup", { name: "AI connection" });
-  await expect(group.getByRole("radio")).toHaveCount(3);
+  await expect(group.getByRole("radio")).toHaveCount(2);
   const subscriptions = group.getByRole("radio", {
     name: "Claude Code or Codex",
     exact: true,
@@ -114,22 +114,16 @@ test("connection choices preserve keyboard and pointer radio behavior", async ({
     exact: true,
   });
   await expect(subscriptions).toBeChecked();
-  const startFree = group.getByRole("radio", {
-    name: "Start free",
-    exact: true,
-  });
-  // Native radios: the arrows move the choice and wrap around the three cards.
+  // Native radios: the arrows move the choice and wrap around the two cards.
   await subscriptions.focus();
   await page.keyboard.press("ArrowDown");
   await expect(colonyAgent).toBeChecked();
   await expect(colonyAgent).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(startFree).toBeChecked();
-  await page.keyboard.press("ArrowDown");
   await expect(subscriptions).toBeChecked();
   await expect(subscriptions).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(startFree).toBeChecked();
+  await expect(colonyAgent).toBeChecked();
   await colonyAgent.click();
   await expect(colonyAgent).toBeChecked();
   await expect(page.getByTestId("openrouter-connection")).toBeVisible();
@@ -200,7 +194,7 @@ for (const viewport of [
   { width: 1728, height: 1117 },
   { width: 1440, height: 900 },
 ]) {
-  test(`Colony Agent offers OpenRouter and unavailable credits at ${viewport.width}`, async ({
+  test(`Colony Agent offers OpenRouter only at ${viewport.width}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -230,10 +224,10 @@ for (const viewport of [
     ).toHaveCount(0);
     await expect(page.getByTestId("onboarding-provider-key")).toHaveCount(0);
     await expect(page.getByLabel("Model", { exact: true })).toHaveCount(0);
-    // Colony credits show as the board's chip, never as a paid action here.
+    // Colony credits are gone: only the OpenRouter route is offered here.
     await expect(
       page.getByTestId("onboarding-colony-agent-card"),
-    ).toContainText("Colony credits · Coming soon");
+    ).not.toContainText("Colony credits");
     await expect(
       page.getByRole("button", { name: "Skip for now", exact: true }),
     ).toHaveCount(0);
