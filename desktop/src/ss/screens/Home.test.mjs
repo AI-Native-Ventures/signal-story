@@ -289,6 +289,11 @@ test("home_route: it loads once, shows the loading page, then the screen; a fail
   );
   assert.equal(quick.getAttribute("aria-disabled"), "true");
   assert.equal(quick.getAttribute("href"), null);
+  // Focusable and announced as a disabled link (the library contract), not a bare anchor.
+  assert.equal(quick.getAttribute("role"), "link");
+  assert.equal(quick.getAttribute("tabindex"), "0");
+  quick.focus();
+  assert.equal(release.container.ownerDocument.activeElement, quick);
   rtl.fireEvent.click(quick);
   // Settings is built: its quick action stays a live link.
   const prices = [...release.container.querySelectorAll("a")].find((a) =>

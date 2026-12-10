@@ -10,6 +10,7 @@ import {
   SearchField,
   StatTile,
   TextLink,
+  linkProps,
 } from "@signal-story/ui";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { formatRand } from "../shared/money.ts";
@@ -377,9 +378,11 @@ export function HomeScreen({
                       ? { ...QUICK_LINK, color: "var(--ss-color-faint)" }
                       : QUICK_LINK
                   }
-                  href={link.disabled ? undefined : link.href}
-                  aria-disabled={link.disabled ? true : undefined}
-                  onClick={link.onClick}
+                  {...linkProps({
+                    href: link.href,
+                    disabled: link.disabled,
+                    onClick: link.onClick,
+                  })}
                 >
                   {label}
                   <span style={QUICK_CHEVRON}>
