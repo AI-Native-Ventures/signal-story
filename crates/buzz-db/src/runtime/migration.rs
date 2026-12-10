@@ -12,6 +12,8 @@ use sqlx::{Connection, PgConnection, PgPool};
 use crate::deletion::SCHEMA_DESTRUCTION_LOCK_KEY;
 use crate::Result;
 
+// Newest migration compiled in: 1408. Bump this when adding a migration, because a compiler cache
+// keyed on source text (sccache) cannot see the SQL files that `migrate!` reads.
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
 /// Connect a small pool as the table owner role, for migrations and partition upkeep.

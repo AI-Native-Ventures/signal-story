@@ -15,16 +15,18 @@
 //!    and carries no messages, so it changes nothing.
 //!
 //! Codes: `number_not_connected`, `quality_red`, `webhook_silent`, plus `unreachable` when Meta
-//! cannot be reached. A failing number is named in the order that helps most: not connected first,
+//! cannot be reached and `check_failed` when the database cannot answer. A failing number is named in the order that helps most: not connected first,
 //! then quality, then the webhook.
 //!
-//! Cost shape: one Graph call and one `EXISTS` read per number every 15 minutes. The read is
-//! `whatsapp_messages WHERE community_id AND connection_id AND state IN (...) AND updated_at > now() -
-//! 24h LIMIT 1`. No index covers `connection_id` with a time, so on a silent number Postgres reads
-//! the company's message rows once (see `postgres_whatsapp_cost_at_ten_times_size`, which measures
-//! it at 10x size). A user never waits on it: it runs in the scheduler, and a manual check is rate
-//! limited by the connections framework.
+//! Cost shape: one Graph call per number every 15 minutes, and ONE database read for all the
+//! numbers together ([`RECENT_EVENTS_SQL`]): `unnest` of the number ids, each probing the partial
+//! index `whatsapp_messages_connection_recent_event` (migration 1408) for one row. The read is
+//! per check, not per number, and costs one index probe per number whatever the size of the message
+//! log (measured at 3,000,000 messages in `postgres_tests`). A user never waits on it: it runs in the
+//! scheduler, and a manual check is rate limited by the connections framework. A database that
+//! cannot answer fails the check with `check_failed`; it is never read as "no event arrived".
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -65,6 +67,8 @@ pub struct Number {
 pub enum SourceError {
     /// The account key is missing or a token could not be opened.
     Unavailable,
+    /// The database could not answer.
+    Database,
 }
 
 /// Where the numbers and the webhook evidence come from (Colony's tables in production).
@@ -72,8 +76,13 @@ pub enum SourceError {
 pub trait NumberSource: Send + Sync {
     /// The numbers to check: just `only` when given, every number of the company otherwise.
     async fn numbers(&self, only: Option<Uuid>) -> Result<Vec<Number>, SourceError>;
-    /// Whether a verified webhook event for the number arrived within `hours`.
-    async fn recent_event(&self, number: Uuid, hours: i64) -> bool;
+    /// The numbers (of `numbers`) for which a verified webhook event arrived within `hours`, in
+    /// one read. An error is an error: it is never an empty answer.
+    async fn recent_events(
+        &self,
+        numbers: &[Uuid],
+        hours: i64,
+    ) -> Result<HashSet<Uuid>, SourceError>;
 }
 
 /// Sends a signed test event to a number's own webhook address.
@@ -152,7 +161,14 @@ impl HealthCheck for WhatsappCheck {
         };
         let numbers = match self.source.numbers(only).await {
             Ok(numbers) if !numbers.is_empty() => numbers,
+            Err(SourceError::Database) => return failed("check_failed"),
             _ => return failed("number_not_connected"),
+        };
+        // One read for every number, before any Graph call.
+        let ids: Vec<Uuid> = numbers.iter().map(|number| number.id).collect();
+        let heard_recently = match self.source.recent_events(&ids, WEBHOOK_WINDOW_HOURS).await {
+            Ok(heard) => heard,
+            Err(_) => return failed("check_failed"),
         };
 
         let mut not_connected = false;
@@ -185,11 +201,8 @@ impl HealthCheck for WhatsappCheck {
             if quality.eq_ignore_ascii_case("RED") {
                 red = true;
             }
-            let heard = self
-                .source
-                .recent_event(number.id, WEBHOOK_WINDOW_HOURS)
-                .await
-                || self.webhook.round_trip(number).await;
+            let heard =
+                heard_recently.contains(&number.id) || self.webhook.round_trip(number).await;
             if !heard {
                 silent = true;
             }
@@ -317,7 +330,10 @@ impl NumberSource for ColonyNumbers {
             .db
             .whatsapp_list_connections(community)
             .await
-            .map_err(|_| SourceError::Unavailable)?;
+            .map_err(|error| {
+                tracing::warn!(%error, "could not read the whatsapp numbers");
+                SourceError::Database
+            })?;
         let mut numbers = Vec::new();
         for connection in connections
             .iter()
@@ -336,25 +352,35 @@ impl NumberSource for ColonyNumbers {
         Ok(numbers)
     }
 
-    async fn recent_event(&self, number: Uuid, hours: i64) -> bool {
-        let found: Result<bool, sqlx::Error> = sqlx::query_scalar(RECENT_EVENT_SQL)
+    async fn recent_events(
+        &self,
+        numbers: &[Uuid],
+        hours: i64,
+    ) -> Result<HashSet<Uuid>, SourceError> {
+        let hours = i32::try_from(hours).map_err(|_| SourceError::Database)?;
+        let heard: Vec<Uuid> = sqlx::query_scalar(RECENT_EVENTS_SQL)
             .bind(SS_COMMUNITY_ID)
-            .bind(number)
-            .bind(hours.to_string())
-            .fetch_one(&self.pool)
-            .await;
-        found.unwrap_or_else(|error| {
-            tracing::warn!(%error, "could not read recent whatsapp webhook events");
-            false
-        })
+            .bind(numbers)
+            .bind(hours)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "could not read recent whatsapp webhook events");
+                SourceError::Database
+            })?;
+        Ok(heard.into_iter().collect())
     }
 }
 
-/// An inbound message or a delivery status written by the webhook handler in the last N hours.
-pub const RECENT_EVENT_SQL: &str = "SELECT EXISTS (SELECT 1 FROM whatsapp_messages \
-     WHERE community_id = $1 AND connection_id = $2 \
-       AND state IN ('received', 'delivered', 'read') \
-       AND updated_at > now() - ($3 || ' hours')::interval)";
+/// The numbers (of `$2`) that had an inbound message or a delivery status written by the webhook
+/// handler in the last `$3` hours. Set-based: `unnest` makes one row per number and each row is one
+/// probe of `whatsapp_messages_connection_recent_event` (the `state IN` list is the index
+/// predicate, so the planner can use it). `$1` is the company.
+pub const RECENT_EVENTS_SQL: &str = "SELECT n.id FROM unnest($2::uuid[]) AS n(id) \
+     WHERE EXISTS (SELECT 1 FROM whatsapp_messages m \
+                   WHERE m.community_id = $1 AND m.connection_id = n.id \
+                     AND m.state IN ('received', 'delivered', 'read') \
+                     AND m.updated_at > now() - make_interval(hours => $3))";
 
 /// Posts a signed, empty test event to the number's own webhook address.
 struct SelfPost {
@@ -421,6 +447,10 @@ mod tests {
         numbers: Vec<(Uuid, String)>,
         recent: Vec<Uuid>,
         asked: Mutex<Vec<Option<Uuid>>>,
+        /// How many times the recent-event read ran.
+        reads: Mutex<usize>,
+        /// The database is down.
+        broken: bool,
     }
 
     impl Fixed {
@@ -429,6 +459,8 @@ mod tests {
                 numbers: vec![(id(1), "1001".to_owned())],
                 recent: vec![id(1)],
                 asked: Mutex::new(Vec::new()),
+                reads: Mutex::new(0),
+                broken: false,
             }
         }
     }
@@ -449,8 +481,20 @@ mod tests {
                 })
                 .collect())
         }
-        async fn recent_event(&self, number: Uuid, _hours: i64) -> bool {
-            self.recent.contains(&number)
+        async fn recent_events(
+            &self,
+            numbers: &[Uuid],
+            _hours: i64,
+        ) -> Result<HashSet<Uuid>, SourceError> {
+            *self.reads.lock().unwrap() += 1;
+            if self.broken {
+                return Err(SourceError::Database);
+            }
+            Ok(numbers
+                .iter()
+                .filter(|number| self.recent.contains(number))
+                .copied()
+                .collect())
         }
     }
 
@@ -709,6 +753,49 @@ mod tests {
         assert!(!SelfPost { origin: None }.round_trip(&number).await);
     }
 
+    /// Guard (R154): the 24 hour read is one statement for all the numbers, not one per number.
+    /// Without the batch a company with 20 numbers would run 20 reads every 15 minutes.
+    #[tokio::test]
+    async fn the_webhook_read_runs_once_for_all_the_numbers() {
+        let (base, mock) = mock::start().await;
+        let mut source = Fixed::one();
+        for n in 2..=5u128 {
+            let phone_id = format!("100{n}");
+            mock.on(
+                &format!("GET /v23.0/{phone_id}"),
+                phone("CONNECTED", "GREEN"),
+            );
+            source.numbers.push((id(n), phone_id));
+            source.recent.push(id(n));
+        }
+        mock.on("GET /v23.0/1001", phone("CONNECTED", "GREEN"));
+        let (check, probe, source) = check_with(&base, source, false).await;
+        assert!(matches!(
+            check.check(None, &json!({})).await,
+            CheckResult::Ok { .. }
+        ));
+        assert_eq!(
+            *source.reads.lock().unwrap(),
+            1,
+            "one read for five numbers"
+        );
+        assert_eq!(*probe.1.lock().unwrap(), 0);
+    }
+
+    /// Guard (R154, DB errors propagate): a database that cannot answer is a failed check, never
+    /// "no event arrived" (which would send a test event and could even read as silence).
+    #[tokio::test]
+    async fn a_database_that_cannot_answer_fails_the_check_and_asks_nothing_of_meta() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /v23.0/1001", phone("CONNECTED", "GREEN"));
+        let mut source = Fixed::one();
+        source.broken = true;
+        let (check, probe, _) = check_with(&base, source, true).await;
+        assert_eq!(check.check(None, &json!({})).await, failed("check_failed"));
+        assert!(mock.requests().is_empty());
+        assert_eq!(*probe.1.lock().unwrap(), 0);
+    }
+
     #[test]
     fn the_kind_is_whatsapp_business() {
         let probe = Arc::new(Probe(true, Mutex::new(0)));
@@ -717,7 +804,7 @@ mod tests {
     }
 }
 
-/// Postgres proofs for the "a verified webhook event in the last 24 hours" read (P1-T17).
+/// Postgres proofs for the "a verified webhook event in the last 24 hours" read (P1-T17, R154).
 #[cfg(test)]
 mod postgres_tests {
     use std::time::Instant;
@@ -725,11 +812,12 @@ mod postgres_tests {
     use sqlx::Row;
     use uuid::Uuid;
 
-    use super::{RECENT_EVENT_SQL, SS_COMMUNITY_ID};
+    use super::{NumberSource, RECENT_EVENTS_SQL, SS_COMMUNITY_ID};
     use crate::ss::test_support::TestApp;
 
-    /// Seeds `contacts` contacts with `per_contact` messages each on `other`, all in `state`, all old.
-    async fn seed(t: &TestApp, other: Uuid, contacts: i64, per_contact: i64) {
+    /// Seeds `contacts` contacts and `messages` inbound messages spread over them for `other`, all
+    /// old (3 days), in the same shape the webhook handler writes. Set-based, one statement each.
+    async fn seed(t: &TestApp, other: Uuid, contacts: i64, messages: i64) {
         sqlx::query(
             "INSERT INTO whatsapp_contacts (community_id, wa_id) \
              SELECT $1, (27000000000 + g)::text FROM generate_series(1, $2) g",
@@ -742,27 +830,32 @@ mod postgres_tests {
         sqlx::query(
             "INSERT INTO whatsapp_messages \
                (community_id, id, wa_id, direction, state, connection_id, created_at, updated_at) \
-             SELECT $1, gen_random_uuid(), (27000000000 + c)::text, 'in', 'received', $2, \
-                    now() - interval '3 days', now() - interval '3 days' \
-             FROM generate_series(1, $3) c, generate_series(1, $4) m",
+             SELECT $1, gen_random_uuid(), (27000000000 + 1 + (g % $3))::text, \
+                    CASE WHEN g % 3 = 0 THEN 'out' ELSE 'in' END, \
+                    (ARRAY['received', 'delivered', 'read', 'queued', 'sent'])[1 + g % 5], \
+                    $2, now() - interval '3 days' - (g % 1000) * interval '1 minute', \
+                    now() - interval '3 days' - (g % 1000) * interval '1 minute' \
+             FROM generate_series(1, $4) g",
         )
         .bind(SS_COMMUNITY_ID)
         .bind(other)
         .bind(contacts)
-        .bind(per_contact)
+        .bind(messages)
         .execute(&t.db.owner)
         .await
         .expect("seed messages");
     }
 
-    async fn recent(t: &TestApp, number: Uuid) -> bool {
-        sqlx::query_scalar(RECENT_EVENT_SQL)
+    async fn heard(t: &TestApp, numbers: &[Uuid]) -> Vec<Uuid> {
+        let mut heard: Vec<Uuid> = sqlx::query_scalar(RECENT_EVENTS_SQL)
             .bind(SS_COMMUNITY_ID)
-            .bind(number)
-            .bind("24")
-            .fetch_one(&t.db.app)
+            .bind(numbers)
+            .bind(24_i32)
+            .fetch_all(&t.db.app)
             .await
-            .expect("read")
+            .expect("read");
+        heard.sort();
+        heard
     }
 
     async fn insert(t: &TestApp, number: Uuid, wa: &str, state: &str, age: &str) {
@@ -792,59 +885,132 @@ mod postgres_tests {
     }
 
     /// Guard: only an inbound message or a status in the last 24 hours counts, and only for that
-    /// number. Without the `updated_at` bound an old message would hide a silent number; without
-    /// the `connection_id` test another number's traffic would hide it.
+    /// number, and the answer for several numbers is right in one read. Without the `updated_at`
+    /// bound an old message would hide a silent number; without the `connection_id` join another
+    /// number's traffic would hide it; without the state list a queued send would count.
     #[tokio::test]
     #[ignore = "requires Postgres"]
-    async fn recent_event_is_per_number_and_bounded_to_24_hours() {
+    async fn recent_events_are_per_number_and_bounded_to_24_hours() {
         let t = TestApp::new().await;
-        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let (a, b, c) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         insert(&t, a, "27600000001", "received", "30 hours").await;
-        assert!(!recent(&t, a).await, "an event 30 hours old is silence");
+        assert!(heard(&t, &[a]).await.is_empty(), "30 hours old is silence");
         insert(&t, a, "27600000002", "queued", "1 hour").await;
         assert!(
-            !recent(&t, a).await,
+            heard(&t, &[a]).await.is_empty(),
             "an outbound queue state is not a webhook event"
         );
         insert(&t, b, "27600000003", "received", "1 hour").await;
         assert!(
-            !recent(&t, a).await,
+            heard(&t, &[a]).await.is_empty(),
             "another number's event is not this number's"
         );
-        assert!(recent(&t, b).await);
-        insert(&t, a, "27600000004", "delivered", "2 hours").await;
-        assert!(recent(&t, a).await);
+        insert(&t, c, "27600000004", "read", "23 hours").await;
+        assert_eq!(heard(&t, &[a, b, c]).await, {
+            let mut want = vec![b, c];
+            want.sort();
+            want
+        });
+        insert(&t, a, "27600000005", "delivered", "2 hours").await;
+        let mut all = vec![a, b, c];
+        all.sort();
+        assert_eq!(heard(&t, &[a, b, c]).await, all);
+        assert!(heard(&t, &[]).await.is_empty());
     }
 
-    /// Speed (10x size): 5,000 contacts and 50,000 messages of other numbers; the number under
-    /// test is silent, which is the worst case (nothing to stop the scan early). The planner has
-    /// no `(community_id, connection_id, updated_at)` index, so this prints the plan and the time,
-    /// and fails over one second.
+    /// The batch through the production `NumberSource`, so the bound types and the hours conversion
+    /// are the shipped ones.
     #[tokio::test]
     #[ignore = "requires Postgres"]
-    async fn recent_event_stays_under_a_second_at_ten_times_the_size() {
+    async fn the_deployed_source_answers_with_the_set_of_numbers_that_were_heard() {
         let t = TestApp::new().await;
-        seed(&t, Uuid::new_v4(), 5_000, 10).await;
-        sqlx::query("ANALYZE whatsapp_messages")
+        let (loud, quiet) = (Uuid::new_v4(), Uuid::new_v4());
+        insert(&t, loud, "27600000011", "received", "1 hour").await;
+        insert(&t, quiet, "27600000012", "received", "40 hours").await;
+        let source = super::ColonyNumbers {
+            db: buzz_db::Db::from_pool(t.db.app.clone()),
+            pool: t.db.app.clone(),
+            kek: None,
+        };
+        let heard = source
+            .recent_events(&[loud, quiet], 24)
+            .await
+            .expect("the read");
+        assert!(
+            heard.contains(&loud) && !heard.contains(&quiet),
+            "{heard:?}"
+        );
+    }
+
+    /// Speed at the size the coordinator named: 3,000,000 messages of other numbers (a third are
+    /// outbound, two thirds of states are webhook states), plus 20 numbers of our own that are
+    /// all silent, which is the worst case (nothing stops the probe early). EXPLAIN (ANALYZE,
+    /// BUFFERS) is printed; the plan must use the partial index and have no sequential scan, and the
+    /// whole read must finish in under 50 ms.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_webhook_read_is_one_index_probe_per_number_at_three_million_messages() {
+        let t = TestApp::new().await;
+        seed(&t, Uuid::new_v4(), 200_000, 3_000_000).await;
+        // Some of the 3,000,000 belong to other numbers that did hear something today.
+        sqlx::query(
+            "INSERT INTO whatsapp_messages \
+               (community_id, id, wa_id, direction, state, connection_id, created_at, updated_at) \
+             SELECT $1, gen_random_uuid(), '27000000001', 'in', 'received', gen_random_uuid(), \
+                    now(), now() FROM generate_series(1, 1000)",
+        )
+        .bind(SS_COMMUNITY_ID)
+        .execute(&t.db.owner)
+        .await
+        .expect("recent traffic of other numbers");
+        sqlx::query("VACUUM (ANALYZE) whatsapp_messages")
             .execute(&t.db.owner)
             .await
-            .expect("analyze");
-        let silent = Uuid::new_v4();
-        // The statement is the constant above behind a fixed prefix; the values are bound.
-        let explain = format!("EXPLAIN (ANALYZE, BUFFERS) {RECENT_EVENT_SQL}");
-        let rows = sqlx::query(sqlx::AssertSqlSafe(explain))
-            .bind(SS_COMMUNITY_ID)
-            .bind(silent)
-            .bind("24")
-            .fetch_all(&t.db.owner)
+            .expect("vacuum analyze");
+        let total: i64 = sqlx::query_scalar("SELECT count(*) FROM whatsapp_messages")
+            .fetch_one(&t.db.owner)
             .await
-            .expect("explain");
-        let plan: Vec<String> = rows.iter().map(|r| r.get::<String, _>(0)).collect();
+            .expect("count");
+        println!("whatsapp_messages rows: {total}");
+        assert!(total >= 3_000_000);
+
+        let numbers: Vec<Uuid> = (0..20).map(|_| Uuid::new_v4()).collect();
+        // The statement is the constant above behind a fixed prefix; the values are bound.
+        let explain = format!("EXPLAIN (ANALYZE, BUFFERS) {RECENT_EVENTS_SQL}");
+        let mut best = u128::MAX;
+        let mut plan = Vec::new();
+        for _ in 0..3 {
+            let rows = sqlx::query(sqlx::AssertSqlSafe(explain.clone()))
+                .bind(SS_COMMUNITY_ID)
+                .bind(&numbers)
+                .bind(24_i32)
+                .fetch_all(&t.db.app)
+                .await
+                .expect("explain");
+            plan = rows.iter().map(|r| r.get::<String, _>(0)).collect();
+            let execution = plan
+                .iter()
+                .find_map(|line| line.trim().strip_prefix("Execution Time: "))
+                .and_then(|text| text.trim_end_matches(" ms").parse::<f64>().ok())
+                .expect("an execution time");
+            best = best.min((execution * 1000.0) as u128);
+        }
         println!("{}", plan.join("\n"));
+        println!("20 silent numbers, {total} messages: best execution {best} us");
+        let joined = plan.join("\n");
+        assert!(
+            !joined.contains("Seq Scan on whatsapp_messages"),
+            "a sequential scan of the message log:\n{joined}"
+        );
+        assert!(
+            joined.contains("whatsapp_messages_connection_recent_event"),
+            "the partial index is not used:\n{joined}"
+        );
+        assert!(best < 50_000, "{best} us\n{joined}");
+
+        // The wall clock a caller sees, over the real pool.
         let started = Instant::now();
-        assert!(!recent(&t, silent).await);
-        let took = started.elapsed();
-        println!("silent number, 50,000 messages: {took:?}");
-        assert!(took.as_millis() < 1000, "took {took:?}");
+        assert!(heard(&t, &numbers).await.is_empty());
+        println!("wall clock over the pool: {:?}", started.elapsed());
     }
 }
