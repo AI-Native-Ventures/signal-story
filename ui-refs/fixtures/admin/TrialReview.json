@@ -1,0 +1,52 @@
+{
+  "needsCount": 5,
+  "entrepreneur": {
+    "id": "ayanda",
+    "name": "Ayanda K.",
+    "firstName": "Ayanda",
+    "initials": "AK",
+    "place": "Katlehong",
+    "callsDone": 3,
+    "callsTotal": 5
+  },
+  "calls": [
+    {
+      "id": "call-1",
+      "number": 1,
+      "business": "Sizwe Spares",
+      "recorded": "No answer",
+      "recordedInTime": true,
+      "ownerOpenedLink": false,
+      "ownerSaid": "no_answer"
+    },
+    {
+      "id": "call-2",
+      "number": 2,
+      "business": "Lebo Nails",
+      "recorded": "Wants a change first",
+      "recordedInTime": true,
+      "ownerOpenedLink": true,
+      "ownerSaid": "helpful"
+    },
+    {
+      "id": "call-3",
+      "number": 3,
+      "business": "Kwa Mzi Tyres",
+      "recorded": "She will pay, link sent",
+      "recordedInTime": true,
+      "ownerOpenedLink": true,
+      "ownerSaid": "helpful"
+    }
+  ],
+  "note": "Two good calls. On Lebo Nails, ask for the next step before you hang up: shall I send you the link to start?",
+  "alsoOnTrial": [
+    {
+      "id": "musa",
+      "name": "Musa T.",
+      "initials": "MT",
+      "place": "Soweto",
+      "callsDone": null,
+      "waiting": 0
+    }
+  ]
+}

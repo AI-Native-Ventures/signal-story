@@ -16,6 +16,7 @@ export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/Batch": () => import("../screens/DailyList.tsx").then((m) => m.DailyListScreen),
   "admin/Campaign": () => import("../screens/Campaign.tsx").then((m) => m.CampaignScreen),
   "admin/Campaigns": () => import("../screens/Campaigns.tsx").then((m) => m.CampaignsScreen),
+  "admin/Commission": () => import("../screens/Commission.tsx").then((m) => m.CommissionScreen),
   "admin/Industry": () => import("../screens/DiscoveryIndustry.tsx").then((m) => m.DiscoveryIndustryScreen),
   "admin/Lead": () => import("../screens/Lead.tsx").then((m) => m.LeadScreen),
   "admin/Leads": () => import("../screens/DiscoveryHome.tsx").then((m) => m.DiscoveryHomeScreen),
@@ -30,6 +31,7 @@ export const SCREENS_BASE: Record<string, ScreenLoader> = {
   "admin/SignInExpired": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/SignInSent": () => import("../screens/SignIn.tsx").then((m) => m.SignInScreen),
   "admin/StopList": () => import("../screens/StopList.tsx").then((m) => m.StopListScreen),
+  "admin/TrialReview": () => import("../screens/TrialReview.tsx").then((m) => m.TrialReviewScreen),
   "admin/TypeDetails": () => import("../screens/TypeDetails.tsx").then((m) => m.TypeDetailsScreen),
 };
 

@@ -1,0 +1,83 @@
+{
+  "needsCount": 5,
+  "can": { "changePrices": true },
+  "tiles": {
+    "clientsWithCommission": 22,
+    "commissionThisMonthCents": 180000,
+    "queriesOpen": 1,
+    "changedThisMonth": 0
+  },
+  "query": {
+    "id": "query-1",
+    "age": "1 day",
+    "entrepreneur": { "id": "thabo", "name": "Thabo M.", "firstName": "Thabo" },
+    "business": "Jozi Glass",
+    "step": "got_yes",
+    "message": "I got the yes from Jozi Glass on my call on 2 December. I only have the payment step.",
+    "evidence": {
+      "offerSent": "30 Nov",
+      "calledOn": "2 Dec",
+      "callMinutes": 4,
+      "ownerSaidYesAfterMinutes": 20,
+      "onRecord": "Signal Story"
+    },
+    "afterGiving": { "shareBps": 2000, "earnsCents": 10000 }
+  },
+  "filterLabel": "All entrepreneurs",
+  "rows": [
+    {
+      "id": "row-nomsa",
+      "client": { "name": "Nomsa Beauty", "initials": "NB" },
+      "entrepreneur": { "id": "thabo", "name": "Thabo M." },
+      "steps": { "brought_in": true, "got_yes": true, "got_payment": true },
+      "shareBps": 3000,
+      "earnsCents": 60000
+    },
+    {
+      "id": "row-sbu",
+      "client": { "name": "Sbu's Car Wash", "initials": "SC" },
+      "entrepreneur": { "id": "lerato", "name": "Lerato K." },
+      "steps": { "brought_in": true, "got_yes": true, "got_payment": true },
+      "shareBps": 3000,
+      "earnsCents": 30000
+    },
+    {
+      "id": "row-mzansi",
+      "client": { "name": "Mzansi Braai Spot", "initials": "MB" },
+      "entrepreneur": { "id": "thabo", "name": "Thabo M." },
+      "steps": { "brought_in": false, "got_yes": true, "got_payment": true },
+      "shareBps": 2000,
+      "earnsCents": 10000
+    },
+    {
+      "id": "row-jozi",
+      "client": { "name": "Jozi Glass", "initials": "JG" },
+      "entrepreneur": { "id": "thabo", "name": "Thabo M." },
+      "steps": { "brought_in": false, "got_yes": false, "got_payment": true },
+      "shareBps": 1000,
+      "earnsCents": 5000
+    },
+    {
+      "id": "row-tembisa",
+      "client": { "name": "Tembisa Glass", "initials": "TG" },
+      "entrepreneur": { "id": "thabo", "name": "Thabo M." },
+      "steps": { "brought_in": false, "got_yes": false, "got_payment": true },
+      "shareBps": 1000,
+      "earnsCents": 5000
+    },
+    {
+      "id": "row-kasi",
+      "client": { "name": "Kasi Coals", "initials": "KC" },
+      "entrepreneur": null,
+      "steps": { "brought_in": false, "got_yes": false, "got_payment": false },
+      "shareBps": 0,
+      "earnsCents": 0
+    }
+  ],
+  "holders": [
+    { "id": "thabo", "name": "Thabo M." },
+    { "id": "lerato", "name": "Lerato K." },
+    { "id": "sipho", "name": "Sipho N." }
+  ],
+  "page": { "from": 1, "to": 6, "total": 42 }
+}

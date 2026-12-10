@@ -1615,5 +1615,118 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "entrepreneursFrame": {
+    "tabs": {
+      "applications": "Applications",
+      "commission": "Commission",
+      "label": "Entrepreneurs pages",
+      "payouts": "Payouts",
+      "people": "People",
+      "support": "Support",
+      "trial": "Trial calls"
+    },
+    "title": "Entrepreneurs"
+  },
+  "trialReview": {
+    "also": {
+      "callsDone": "{done} of {total}",
+      "columns": {
+        "done": "Calls done",
+        "open": "Open",
+        "person": "Person",
+        "waiting": "Waiting for you"
+      },
+      "open": "Open",
+      "tableLabel": "Also on trial",
+      "title": "Also on trial",
+      "training": "Still in training"
+    },
+    "columns": {
+      "business": "Business",
+      "chat": "Chat",
+      "inTime": "Recorded within 10 min",
+      "number": "Call",
+      "opened": "Owner opened the link after",
+      "recorded": "She recorded",
+      "verdict": "Owner said the call was"
+    },
+    "end": "End her trial",
+    "failed": "That did not go through. Try again.",
+    "judged": {
+      "asked": {
+        "label": "The owner is asked",
+        "value": "One tap in the app: was that call helpful?"
+      },
+      "calls": {
+        "label": "Calls are",
+        "value": "From her own phone, not recorded"
+      },
+      "look": {
+        "label": "We look at",
+        "value": "What she recorded, what the owner did next, what the owner said"
+      },
+      "title": "How a trial is judged"
+    },
+    "notInTime": "Not recorded within 10 minutes",
+    "notOpened": "The owner has not opened the link",
+    "noteLabel": "Note to {name}, shown in her app",
+    "openChat": "Open chat",
+    "owner": {
+      "helpful": "Helpful",
+      "noAnswer": "No answer",
+      "notAsked": "Not asked yet",
+      "notHelpful": "Not helpful"
+    },
+    "pass": "Pass her now",
+    "tableLabel": "Trial calls",
+    "where": "{place}. {done} of {total} trial calls done."
+  },
+  "commission": {
+    "change": {
+      "cancel": "Cancel",
+      "failed": "That did not go through. Try again.",
+      "save": "Save change",
+      "signalStory": "Signal Story",
+      "title": "Change who won each step"
+    },
+    "columns": {
+      "brought_in": "Brought it in",
+      "change": "Change",
+      "client": "Client",
+      "earns": "Earns a month",
+      "entrepreneur": "Entrepreneur",
+      "got_payment": "Got the payment",
+      "got_yes": "Got the yes",
+      "share": "Share"
+    },
+    "query": {
+      "afterGiving": "He would earn {share} on {business}: {earns} a month.",
+      "ask": "Ask him a question",
+      "called": "{name} called",
+      "calledValue": "{date}, {minutes} min",
+      "failed": "That did not go through. Try again.",
+      "give": "Give him the step",
+      "keep": "Keep it as it is",
+      "offerSent": "Offer sent",
+      "onRecord": "On record now",
+      "ownerSaidYes": "Owner said yes",
+      "ownerSaidYesValue": "{minutes} min after his call",
+      "title": "Query"
+    },
+    "tiles": {
+      "changed": "Changed by you this month",
+      "clients": "Clients with commission",
+      "commission": "Commission this month",
+      "needsYou": "Needs you",
+      "queries": "Queries open"
+    },
+    "won": {
+      "change": "Change",
+      "none": "None",
+      "signalStory": "Signal Story",
+      "tableLabel": "Who won each step",
+      "title": "Who won each step"
+    }
   }
 }

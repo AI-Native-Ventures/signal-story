@@ -43,6 +43,12 @@ const PINNED: Record<string, { maxRatio: number; reason: string }> = {
     reason:
       "until the admin/Messages board redraws Send disabled (docs board batch 6, item 42)",
   },
+  // The note box is the library TextArea (15/400, as every other admin board draws it); this one board writes it 15/500 (0.19% measured).
+  "admin/TrialReview": {
+    maxRatio: 0.003,
+    reason:
+      "until the library TextArea admin look follows the board's 15/500 note text or the board is redrawn to 15/400",
+  },
 };
 const registered = Object.keys(SCREENS);
 
