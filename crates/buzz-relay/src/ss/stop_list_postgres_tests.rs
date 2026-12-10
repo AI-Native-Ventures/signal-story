@@ -9,27 +9,27 @@ use std::sync::Arc;
 
 use buzz_core::ss::clock::{Clock, OffsetClock, SystemClock, TestClockAllowed};
 use buzz_core::ss::roles::Role;
-use serde_json::{json, Value};
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::activity::Actor;
 use super::stop_list::{self, contains_any, AddStop, ReasonKind, Source};
-use super::test_support::{TestApp, TestClient, TestDb};
+use super::test_support::{TestApp, TestClient};
 
 // ---- helpers -------------------------------------------------------------------------------
 
-struct Harness {
-    app: TestApp,
-    admin: TestClient,
+pub(super) struct Harness {
+    pub(super) app: TestApp,
+    pub(super) admin: TestClient,
 }
 
 impl Harness {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         Self::with_clock(Arc::new(SystemClock)).await
     }
 
-    async fn with_clock(clock: Arc<dyn Clock>) -> Self {
+    pub(super) async fn with_clock(clock: Arc<dyn Clock>) -> Self {
         let app = TestApp::new().await;
         let admin = app.as_admin_with(
             &app.owner_admin,
@@ -38,11 +38,11 @@ impl Harness {
         Self { app, admin }
     }
 
-    fn pool(&self) -> &PgPool {
+    pub(super) fn pool(&self) -> &PgPool {
         &self.app.db.app
     }
 
-    fn client(&self, admin: &super::test_support::TestAdmin) -> TestClient {
+    pub(super) fn client(&self, admin: &super::test_support::TestAdmin) -> TestClient {
         self.app.as_admin_with(
             admin,
             stop_list::router(self.app.db.app.clone(), Arc::new(SystemClock)),
@@ -50,7 +50,7 @@ impl Harness {
     }
 }
 
-fn adding(number: &str, said: &str, admin: Uuid) -> AddStop {
+pub(super) fn adding(number: &str, said: &str, admin: Uuid) -> AddStop {
     AddStop {
         wa_id: number.to_owned(),
         said: said.to_owned(),
@@ -62,14 +62,14 @@ fn adding(number: &str, said: &str, admin: Uuid) -> AddStop {
     }
 }
 
-async fn add_now(pool: &PgPool, what: AddStop) -> (Uuid, bool) {
+pub(super) async fn add_now(pool: &PgPool, what: AddStop) -> (Uuid, bool) {
     let mut tx = pool.begin().await.expect("begin");
     let (id, created) = stop_list::add_in_tx(&mut tx, what).await.expect("add");
     tx.commit().await.expect("commit");
     (id.0, created)
 }
 
-async fn business(pool: &PgPool, name: &str, wa_id: Option<&str>) -> Uuid {
+pub(super) async fn business(pool: &PgPool, name: &str, wa_id: Option<&str>) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO ss_businesses (name, contact_name, wa_id, dedupe_key, source) \
          VALUES ($1, 'Ma Dlamini', $2, $3, 'manual') RETURNING id",
@@ -82,7 +82,7 @@ async fn business(pool: &PgPool, name: &str, wa_id: Option<&str>) -> Uuid {
     .expect("insert a business")
 }
 
-async fn activity_lines(pool: &PgPool, action: &str) -> i64 {
+pub(super) async fn activity_lines(pool: &PgPool, action: &str) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = $1")
         .bind(action)
         .fetch_one(pool)
@@ -91,7 +91,7 @@ async fn activity_lines(pool: &PgPool, action: &str) -> i64 {
 }
 
 /// The longest run of digits in `text` (any other character ends a run).
-fn longest_digit_run(text: &str) -> usize {
+pub(super) fn longest_digit_run(text: &str) -> usize {
     let (mut best, mut now) = (0, 0);
     for c in text.chars() {
         if c.is_ascii_digit() {
@@ -106,7 +106,7 @@ fn longest_digit_run(text: &str) -> usize {
 
 // Colony's side: a number the sender could send to, and the sender's own final claim.
 
-async fn colony_contact(pool: &PgPool, wa_id: &str) {
+pub(super) async fn colony_contact(pool: &PgPool, wa_id: &str) {
     sqlx::query(
         "INSERT INTO whatsapp_contacts (community_id, wa_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     )
@@ -117,7 +117,7 @@ async fn colony_contact(pool: &PgPool, wa_id: &str) {
     .expect("insert the contact");
 }
 
-async fn colony_connection(pool: &PgPool) -> Uuid {
+pub(super) async fn colony_connection(pool: &PgPool) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO whatsapp_connections \
@@ -135,7 +135,7 @@ async fn colony_connection(pool: &PgPool) -> Uuid {
     id
 }
 
-async fn colony_outbound(pool: &PgPool, wa_id: &str, state: &str) -> Uuid {
+pub(super) async fn colony_outbound(pool: &PgPool, wa_id: &str, state: &str) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO whatsapp_messages (community_id, id, wa_id, direction, kind, state) \
@@ -153,7 +153,7 @@ async fn colony_outbound(pool: &PgPool, wa_id: &str, state: &str) -> Uuid {
 
 /// The sender's own final claim, run as the restricted role the sender runs as: `true` means the
 /// row was leased and would be sent.
-async fn sender_claims(pool: &PgPool, message: Uuid, connection: Uuid) -> bool {
+pub(super) async fn sender_claims(pool: &PgPool, message: Uuid, connection: Uuid) -> bool {
     let db = buzz_db::Db::from_pool(pool.clone());
     let now = chrono::Utc::now();
     db.whatsapp_claim_message(
@@ -264,14 +264,9 @@ async fn normalises_numbers() {
     assert!(!created_again);
     assert_eq!(first, second, "one number, one entry");
     for other_spelling in ["0027825550144", "27 82 555 0144", "(082) 555-0144"] {
-        if let Ok((id, _)) = {
-            let mut tx = t.pool().begin().await.unwrap();
-            let r = stop_list::add_in_tx(&mut tx, adding(other_spelling, "", admin)).await;
-            tx.commit().await.unwrap();
-            r
-        } {
-            assert_eq!(id.0, first, "{other_spelling}");
-        }
+        let (id, created) = add_now(t.pool(), adding(other_spelling, "", admin)).await;
+        assert!(!created, "{other_spelling}");
+        assert_eq!(id, first, "{other_spelling}");
     }
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_stop_list")
         .fetch_one(t.pool())
@@ -291,7 +286,7 @@ async fn normalises_numbers() {
     assert_eq!(wa_id, "27825550144");
 
     // Text that is not a number is refused and writes nothing.
-    for bad in ["", "hello", "123", "0825550144x", "+++"] {
+    for bad in ["", "hello", "123", "0825550144x", "+++", "825550144"] {
         let mut tx = t.pool().begin().await.unwrap();
         let refused = stop_list::add_in_tx(&mut tx, adding(bad, "", admin)).await;
         assert!(
@@ -703,23 +698,13 @@ async fn counts() {
     );
 
     // The Johannesburg week follows the clock: eight days on, nothing was added "this week".
-    let later = Harness::with_clock(ahead).await;
-    let _ = later;
-    let t2 = {
-        let app = TestApp::new().await;
-        let clock: Arc<dyn Clock> = Arc::new(OffsetClock::new(allowed, 8 * 24 * 3600));
-        let client = app.as_admin_with(
-            &app.owner_admin,
-            stop_list::router(app.db.app.clone(), clock),
-        );
-        (app, client)
-    };
+    let t2 = Harness::with_clock(ahead).await;
     add_now(
-        &t2.0.db.app,
-        adding("0825550185", "Stop", t2.0.owner_admin.id),
+        t2.pool(),
+        adding("0825550185", "Stop", t2.app.owner_admin.id),
     )
     .await;
-    let counts = t2.1.get("/api/ss/stop-list").await.json()["counts"].clone();
+    let counts = t2.admin.get("/api/ss/stop-list").await.json()["counts"].clone();
     assert_eq!(counts["onList"], 1);
     assert_eq!(counts["addedThisWeek"], 0, "{counts}");
 }
@@ -897,13 +882,23 @@ async fn contains_any_answers_for_many_numbers_at_once() {
         .await
         .unwrap()
         .is_empty());
-    // A removed number is no longer there.
-    let id: Uuid = sqlx::query_scalar("SELECT id FROM ss_stop_list WHERE wa_id = '278255500000'")
-        .fetch_optional(&mut *conn)
+    drop(conn);
+    // A removed number is no longer there: remove one and ask again.
+    let gone: Uuid = sqlx::query_scalar("SELECT id FROM ss_stop_list WHERE wa_id = '27825550003'")
+        .fetch_one(t.pool())
         .await
-        .unwrap()
-        .unwrap_or_default();
-    let _ = id;
+        .unwrap();
+    let mut tx = t.pool().begin().await.unwrap();
+    stop_list::remove_in_tx(&mut tx, gone, admin, "Mistake")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut conn = t.pool().acquire().await.unwrap();
+    let after = contains_any(&mut conn, &["27825550003", "27825550002"])
+        .await
+        .unwrap();
+    assert!(!after.contains("27825550003"), "removed: {after:?}");
+    assert!(after.contains("27825550002"), "{after:?}");
 }
 
 #[tokio::test]
@@ -931,151 +926,4 @@ async fn the_export_is_safe_to_open_in_a_spreadsheet() {
         body.contains("\"'=HYPERLINK(\"\"http://x\"\"), \"\"quoted\"\"\nline two\""),
         "{body}"
     );
-}
-
-// ---- cost ----------------------------------------------------------------------------------
-
-fn execution_ms(plan: &str) -> f64 {
-    plan.lines()
-        .find_map(|line| line.trim().strip_prefix("Execution Time: "))
-        .and_then(|rest| rest.trim_end_matches(" ms").parse::<f64>().ok())
-        .unwrap_or_else(|| panic!("no execution time in plan:\n{plan}"))
-}
-
-async fn explain(pool: &PgPool, name: &str, statement: &str, limit_ms: f64, may_scan: bool) -> f64 {
-    let mut conn = pool.acquire().await.expect("connection");
-    let mut plan = String::new();
-    // The first run warms the cache; the last one counts.
-    for _ in 0..3 {
-        let lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "EXPLAIN (ANALYZE, BUFFERS) {statement}"
-        )))
-        .fetch_all(&mut *conn)
-        .await
-        .expect("explain");
-        plan = lines.join("\n");
-    }
-    eprintln!("---- {name}\n{plan}\n");
-    assert!(
-        may_scan || !plan.contains("Seq Scan on ss_stop_list"),
-        "{name} scans the list:\n{plan}"
-    );
-    let ms = execution_ms(&plan);
-    assert!(ms < limit_ms, "{name} took {ms} ms:\n{plan}");
-    ms
-}
-
-/// Rows in the explain database: ten times launch (100,000) with `SS_SCALE=full`, a small list
-/// otherwise (still enough for the planner to prefer the index).
-fn scale() -> i64 {
-    if std::env::var("SS_SCALE").as_deref() == Ok("full") {
-        100_000
-    } else {
-        3_000
-    }
-}
-
-#[tokio::test]
-#[ignore = "requires Postgres"]
-async fn stop_list_explain_at_scale() {
-    let db = TestDb::new().await;
-    let n = scale();
-    let stats = db.seed_stop_list(n).await;
-    eprintln!(
-        "seeded {} stop list rows in {:?}",
-        stats.rows, stats.elapsed
-    );
-    // 5,000 clients and 50,000 list items (a year and a half of daily lists), a tenth held by stop.
-    let leads = db.seed_leads(if n >= 100_000 { 5_000 } else { 500 }).await;
-    let items = db
-        .seed_list_items(if n >= 100_000 { 50_000 } else { 5_000 })
-        .await;
-    eprintln!(
-        "seeded {} clients in {:?} and {} list items in {:?}",
-        leads.rows, leads.elapsed, items.rows, items.elapsed
-    );
-    // The seeder holds a tenth of the items; in life only a few a day are held by the stop list.
-    // Thin it to one in a hundred.
-    sqlx::query(
-        "UPDATE ss_daily_list_items SET state = 'sent' \
-         WHERE state = 'held_by_stop' AND abs(hashtext(list_id::text || business_id::text)) % 10 <> 0",
-    )
-    .execute(&db.owner)
-    .await
-    .unwrap();
-    sqlx::query("VACUUM (ANALYZE) ss_daily_list_items")
-        .execute(&db.owner)
-        .await
-        .unwrap();
-    let thirty: Vec<String> = (1..=30)
-        .map(|k| format!("'28{:09}'", k * (n / 31).max(1)))
-        .collect();
-
-    let contains = explain(
-        &db.app,
-        "contains_any: 30 numbers",
-        &format!(
-            "SELECT wa_id FROM ss_stop_list WHERE wa_id = ANY(ARRAY[{}]::text[]) AND removed_at IS NULL",
-            thirty.join(", ")
-        ),
-        5.0,
-        false,
-    )
-    .await;
-    let page = explain(
-        &db.app,
-        "one page of the list",
-        "SELECT s.id, right(s.wa_id, 4), s.said, s.created_at, b.name, c.name \
-         FROM ss_stop_list s \
-         LEFT JOIN ss_businesses b ON b.id = s.business_id \
-         LEFT JOIN ss_campaigns c ON c.id = s.campaign_id \
-         WHERE s.removed_at IS NULL \
-           AND (s.created_at, s.id) < (now() - interval '1 day', '00000000-0000-0000-0000-000000000000') \
-         ORDER BY s.created_at DESC, s.id DESC LIMIT 51",
-        50.0,
-        false,
-    )
-    .await;
-    let counts = explain(
-        &db.app,
-        "the on-list and this-week counts",
-        "SELECT count(*), count(*) FILTER (WHERE created_at >= now() - interval '3 days') \
-         FROM ss_stop_list WHERE removed_at IS NULL",
-        500.0,
-        true,
-    )
-    .await;
-    let held = {
-        let lines: Vec<String> = sqlx::query_scalar(
-            "EXPLAIN (ANALYZE, BUFFERS) SELECT count(*) FROM ss_daily_list_items WHERE state = 'held_by_stop'",
-        )
-        .fetch_all(&db.app)
-        .await
-        .unwrap();
-        let plan = lines.join("\n");
-        eprintln!("---- held back count\n{plan}\n");
-        // 50,000 items is a small table: a scan beats an index here, and that is fine.
-        assert!(execution_ms(&plan) < 100.0, "{plan}");
-        execution_ms(&plan)
-    };
-    eprintln!(
-        "TIMES at {n} rows: contains_any {contains:.2} ms, page {page:.2} ms, counts {counts:.2} ms, held {held:.2} ms"
-    );
-
-    // The real routes, end to end, on the same data (one admin, signed in the way the tests do).
-    let app_admin: Value = json!(null);
-    let _ = app_admin;
-    let mut conn = db.app.acquire().await.unwrap();
-    let wanted: Vec<String> = (1..=30)
-        .map(|k| format!("28{:09}", k * (n / 31).max(1)))
-        .collect();
-    let started = std::time::Instant::now();
-    let found = contains_any(&mut conn, &wanted).await.unwrap();
-    eprintln!(
-        "contains_any as called: {:?} for {} hits",
-        started.elapsed(),
-        found.len()
-    );
-    assert_eq!(found.len(), 30);
-    assert!(started.elapsed() < std::time::Duration::from_millis(50));
 }

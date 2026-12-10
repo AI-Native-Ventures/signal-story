@@ -22,26 +22,33 @@
 //!   removed (nothing is queued or revived: removing a number never re-queues anything).
 //! * `GET /api/ss/stop-list/export`: CSV with full numbers, the only place they appear.
 //!
-//! Cost shape (100,000 rows at ten times launch): `contains_any` is one probe of the unique
-//! partial index on `wa_id` per number; a page is a keyset range of the active partial index on
-//! `(created_at DESC, id DESC)` with two primary key probes per row of the page; the counts are
-//! one pass over the active rows (on-list and this-week together) plus one count of the list
-//! items held by the stop list (a scan of a table of tens of thousands of rows, a few
-//! milliseconds; at that size an index would not be chosen); an add is one business probe, one
-//! insert (one unique probe, plus the trigger's one Colony probe and insert) and one thread
-//! update; the export is one pass
-//! over the active rows.
+//! A number is one number whatever way it was written: [`canonical`] (see `stop_number.rs`) turns
+//! "+27 82 555 0144", "0825550144", "0027 (0)82 555 0144" and "270825550144" into 27825550144, and
+//! refuses anything that is not a full international number (ruling R160). The table's CHECK
+//! (migration 1130) refuses every other spelling, so plain SQL cannot store one either.
+//!
+//! Cost shape (100,000 rows at ten times launch; measured numbers are in the scale test):
+//! `contains_any` is one probe of the unique partial index on `wa_id` per distinct number; a page is
+//! a keyset range of the active partial index on `(created_at DESC, id DESC)` with two primary key
+//! probes per row of the page; the on-list and this-week counts are one pass over that same index
+//! (index only once the table has been vacuumed, a few milliseconds to about twenty at this size);
+//! the held-back count is one pass over the partial index `ss_daily_list_items_held_idx` (migration
+//! 1132), which holds only the held items, so the count never reads the list items table; an add is
+//! one business probe, one insert (one unique probe, plus the trigger's Colony probe and insert and
+//! the thread flag trigger's two probes) and one activity line; the export is a keyset walk of the
+//! active index in chunks of [`EXPORT_CHUNK_ROWS`], streamed to the caller, so the whole list is
+//! never in memory.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Json, Router};
-use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{FromRow, PgConnection, PgPool, Postgres, QueryBuilder};
@@ -53,15 +60,15 @@ use buzz_core::ss::roles::Permission;
 
 use super::activity::{self, Actor, Entry, Target};
 use super::permission::{require, ApiError, CurrentAdmin};
+use super::stop_number::canonical;
 use super::threads::Cursor;
-use crate::whatsapp::policy::normalize_wa_id;
 
 /// Rows in a page when the caller does not say.
 pub const DEFAULT_LIMIT: i64 = 50;
 /// The most rows a page holds.
 pub const MAX_LIMIT: i64 = 200;
-/// The most rows one export holds (twenty times the size the list is expected to reach).
-const MAX_EXPORT_ROWS: i64 = 2_000_000;
+/// Rows in one chunk of the streamed export.
+pub const EXPORT_CHUNK_ROWS: i64 = 5_000;
 /// The longest said text the table keeps.
 const MAX_SAID_CHARS: usize = 1000;
 /// The longest removal reason the table keeps.
@@ -224,7 +231,7 @@ fn ending_digits(wa_id: &str) -> &str {
 /// and the thread flag: they commit or roll back together. The write-through to Colony's
 /// suppression table is the trigger of migration 1102, in the same transaction.
 pub async fn add_in_tx(tx: &mut PgConnection, add: AddStop) -> Result<(StopId, bool), StopError> {
-    let wa_id = normalize_wa_id(&add.wa_id).ok_or(StopError::BadNumber)?;
+    let wa_id = canonical(&add.wa_id).ok_or(StopError::BadNumber)?;
     let said: String = add.said.trim().chars().take(MAX_SAID_CHARS).collect();
 
     let (business_id, campaign_id) = match add.business_id {
@@ -263,12 +270,7 @@ pub async fn add_in_tx(tx: &mut PgConnection, add: AddStop) -> Result<(StopId, b
         .fetch_optional(&mut *tx)
         .await?;
         if let Some(id) = inserted {
-            if let Some(business) = business_id {
-                sqlx::query("UPDATE ss_threads SET flagged_by_stop = true WHERE business_id = $1")
-                    .bind(business)
-                    .execute(&mut *tx)
-                    .await?;
-            }
+            // ss_threads.flagged_by_stop is set by the trigger of migration 1131.
             activity::record(
                 tx,
                 Entry {
@@ -306,23 +308,37 @@ pub async fn add(tx: &mut PgConnection, what: AddStop) -> Result<StopId, StopErr
     Ok(add_in_tx(tx, what).await?.0)
 }
 
-/// Which of `wa_ids` are on the list right now (numbers as `wa_id`, digits only). One probe of the
-/// unique partial index per number.
+/// Which of `wa_ids` are on the list right now. Every input is normalised the way [`add`]
+/// normalises (so "+27825550144", "0825550144" and "27825550144" are one number) and the answer
+/// holds the inputs exactly as the caller wrote them, so `set.contains(input)` works whatever the
+/// spelling. An input that is not a full number is never reported (it cannot be on the list).
+/// One probe of the unique partial index per distinct number, in one query.
 pub async fn contains_any<S: AsRef<str>>(
     tx: &mut PgConnection,
     wa_ids: &[S],
 ) -> Result<HashSet<String>, sqlx::Error> {
-    if wa_ids.is_empty() {
+    let mut by_number: HashMap<String, Vec<&str>> = HashMap::new();
+    for written in wa_ids {
+        if let Some(number) = canonical(written.as_ref()) {
+            by_number.entry(number).or_default().push(written.as_ref());
+        }
+    }
+    if by_number.is_empty() {
         return Ok(HashSet::new());
     }
-    let wanted: Vec<&str> = wa_ids.iter().map(AsRef::as_ref).collect();
+    let wanted: Vec<&str> = by_number.keys().map(String::as_str).collect();
     let found: Vec<String> = sqlx::query_scalar(
         "SELECT wa_id FROM ss_stop_list WHERE wa_id = ANY($1::text[]) AND removed_at IS NULL",
     )
     .bind(&wanted)
     .fetch_all(&mut *tx)
     .await?;
-    Ok(found.into_iter().collect())
+    Ok(found
+        .iter()
+        .filter_map(|number| by_number.get(number))
+        .flatten()
+        .map(|written| (*written).to_owned())
+        .collect())
 }
 
 /// Take an entry off the list, with a reason. Marks it removed (the trigger ends Colony's opt-out
@@ -353,16 +369,7 @@ pub async fn remove_in_tx(
     let Some((wa_id, business_id)) = removed else {
         return Err(StopError::NotFound);
     };
-    if let Some(business) = business_id {
-        sqlx::query(
-            "UPDATE ss_threads SET flagged_by_stop = EXISTS ( \
-                 SELECT 1 FROM ss_stop_list WHERE business_id = $1 AND removed_at IS NULL) \
-             WHERE business_id = $1",
-        )
-        .bind(business)
-        .execute(&mut *tx)
-        .await?;
-    }
+    // ss_threads.flagged_by_stop follows by the trigger of migration 1131.
     activity::record(
         tx,
         Entry {
@@ -371,7 +378,8 @@ pub async fn remove_in_tx(
             target: Target::new("stop_list", id),
             details: json!({
                 "by": by,
-                "reason": reason,
+                // The raw reason stays in the row; the log never holds a number someone typed.
+                "reason": strip_numbers(reason),
                 "endingDigits": ending_digits(&wa_id),
                 "businessId": business_id,
             }),
@@ -384,20 +392,15 @@ pub async fn remove_in_tx(
 // ---- the week ------------------------------------------------------------------------------
 
 /// Johannesburg is UTC+2 all year (South Africa has no daylight saving time).
-fn johannesburg() -> FixedOffset {
-    FixedOffset::east_opt(2 * 3600).unwrap_or_else(|| FixedOffset::east_opt(0).expect("UTC"))
-}
+const JOHANNESBURG_HOURS: i64 = 2;
 
 /// When the Johannesburg week of `now` began: Monday 00:00 local time, as a UTC instant.
 pub fn week_start(now: DateTime<Utc>) -> DateTime<Utc> {
-    let zone = johannesburg();
-    let local = now.with_timezone(&zone);
-    let monday =
-        local.date_naive() - Duration::days(i64::from(local.weekday().num_days_from_monday()));
-    let midnight = monday.and_hms_opt(0, 0, 0).unwrap_or_default();
-    zone.from_local_datetime(&midnight)
-        .earliest()
-        .map_or(now, |t| t.with_timezone(&Utc))
+    let offset = Duration::hours(JOHANNESBURG_HOURS);
+    let local = now.naive_utc() + offset;
+    let monday = local.date() - Duration::days(i64::from(local.weekday().num_days_from_monday()));
+    let midnight = monday.and_hms_opt(0, 0, 0).unwrap_or(local);
+    Utc.from_utc_datetime(&(midnight - offset))
 }
 
 // ---- routes --------------------------------------------------------------------------------
@@ -599,6 +602,7 @@ fn csv_field(text: &str) -> String {
 
 #[derive(Debug, FromRow)]
 struct ExportRow {
+    id: Uuid,
     wa_id: String,
     created_at: DateTime<Utc>,
     reason_kind: String,
@@ -608,39 +612,40 @@ struct ExportRow {
     campaign: Option<String>,
 }
 
-async fn export_route(
-    State(state): State<StopListState>,
-    me: CurrentAdmin,
-) -> Result<Response, ApiError> {
-    require(&me, Permission::ApproveDailyList)?;
-    let mut tx = state.pool.begin().await?;
-    let rows: Vec<ExportRow> = sqlx::query_as(
-        "SELECT s.wa_id, s.created_at, s.reason_kind, s.source, s.said, \
+/// The CSV header line.
+const EXPORT_HEADER: &str = "number,added,reason,source,business,campaign,said\r\n";
+
+/// One page of the export: the active entries older than `after`, newest first.
+async fn export_chunk(
+    pool: &PgPool,
+    after: Option<(DateTime<Utc>, Uuid)>,
+) -> Result<Vec<ExportRow>, sqlx::Error> {
+    let mut query = QueryBuilder::<Postgres>::new(
+        "SELECT s.id, s.wa_id, s.created_at, s.reason_kind, s.source, s.said, \
                 b.name AS business, c.name AS campaign \
          FROM ss_stop_list s \
          LEFT JOIN ss_businesses b ON b.id = s.business_id \
          LEFT JOIN ss_campaigns c ON c.id = s.campaign_id \
-         WHERE s.removed_at IS NULL \
-         ORDER BY s.created_at DESC, s.id DESC LIMIT $1",
-    )
-    .bind(MAX_EXPORT_ROWS)
-    .fetch_all(&mut *tx)
-    .await?;
-    activity::record(
-        &mut tx,
-        Entry {
-            actor: Actor::admin(me.id),
-            action: "stop_list.exported",
-            target: Target::new("stop_list", "export"),
-            details: json!({"count": rows.len()}),
-        },
-    )
-    .await?;
-    tx.commit().await?;
+         WHERE s.removed_at IS NULL",
+    );
+    if let Some((at, id)) = after {
+        query
+            .push(" AND (s.created_at, s.id) < (")
+            .push_bind(at)
+            .push(", ")
+            .push_bind(id)
+            .push(")");
+    }
+    query
+        .push(" ORDER BY s.created_at DESC, s.id DESC LIMIT ")
+        .push_bind(EXPORT_CHUNK_ROWS);
+    query.build_query_as().fetch_all(pool).await
+}
 
-    let mut csv = String::with_capacity(rows.len() * 80 + 64);
-    csv.push_str("number,added,reason,source,business,campaign,said\r\n");
-    for r in &rows {
+/// The CSV lines of one chunk.
+fn export_lines(rows: &[ExportRow]) -> Bytes {
+    let mut csv = String::with_capacity(rows.len() * 96);
+    for r in rows {
         let fields = [
             csv_field(&r.wa_id),
             csv_field(&r.created_at.to_rfc3339()),
@@ -653,6 +658,78 @@ async fn export_route(
         csv.push_str(&fields.join(","));
         csv.push_str("\r\n");
     }
+    Bytes::from(csv)
+}
+
+/// Where the export stream is.
+struct ExportState {
+    pool: PgPool,
+    after: Option<(DateTime<Utc>, Uuid)>,
+    header_sent: bool,
+    done: bool,
+}
+
+/// The whole list as CSV, one keyset chunk of [`EXPORT_CHUNK_ROWS`] rows at a time: memory never
+/// holds more than one chunk, however long the list is. A failed chunk ends the stream with an
+/// error, so the client sees a broken download and never a file that looks complete.
+pub(crate) fn export_stream(
+    pool: PgPool,
+) -> impl futures_util::Stream<Item = Result<Bytes, sqlx::Error>> {
+    futures_util::stream::unfold(
+        ExportState {
+            pool,
+            after: None,
+            header_sent: false,
+            done: false,
+        },
+        |mut state| async move {
+            if state.done {
+                return None;
+            }
+            if !state.header_sent {
+                state.header_sent = true;
+                return Some((Ok(Bytes::from_static(EXPORT_HEADER.as_bytes())), state));
+            }
+            match export_chunk(&state.pool, state.after).await {
+                Ok(rows) => {
+                    let last = rows.last()?;
+                    state.after = Some((last.created_at, last.id));
+                    // A short chunk is the last one: no extra empty query.
+                    state.done = (rows.len() as i64) < EXPORT_CHUNK_ROWS;
+                    let lines = export_lines(&rows);
+                    Some((Ok(lines), state))
+                }
+                Err(e) => {
+                    state.done = true;
+                    Some((Err(e), state))
+                }
+            }
+        },
+    )
+}
+
+async fn export_route(
+    State(state): State<StopListState>,
+    me: CurrentAdmin,
+) -> Result<Response, ApiError> {
+    require(&me, Permission::ApproveDailyList)?;
+    let mut tx = state.pool.begin().await?;
+    // The count is the active partial index only; the rows follow in chunks.
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ss_stop_list WHERE removed_at IS NULL")
+            .fetch_one(&mut *tx)
+            .await?;
+    activity::record(
+        &mut tx,
+        Entry {
+            actor: Actor::admin(me.id),
+            action: "stop_list.exported",
+            target: Target::new("stop_list", "export"),
+            details: json!({"count": count}),
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
@@ -662,7 +739,7 @@ async fn export_route(
             ),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        csv,
+        Body::from_stream(export_stream(state.pool)),
     )
         .into_response())
 }

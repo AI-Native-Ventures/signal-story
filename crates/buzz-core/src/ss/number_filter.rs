@@ -21,22 +21,16 @@ fn is_digit(c: char) -> bool {
         || ('\u{06f0}'..='\u{06f9}').contains(&c)
 }
 
-/// What may sit between the digits of one number.
+/// What may sit between the digits of one number: every kind of space and line break (NBSP, thin,
+/// figure and narrow spaces, newlines), a slash, and every dash a keyboard or a spreadsheet makes
+/// (hyphen, the Unicode hyphens, en dash, em dash, horizontal bar, minus sign, fullwidth hyphen),
+/// plus dots and brackets.
 fn is_separator(c: char) -> bool {
-    matches!(
-        c,
-        ' ' | '\t'
-            | '\u{a0}'
-            | '\u{202f}'
-            | '-'
-            | '\u{2010}'
-            | '\u{2011}'
-            | '\u{2012}'
-            | '\u{2013}'
-            | '.'
-            | '('
-            | ')'
-    )
+    c.is_whitespace()
+        || matches!(
+            c,
+            '-' | '/' | '.' | '(' | ')' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{ff0d}'
+        )
 }
 
 /// Fewest digits in a run that is hidden.
@@ -104,6 +98,16 @@ mod tests {
             "082\u{a0}555\u{a0}0142",
             "\u{ff10}\u{ff18}\u{ff12}\u{ff15}\u{ff15}\u{ff15}\u{ff10}\u{ff11}\u{ff14}\u{ff12}",
             "123456789",
+            "082/555/0142",
+            "082\n555\n0142",
+            "082\r\n555\r\n0142",
+            "082\u{2014}555\u{2014}0142",
+            "082\u{2015}555\u{2015}0142",
+            "082\u{2212}555\u{2212}0142",
+            "082\u{ff0d}555\u{ff0d}0142",
+            "082\u{2007}555\u{2007}0142",
+            "082\u{2009}555\u{2009}0142",
+            "082\u{2013}555\u{2013}0142",
         ] {
             assert_eq!(strip_numbers(written), NUMBER_HIDDEN, "{written}");
         }
