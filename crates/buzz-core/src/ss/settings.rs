@@ -83,6 +83,13 @@ impl SettingDef {
 
     /// Check a candidate value against this setting's kind and limits.
     pub fn validate(&self, value: &Value) -> Result<(), ValueError> {
+        self.validate_kind(value)?;
+        // Rules a kind cannot say (the send window, list approval, stop words) live with the
+        // keys that own them, so every writer meets them, not only one route.
+        super::settings_p2::check(self.key, value)
+    }
+
+    fn validate_kind(&self, value: &Value) -> Result<(), ValueError> {
         match self.kind {
             SettingKind::Int { min, max } => {
                 let n = whole_number(value)?;
@@ -141,6 +148,7 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
     let mut all = phase_one_defs();
     // One registry: each later phase adds its settings here with one chained line.
     all.extend(super::settings_p5::defs());
+    all.extend(super::settings_p2::defs().iter().cloned());
     all.extend(super::p3_settings::defs().iter().cloned());
     all.extend(super::p6::settings::p6_defs());
     all
@@ -359,6 +367,7 @@ mod tests {
             phase_one.len()
                 + super::super::settings_p5::defs().len()
                 + super::super::p3_settings::defs().len()
+                + super::super::settings_p2::defs().len()
                 + super::super::p6::settings::p6_defs().len()
         );
     }
