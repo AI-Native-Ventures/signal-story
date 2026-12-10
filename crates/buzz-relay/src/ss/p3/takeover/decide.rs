@@ -10,6 +10,9 @@
 //!   home one) is online with an AI test that passed in the last 60 minutes. The change moves the
 //!   agents there with reason `takeover`. When nobody is ready the answer is
 //!   [`Change::Blocked`] and nothing moves.
+//!   One exception: when the placed computer is not the home one and the home computer is back
+//!   online (only waiting for give-back readiness), no alert is raised and nothing moves: the
+//!   alert would raise and clear itself a minute later.
 //! * Give-back: the agents are not on their home computer, the home computer is online, and it
 //!   has been online for `computers.giveback_minutes` with no job running, or for 10 minutes
 //!   whatever it is doing (whichever comes first), and the current placement is at least
@@ -166,6 +169,12 @@ fn computer(state: &State, id: Uuid) -> Option<&ComputerFacts> {
     state.computers.iter().find(|c| c.id == id)
 }
 
+/// When the computer's last passed AI test ran, never later than `now`: a test dated in the
+/// future (a wrong clock on the computer) counts as run now.
+fn ai_time(c: &ComputerFacts, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    c.ai_ok_at.map(|at| at.min(now))
+}
+
 fn online(c: &ComputerFacts, now: DateTime<Utc>, rules: &Rules) -> bool {
     now - c.last_heartbeat_at <= rules.online_window
 }
@@ -221,10 +230,10 @@ pub fn decide_takeover(state: &State, now: DateTime<Utc>, rules: &Rules) -> Opti
             .iter()
             .filter(|c| c.id != placed && c.id != home)
             .filter(|c| online(c, now, rules))
-            .filter(|c| c.ai_ok_at.is_some_and(|at| now - at <= rules.ai_fresh))
+            .filter(|c| ai_time(c, now).is_some_and(|at| now - at <= rules.ai_fresh))
             .collect();
         // The most recently tested first, then by id, so the choice is the same on every machine.
-        ready.sort_by_key(|c| (std::cmp::Reverse(c.ai_ok_at), c.id));
+        ready.sort_by_key(|c| (std::cmp::Reverse(ai_time(c, now)), c.id));
         return Some(match ready.first() {
             Some(to) => Change::Move(Move {
                 reason: Reason::Takeover,
@@ -232,7 +241,17 @@ pub fn decide_takeover(state: &State, now: DateTime<Utc>, rules: &Rules) -> Opti
                 to: to.id,
                 agents: movers(state, to.id),
             }),
-            None => Change::Blocked { placed },
+            None => {
+                // The agents wait on a silent standby while the home computer is back online and
+                // only waiting for give-back readiness: it will take them in a minute or two, so
+                // no alert is raised (it would raise and clear itself, a flap).
+                let home_back =
+                    placed != home && computer(state, home).is_some_and(|h| online(h, now, rules));
+                if home_back {
+                    return None;
+                }
+                Change::Blocked { placed }
+            }
         });
     }
 

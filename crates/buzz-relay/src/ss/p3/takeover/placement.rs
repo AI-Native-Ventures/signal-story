@@ -83,14 +83,20 @@ impl Settings {
     }
 }
 
-/// The one read of a tick: the lock, then the whole state as one JSON document.
+/// The lock of a tick, taken in its OWN statement before the state read. Under READ COMMITTED a
+/// statement's snapshot is taken when it starts, so a read that shared this statement could be
+/// older than the lock and miss a placement the previous holder committed a moment before. The
+/// transaction-scoped form is released by the commit or rollback, so a crashed machine cannot
+/// leave it held.
+pub const LOCK_SQL: &str = "SELECT pg_try_advisory_xact_lock(hashtext('ss_takeover'))";
+
+/// The one read of a tick: the whole state as one JSON document, read after [`LOCK_SQL`].
 ///
 /// `$1` now, `$2` the setting keys, `$3` the default heartbeat seconds, `$4` the seconds an AI test
-/// stays fresh. The advisory lock is the transaction-scoped form, so it is released by the commit
-/// or rollback and a crashed machine cannot leave it held. The candidate list is cut at eight
-/// computers (most recently tested first), whatever the table holds.
-pub const STATE_SQL: &str = "WITH lk AS (SELECT pg_try_advisory_xact_lock(hashtext('ss_takeover')) AS locked), \
-     cur AS ( \
+/// stays fresh. The candidate list is cut at eight computers (most recently tested first),
+/// whatever the table holds. A computer's AI test time is clamped to `$1`: a test dated in the
+/// future (a wrong clock on the computer) counts as run now, never as newer than now.
+pub const STATE_SQL: &str = "WITH cur AS ( \
          SELECT a.slug AS agent, a.status AS status, a.home_computer_id AS home, \
                 COALESCE(p.computer_id, a.home_computer_id) AS computer, \
                 COALESCE(p.generation, 1::bigint) AS generation, \
@@ -109,14 +115,13 @@ pub const STATE_SQL: &str = "WITH lk AS (SELECT pg_try_advisory_xact_lock(hashte
          SELECT c.id FROM ss_computers c \
          JOIN ss_computer_ai_status ai ON ai.computer_id = c.id \
          CROSS JOIN hb \
-         WHERE ai.test_ok AND ai.checked_at > $1 - $4::bigint * interval '1 second' \
+         WHERE ai.test_ok AND LEAST(ai.checked_at, $1) > $1 - $4::bigint * interval '1 second' \
            AND c.last_heartbeat_at > $1 - (hb.seconds * 3) * interval '1 second' \
-         ORDER BY ai.checked_at DESC, c.id LIMIT 8 \
+         ORDER BY LEAST(ai.checked_at, $1) DESC, c.id LIMIT 8 \
      ), rel AS ( \
          SELECT computer AS id FROM cur UNION SELECT home FROM cur UNION SELECT id FROM cand \
      ) \
-     SELECT lk.locked, \
-            json_build_object( \
+     SELECT json_build_object( \
               'settings', (SELECT COALESCE(json_object_agg(k.key, s.value), '{}'::json) \
                            FROM unnest($2::text[]) AS k(key) \
                            JOIN LATERAL (SELECT value FROM ss_settings WHERE key = k.key \
@@ -128,7 +133,7 @@ pub const STATE_SQL: &str = "WITH lk AS (SELECT pg_try_advisory_xact_lock(hashte
               'computers', (SELECT COALESCE(json_agg(json_build_object( \
                               'id', c.id, 'last_heartbeat_at', c.last_heartbeat_at, \
                               'online_since', pr.online_since, \
-                              'ai_ok_at', CASE WHEN ai.test_ok THEN ai.checked_at END, \
+                              'ai_ok_at', CASE WHEN ai.test_ok THEN LEAST(ai.checked_at, $1) END, \
                               'running_job', EXISTS (SELECT 1 FROM ss_agent_jobs j \
                                   WHERE j.claimed_by_computer_id = c.id \
                                     AND j.status IN ('claimed', 'running')))), '[]'::json) \
@@ -137,8 +142,7 @@ pub const STATE_SQL: &str = "WITH lk AS (SELECT pg_try_advisory_xact_lock(hashte
                             LEFT JOIN ss_computer_ai_status ai ON ai.computer_id = c.id), \
               'blocked_open', EXISTS (SELECT 1 FROM ss_alerts WHERE kind = 'takeover_blocked' \
                                       AND cleared_at IS NULL) \
-            ) AS state \
-     FROM lk";
+            ) AS state";
 
 /// One agent as the state document carries it.
 #[derive(Deserialize)]
@@ -180,8 +184,9 @@ pub struct Snapshot {
     pub blocked_open: bool,
 }
 
-/// Take the advisory lock and read the state, in one statement. `None`: another machine holds
-/// the lock, so this one does nothing.
+/// Take the advisory lock (one statement), then read the state (a second statement, so its
+/// snapshot is newer than the lock). `None`: another machine holds the lock, so this one does
+/// nothing.
 pub async fn lock_and_read(
     conn: &mut PgConnection,
     now: DateTime<Utc>,
@@ -191,16 +196,17 @@ pub async fn lock_and_read(
         .and_then(|d| d.default.as_i64())
         .unwrap_or(30);
     let keys: Vec<String> = SETTING_KEYS.iter().map(|k| (*k).to_owned()).collect();
-    let (locked, doc): (bool, sqlx::types::Json<serde_json::Value>) = sqlx::query_as(STATE_SQL)
+    let locked: bool = sqlx::query_scalar(LOCK_SQL).fetch_one(&mut *conn).await?;
+    if !locked {
+        return Ok(None);
+    }
+    let doc: sqlx::types::Json<serde_json::Value> = sqlx::query_scalar(STATE_SQL)
         .bind(now)
         .bind(keys)
         .bind(default_heartbeat)
         .bind(ai_fresh.num_seconds())
         .fetch_one(&mut *conn)
         .await?;
-    if !locked {
-        return Ok(None);
-    }
     let doc: StateDoc =
         serde_json::from_value(doc.0).map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
     let home = doc.agents.first().map(|a| a.home);

@@ -3,19 +3,26 @@
 //!
 //! One tick is, in order:
 //!
-//! 1. ONE statement that takes `pg_try_advisory_xact_lock(hashtext('ss_takeover'))` and reads the
-//!    settings, the seven placements, the handful of computers that matter and the open
-//!    `takeover_blocked` alert ([`placement::lock_and_read`]). The transaction-scoped form of the
-//!    lock is used, so a crashed machine cannot keep it: the commit or rollback releases it.
-//! 2. The pure [`decide_takeover`] on that snapshot and the clock's time.
-//! 3. Only when something changed: ONE statement that writes the placements and clears the alert
-//!    ([`placement::write_move`]) or raises it ([`placement::raise_blocked`]), then, for a move,
-//!    the activity line (`agents.took_over` or `agents.gave_back`), all in the same transaction.
+//! 1. ONE statement that takes `pg_try_advisory_xact_lock(hashtext('ss_takeover'))` on its own
+//!    ([`placement::LOCK_SQL`]). The transaction-scoped form is used, so a crashed machine cannot
+//!    keep the lock: the commit or rollback releases it. Another holder: [`Outcome::Skipped`].
+//! 2. ONE statement that reads the settings, the seven placements, the handful of computers that
+//!    matter and the open `takeover_blocked` alert ([`placement::lock_and_read`]). It is a second
+//!    statement on purpose: under READ COMMITTED its snapshot is taken after the lock was won, so
+//!    it always sees every placement the previous holder committed.
+//! 3. The pure [`decide_takeover`] on that snapshot and the clock's time.
+//! 4. Only when something changed: ONE statement that writes the placements and clears the alert
+//!    ([`placement::write_move`]) or raises it ([`placement::raise_blocked`]), then, for a move
+//!    between computers, the activity line (`agents.took_over` or `agents.gave_back`), all in the
+//!    same transaction. The activity writer is the shared Phase 1 one (three statements).
 //!
-//! So a quiet tick is one statement, a tick that moves is two plus the activity writer's three,
-//! and the tick's own statements never exceed four. A second machine that ticks while the first is
-//! inside its transaction gets `locked = false` and returns [`Outcome::Skipped`]; one that ticks
-//! after the commit reads the new placements and decides nothing: two ticks make one change.
+//! Measured totals (logged statements, the commit included, the activity writer included): a quiet
+//! tick is 3, a tick that moves is 7, a tick that raises the alert is 4 (see
+//! `tick_statement_totals`). Two ticks make one change: a second machine that ticks while the
+//! first is inside its transaction does not get the lock and returns [`Outcome::Skipped`]; one
+//! that ticks after the commit reads the new placements and decides nothing. The primary key
+//! `(agent, generation)` is the last line of defence and turns a lost race into [`TickError::Raced`]
+//! with nothing written.
 //!
 //! Time comes from the [`Clock`] port, never `Utc::now()`.
 
@@ -116,22 +123,27 @@ pub async fn tick(pool: &PgPool, clock: &dyn Clock) -> Result<Outcome, TickError
             }
             let agents: Vec<&str> = change.agents.iter().map(|(a, _)| a.as_str()).collect();
             let generations: Vec<i64> = change.agents.iter().map(|(_, g)| *g).collect();
-            activity::record(
-                &mut tx,
-                Entry {
-                    actor: Actor::system(),
-                    action: change.reason.action(),
-                    target: Target::new("computer", change.to),
-                    details: json!({
-                        "from": change.from,
-                        "to": change.to,
-                        "reason": change.reason.as_str(),
-                        "agents": agents,
-                        "generations": generations,
-                    }),
-                },
-            )
-            .await?;
+            // A catch-up (an agent switched back on joins the others, `from == to`) moved no
+            // agent between computers, so it is not a takeover or a give-back and writes no
+            // activity line.
+            if change.from != change.to {
+                activity::record(
+                    &mut tx,
+                    Entry {
+                        actor: Actor::system(),
+                        action: change.reason.action(),
+                        target: Target::new("computer", change.to),
+                        details: json!({
+                            "from": change.from,
+                            "to": change.to,
+                            "reason": change.reason.as_str(),
+                            "agents": agents,
+                            "generations": generations,
+                        }),
+                    },
+                )
+                .await?;
+            }
             Outcome::Moved {
                 reason: change.reason,
                 agents: change.agents.len(),

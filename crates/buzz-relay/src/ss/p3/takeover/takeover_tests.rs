@@ -345,6 +345,70 @@ fn the_reasons_name_their_activity_actions() {
     assert!(crate::ss::activity::ACTIONS.contains(&Reason::Giveback.action()));
 }
 
+/// Every Phase 3 worker is started from `p3::workers()` by one generic loop in `main.rs`, so the
+/// takeover worker must be listed there, ticking every 60 seconds.
+#[test]
+fn the_takeover_worker_is_registered_every_60_seconds() {
+    let workers = crate::ss::p3::workers();
+    let worker = workers
+        .iter()
+        .find(|w| w.name == "takeover.tick")
+        .expect("the takeover worker is in the registry");
+    assert_eq!(worker.every, std::time::Duration::from_secs(60));
+}
+
+/// The silent laptop holds the agents, nobody stands by, and the office is back online but not
+/// ready: nothing is raised and nothing moves yet. Once the office is not online, or is the
+/// placed one, the alert is raised as before.
+#[test]
+fn no_blocked_alert_while_the_home_computer_is_coming_back() {
+    let state = |office_silent: Duration| State {
+        home: Some(id(OFFICE)),
+        agents: agents_on(LAPTOP, 2, Duration::minutes(30)),
+        computers: vec![
+            computer(OFFICE, office_silent, Duration::minutes(1), None),
+            computer(LAPTOP, Duration::minutes(11), Duration::hours(1), None),
+        ],
+    };
+    // Online one minute (last beat 5 seconds ago): wait, no alert.
+    assert_eq!(
+        decide_takeover(&state(Duration::seconds(5)), t0(), &rules()),
+        None
+    );
+    // Its last beat is 2 minutes old (offline): nobody can take the agents, so the alert.
+    assert_eq!(
+        decide_takeover(&state(Duration::minutes(2)), t0(), &rules()),
+        Some(Change::Blocked { placed: id(LAPTOP) })
+    );
+}
+
+/// A passing test dated in the future counts as run now, never as newer than a test run now.
+#[test]
+fn a_future_dated_ai_test_is_treated_as_now() {
+    let state = State {
+        home: Some(id(OFFICE)),
+        agents: agents_on(OFFICE, 1, Duration::days(3)),
+        computers: vec![
+            computer(OFFICE, Duration::minutes(11), Duration::hours(9), None),
+            // The spare claims a test 3 days ahead; the laptop really tested just now.
+            computer(
+                SPARE,
+                Duration::seconds(10),
+                Duration::hours(1),
+                Some(Duration::days(-3)),
+            ),
+            computer(
+                LAPTOP,
+                Duration::seconds(10),
+                Duration::hours(1),
+                Some(Duration::zero()),
+            ),
+        ],
+    };
+    // Both count as "now": the tie goes to the lower id (the laptop), not to the wrong clock.
+    assert_eq!(mv(decide_takeover(&state, t0(), &rules())).to, id(LAPTOP));
+}
+
 mod postgres_tests {
     use std::sync::Arc;
 
@@ -1104,23 +1168,48 @@ mod postgres_tests {
                 .expect("home_for"),
             Some((t.laptop, 2))
         );
+        // Nothing moved between computers for the catch-up, so it is not a takeover: still one
+        // `agents.took_over` line (the real one), and the placement row is there.
+        assert_eq!(t.activity("agents.took_over").await.len(), 1);
+        assert_eq!(t.activity("agents.gave_back").await.len(), 0);
+        assert_eq!(t.rows().await.len(), 7);
     }
 
     /// Counts the statements sqlx logs while it is installed, and keeps their text.
     #[derive(Clone, Default)]
     struct Statements(Arc<std::sync::Mutex<Vec<String>>>);
 
-    struct Text(String);
+    /// The text of one logged statement: sqlx puts it in `db.statement`, and the short `summary`
+    /// is the fallback for statements it logs without the full text (the commit, for one).
+    #[derive(Default)]
+    struct Text {
+        statement: String,
+        summary: String,
+    }
+
+    impl Text {
+        fn into_text(self) -> String {
+            if self.statement.is_empty() {
+                self.summary
+            } else {
+                self.statement
+            }
+        }
+    }
 
     impl tracing::field::Visit for Text {
         fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
-            if field.name() == "db.statement" {
-                self.0 = value.to_owned();
+            match field.name() {
+                "db.statement" => self.statement = value.to_owned(),
+                "summary" => self.summary = value.to_owned(),
+                _ => {}
             }
         }
         fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-            if field.name() == "db.statement" {
-                self.0 = format!("{value:?}");
+            match field.name() {
+                "db.statement" => self.statement = format!("{value:?}"),
+                "summary" => self.summary = format!("{value:?}"),
+                _ => {}
             }
         }
     }
@@ -1132,78 +1221,172 @@ mod postgres_tests {
             _: tracing_subscriber::layer::Context<'_, S>,
         ) {
             if event.metadata().target() == "sqlx::query" {
-                let mut text = Text(String::new());
+                let mut text = Text::default();
                 event.record(&mut text);
-                self.0.lock().expect("lock").push(text.0);
+                self.0.lock().expect("lock").push(text.into_text());
             }
         }
     }
 
-    /// How many of the logged statements belong to the shared activity writer: it runs exactly
-    /// three (its chain lock, the chain head and the insert) and its insert names `audit_log`.
-    fn activity_writer_statements(all: &[String]) -> usize {
-        if all.iter().any(|s| s.contains("INSERT INTO audit_log")) {
-            3
-        } else {
-            0
-        }
-    }
-
+    /// The computer's own clock cannot keep an AI test fresh for ever: a test time ahead of the
+    /// server's is stored as now.
     #[tokio::test]
     #[ignore = "requires Postgres"]
-    async fn tick_uses_at_most_4_statements() {
-        use tracing_subscriber::layer::SubscriberExt;
+    async fn a_future_dated_ai_test_is_stored_as_now() {
         let t = Env::new().await;
-        let measure = |statements: &Statements| {
-            let all = statements.0.lock().expect("lock").clone();
-            (all.len(), all.len() - activity_writer_statements(&all))
-        };
-
-        // A quiet tick is one statement (the read) and the commit; sqlx logs the commit as an
-        // event with no statement text, and it is counted here to be strict.
-        let counter = Statements::default();
-        let guard =
-            tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
-        assert_eq!(t.tick().await, Outcome::Idle);
-        drop(guard);
-        assert_eq!(
-            measure(&counter),
-            (2, 2),
-            "{:?}",
-            counter.0.lock().expect("lock")
+        let future = (Utc::now() + Duration::days(30)).to_rfc3339();
+        let body = json!({
+            "appVersion": "0.1.0",
+            "buildsFolder": "~/SignalStory/builds",
+            "buildsFolderBytes": 10,
+            "ai": {
+                "runner": "claude_code", "signedIn": true, "testOk": true,
+                "checkedAt": future, "detail": "ok",
+            },
+        })
+        .to_string();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/ss/computers/{}/heartbeat", t.laptop))
+            .header("x-test-device", &t.laptop_admin.device)
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .expect("a request");
+        let response = router(t.pool()).oneshot(request).await.expect("answer");
+        assert_eq!(response.status().as_u16(), 200);
+        let stored_in_the_future: bool = sqlx::query_scalar(
+            "SELECT checked_at > now() FROM ss_computer_ai_status WHERE computer_id = $1",
+        )
+        .bind(t.laptop)
+        .fetch_one(t.owner())
+        .await
+        .expect("read the AI status");
+        assert!(
+            !stored_in_the_future,
+            "a future-dated test must be stored as now"
         );
 
-        // A tick that moves: its own statements are three (read, write, commit); the shared
-        // activity writer adds its three. Own statements stay within four.
+        // A row that is already in the future (stored before this fix) is clamped when read: it
+        // counts as run at the tick's time, not later.
+        sqlx::query("UPDATE ss_computer_ai_status SET checked_at = $2 WHERE computer_id = $1")
+            .bind(t.laptop)
+            .bind(t0() + Duration::days(30))
+            .execute(t.owner())
+            .await
+            .expect("future-date the row");
+        let at: Option<DateTime<Utc>> = {
+            let doc: sqlx::types::Json<Value> = sqlx::query_scalar(placement::STATE_SQL)
+                .bind(t0())
+                .bind(vec!["computers.takeover_minutes".to_owned()])
+                .bind(30_i64)
+                .bind(3600_i64)
+                .fetch_one(t.owner())
+                .await
+                .expect("read the state");
+            doc.0["computers"]
+                .as_array()
+                .expect("computers")
+                .iter()
+                .find(|c| c["id"] == json!(t.laptop))
+                .and_then(|c| c["ai_ok_at"].as_str())
+                .map(|text| text.parse().expect("a time"))
+        };
+        assert_eq!(at, Some(t0()), "the read clamps the test time to now");
+    }
+
+    /// The laptop that holds the agents goes silent while the office is back online but not yet
+    /// ready to take them: no standby, no alert (it would raise and clear itself).
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn no_blocked_alert_while_the_office_is_coming_back() {
+        let t = Env::new().await;
+        t.place_on_laptop(Duration::minutes(30)).await;
+        t.heartbeat(t.laptop, Duration::minutes(11)).await;
+        t.ai(t.laptop, false, Duration::minutes(1)).await;
+        // The office is online but has been back only one minute.
+        t.online_for(t.office, Duration::minutes(1)).await;
+        assert_eq!(t.tick().await, Outcome::Idle);
+        assert_eq!(t.tick().await, Outcome::Idle);
+        assert!(t.alerts().await.is_empty(), "no alert may be raised");
+        // Two minutes in, it takes the agents back.
+        t.online_for(t.office, Duration::minutes(3)).await;
+        assert!(matches!(
+            t.tick().await,
+            Outcome::Moved {
+                reason: Reason::Giveback,
+                ..
+            }
+        ));
+        assert!(t.alerts().await.is_empty());
+        // With the office really offline and no standby, the alert is still raised.
+        sqlx::query("DELETE FROM ss_agent_placements")
+            .execute(t.owner())
+            .await
+            .expect("reset");
         t.heartbeat(t.office, Duration::minutes(11)).await;
+        assert_eq!(t.tick().await, Outcome::Blocked { raised: true });
+    }
+
+    /// Start counting the statements sqlx logs on this thread.
+    fn count_statements() -> (Statements, tracing::subscriber::DefaultGuard) {
+        use tracing_subscriber::layer::SubscriberExt;
         let counter = Statements::default();
         let guard =
             tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
+        (counter, guard)
+    }
+
+    /// The true number of statements a tick sends, nothing subtracted: the advisory lock, the
+    /// state read, the write, the shared activity writer (its chain lock, the chain head and the
+    /// insert) and the commit, as sqlx logs them (the commit and the activity writer's lock are
+    /// logged with no statement text).
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn tick_statement_totals() {
+        let t = Env::new().await;
+
+        // A quiet tick: lock, read, commit.
+        let (counter, guard) = count_statements();
+        assert_eq!(t.tick().await, Outcome::Idle);
+        drop(guard);
+        let quiet = counter.0.lock().expect("lock").clone();
+        assert_eq!(quiet.len(), 3, "{quiet:?}");
+        // The lock is its own first statement and the read, with a newer snapshot, is the second.
+        assert!(quiet[0].contains("pg_try_advisory_xact_lock"), "{quiet:?}");
+        assert!(!quiet[0].contains("json_build_object"), "{quiet:?}");
+        assert!(quiet[1].contains("json_build_object"), "{quiet:?}");
+        assert!(!quiet[1].contains("pg_try_advisory"), "{quiet:?}");
+
+        // A tick that moves: lock, read, write, the activity writer's three, commit.
+        t.heartbeat(t.office, Duration::minutes(11)).await;
+        let (counter, guard) = count_statements();
         assert!(matches!(t.tick().await, Outcome::Moved { .. }));
         drop(guard);
-        let (total, own) = measure(&counter);
-        assert!(own <= 4, "own statements: {own}");
-        assert_eq!(own, 3, "{:?}", counter.0.lock().expect("lock"));
-        assert_eq!(total, 6, "{:?}", counter.0.lock().expect("lock"));
+        let moving = counter.0.lock().expect("lock").clone();
+        assert_eq!(moving.len(), 7, "{moving:?}");
+        assert!(
+            moving[2].contains("INSERT INTO ss_agent_placements"),
+            "{moving:?}"
+        );
+        assert!(moving[5].contains("INSERT INTO audit_log"), "{moving:?}");
 
-        // A blocked tick: read, raise and commit; the next one: read and commit.
+        // A tick that raises the alert: lock, read, raise, commit. The next one: 3.
         t.ai(t.laptop, false, Duration::minutes(1)).await;
         sqlx::query("DELETE FROM ss_agent_placements")
             .execute(t.owner())
             .await
             .expect("reset");
-        let counter = Statements::default();
-        let guard =
-            tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
+        let (counter, guard) = count_statements();
         assert_eq!(t.tick().await, Outcome::Blocked { raised: true });
+        drop(guard);
+        assert_eq!(counter.0.lock().expect("lock").len(), 4);
+        let (counter, guard) = count_statements();
         assert_eq!(t.tick().await, Outcome::Blocked { raised: false });
         drop(guard);
-        assert_eq!(counter.0.lock().expect("lock").len(), 5);
+        assert_eq!(counter.0.lock().expect("lock").len(), 3);
 
         // The counter really counts: a plain query is seen.
-        let counter = Statements::default();
-        let guard =
-            tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
+        let (counter, guard) = count_statements();
         let _ = placement::home_for(t.pool(), "scout").await;
         drop(guard);
         assert_eq!(counter.0.lock().expect("lock").len(), 1);
