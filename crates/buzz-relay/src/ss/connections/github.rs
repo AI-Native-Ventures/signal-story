@@ -1,0 +1,500 @@
+//! The GitHub check.
+//!
+//! * **On connect** (the saved key has not passed a check yet): create one private repository in
+//!   the organisation, `ss-connection-check-<yyyymmdd-hhmm>` (Johannesburg time), described
+//!   "Created by Signal Story to prove the GitHub connection. Safe to delete." That is the only
+//!   proof that the key may create repositories. Signal Story never deletes anything: the name is
+//!   kept in the check's detail (shown on the screen) and written to the activity log.
+//! * **Every check after that**: `GET /orgs/{org}/repos?per_page=1` must answer 200.
+//!
+//! The organisation is the connection's saved config, `{"org": "example-org"}`.
+//!
+//! Failure codes: `token_rejected`, `cannot_create_repos`, `org_not_found`, `unreachable`,
+//! `base_url_invalid`.
+//!
+//! Cost shape: one request per check, one more on connect; the database work is the primary-key
+//! read in [`probe::PgConnectLookup`] and, on a successful connect, one activity line.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use serde_json::{json, Value};
+use sqlx::PgPool;
+
+use super::probe::{self, ConnectLookup, PgConnectLookup, Reply};
+use super::{CheckResult, ConnectionKind, HealthCheck};
+use crate::ss::activity::{self, Actor, Entry, Target};
+
+/// GitHub's API.
+pub const DEFAULT_BASE: &str = "https://api.github.com";
+/// The variable that points the check somewhere else (tests).
+pub const BASE_VAR: &str = "SS_GITHUB_API_BASE";
+
+/// The description of the repository made on connect: the words the spec gives.
+pub const TEST_REPO_DESCRIPTION: &str =
+    "Created by Signal Story to prove the GitHub connection. Safe to delete.";
+
+const API_VERSION: &str = "2022-11-28";
+
+/// Where "now" comes from (a test fixes it).
+pub type NowFn = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+
+/// Writes the activity line for a test repository. A seam so the HTTP tests need no database.
+#[async_trait]
+pub trait RepoLog: Send + Sync {
+    /// Record that `repo` was created in `org`.
+    async fn created(&self, org: &str, repo: &str);
+}
+
+struct PgRepoLog {
+    pool: PgPool,
+}
+
+#[async_trait]
+impl RepoLog for PgRepoLog {
+    async fn created(&self, org: &str, repo: &str) {
+        let outcome = async {
+            let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+            // The existing line for this: a connection was connected. `keyChanged` is false
+            // because this line is the proof, not the save; `testRepo` names what was made.
+            activity::record(
+                &mut tx,
+                Entry {
+                    actor: Actor::system(),
+                    action: "connection.connected",
+                    target: Target::new("connection", ConnectionKind::Github.as_str()),
+                    details: json!({
+                        "kind": ConnectionKind::Github.as_str(),
+                        "keyChanged": false,
+                        "org": org,
+                        "testRepo": repo,
+                    }),
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            tx.commit().await.map_err(|e| e.to_string())
+        }
+        .await;
+        if let Err(e) = outcome {
+            tracing::error!(error = %e, "could not log the GitHub test repository");
+        }
+    }
+}
+
+/// Checks the GitHub organisation.
+pub struct GithubCheck {
+    base: Option<String>,
+    timeout: Duration,
+    lookup: Arc<dyn ConnectLookup>,
+    log: Arc<dyn RepoLog>,
+    now: NowFn,
+}
+
+impl GithubCheck {
+    /// A check against `base`, with the given seams.
+    pub fn new(
+        base: &str,
+        lookup: Arc<dyn ConnectLookup>,
+        log: Arc<dyn RepoLog>,
+        now: NowFn,
+    ) -> Self {
+        Self {
+            base: probe::valid_base(base),
+            timeout: probe::REQUEST_TIMEOUT,
+            lookup,
+            log,
+            now,
+        }
+    }
+
+    /// A check over the `ss_app` pool against `base`, reading the time from `now`.
+    pub fn over_pool(base: &str, pool: PgPool, now: NowFn) -> Self {
+        Self::new(
+            base,
+            Arc::new(PgConnectLookup::new(pool.clone())),
+            Arc::new(PgRepoLog { pool }),
+            now,
+        )
+    }
+
+    /// The deployed check over the `ss_app` pool.
+    pub fn from_pool(pool: PgPool) -> Arc<dyn HealthCheck> {
+        let mut check = Self::over_pool(DEFAULT_BASE, pool, Arc::new(Utc::now));
+        check.base = probe::base_from_env(BASE_VAR, DEFAULT_BASE);
+        Arc::new(check)
+    }
+
+    #[cfg(test)]
+    fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+}
+
+/// `ss-connection-check-20261210-1432`: the Johannesburg date and time, to the minute. Johannesburg
+/// has no daylight saving, so adding two hours to UTC is exact.
+pub fn test_repo_name(at: DateTime<Utc>) -> String {
+    let johannesburg = at + chrono::Duration::hours(2);
+    format!("ss-connection-check-{}", johannesburg.format("%Y%m%d-%H%M"))
+}
+
+fn failed(code: &str) -> CheckResult {
+    CheckResult::Failed {
+        code: code.to_owned(),
+    }
+}
+
+fn github_request(
+    client: &reqwest::Client,
+    method: reqwest::Method,
+    url: impl reqwest::IntoUrl,
+    token: &str,
+) -> reqwest::RequestBuilder {
+    client
+        .request(method, url)
+        .bearer_auth(token)
+        .header("accept", "application/vnd.github+json")
+        .header("x-github-api-version", API_VERSION)
+}
+
+#[async_trait]
+impl HealthCheck for GithubCheck {
+    fn kind(&self) -> ConnectionKind {
+        ConnectionKind::Github
+    }
+
+    async fn check(&self, secret: Option<&str>, config: &Value) -> CheckResult {
+        let Some(base) = &self.base else {
+            return failed("base_url_invalid");
+        };
+        let Some(token) = secret else {
+            return failed("token_rejected");
+        };
+        let org = config
+            .get("org")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default();
+        if !probe::is_plain_name(org, 100) {
+            return failed("org_not_found");
+        }
+        let Some(client) = probe::client(self.timeout) else {
+            return failed("unreachable");
+        };
+
+        if self.lookup.pending(ConnectionKind::Github).await.is_some() {
+            return self.prove_by_creating(base, &client, token, org).await;
+        }
+
+        let reply = probe::send(github_request(
+            &client,
+            reqwest::Method::GET,
+            format!("{base}/orgs/{org}/repos?per_page=1"),
+            token,
+        ))
+        .await;
+        match reply {
+            Reply::Unreachable => failed("unreachable"),
+            Reply::Answered { status, .. } => match status {
+                200 => {
+                    // The repository made at connect time stays on the row, so the screen can keep naming it.
+                    let kept = self.lookup.kept(ConnectionKind::Github, "testRepo").await;
+                    CheckResult::Ok {
+                        detail: match kept {
+                            Some(name) => json!({"org": org, "testRepo": name}),
+                            None => json!({"org": org}),
+                        },
+                    }
+                }
+                404 => failed("org_not_found"),
+                s if probe::is_outage(s) => failed("unreachable"),
+                _ => failed("token_rejected"),
+            },
+        }
+    }
+}
+
+impl GithubCheck {
+    /// The connect proof: make the private test repository. Exactly one POST, never a delete.
+    async fn prove_by_creating(
+        &self,
+        base: &str,
+        client: &reqwest::Client,
+        token: &str,
+        org: &str,
+    ) -> CheckResult {
+        let name = test_repo_name((self.now)());
+        let reply = probe::send(
+            github_request(
+                client,
+                reqwest::Method::POST,
+                format!("{base}/orgs/{org}/repos"),
+                token,
+            )
+            .json(&json!({
+                "name": name,
+                "description": TEST_REPO_DESCRIPTION,
+                "private": true,
+            })),
+        )
+        .await;
+        match reply {
+            Reply::Unreachable => failed("unreachable"),
+            Reply::Answered { status, .. } => match status {
+                201 => {
+                    self.log.created(org, &name).await;
+                    CheckResult::Ok {
+                        detail: json!({"org": org, "testRepo": name}),
+                    }
+                }
+                401 => failed("token_rejected"),
+                404 => failed("org_not_found"),
+                s if probe::is_outage(s) => failed("unreachable"),
+                _ => failed("cannot_create_repos"),
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use chrono::TimeZone;
+
+    use super::super::probe::mock::{self, Answer};
+    use super::super::probe::{Connecting, FixedConnect};
+    use super::*;
+
+    const TOKEN: &str = "ghp_0123456789abcdefghijklmnopqrstuv";
+
+    #[derive(Default)]
+    struct FakeLog(Mutex<Vec<(String, String)>>);
+
+    #[async_trait]
+    impl RepoLog for FakeLog {
+        async fn created(&self, org: &str, repo: &str) {
+            self.0
+                .lock()
+                .expect("log")
+                .push((org.to_owned(), repo.to_owned()));
+        }
+    }
+
+    fn fixed_now() -> NowFn {
+        // 12:32 UTC is 14:32 in Johannesburg.
+        Arc::new(|| Utc.with_ymd_and_hms(2026, 12, 10, 12, 32, 5).unwrap())
+    }
+
+    fn check(base: &str, connecting: bool) -> (GithubCheck, Arc<FakeLog>) {
+        let lookup = FixedConnect(connecting.then(|| Connecting {
+            admin_email: "ada@example.test".to_owned(),
+        }));
+        let log = Arc::new(FakeLog::default());
+        (
+            GithubCheck::new(base, Arc::new(lookup), log.clone(), fixed_now()),
+            log,
+        )
+    }
+
+    fn config() -> Value {
+        json!({"org": "example-org"})
+    }
+
+    #[test]
+    fn the_repo_name_is_the_johannesburg_minute() {
+        let at = Utc.with_ymd_and_hms(2026, 12, 10, 12, 32, 59).unwrap();
+        assert_eq!(test_repo_name(at), "ss-connection-check-20261210-1432");
+        let late = Utc.with_ymd_and_hms(2026, 12, 31, 22, 5, 0).unwrap();
+        assert_eq!(test_repo_name(late), "ss-connection-check-20270101-0005");
+    }
+
+    #[tokio::test]
+    async fn connect_creates_one_private_repo_and_deletes_nothing() {
+        let (base, mock) = mock::start().await;
+        mock.on(
+            "POST /orgs/example-org/repos",
+            Answer::json(201, json!({"full_name": "example-org/x"})),
+        );
+        let (check, log) = check(&base, true);
+        let result = check.check(Some(TOKEN), &config()).await;
+        assert_eq!(
+            result,
+            CheckResult::Ok {
+                detail: json!({"org": "example-org", "testRepo": "ss-connection-check-20261210-1432"})
+            }
+        );
+        let seen = mock.requests();
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert_eq!(seen[0].method, "POST");
+        assert_eq!(seen[0].uri, "/orgs/example-org/repos");
+        let body: Value = serde_json::from_str(&seen[0].body).unwrap();
+        assert_eq!(body["private"], json!(true));
+        assert_eq!(body["name"], "ss-connection-check-20261210-1432");
+        assert_eq!(body["description"], TEST_REPO_DESCRIPTION);
+        assert_eq!(mock.count("DELETE"), 0);
+        assert_eq!(
+            log.0.lock().unwrap().clone(),
+            vec![(
+                "example-org".to_owned(),
+                "ss-connection-check-20261210-1432".to_owned()
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn after_connect_the_check_only_reads() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /orgs/example-org/repos", Answer::json(200, json!([])));
+        let (check, log) = check(&base, false);
+        let result = check.check(Some(TOKEN), &config()).await;
+        assert_eq!(
+            result,
+            CheckResult::Ok {
+                detail: json!({"org": "example-org"})
+            }
+        );
+        let seen = mock.requests();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].method, "GET");
+        assert_eq!(seen[0].uri, "/orgs/example-org/repos?per_page=1");
+        assert_eq!(mock.count("POST") + mock.count("DELETE"), 0);
+        assert!(log.0.lock().unwrap().is_empty());
+    }
+
+    /// A lookup that remembers the repository made at connect time.
+    struct Remembers;
+
+    #[async_trait]
+    impl ConnectLookup for Remembers {
+        async fn pending(&self, _kind: ConnectionKind) -> Option<super::super::probe::Connecting> {
+            None
+        }
+        async fn kept(&self, _kind: ConnectionKind, field: &str) -> Option<String> {
+            (field == "testRepo").then(|| "ss-connection-check-20261210-1432".to_owned())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_read_check_keeps_naming_the_test_repo() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /orgs/example-org/repos", Answer::json(200, json!([])));
+        let check = GithubCheck::new(
+            &base,
+            Arc::new(Remembers),
+            Arc::new(FakeLog::default()),
+            fixed_now(),
+        );
+        assert_eq!(
+            check.check(Some(TOKEN), &config()).await,
+            CheckResult::Ok {
+                detail: json!({"org": "example-org", "testRepo": "ss-connection-check-20261210-1432"})
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn every_failure_has_its_code() {
+        let cases: [(bool, u16, &str); 11] = [
+            (true, 401, "token_rejected"),
+            (true, 403, "cannot_create_repos"),
+            (true, 422, "cannot_create_repos"),
+            (true, 404, "org_not_found"),
+            (true, 502, "unreachable"),
+            (false, 401, "token_rejected"),
+            (false, 403, "token_rejected"),
+            (false, 404, "org_not_found"),
+            (false, 500, "unreachable"),
+            (false, 429, "unreachable"),
+            (true, 429, "unreachable"),
+        ];
+        for (connecting, status, code) in cases {
+            let (base, mock) = mock::start().await;
+            let route = if connecting {
+                "POST /orgs/example-org/repos"
+            } else {
+                "GET /orgs/example-org/repos"
+            };
+            mock.on(route, Answer::json(status, json!({"message": "no"})));
+            let (check, log) = check(&base, connecting);
+            let result = check.check(Some(TOKEN), &config()).await;
+            assert_eq!(
+                result,
+                failed(code),
+                "connecting={connecting} status={status}"
+            );
+            assert!(
+                log.0.lock().unwrap().is_empty(),
+                "nothing is logged on failure"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_odd_or_missing_org_is_not_found_without_asking() {
+        let (base, mock) = mock::start().await;
+        let (check, _) = check(&base, true);
+        for config in [
+            json!({}),
+            json!({"org": ""}),
+            json!({"org": "a/b"}),
+            json!({"org": "a?b=c"}),
+            json!({"org": "../x"}),
+        ] {
+            let result = check.check(Some(TOKEN), &config).await;
+            assert_eq!(result, failed("org_not_found"), "{config}");
+        }
+        assert!(mock.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn ten_seconds_without_an_answer_is_unreachable() {
+        let (base, mock) = mock::start().await;
+        mock.on("GET /orgs/example-org/repos", Answer::hang());
+        let (c, _) = check(&base, false);
+        let c = c.with_timeout(Duration::from_millis(200));
+        let started = std::time::Instant::now();
+        assert_eq!(c.check(Some(TOKEN), &config()).await, failed("unreachable"));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let (real, _) = check(&base, false);
+        assert_eq!(real.timeout, Duration::from_secs(10));
+    }
+
+    #[tokio::test]
+    async fn the_token_is_never_in_a_url_or_a_body() {
+        for connecting in [true, false] {
+            let (base, mock) = mock::start().await;
+            mock.on("POST /orgs/example-org/repos", Answer::json(201, json!({})));
+            mock.on("GET /orgs/example-org/repos", Answer::json(200, json!([])));
+            let (check, _) = check(&base, connecting);
+            check.check(Some(TOKEN), &config()).await;
+            let seen = mock.requests();
+            assert_eq!(seen.len(), 1);
+            assert!(!seen[0].uri.contains(TOKEN));
+            assert!(!seen[0].body.contains(TOKEN));
+            assert_eq!(
+                seen[0].headers.get("authorization").map(String::as_str),
+                Some(format!("Bearer {TOKEN}").as_str())
+            );
+            assert!(seen[0].headers.contains_key("user-agent"));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_is_unreachable() {
+        let (c, _) = check("http://127.0.0.1:1", false);
+        assert_eq!(c.check(Some(TOKEN), &config()).await, failed("unreachable"));
+    }
+
+    #[tokio::test]
+    async fn a_bad_base_makes_no_request_and_fails_closed() {
+        let (c, _) = check("http://api.example.test", false);
+        assert_eq!(
+            c.check(Some(TOKEN), &config()).await,
+            failed("base_url_invalid")
+        );
+    }
+}

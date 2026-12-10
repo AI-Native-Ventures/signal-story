@@ -763,6 +763,26 @@ fn valid_provider_payment_id(payment_id: &str) -> bool {
         && payment_id.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// The `timestamp` and `signature` headers PayFast's API wants on a call with no body (such as
+/// `GET /ping`), signed the same way [`PayFast::api_request`] signs: `merchant-id`, `timestamp`
+/// and `version` plus the passphrase. Used by the Signal Story connection check.
+pub(crate) fn signed_api_headers(
+    merchant_id: &str,
+    passphrase: &str,
+    now: chrono::DateTime<Utc>,
+) -> (String, String) {
+    let timestamp = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
+    let signature = api_signature(
+        &[
+            ("merchant-id", merchant_id),
+            ("timestamp", timestamp.as_str()),
+            ("version", "v1"),
+        ],
+        passphrase,
+    );
+    (timestamp, signature)
+}
+
 fn api_signature(fields: &[(&str, &str)], passphrase: &str) -> String {
     let mut pairs = fields
         .iter()

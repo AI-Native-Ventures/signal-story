@@ -31,9 +31,16 @@
 //! the due-scan reads the `ss_connections_check_due` partial index, an outcome is one row lock and
 //! one update.
 
+pub mod cloudflare;
+pub mod email;
+pub mod github;
 pub mod kinds;
+pub mod payfast;
+pub mod probe;
 pub mod scheduler;
 
+#[cfg(test)]
+mod connect_postgres_tests;
 #[cfg(test)]
 mod connections_postgres_tests;
 
@@ -176,15 +183,23 @@ impl ConnectionsState {
         Self::new(
             state.db.ss_writer_pool().clone(),
             state.config.ss.secrets_kek.clone(),
-            Arc::new(production_checks()),
+            Arc::new(production_checks(state)),
         )
     }
 }
 
 /// The checks the deployed relay runs. The adapters (e-mail, PayFast, GitHub, Cloudflare,
 /// WhatsApp) add theirs here as they land; until then no account is checked.
-pub fn production_checks() -> Checks {
+pub fn production_checks(state: &crate::state::AppState) -> Checks {
+    let pool = state.db.ss_writer_pool().clone();
     Checks::new()
+        .with(cloudflare::CloudflareCheck::from_env())
+        .with(email::EmailSendingCheck::from_pool(
+            pool.clone(),
+            state.config.ss.mail_from.clone(),
+        ))
+        .with(github::GithubCheck::from_pool(pool))
+        .with(payfast::PayfastCheck::from_state(state))
 }
 
 // ---- keys -------------------------------------------------------------------------------------

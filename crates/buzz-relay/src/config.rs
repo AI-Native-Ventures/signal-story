@@ -301,6 +301,21 @@ pub struct PaymentsConfig {
 }
 
 impl PaymentsConfig {
+    /// The PayFast merchant id, when one is configured (Signal Story's connection check).
+    pub(crate) fn payfast_merchant_id(&self) -> Option<&str> {
+        self.merchant_id.as_deref()
+    }
+
+    /// The PayFast passphrase, when one is configured.
+    pub(crate) fn payfast_passphrase(&self) -> Option<&str> {
+        self.passphrase.as_deref().map(|p| p.as_str())
+    }
+
+    /// Whether PayFast runs against the sandbox (`COLONY_PAYMENTS_SANDBOX`, true unless turned off).
+    pub(crate) fn payfast_sandbox(&self) -> bool {
+        self.sandbox
+    }
+
     /// Public terms URL shared by hosted checkout and the desktop purchase flow.
     pub fn credit_terms_url(&self) -> &str {
         &self.credit_terms_url

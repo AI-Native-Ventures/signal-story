@@ -43,6 +43,8 @@ import { Route as teamDotpauseDotmemberPubkeyRouteImport } from "./routes/team.p
 import { Route as teamDoteditDotmemberPubkeyRouteImport } from "./routes/team.edit.$memberPubkey";
 import { Route as teamDotdetailDotmemberPubkeyRouteImport } from "./routes/team.detail.$memberPubkey";
 import { Route as teamDotarchiveDotmemberPubkeyRouteImport } from "./routes/team.archive.$memberPubkey";
+import { Route as settingsDotconnectionsDotgithubRouteImport } from "./routes/settings.connections.github";
+import { Route as settingsDotconnectionsDotcloudflareRouteImport } from "./routes/settings.connections.cloudflare";
 import { Route as salesDotleadDotformFieldRouteImport } from "./routes/sales.lead.form-field";
 import { Route as salesDotleadDotprospectIdRouteImport } from "./routes/sales.lead.$prospectId";
 import { Route as moneyDotrevenueDotinvoiceIdRouteImport } from "./routes/money.revenue.$invoiceId";
@@ -246,6 +248,18 @@ const teamDotarchiveDotmemberPubkeyRoute =
     path: "/team/archive/$memberPubkey",
     getParentRoute: () => rootRouteImport,
   } as any);
+const settingsDotconnectionsDotgithubRoute =
+  settingsDotconnectionsDotgithubRouteImport.update({
+    id: "/settings/connections/github",
+    path: "/settings/connections/github",
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const settingsDotconnectionsDotcloudflareRoute =
+  settingsDotconnectionsDotcloudflareRouteImport.update({
+    id: "/settings/connections/cloudflare",
+    path: "/settings/connections/cloudflare",
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const salesDotleadDotformFieldRoute =
   salesDotleadDotformFieldRouteImport.update({
     id: "/sales/lead/form-field",
@@ -330,6 +344,8 @@ export interface FileRoutesByFullPath {
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
   "/sales/lead/form-field": typeof salesDotleadDotformFieldRoute;
+  "/settings/connections/cloudflare": typeof settingsDotconnectionsDotcloudflareRoute;
+  "/settings/connections/github": typeof settingsDotconnectionsDotgithubRoute;
   "/team/archive/$memberPubkey": typeof teamDotarchiveDotmemberPubkeyRoute;
   "/team/detail/$memberPubkey": typeof teamDotdetailDotmemberPubkeyRoute;
   "/team/edit/$memberPubkey": typeof teamDoteditDotmemberPubkeyRoute;
@@ -377,6 +393,8 @@ export interface FileRoutesByTo {
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
   "/sales/lead/form-field": typeof salesDotleadDotformFieldRoute;
+  "/settings/connections/cloudflare": typeof settingsDotconnectionsDotcloudflareRoute;
+  "/settings/connections/github": typeof settingsDotconnectionsDotgithubRoute;
   "/team/archive/$memberPubkey": typeof teamDotarchiveDotmemberPubkeyRoute;
   "/team/detail/$memberPubkey": typeof teamDotdetailDotmemberPubkeyRoute;
   "/team/edit/$memberPubkey": typeof teamDoteditDotmemberPubkeyRoute;
@@ -425,6 +443,8 @@ export interface FileRoutesById {
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
   "/sales/lead/form-field": typeof salesDotleadDotformFieldRoute;
+  "/settings/connections/cloudflare": typeof settingsDotconnectionsDotcloudflareRoute;
+  "/settings/connections/github": typeof settingsDotconnectionsDotgithubRoute;
   "/team/archive/$memberPubkey": typeof teamDotarchiveDotmemberPubkeyRoute;
   "/team/detail/$memberPubkey": typeof teamDotdetailDotmemberPubkeyRoute;
   "/team/edit/$memberPubkey": typeof teamDoteditDotmemberPubkeyRoute;
@@ -474,6 +494,8 @@ export interface FileRouteTypes {
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
     | "/sales/lead/form-field"
+    | "/settings/connections/cloudflare"
+    | "/settings/connections/github"
     | "/team/archive/$memberPubkey"
     | "/team/detail/$memberPubkey"
     | "/team/edit/$memberPubkey"
@@ -521,6 +543,8 @@ export interface FileRouteTypes {
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
     | "/sales/lead/form-field"
+    | "/settings/connections/cloudflare"
+    | "/settings/connections/github"
     | "/team/archive/$memberPubkey"
     | "/team/detail/$memberPubkey"
     | "/team/edit/$memberPubkey"
@@ -568,6 +592,8 @@ export interface FileRouteTypes {
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
     | "/sales/lead/form-field"
+    | "/settings/connections/cloudflare"
+    | "/settings/connections/github"
     | "/team/archive/$memberPubkey"
     | "/team/detail/$memberPubkey"
     | "/team/edit/$memberPubkey"
@@ -616,6 +642,8 @@ export interface RootRouteChildren {
   moneyDotrevenueDotinvoiceIdRoute: typeof moneyDotrevenueDotinvoiceIdRoute;
   salesDotleadDotprospectIdRoute: typeof salesDotleadDotprospectIdRoute;
   salesDotleadDotformFieldRoute: typeof salesDotleadDotformFieldRoute;
+  settingsDotconnectionsDotcloudflareRoute: typeof settingsDotconnectionsDotcloudflareRoute;
+  settingsDotconnectionsDotgithubRoute: typeof settingsDotconnectionsDotgithubRoute;
   teamDotarchiveDotmemberPubkeyRoute: typeof teamDotarchiveDotmemberPubkeyRoute;
   teamDotdetailDotmemberPubkeyRoute: typeof teamDotdetailDotmemberPubkeyRoute;
   teamDoteditDotmemberPubkeyRoute: typeof teamDoteditDotmemberPubkeyRoute;
@@ -891,6 +919,20 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof teamDotarchiveDotmemberPubkeyRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/settings/connections/github": {
+      id: "/settings/connections/github";
+      path: "/settings/connections/github";
+      fullPath: "/settings/connections/github";
+      preLoaderRoute: typeof settingsDotconnectionsDotgithubRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/connections/cloudflare": {
+      id: "/settings/connections/cloudflare";
+      path: "/settings/connections/cloudflare";
+      fullPath: "/settings/connections/cloudflare";
+      preLoaderRoute: typeof settingsDotconnectionsDotcloudflareRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/sales/lead/form-field": {
       id: "/sales/lead/form-field";
       path: "/sales/lead/form-field";
@@ -984,6 +1026,9 @@ const rootRouteChildren: RootRouteChildren = {
   moneyDotrevenueDotinvoiceIdRoute: moneyDotrevenueDotinvoiceIdRoute,
   salesDotleadDotprospectIdRoute: salesDotleadDotprospectIdRoute,
   salesDotleadDotformFieldRoute: salesDotleadDotformFieldRoute,
+  settingsDotconnectionsDotcloudflareRoute:
+    settingsDotconnectionsDotcloudflareRoute,
+  settingsDotconnectionsDotgithubRoute: settingsDotconnectionsDotgithubRoute,
   teamDotarchiveDotmemberPubkeyRoute: teamDotarchiveDotmemberPubkeyRoute,
   teamDotdetailDotmemberPubkeyRoute: teamDotdetailDotmemberPubkeyRoute,
   teamDoteditDotmemberPubkeyRoute: teamDoteditDotmemberPubkeyRoute,

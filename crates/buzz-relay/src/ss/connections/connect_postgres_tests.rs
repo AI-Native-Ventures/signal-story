@@ -1,0 +1,287 @@
+//! Postgres-backed proofs for the connect-time checks (P1-T16): a real test email and a real test
+//! repository are made once, when a key is saved, and never again until the key changes.
+//!
+//! All of these are `#[ignore = "requires Postgres"]`: the Postgres lane runs them with
+//! `--run-ignored ignored-only`. Run locally with `BUZZ_TEST_DATABASE_URL` set and
+//! `--run-ignored all`.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{TimeZone, Utc};
+use serde_json::{json, Value};
+use sqlx::Row;
+
+use super::email::EmailSendingCheck;
+use super::github::GithubCheck;
+use super::probe::mock::{self, Answer, Mock};
+use super::probe::{ConnectLookup, PgConnectLookup};
+use super::{claim, run_claimed, save, Checks, ConnectionKind, ConnectionsState};
+use crate::ss::test_support::{TestApp, TEST_SECRETS_KEK};
+
+fn state_with(t: &TestApp, checks: Checks) -> ConnectionsState {
+    ConnectionsState {
+        pool: t.db.app.clone(),
+        kek: Some(Arc::new(zeroize::Zeroizing::new(TEST_SECRETS_KEK))),
+        checks: Arc::new(checks),
+        check_timeout: Duration::from_secs(5),
+    }
+}
+
+async fn github_mock() -> (String, Mock) {
+    let (base, mock) = mock::start().await;
+    mock.on(
+        "POST /orgs/example-org/repos",
+        Answer::json(201, json!({"full_name": "example-org/x"})),
+    );
+    mock.on("GET /orgs/example-org/repos", Answer::json(200, json!([])));
+    (base, mock)
+}
+
+/// A check that ran again after the first one: make the account due, claim it, run it.
+async fn run_again(state: &ConnectionsState, kind: ConnectionKind) {
+    let claimed = claim(&state.pool, kind, 0.0)
+        .await
+        .expect("claim")
+        .expect("the account is connected");
+    run_claimed(state, &claimed).await.expect("run");
+}
+
+async fn detail(t: &TestApp, kind: &str) -> Option<Value> {
+    sqlx::query("SELECT detail FROM ss_connections WHERE kind = $1")
+        .bind(kind)
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("read the detail")
+        .get("detail")
+}
+
+/// Guard: `PgConnectLookup` answers "yes" only for a key that was saved and has not passed a check,
+/// and names the admin who saved it. Without the `detail IS NULL` test a check would send a test
+/// email every 15 minutes.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_key_is_pending_until_its_first_pass_and_again_after_a_new_key() {
+    let t = TestApp::new().await;
+    let lookup = PgConnectLookup::new(t.db.app.clone());
+    let kind = ConnectionKind::EmailSending;
+    assert_eq!(lookup.pending(kind).await, None, "nothing saved yet");
+
+    let mut checks = Checks::new();
+    checks = checks.with(Arc::new(EmailSendingCheck::read_only(
+        "http://127.0.0.1:1",
+        None,
+    )));
+    let state = state_with(&t, checks);
+    save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        Some("re_first_key_000000"),
+        None,
+    )
+    .await
+    .expect("save");
+    let pending = lookup.pending(kind).await.expect("pending after a save");
+    assert_eq!(pending.admin_email, "ada@example.test");
+
+    // A passing check fills `detail`, which ends the pending state.
+    sqlx::query(
+        "UPDATE ss_connections SET detail = '{\"domain\":\"example.test\"}' WHERE kind = $1",
+    )
+    .bind(kind.as_str())
+    .execute(&t.db.owner)
+    .await
+    .expect("pass");
+    assert_eq!(lookup.pending(kind).await, None);
+
+    // A config-only save keeps it passed; a new key starts over.
+    save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        None,
+        Some(&json!({"domain": "example.test"})),
+    )
+    .await
+    .expect("config only");
+    assert_eq!(lookup.pending(kind).await, None);
+    save(
+        &state,
+        t.owner_admin.id,
+        kind,
+        Some("re_second_key_00000"),
+        None,
+    )
+    .await
+    .expect("new key");
+    assert!(lookup.pending(kind).await.is_some());
+}
+
+/// Guard: the GitHub connect proof is one POST, once per key; every later check only reads; the
+/// repository name is kept on the row and written to the activity log.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn github_makes_the_test_repo_once_per_key_and_logs_its_name() {
+    let t = TestApp::new().await;
+    let (base, mock) = github_mock().await;
+    let now = Arc::new(|| Utc.with_ymd_and_hms(2026, 12, 10, 12, 32, 5).unwrap());
+    let check = GithubCheck::over_pool(&base, t.db.app.clone(), now);
+    let state = state_with(&t, Checks::new().with(Arc::new(check)));
+    let config = json!({"org": "example-org"});
+
+    let claimed = save(
+        &state,
+        t.owner_admin.id,
+        ConnectionKind::Github,
+        Some("ghp_first_key_0123456789"),
+        Some(&config),
+    )
+    .await
+    .expect("save");
+    run_claimed(&state, &claimed).await.expect("first run");
+    assert_eq!(mock.count("POST"), 1);
+    let d = detail(&t, "github").await.expect("detail");
+    assert_eq!(d["testRepo"], "ss-connection-check-20261210-1432");
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM ss_connections WHERE kind = 'github'")
+            .fetch_one(&t.db.owner)
+            .await
+            .expect("status");
+    assert_eq!(status, "healthy");
+
+    // The activity log names the repository: the admin's save, then the system's proof.
+    let lines = sqlx::query(
+        "SELECT actor_kind, detail FROM audit_log \
+         WHERE action = 'connection.connected' AND target_id = 'github' ORDER BY id",
+    )
+    .fetch_all(&t.db.owner)
+    .await
+    .expect("lines");
+    assert_eq!(lines.len(), 2);
+    let proof: Value = lines[1].get("detail");
+    assert_eq!(lines[1].get::<String, _>("actor_kind"), "system");
+    assert_eq!(proof["testRepo"], "ss-connection-check-20261210-1432");
+    assert_eq!(proof["org"], "example-org");
+
+    // Later checks only read.
+    run_again(&state, ConnectionKind::Github).await;
+    run_again(&state, ConnectionKind::Github).await;
+    assert_eq!(mock.count("POST"), 1, "no second repository");
+    assert_eq!(mock.count("GET"), 2);
+    assert_eq!(mock.count("DELETE"), 0);
+    let d = detail(&t, "github").await.expect("detail after the reads");
+    assert_eq!(
+        d["testRepo"], "ss-connection-check-20261210-1432",
+        "the name stays on the row"
+    );
+
+    // A new key is proved again.
+    let claimed = save(
+        &state,
+        t.owner_admin.id,
+        ConnectionKind::Github,
+        Some("ghp_second_key_012345678"),
+        None,
+    )
+    .await
+    .expect("new key");
+    run_claimed(&state, &claimed).await.expect("run");
+    assert_eq!(mock.count("POST"), 2);
+}
+
+/// Guard: the connect proof for email goes to the admin who connected it, once; the 15-minute check
+/// after it sends nothing.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn email_sends_one_test_mail_to_the_connecting_admin_and_then_none() {
+    let t = TestApp::new().await;
+    let (base, mock) = mock::start().await;
+    mock.on(
+        "GET /domains",
+        Answer::json(
+            200,
+            json!({"data": [{"name": "example.test", "status": "verified"}]}),
+        ),
+    );
+    mock.on("POST /emails", Answer::json(200, json!({"id": "mail_1"})));
+    let check = EmailSendingCheck::new(
+        &base,
+        Some("Signal Story <no-reply@example.test>".to_owned()),
+        Arc::new(PgConnectLookup::new(t.db.app.clone())),
+    );
+    let state = state_with(&t, Checks::new().with(Arc::new(check)));
+
+    let claimed = save(
+        &state,
+        t.owner_admin.id,
+        ConnectionKind::EmailSending,
+        Some("re_0123456789abcdefghij"),
+        None,
+    )
+    .await
+    .expect("save");
+    run_claimed(&state, &claimed).await.expect("first run");
+    let posts: Vec<_> = mock
+        .requests()
+        .into_iter()
+        .filter(|r| r.method == "POST")
+        .collect();
+    assert_eq!(posts.len(), 1);
+    let body: Value = serde_json::from_str(&posts[0].body).unwrap();
+    assert_eq!(body["to"], json!(["ada@example.test"]));
+    assert_eq!(body["subject"], "Signal Story test email");
+
+    run_again(&state, ConnectionKind::EmailSending).await;
+    run_again(&state, ConnectionKind::EmailSending).await;
+    assert_eq!(mock.count("POST"), 1, "the scheduled check sends no mail");
+    assert_eq!(mock.count("GET"), 3);
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM ss_connections WHERE kind = 'email_sending'")
+            .fetch_one(&t.db.owner)
+            .await
+            .expect("status");
+    assert_eq!(status, "healthy");
+}
+
+/// A connect whose proof failed stays pending, so the next check tries the proof again (the failed
+/// send made no mail, so nothing is sent twice).
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failed_proof_is_tried_again_on_the_next_check() {
+    let t = TestApp::new().await;
+    let (base, mock) = mock::start().await;
+    mock.on("POST /orgs/example-org/repos", Answer::json(403, json!({})));
+    let now = Arc::new(|| Utc.with_ymd_and_hms(2026, 12, 10, 12, 32, 5).unwrap());
+    let state = state_with(
+        &t,
+        Checks::new().with(Arc::new(GithubCheck::over_pool(
+            &base,
+            t.db.app.clone(),
+            now,
+        ))),
+    );
+    let claimed = save(
+        &state,
+        t.owner_admin.id,
+        ConnectionKind::Github,
+        Some("ghp_first_key_0123456789"),
+        Some(&json!({"org": "example-org"})),
+    )
+    .await
+    .expect("save");
+    run_claimed(&state, &claimed).await.expect("run");
+    run_again(&state, ConnectionKind::Github).await;
+    assert_eq!(
+        mock.count("POST"),
+        2,
+        "still pending, so it tries to make the repo again"
+    );
+    assert_eq!(mock.count("GET"), 0);
+    let code: Option<String> =
+        sqlx::query_scalar("SELECT last_error_code FROM ss_connections WHERE kind = 'github'")
+            .fetch_one(&t.db.owner)
+            .await
+            .expect("code");
+    assert_eq!(code.as_deref(), Some("cannot_create_repos"));
+}

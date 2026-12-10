@@ -3477,5 +3477,131 @@
       "quiz": "{questions} questions, pass at {passAt}",
       "title": "Training before they start"
     }
+  },
+  "connDetail": {
+    "breadcrumb": {
+      "settings": "Settings",
+      "connections": "Connections"
+    },
+    "noMark": "Never allowed",
+    "problem": {
+      "key_rejected": "The key was turned away. Paste a new one.",
+      "token_rejected": "The token was turned away. Paste a new one.",
+      "token_inactive": "The token is switched off. Paste a new one.",
+      "domain_not_verified": "The sending address is not verified yet.",
+      "send_failed": "The test email did not go out.",
+      "cannot_create_repos": "The token cannot make new stores. Check its permissions.",
+      "org_not_found": "The organisation was not found.",
+      "zone_not_found": "The address list was not found for this token.",
+      "unreachable": "Could not reach the service. It will be tried again.",
+      "timeout": "The service took too long to answer. It will be tried again.",
+      "number_not_connected": "A number is not connected.",
+      "quality_red": "A number's quality is red.",
+      "webhook_silent": "No messages have arrived from the service for a day.",
+      "other": "The last check did not pass."
+    },
+    "loadFailed": "This page could not be loaded. Try again in a moment.",
+    "notConnected": "This account is not connected yet. Connect it from Connections."
+  },
+  "connGithub": {
+    "title": "GitHub",
+    "open": "Open on GitHub",
+    "tiles": {
+      "org": "Organisation",
+      "testRepo": "Test store: {name}",
+      "websites": "Websites kept here",
+      "websitesNote": "{live} live, {previews} previews",
+      "changes": "Changes this week",
+      "rolledBack": "Rolled back"
+    },
+    "changes": {
+      "title": "Latest changes",
+      "website": "Website",
+      "change": "Change",
+      "by": "By",
+      "when": "When",
+      "action": "Action",
+      "history": "History"
+    },
+    "may": {
+      "title": "What agents may do",
+      "makeStore": {
+        "label": "Make a new website store"
+      },
+      "saveChanges": {
+        "label": "Save changes to a website"
+      },
+      "putLive": {
+        "label": "Put a change live",
+        "detail": "Only after its own checks pass"
+      },
+      "undo": {
+        "label": "Undo a change",
+        "detail": "One click, for you too"
+      },
+      "delete": {
+        "label": "Delete a website store",
+        "detail": "Never. Only you, on GitHub."
+      }
+    }
+  },
+  "connCloudflare": {
+    "title": "Cloudflare",
+    "open": "Open on Cloudflare",
+    "tiles": {
+      "hosted": "Websites hosted",
+      "hostedNote": "{live} live, {previews} previews",
+      "addresses": "Website addresses",
+      "waiting": "Waiting for the owner",
+      "expiring": "Certificates expiring",
+      "zone": "Address list"
+    },
+    "addresses": {
+      "title": "Addresses",
+      "address": "Address",
+      "state": "State",
+      "padlock": "Secure padlock",
+      "action": "Action"
+    },
+    "state": {
+      "live": "Live",
+      "pointingHour": "Pointing, about {count} hour left",
+      "pointingHours": "Pointing, about {count} hours left",
+      "owner_must_change": "Owner must change name servers",
+      "waiting_for_login": "Waiting for their login"
+    },
+    "padlock": {
+      "on": "On",
+      "being_issued": "Being issued",
+      "waiting": "Waiting"
+    },
+    "action": {
+      "open": "Open",
+      "help": "Help him",
+      "nudge": "Nudge"
+    },
+    "may": {
+      "title": "What agents may do",
+      "putLive": {
+        "label": "Put a preview or website live"
+      },
+      "add": {
+        "label": "Add an address"
+      },
+      "point": {
+        "label": "Point it at the website"
+      },
+      "padlock": {
+        "label": "Turn on the padlock"
+      },
+      "remove": {
+        "label": "Remove an address",
+        "detail": "Asks you first"
+      },
+      "buy": {
+        "label": "Buy or renew an address",
+        "detail": "The registrar does this, with your OK"
+      }
+    }
   }
 }
