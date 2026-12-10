@@ -93,7 +93,7 @@
     .buzz-theme-gradient-underlay,
     .buzz-theme-gradient-layer-light,
     .buzz-theme-gradient-layer-dark,
-    .buzz-huddle-app-surface,
+    .buzz-app-surface,
     .group\/sidebar-wrapper
   ) {
   /* biome-ignore lint/complexity/noImportantStyles: Applied paint must override later lazy route artwork. */
@@ -209,7 +209,7 @@
     :not([data-buzz-sidebar]),
     .w20-custom-appearance
   )
-  :is(.buzz-huddle-shell, body:has(.w20-settings-shell)) {
+  :is(.buzz-app-shell, body:has(.w20-settings-shell)) {
   background: hsl(var(--sidebar-background));
 }
 

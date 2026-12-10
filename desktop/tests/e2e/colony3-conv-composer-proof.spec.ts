@@ -238,23 +238,6 @@ test("Composer: editing a message", async ({ page }) => {
   await captureState(page, "edit", "Editing a message");
 });
 
-test("Composer: timed out", async ({ page }) => {
-  await openOlive(page);
-  await narrowComposer(page);
-  await page.evaluate(
-    (expiresAtMs) => {
-      (
-        window as Window & {
-          __BUZZ_E2E_ACTIVATE_TIMEOUT__?: (ms: number) => void;
-        }
-      ).__BUZZ_E2E_ACTIVATE_TIMEOUT__?.(expiresAtMs);
-    },
-    new Date(COLONY3_NOW).getTime() + 52 * 60 * 1000,
-  );
-  await expect(page.getByTestId("composer-timeout-banner")).toBeVisible();
-  await captureState(page, "timeout", "Timed out by moderators");
-});
-
 test("Composer: recording a voice note", async ({ page }) => {
   await openOlive(page, { audio: true });
   await narrowComposer(page);
@@ -363,91 +346,5 @@ test("Search board", async ({ page }) => {
       title: "Search, with a query",
     },
     dialog,
-  );
-});
-
-test("Pins board", async ({ page }) => {
-  await openLerato(page, "/#/", {
-    team: { selfTitle: "Founder" },
-  });
-  await page.evaluate(
-    async (input) => {
-      const w = window as Window & {
-        __BUZZ_E2E_EMIT_MOCK_MESSAGE__?: (i: object) => unknown;
-        __BUZZ_E2E_EMIT_MOCK_PIN__?: (i: object) => unknown;
-      };
-      for (const message of input.messages) {
-        await w.__BUZZ_E2E_EMIT_MOCK_MESSAGE__?.(message);
-      }
-      for (const pin of input.pins) {
-        await w.__BUZZ_E2E_EMIT_MOCK_PIN__?.(pin);
-      }
-    },
-    {
-      messages: [
-        {
-          channelName: "The Olive House",
-          content:
-            "Let’s keep a slower spring focused on the courtyard and the new seasonal menu. Two posts a week, no more, and every caption goes past Nandi first.",
-          createdAt: colony3At(9, 12, 20),
-          id: COMPOSER_IDS.pinLerato,
-          pubkey: SELF_PUBKEY,
-        },
-        {
-          channelName: "The Olive House",
-          content:
-            "The Olive House’s next post is ready for review: five slides with captions drafted. Nandi approves the final caption before we schedule it for Tuesday morning.",
-          createdAt: colony3At(14, 5, 17),
-          id: COMPOSER_IDS.pinMina,
-          pubkey: REFERENCE_AGENTS.mina.pubkey,
-        },
-        {
-          channelName: "The Olive House",
-          content:
-            "Brand colours, logo files and the approved photo set are in the shared drive under Olive House / Brand.",
-          createdAt: colony3At(11, 30, 25),
-          id: COMPOSER_IDS.pinNoluthando,
-          pubkey: COLONY3_PEOPLE.noluthando.pubkey,
-        },
-      ],
-      pins: [
-        {
-          channelName: "The Olive House",
-          createdAt: colony3At(10, 0, 20),
-          pubkey: SELF_PUBKEY,
-          targetId: COMPOSER_IDS.pinLerato,
-        },
-        {
-          channelName: "The Olive House",
-          createdAt: colony3At(10, 0, 17),
-          pubkey: SELF_PUBKEY,
-          targetId: COMPOSER_IDS.pinMina,
-        },
-        {
-          channelName: "The Olive House",
-          createdAt: colony3At(10, 0, 25),
-          pubkey: COLONY3_PEOPLE.noluthando.pubkey,
-          targetId: COMPOSER_IDS.pinNoluthando,
-        },
-        {
-          channelName: "The Olive House",
-          createdAt: colony3At(10, 0, 31),
-          pubkey: COLONY3_PEOPLE.noluthando.pubkey,
-          targetId: COMPOSER_IDS.pinGone,
-        },
-      ],
-    },
-  );
-  await page.getByTestId("channel-The Olive House").click();
-  await expect(page.getByTestId("message-input")).toBeVisible();
-  const channelId = await page.evaluate(() => location.hash.split("/").pop());
-  await page.goto(`/#/channels/pins/${channelId}`);
-  await expect(page.getByTestId("channel-pins-screen")).toBeVisible();
-  await expect(page.getByTestId("pinned-messages")).toBeVisible();
-  await page.waitForTimeout(800);
-  await shot(
-    page,
-    { name: "Pins", board: "Pins", title: "Pinned messages" },
-    { x: 0, y: 0, width: 1440, height: 960 },
   );
 });

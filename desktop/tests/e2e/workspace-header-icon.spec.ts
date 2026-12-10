@@ -1,14 +1,11 @@
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
 
 import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge, TEST_IDENTITIES } from "../helpers/bridge";
 import { seedActiveIdentity } from "../helpers/onboarding";
 import { openSettings } from "../helpers/settings";
-import { makeCofounderNumbersFixture } from "../../src/testing/cofounderNumbersFixtures";
 
 const MOCK_PUBKEY = "deadbeef".repeat(8);
 const RELAY_URL = (
@@ -112,77 +109,6 @@ async function seedWorkspace(
     },
     { skipCommunitySeed: true },
   );
-}
-
-const MOCK_AYA_PUBKEY = TEST_IDENTITIES.alice.pubkey;
-const MOCK_SCOUT_PUBKEY = TEST_IDENTITIES.bob.pubkey;
-
-function companyMapMock(): NonNullable<
-  Parameters<typeof installMockBridge>[1]
-> {
-  const relaySecret = generateSecretKey();
-  return {
-    relaySelf: getPublicKey(relaySecret),
-    relayRequiresMembership: true,
-    relayRole: "owner",
-    relayMembers: [
-      { pubkey: MOCK_PUBKEY, role: "owner" },
-      { pubkey: MOCK_AYA_PUBKEY, role: "member" },
-    ],
-    companyMemberRelayPrivateKeyHex: bytesToHex(relaySecret),
-    cofounderSettings: {
-      enabled: true,
-      moneyPreference: "cheapest_first",
-      approvalSwitches: {
-        approveEveryHire: false,
-        approvePlaybookChanges: false,
-        approveEveryDiscoveryCampaign: false,
-      },
-    },
-    companyNumbers: makeCofounderNumbersFixture({
-      ownerPubkey: MOCK_PUBKEY,
-      scoutPubkey: MOCK_SCOUT_PUBKEY,
-      salesLeadPubkey: MOCK_AYA_PUBKEY,
-    }),
-    companyFunctionHeads: [
-      { function: "sales", state: "filled", leadPubkey: MOCK_AYA_PUBKEY },
-      { function: "operations", state: "covered_by_scout", leadPubkey: null },
-    ],
-    searchProfiles: [
-      { pubkey: MOCK_AYA_PUBKEY, displayName: "Aya", isAgent: true },
-      { pubkey: MOCK_SCOUT_PUBKEY, displayName: "Scout", isAgent: true },
-    ],
-    relayAgents: [
-      {
-        pubkey: MOCK_AYA_PUBKEY,
-        ownerPubkey: MOCK_PUBKEY,
-        name: "Aya",
-        agentType: "agent",
-        status: "online",
-      },
-      {
-        pubkey: MOCK_SCOUT_PUBKEY,
-        ownerPubkey: MOCK_PUBKEY,
-        name: "Scout",
-        agentType: "agent",
-        status: "online",
-      },
-    ],
-    managedAgents: [
-      {
-        pubkey: MOCK_AYA_PUBKEY,
-        name: "Aya",
-        status: "running",
-        channelNames: ["general"],
-      },
-      {
-        pubkey: MOCK_SCOUT_PUBKEY,
-        name: "Scout",
-        status: "running",
-        channelNames: ["general"],
-      },
-    ],
-  };
 }
 
 const OWNED_BUSINESS = {
@@ -447,45 +373,6 @@ async function setDesktopSidebarCollapsed(page: Page, collapsed: boolean) {
   }
 }
 
-async function openWorkspaceMenuItem(page: Page) {
-  await page.getByTestId("sidebar-business-switcher").click();
-  const workspaceMenu = page.getByTestId("workspace-switcher-menu");
-  await expect(workspaceMenu).toBeVisible();
-  return workspaceMenu.getByTestId("workspace-menu-item-workspace-header-icon");
-}
-
-test("header icon matches the workspace menu and remains in the collapsed sidebar", async ({
-  page,
-}) => {
-  await seedWorkspace(page, { icon: COMMUNITY_ICON });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/");
-  await openSidebar(page);
-
-  const brandMark = page
-    .getByTestId("sidebar-business-switcher")
-    .getByTestId("sidebar-community-brand-mark");
-  const headerImage = brandMark.locator("img");
-  await expect(headerImage).toHaveCount(1);
-  await expect(headerImage).toBeVisible();
-  await expect(headerImage).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(brandMark.locator(".colony-sidebar-brand-dot")).toHaveCount(0);
-
-  const workspaceMenuItem = await openWorkspaceMenuItem(page);
-  const switcherImage = workspaceMenuItem.locator("img");
-  await expect(switcherImage).toBeVisible();
-  expect(await headerImage.getAttribute("src")).toBe(
-    await switcherImage.getAttribute("src"),
-  );
-
-  await page.keyboard.press("Escape");
-  await setDesktopSidebarCollapsed(page, true);
-  await expect(headerImage).toBeVisible();
-  const tile = await brandMark.boundingBox();
-  expect(tile?.width).toBe(40);
-  expect(tile?.height).toBe(40);
-});
-
 test("header keeps the letter tile when the community has no icon", async ({
   page,
 }) => {
@@ -524,31 +411,6 @@ test("header falls back to the saved business logo when the community icon fails
   await expect(brandMark.locator(".colony-sidebar-brand-dot")).toHaveCount(0);
 });
 
-test("returning-user business list prefers the cached community icon over its saved logo", async ({
-  page,
-}) => {
-  await openReturningBusinessList(page, {
-    holdCommunityIconFetch: true,
-    includeProfileLogo: true,
-  });
-  const business = page.getByTestId(
-    `onboarding-business-${SIGN_IN_BUSINESS_ID}`,
-  );
-  const mark = business.locator(".c3fr-mark");
-  const image = mark.locator("img");
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(image).toBeVisible();
-  await expect(mark).toHaveAttribute("data-source", "community");
-  await expect(mark).toHaveText("");
-  await page.evaluate(() => {
-    type IconFetchWindow = Window & {
-      __releaseWorkspaceIconFetch?: () => void;
-    };
-    (window as IconFetchWindow).__releaseWorkspaceIconFetch?.();
-  });
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-});
-
 test("returning-user business list falls back to its saved logo", async ({
   page,
 }) => {
@@ -576,68 +438,6 @@ test("returning-user business list shows the initial when no icon or logo exists
   await expect(mark).toHaveAttribute("data-source", "initial");
   await expect(mark.locator("img")).toHaveCount(0);
   await expect(mark).toHaveText("L");
-});
-
-test("Account settings shows the uploaded workspace icon", async ({ page }) => {
-  await seedWorkspace(page, { icon: COMMUNITY_ICON });
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto("/");
-  await openSettings(page, "profile");
-
-  const businessCard = page.getByTestId("settings-account-business-card");
-  const mark = businessCard.locator(".cs-business-mark");
-  const image = mark.locator("img");
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(image).toBeVisible();
-  await expect(mark).toHaveAttribute("data-source", "community");
-  await expect(mark).toHaveText("");
-});
-
-test("Business Profile shows the uploaded workspace icon", async ({ page }) => {
-  await seedWorkspace(page, { icon: COMMUNITY_ICON });
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto("/");
-  await openSettings(page, "business-profile");
-
-  const mark = page.getByTestId("business-profile-workspace-mark");
-  const image = mark.locator("img");
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(image).toBeVisible();
-  await expect(mark).toHaveAttribute("data-source", "community");
-  await expect(mark).toHaveText("");
-});
-
-test("Company Map shows the uploaded workspace icon", async ({ page }) => {
-  await seedWorkspace(page, {
-    icon: COMMUNITY_ICON,
-    mock: companyMapMock(),
-  });
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto("/#/company/map");
-
-  const mark = page.getByTestId("cofounder-map-company-logo");
-  const image = mark.locator("img");
-  await expect(page.getByTestId("cofounder-map-stage")).toBeVisible();
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(image).toBeVisible();
-  await expect(mark).toHaveAttribute("data-source", "community");
-  await expect(mark).toHaveText("");
-});
-
-test("Welcome Setup owned-business list shows the uploaded workspace icon", async ({
-  page,
-}) => {
-  await openWelcomeOwnedBusinessList(page);
-
-  const row = page
-    .getByTestId(`welcome-owned-business-${OWNED_BUSINESS.id}`)
-    .locator("xpath=..");
-  const mark = row.locator(".c3fr-mark");
-  const image = mark.locator("img");
-  await expect(image).toHaveAttribute("src", COMMUNITY_ICON);
-  await expect(image).toBeVisible();
-  await expect(mark).toHaveAttribute("data-source", "community");
-  await expect(mark).toHaveText("");
 });
 
 const LOGO_DEV_URL = "https://img.logo.dev/colony.example?token=e2e-test-token";
@@ -686,7 +486,6 @@ test("Business Profile shows a letter only when no workspace icon or logo exists
 type MarkCaptureSurface =
   | "account"
   | "business-profile"
-  | "company-map"
   | "welcome-owned-business";
 
 const MARK_CAPTURE_VIEWS = [
@@ -717,12 +516,7 @@ async function openMarkCaptureSurface(
   await seedWorkspace(page, {
     icon: COMMUNITY_ICON,
     theme: view.theme,
-    ...(surface === "company-map" ? { mock: companyMapMock() } : {}),
   });
-  if (surface === "company-map") {
-    await page.goto("/#/company/map");
-    return page.getByTestId("cofounder-map-company-logo");
-  }
   await page.goto(
     surface === "account"
       ? "/#/settings?section=profile"
@@ -739,7 +533,6 @@ async function openMarkCaptureSurface(
 for (const surface of [
   "account",
   "business-profile",
-  "company-map",
   "welcome-owned-business",
 ] as const) {
   for (const view of MARK_CAPTURE_VIEWS) {

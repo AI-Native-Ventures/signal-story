@@ -3,14 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import { useChannelsQuery } from "@/features/channels/hooks";
-import { MapProfileHost } from "@/features/map-shell/MapProfileHost";
-import { CompanyMapScreen } from "@/features/cofounder/ui/CompanyMapScreen";
 import {
   HomeFeedRouteContent,
   validateHomeSearch,
-} from "@/features/map-shell/HomeFeedRouteContent";
-import { useMapShellEnabled } from "@/features/map-shell/useMapShellEnabled";
-import { useMediaBreakpoint } from "@/shared/hooks/use-mobile";
+} from "@/features/home/ui/HomeFeedRouteContent";
 import {
   consumePendingWelcomeChannel,
   WELCOME_CHANNEL_READY_EVENT,
@@ -22,8 +18,6 @@ export const Route = createFileRoute("/")({
 });
 
 function HomeRouteComponent() {
-  const mapShellEnabled = useMapShellEnabled();
-  const isMapCanvasNarrow = useMediaBreakpoint(701);
   const { goChannel } = useAppNavigation();
   const channelsQuery = useChannelsQuery();
   const channels = channelsQuery.data ?? [];
@@ -32,7 +26,7 @@ function HomeRouteComponent() {
     [channels],
   );
   const availableChannelIdsRef = React.useRef(availableChannelIds);
-  const { filter, profile } = Route.useSearch();
+  const { filter } = Route.useSearch();
   const openPendingWelcomeChannel = React.useCallback(
     (ids: ReadonlySet<string>) => {
       const welcomeChannelId = consumePendingWelcomeChannel(ids);
@@ -67,13 +61,5 @@ function HomeRouteComponent() {
     openPendingWelcomeChannel(availableChannelIds);
   }, [availableChannelIds, openPendingWelcomeChannel]);
 
-  // In the map shell an open profile panel takes the page; the map is back
-  // as soon as it closes.
-  if (mapShellEnabled && profile) return <MapProfileHost />;
-  if (mapShellEnabled && !isMapCanvasNarrow) return null;
-  return mapShellEnabled ? (
-    <CompanyMapScreen />
-  ) : (
-    <HomeFeedRouteContent filter={filter} />
-  );
+  return <HomeFeedRouteContent filter={filter} />;
 }

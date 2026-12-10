@@ -2,7 +2,6 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
-import { usePersonasQuery } from "@/features/agents/hooks";
 import {
   useAddChannelMembersMutation,
   useChannelMembersQuery,
@@ -20,11 +19,6 @@ import { resolveJobTitle } from "@/features/profile/lib/jobTitle";
 import { relayClient } from "@/shared/api/relayClient";
 import { signRelayEvent } from "@/shared/api/tauri";
 import type { RelayEvent } from "@/shared/api/types";
-import {
-  HireProposalComposer,
-  HireProposalReviewSteps,
-  useAskHireProposal,
-} from "./HireProposalComposer";
 import { AskCreateSuccess } from "./AskCreateSuccess";
 import { AskComposeHeader } from "./AskComposeHeader";
 import { AskDestinationStep } from "./AskDestinationStep";
@@ -78,9 +72,7 @@ export function AskCreateScreen({
   const [step, setStep] = React.useState<"destination" | "compose">(
     channelId && threadRootEventId ? "compose" : "destination",
   );
-  const [hireProposalReview, setHireProposalReview] = React.useState(false);
   const [moneyProposalReview, setMoneyProposalReview] = React.useState(false);
-  const [hireProposalId, setHireProposalId] = React.useState("");
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const membersQuery = useChannelMembersQuery(selectedChannelId || null);
   const addMembersMutation = useAddChannelMembersMutation(
@@ -127,11 +119,7 @@ export function AskCreateScreen({
     initialType !== "money_allowance_proposal",
   );
   const isMoneyProposal = draft.type === "money_allowance_proposal";
-  const isHireProposal = draft.type === "hire_proposal";
-  const personasQuery = usePersonasQuery({
-    enabled: isHireProposal,
-  });
-  const moneyTeamQuery = useCompanyTeamQuery(isMoneyProposal || isHireProposal);
+  const moneyTeamQuery = useCompanyTeamQuery(isMoneyProposal);
   const moneyAllowancesQuery = useEmployeeAllowanceHeadsQuery(isMoneyProposal);
   const moneyEmployees = React.useMemo(
     () =>
@@ -160,11 +148,6 @@ export function AskCreateScreen({
     threadRootId: string;
   } | null>(null);
   const [isSending, setIsSending] = React.useState(false);
-  const {
-    roleOptions: hireRoleOptions,
-    selectedRole: selectedHireRole,
-    hireContext,
-  } = useAskHireProposal(personasQuery.data ?? [], draft.hireRolePackId);
 
   React.useEffect(() => {
     setSelectedChannelId(channelId ?? "");
@@ -412,7 +395,6 @@ export function AskCreateScreen({
           ? ""
           : current.addresseePubkey,
     }));
-    setHireProposalReview(false);
     setErrors((current) => ({ ...current, type: undefined }));
     setFormError(null);
   };
@@ -420,14 +402,6 @@ export function AskCreateScreen({
   const changeDestination = () => {
     if (locked) return;
     setStep("destination");
-  };
-
-  /** Leaves the hire proposal for the ask types again. */
-  const leaveHireProposal = () => {
-    if (locked) return;
-    setDraft((current) => ({ ...current, type: "approval" }));
-    setHireProposalReview(false);
-    setFormError(null);
   };
 
   const retryRecipients = React.useCallback(() => {
@@ -479,7 +453,7 @@ export function AskCreateScreen({
     setStartNewThread(true);
   }, []);
 
-  const changeHireThread = (threadRootId: string) => {
+  const changeThread = (threadRootId: string) => {
     if (threadRootId === "new") {
       chooseNewThread();
       return;
@@ -522,7 +496,6 @@ export function AskCreateScreen({
         channelId: selectedChannelId,
         ...(startNewThread ? {} : { threadRootEventId: selectedThreadRootId }),
       },
-      hireContext,
       moneyAllowanceContext,
     );
     setErrors(validation);
@@ -532,11 +505,6 @@ export function AskCreateScreen({
     setIsSending(true);
     const askId = crypto.randomUUID();
     try {
-      const hireId =
-        draft.type === "hire_proposal"
-          ? hireProposalId || crypto.randomUUID()
-          : undefined;
-      if (hireId && !hireProposalId) setHireProposalId(hireId);
       const action = buildAskCreateAction(
         draft,
         {
@@ -545,9 +513,7 @@ export function AskCreateScreen({
             ? {}
             : { threadRootEventId: selectedThreadRootId }),
           askId,
-          ...(hireId ? { hireId } : {}),
         },
-        hireContext,
         moneyAllowanceContext,
       );
       const signedEvent = await signRelayEvent({
@@ -587,22 +553,6 @@ export function AskCreateScreen({
     }
   };
 
-  const reviewHireProposal = () => {
-    const validation = validateAskComposerDraft(
-      draft,
-      {
-        channelId: selectedChannelId,
-        ...(startNewThread ? {} : { threadRootEventId: selectedThreadRootId }),
-      },
-      hireContext,
-    );
-    setErrors(validation);
-    setFormError(null);
-    if (Object.keys(validation).length > 0) return;
-    setHireProposalId((current) => current || crypto.randomUUID());
-    setHireProposalReview(true);
-  };
-
   const reviewMoneyProposal = () => {
     const validation = validateAskComposerDraft(
       draft,
@@ -610,7 +560,6 @@ export function AskCreateScreen({
         channelId: selectedChannelId,
         ...(startNewThread ? {} : { threadRootEventId: selectedThreadRootId }),
       },
-      hireContext,
       moneyAllowanceContext,
     );
     setErrors(validation);
@@ -665,15 +614,11 @@ export function AskCreateScreen({
     ? "Sending…"
     : retryCurrentEvent
       ? "Retry send"
-      : isHireProposal
-        ? hireProposalReview
-          ? "Submit proposal"
-          : "Review proposal"
-        : isMoneyProposal
-          ? moneyProposalReview
-            ? "Submit request"
-            : "Review request"
-          : "Send ask";
+      : isMoneyProposal
+        ? moneyProposalReview
+          ? "Submit request"
+          : "Review request"
+        : "Send ask";
   const canCreate =
     step === "compose" &&
     contextReady &&
@@ -712,10 +657,6 @@ export function AskCreateScreen({
       void retryAsk();
       return;
     }
-    if (isHireProposal && !hireProposalReview) {
-      reviewHireProposal();
-      return;
-    }
     if (isMoneyProposal && !moneyProposalReview) {
       reviewMoneyProposal();
       return;
@@ -730,16 +671,12 @@ export function AskCreateScreen({
           threadRoots[0],
       );
   const destinationLabel = `${channelName} · ${threadTitleForDestination}`;
-  const pageTitle = isHireProposal
-    ? "Propose a hire"
-    : isMoneyProposal
-      ? "Request an allowance or cost approval"
-      : "Raise an ask";
-  const trail = isHireProposal
-    ? ["Company", "Raise an ask", "Propose a hire"]
-    : isMoneyProposal
-      ? ["Company", "Request an allowance"]
-      : ["Company", "Raise an ask"];
+  const pageTitle = isMoneyProposal
+    ? "Request an allowance or cost approval"
+    : "Raise an ask";
+  const trail = isMoneyProposal
+    ? ["Company", "Request an allowance"]
+    : ["Company", "Raise an ask"];
   const raisedByLabel = currentPubkey
     ? resolveUserLabel({
         pubkey: currentPubkey,
@@ -799,7 +736,6 @@ export function AskCreateScreen({
   const composeHeader = (
     <AskComposeHeader
       destination={destinationLabel}
-      hire={isHireProposal}
       locked={locked}
       onChangeDestination={changeDestination}
       privateChannel={channel?.visibility === "private"}
@@ -809,11 +745,7 @@ export function AskCreateScreen({
 
   const failureBanner = formError ? (
     <div className="ask3-notice" data-tone="bad" role="alert">
-      <strong>
-        {isHireProposal || isMoneyProposal
-          ? "Could not save"
-          : "Ask was not sent"}
-      </strong>
+      <strong>{isMoneyProposal ? "Could not save" : "Ask was not sent"}</strong>
       <p>
         {isMoneyProposal
           ? "Your inputs are kept. Review them or retry without starting again."
@@ -821,9 +753,7 @@ export function AskCreateScreen({
       </p>
       {pendingEvent && !isMoneyProposal ? (
         <p>
-          {isHireProposal
-            ? "Your inputs are kept. Retry sends the same proposal."
-            : "Your wording and response details are kept. Retry sends the same ask."}
+          Your wording and response details are kept. Retry sends the same ask.
         </p>
       ) : null}
     </div>
@@ -834,38 +764,17 @@ export function AskCreateScreen({
       {moneyReviewing ? null : (
         <button className="ask3-btn" disabled={!canSubmit} type="submit">
           {submitLabel}
-          {!retryCurrentEvent &&
-          ((isHireProposal && !hireProposalReview) ||
-            (isMoneyProposal && !moneyProposalReview)) ? (
+          {!retryCurrentEvent && isMoneyProposal && !moneyProposalReview ? (
             <AskArrowRightIcon size={16} strokeWidth={2.4} />
           ) : null}
         </button>
       )}
-      {isHireProposal && hireProposalReview ? (
+      {moneyReviewing ? null : (
         <button
           className="ask3-btn"
           data-variant="secondary"
           disabled={locked}
-          onClick={() => {
-            setHireProposalReview(false);
-            setFormError(null);
-          }}
-          type="button"
-        >
-          Edit proposal
-        </button>
-      ) : moneyReviewing ? null : (
-        <button
-          className="ask3-btn"
-          data-variant="secondary"
-          disabled={locked}
-          onClick={
-            isMoneyProposal
-              ? returnedToMapHome
-              : isHireProposal
-                ? leaveHireProposal
-                : returnedToThread
-          }
+          onClick={isMoneyProposal ? returnedToMapHome : returnedToThread}
           type="button"
         >
           Cancel
@@ -874,43 +783,7 @@ export function AskCreateScreen({
     </div>
   );
 
-  const formBody = isHireProposal ? (
-    <HireProposalComposer
-      channelOptions={(channelsQuery.data ?? [])
-        .filter(
-          (candidate) => candidate.channelType !== "dm" && candidate.isMember,
-        )
-        .map((candidate) => ({
-          id: candidate.id,
-          name: candidate.name,
-        }))}
-      channelPeople={channelPeople}
-      draft={draft}
-      errors={errors}
-      hireProposalReview={hireProposalReview}
-      locked={locked}
-      onChangeChannel={changeChannel}
-      onChangeThread={changeHireThread}
-      onRetryRoleOptions={() => void personasQuery.refetch()}
-      onRetryThreads={retryThreads}
-      onUpdateDraft={updateDraft}
-      proposalDestination={`#${channelName} / ${threadTitleForDestination}`}
-      recipientError={recipientError}
-      recipientLoading={recipientLoading}
-      recipientOptions={recipientOptions}
-      roleOptions={hireRoleOptions}
-      roleOptionsError={personasQuery.isError}
-      roleOptionsPending={personasQuery.isPending}
-      roleOptionsReady={personasQuery.isSuccess}
-      selectedChannelId={selectedChannelId}
-      selectedHireRole={selectedHireRole}
-      selectedThreadRootId={selectedThreadRootId}
-      startNewThread={startNewThread}
-      threadOptions={threadOptionLabels}
-      threadsError={messagesQuery.isError}
-      threadsPending={messagesQuery.isPending}
-    />
-  ) : isMoneyProposal ? (
+  const formBody = isMoneyProposal ? (
     <MoneyAllowanceComposer
       canInviteToChannel={canInviteToChannel}
       channelHasOtherMembers={
@@ -938,7 +811,7 @@ export function AskCreateScreen({
       errors={errors}
       locked={locked}
       onChangeChannel={changeChannel}
-      onChangeThread={changeHireThread}
+      onChangeThread={changeThread}
       onInvite={() => setInviteOpen(true)}
       onRetryChannels={() => void channelsQuery.refetch()}
       onRetryEmployees={() => {
@@ -978,11 +851,11 @@ export function AskCreateScreen({
 
   const composeForm = (
     <form
-      aria-label={isHireProposal ? "Hire proposal" : "Compose the ask"}
+      aria-label="Compose the ask"
       aria-labelledby={isMoneyProposal ? "allowance-change" : undefined}
       className="ask3-card"
-      data-gap={isHireProposal || isMoneyProposal ? "20" : undefined}
-      noValidate={isHireProposal || isMoneyProposal}
+      data-gap={isMoneyProposal ? "20" : undefined}
+      noValidate={isMoneyProposal}
       onSubmit={(event) => {
         event.preventDefault();
         submitComposer();
@@ -1003,16 +876,7 @@ export function AskCreateScreen({
       <div className="ask3-success-wrap">
         <AskCreateSuccess
           actionLabel={
-            isHireProposal
-              ? "View proposal"
-              : isMoneyProposal
-                ? "Open decision"
-                : "Open the conversation"
-          }
-          description={
-            isHireProposal
-              ? "The proposal is waiting for review. No position or agent has been created."
-              : undefined
+            isMoneyProposal ? "Open decision" : "Open the conversation"
           }
           message={
             isMoneyProposal
@@ -1021,11 +885,9 @@ export function AskCreateScreen({
           }
           onAction={openSentConversation}
           title={
-            isHireProposal
-              ? "Proposal raised"
-              : isMoneyProposal
-                ? "Money request submitted"
-                : "Ask raised in its thread"
+            isMoneyProposal
+              ? "Money request submitted"
+              : "Ask raised in its thread"
           }
         />
       </div>
@@ -1123,38 +985,26 @@ export function AskCreateScreen({
         {composeHeader}
         <div className="ask3-split">
           {composeForm}
-          {hireProposalReview ? null : (
-            <aside
-              aria-labelledby={
-                isHireProposal ? "proposal-steps" : "who-can-answer"
+          <aside aria-labelledby="who-can-answer" className="ask3-aside">
+            <AskWhoCanAnswer
+              channelName={channelName}
+              raisedBy={{
+                label: raisedByLabel,
+                avatarUrl: profiles?.[currentPubkey]?.avatarUrl,
+                pubkey: currentPubkey,
+              }}
+              responseFrom={
+                addresseeLabel
+                  ? {
+                      label: addresseeLabel,
+                      avatarUrl: profiles?.[addressee?.pubkey ?? ""]?.avatarUrl,
+                      isAgent: addressee?.isAgent,
+                      pubkey: addressee?.pubkey,
+                    }
+                  : null
               }
-              className="ask3-aside"
-            >
-              {isHireProposal ? (
-                <HireProposalReviewSteps />
-              ) : (
-                <AskWhoCanAnswer
-                  channelName={channelName}
-                  raisedBy={{
-                    label: raisedByLabel,
-                    avatarUrl: profiles?.[currentPubkey]?.avatarUrl,
-                    pubkey: currentPubkey,
-                  }}
-                  responseFrom={
-                    addresseeLabel
-                      ? {
-                          label: addresseeLabel,
-                          avatarUrl:
-                            profiles?.[addressee?.pubkey ?? ""]?.avatarUrl,
-                          isAgent: addressee?.isAgent,
-                          pubkey: addressee?.pubkey,
-                        }
-                      : null
-                  }
-                />
-              )}
-            </aside>
-          )}
+            />
+          </aside>
         </div>
       </>
     );

@@ -9,12 +9,10 @@ import {
   isManagedAgentActive,
 } from "@/features/agents/lib/managedAgentControlActions";
 import { RestartDiffBadge } from "@/features/agents/ui/RestartDiffBadge";
-import type { IdentityArchiveActions } from "@/features/identity-archive/hooks";
 import { getPresenceLabel } from "@/features/presence/lib/presence";
 import type { useUserProfileQuery } from "@/features/profile/hooks";
 import type { ProfileField } from "@/features/profile/ui/UserProfilePanelFields";
 import {
-  ArchiveStatusTooltip,
   ProfileInfoTabContent,
   ProfileTabBar,
 } from "@/features/profile/ui/UserProfilePanelTabs";
@@ -26,7 +24,6 @@ import {
   ProfilePrimaryActions,
 } from "@/features/profile/ui/UserProfilePrimaryActions";
 import { PencilIcon } from "@/features/profile/ui/profileIcons";
-import { StatusEmoji } from "@/features/user-status/ui/StatusEmoji";
 import type { ManagedAgent, RelayAgent } from "@/shared/api/types";
 import type {
   ProfileChannelLink,
@@ -61,7 +58,6 @@ export type ProfileSummaryViewProps = {
   handleInstantiateAgent: () => void;
   handleMessage?: () => void;
   handleWave?: () => void;
-  isArchived: boolean;
   isMessagePending: boolean;
   isWavePending: boolean;
   isBot: boolean;
@@ -70,7 +66,6 @@ export type ProfileSummaryViewProps = {
   isSelf: boolean;
   managedAgent: ManagedAgent | undefined;
   agentInfoFields: ProfileField[];
-  archiveActions: IdentityArchiveActions;
   agentSettingsFields: ProfileField[];
   diagnosticsFields: ProfileField[];
   onAddToChannel: () => void;
@@ -86,7 +81,6 @@ export type ProfileSummaryViewProps = {
   pubkey: string | null;
   relayAgent: RelayAgent | undefined;
   tab: ProfilePanelTab;
-  userStatus: { text: string; emoji: string } | null | undefined;
 };
 
 /**
@@ -142,7 +136,6 @@ export function ProfileSummaryView({
   handleInstantiateAgent,
   handleMessage,
   handleWave,
-  isArchived,
   isMessagePending,
   isWavePending,
   isBot,
@@ -151,7 +144,6 @@ export function ProfileSummaryView({
   isSelf,
   managedAgent,
   agentInfoFields,
-  archiveActions,
   agentSettingsFields,
   diagnosticsFields,
   onAddToChannel,
@@ -166,7 +158,6 @@ export function ProfileSummaryView({
   pubkey,
   relayAgent,
   tab,
-  userStatus,
 }: ProfileSummaryViewProps) {
   const notManagedOnDevice = useIsOtherSetupAgent(pubkey, profile?.ownerPubkey);
   const activeTurns = useAgentWorking(isBot ? pubkey : null).channels;
@@ -195,14 +186,7 @@ export function ProfileSummaryView({
         testId: "user-profile-last-error",
       });
     }
-    if (isArchived) {
-      byLabel.set("Visibility", {
-        displayValue: "Archived",
-        label: "Visibility",
-        testId: "user-profile-archived-flair",
-        trailingNode: <ArchiveStatusTooltip />,
-      });
-    } else if (isBot) {
+    if (isBot) {
       byLabel.set("Visibility", {
         displayValue: `Everyone in ${communityName ?? "this community"}`,
         label: "Visibility",
@@ -218,7 +202,6 @@ export function ProfileSummaryView({
     agentSettingsFields,
     communityName,
     diagnosticsFields,
-    isArchived,
     isBot,
     managedAgent,
   ]);
@@ -262,7 +245,6 @@ export function ProfileSummaryView({
         presenceStatus={presenceStatus}
         profile={profile}
         subtitle={subtitle}
-        userStatus={userStatus}
       />
 
       {canInstantiateAgent ? (
@@ -328,8 +310,6 @@ export function ProfileSummaryView({
           <ProfileTabContentTransition activeTab={activeTab} tabs={tabIds}>
             {activeTab === "info" ? (
               <ProfileInfoTabContent
-                archiveActions={archiveActions}
-                canArchiveAgent={isBot && archiveActions.canArchive}
                 canDeleteAgent={canDeleteAgent}
                 facts={facts}
                 isDeleteAgentPending={isAgentActionPending}
@@ -389,7 +369,6 @@ function ProfileHero({
   presenceStatus,
   profile,
   subtitle,
-  userStatus,
 }: {
   activeTurns: Array<{ channelId: string; anchorAt: number }>;
   channelIdToName: Record<string, string>;
@@ -401,7 +380,6 @@ function ProfileHero({
   presenceStatus: "online" | "away" | "offline" | undefined;
   profile: ProfileSummaryViewProps["profile"];
   subtitle: string[];
-  userStatus: ProfileSummaryViewProps["userStatus"];
 }) {
   const now = useNow(15_000);
   const working = activeTurns[0];
@@ -473,18 +451,6 @@ function ProfileHero({
 
       {profile?.nip05Handle ? (
         <p className="pp-handle">{profile.nip05Handle}</p>
-      ) : null}
-
-      {userStatus && (userStatus.text || userStatus.emoji) ? (
-        <p className="pp-status">
-          {userStatus.emoji ? (
-            <StatusEmoji
-              className="mr-1 inline h-3.5 w-3.5"
-              value={userStatus.emoji}
-            />
-          ) : null}
-          {userStatus.text}
-        </p>
       ) : null}
 
       {working ? (
