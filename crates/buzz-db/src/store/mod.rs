@@ -73,6 +73,8 @@ pub mod replaceable;
 pub mod ss_admin_invites;
 /// Signal Story admins, their devices and the seven agents.
 pub mod ss_admins;
+/// Signal Story's Mac job queue: the `ss_agent_jobs` and `ss_job_steps` tables.
+pub mod ss_agent_jobs;
 /// Signal Story Phase 5: the entrepreneur tables (migrations 1400 to 1406).
 pub mod ss_entrepreneurs;
 /// Signal Story Phase 6 (running lean) data access: one file per later server task.

@@ -106,6 +106,31 @@ where
     Ok(get_versioned(db, key).await?.1)
 }
 
+/// [`get`] on a connection or transaction the caller holds. Written without the generic
+/// [`Acquire`] bound on purpose: a route handler whose future holds the generic [`get`] future does
+/// not satisfy axum's `Handler` bound (the compiler cannot prove it `Send` for every lifetime),
+/// and this concrete one does.
+pub async fn get_conn(conn: &mut sqlx::PgConnection, key: &str) -> Result<Value, SettingError> {
+    let def = find(key)?;
+    Ok(buzz_db::ss_settings::latest(conn, key)
+        .await?
+        .map_or_else(|| def.default.clone(), |(_, value)| value))
+}
+
+/// [`set_in_tx`] on a connection or transaction the caller holds (the change joins it and the
+/// caller commits). Concrete for the same reason as [`get_conn`].
+pub async fn set_conn(
+    conn: &mut sqlx::PgConnection,
+    key: &str,
+    value: Value,
+    actor: Actor,
+) -> Result<i32, SettingError> {
+    let mut tx = sqlx::Connection::begin(conn).await?;
+    let version = set_checked_tx(&mut tx, key, value, actor, None).await?;
+    tx.commit().await?;
+    Ok(version)
+}
+
 /// Change a setting and log it. Returns the new version.
 ///
 /// `db` may be a pool (a transaction is opened and committed here) or a transaction or
@@ -138,12 +163,25 @@ pub async fn set_checked<'c, A>(
 where
     A: Acquire<'c, Database = Postgres>,
 {
+    let mut tx = db.begin().await?;
+    let version = set_checked_tx(&mut tx, key, value, actor, expected_version).await?;
+    tx.commit().await?;
+    Ok(version)
+}
+
+/// The body of [`set_checked`], on a transaction the caller commits.
+async fn set_checked_tx(
+    tx: &mut sqlx::PgConnection,
+    key: &str,
+    value: Value,
+    actor: Actor,
+    expected_version: Option<i32>,
+) -> Result<i32, SettingError> {
     let def = find(key)?;
     check(def, &value)?;
 
-    let mut tx = db.begin().await?;
-    buzz_db::ss_settings::lock_key(&mut tx, key).await?;
-    let stored = buzz_db::ss_settings::latest(&mut tx, key).await?;
+    buzz_db::ss_settings::lock_key(tx, key).await?;
+    let stored = buzz_db::ss_settings::latest(tx, key).await?;
     if let Some(expected) = expected_version {
         let (current_version, current_value) =
             stored.clone().unwrap_or_else(|| (1, def.default.clone()));
@@ -161,14 +199,14 @@ where
         None => {
             // A key added in code after the seeding migration: store its default as version 1
             // so history is complete and the activity line has a real "from".
-            buzz_db::ss_settings::append(&mut tx, key, 1, &def.default, None).await?;
+            buzz_db::ss_settings::append(tx, key, 1, &def.default, None).await?;
             (1, def.default.clone())
         }
     };
     let version = from_version + 1;
-    buzz_db::ss_settings::append(&mut tx, key, version, &value, actor.admin_id()).await?;
+    buzz_db::ss_settings::append(tx, key, version, &value, actor.admin_id()).await?;
     activity::record(
-        &mut tx,
+        tx,
         Entry {
             actor,
             action: "setting.changed",
@@ -177,7 +215,6 @@ where
         },
     )
     .await?;
-    tx.commit().await?;
     Ok(version)
 }
 
@@ -202,9 +239,12 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
         "plans" | "billing" | "addons" | "refunds" | "business" => {
             Some(Permission::ChangePricesCommission)
         }
-        "designer" | "support" | "computers" | "notices" | "portal" | "preview" => {
+        "designer" | "support" | "computers" | "notices" | "portal" | "preview" | "jobs" => {
             Some(Permission::ChangeAgentInstructions)
         }
+        // Test mode and the test clock have their own routes (`testmode`), where the permission is
+        // asked for by the route and the clock is Everything only: this route is closed to them.
+        "testmode" | "test" => None,
         "payfast" | "websites" | "connections" => Some(Permission::ConnectAccountsInviteAdmins),
         // Phase 6 keys: their own areas and permissions (budgets, failures, trust, browser, stand-in).
         _ => buzz_core::ss::p6::settings::p6_permission(def.key),
@@ -379,16 +419,24 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry (Phase 1, 3 and 6) has a permission, except the Phase 5
+        // Every key in the registry (Phase 1, 2, 3 and 6) has a permission, except the Phase 5
         // keys, which have none here on purpose: those keys are saved only through the batch
-        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
+        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them, and
+        // the test mode and test clock keys, saved only through `ss::testmode`'s routes.
         // The test goes by key, not area: `support` holds keys of both Phase 3 and Phase 5.
         assert!(asks("support.answer_within_hours").is_some());
         assert_eq!(asks("support.pay_cents"), None);
+        assert_eq!(
+            asks("jobs.lease_minutes"),
+            Some(Permission::ChangeAgentInstructions)
+        );
+        assert_eq!(asks("testmode.global"), None);
+        assert_eq!(asks("test.clock_offset_seconds"), None);
         for def in registry::defs() {
             if buzz_core::ss::settings_p5::defs()
                 .iter()
                 .any(|own| own.key == def.key)
+                || matches!(def.area(), "testmode" | "test")
             {
                 assert_eq!(permission_for(def), None, "{}", def.key);
             } else {

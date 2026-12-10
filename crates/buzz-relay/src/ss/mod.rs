@@ -25,6 +25,12 @@ pub mod email;
 pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
+/// The claim token a Mac holds for one claimed job, and the extractor that checks it.
+pub mod job_token;
+/// The Mac job queue: queue, claim, run, finish, requeue.
+pub mod jobs;
+/// Who may queue a job (`ENQUEUE_ALLOWED`) and the scan that keeps it true.
+pub mod jobs_allowlist;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
 pub mod p3;
 /// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
@@ -55,6 +61,8 @@ mod computers_postgres_tests;
 mod explain_postgres_tests;
 #[cfg(test)]
 mod invites_postgres_tests;
+#[cfg(test)]
+mod jobs_postgres_tests;
 #[cfg(test)]
 mod p2_schema_postgres_tests;
 #[cfg(test)]

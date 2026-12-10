@@ -778,6 +778,8 @@ pub struct AppState {
     /// first-write-wins and set during auth before an agent's first event,
     /// so a short TTL only bounds staleness for the rare backfill race.
     pub author_type_cache: Arc<moka::sync::Cache<(CommunityId, Vec<u8>), bool>>,
+    /// Where Signal Story's calendar rules read "now". Never call `Utc::now()` in a calendar rule.
+    pub clock: Arc<dyn buzz_core::ss::clock::Clock>,
 }
 
 impl AppState {
@@ -878,6 +880,8 @@ impl AppState {
         ));
         let admission_rate_limiter = Arc::new(RedisRateLimiter::new(redis_pool.clone()));
         let audit_enabled = audit_arc.is_some();
+        let clock: Arc<dyn buzz_core::ss::clock::Clock> =
+            Arc::new(buzz_core::ss::clock::SystemClock);
         let state = Self {
             config: Arc::new(config),
             db,
@@ -967,6 +971,7 @@ impl AppState {
                     .time_to_live(std::time::Duration::from_secs(300))
                     .build(),
             ),
+            clock,
         };
         (
             state,

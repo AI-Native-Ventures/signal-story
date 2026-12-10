@@ -864,6 +864,29 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         info!("Signal Story offline check started");
     }
 
+    // Signal Story Mac job queue: a claimed job whose lease ran out goes back to the queue (and
+    // fails on its third run). Every relay machine ticks; a job another machine's sweep holds is
+    // skipped. Time comes from the relay's clock, so the test clock moves it.
+    if state.config.ss.env != buzz_relay::config::SsEnv::Unset {
+        let sweep_pool = state.db.ss_writer_pool().clone();
+        let sweep_clock = Arc::clone(&state.clock);
+        let cancel = state.community_revalidator_cancel.clone();
+        tokio::spawn(run_periodic_until_cancelled(
+            buzz_relay::ss::jobs::SWEEP_EVERY,
+            cancel,
+            move || {
+                let pool = sweep_pool.clone();
+                let clock = Arc::clone(&sweep_clock);
+                async move {
+                    if let Err(error) = buzz_relay::ss::jobs::sweep(&pool, clock.as_ref()).await {
+                        tracing::warn!(error = %error, "Signal Story job lease sweep failed");
+                    }
+                }
+            },
+        ));
+        info!("Signal Story job lease sweep started");
+    }
+
     // Cloud agents: durable journal of Fly operations (idle without a host).
     buzz_relay::cloud_agents::ops::spawn_ops_worker(Arc::clone(&state));
     buzz_relay::cloud_agents::reconcile::spawn_reconciler(Arc::clone(&state));
