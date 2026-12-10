@@ -428,7 +428,3 @@ matches the code is worse than no rule; a new pattern that isn't written down
 here will be broken by the next agent that never learns it existed. Reviewers:
 treat a config-behavior diff without a matching AGENTS.md diff (or an explicit
 "no rules changed" note) as incomplete.
-
-## Start free contract
-
-Connect opens on "Start free" (selected) above "Use your own AI". Start free uses the already bundled Colony Agent and the relay's configured free-model allowlist. It chooses only a `:free` model and proves `{preferred_runtime: "buzz-agent", provider: "colony-credits", model: "<relay configured free model>"}` before saving. This path uses the user's existing Colony identity and a short-lived managed gateway session. It needs no subscription, customer API key, paid balance check, or checkout request. The release native host and relay must both enable the gateway; the packaged release workflow sets `COLONY_CREDITS_GATEWAY=1`. A missing free route shows a retry or Use your own AI, and Start free never falls back to a paid model. Existing `opencode-free` records remain supported for users saved by older versions, but OpenCode is no longer Start free's default. Specs: `start-free-gateway.spec.ts`; existing onboarding specs open Use your own AI through `openR17ConnectionSetup`.

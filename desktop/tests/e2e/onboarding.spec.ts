@@ -545,12 +545,8 @@ test("Welcome owner path connects AI, then opens a Colony business", async ({
     page,
     {
       acpRuntimesCatalog: [
-        r17Runtime("opencode", "not_installed", { status: "unknown" }),
+        r17Runtime("claude", "available", { status: "logged_in" }),
       ],
-      acpRuntimesCatalogAfterInstall: [
-        r17Runtime("opencode", "available", { status: "not_applicable" }),
-      ],
-      installAcpRuntimeResult: { success: true, steps: [] },
     },
     {
       relayWsUrl: "ws://localhost:3000",
@@ -597,7 +593,13 @@ test("Welcome owner path connects AI, then opens a Colony business", async ({
     ),
   ).toBeNull();
   await page.getByTestId("welcome-owned-business-owned-business").click();
-  // Start free is the default on a device with no app; the reply opens the business.
+  // Connect defaults to the app already on this computer (Claude Code, signed
+  // in): testing it, then Open my Colony, is the way a returning owner gets in.
+  await expect(page.getByTestId("onboarding-choice-own")).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect(page.getByTestId("onboarding-test-connection")).toBeEnabled();
   await page.getByTestId("onboarding-test-connection").click();
   await expect(page.getByTestId("onboarding-scene-connected")).toBeVisible();
   await page
@@ -1031,10 +1033,10 @@ test("R17 provider discovery failure keeps the other connection paths available"
   await expect(page.getByRole("alert")).toContainText(
     "We couldn’t check this computer.",
   );
-  // The other paths stay open, but there is no Skip: only a tested connection
+  // The other path stays open, but there is no Skip: only a tested connection
   // opens the app.
   await expect(
-    page.getByRole("radio", { name: "Start free", exact: true }),
+    page.getByRole("radio", { name: "Colony Agent", exact: true }),
   ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Skip for now", exact: true }),
@@ -1136,8 +1138,8 @@ test("R17 keeps the workspace shell hidden until account setup is opened", async
   await expect(page.getByTestId("app-sidebar")).toHaveCount(0);
   await completeR17BusinessSetup(page);
   await expect(page.getByTestId("app-sidebar")).toHaveCount(0);
-  // Only a tested connection opens the shell: with no app ready the Test
-  // button on Start free is the way in.
+  // Only a tested connection opens the shell: the Test button on Connect is
+  // the way in.
   await expect(page.getByTestId("onboarding-test-connection")).toBeVisible();
   await expect(page.getByTestId("app-sidebar")).toHaveCount(0);
 });
@@ -1313,7 +1315,8 @@ test("R17 connection setup opens the designed workspace route", async ({
   ).toHaveCount(0);
   await expect(
     page.getByRole("radio", { name: "Start free", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(2);
   await expect(
     page.getByRole("button", { name: "Skip for now", exact: true }),
   ).toHaveCount(0);
@@ -1821,6 +1824,10 @@ test("same-relay identity replacement rebuilds the community boundary (A→B→A
   await installMockBridge(page);
   await page.goto("/");
 
+  // The shortcut handler is registered once the shell is up: wait for it.
+  await expect(
+    page.getByRole("button", { name: "Browse channels" }),
+  ).toBeVisible();
   await openChannelBrowser(page);
   await expect(page.getByTestId("channel-browser-dialog")).toBeVisible();
   await page
