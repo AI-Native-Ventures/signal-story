@@ -1887,9 +1887,11 @@ async fn database_work_of_a_500_due_tick_is_under_50_ms() {
          outcomes {write_ms:.2} ms, total {total:.2} ms (50,500 rows, 500 due, {} people)",
         people.len()
     );
+    let bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    eprintln!("database_work_of_a_500_due_tick: effective bar {bar:.0} ms");
     assert!(
-        total < 50.0,
-        "database work of a 500 due tick took {total:.2} ms (claim {claim_ms:.2}, history {history_ms:.2}, outcomes {write_ms:.2})"
+        total < bar,
+        "database work of a 500 due tick took {total:.2} ms, bar {bar:.0} ms (claim {claim_ms:.2}, history {history_ms:.2}, outcomes {write_ms:.2})"
     );
 }
 
@@ -2493,7 +2495,12 @@ fn assert_claim_is_index_bounded(name: &str, ms: f64, plan: &str, index: &str) {
             && !plan.contains("Sort Key: facts_misses"),
         "{name} must not sort the due rows by their misses:\n{plan}"
     );
-    assert!(ms < 30.0, "{name}: the claim took {ms:.2} ms:\n{plan}");
+    let bar = crate::ss::perf_bar::time_bar_ms(30.0);
+    eprintln!("claim, {name}: effective bar {bar:.0} ms");
+    assert!(
+        ms < bar,
+        "{name}: the claim took {ms:.2} ms, bar {bar:.0} ms:\n{plan}"
+    );
 }
 
 /// R163: 50,000 notices due at once, none missed: the claim is a range scan of the due index that
