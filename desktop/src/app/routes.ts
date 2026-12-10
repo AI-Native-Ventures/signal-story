@@ -3,6 +3,8 @@ import { index, rootRoute, route } from "@tanstack/virtual-file-routes";
 export const routes = rootRoute("root.tsx", [
   index("index.tsx"),
   route("/activity", "activity.tsx"),
+  route("/signin", "signin.tsx"),
+  route("/first-run", "first-run.tsx"),
   route("/agents", "agents.tsx"),
   route("/power", "power.tsx"),
   route("/today", "today.tsx"),
@@ -13,6 +15,7 @@ export const routes = rootRoute("root.tsx", [
   route("/navigation/history", "navigation.history.tsx"),
   route("/navigation/start", "navigation.start.tsx"),
   route("/settings", "settings.tsx"),
+  route("/settings/computer", "settings.computer.tsx"),
   route("/clients", "clients.tsx"),
   route("/clients/record/$partyId", "clients.record.$partyId.tsx"),
   route("/clients/$clientId", "clients.$clientId.tsx"),

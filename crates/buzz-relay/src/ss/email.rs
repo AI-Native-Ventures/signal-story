@@ -190,6 +190,48 @@ pub fn sign_in_mail(link: &str) -> (String, String, String) {
     (subject, html, text)
 }
 
+/// "7 days", or "1 day", for the invite mail.
+fn days_text(days: i64) -> String {
+    if days == 1 {
+        "1 day".to_owned()
+    } else {
+        format!("{days} days")
+    }
+}
+
+/// The subject, HTML and plain text of the invite mail for `link`, in the words of the Invite
+/// email board: "<name> invited you to run Signal Story", "This invite works for 7 days.", an
+/// "Accept invite" button and "If you did not ask for this, ignore this email." `days` is how long
+/// the inviting admin chose (7 on the board).
+pub fn invite_mail(inviter_name: &str, link: &str, days: i64) -> (String, String, String) {
+    // The name is typed by a person: no line breaks in the subject, and it is escaped in the HTML.
+    let name: String = inviter_name.chars().filter(|c| !c.is_control()).collect();
+    let heading = format!("{name} invited you to run Signal Story");
+    let safe_heading = html_escape(&heading);
+    let safe_link = html_escape(link);
+    let works = format!("This invite works for {}.", days_text(days));
+    let html = format!(
+        "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:32px;background:#FFFFFF;\
+         font-family:'DM Sans',system-ui,sans-serif;color:#0B0B0E\">\
+         <div style=\"max-width:520px\">\
+         <p style=\"font-weight:600;font-size:17px;margin:0 0 28px\">Signal Story</p>\
+         <h1 style=\"margin:0 0 12px;font-size:28px;line-height:34px;font-weight:700\">\
+         {safe_heading}</h1>\
+         <p style=\"margin:0 0 28px;font-size:15px;line-height:22px\">{works}</p>\
+         <a href=\"{safe_link}\" style=\"display:inline-block;padding:10px 20px;border-radius:10px;\
+         background:#FF6709;color:#0B0B0E;font-size:14px;font-weight:700;text-decoration:none\">\
+         Accept invite</a>\
+         <p style=\"margin:32px 0 0;padding-top:20px;border-top:1px solid #E2E2E7;font-size:13px;\
+         line-height:18px;color:#4B4B54\">\
+         If you did not ask for this, ignore this email.</p></div></body></html>"
+    );
+    let text = format!(
+        "{heading}\n\n{works}\n\n{link}\n\n\
+         If you did not ask for this, ignore this email.\n"
+    );
+    (heading, html, text)
+}
+
 fn html_escape(raw: &str) -> String {
     raw.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -307,6 +349,31 @@ mod tests {
         assert!(text.contains("https://x.example/auth/link?t=abc&u=\"<"));
         assert!(html.contains("t=abc&amp;u=&quot;&lt;"));
         assert!(!html.contains("u=\"<"));
+    }
+
+    #[test]
+    fn the_invite_mail_uses_the_board_words_and_the_chosen_days() {
+        let (subject, html, text) =
+            invite_mail("Ada <b>", "https://x.example/auth/invite?t=a&u=\"<", 7);
+        assert_eq!(subject, "Ada <b> invited you to run Signal Story");
+        for words in [
+            "This invite works for 7 days.",
+            "If you did not ask for this, ignore this email.",
+        ] {
+            assert!(html.contains(words) && text.contains(words), "{words}");
+        }
+        assert!(html.contains("Accept invite"));
+        assert!(
+            html.contains("Ada &lt;b&gt; invited you"),
+            "the name is escaped"
+        );
+        assert!(html.contains("t=a&amp;u=&quot;&lt;"));
+        let (_, _, one) = invite_mail("Ada", "https://x.example/l", 1);
+        assert!(one.contains("This invite works for 1 day."));
+        let (_, _, thirty) = invite_mail("Ada", "https://x.example/l", 30);
+        assert!(thirty.contains("This invite works for 30 days."));
+        let (subject, _, _) = invite_mail("Ada\nBcc: x", "https://x.example/l", 7);
+        assert!(!subject.contains('\n'));
     }
 
     #[test]

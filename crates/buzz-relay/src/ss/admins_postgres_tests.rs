@@ -811,6 +811,7 @@ async fn bootstrap_refuses_bad_input_and_stores_nothing() {
         ("nope", "Ada"),
         ("ada@example.test", "  "),
         ("ada@example.test", &"x".repeat(101)[..]),
+        ("ada@example.test", "Ada\nBcc: x"),
     ] {
         let err = bootstrap_first_admin(&t.app, email, name)
             .await

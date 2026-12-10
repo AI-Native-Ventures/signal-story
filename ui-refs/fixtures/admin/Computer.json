@@ -1,0 +1,93 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "computers": [
+    {
+      "id": "office",
+      "name": "Office Mac mini",
+      "note": "Always on",
+      "agents": "All seven",
+      "status": "working"
+    },
+    {
+      "id": "macbook",
+      "name": "Ada's MacBook Pro",
+      "note": "This one",
+      "agents": "Takes over if the office one stops",
+      "status": "standing-by"
+    }
+  ],
+  "takeoverMinutes": 10,
+  "here": {
+    "name": "Ada's MacBook Pro",
+    "online": true,
+    "awake": true,
+    "version": "1.4.2",
+    "updateTo": "1.4.3",
+    "buildsFolder": "~/SignalStory/builds, 3.1 GB",
+    "jobsWaiting": 3,
+    "lastOff": "Sunday, 9 hours. 6 jobs waited."
+  },
+  "agents": [
+    {
+      "agent": "scout",
+      "name": "Scout",
+      "role": "Research. Finds businesses worth contacting",
+      "runsOn": "Office Mac mini",
+      "now": "Searching upholstery in Tembisa",
+      "state": "running"
+    },
+    {
+      "agent": "designer",
+      "name": "Designer",
+      "role": "Creative. Designs each website and first posts",
+      "runsOn": "Office Mac mini",
+      "now": "Building Jozi Glass",
+      "state": "running"
+    },
+    {
+      "agent": "publisher",
+      "name": "Publisher",
+      "role": "Content. Makes every client's weekly posts",
+      "runsOn": "Office Mac mini",
+      "now": "Done until Monday",
+      "state": "idle"
+    },
+    {
+      "agent": "messenger",
+      "name": "Messenger",
+      "role": "Outreach. Sends offers and reads the replies",
+      "runsOn": "Office Mac mini",
+      "now": "Waiting for 08:00",
+      "state": "running"
+    },
+    {
+      "agent": "support",
+      "name": "Support",
+      "role": "Client care. Answers owners in Talk to us",
+      "runsOn": "Office Mac mini",
+      "now": "In 2 chats",
+      "state": "running"
+    },
+    {
+      "agent": "success",
+      "name": "Success",
+      "role": "Customer success. Looks after every client once they pay",
+      "runsOn": "Office Mac mini",
+      "now": "Helping Jabu's Tyres",
+      "state": "running"
+    },
+    {
+      "agent": "bookkeeper",
+      "name": "Bookkeeper",
+      "role": "Accounts. Collects payments and sends invoices",
+      "runsOn": "Office Mac mini",
+      "now": "Next run on 25 December",
+      "state": "running"
+    }
+  ],
+  "keepAwake": true,
+  "openAtStart": true,
+  "pluggedInOnly": false,
+  "offHours": 12
+}

@@ -1159,6 +1159,22 @@ pub struct SsConfig {
     /// no default in code. It is required whenever sign-in mail is switched on (`SS_PUBLIC_ORIGIN`
     /// or `SS_BOOTSTRAP_RESEND_KEY` set), and startup fails if it is missing or malformed.
     pub mail_from: Option<String>,
+    /// `SS_SECRETS_KEK`: base64 for exactly 32 bytes. Seals the keys admins type into the
+    /// Connections screen. Unset means keys cannot be saved or checked (fail closed). A value that
+    /// is not 32 bytes of base64 stops startup. Never shown.
+    pub secrets_kek: Option<Arc<Zeroizing<[u8; 32]>>>,
+    /// `SS_PORTAL_HOST`: the host the owner portal is served on, for example
+    /// `my.canary.signalstory.co.za` (a port is allowed for local runs). On that host the relay
+    /// answers only the portal API, notice links and the portal app; everything else is 404.
+    /// Unset means the portal host is off.
+    pub portal_host: Option<String>,
+    /// `SS_PREVIEW_HOST`: the separate host built previews are served on. Required when
+    /// `SS_PORTAL_HOST` is set (the portal's content security policy names it) and never the same
+    /// host as the portal.
+    pub preview_host: Option<String>,
+    /// `SS_PORTAL_DIR`: the folder holding the built portal app (`index.html` and `assets/`).
+    /// Required when `SS_PORTAL_HOST` is set; the release image sets it.
+    pub portal_dir: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for SsConfig {
@@ -1177,6 +1193,10 @@ impl std::fmt::Debug for SsConfig {
                 &self.bootstrap_resend_key.as_ref().map(|_| "<set>"),
             )
             .field("mail_from", &self.mail_from)
+            .field("kek", &self.secrets_kek.as_ref().map(|_| "<set>"))
+            .field("portal_host", &self.portal_host)
+            .field("preview_host", &self.preview_host)
+            .field("portal_dir", &self.portal_dir)
             .finish()
     }
 }
@@ -1249,6 +1269,66 @@ impl SsConfig {
                     .to_string(),
             ));
         }
+        let secrets_kek = parse_secrets_kek(lookup("SS_SECRETS_KEK"))?;
+        let portal_host = lookup("SS_PORTAL_HOST")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map(|raw| parse_host("SS_PORTAL_HOST", &raw))
+            .transpose()?;
+        let preview_host = lookup("SS_PREVIEW_HOST")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map(|raw| parse_host("SS_PREVIEW_HOST", &raw))
+            .transpose()?;
+        let portal_dir = lookup("SS_PORTAL_DIR")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from);
+        if portal_host.is_some() {
+            if preview_host.is_none() {
+                return Err(ConfigError::InvalidValue(
+                    "SS_PORTAL_HOST is set but SS_PREVIEW_HOST is not: the portal's content \
+                     security policy names the preview host"
+                        .to_string(),
+                ));
+            }
+            if portal_dir.is_none() {
+                return Err(ConfigError::InvalidValue(
+                    "SS_PORTAL_HOST is set but SS_PORTAL_DIR is not: point it at the built portal app"
+                        .to_string(),
+                ));
+            }
+        }
+        // Three different origins: the owner portal, the AI-built previews and the admin API. If
+        // two shared a host, a preview's code would run beside the owner's session, or the admin
+        // API would sit behind the portal's host rules.
+        if portal_host.is_some() && portal_host == preview_host {
+            return Err(ConfigError::InvalidValue(
+                "SS_PORTAL_HOST and SS_PREVIEW_HOST must be different hosts".to_string(),
+            ));
+        }
+        if let Some(origin) = &public_origin {
+            let api_host = url::Url::parse(origin).ok().and_then(|u| {
+                u.host_str().map(|h| {
+                    normalize_host(&match u.port() {
+                        Some(port) => format!("{h}:{port}"),
+                        None => h.to_string(),
+                    })
+                })
+            });
+            if api_host.is_some() && api_host == portal_host {
+                return Err(ConfigError::InvalidValue(
+                    "SS_PORTAL_HOST must not be the same host as SS_PUBLIC_ORIGIN (the admin API)"
+                        .to_string(),
+                ));
+            }
+            if api_host.is_some() && api_host == preview_host {
+                return Err(ConfigError::InvalidValue(
+                    "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN (the admin API)"
+                        .to_string(),
+                ));
+            }
+        }
         Ok(Self {
             env,
             test_endpoints,
@@ -1256,8 +1336,106 @@ impl SsConfig {
             public_origin,
             bootstrap_resend_key,
             mail_from,
+            secrets_kek,
+            portal_host,
+            preview_host,
+            portal_dir,
         })
     }
+
+    /// With the portal host on, the built app must be where `SS_PORTAL_DIR` says: refuse to start
+    /// rather than answer every owner with a 500.
+    pub fn check_portal_dir(&self) -> Result<(), ConfigError> {
+        if self.portal_host.is_none() {
+            return Ok(());
+        }
+        let Some(dir) = &self.portal_dir else {
+            return Ok(());
+        };
+        if !dir.join("index.html").is_file() {
+            return Err(ConfigError::InvalidValue(format!(
+                "SS_PORTAL_DIR={} does not contain index.html (build portals/client first)",
+                dir.display()
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// The one spelling of a host for comparing: lower case, no surrounding space, no default port
+/// (`:443` or `:80`, which a proxy may add and a browser leaves out) and no trailing dot. Any
+/// other port is part of the name. Both the configured hosts and the `Host` header of a request
+/// go through this, so they are compared the same way.
+pub(crate) fn normalize_host(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    let name = lower
+        .strip_suffix(":443")
+        .or_else(|| lower.strip_suffix(":80"))
+        .unwrap_or(&lower);
+    name.strip_suffix('.').unwrap_or(name).to_owned()
+}
+
+/// A host name as the `Host` header carries it: letters, digits, dots and hyphens, with an
+/// optional `:port`. No scheme, path, user or wildcard. Returned in the [`normalize_host`]
+/// spelling: lower case, a default port and a trailing dot dropped.
+fn parse_host(var: &str, raw: &str) -> Result<String, ConfigError> {
+    let bad = || {
+        ConfigError::InvalidValue(format!(
+            "{var} must be a host name such as my.example.com (no scheme or path), not {raw:?}"
+        ))
+    };
+    let lower = normalize_host(raw);
+    let (name, port) = match lower.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (lower.as_str(), None),
+    };
+    if let Some(port) = port {
+        if port.is_empty() || port.len() > 5 || !port.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(bad());
+        }
+    }
+    let labels_ok = !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        });
+    if !labels_ok {
+        return Err(bad());
+    }
+    Ok(lower)
+}
+
+/// `SS_SECRETS_KEK`: base64 for exactly 32 random bytes, or unset. The text is zeroized once decoded.
+fn parse_secrets_kek(raw: Option<String>) -> Result<Option<Arc<Zeroizing<[u8; 32]>>>, ConfigError> {
+    let Some(mut encoded) = raw else {
+        return Ok(None);
+    };
+    let decoded = BASE64.decode(encoded.trim());
+    let blank = encoded.trim().is_empty();
+    encoded.zeroize();
+    if blank {
+        return Ok(None);
+    }
+    let invalid = || {
+        ConfigError::InvalidValue(
+            "SS_SECRETS_KEK must be base64 for exactly 32 random bytes".to_owned(),
+        )
+    };
+    let mut bytes = decoded.map_err(|_| invalid())?;
+    if bytes.len() != 32 {
+        bytes.zeroize();
+        return Err(invalid());
+    }
+    let mut key = [0_u8; 32];
+    key.copy_from_slice(&bytes);
+    bytes.zeroize();
+    Ok(Some(Arc::new(Zeroizing::new(key))))
 }
 
 /// Signal Story sign-in (`SS_PUBLIC_ORIGIN`) needs `COLONY_ACCOUNT_KEK`: every email, IP and token
@@ -1688,6 +1866,7 @@ impl Config {
         // proof: it is the only way to build an offset clock. (Was the P2-T17 hook.)
         let ss_test_clock = ss_test_clock_from_lookup(&lookup)?;
         let ss = SsConfig::from_lookup(&lookup)?;
+        ss.check_portal_dir()?;
         Self::from_process_env(ss, ss_test_clock)
     }
 
@@ -2939,6 +3118,183 @@ mod tests {
         env_of(set)
     }
 
+    /// The portal host needs a preview host and a folder, the three hosts must differ, and bad
+    /// host names are refused.
+    #[test]
+    fn portal_host_settings_are_validated() {
+        let ok = [
+            ("SS_PORTAL_HOST", "My.Canary.Example.test"),
+            ("SS_PREVIEW_HOST", "preview.canary.example.test"),
+            ("SS_PORTAL_DIR", "/srv/portal"),
+        ];
+        let c = SsConfig::from_lookup(lookup(&ok)).unwrap();
+        assert_eq!(c.portal_host.as_deref(), Some("my.canary.example.test"));
+        assert_eq!(
+            c.preview_host.as_deref(),
+            Some("preview.canary.example.test")
+        );
+        assert_eq!(c.portal_dir, Some(std::path::PathBuf::from("/srv/portal")));
+
+        // A default port, a trailing dot and capitals are dropped from a configured host, the
+        // same way the portal host match reads the `Host` header; another port stays.
+        for (spelled, kept) in [
+            ("my.example.test:443", "my.example.test"),
+            ("My.Example.Test:80", "my.example.test"),
+            ("my.example.test.", "my.example.test"),
+            ("MY.example.test.:443", "my.example.test"),
+            ("my.example.test:8443", "my.example.test:8443"),
+        ] {
+            let c = SsConfig::from_lookup(lookup(&[
+                ("SS_PORTAL_HOST", spelled),
+                ("SS_PREVIEW_HOST", "preview.example.test"),
+                ("SS_PORTAL_DIR", "/srv/portal"),
+            ]))
+            .unwrap();
+            assert_eq!(c.portal_host.as_deref(), Some(kept), "{spelled}");
+        }
+
+        // Off by default; a preview host alone is allowed.
+        let off = SsConfig::from_lookup(lookup(&[])).unwrap();
+        assert!(off.portal_host.is_none() && off.preview_host.is_none());
+        assert!(SsConfig::from_lookup(lookup(&[("SS_PREVIEW_HOST", "p.example.test")])).is_ok());
+
+        let refuses = |set: &[(&str, &str)], needle: &str| {
+            let err = SsConfig::from_lookup(lookup(set)).unwrap_err();
+            assert!(err.to_string().contains(needle), "{set:?}: {err}");
+        };
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "my.example.test"),
+                ("SS_PORTAL_DIR", "/x"),
+            ],
+            "SS_PREVIEW_HOST",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "my.example.test"),
+                ("SS_PREVIEW_HOST", "p.example.test"),
+            ],
+            "SS_PORTAL_DIR",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "same.example.test"),
+                ("SS_PREVIEW_HOST", "SAME.example.test"),
+                ("SS_PORTAL_DIR", "/x"),
+            ],
+            "must be different hosts",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "api.example.test"),
+                ("SS_PREVIEW_HOST", "p.example.test"),
+                ("SS_PORTAL_DIR", "/x"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PORTAL_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        // The previews (AI-built code) never share a host with the admin API either, in any case
+        // and whether or not the origin spells a port.
+        refuses(
+            &[
+                ("SS_PREVIEW_HOST", "API.example.test"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "my.example.test"),
+                ("SS_PREVIEW_HOST", "api.example.test:8443"),
+                ("SS_PORTAL_DIR", "/x"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test:8443"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        // A default port and a trailing dot are the same host: they are dropped before the
+        // comparison, so they cannot be used to look different.
+        refuses(
+            &[
+                ("SS_PREVIEW_HOST", "api.example.test:443"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "API.example.test.:443"),
+                ("SS_PREVIEW_HOST", "p.example.test"),
+                ("SS_PORTAL_DIR", "/x"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PORTAL_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "same.example.test:80"),
+                ("SS_PREVIEW_HOST", "same.example.test."),
+                ("SS_PORTAL_DIR", "/x"),
+            ],
+            "must be different hosts",
+        );
+        // Three different hosts are fine, and so is a preview host on another port.
+        assert!(SsConfig::from_lookup(lookup(&[
+            ("SS_PORTAL_HOST", "my.example.test"),
+            ("SS_PREVIEW_HOST", "p.example.test"),
+            ("SS_PORTAL_DIR", "/x"),
+            ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+            ("SS_MAIL_FROM", "no-reply@example.invalid"),
+        ]))
+        .is_ok());
+        for bad in [
+            "https://my.example.test",
+            "my.example.test/path",
+            "my example.test",
+            "-my.example.test",
+            "my..example.test",
+            ".my.example.test",
+            "my.example.test:",
+            "my.example.test:80x",
+            "*.example.test",
+            "my_host.example.test",
+        ] {
+            refuses(
+                &[("SS_PORTAL_HOST", bad)],
+                "SS_PORTAL_HOST must be a host name",
+            );
+        }
+    }
+
+    /// With the portal host on, the folder must hold the built app.
+    #[test]
+    fn portal_dir_must_hold_index_html() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir_text = dir.path().display().to_string();
+        let set = [
+            ("SS_PORTAL_HOST", "my.example.test"),
+            ("SS_PREVIEW_HOST", "p.example.test"),
+            ("SS_PORTAL_DIR", dir_text.as_str()),
+        ];
+        let c = SsConfig::from_lookup(lookup(&set)).unwrap();
+        let err = c.check_portal_dir().unwrap_err();
+        assert!(
+            err.to_string().contains("does not contain index.html"),
+            "{err}"
+        );
+        std::fs::write(dir.path().join("index.html"), "x").unwrap();
+        c.check_portal_dir().unwrap();
+        // Off means nothing to check.
+        SsConfig::from_lookup(lookup(&[("SS_PORTAL_DIR", "/nowhere")]))
+            .unwrap()
+            .check_portal_dir()
+            .unwrap();
+    }
+
     #[test]
     fn test_endpoints_refused_on_canary_and_prod() {
         for env in ["canary", "prod"] {
@@ -3035,6 +3391,42 @@ mod tests {
         let unset = SsConfig::from_lookup(lookup(&[])).unwrap();
         assert!(unset.public_origin.is_none());
         assert!(unset.mail_from.is_none());
+    }
+
+    #[test]
+    fn ss_secrets_kek_is_32_bytes_of_base64_or_unset_and_is_never_shown() {
+        let good = BASE64.encode([0x42_u8; 32]);
+        let c = SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", &good)])).unwrap();
+        assert_eq!(c.secrets_kek.as_deref().map(|k| **k), Some([0x42_u8; 32]));
+        let shown = format!("{c:?}");
+        assert!(!shown.contains(&good) && shown.contains("kek"));
+        // Surrounding whitespace (a pasted newline) is trimmed.
+        let padded = format!("  {good}\n");
+        assert!(
+            SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", &padded)]))
+                .unwrap()
+                .secrets_kek
+                .is_some()
+        );
+        for unset in ["", "   "] {
+            assert!(SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", unset)]))
+                .unwrap()
+                .secrets_kek
+                .is_none());
+        }
+        assert!(SsConfig::from_lookup(lookup(&[]))
+            .unwrap()
+            .secrets_kek
+            .is_none());
+        for bad in [
+            BASE64.encode([1_u8; 31]),
+            BASE64.encode([1_u8; 33]),
+            "not base64!".to_owned(),
+        ] {
+            let err = SsConfig::from_lookup(lookup(&[("SS_SECRETS_KEK", &bad)])).unwrap_err();
+            assert!(err.to_string().contains("SS_SECRETS_KEK"), "{err}");
+            assert!(!err.to_string().contains(&bad));
+        }
     }
 
     #[test]

@@ -56,7 +56,7 @@ const LINK_IP_PER_MINUTE: u64 = 20;
 const EXCHANGE_IP_PER_MINUTE: u64 = 30;
 
 const LABEL_EMAIL: &[u8] = b"signalstory-auth-email-v1\0";
-const LABEL_IP: &[u8] = b"signalstory-auth-ip-v1\0";
+pub(super) const LABEL_IP: &[u8] = b"signalstory-auth-ip-v1\0";
 const LABEL_TOKEN: &[u8] = b"signalstory-auth-token-v1\0";
 
 /// What the device signs: `sha256` of this prefix plus the token.
@@ -67,7 +67,7 @@ const LINK_PAGE: &str = include_str!("link_page.html");
 
 /// Where the source address of a request comes from: Fly's `Fly-Client-IP` (set by Fly's edge),
 /// else the socket peer. Used only for abuse limits, never for authorization.
-struct ClientIp(IpAddr);
+pub(super) struct ClientIp(pub(super) IpAddr);
 
 impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     type Rejection = std::convert::Infallible;
@@ -109,7 +109,7 @@ pub const MAX_PUBLIC_BODY_BYTES: usize = 16 * 1024;
 
 /// A body the extractor refused: over the cap is 413, anything else unreadable is 400. Both use
 /// the `{"error","message"}` shape and neither touches Redis or the database.
-fn body_refused(rejection: &BytesRejection) -> Response {
+pub(super) fn body_refused(rejection: &BytesRejection) -> Response {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         error_response(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -124,12 +124,12 @@ fn body_refused(rejection: &BytesRejection) -> Response {
 // ---- the token ------------------------------------------------------------------------------
 
 /// A fresh token: 32 random bytes as 43 base64url characters.
-fn new_token() -> String {
+pub(super) fn new_token() -> String {
     URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>())
 }
 
 /// Whether `raw` has the shape of a token (43 base64url characters).
-fn token_shape_ok(raw: &str) -> bool {
+pub(super) fn token_shape_ok(raw: &str) -> bool {
     raw.len() == 43
         && raw
             .bytes()
@@ -139,7 +139,7 @@ fn token_shape_ok(raw: &str) -> bool {
 /// What the per-IP limits count: an IPv4 address as it is, an IPv6 address by its /64 (one
 /// customer gets a whole /64, so a client rotating inside it must not get a fresh allowance).
 /// An IPv4-mapped IPv6 address counts as the IPv4 address.
-fn ip_bucket(ip: IpAddr) -> Vec<u8> {
+pub(super) fn ip_bucket(ip: IpAddr) -> Vec<u8> {
     match ip.to_canonical() {
         IpAddr::V4(v4) => v4.octets().to_vec(),
         IpAddr::V6(v6) => v6.octets()[..8].to_vec(),
@@ -163,7 +163,7 @@ pub(crate) fn gap_key_for(hash_key: &[u8; 32], email: &str) -> String {
     gap_key(&keyed_hash(hash_key, LABEL_EMAIL, &[email.as_bytes()]))
 }
 
-fn unavailable() -> Response {
+pub(super) fn unavailable() -> Response {
     error_response(
         StatusCode::SERVICE_UNAVAILABLE,
         "unavailable",
@@ -171,7 +171,7 @@ fn unavailable() -> Response {
     )
 }
 
-fn too_many(code: &'static str, message: &'static str, retry_after: u64) -> Response {
+pub(super) fn too_many(code: &'static str, message: &'static str, retry_after: u64) -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
         Json(json!({"error": code, "message": message, "retryAfterSeconds": retry_after})),
@@ -393,6 +393,22 @@ struct LinkPageQuery {
 /// The page the mail points at. It only builds the app link from the token in the URL: it
 /// does not read Redis, does not look the token up and does not spend it.
 async fn link_page(Query(query): Query<LinkPageQuery>) -> Response {
+    render_link_page(
+        query.t,
+        "Your sign-in link is ready.",
+        "signalstory://auth?t=",
+        "This sign-in link is not complete. Ask for a new one in the Signal Story app.",
+    )
+}
+
+/// The page both mailed links (sign-in and invite) open: a button to `{app_link_prefix}{token}`.
+/// `lead` and `incomplete` are fixed texts chosen by the caller, never request input.
+pub(super) fn render_link_page(
+    token: Option<String>,
+    lead: &str,
+    app_link_prefix: &str,
+    incomplete: &str,
+) -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -415,16 +431,19 @@ async fn link_page(Query(query): Query<LinkPageQuery>) -> Response {
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
     // Only a token-shaped value goes into the page, so nothing else can be injected into it.
-    let Some(token) = query.t.filter(|t| token_shape_ok(t)) else {
+    let Some(token) = token.filter(|t| token_shape_ok(t)) else {
         return (
             StatusCode::BAD_REQUEST,
             headers,
-            "<!doctype html><meta charset=\"utf-8\"><title>Signal Story</title>\
-             <p>This sign-in link is not complete. Ask for a new one in the Signal Story app.</p>",
+            format!(
+                "<!doctype html><meta charset=\"utf-8\"><title>Signal Story</title><p>{incomplete}</p>"
+            ),
         )
             .into_response();
     };
-    let page = LINK_PAGE.replace("__APP_LINK__", &format!("signalstory://auth?t={token}"));
+    let page = LINK_PAGE
+        .replace("__LEAD__", lead)
+        .replace("__APP_LINK__", &format!("{app_link_prefix}{token}"));
     (StatusCode::OK, headers, page).into_response()
 }
 
@@ -440,7 +459,14 @@ struct ExchangeRequest {
     signature: String,
 }
 
-fn link_used_or_expired() -> Response {
+/// Looks only for the `inviteToken` field, to tell an invite exchange from a sign-in exchange.
+#[derive(Deserialize)]
+struct InvitePeek {
+    #[serde(rename = "inviteToken")]
+    invite_token: Option<serde::de::IgnoredAny>,
+}
+
+pub(super) fn link_used_or_expired() -> Response {
     error_response(
         StatusCode::UNAUTHORIZED,
         "link_used_or_expired",
@@ -448,19 +474,31 @@ fn link_used_or_expired() -> Response {
     )
 }
 
-fn bad_request(code: &'static str, message: &'static str) -> Response {
+pub(super) fn bad_request(code: &'static str, message: &'static str) -> Response {
     error_response(StatusCode::BAD_REQUEST, code, message)
 }
 
-fn is_hex64(raw: &str) -> bool {
+pub(super) fn is_hex64(raw: &str) -> bool {
     raw.len() == 64 && raw.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Whether `signature_hex` is the device key's BIP-340 signature over
 /// `sha256("signalstory-auth:" + token)`.
 fn device_signature_ok(token: &str, device_pubkey: &str, signature_hex: &str) -> bool {
+    signature_over_ok(SIGNATURE_PREFIX, token, device_pubkey, signature_hex)
+}
+
+/// Whether `signature_hex` is the device key's BIP-340 signature over `sha256(prefix + token)`.
+/// Sign-in and invite exchanges use different prefixes, so a signature made for one is never
+/// accepted for the other.
+pub(super) fn signature_over_ok(
+    prefix: &str,
+    token: &str,
+    device_pubkey: &str,
+    signature_hex: &str,
+) -> bool {
     use nostr::secp256k1::{schnorr::Signature, Message};
-    let digest: [u8; 32] = Sha256::digest(format!("{SIGNATURE_PREFIX}{token}").as_bytes()).into();
+    let digest: [u8; 32] = Sha256::digest(format!("{prefix}{token}").as_bytes()).into();
     let Ok(public) = nostr::PublicKey::from_hex(device_pubkey) else {
         return false;
     };
@@ -473,6 +511,36 @@ fn device_signature_ok(token: &str, device_pubkey: &str, signature_hex: &str) ->
     nostr::SECP256K1
         .verify_schnorr(&signature, &Message::from_digest(digest), &xonly)
         .is_ok()
+}
+
+/// The per-IP limit on exchanges (sign-in and invite share it): `Err` is the answer to send.
+pub(super) async fn check_exchange_ip(
+    auth: &SsAuth,
+    hash_key: &[u8; 32],
+    ip: IpAddr,
+) -> Result<(), Response> {
+    let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip_bucket(ip).as_slice()]);
+    match auth
+        .limiter
+        .check_opaque(
+            OpaqueRateLimitScope::SignalStoryExchangeIp,
+            &ip_hash,
+            60,
+            EXCHANGE_IP_PER_MINUTE,
+        )
+        .await
+    {
+        Ok(result) if result.allowed => Ok(()),
+        Ok(result) => Err(too_many(
+            "slow_down",
+            "Too many requests. Try again shortly.",
+            result.reset_in_secs.max(1),
+        )),
+        Err(error) => {
+            tracing::warn!(error = %error, "signal story exchange: rate limiter unavailable");
+            Err(unavailable())
+        }
+    }
 }
 
 async fn exchange(
@@ -488,6 +556,10 @@ async fn exchange(
     let Some((_, hash_key)) = auth.ready() else {
         return link_used_or_expired();
     };
+    // An invite exchange names `inviteToken`; it is handled with the invite rules.
+    if serde_json::from_slice::<InvitePeek>(&body).is_ok_and(|peek| peek.invite_token.is_some()) {
+        return super::invites::exchange_invite(&auth, ip, &headers, &body).await;
+    }
     let Ok(request) = serde_json::from_slice::<ExchangeRequest>(&body) else {
         return bad_request("bad_request", "That request was not understood.");
     };
@@ -502,29 +574,8 @@ async fn exchange(
         return bad_request("bad_request", "That request was not understood.");
     }
 
-    let ip_hash = keyed_hash(hash_key, LABEL_IP, &[ip_bucket(ip).as_slice()]);
-    match auth
-        .limiter
-        .check_opaque(
-            OpaqueRateLimitScope::SignalStoryExchangeIp,
-            &ip_hash,
-            60,
-            EXCHANGE_IP_PER_MINUTE,
-        )
-        .await
-    {
-        Ok(result) if result.allowed => {}
-        Ok(result) => {
-            return too_many(
-                "slow_down",
-                "Too many requests. Try again shortly.",
-                result.reset_in_secs.max(1),
-            )
-        }
-        Err(error) => {
-            tracing::warn!(error = %error, "signal story exchange: rate limiter unavailable");
-            return unavailable();
-        }
+    if let Err(refusal) = check_exchange_ip(&auth, hash_key, ip).await {
+        return refusal;
     }
 
     // A token that is the wrong shape cannot be in Redis; a wrong signature does not spend a

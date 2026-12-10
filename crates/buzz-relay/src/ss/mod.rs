@@ -7,14 +7,28 @@
 pub mod activity;
 /// Admins, roles and profiles: the routes and the first-admin bootstrap.
 pub mod admins;
+/// The seven agents: list them and set their home computer.
+pub mod agents;
 /// The session shape the settings routes check, built from a `CurrentAdmin`.
 pub mod auth;
 /// Sign-in by e-mailed link: ask for a link, the link page, exchange the token for a device.
 pub mod auth_link;
+/// Computers: link this device, heartbeats, the list, rename and the offline alert.
+pub mod computers;
+/// The 15 outside accounts: sealed keys, health checks and the scheduler that runs them.
+pub mod connections;
 /// An admin's devices: list, sign one out, sign them all out.
 pub mod devices;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
 pub mod email;
+/// Phase 5: entrepreneurs, their portal, calls, commission and payouts.
+pub mod entrepreneurs;
+/// Inviting an admin by email and accepting the invite.
+pub mod invites;
+/// Phase 3, preview to payment: the registry of its routes and background workers.
+pub mod p3;
+/// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
+pub mod p6;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
@@ -26,6 +40,8 @@ pub mod session;
 pub mod settings;
 /// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
 pub mod socket_guard;
+/// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
+pub mod test_endpoints;
 
 #[cfg(test)]
 mod activity_postgres_tests;
@@ -34,7 +50,15 @@ mod admins_postgres_tests;
 #[cfg(test)]
 mod auth_postgres_tests;
 #[cfg(test)]
+mod computers_postgres_tests;
+#[cfg(test)]
 mod explain_postgres_tests;
+#[cfg(test)]
+mod invites_postgres_tests;
+#[cfg(test)]
+mod p2_schema_postgres_tests;
+#[cfg(test)]
+mod p2_seed;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
 #[cfg(test)]

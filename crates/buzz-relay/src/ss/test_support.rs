@@ -29,6 +29,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::activity;
+pub use super::p2_seed::SeedStats;
 
 /// The newest activity line, as the tests read it.
 #[derive(Debug, Clone)]
@@ -311,6 +312,11 @@ impl TestResponse {
         self.status
     }
 
+    /// The body as text.
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
     /// The body as JSON (`Null` when it is not JSON).
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
@@ -415,23 +421,49 @@ pub struct TestApp {
     /// The fake mailer (filled by Task 9's sender).
     #[allow(dead_code)]
     pub mailer: FakeMailer,
+    /// What the connections routes and scheduler share (pool, test key, the registered checks).
+    pub connections: Arc<super::connections::ConnectionsState>,
     router: Router,
 }
+
+/// The secrets key every `TestApp` seals connection keys with.
+pub const TEST_SECRETS_KEK: [u8; 32] = [0x5e; 32];
 
 impl TestApp {
     /// A fresh database with one Everything admin.
     pub async fn new() -> Self {
+        Self::with_checks(super::connections::Checks::new()).await
+    }
+
+    /// [`TestApp::new`] with these connection checks registered.
+    pub async fn with_checks(checks: super::connections::Checks) -> Self {
+        Self::with_checks_and_kek(checks, Some(TEST_SECRETS_KEK)).await
+    }
+
+    /// [`TestApp::with_checks`] with the secrets key set to `kek` (`None`: the server has none).
+    pub async fn with_checks_and_kek(
+        checks: super::connections::Checks,
+        kek: Option<[u8; 32]>,
+    ) -> Self {
         let db = TestDb::new().await;
+        let connections = super::connections::ConnectionsState::new(
+            db.app.clone(),
+            kek.map(|k| Arc::new(zeroize::Zeroizing::new(k))),
+            Arc::new(checks),
+        );
         let router = Router::new()
             .merge(super::admins::router(db.app.clone()))
             .merge(super::settings::router(db.app.clone()))
             .merge(super::activity::router(db.app.clone()))
+            .merge(super::connections::router(Arc::clone(&connections)))
+            .merge(super::p6::routes(db.app.clone()))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {
             db,
             owner_admin,
             mailer: FakeMailer::default(),
+            connections,
             router,
         }
     }

@@ -270,6 +270,12 @@ impl AuthApp {
             hash_key: Some(hash_key),
             link_ttl: options.link_ttl,
             delivery: Delivery::Inline,
+            connections: crate::ss::connections::ConnectionsState::new(
+                db.app.clone(),
+                None,
+                Arc::new(crate::ss::connections::Checks::new()),
+            ),
+            clock: Arc::new(super::invites::SystemClock),
         });
         let router = routes(auth);
         let ada = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;

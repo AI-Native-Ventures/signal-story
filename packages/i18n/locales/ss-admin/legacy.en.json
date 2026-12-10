@@ -951,7 +951,29 @@
       "title": "Check your email",
       "waiting": "While waiting"
     },
-    "title": "Sign in"
+    "title": "Sign in",
+    "checking": "Checking this computer",
+    "error": {
+      "deviceInUse": "This computer is already signed in as someone else. Sign them out there first.",
+      "invalidEmail": "Enter a valid email address.",
+      "keyUnavailable": "This computer's key is not available. Restart Signal Story and try again.",
+      "offline": "Signal Story could not be reached. Check your internet and try again.",
+      "serverTrouble": "Signal Story is having trouble. Try again in a minute.",
+      "slowDown": "Too many requests. Try again shortly.",
+      "somethingWrong": "Something went wrong. Try again.",
+      "tooManyLinks": "Too many links for this address. Try again later.",
+      "tooSoon": "A link was just sent. Try again in 30 seconds."
+    },
+    "unreachable": {
+      "offline": "Signal Story could not be reached. Check your internet connection.",
+      "other": "Signal Story gave an answer this app could not read.",
+      "server": "Signal Story is having trouble. This is not caused by your computer.",
+      "stopped": "Still not reachable. Try again when you are ready.",
+      "title": "Can't reach Signal Story",
+      "tryAgain": "Try again",
+      "trying": "Trying again",
+      "waiting": "Trying again by itself shortly."
+    }
   },
   "test": {
     "hello": "Hello {name}"
@@ -2995,5 +3017,271 @@
       "bodyGlobalOn": "{name} stays in test mode while test mode is on for all agents.",
       "title": "Turn test mode off for {name}?"
     }
+  },
+  "firstRun": {
+    "title": "Set up this computer",
+    "checkAgain": "Check again",
+    "chooseFolder": "Choose folder",
+    "connectionsUnknown": {
+      "message": "We could not check the connections. Try again.",
+      "name": "Connections"
+    },
+    "continue": "Continue",
+    "errors": {
+      "agents": "We could not start the agents. Try again.",
+      "folder": "We could not use that folder. Pick another.",
+      "heartbeat": "We could not reach Signal Story. Try again.",
+      "link": "We could not link this computer. Try again."
+    },
+    "folderLabel": "Builds folder",
+    "nameError": "Give this computer a name of 1 to 100 characters.",
+    "nameLabel": "Computer name",
+    "needsAttention": "Needs attention",
+    "steps": {
+      "agents": {
+        "note": "All seven run on this computer",
+        "title": "Start the agents"
+      },
+      "connections": {
+        "note": "WhatsApp, PayFast, hosting and the rest",
+        "title": "Check the connections"
+      },
+      "folder": {
+        "note": "About 2 GB to start",
+        "title": "Pick a folder for website builds"
+      },
+      "name": {
+        "note": "All seven agents will work here",
+        "title": "Name this computer"
+      },
+      "signedIn": {
+        "title": "Signed in"
+      }
+    },
+    "stepsLabel": "Setup steps"
+  },
+  "connections": {
+    "actions": {
+      "open": "Open",
+      "topUp": "Top up"
+    },
+    "balance": "Balance {amount}",
+    "byBrowser": "By browser",
+    "columns": {
+      "account": "Account",
+      "action": "Action",
+      "status": "Status",
+      "usedBy": "Used by",
+      "usedFor": "Used for"
+    },
+    "groups": {
+      "building_and_hosting": "Building and hosting websites",
+      "finding_businesses": "Finding businesses",
+      "keeping_watch": "Keeping watch",
+      "money": "Money",
+      "posting_and_listings": "Posting and listings",
+      "talking_to_people": "Talking to people"
+    },
+    "kinds": {
+      "whatsapp_business": {
+        "name": "WhatsApp Business",
+        "usedBy": "Four agents",
+        "usedFor": "Offers, notices, sign in codes"
+      },
+      "email_sending": {
+        "name": "Email sending",
+        "usedBy": "Bookkeeper",
+        "usedFor": "Sign in links, invoices"
+      },
+      "payfast": {
+        "name": "PayFast",
+        "usedBy": "Bookkeeper",
+        "usedFor": "Payments, debit orders, refunds"
+      },
+      "outscraper": {
+        "name": "Outscraper",
+        "usedBy": "Scout",
+        "usedFor": "Searching Google Maps"
+      },
+      "logo_dev": {
+        "name": "Logo.dev",
+        "usedBy": "Scout",
+        "usedFor": "Business logos in lists"
+      },
+      "ai_account": {
+        "name": "AI account",
+        "usedBy": "All seven",
+        "usedFor": "The thinking behind every agent"
+      },
+      "github": {
+        "name": "GitHub",
+        "usedBy": "Designer",
+        "usedFor": "Each website, with its history"
+      },
+      "cloudflare": {
+        "name": "Cloudflare",
+        "usedBy": "Designer",
+        "usedFor": "Hosting, addresses, certificates"
+      },
+      "address_registrar": {
+        "name": "Address registrar",
+        "usedBy": "Designer",
+        "usedFor": "Buying .co.za addresses"
+      },
+      "stock_photos": {
+        "name": "Pexels and Pixabay",
+        "usedBy": "Designer, Publisher",
+        "usedFor": "Stock photos"
+      },
+      "website_forms": {
+        "name": "Website forms",
+        "usedBy": "Success",
+        "usedFor": "Enquiries from client websites"
+      },
+      "facebook_instagram": {
+        "name": "Facebook and Instagram",
+        "usedBy": "Publisher",
+        "usedFor": "Posting for clients"
+      },
+      "google_business_profile": {
+        "name": "Google Business Profile",
+        "usedBy": "Success",
+        "usedFor": "Google care: reviews and listing"
+      },
+      "uptime_checks": {
+        "name": "Uptime checks",
+        "usedBy": "Success",
+        "usedFor": "Tells us when a client website is down"
+      },
+      "file_storage": {
+        "name": "File storage",
+        "usedBy": "All",
+        "usedFor": "Client photos, website backups"
+      }
+    },
+    "sharedWithColony": "Shared with Signal Story",
+    "tableLabel": "{group}: accounts",
+    "tiles": {
+      "connected": "Connected",
+      "connectedValue": "{connected} of {total}",
+      "keys": "Keys",
+      "keysNote": "Agents never see them",
+      "keysValue": "Sealed on the server",
+      "needYou": "Need you"
+    },
+    "title": "Connections"
+  },
+  "computer": {
+    "agentRoles": {
+      "bookkeeper": "Accounts. Collects payments and sends invoices",
+      "designer": "Creative. Designs each website and first posts",
+      "messenger": "Outreach. Sends offers and reads the replies",
+      "publisher": "Content. Makes every client's weekly posts",
+      "scout": "Research. Finds businesses worth contacting",
+      "success": "Customer success. Looks after every client once they pay",
+      "support": "Client care. Answers owners in Talk to us"
+    },
+    "agentState": {
+      "idle": "Idle",
+      "running": "Running"
+    },
+    "agents": {
+      "columns": {
+        "agent": "Agent",
+        "now": "Now",
+        "runsOn": "Runs on",
+        "state": "State"
+      },
+      "tableLabel": "Agents",
+      "title": "Agents on a computer"
+    },
+    "agentsAll": "All seven",
+    "agentsStandBy": "Takes over if the office one stops",
+    "computers": {
+      "columns": {
+        "agents": "Agents",
+        "computer": "Computer",
+        "note": "About",
+        "status": "Status"
+      },
+      "linkAnother": "Link another",
+      "tableLabel": "Computers",
+      "title": "Computers"
+    },
+    "errors": {
+      "offHours": "Use a whole number from {min} to {max}.",
+      "takeover": "Use a whole number from {min} to {max}."
+    },
+    "here": {
+      "app": "Signal Story app",
+      "folder": "Website builds folder",
+      "jobs": "Jobs waiting for this computer",
+      "lastOff": "Last time it was off",
+      "noFolder": "No folder chosen",
+      "offline": "Offline",
+      "online": "Online",
+      "onlineAwake": "Online and awake",
+      "update": "Update to {version}",
+      "version": "Version {version}."
+    },
+    "loadError": "We could not load the computers. Try again.",
+    "loading": "Loading this computer",
+    "status": {
+      "offline": "Offline",
+      "standingBy": "Standing by",
+      "working": "Working"
+    },
+    "takeover": {
+      "aria": "Minutes before the agents move",
+      "label": "Move agents here if the office one is off for",
+      "unit": "minutes"
+    },
+    "thisOne": "This one",
+    "title": "This computer",
+    "work": {
+      "keepAwake": "Keep this computer awake",
+      "offAria": "Hours off before a WhatsApp message",
+      "offFor": "If this computer is off for more than",
+      "offUnit": "hours, tell me on WhatsApp",
+      "openAtStart": "Open Signal Story when the computer starts",
+      "pluggedIn": "Only work when plugged in",
+      "title": "While agents work"
+    }
+  },
+  "inviteAdmin": {
+    "approveDaily": "Can approve the daily list of offers",
+    "cancel": "Cancel",
+    "changeInstructions": "Can change agent instructions",
+    "days": "days",
+    "daysError": "Use a whole number from 1 to 30.",
+    "email": "Work email",
+    "expires": "The invite stops working after",
+    "expiresValue": "Days until the invite expires",
+    "eyebrow": "People and access",
+    "name": "Name",
+    "role": {
+      "everything": "Everything",
+      "runTheDay": "Run the day, not money",
+      "seeMoney": "See money only"
+    },
+    "send": "Send the invite",
+    "theyCan": "They can",
+    "title": "Invite a person"
+  },
+  "accept": {
+    "cell": "Cell number, for urgent alerts",
+    "cellPlaceholder": "082 000 0000",
+    "expired": {
+      "body": "Invites work for 7 days. Ask {name} to send a new one.",
+      "title": "This invite has expired"
+    },
+    "join": "Join Signal Story",
+    "name": "Your name",
+    "photo": "Your photo",
+    "signingIn": "Signing in",
+    "signingInValue": "A link to your email each time",
+    "title": "{name} invited you to run Signal Story",
+    "upload": "Upload a photo",
+    "youCan": "You can"
   }
 }

@@ -648,6 +648,8 @@ pub fn run() {
             connect_acp_runtime,
             discover_managed_agent_prereqs,
             sign_event,
+            ss_sign_auth_token,
+            ss_device_name,
             sign_nostr_identity_binding,
             sign_out,
             sign_out_keep_data,

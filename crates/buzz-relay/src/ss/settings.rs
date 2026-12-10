@@ -23,6 +23,7 @@ use buzz_core::ss::settings::{self as registry, SettingDef, ValueError};
 
 use super::activity::{self, ActivityError, Actor, Entry, Target};
 use super::auth::{MaybeSession, Permission};
+use super::permission::ApiError;
 
 /// Why a setting could not be read or changed.
 #[derive(Debug, thiserror::Error)]
@@ -182,12 +183,31 @@ where
 
 // ---- HTTP ---------------------------------------------------------------------------------
 
-/// The permission a key's area asks for. An area with no permission yet is closed to everyone.
-fn permission_for(def: &SettingDef) -> Option<Permission> {
+/// The permission a key asks for. A key with no permission is closed to everyone.
+///
+/// By area: prices, the billing cycle, add-ons, refunds and the invoice details are
+/// `ChangePricesCommission`; the agents' rules, what the computers do (every `computers.*` key,
+/// Phase 1's and Phase 3's alike: one Computer board never needs two permissions), notices,
+/// owner sign-in and previews are `ChangeAgentInstructions`; accounts the relay connects to
+/// (PayFast, website hosting, connections) are `ConnectAccountsInviteAdmins`.
+///
+/// A Phase 5 key has no single-key permission, even where it shares an area with another phase
+/// (`support.answer_within_hours` is Phase 3's, `support.pay_cents` is Phase 5's): it is saved only
+/// through the batch route, which asks for `ChangePricesCommission`.
+pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
+    if super::entrepreneurs::settings::def(def.key).is_some() {
+        return None;
+    }
     match def.area() {
-        "computers" => Some(Permission::ChangeAgentInstructions),
-        "connections" => Some(Permission::ConnectAccountsInviteAdmins),
-        _ => None,
+        "plans" | "billing" | "addons" | "refunds" | "business" => {
+            Some(Permission::ChangePricesCommission)
+        }
+        "designer" | "support" | "computers" | "notices" | "portal" | "preview" => {
+            Some(Permission::ChangeAgentInstructions)
+        }
+        "payfast" | "websites" | "connections" => Some(Permission::ConnectAccountsInviteAdmins),
+        // Phase 6 keys: their own areas and permissions (budgets, failures, trust, browser, stand-in).
+        _ => buzz_core::ss::p6::settings::p6_permission(def.key),
     }
 }
 
@@ -291,12 +311,7 @@ async fn put_setting(
         Err(e) => return e.into_response(),
     };
     if !permission_for(def).is_some_and(|p| session.allows(p)) {
-        return error(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "You do not have permission to change this setting.",
-            json!({}),
-        );
+        return ApiError::not_allowed().into_response();
     }
     let Ok(PutBody {
         value,
@@ -364,9 +379,32 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry belongs to one of the two areas that have a permission.
+        // Every key in the registry (Phase 1, 3 and 6) has a permission, except the Phase 5
+        // keys, which have none here on purpose: those keys are saved only through the batch
+        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
+        // The test goes by key, not area: `support` holds keys of both Phase 3 and Phase 5.
+        // A Phase 6 key gets exactly the permission Phase 6 gives it, whatever area arm it could
+        // also match: a future key in `support.` or `notices.` must not take Phase 3's arm.
+        for def in buzz_core::ss::p6::settings::p6_defs() {
+            assert_eq!(
+                permission_for(&def),
+                buzz_core::ss::p6::settings::p6_permission(def.key),
+                "{}",
+                def.key
+            );
+            assert!(permission_for(&def).is_some(), "{}", def.key);
+        }
+        assert!(asks("support.answer_within_hours").is_some());
+        assert_eq!(asks("support.pay_cents"), None);
         for def in registry::defs() {
-            assert!(permission_for(def).is_some(), "{}", def.key);
+            if buzz_core::ss::settings_p5::defs()
+                .iter()
+                .any(|own| own.key == def.key)
+            {
+                assert_eq!(permission_for(def), None, "{}", def.key);
+            } else {
+                assert!(permission_for(def).is_some(), "{}", def.key);
+            }
         }
     }
 

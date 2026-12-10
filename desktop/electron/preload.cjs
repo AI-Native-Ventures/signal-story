@@ -19,6 +19,7 @@ const browserListeners = new Set();
 const browserBrokerListeners = new Set();
 const browserSendRulesListeners = new Set();
 const updaterListeners = new Set();
+const ssLinkListeners = new Set();
 let sequence = 0;
 
 ipcRenderer.on("colony:event", (_event, message) => {
@@ -27,6 +28,17 @@ ipcRenderer.on("colony:event", (_event, message) => {
       callback(message);
     } catch {
       // A throwing renderer listener must not starve the others.
+    }
+  }
+});
+
+// A sign-in link has arrived in the main process. The message carries nothing: the renderer asks for the link.
+ipcRenderer.on("colony:ss-link", () => {
+  for (const callback of ssLinkListeners) {
+    try {
+      callback();
+    } catch {
+      /* Isolate renderer observers. */
     }
   }
 });
@@ -70,6 +82,19 @@ ipcRenderer.on("colony:browser-send-rules-changed", (_event, message) => {
     }
   }
 });
+
+// Signal Story sign-in (main window only): the one-time link from the mail, and where the relay is.
+if (windowLabel === "main")
+  contextBridge.exposeInMainWorld("colonySignalStory", {
+    takeLink: () => ipcRenderer.invoke("colony:ss", "take-link"),
+    config: () => ipcRenderer.invoke("colony:ss", "config"),
+    onLink: (callback) => {
+      if (typeof callback !== "function")
+        throw new Error("Invalid sign-in listener");
+      ssLinkListeners.add(callback);
+      return () => ssLinkListeners.delete(callback);
+    },
+  });
 
 contextBridge.exposeInMainWorld("colonyBrowserBroker", {
   request: (action, payload = {}) =>

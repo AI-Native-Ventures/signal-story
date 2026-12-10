@@ -535,6 +535,8 @@ mod postgres_tests {
             "ss_admin_devices",
             "ss_agents",
             "ss_admin_invites",
+            "ss_connections",
+            "ss_alerts",
             "ss_posts",
             "ss_post_weeks",
             "ss_client_prefs",
@@ -551,6 +553,47 @@ mod postgres_tests {
             "ss_cancellations",
             "ss_buyouts",
             "ss_mrr_snapshots",
+            "ss_computers",
+            "ss_computer_ai_status",
+            "ss_campaigns",
+            "ss_campaign_runs",
+            "ss_businesses",
+            "ss_prospect_scores",
+            "ss_stage_events",
+            "ss_stop_list",
+            "ss_notice_consents",
+            "ss_agent_jobs",
+            "ss_job_steps",
+            "ss_daily_lists",
+            "ss_daily_list_items",
+            "ss_threads",
+            "ss_thread_participants",
+            "ss_messages",
+            "ss_test_clock",
+            "ss_entrepreneurs",
+            "ss_applications",
+            "ss_agreement_versions",
+            "ss_agreement_signatures",
+            "ss_team_sessions",
+            "ss_entrepreneur_bank",
+            "ss_training_steps",
+            "ss_training_progress",
+            "ss_quiz_attempts",
+            "ss_practice_calls",
+            "ss_guide_topics",
+            "ss_calls",
+            "ss_call_attempts",
+            "ss_call_helpful",
+            "ss_business_entrepreneur",
+            "ss_step_credits",
+            "ss_commission_queries",
+            "ss_support_assignments",
+            "ss_absence_events",
+            "ss_cover_days",
+            "ss_payout_runs",
+            "ss_payout_lines",
+            "ss_entrepreneur_alerts",
+            "ss_client_notes",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
@@ -2451,6 +2494,43 @@ mod postgres_tests {
         .expect("read applied migrations")
     }
 
+    /// Drops probe databases when it goes out of scope, including when the test panics (a failed
+    /// parity run used to leave two `buzz_admin_*` databases behind). The drop runs on its own
+    /// thread and runtime because `Drop` cannot await.
+    struct DropDatabases {
+        admin_url: String,
+        names: Vec<String>,
+    }
+
+    impl Drop for DropDatabases {
+        fn drop(&mut self) {
+            let url = self.admin_url.clone();
+            let names = std::mem::take(&mut self.names);
+            let _ = std::thread::spawn(move || {
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                else {
+                    return;
+                };
+                runtime.block_on(async move {
+                    let Ok(pool) = PgPool::connect(&url).await else {
+                        return;
+                    };
+                    for name in names {
+                        let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                            "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+                        )))
+                        .execute(&pool)
+                        .await;
+                    }
+                    pool.close().await;
+                });
+            })
+            .join();
+        }
+    }
+
     /// The desired-state file (`schema/schema.sql`) and incremental migrations
     /// are independent sources of the same schema. This test bootstraps one
     /// probe database through the real `bin/pgschema apply` binary, runs the
@@ -2521,8 +2601,26 @@ mod postgres_tests {
             .expect("connect admin database");
         let (base_prefix, _) = base_url.rsplit_once('/').expect("database url has a path");
 
+        // The role is cluster-wide. Migration 1002 creates it when absent; the pgschema build
+        // needs it before the reconcile script grants to it, and both builds must see it.
+        sqlx::raw_sql(
+            "DO $$ BEGIN \
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN \
+                 CREATE ROLE ss_app NOLOGIN; \
+               END IF; \
+             EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; \
+             END $$",
+        )
+        .execute(&admin)
+        .await
+        .expect("create role ss_app");
+
         let desired_db = format!("buzz_admin_desired_{}", uuid::Uuid::new_v4().simple());
         let migrated_db = format!("buzz_admin_migrated_{}", uuid::Uuid::new_v4().simple());
+        let _probe_databases = DropDatabases {
+            admin_url: base_url.clone(),
+            names: vec![desired_db.clone(), migrated_db.clone()],
+        };
         sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {desired_db}")))
             .execute(&admin)
             .await
@@ -2592,6 +2690,86 @@ mod postgres_tests {
             .run(&migrated)
             .await
             .expect("apply all committed migrations");
+
+        // The whole catalog, not a hand-picked list of tables: every table, column, constraint,
+        // index, view, function, trigger, policy and grant (and the seed rows) must be the same
+        // whichever way the database was built. A migration whose objects are missing from
+        // schema/schema.sql (and from the reconcile script, for what pgschema cannot express)
+        // fails here and is named.
+        let desired_catalog = super::super::schema_catalog::snapshot(&desired).await;
+        let migrated_catalog = super::super::schema_catalog::snapshot(&migrated).await;
+        for (category, object) in [
+            ("table", "ss_posts"),
+            ("table", "ss_mrr_snapshots"),
+            ("function", "ss_charges_guard_update()"),
+            ("trigger", "ss_charges.ss_charges_guard_update"),
+        ] {
+            assert!(
+                migrated_catalog.contains_key(&(category.to_owned(), object.to_owned())),
+                "the catalog snapshot must see {category} {object} in the migrated database, \
+                 or the parity check below proves nothing"
+            );
+        }
+        // pgschema re-emits trigger function bodies without the `public.` qualifier. Those bodies
+        // are accepted as equal, but only these: audit_log_refuse_change() pins its search_path
+        // (the reconcile script asserts it), so an unqualified `communities` resolves to the same
+        // table. Any other function that differs only by the qualifier would be a new case to
+        // review, so the list is exact.
+        assert_eq!(
+            super::super::schema_catalog::qualifier_only_bodies(
+                &desired_catalog,
+                &migrated_catalog
+            ),
+            vec!["audit_log_refuse_change()".to_owned()],
+            "function bodies that differ only by the public. qualifier"
+        );
+        let found = super::super::schema_catalog::differences(&desired_catalog, &migrated_catalog);
+        // A maintainer who has fixed or accepted drift regenerates the known-drift file with the
+        // command in its header (BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path>), then reviews the
+        // diff. That run only writes the file and ends; the next run judges it.
+        if let Ok(path) = std::env::var("BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT") {
+            std::fs::write(
+                &path,
+                super::super::schema_catalog::render_known_drift(&found),
+            )
+            .expect("write the known-drift file");
+            eprintln!("wrote {} known-drift entries to {path}", found.len());
+            return;
+        }
+        // Everything the Signal Story migrations (1000 and above) create or alter must match.
+        let protected = super::super::schema_catalog::created_names(
+            &MIGRATOR
+                .iter()
+                .filter(|migration| migration.version >= 1000)
+                .map(|migration| migration.sql.as_ref())
+                .collect::<Vec<&str>>()
+                .join("\n"),
+        );
+        assert!(
+            protected.contains("ss_posts") && protected.contains("audit_log"),
+            "the Signal Story migrations must be read: {protected:?}"
+        );
+        let known = super::super::schema_catalog::parse_known_drift(
+            include_str!("schema_parity_known_drift.txt"),
+            &protected,
+        );
+        let verdict = super::super::schema_catalog::judge(&found, &known);
+        assert!(
+            verdict.unexpected.is_empty(),
+            "{} catalog differences between the pgschema-bootstrapped desired state (schema.sql \
+             plus the reconcile script) and the migrations. Add the missing objects to \
+             schema/schema.sql, or to scripts/reconcile-schema-after-pgschema.sql when pgschema \
+             cannot express them:\n{}",
+            verdict.unexpected.len(),
+            verdict.unexpected.join("\n")
+        );
+        assert!(
+            verdict.stale.is_empty(),
+            "known drift that no longer exists: regenerate crates/buzz-db/src/runtime/\
+             schema_parity_known_drift.txt with the command in its header, or remove these \
+             lines:\n{}",
+            verdict.stale.join("\n")
+        );
 
         for table in [
             "relay_admin_actions",
@@ -2675,16 +2853,9 @@ mod postgres_tests {
             );
         }
 
+        // The probe databases are dropped by `_probe_databases`, here and on failure.
         desired.close().await;
         migrated.close().await;
-        for probe_db in [desired_db, migrated_db] {
-            sqlx::query(AssertSqlSafe(format!(
-                "DROP DATABASE {probe_db} WITH (FORCE)"
-            )))
-            .execute(&admin)
-            .await
-            .expect("drop probe database");
-        }
     }
 
     #[tokio::test]
@@ -3163,5 +3334,91 @@ mod postgres_tests {
             .validate_catalog()
             .await
             .expect("deletion catalog validates after migration 0044");
+    }
+
+    /// Ruling R121: `ss_alerts` is defined by one block that migration 1006 (computers) and 1007
+    /// (connections) both carry, and either may run first on a database. This is the 1007-first
+    /// order: the block is already applied when 1006 arrives, and 1006 must still succeed (no
+    /// duplicate `_operator_global_tables` row) and leave the canonical shape (both length
+    /// checks, the open-alert index, no DELETE for `ss_app`).
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn ss_alerts_block_applied_before_1006_leaves_the_canonical_shape() {
+        const CANONICAL: &str = include_str!("../../tests/ss_alerts_canonical.sql");
+        let migration_1006 = include_str!("../../../../migrations/1006_ss_computers_agents.sql");
+        assert!(
+            migration_1006.contains(CANONICAL.trim_end()),
+            "migration 1006 must carry the canonical ss_alerts block byte for byte"
+        );
+
+        let pool = connect_test_pool().await;
+        reset_public_schema(&pool).await;
+        sqlx::raw_sql(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') \
+             THEN CREATE ROLE ss_app NOLOGIN; END IF; END $$",
+        )
+        .execute(&pool)
+        .await
+        .expect("ss_app role");
+        MIGRATOR
+            .run_to(1005, &pool)
+            .await
+            .expect("apply migrations through 1005");
+
+        // 1007 ran first: only its ss_alerts block is on the database.
+        sqlx::raw_sql(CANONICAL)
+            .execute(&pool)
+            .await
+            .expect("apply the 1007 ss_alerts block first");
+
+        let latest = MIGRATOR
+            .iter()
+            .last()
+            .map(|migration| migration.version)
+            .expect("embedded migrations are present");
+        run_migrations_through(&pool, latest)
+            .await
+            .expect("1006 must apply after the ss_alerts block");
+
+        let columns: Vec<String> = sqlx::query_scalar(
+            "SELECT column_name FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = 'ss_alerts' ORDER BY ordinal_position",
+        )
+        .fetch_all(&pool)
+        .await
+        .expect("columns");
+        assert_eq!(
+            columns,
+            ["id", "kind", "target", "detail", "created_at", "cleared_at"]
+        );
+        let checks: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_constraint \
+             WHERE conrelid = 'public.ss_alerts'::regclass AND contype = 'c'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("checks");
+        assert_eq!(checks, 2, "kind and target length checks");
+        let indexes: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_indexes WHERE tablename = 'ss_alerts' \
+             AND indexname = 'ss_alerts_one_open' AND indexdef LIKE '%WHERE (cleared_at IS NULL)'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("indexes");
+        assert_eq!(indexes, 1);
+        let can_delete: bool =
+            sqlx::query_scalar("SELECT has_table_privilege('ss_app', 'ss_alerts', 'DELETE')")
+                .fetch_one(&pool)
+                .await
+                .expect("privilege");
+        assert!(!can_delete, "ss_app must not DELETE alerts");
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM _operator_global_tables WHERE table_name = 'ss_alerts'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("registry");
+        assert_eq!(rows, 1);
     }
 }

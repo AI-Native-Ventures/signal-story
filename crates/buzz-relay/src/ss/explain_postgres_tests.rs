@@ -201,3 +201,209 @@ async fn every_new_query_is_an_index_lookup_at_ten_times_the_size() {
         eprintln!("{ms:>9.3} ms  {name}");
     }
 }
+
+/// A value for one bind parameter of a production statement.
+enum Bind {
+    Text(String),
+    Int(i64),
+    Uuid(uuid::Uuid),
+    TextList(Vec<String>),
+}
+
+/// EXPLAIN (ANALYZE, BUFFERS) a production statement with real bind values. Returns the plan text
+/// and the execution time of the last of three runs (the first two warm the cache). Each run is
+/// rolled back to a savepoint, so a write sees the same rows every time.
+async fn explain_bound(
+    conn: &mut sqlx::PgConnection,
+    name: &str,
+    sql: &str,
+    binds: &[Bind],
+) -> (String, f64) {
+    let mut plan = String::new();
+    for _ in 0..3 {
+        let mut query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
+            "EXPLAIN (ANALYZE, BUFFERS) {sql}"
+        )));
+        for bind in binds {
+            query = match bind {
+                Bind::Text(v) => query.bind(v.clone()),
+                Bind::Int(v) => query.bind(*v),
+                Bind::Uuid(v) => query.bind(*v),
+                Bind::TextList(v) => query.bind(v.clone()),
+            };
+        }
+        sqlx::query("SAVEPOINT explain_run")
+            .execute(&mut *conn)
+            .await
+            .expect("savepoint");
+        plan = query
+            .fetch_all(&mut *conn)
+            .await
+            .expect("explain")
+            .join("\n");
+        sqlx::query("ROLLBACK TO SAVEPOINT explain_run")
+            .execute(&mut *conn)
+            .await
+            .expect("rollback to savepoint");
+    }
+    eprintln!("---- {name}\n{plan}\n");
+    let ms = execution_ms(&plan);
+    (plan, ms)
+}
+
+/// The computer statements at ten times the size this install is expected to reach: 2,000
+/// computers (a real install has a handful), 20,000 alerts of which 90 percent are cleared, one
+/// open alert per computer. Run with `--nocapture` to print the plans.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn computer_queries_stay_fast_at_ten_times_the_size() {
+    use super::computers::{
+        CLEAR_ONE_ALERT_SQL, CLEAR_SQL, HEARTBEAT_SQL, LIST_SQL, OFFLINE_ALERT, RAISE_SQL,
+    };
+    let db = TestDb::new().await;
+    sqlx::raw_sql(
+        "INSERT INTO ss_admins (id, email, name, role) \
+           VALUES ('00000000-0000-0000-0000-000000000001', 'ada@example.test', 'Ada', 'everything'); \
+         INSERT INTO ss_admin_devices (pubkey, admin_id, name, platform) \
+           SELECT lpad(to_hex(g), 64, '0'), '00000000-0000-0000-0000-000000000001', 'Dev ' || g, 'macos' \
+           FROM generate_series(1, 2000) g; \
+         INSERT INTO ss_computers (device_pubkey, name, platform, app_version, builds_folder, \
+                                   builds_folder_bytes, last_heartbeat_at, linked_by, created_at) \
+           SELECT lpad(to_hex(g), 64, '0'), 'Computer ' || g, 'macos', '0.1.0', '~/SignalStory/builds', \
+                  3100000000, now() - (g * interval '1 minute'), \
+                  '00000000-0000-0000-0000-000000000001', now() - (g * interval '1 second') \
+           FROM generate_series(1, 2000) g; \
+         INSERT INTO ss_computer_ai_status (computer_id, runner, signed_in, test_ok, checked_at, detail) \
+           SELECT id, 'claude_code', true, true, now(), 'ok' FROM ss_computers; \
+         INSERT INTO ss_agents (slug, owner_admin_id, daily_job_cap, home_computer_id) \
+           SELECT s, '00000000-0000-0000-0000-000000000001', \
+                  10, (SELECT id FROM ss_computers WHERE name = 'Computer 1000') \
+           FROM unnest(ARRAY['scout','designer','publisher','messenger','support','success','bookkeeper']) s; \
+         WITH c AS (SELECT id, row_number() OVER (ORDER BY name) AS rn FROM ss_computers) \
+           INSERT INTO ss_alerts (kind, target, detail, created_at, cleared_at) \
+           SELECT 'computer_offline', c.id::text, '{}'::jsonb, now() - (g * interval '1 second'), \
+                  CASE WHEN g <= 2000 THEN NULL ELSE now() END \
+           FROM generate_series(1, 20000) g JOIN c ON c.rn = 1 + (g - 1) % 2000; \
+         ANALYZE ss_admin_devices; ANALYZE ss_computers; ANALYZE ss_computer_ai_status; \
+         ANALYZE ss_agents; ANALYZE ss_alerts;",
+    )
+    .execute(&db.owner)
+    .await
+    .expect("seed ten times the live size");
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ss_alerts WHERE kind = 'computer_offline' AND cleared_at IS NULL",
+    )
+    .fetch_one(&db.owner)
+    .await
+    .expect("open alerts");
+    assert_eq!(open, 2000);
+
+    let (target_id, target_key): (uuid::Uuid, String) =
+        sqlx::query_as("SELECT id, device_pubkey FROM ss_computers WHERE name = 'Computer 1500'")
+            .fetch_one(&db.owner)
+            .await
+            .expect("a computer");
+    let order: Vec<String> = [
+        "scout",
+        "designer",
+        "publisher",
+        "messenger",
+        "support",
+        "success",
+        "bookkeeper",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+
+    // As the relay runs: the restricted ss_app role. Everything is rolled back.
+    let mut tx = db.app.begin().await.expect("begin");
+    let mut times: Vec<(&str, f64)> = Vec::new();
+
+    let (plan, ms) = explain_bound(
+        &mut tx,
+        "list (one statement)",
+        LIST_SQL,
+        &[
+            Bind::Int(30),
+            Bind::TextList(order),
+            Bind::Int(200),
+            Bind::Text(target_key.clone()),
+        ],
+    )
+    .await;
+    assert!(ms < 250.0, "list took {ms} ms:\n{plan}");
+    times.push(("list (200 of 2,000 computers)", ms));
+
+    let (plan, ms) = explain_bound(
+        &mut tx,
+        "heartbeat write",
+        HEARTBEAT_SQL,
+        &[
+            Bind::Uuid(target_id),
+            Bind::Text(target_key),
+            Bind::Text("0.1.1".to_owned()),
+            Bind::Text("~/x".to_owned()),
+            Bind::Int(5),
+        ],
+    )
+    .await;
+    assert!(
+        plan.contains("Index Scan using ss_computers_") && !plan.contains("Seq Scan"),
+        "the heartbeat write is an index lookup (primary key or the device key):\n{plan}"
+    );
+    assert!(ms < 50.0, "heartbeat write took {ms} ms:\n{plan}");
+    times.push(("heartbeat write", ms));
+
+    let (plan, ms) = explain_bound(
+        &mut tx,
+        "heartbeat alert clear",
+        CLEAR_ONE_ALERT_SQL,
+        &[
+            Bind::Text(OFFLINE_ALERT.to_owned()),
+            Bind::Text(target_id.to_string()),
+        ],
+    )
+    .await;
+    assert!(
+        plan.contains("ss_alerts_one_open"),
+        "the alert clear uses the open-alert index:\n{plan}"
+    );
+    assert!(!plan.contains("Seq Scan"), "the alert clear scans:\n{plan}");
+    assert!(ms < 50.0, "heartbeat alert clear took {ms} ms:\n{plan}");
+    times.push(("heartbeat alert clear", ms));
+
+    let (plan, ms) = explain_bound(
+        &mut tx,
+        "offline check raise",
+        RAISE_SQL,
+        &[Bind::Text(OFFLINE_ALERT.to_owned()), Bind::Int(15)],
+    )
+    .await;
+    assert!(ms < 250.0, "offline raise took {ms} ms:\n{plan}");
+    times.push(("offline check raise", ms));
+
+    let (plan, ms) = explain_bound(
+        &mut tx,
+        "offline check clear (2,000 open alerts among 20,000)",
+        CLEAR_SQL,
+        &[Bind::Text(OFFLINE_ALERT.to_owned()), Bind::Int(15)],
+    )
+    .await;
+    assert!(
+        plan.contains("ss_alerts_one_open"),
+        "the clear reads the open alerts through the partial index:\n{plan}"
+    );
+    assert!(
+        !plan.contains("Seq Scan on ss_alerts"),
+        "the clear scans every alert:\n{plan}"
+    );
+    assert!(ms < 250.0, "offline clear took {ms} ms:\n{plan}");
+    times.push(("offline check clear", ms));
+    tx.rollback().await.expect("rollback");
+
+    eprintln!("==== execution times at 2,000 computers / 20,000 alerts (90% cleared)");
+    for (name, ms) in &times {
+        eprintln!("{ms:>9.3} ms  {name}");
+    }
+}

@@ -61,6 +61,9 @@ COPY --from=planner /build/recipe.json recipe.json
 # scoping to -p buzz-relay misses transitive deps and re-builds them later.
 RUN cargo chef cook --release --recipe-path recipe.json
 COPY . .
+# The owner portal app (portals/client/dist) is built before the image is. Make the folder when
+# it is absent so the runtime COPY below also works for a build with no portal yet.
+RUN mkdir -p /build/portals/client/dist
 # Compile immutable artifact identity into the relay. Defaults preserve local
 # and third-party builds that do not run in provenance-aware CI.
 ARG BUZZ_SOURCE_SHA=unknown
@@ -109,6 +112,10 @@ EXPOSE 3000 8080 9102
 
 # deploy/compose mounts a volume here; pre-created so it inherits buzz:buzz.
 RUN mkdir -p /data/git && chown buzz:buzz /data/git
+
+# The owner portal app, served on SS_PORTAL_HOST (unused while that is unset).
+COPY --from=builder /build/portals/client/dist /usr/local/share/signal-story/portal
+ENV SS_PORTAL_DIR=/usr/local/share/signal-story/portal
 
 USER buzz:buzz
 WORKDIR /var/lib/buzz

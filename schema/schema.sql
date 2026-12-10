@@ -3177,6 +3177,410 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('relay_operator_read_audit', 'deployment-global append-only record of operator admin reads'),
     ('relay_operator_email_login_audit', 'deployment-global append-only audit for emailed operator-session attempts');
 
+-- Signal Story Phase 4 (migrations 1300 to 1309): posts, requests, add-ons, going live, billing,
+-- leaving and revenue. Keep this section in step with those migrations; the schema parity test in
+-- buzz-db compares a database built from this file (plus the reconcile script) with one built by
+-- running every migration. The app role's grants and REVOKEs (1300 to 1306, 1309) cannot be
+-- written here: they are in scripts/reconcile-schema-after-pgschema.sql.
+-- The business and thread ids that point at other phases' tables are plain uuids (migration 1307
+-- is reserved for those keys).
+
+CREATE TABLE ss_posts (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id      UUID        NOT NULL,
+    week_start       DATE        NOT NULL,
+    slot             SMALLINT    NOT NULL CHECK (slot >= 1),
+    goes_out_at      TIMESTAMPTZ NOT NULL,
+    visible_from     TIMESTAMPTZ NOT NULL,
+    body             TEXT        NOT NULL,
+    image_media_id   UUID,
+    image_source     TEXT        CHECK (image_source IN ('client_photo', 'stock', 'generated')),
+    targets          TEXT[]      NOT NULL
+                     CHECK (cardinality(targets) >= 1 AND targets <@ ARRAY['facebook', 'instagram']),
+    mode             TEXT        NOT NULL CHECK (mode IN ('client_posts', 'we_post')),
+    status           TEXT        NOT NULL DEFAULT 'made'
+                     CHECK (status IN ('made', 'held', 'ready', 'client_ok', 'client_fix',
+                                       'scheduled', 'posted', 'skipped')),
+    client_answer    TEXT        NOT NULL DEFAULT 'none' CHECK (client_answer IN ('none', 'ok', 'fix')),
+    fix_note         TEXT,
+    scheduled_at     TIMESTAMPTZ,
+    posted_at        TIMESTAMPTZ,
+    posted_url       TEXT,
+    proof_media_id   UUID,
+    made_by_job      UUID,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_posts_image_has_source CHECK (image_media_id IS NULL OR image_source IS NOT NULL),
+    CONSTRAINT ss_posts_slot_unique UNIQUE (business_id, week_start, slot)
+);
+
+CREATE INDEX ss_posts_goes_out_open_idx
+    ON ss_posts (goes_out_at)
+    WHERE status IN ('ready', 'client_ok', 'scheduled');
+
+CREATE INDEX ss_posts_week_idx ON ss_posts (week_start, status);
+
+CREATE TABLE ss_post_weeks (
+    business_id   UUID        NOT NULL,
+    week_start    DATE        NOT NULL,
+    status        TEXT        NOT NULL DEFAULT 'made'
+                  CHECK (status IN ('made', 'ready_to_schedule', 'partly_scheduled', 'scheduled')),
+    made_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    scheduled_at  TIMESTAMPTZ,
+    job_id        UUID,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (business_id, week_start)
+);
+
+CREATE INDEX ss_post_weeks_open_idx
+    ON ss_post_weeks (week_start)
+    WHERE status IN ('ready_to_schedule', 'partly_scheduled');
+
+CREATE TABLE ss_client_prefs (
+    business_id      UUID        PRIMARY KEY,
+    approve_first    BOOLEAN     NOT NULL DEFAULT false,
+    notice_messages  BOOLEAN     NOT NULL DEFAULT true,
+    notice_posts     BOOLEAN     NOT NULL DEFAULT true,
+    notice_payments  BOOLEAN     NOT NULL DEFAULT true,
+    notice_changes   BOOLEAN     NOT NULL DEFAULT true,
+    language         TEXT        NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'fr')),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ss_requests (
+    id                   UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id          UUID        NOT NULL,
+    kind                 TEXT        NOT NULL
+                         CHECK (kind IN ('change', 'photos', 'brand', 'add_more', 'passed_on')),
+    topic                TEXT,
+    body                 TEXT        NOT NULL,
+    came_in_through      TEXT        NOT NULL,
+    via_entrepreneur_id  UUID,
+    with_party           TEXT        NOT NULL
+                         CHECK (with_party IN ('admin', 'designer', 'publisher', 'success',
+                                               'client', 'person')),
+    with_person_id       UUID,
+    status               TEXT        NOT NULL DEFAULT 'open'
+                         CHECK (status IN ('open', 'needs_you', 'being_done', 'answered', 'done',
+                                           'cancelled')),
+    thread_id            UUID,
+    job_id               UUID,
+    done_at              TIMESTAMPTZ,
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_requests_person_is_named CHECK ((with_party = 'person') = (with_person_id IS NOT NULL))
+);
+
+CREATE INDEX ss_requests_status_idx ON ss_requests (status, created_at DESC, id DESC);
+
+CREATE INDEX ss_requests_business_idx ON ss_requests (business_id, created_at DESC, id DESC);
+
+CREATE INDEX ss_requests_done_idx ON ss_requests (done_at) WHERE done_at IS NOT NULL;
+
+CREATE TABLE ss_request_files (
+    request_id  UUID        NOT NULL REFERENCES ss_requests (id),
+    media_id    UUID        NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (request_id, media_id)
+);
+
+CREATE TABLE ss_addons (
+    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id           UUID        NOT NULL,
+    kind                  TEXT        NOT NULL
+                          CHECK (kind IN ('posting', 'google_care', 'whatsapp_assistant',
+                                          'menu_orders', 'person_support', 'ads')),
+    price_cents           BIGINT      NOT NULL CHECK (price_cents >= 0),
+    status                TEXT        NOT NULL DEFAULT 'setting_up'
+                          CHECK (status IN ('setting_up', 'waiting_client', 'running', 'cancelled')),
+    step                  TEXT,
+    with_party            TEXT        NOT NULL
+                          CHECK (with_party IN ('admin', 'designer', 'publisher', 'success',
+                                                'client', 'person')),
+    since                 TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_on            DATE,
+    part_month_charge_id  UUID,
+    ended_on              DATE,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX ss_addons_one_active_idx
+    ON ss_addons (business_id, kind)
+    WHERE status <> 'cancelled';
+
+CREATE INDEX ss_addons_setup_idx
+    ON ss_addons (since)
+    WHERE status IN ('setting_up', 'waiting_client');
+
+CREATE TABLE ss_client_access (
+    business_id      UUID        PRIMARY KEY,
+    facebook         TEXT        NOT NULL DEFAULT 'missing'
+                     CHECK (facebook IN ('missing', 'have', 'claiming', 'pointing',
+                                         'waiting_login', 'not_needed')),
+    instagram        TEXT        NOT NULL DEFAULT 'missing'
+                     CHECK (instagram IN ('missing', 'have', 'claiming', 'pointing',
+                                          'waiting_login', 'not_needed')),
+    google_profile   TEXT        NOT NULL DEFAULT 'missing'
+                     CHECK (google_profile IN ('missing', 'have', 'claiming', 'pointing',
+                                               'waiting_login', 'not_needed')),
+    website_address  TEXT        NOT NULL DEFAULT 'missing'
+                     CHECK (website_address IN ('missing', 'have', 'claiming', 'pointing',
+                                                'waiting_login', 'not_needed')),
+    nudged_at        TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_client_access_open_idx
+    ON ss_client_access (nudged_at NULLS FIRST)
+    WHERE facebook IN ('missing', 'claiming', 'waiting_login')
+       OR instagram IN ('missing', 'claiming', 'waiting_login')
+       OR google_profile IN ('missing', 'claiming', 'waiting_login')
+       OR website_address IN ('missing', 'claiming', 'waiting_login');
+
+CREATE TABLE ss_golive (
+    business_id   UUID        PRIMARY KEY,
+    address       TEXT,
+    address_mode  TEXT        CHECK (address_mode IN ('we_buy', 'has_login', 'has_no_login',
+                                                      'not_sure')),
+    step          TEXT        NOT NULL DEFAULT 'waiting_to_start'
+                  CHECK (step IN ('waiting_to_start', 'buying_address', 'waiting_login',
+                                  'cannot_login', 'pointing', 'checks_before_live', 'live')),
+    step_since    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    live_at       TIMESTAMPTZ,
+    renews_on     DATE,
+    nudged_at     TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_golive_step_idx ON ss_golive (step, step_since);
+
+CREATE INDEX ss_golive_renews_idx ON ss_golive (renews_on) WHERE renews_on IS NOT NULL;
+
+CREATE TABLE ss_client_roles (
+    account_id   UUID        PRIMARY KEY,
+    business_id  UUID        NOT NULL,
+    role         TEXT        NOT NULL CHECK (role IN ('owner', 'helper')),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_client_roles_business_idx ON ss_client_roles (business_id);
+
+CREATE TABLE ss_charges (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id       UUID        NOT NULL,
+    kind              TEXT        NOT NULL
+                      CHECK (kind IN ('cycle', 'retry', 'addon_part_month', 'upgrade_part_month',
+                                      'fix_now', 'buyout')),
+    cycle_end         DATE        NOT NULL,
+    attempt           SMALLINT    NOT NULL DEFAULT 0 CHECK (attempt >= 0),
+    amount_cents      BIGINT      NOT NULL CHECK (amount_cents >= 0),
+    credit_used_cents BIGINT      NOT NULL DEFAULT 0 CHECK (credit_used_cents >= 0),
+    lines             JSONB       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(lines) = 'array'),
+    reference         TEXT        NOT NULL CHECK (reference ~ '^SS.+'),
+    idempotency_key   TEXT        NOT NULL CHECK (length(idempotency_key) > 0),
+    status            TEXT        NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'paid', 'declined', 'errored', 'simulated')),
+    payment_id        UUID,
+    decline_code      TEXT,
+    due_on            DATE        NOT NULL,
+    attempted_at      TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_charges_reference_unique UNIQUE (reference),
+    CONSTRAINT ss_charges_idempotency_key_unique UNIQUE (idempotency_key)
+);
+
+-- Double-charge guards (see migration 1304): one live charge per business per cycle, and retry N
+-- of a cycle exists once.
+CREATE UNIQUE INDEX ss_charges_one_live_per_cycle_idx
+    ON ss_charges (business_id, cycle_end)
+    WHERE kind IN ('cycle', 'retry', 'fix_now')
+      AND status IN ('pending', 'paid', 'simulated', 'errored');
+
+CREATE UNIQUE INDEX ss_charges_one_retry_per_attempt_idx
+    ON ss_charges (business_id, cycle_end, attempt)
+    WHERE kind = 'retry';
+
+CREATE INDEX ss_charges_business_idx ON ss_charges (business_id, created_at DESC);
+
+CREATE INDEX ss_charges_cycle_idx ON ss_charges (cycle_end, kind, status);
+
+CREATE INDEX ss_charges_unsettled_idx
+    ON ss_charges (created_at)
+    WHERE status IN ('pending', 'errored');
+
+CREATE FUNCTION ss_charges_guard_update() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF (NEW.business_id, NEW.kind, NEW.cycle_end, NEW.attempt, NEW.amount_cents,
+        NEW.credit_used_cents, NEW.lines, NEW.reference, NEW.idempotency_key, NEW.due_on)
+       IS DISTINCT FROM
+       (OLD.business_id, OLD.kind, OLD.cycle_end, OLD.attempt, OLD.amount_cents,
+        OLD.credit_used_cents, OLD.lines, OLD.reference, OLD.idempotency_key, OLD.due_on)
+    THEN
+        RAISE EXCEPTION 'ss_charges: the money fields of a charge cannot be changed'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF NEW.status IS DISTINCT FROM OLD.status
+       AND NOT (
+           (OLD.status = 'pending' AND NEW.status IN ('paid', 'declined', 'errored', 'simulated'))
+        OR (OLD.status = 'errored' AND NEW.status IN ('paid', 'declined'))
+       )
+    THEN
+        RAISE EXCEPTION 'ss_charges: a charge cannot go from % to %', OLD.status, NEW.status
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER ss_charges_guard_update
+    BEFORE UPDATE ON ss_charges
+    FOR EACH ROW EXECUTE FUNCTION ss_charges_guard_update();
+
+CREATE TABLE ss_dunning (
+    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id    UUID        NOT NULL,
+    state          TEXT        NOT NULL
+                   CHECK (state IN ('retrying', 'being_called', 'paused', 'taken_down')),
+    failed_on      DATE        NOT NULL,
+    amount_cents   BIGINT      NOT NULL CHECK (amount_cents >= 0),
+    retries_done   SMALLINT    NOT NULL DEFAULT 0 CHECK (retries_done >= 0),
+    next_retry_on  DATE,
+    call_with      TEXT        CHECK (call_with IN ('admin', 'entrepreneur')),
+    called_at      TIMESTAMPTZ,
+    paused_at      TIMESTAMPTZ,
+    taken_down_at  TIMESTAMPTZ,
+    resolved_at    TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX ss_dunning_one_open_idx
+    ON ss_dunning (business_id)
+    WHERE resolved_at IS NULL;
+
+CREATE INDEX ss_dunning_open_idx
+    ON ss_dunning (state, next_retry_on)
+    WHERE resolved_at IS NULL;
+
+CREATE TABLE ss_site_serving (
+    website_id     UUID        PRIMARY KEY,
+    state          TEXT        NOT NULL DEFAULT 'live' CHECK (state IN ('live', 'paused', 'down')),
+    reason         TEXT,
+    pending_apply  BOOLEAN     NOT NULL DEFAULT false,
+    changed_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_site_serving_pending_idx
+    ON ss_site_serving (changed_at)
+    WHERE pending_apply;
+
+CREATE TABLE ss_subscription_events (
+    id            BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    business_id   UUID        NOT NULL,
+    kind          TEXT        NOT NULL
+                  CHECK (kind IN ('addon_added', 'plan_upgraded', 'plan_ended', 'cancelled', 'paid',
+                                  'failed', 'paused', 'taken_down', 'restored', 'bought')),
+    at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    amount_cents  BIGINT      CHECK (amount_cents >= 0),
+    details       JSONB       NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object'),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_subscription_events_business_idx ON ss_subscription_events (business_id, at DESC);
+
+CREATE INDEX ss_subscription_events_kind_idx ON ss_subscription_events (kind, at);
+
+ALTER TABLE ss_addons
+    ADD CONSTRAINT ss_addons_part_month_charge_fk
+    FOREIGN KEY (part_month_charge_id) REFERENCES ss_charges (id);
+
+CREATE UNIQUE INDEX ss_addons_part_month_charge_idx
+    ON ss_addons (part_month_charge_id)
+    WHERE part_month_charge_id IS NOT NULL;
+
+CREATE TABLE ss_cancellations (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id       UUID        NOT NULL,
+    option            TEXT        NOT NULL CHECK (option IN ('cancel', 'buy')),
+    reason            TEXT        CHECK (reason IN ('too_expensive', 'closing', 'wants_to_own',
+                                                    'found_other', 'other')),
+    requested_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    effective_on      DATE        NOT NULL,
+    status            TEXT        NOT NULL DEFAULT 'requested'
+                      CHECK (status IN ('requested', 'won_back', 'effective', 'bought')),
+    takedown_done_at  TIMESTAMPTZ,
+    won_back_at       TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_cancellations_id_business_unique UNIQUE (id, business_id)
+);
+
+CREATE UNIQUE INDEX ss_cancellations_one_requested_idx
+    ON ss_cancellations (business_id)
+    WHERE status = 'requested';
+
+CREATE INDEX ss_cancellations_due_idx
+    ON ss_cancellations (effective_on)
+    WHERE status IN ('requested', 'effective') AND takedown_done_at IS NULL;
+
+CREATE INDEX ss_cancellations_requested_idx ON ss_cancellations (requested_at DESC);
+CREATE INDEX ss_cancellations_business_idx ON ss_cancellations (business_id, requested_at DESC);
+
+CREATE TABLE ss_buyouts (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id       UUID        NOT NULL,
+    cancellation_id   UUID        NOT NULL,
+    price_cents       BIGINT      NOT NULL CHECK (price_cents >= 0),
+    charge_id         UUID        REFERENCES ss_charges (id),
+    paid_at           TIMESTAMPTZ,
+    address_moved_at  TIMESTAMPTZ,
+    site_moved_at     TIMESTAMPTZ,
+    files_sent_at     TIMESTAMPTZ,
+    job_id            UUID,
+    done_at           TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_buyouts_one_per_cancellation UNIQUE (cancellation_id),
+    CONSTRAINT ss_buyouts_cancellation_fk FOREIGN KEY (cancellation_id, business_id)
+        REFERENCES ss_cancellations (id, business_id)
+);
+
+CREATE UNIQUE INDEX ss_buyouts_charge_idx ON ss_buyouts (charge_id) WHERE charge_id IS NOT NULL;
+
+CREATE INDEX ss_buyouts_open_idx ON ss_buyouts (created_at) WHERE done_at IS NULL;
+
+CREATE TABLE ss_mrr_snapshots (
+    day              DATE        PRIMARY KEY,
+    mrr_cents        BIGINT      NOT NULL CHECK (mrr_cents >= 0),
+    clients          INTEGER     NOT NULL CHECK (clients >= 0),
+    plan1_clients    INTEGER     NOT NULL CHECK (plan1_clients >= 0),
+    plan2_clients    INTEGER     NOT NULL CHECK (plan2_clients >= 0),
+    addon_clients    INTEGER     NOT NULL CHECK (addon_clients >= 0),
+    new_cents        BIGINT      NOT NULL CHECK (new_cents >= 0),
+    addon_cents      BIGINT      NOT NULL CHECK (addon_cents >= 0),
+    upgraded_cents   BIGINT      NOT NULL CHECK (upgraded_cents >= 0),
+    cancelled_cents  BIGINT      NOT NULL CHECK (cancelled_cents >= 0),
+    joined           INTEGER     NOT NULL CHECK (joined >= 0),
+    left_count       INTEGER     NOT NULL CHECK (left_count >= 0),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_posts',                'Signal Story single community: weekly posts'),
+    ('ss_post_weeks',           'Signal Story single community: the week each set of posts belongs to'),
+    ('ss_client_prefs',         'Signal Story single community: client choices about posts, notices and language'),
+    ('ss_requests',             'Signal Story single community: client requests'),
+    ('ss_request_files',        'Signal Story single community: photos that came with a request'),
+    ('ss_addons',               'Signal Story single community: add-ons a client has bought'),
+    ('ss_client_access',        'Signal Story single community: which accounts we have from each client'),
+    ('ss_golive',               'Signal Story single community: going live, one row per client website'),
+    ('ss_client_roles',         'Signal Story single community: client portal roles (owner or helper)'),
+    ('ss_charges',              'Signal Story single community: every attempt to take money'),
+    ('ss_dunning',              'Signal Story single community: the failed-payment ladder'),
+    ('ss_site_serving',         'Signal Story single community: whether a website is serving'),
+    ('ss_subscription_events',  'Signal Story single community: append-only subscription history'),
+    ('ss_cancellations',        'Signal Story single community: requests to leave'),
+    ('ss_buyouts',              'Signal Story single community: websites a client bought'),
+    ('ss_mrr_snapshots',        'Signal Story single community: append-only daily revenue snapshots');
+
 -- Signal Story: typed settings (migration 1001). The activity log is `audit_log` (migration 1003).
 CREATE TABLE ss_settings (
     key         TEXT        NOT NULL,
@@ -3242,7 +3646,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admin_devices', 'Signal Story is a single community; admin device keys'),
     ('ss_agents',        'Signal Story is a single community; the seven agents');
 
--- Signal Story: invitations to become an admin (migration 1005).
+-- Signal Story: invitations to become an admin (migration 1005, name added in 1008).
 CREATE TABLE ss_admin_invites (
     id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     email        TEXT        NOT NULL UNIQUE CHECK (email = lower(email) AND char_length(email) <= 254),
@@ -3251,8 +3655,1331 @@ CREATE TABLE ss_admin_invites (
     invited_by   UUID        NOT NULL REFERENCES ss_admins(id),
     expires_at   TIMESTAMPTZ NOT NULL,
     accepted_at  TIMESTAMPTZ,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    name         TEXT        CHECK (char_length(btrim(name)) BETWEEN 1 AND 100)
 );
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin');
+
+-- Signal Story Phase 2: records for getting clients (migrations 1100 to 1106). Grants and the
+-- registry rows live in scripts/reconcile-schema-after-pgschema.sql (pgschema carries neither).
+
+-- migration 1100
+CREATE TABLE ss_campaigns (
+    id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name                TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 200),
+    business_type_ids   TEXT[]      NOT NULL DEFAULT '{}',
+    location            TEXT        NOT NULL CHECK (char_length(btrim(location)) BETWEEN 1 AND 200),
+    target              INTEGER     NOT NULL CHECK (target >= 1),
+    fit_note            TEXT        CHECK (fit_note IS NULL OR char_length(fit_note) <= 2000),
+    budget_cents        BIGINT      NOT NULL CHECK (budget_cents >= 0),
+    budget_approved_by  UUID,
+    budget_approved_at  TIMESTAMPTZ,
+    status              TEXT        NOT NULL DEFAULT 'finding'
+                        CHECK (status IN ('finding', 'paused', 'complete', 'cancelled')),
+    found_count         INTEGER     NOT NULL DEFAULT 0 CHECK (found_count >= 0),
+    spent_cents         BIGINT      NOT NULL DEFAULT 0 CHECK (spent_cents >= 0),
+    search_tags         TEXT[]      NOT NULL DEFAULT '{}',
+    parent_id           UUID        REFERENCES ss_campaigns (id),
+    started_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at         TIMESTAMPTZ,
+    created_by          UUID        NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A budget is approved by someone at some time, or not at all.
+    CONSTRAINT ss_campaigns_budget_approval_pair
+        CHECK ((budget_approved_by IS NULL) = (budget_approved_at IS NULL))
+);
+
+CREATE INDEX ss_campaigns_recent_idx ON ss_campaigns (created_at DESC, id DESC);
+
+CREATE INDEX ss_campaigns_parent_idx ON ss_campaigns (parent_id) WHERE parent_id IS NOT NULL;
+
+CREATE TABLE ss_campaign_runs (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    campaign_id   UUID        NOT NULL REFERENCES ss_campaigns (id),
+    page_no       INTEGER     NOT NULL CHECK (page_no >= 1),
+    cursor        TEXT,
+    results       INTEGER     NOT NULL DEFAULT 0 CHECK (results >= 0),
+    cost_cents    BIGINT      NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+    status        TEXT        NOT NULL CHECK (status IN ('ok', 'failed', 'capped')),
+    job_id        UUID,
+    error_code    TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A page is paid for once: a retried job cannot buy the same page twice.
+    CONSTRAINT ss_campaign_runs_page_unique UNIQUE (campaign_id, page_no)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_campaigns',     'Signal Story single community: discovery campaigns'),
+    ('ss_campaign_runs', 'Signal Story single community: one row per paid page of search results');
+
+-- migration 1101
+CREATE TABLE ss_businesses (
+    id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name                TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 200),
+    contact_name        TEXT,
+    wa_id               TEXT        CHECK (wa_id ~ '^[0-9]{6,15}$'),
+    email               TEXT,
+    website             TEXT,
+    industry_id         TEXT,
+    business_type_id    TEXT,
+    location            TEXT,
+    area_key            TEXT,
+    google_place_id     TEXT        CHECK (google_place_id <> ''),
+    dedupe_key          TEXT        NOT NULL CHECK (dedupe_key <> ''),
+    rating_hundredths   INTEGER     CHECK (rating_hundredths BETWEEN 0 AND 500),
+    review_count        INTEGER     CHECK (review_count >= 0),
+    source              TEXT        NOT NULL
+                        CHECK (source IN ('scout', 'manual', 'website', 'entrepreneur_link')),
+    campaign_id         UUID        REFERENCES ss_campaigns (id),
+    fit_score           SMALLINT    CHECK (fit_score BETWEEN 0 AND 100),
+    fit_signals         JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    accepted_at         TIMESTAMPTZ,
+    accepted_by         UUID,
+    stage               TEXT        NOT NULL DEFAULT 'not_contacted'
+                        CHECK (stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                         'preview_sent', 'opened_not_paying', 'paying', 'lost')),
+    stage_changed_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_activity_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    lost_reason         TEXT,
+    entrepreneur_id     UUID,
+    language            TEXT        NOT NULL DEFAULT 'en' CHECK (char_length(language) BETWEEN 2 AND 12),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Someone who accepted a prospect did it at some time. (The system can accept with no admin.)
+    CONSTRAINT ss_businesses_accepted_by_needs_time CHECK (accepted_by IS NULL OR accepted_at IS NOT NULL)
+);
+
+CREATE UNIQUE INDEX ss_businesses_dedupe_key_idx ON ss_businesses (dedupe_key);
+CREATE UNIQUE INDEX ss_businesses_wa_id_idx ON ss_businesses (wa_id) WHERE wa_id IS NOT NULL;
+CREATE UNIQUE INDEX ss_businesses_google_place_id_idx
+    ON ss_businesses (google_place_id) WHERE google_place_id IS NOT NULL;
+
+CREATE INDEX ss_businesses_stage_activity_idx
+    ON ss_businesses (stage, last_activity_at DESC, id DESC);
+CREATE INDEX ss_businesses_stage_changed_idx
+    ON ss_businesses (stage, stage_changed_at DESC, id DESC);
+CREATE INDEX ss_businesses_next_to_offer_idx
+    ON ss_businesses (fit_score DESC NULLS LAST, id DESC)
+    WHERE stage = 'not_contacted' AND accepted_at IS NOT NULL;
+CREATE INDEX ss_businesses_accepted_stage_idx ON ss_businesses (stage) WHERE accepted_at IS NOT NULL;
+CREATE INDEX ss_businesses_campaign_idx ON ss_businesses (campaign_id) WHERE campaign_id IS NOT NULL;
+
+CREATE TABLE ss_prospect_scores (
+    business_id      UUID        NOT NULL REFERENCES ss_businesses (id),
+    version          INTEGER     NOT NULL CHECK (version >= 1),
+    score            SMALLINT    CHECK (score BETWEEN 0 AND 100),
+    parts            JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    checked_signals  TEXT[]      NOT NULL DEFAULT '{}',
+    fit_note_match   TEXT,
+    scored_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (business_id, version)
+);
+
+CREATE TABLE ss_stage_events (
+    id             BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    business_id    UUID        NOT NULL REFERENCES ss_businesses (id),
+    from_stage     TEXT        CHECK (from_stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                                     'preview_sent', 'opened_not_paying', 'paying',
+                                                     'lost')),
+    to_stage       TEXT        NOT NULL
+                   CHECK (to_stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                       'preview_sent', 'opened_not_paying', 'paying', 'lost')),
+    at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor_kind     TEXT        NOT NULL
+                   CHECK (actor_kind IN ('admin', 'agent', 'owner', 'entrepreneur', 'system')),
+    actor_id       TEXT,
+    evidence_kind  TEXT        NOT NULL CHECK (evidence_kind IN ('message', 'manual', 'payment', 'system')),
+    evidence_ref   TEXT,
+    CONSTRAINT ss_stage_events_moves CHECK (from_stage IS DISTINCT FROM to_stage)
+);
+
+CREATE INDEX ss_stage_events_business_idx ON ss_stage_events (business_id, at);
+CREATE INDEX ss_stage_events_stage_idx ON ss_stage_events (to_stage, at);
+
+CREATE FUNCTION ss_refuse_history_change() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    RAISE EXCEPTION '%', TG_ARGV[0] USING ERRCODE = 'restrict_violation';
+END
+$$;
+
+CREATE TRIGGER ss_stage_events_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_stage_events
+    FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('stage history is append-only');
+CREATE TRIGGER ss_stage_events_append_only_truncate
+    BEFORE TRUNCATE ON ss_stage_events
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('stage history is append-only');
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_businesses',      'Signal Story single community: prospects, leads and clients'),
+    ('ss_prospect_scores', 'Signal Story single community: fit score per scoring version'),
+    ('ss_stage_events',    'Signal Story single community: append-only pipeline stage history');
+
+-- migration 1102
+CREATE TABLE ss_stop_list (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    wa_id            TEXT        NOT NULL CHECK (wa_id ~ '^[0-9]{6,15}$'),
+    business_id      UUID        REFERENCES ss_businesses (id),
+    said             TEXT        NOT NULL DEFAULT '' CHECK (char_length(said) <= 1000),
+    reason_kind      TEXT        NOT NULL
+                     CHECK (reason_kind IN ('stop_word', 'no_thanks', 'not_for_me_preview',
+                                            'told_entrepreneur', 'manual')),
+    source           TEXT        NOT NULL
+                     CHECK (source IN ('inbound', 'owner', 'preview_button', 'entrepreneur')),
+    campaign_id      UUID        REFERENCES ss_campaigns (id),
+    added_by_kind    TEXT        NOT NULL
+                     CHECK (added_by_kind IN ('admin', 'agent', 'owner', 'entrepreneur', 'system')),
+    added_by_id      TEXT,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    removed_at       TIMESTAMPTZ,
+    removed_by       UUID,
+    remove_reason    TEXT        CHECK (remove_reason IS NULL OR char_length(remove_reason) <= 500),
+    -- Who removed an entry and why only mean something on a removed entry.
+    CONSTRAINT ss_stop_list_removal_needs_time
+        CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL))
+);
+
+CREATE UNIQUE INDEX ss_stop_list_active_wa_id_idx ON ss_stop_list (wa_id) WHERE removed_at IS NULL;
+CREATE INDEX ss_stop_list_active_recent_idx
+    ON ss_stop_list (created_at DESC, id DESC) WHERE removed_at IS NULL;
+CREATE INDEX ss_stop_list_business_idx ON ss_stop_list (business_id) WHERE business_id IS NOT NULL;
+
+CREATE FUNCTION ss_stop_list_guard_update() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.wa_id IS DISTINCT FROM OLD.wa_id THEN
+        RAISE EXCEPTION 'a stop list entry keeps its number: add the new number as a new entry'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.removed_at IS NOT NULL AND NEW IS DISTINCT FROM OLD THEN
+        RAISE EXCEPTION 'a removed stop list entry cannot be changed: add the number again as a new entry'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION ss_stop_list_guard_removed_at() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.removed_at IS NOT NULL AND NEW.removed_at > clock_timestamp() THEN
+        RAISE EXCEPTION 'removed_at cannot be in the future: use now()'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION ss_stop_list_write_through() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.removed_at IS NULL THEN
+            INSERT INTO public.whatsapp_suppressions
+                (community_id, id, identity_kind, identity_value, scope, reason, source, created_at)
+            VALUES
+                ('5195e000-0000-4000-8000-000000000001', gen_random_uuid(), 'phone', NEW.wa_id,
+                 'opt_out', 'stop list: ' || NEW.reason_kind,
+                 CASE WHEN NEW.source IN ('inbound', 'preview_button', 'owner') THEN 'inbound' ELSE 'owner' END,
+                 NEW.created_at)
+            ON CONFLICT (community_id, identity_kind, identity_value, scope) WHERE undone_at IS NULL
+            DO NOTHING;
+            -- The same contact projection Colony's inbound STOP writes: the first opt-out time wins.
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NEW.created_at,
+                   opt_out_reason = left('stop list: ' || NEW.reason_kind, 200),
+                   updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND opted_out_at IS NULL;
+            -- Rows already queued for the number do not wait for a later sender tick.
+            UPDATE public.whatsapp_messages
+               SET state = 'skipped', skip_reason = 'contact opted out', updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id
+               AND direction = 'out'
+               AND state IN ('queued', 'ready');
+        END IF;
+    ELSIF OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL THEN
+        UPDATE public.whatsapp_suppressions
+           SET undone_at = NEW.removed_at,
+               undone_by = sha256(convert_to('ss_admin:' || coalesce(NEW.removed_by::text, 'system'), 'UTF8')),
+               undo_reason = left('stop list: removed' || coalesce(': ' || NEW.remove_reason, ''), 500)
+         WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+           AND identity_kind = 'phone'
+           AND identity_value = NEW.wa_id
+           AND scope = 'opt_out'
+           AND undone_at IS NULL;
+        -- Colony's undo clears the contact projection only when it ended a suppression.
+        IF FOUND THEN
+            UPDATE public.whatsapp_contacts
+               SET opted_out_at = NULL, opt_out_reason = NULL, updated_at = now()
+             WHERE community_id = '5195e000-0000-4000-8000-000000000001'
+               AND wa_id = NEW.wa_id;
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_stop_list_guard_removed_at
+    BEFORE INSERT OR UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_removed_at();
+CREATE TRIGGER ss_stop_list_guard_update
+    BEFORE UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_update();
+CREATE TRIGGER ss_stop_list_write_through
+    AFTER INSERT OR UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_write_through();
+CREATE TRIGGER ss_stop_list_never_deleted_rows
+    BEFORE DELETE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('the stop list is never deleted from: set removed_at');
+CREATE TRIGGER ss_stop_list_never_deleted_truncate
+    BEFORE TRUNCATE ON ss_stop_list
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('the stop list is never deleted from: set removed_at');
+
+CREATE TABLE ss_notice_consents (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id  UUID        NOT NULL REFERENCES ss_businesses (id),
+    wa_id        TEXT        NOT NULL CHECK (wa_id ~ '^[0-9]{6,15}$'),
+    source       TEXT        NOT NULL CHECK (source IN ('build_it_reply', 'pay_screen_tick')),
+    message_id   UUID,
+    granted_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at   TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX ss_notice_consents_active_idx
+    ON ss_notice_consents (business_id, source) WHERE revoked_at IS NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_stop_list',       'Signal Story single community: numbers we never message'),
+    ('ss_notice_consents', 'Signal Story single community: an owner''s consent to be messaged about their website');
+
+-- migration 1103
+CREATE TABLE ss_agent_jobs (
+    id                       UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_slug               TEXT        NOT NULL
+                             CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                                   'success', 'publisher', 'bookkeeper')),
+    job_type                 TEXT        NOT NULL CHECK (char_length(job_type) BETWEEN 1 AND 100),
+    inputs                   JSONB       NOT NULL DEFAULT '{}'::jsonb
+                             CHECK (jsonb_typeof(inputs) = 'object'),
+    status                   TEXT        NOT NULL DEFAULT 'queued'
+                             CHECK (status IN ('queued', 'claimed', 'running', 'done', 'failed',
+                                               'cancelled')),
+    origin_kind              TEXT        NOT NULL CHECK (origin_kind IN ('rule', 'admin_approval')),
+    origin_ref               TEXT        NOT NULL,
+    dedupe_key               TEXT        NOT NULL CHECK (dedupe_key <> ''),
+    attempts                 INTEGER     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    run_after                TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_by_computer_id   UUID,
+    claim_token_hash         BYTEA       CHECK (claim_token_hash IS NULL OR octet_length(claim_token_hash) = 32),
+    claim_generation         BIGINT      NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
+    lease_expires_at         TIMESTAMPTZ,
+    started_at               TIMESTAMPTZ,
+    finished_at              TIMESTAMPTZ,
+    result                   JSONB,
+    error_code               TEXT,
+    business_id              UUID        REFERENCES ss_businesses (id),
+    campaign_id              UUID        REFERENCES ss_campaigns (id),
+    created_at               TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX ss_agent_jobs_dedupe_key_idx ON ss_agent_jobs (dedupe_key);
+CREATE INDEX ss_agent_jobs_queued_idx ON ss_agent_jobs (agent_slug, run_after) WHERE status = 'queued';
+CREATE INDEX ss_agent_jobs_lease_idx
+    ON ss_agent_jobs (lease_expires_at) WHERE status IN ('claimed', 'running');
+CREATE INDEX ss_agent_jobs_business_idx
+    ON ss_agent_jobs (business_id, created_at DESC) WHERE business_id IS NOT NULL;
+CREATE INDEX ss_agent_jobs_campaign_idx
+    ON ss_agent_jobs (campaign_id, created_at DESC) WHERE campaign_id IS NOT NULL;
+CREATE INDEX ss_agent_jobs_history_idx ON ss_agent_jobs (agent_slug, created_at DESC, id DESC);
+
+ALTER TABLE ss_campaign_runs
+    ADD CONSTRAINT ss_campaign_runs_job_fk FOREIGN KEY (job_id) REFERENCES ss_agent_jobs (id);
+CREATE INDEX ss_campaign_runs_job_idx ON ss_campaign_runs (job_id) WHERE job_id IS NOT NULL;
+
+CREATE TABLE ss_job_steps (
+    job_id      UUID        NOT NULL REFERENCES ss_agent_jobs (id),
+    seq         INTEGER     NOT NULL CHECK (seq >= 1),
+    label       TEXT        NOT NULL,
+    detail      TEXT,
+    cost_cents  BIGINT      NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+    started_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ended_at    TIMESTAMPTZ,
+    PRIMARY KEY (job_id, seq)
+);
+
+CREATE TRIGGER ss_job_steps_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_job_steps
+    FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('job steps are append-only');
+CREATE TRIGGER ss_job_steps_append_only_truncate
+    BEFORE TRUNCATE ON ss_job_steps
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('job steps are append-only');
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_jobs', 'Signal Story single community: typed jobs the Mac app claims and runs'),
+    ('ss_job_steps',  'Signal Story single community: append-only trail of what a job did');
+
+-- migration 1104
+CREATE TABLE ss_daily_lists (
+    id                      UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    send_date               DATE        NOT NULL,
+    whatsapp_connection_id  UUID        NOT NULL,
+    template_name           TEXT        NOT NULL,
+    status                  TEXT        NOT NULL DEFAULT 'drafting'
+                            CHECK (status IN ('drafting', 'needs_ok', 'approved', 'held', 'sending',
+                                              'done', 'missed', 'cancelled')),
+    item_count              INTEGER     NOT NULL DEFAULT 0 CHECK (item_count >= 0),
+    cost_cents              BIGINT      NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+    prepared_job_id         UUID        REFERENCES ss_agent_jobs (id),
+    approved_by             UUID,
+    approved_at             TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- One list per day per sending number.
+    CONSTRAINT ss_daily_lists_date_number_unique UNIQUE (send_date, whatsapp_connection_id)
+);
+
+CREATE TABLE ss_daily_list_items (
+    list_id              UUID        NOT NULL REFERENCES ss_daily_lists (id),
+    business_id          UUID        NOT NULL REFERENCES ss_businesses (id),
+    position             INTEGER     NOT NULL CHECK (position >= 1),
+    fit_at_prep          SMALLINT    CHECK (fit_at_prep BETWEEN 0 AND 100),
+    why                  TEXT        NOT NULL DEFAULT '',
+    owner_first_name     TEXT,
+    display_name         TEXT        NOT NULL,
+    note                 TEXT,
+    state                TEXT        NOT NULL DEFAULT 'candidate'
+                         CHECK (state IN ('candidate', 'kept', 'removed', 'held_by_stop', 'queued',
+                                          'sent', 'test_sent', 'blocked')),
+    whatsapp_message_id  UUID,
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (list_id, business_id)
+);
+
+CREATE INDEX ss_daily_list_items_queued_idx ON ss_daily_list_items (list_id, position) WHERE state = 'queued';
+CREATE INDEX ss_daily_list_items_business_idx ON ss_daily_list_items (business_id);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_daily_lists',      'Signal Story single community: the day''s list of offers'),
+    ('ss_daily_list_items', 'Signal Story single community: one business on a day''s list');
+
+-- migration 1105
+CREATE TABLE ss_threads (
+    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id           UUID        NOT NULL REFERENCES ss_businesses (id),
+    nostr_root_event_id   TEXT,
+    last_message_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    unanswered            BOOLEAN     NOT NULL DEFAULT false,
+    needs_you             BOOLEAN     NOT NULL DEFAULT false,
+    flagged_by_stop       BOOLEAN     NOT NULL DEFAULT false,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- One thread per business.
+    CONSTRAINT ss_threads_business_unique UNIQUE (business_id)
+);
+
+CREATE INDEX ss_threads_recent_idx ON ss_threads (last_message_at DESC, id DESC);
+CREATE INDEX ss_threads_needs_you_idx ON ss_threads (last_message_at DESC, id DESC) WHERE needs_you;
+CREATE INDEX ss_threads_unanswered_idx ON ss_threads (last_message_at DESC, id DESC) WHERE unanswered;
+
+CREATE TABLE ss_thread_participants (
+    thread_id         UUID        NOT NULL REFERENCES ss_threads (id),
+    participant_kind  TEXT        NOT NULL CHECK (participant_kind IN ('agent', 'entrepreneur', 'client_owner')),
+    participant_id    TEXT        NOT NULL CHECK (participant_id <> ''),
+    added_by          TEXT,
+    added_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    removed_at        TIMESTAMPTZ,
+    PRIMARY KEY (thread_id, participant_kind, participant_id)
+);
+
+CREATE TABLE ss_messages (
+    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    thread_id             UUID        NOT NULL REFERENCES ss_threads (id),
+    business_id           UUID        NOT NULL REFERENCES ss_businesses (id),
+    direction             TEXT        NOT NULL CHECK (direction IN ('out', 'in')),
+    channel               TEXT        NOT NULL CHECK (channel IN ('whatsapp', 'app', 'notice')),
+    sender_kind           TEXT        NOT NULL
+                          CHECK (sender_kind IN ('agent', 'admin', 'owner', 'entrepreneur', 'system')),
+    sender_id             TEXT,
+    body                  TEXT        NOT NULL,
+    template_name         TEXT,
+    whatsapp_message_id   UUID,
+    nostr_event_id        TEXT,
+    intent                TEXT,
+    summary               TEXT,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_messages_thread_idx ON ss_messages (thread_id, created_at DESC, id DESC);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_threads',             'Signal Story single community: one conversation per business'),
+    ('ss_thread_participants', 'Signal Story single community: who may see a thread besides the admins'),
+    ('ss_messages',            'Signal Story single community: messages in a conversation');
+
+-- migration 1106
+CREATE TABLE ss_test_clock (
+    business_id     UUID        PRIMARY KEY,
+    offset_seconds  BIGINT      NOT NULL DEFAULT 0,
+    force_decline   BOOLEAN     NOT NULL DEFAULT false,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_test_clock', 'Signal Story single community: per-business test clock offsets (dev and canary only)');
+
+-- Signal Story: the 15 outside accounts and the alerts raised for them (migration 1007).
+CREATE TABLE ss_connections (
+    kind                 TEXT        PRIMARY KEY CHECK (kind IN (
+                             'whatsapp_business', 'email_sending', 'payfast', 'outscraper',
+                             'logo_dev', 'ai_account', 'github', 'cloudflare',
+                             'address_registrar', 'stock_photos', 'website_forms',
+                             'facebook_instagram', 'google_business_profile',
+                             'uptime_checks', 'file_storage')),
+    status               TEXT        NOT NULL DEFAULT 'not_connected'
+                             CHECK (status IN ('not_connected', 'checking', 'healthy', 'needs_attention')),
+    sealed_secret        BYTEA,
+    kek_id               TEXT,
+    secret_last4         TEXT        CHECK (secret_last4 IS NULL OR char_length(secret_last4) = 4),
+    config               JSONB       NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(config) = 'object'),
+    detail               JSONB,
+    settings_version     BIGINT      NOT NULL DEFAULT 0,
+    last_checked_at      TIMESTAMPTZ,
+    last_ok_at           TIMESTAMPTZ,
+    consecutive_failures INTEGER     NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
+    last_error_code      TEXT,
+    connected_by         UUID        REFERENCES ss_admins(id),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_connections_secret_has_kek CHECK ((sealed_secret IS NULL) = (kek_id IS NULL))
+);
+
+CREATE INDEX ss_connections_check_due
+    ON ss_connections (last_checked_at NULLS FIRST)
+    WHERE status <> 'not_connected';
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_connections', 'Signal Story is a single community; the 15 outside accounts and their sealed keys')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story: computers, their AI status and alerts (migration 1006).
+CREATE TABLE ss_computers (
+    id                   UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_pubkey        TEXT        NOT NULL UNIQUE REFERENCES ss_admin_devices(pubkey),
+    name                 TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 100),
+    platform             TEXT        NOT NULL CHECK (platform IN ('macos', 'windows')),
+    app_version          TEXT        NOT NULL CHECK (char_length(app_version) BETWEEN 1 AND 64),
+    builds_folder        TEXT        NOT NULL DEFAULT '' CHECK (char_length(builds_folder) <= 1024),
+    builds_folder_bytes  BIGINT      NOT NULL DEFAULT 0 CHECK (builds_folder_bytes >= 0),
+    last_heartbeat_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    linked_by            UUID        NOT NULL REFERENCES ss_admins(id),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ss_computer_ai_status (
+    computer_id  UUID        PRIMARY KEY REFERENCES ss_computers(id),
+    runner       TEXT        NOT NULL CHECK (runner IN ('claude_code', 'codex')),
+    signed_in    BOOLEAN     NOT NULL,
+    test_ok      BOOLEAN     NOT NULL,
+    checked_at   TIMESTAMPTZ NOT NULL,
+    detail       TEXT        NOT NULL CHECK (detail IN
+                     ('ok', 'not_installed', 'not_signed_in', 'test_failed', 'timeout'))
+);
+
+-- Ruling R121: the one definition of ss_alerts. Migrations 1006 (P1-T14) and 1007 (P1-T15) carry this
+-- block byte for byte (both may run first on a database), and schema/schema.sql carries it once.
+CREATE TABLE IF NOT EXISTS ss_alerts (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    kind        TEXT        NOT NULL CHECK (char_length(kind) BETWEEN 1 AND 64),
+    target      TEXT        NOT NULL CHECK (char_length(target) BETWEEN 1 AND 200),
+    detail      JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    cleared_at  TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ss_alerts_one_open
+    ON ss_alerts (kind, target)
+    WHERE cleared_at IS NULL;
+
+REVOKE DELETE ON TABLE ss_alerts FROM ss_app;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_alerts', 'Signal Story is a single community; raised and cleared alerts')
+ON CONFLICT (table_name) DO NOTHING;
+
+ALTER TABLE ss_agents
+    ADD CONSTRAINT ss_agents_home_computer_fk
+    FOREIGN KEY (home_computer_id) REFERENCES ss_computers(id);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_computers',          'Signal Story is a single community; the computers that run the agents'),
+    ('ss_computer_ai_status', 'Signal Story is a single community; each computer''s AI runner check');
+
+-- Signal Story Phase 5 (migrations 1400 to 1406): entrepreneurs, training, calls, step credits,
+-- support, absence and cover, payouts, alerts and notes. Keep this section in step with those
+-- migrations; the schema parity test compares a database built from this file (plus the
+-- reconcile script) with one built by running every migration. The app role's REVOKEs and the
+-- pinned search_path of the trigger functions are in scripts/reconcile-schema-after-pgschema.sql.
+-- business_id columns are plain uuids (migration 1407 is reserved for the cross-phase keys).
+
+-- Migration 1400: ss entrepreneurs.
+CREATE TABLE ss_entrepreneurs (
+    id                      UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name                    TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 100),
+    -- E.164, with the plus sign. The one sign-in identity of the portal.
+    cell                    TEXT        NOT NULL UNIQUE CHECK (cell ~ '^\+[1-9][0-9]{6,14}$'),
+    cell_confirmed_at       TIMESTAMPTZ,
+    area                    TEXT,
+    speaks                  TEXT[]      NOT NULL DEFAULT '{}',
+    hours_per_week          TEXT        CHECK (hours_per_week IN ('under_10', '10_to_20', 'over_20')),
+    -- 1 is Monday and 7 is Sunday.
+    work_days               SMALLINT[]  NOT NULL DEFAULT '{}'
+                            CHECK (work_days <@ ARRAY[1, 2, 3, 4, 5, 6, 7]::SMALLINT[]),
+    day_parts               TEXT[]      NOT NULL DEFAULT '{}',
+    language                TEXT        NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'fr')),
+    photo_media_id          UUID,
+    -- The slug in the start link a client opens (attribution reads it).
+    link_slug               TEXT        UNIQUE CHECK (char_length(link_slug) BETWEEN 1 AND 64),
+    status                  TEXT        NOT NULL DEFAULT 'applied'
+                            CHECK (status IN ('applied', 'waiting', 'declined', 'approved', 'trial',
+                                              'active', 'on_break', 'paused', 'left')),
+    source                  TEXT        NOT NULL DEFAULT 'apply_page'
+                            CHECK (source IN ('apply_page', 'invite', 'entrepreneur')),
+    source_entrepreneur_id  UUID        REFERENCES ss_entrepreneurs (id),
+    invited_by              UUID        REFERENCES ss_admins (id),
+    skip_voice              BOOLEAN     NOT NULL DEFAULT false,
+    skip_waiting            BOOLEAN     NOT NULL DEFAULT false,
+    approved_by             UUID        REFERENCES ss_admins (id),
+    approved_at             TIMESTAMPTZ,
+    active_from             TIMESTAMPTZ,
+    left_at                 TIMESTAMPTZ,
+    leave_reason            TEXT,
+    apply_again_from        DATE,
+    notify_whatsapp         BOOLEAN     NOT NULL DEFAULT true,
+    tips_seen               TEXT[]      NOT NULL DEFAULT '{}',
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- The People list and the Applications list: one status, newest first, keyset paged.
+CREATE INDEX ss_entrepreneurs_status_idx
+    ON ss_entrepreneurs (status, created_at DESC, id DESC);
+
+CREATE TABLE ss_applications (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL UNIQUE REFERENCES ss_entrepreneurs (id),
+    voice_media_id   UUID,
+    voice_seconds    INTEGER     CHECK (voice_seconds >= 0),
+    peaks            JSONB,
+    -- The words the phone's speech recognition produced. Null means "not scored yet".
+    transcript       TEXT,
+    rating           TEXT        CHECK (rating IN ('strong', 'fair', 'weak')),
+    checks           JSONB,
+    answers          JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    decision         TEXT        CHECK (decision IN ('approve', 'waiting_list', 'decline')),
+    decided_by       UUID        REFERENCES ss_admins (id),
+    decided_at       TIMESTAMPTZ,
+    decline_reason   TEXT,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_applications_decision_is_dated CHECK ((decision IS NULL) = (decided_at IS NULL))
+);
+
+CREATE TABLE ss_agreement_versions (
+    version     INTEGER     PRIMARY KEY CHECK (version >= 1),
+    lines       JSONB       NOT NULL,
+    changed_by  UUID        REFERENCES ss_admins (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ss_agreement_signatures (
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    version          INTEGER     NOT NULL REFERENCES ss_agreement_versions (version),
+    signed_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- What proved it was them: the id of the confirmed code check, never the code.
+    evidence         JSONB       NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (entrepreneur_id, version)
+);
+
+CREATE TABLE ss_team_sessions (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    -- SHA-256 of the cookie token. The token itself is never stored.
+    token_hash       BYTEA       NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    last_seen_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at       TIMESTAMPTZ NOT NULL,
+    revoked_at       TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_team_sessions_live_idx
+    ON ss_team_sessions (entrepreneur_id)
+    WHERE revoked_at IS NULL;
+
+-- Bank and ID details are sealed (AES-256-GCM, key id in kek_id) before they reach this table and
+-- are never logged or returned; screens show account_last4 at most.
+CREATE TABLE ss_entrepreneur_bank (
+    entrepreneur_id    UUID        PRIMARY KEY REFERENCES ss_entrepreneurs (id),
+    name_on_id_sealed  BYTEA       NOT NULL,
+    id_number_sealed   BYTEA       NOT NULL,
+    bank               TEXT        NOT NULL,
+    account_sealed     BYTEA       NOT NULL,
+    account_last4      TEXT        NOT NULL CHECK (char_length(account_last4) BETWEEN 1 AND 4),
+    kek_id             TEXT        NOT NULL,
+    saved_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_entrepreneurs',        'Signal Story single community: the people who bring in and look after clients'),
+    ('ss_applications',         'Signal Story single community: one application per entrepreneur'),
+    ('ss_agreement_versions',   'Signal Story single community: the agreement text, one row per version'),
+    ('ss_agreement_signatures', 'Signal Story single community: who signed which agreement version'),
+    ('ss_team_sessions',        'Signal Story single community: entrepreneur portal sign-ins'),
+    ('ss_entrepreneur_bank',    'Signal Story single community: sealed bank details for payouts');
+
+-- Migration 1401: ss training.
+CREATE TABLE ss_training_steps (
+    slug        TEXT        PRIMARY KEY CHECK (slug IN ('sell', 'earn', 'call', 'quiz', 'practice')),
+    pos         INTEGER     NOT NULL UNIQUE CHECK (pos >= 1),
+    kind        TEXT        NOT NULL,
+    minutes     INTEGER     CHECK (minutes >= 0),
+    body        JSONB       NOT NULL,
+    version     INTEGER     NOT NULL DEFAULT 1 CHECK (version >= 1),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ss_training_progress (
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    slug             TEXT        NOT NULL REFERENCES ss_training_steps (slug),
+    done_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (entrepreneur_id, slug)
+);
+
+CREATE TABLE ss_quiz_attempts (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    score            INTEGER     NOT NULL,
+    total            INTEGER     NOT NULL,
+    answers          JSONB       NOT NULL,
+    passed           BOOLEAN     NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_quiz_attempts_score_in_range CHECK (score >= 0 AND score <= total AND total >= 1)
+);
+
+CREATE INDEX ss_quiz_attempts_person_idx
+    ON ss_quiz_attempts (entrepreneur_id, created_at DESC, id DESC);
+
+CREATE TABLE ss_practice_calls (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    state            TEXT        NOT NULL DEFAULT 'live' CHECK (state IN ('live', 'done', 'abandoned')),
+    transcript       JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    checks           JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    passed           BOOLEAN     NOT NULL DEFAULT false,
+    started_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ended_at         TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_practice_calls_person_idx
+    ON ss_practice_calls (entrepreneur_id, started_at DESC, id DESC);
+
+CREATE TABLE ss_guide_topics (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    pos          INTEGER     NOT NULL CHECK (pos >= 1),
+    title        TEXT        NOT NULL,
+    -- The step or screen the topic opens from (a slug or a route), when it has one.
+    opens_from   TEXT,
+    body         JSONB       NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_guide_topics_pos_idx ON ss_guide_topics (pos);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_training_steps',    'Signal Story single community: the five training steps'),
+    ('ss_training_progress', 'Signal Story single community: which training steps a person finished'),
+    ('ss_quiz_attempts',     'Signal Story single community: quiz tries, never changed'),
+    ('ss_practice_calls',    'Signal Story single community: practice calls with an agent playing the owner'),
+    ('ss_guide_topics',      'Signal Story single community: the guide topics');
+
+-- Migration 1402: ss calls.
+CREATE FUNCTION ss_ledger_refuse_change() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    RAISE EXCEPTION 'ss ledger is append-only'
+        USING ERRCODE = 'restrict_violation',
+              DETAIL = format('%s on %s was refused', TG_OP, TG_TABLE_NAME);
+END;
+$$;
+
+CREATE TABLE ss_calls (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id       UUID        NOT NULL,
+    reason            TEXT        NOT NULL
+                      CHECK (reason IN ('offer_ignored', 'preview_unopened', 'preview_unpaid',
+                                        'asked_for_person', 'self_added')),
+    entrepreneur_id   UUID        REFERENCES ss_entrepreneurs (id),
+    state             TEXT        NOT NULL DEFAULT 'waiting_unassigned'
+                      CHECK (state IN ('waiting_unassigned', 'to_call', 'call_back', 'done', 'left_list')),
+    tries_used        INTEGER     NOT NULL DEFAULT 0 CHECK (tries_used >= 0),
+    call_back_at      TIMESTAMPTZ,
+    is_trial          BOOLEAN     NOT NULL DEFAULT false,
+    trial_no          INTEGER     CHECK (trial_no >= 1),
+    assigned_at       TIMESTAMPTZ,
+    closed_at         TIMESTAMPTZ,
+    close_reason      TEXT,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A call nobody has taken has no person; a closed call has a close time and an open one has none.
+    CONSTRAINT ss_calls_unassigned_has_no_person
+        CHECK (state <> 'waiting_unassigned' OR entrepreneur_id IS NULL),
+    CONSTRAINT ss_calls_closed_matches_state
+        CHECK ((closed_at IS NOT NULL) = (state IN ('done', 'left_list'))),
+    CONSTRAINT ss_calls_trial_number_is_for_trials
+        CHECK (trial_no IS NULL OR is_trial)
+);
+
+-- One open call per business, however many sweeps run or relay machines there are.
+CREATE UNIQUE INDEX ss_calls_one_open_per_business
+    ON ss_calls (business_id)
+    WHERE state IN ('waiting_unassigned', 'to_call', 'call_back');
+
+-- A person's calls by tab, newest first, keyset paged.
+CREATE INDEX ss_calls_person_idx
+    ON ss_calls (entrepreneur_id, state, created_at DESC, id DESC)
+    WHERE entrepreneur_id IS NOT NULL;
+
+-- Calls nobody has taken yet, oldest first (the share-out reads these).
+CREATE INDEX ss_calls_waiting_idx
+    ON ss_calls (created_at, id)
+    WHERE state = 'waiting_unassigned';
+
+-- Call-backs that have come due.
+CREATE INDEX ss_calls_call_back_idx
+    ON ss_calls (call_back_at)
+    WHERE state = 'call_back';
+
+-- A business's history of calls, newest first.
+CREATE INDEX ss_calls_business_idx
+    ON ss_calls (business_id, created_at DESC, id DESC);
+
+CREATE TABLE ss_call_attempts (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    call_id           UUID        NOT NULL REFERENCES ss_calls (id),
+    business_id       UUID        NOT NULL,
+    entrepreneur_id   UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    try_no            INTEGER     NOT NULL CHECK (try_no >= 1),
+    result            TEXT        NOT NULL
+                      CHECK (result IN ('will_pay', 'wants_change', 'call_back', 'no_answer',
+                                        'not_interested')),
+    note              TEXT,
+    call_started_at   TIMESTAMPTZ,
+    recorded_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    call_back_at      TIMESTAMPTZ,
+    link_sent_at      TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_call_attempts_try_unique UNIQUE (call_id, try_no)
+);
+
+CREATE INDEX ss_call_attempts_person_idx
+    ON ss_call_attempts (entrepreneur_id, recorded_at DESC, id DESC);
+
+CREATE INDEX ss_call_attempts_business_idx
+    ON ss_call_attempts (business_id, recorded_at DESC, id DESC);
+
+CREATE TRIGGER ss_call_attempts_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_call_attempts
+    FOR EACH ROW EXECUTE FUNCTION ss_ledger_refuse_change();
+CREATE TRIGGER ss_call_attempts_append_only_truncate
+    BEFORE TRUNCATE ON ss_call_attempts
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_ledger_refuse_change();
+
+CREATE TABLE ss_call_helpful (
+    attempt_id   UUID        PRIMARY KEY REFERENCES ss_call_attempts (id),
+    -- SHA-256 of the 128 bit token in the owner's one tap link. The token is never stored.
+    token_hash   BYTEA       NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    helpful      BOOLEAN,
+    tapped_at    TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_call_helpful_tap_is_dated CHECK ((helpful IS NULL) = (tapped_at IS NULL))
+);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_calls',         'Signal Story single community: the call list'),
+    ('ss_call_attempts', 'Signal Story single community: append-only record of every call attempt'),
+    ('ss_call_helpful',  'Signal Story single community: the owner''s one tap on a call');
+
+-- Migration 1403: ss step credits.
+CREATE TABLE ss_business_entrepreneur (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id      UUID        NOT NULL,
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    from_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    to_at            TIMESTAMPTZ,
+    via              TEXT        NOT NULL CHECK (via IN ('link', 'added', 'call', 'admin')),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_business_entrepreneur_ends_after_it_starts CHECK (to_at IS NULL OR to_at >= from_at)
+);
+
+-- One entrepreneur per business at a time.
+CREATE UNIQUE INDEX ss_business_entrepreneur_one_open
+    ON ss_business_entrepreneur (business_id)
+    WHERE to_at IS NULL;
+
+-- A person's clients right now.
+CREATE INDEX ss_business_entrepreneur_person_idx
+    ON ss_business_entrepreneur (entrepreneur_id, business_id)
+    WHERE to_at IS NULL;
+
+-- A business's ownership history.
+CREATE INDEX ss_business_entrepreneur_history_idx
+    ON ss_business_entrepreneur (business_id, from_at DESC, id DESC);
+
+CREATE TABLE ss_step_credits (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id      UUID        NOT NULL,
+    step             TEXT        NOT NULL CHECK (step IN ('brought_in', 'got_yes', 'got_payment')),
+    entrepreneur_id  UUID        REFERENCES ss_entrepreneurs (id),
+    -- What proves it: never empty. A credit with nothing behind it is refused.
+    evidence         JSONB       NOT NULL
+                     CHECK (jsonb_typeof(evidence) = 'object' AND evidence <> '{}'::jsonb),
+    reverses_id      UUID        REFERENCES ss_step_credits (id),
+    reason           TEXT,
+    created_by       UUID,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A reversing row says why.
+    CONSTRAINT ss_step_credits_reversal_has_reason CHECK (reverses_id IS NULL OR reason IS NOT NULL)
+);
+
+-- The credits of one (business, step), which the one-live-credit check and the commission facts read.
+CREATE INDEX ss_step_credits_live_idx
+    ON ss_step_credits (business_id, step)
+    WHERE reverses_id IS NULL;
+
+-- A credit is reversed at most once.
+CREATE UNIQUE INDEX ss_step_credits_reverses_once
+    ON ss_step_credits (reverses_id)
+    WHERE reverses_id IS NOT NULL;
+
+-- What a person holds (the earnings and People views).
+CREATE INDEX ss_step_credits_person_idx
+    ON ss_step_credits (entrepreneur_id, created_at DESC, id DESC)
+    WHERE entrepreneur_id IS NOT NULL AND reverses_id IS NULL;
+
+CREATE FUNCTION ss_step_credits_check() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    target RECORD;
+BEGIN
+    -- Serve inserts for one business one after the other, so two at the same moment cannot both
+    -- see "no live credit" and both insert. The lock is released when the transaction ends.
+    PERFORM pg_advisory_xact_lock(hashtextextended('ss_step_credits:' || NEW.business_id::text, 0));
+
+    IF NEW.reverses_id IS NULL THEN
+        IF EXISTS (
+            SELECT 1
+              FROM ss_step_credits c
+             WHERE c.business_id = NEW.business_id
+               AND c.step = NEW.step
+               AND c.reverses_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM ss_step_credits r WHERE r.reverses_id = c.id)
+        ) THEN
+            RAISE EXCEPTION 'a live step credit already exists for this business and step'
+                USING ERRCODE = 'unique_violation',
+                      CONSTRAINT = 'ss_step_credits_one_live_per_business_step';
+        END IF;
+    ELSE
+        SELECT c.business_id, c.step, c.reverses_id INTO target
+          FROM ss_step_credits c
+         WHERE c.id = NEW.reverses_id;
+        IF NOT FOUND
+           OR target.reverses_id IS NOT NULL
+           OR target.business_id <> NEW.business_id
+           OR target.step <> NEW.step THEN
+            RAISE EXCEPTION 'a reversal must point at a credit of the same business and step'
+                USING ERRCODE = 'check_violation',
+                      CONSTRAINT = 'ss_step_credits_reversal_matches_credit';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER ss_step_credits_check_insert
+    BEFORE INSERT ON ss_step_credits
+    FOR EACH ROW EXECUTE FUNCTION ss_step_credits_check();
+CREATE TRIGGER ss_step_credits_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_step_credits
+    FOR EACH ROW EXECUTE FUNCTION ss_ledger_refuse_change();
+CREATE TRIGGER ss_step_credits_append_only_truncate
+    BEFORE TRUNCATE ON ss_step_credits
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_ledger_refuse_change();
+
+CREATE TABLE ss_commission_queries (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    business_id      UUID        NOT NULL,
+    step             TEXT        NOT NULL CHECK (step IN ('brought_in', 'got_yes', 'got_payment')),
+    text             TEXT        NOT NULL,
+    state            TEXT        NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'granted', 'kept', 'asked')),
+    answer           TEXT,
+    decided_by       UUID        REFERENCES ss_admins (id),
+    decided_at       TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- What an admin still has to decide, oldest first.
+CREATE INDEX ss_commission_queries_undecided_idx
+    ON ss_commission_queries (created_at, id)
+    WHERE state IN ('open', 'asked');
+
+CREATE INDEX ss_commission_queries_person_idx
+    ON ss_commission_queries (entrepreneur_id, created_at DESC, id DESC);
+
+CREATE INDEX ss_commission_queries_business_idx
+    ON ss_commission_queries (business_id, created_at DESC);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_business_entrepreneur', 'Signal Story single community: which entrepreneur owns which business, with history'),
+    ('ss_step_credits',          'Signal Story single community: append-only commission step credits'),
+    ('ss_commission_queries',    'Signal Story single community: an entrepreneur asks about a step credit');
+
+-- Migration 1404: ss support absence.
+CREATE TABLE ss_support_assignments (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id      UUID        NOT NULL,
+    entrepreneur_id  UUID        REFERENCES ss_entrepreneurs (id),
+    kind             TEXT        NOT NULL DEFAULT 'primary' CHECK (kind IN ('primary', 'cover')),
+    covers_for       UUID        REFERENCES ss_entrepreneurs (id),
+    from_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    to_at            TIMESTAMPTZ,
+    reason           TEXT,
+    created_by       UUID,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A cover row says whom it covers for; a primary row does not.
+    CONSTRAINT ss_support_assignments_cover_names_who CHECK ((kind = 'cover') = (covers_for IS NOT NULL)),
+    CONSTRAINT ss_support_assignments_ends_after_it_starts CHECK (to_at IS NULL OR to_at >= from_at)
+);
+
+CREATE UNIQUE INDEX ss_support_assignments_one_open_primary
+    ON ss_support_assignments (business_id)
+    WHERE to_at IS NULL AND kind = 'primary';
+
+CREATE UNIQUE INDEX ss_support_assignments_one_open_cover
+    ON ss_support_assignments (business_id)
+    WHERE to_at IS NULL AND kind = 'cover';
+
+-- The clients a person looks after, or covers, right now.
+CREATE INDEX ss_support_assignments_person_idx
+    ON ss_support_assignments (entrepreneur_id, kind, business_id)
+    WHERE to_at IS NULL AND entrepreneur_id IS NOT NULL;
+
+-- Who is being covered for (a person coming back closes these).
+CREATE INDEX ss_support_assignments_covers_for_idx
+    ON ss_support_assignments (covers_for)
+    WHERE to_at IS NULL AND covers_for IS NOT NULL;
+
+-- A business's support history.
+CREATE INDEX ss_support_assignments_history_idx
+    ON ss_support_assignments (business_id, from_at DESC, id DESC);
+
+CREATE TABLE ss_absence_events (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    kind             TEXT        NOT NULL CHECK (kind IN ('break_start', 'pause_start', 'resume', 'left')),
+    -- The Johannesburg day it counts from.
+    at               DATE        NOT NULL,
+    -- For a break: the first day back. Null means "until I say".
+    until            DATE,
+    evidence         JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    created_by       UUID,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_absence_events_until_is_after_start CHECK (until IS NULL OR until > at)
+);
+
+CREATE INDEX ss_absence_events_person_idx
+    ON ss_absence_events (entrepreneur_id, at, id);
+
+CREATE TRIGGER ss_absence_events_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_absence_events
+    FOR EACH ROW EXECUTE FUNCTION ss_ledger_refuse_change();
+CREATE TRIGGER ss_absence_events_append_only_truncate
+    BEFORE TRUNCATE ON ss_absence_events
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_ledger_refuse_change();
+
+CREATE TABLE ss_cover_days (
+    id                            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    day                           DATE        NOT NULL,
+    business_id                   UUID        NOT NULL,
+    cover_entrepreneur_id         UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    covers_for_entrepreneur_id    UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    kind                          TEXT        NOT NULL CHECK (kind IN ('call', 'change', 'question')),
+    -- The call attempt, change or chat message that is the evidence.
+    evidence_ref                  UUID        NOT NULL,
+    reverses_id                   UUID        REFERENCES ss_cover_days (id),
+    created_at                    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_cover_days_nobody_covers_themselves
+        CHECK (cover_entrepreneur_id <> covers_for_entrepreneur_id)
+);
+
+-- The rows of one (day, business, cover) key, which the one-live-row check reads.
+CREATE INDEX ss_cover_days_live_idx
+    ON ss_cover_days (day, business_id, cover_entrepreneur_id)
+    WHERE reverses_id IS NULL;
+
+-- A row is reversed at most once.
+CREATE UNIQUE INDEX ss_cover_days_reverses_once
+    ON ss_cover_days (reverses_id)
+    WHERE reverses_id IS NOT NULL;
+
+-- A month of cover for one person (what they earn) and a month covered for one person (what is
+-- taken from them).
+CREATE INDEX ss_cover_days_cover_idx
+    ON ss_cover_days (cover_entrepreneur_id, day);
+CREATE INDEX ss_cover_days_covers_for_idx
+    ON ss_cover_days (covers_for_entrepreneur_id, day);
+
+CREATE FUNCTION ss_cover_days_check() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    target RECORD;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended(
+        'ss_cover_days:' || NEW.day::text || ':' || NEW.business_id::text || ':'
+            || NEW.cover_entrepreneur_id::text, 0));
+
+    IF NEW.reverses_id IS NULL THEN
+        IF EXISTS (
+            SELECT 1
+              FROM ss_cover_days c
+             WHERE c.day = NEW.day
+               AND c.business_id = NEW.business_id
+               AND c.cover_entrepreneur_id = NEW.cover_entrepreneur_id
+               AND c.reverses_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM ss_cover_days r WHERE r.reverses_id = c.id)
+        ) THEN
+            RAISE EXCEPTION 'a live cover day already exists for this day, business and person'
+                USING ERRCODE = 'unique_violation',
+                      CONSTRAINT = 'ss_cover_days_one_live_per_day_business_cover';
+        END IF;
+    ELSE
+        SELECT c.day, c.business_id, c.cover_entrepreneur_id, c.reverses_id INTO target
+          FROM ss_cover_days c
+         WHERE c.id = NEW.reverses_id;
+        IF NOT FOUND
+           OR target.reverses_id IS NOT NULL
+           OR target.day <> NEW.day
+           OR target.business_id <> NEW.business_id
+           OR target.cover_entrepreneur_id <> NEW.cover_entrepreneur_id THEN
+            RAISE EXCEPTION 'a reversal must point at a cover day of the same day, business and person'
+                USING ERRCODE = 'check_violation',
+                      CONSTRAINT = 'ss_cover_days_reversal_matches_row';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER ss_cover_days_check_insert
+    BEFORE INSERT ON ss_cover_days
+    FOR EACH ROW EXECUTE FUNCTION ss_cover_days_check();
+CREATE TRIGGER ss_cover_days_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_cover_days
+    FOR EACH ROW EXECUTE FUNCTION ss_ledger_refuse_change();
+CREATE TRIGGER ss_cover_days_append_only_truncate
+    BEFORE TRUNCATE ON ss_cover_days
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_ledger_refuse_change();
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_support_assignments', 'Signal Story single community: who looks after and who covers each client'),
+    ('ss_absence_events',      'Signal Story single community: append-only breaks, pauses, returns and leavers'),
+    ('ss_cover_days',          'Signal Story single community: append-only days one person covered for another');
+
+-- Migration 1405: ss payouts.
+CREATE TABLE ss_payout_runs (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- The first day of the month the run pays for.
+    month         DATE        NOT NULL UNIQUE CHECK (month = date_trunc('month', month)::date),
+    pay_date      DATE        NOT NULL,
+    state         TEXT        NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'approved', 'paid')),
+    total_cents   BIGINT      NOT NULL DEFAULT 0,
+    bank_missing  INTEGER     NOT NULL DEFAULT 0 CHECK (bank_missing >= 0),
+    drafted_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    approved_by   UUID        REFERENCES ss_admins (id),
+    approved_at   TIMESTAMPTZ,
+    paid_at       TIMESTAMPTZ,
+    -- SHA-256 of the lines as approved, so the export can prove it matches.
+    lines_hash    BYTEA       CHECK (octet_length(lines_hash) = 32),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_payout_runs_draft_is_not_approved
+        CHECK (state <> 'draft' OR (approved_by IS NULL AND approved_at IS NULL AND paid_at IS NULL)),
+    CONSTRAINT ss_payout_runs_approved_is_signed
+        CHECK (state = 'draft' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL
+                                   AND lines_hash IS NOT NULL)),
+    CONSTRAINT ss_payout_runs_paid_is_dated CHECK ((state = 'paid') = (paid_at IS NOT NULL))
+);
+
+CREATE TABLE ss_payout_lines (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id           UUID        NOT NULL REFERENCES ss_payout_runs (id),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    kind             TEXT        NOT NULL CHECK (kind IN ('commission', 'support', 'cover', 'adjustment')),
+    business_id      UUID,
+    cents            BIGINT      NOT NULL,
+    state            TEXT        NOT NULL DEFAULT 'ready' CHECK (state IN ('ready', 'held')),
+    -- For a late line: the month it should have been paid in.
+    late_for         DATE,
+    -- The working: bps, base, counted items, absent days. Printed on the statement.
+    basis            JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Only an adjustment (a refund taken back) may be negative.
+    CONSTRAINT ss_payout_lines_only_adjustments_are_negative CHECK (kind = 'adjustment' OR cents >= 0)
+);
+
+CREATE INDEX ss_payout_lines_run_idx
+    ON ss_payout_lines (run_id, entrepreneur_id, kind, id);
+
+CREATE INDEX ss_payout_lines_person_idx
+    ON ss_payout_lines (entrepreneur_id, run_id);
+
+CREATE FUNCTION ss_payout_lines_freeze() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    run_state TEXT;
+BEGIN
+    -- The run the line belongs to (for a line moved from one run to another, both runs).
+    IF TG_OP <> 'INSERT' THEN
+        SELECT r.state INTO run_state FROM ss_payout_runs r WHERE r.id = OLD.run_id FOR SHARE;
+        IF FOUND AND run_state <> 'draft' THEN
+            RAISE EXCEPTION 'payout lines are frozen once the run is approved'
+                USING ERRCODE = 'restrict_violation';
+        END IF;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        SELECT r.state INTO run_state FROM ss_payout_runs r WHERE r.id = NEW.run_id FOR SHARE;
+        -- A line for a run that does not exist is left to the foreign key to refuse.
+        IF FOUND AND run_state <> 'draft' THEN
+            RAISE EXCEPTION 'payout lines are frozen once the run is approved'
+                USING ERRCODE = 'restrict_violation';
+        END IF;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER ss_payout_lines_freeze_rows
+    BEFORE INSERT OR UPDATE OR DELETE ON ss_payout_lines
+    FOR EACH ROW EXECUTE FUNCTION ss_payout_lines_freeze();
+
+CREATE FUNCTION ss_payout_runs_freeze() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.state <> 'draft' THEN
+            RAISE EXCEPTION 'an approved payout run cannot be deleted'
+                USING ERRCODE = 'restrict_violation';
+        END IF;
+        RETURN OLD;
+    END IF;
+    -- UPDATE. A draft may change freely, but it must be approved before it is paid (the checks on
+    -- the table still apply, including "approved needs a signer, a time and a lines hash").
+    IF OLD.state = 'draft' THEN
+        IF NEW.state = 'paid' THEN
+            RAISE EXCEPTION 'a payout run must be approved before it is paid'
+                USING ERRCODE = 'restrict_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+    -- An approved run may only become paid, and only the payment time may differ.
+    IF OLD.state = 'approved'
+       AND NEW.state = 'paid'
+       AND NEW.id = OLD.id
+       AND NEW.month = OLD.month
+       AND NEW.pay_date = OLD.pay_date
+       AND NEW.total_cents = OLD.total_cents
+       AND NEW.bank_missing = OLD.bank_missing
+       AND NEW.drafted_at = OLD.drafted_at
+       AND NEW.approved_by = OLD.approved_by
+       AND NEW.approved_at = OLD.approved_at
+       AND NEW.lines_hash = OLD.lines_hash
+       AND NEW.created_at = OLD.created_at THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'an approved payout run is frozen: it can only be marked paid'
+        USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
+CREATE TRIGGER ss_payout_runs_freeze_rows
+    BEFORE UPDATE OR DELETE ON ss_payout_runs
+    FOR EACH ROW EXECUTE FUNCTION ss_payout_runs_freeze();
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_payout_runs',  'Signal Story single community: one payout run a month'),
+    ('ss_payout_lines', 'Signal Story single community: the lines of a payout run, frozen once approved');
+
+-- Migration 1406: ss alerts notes.
+CREATE TABLE ss_entrepreneur_alerts (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    kind             TEXT        NOT NULL,
+    title            TEXT        NOT NULL,
+    detail           JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    link             TEXT,
+    read_at          TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_entrepreneur_alerts_person_idx
+    ON ss_entrepreneur_alerts (entrepreneur_id, created_at DESC, id DESC);
+
+CREATE INDEX ss_entrepreneur_alerts_unread_idx
+    ON ss_entrepreneur_alerts (entrepreneur_id)
+    WHERE read_at IS NULL;
+
+CREATE TABLE ss_client_notes (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id      UUID        NOT NULL,
+    entrepreneur_id  UUID        NOT NULL REFERENCES ss_entrepreneurs (id),
+    body             TEXT        NOT NULL CHECK (char_length(btrim(body)) BETWEEN 1 AND 4000),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_client_notes_business_idx
+    ON ss_client_notes (business_id, created_at DESC, id DESC);
+
+CREATE INDEX ss_client_notes_person_idx
+    ON ss_client_notes (entrepreneur_id, created_at DESC, id DESC);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
+    ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
