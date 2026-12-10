@@ -1117,3 +1117,43 @@ BEGIN
         RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story Phase 3 (migration 1205): the notices ledger. pgschema runs no seed DML and no
+-- REVOKE, so state both here (idempotent) and assert the result on the live catalog.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM _operator_global_tables WHERE table_name = 'ss_notices') THEN
+        RAISE EXCEPTION 'ss_notices must be registered in _operator_global_tables after pgschema apply';
+    END IF;
+    -- pgschema drops a CHECK that compares two boolean expressions: state them again here.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = to_regclass('ss_notices') AND conname = 'ss_notices_skip_has_reason'
+    ) THEN
+        ALTER TABLE ss_notices ADD CONSTRAINT ss_notices_skip_has_reason
+            CHECK ((state IN ('skipped', 'failed')) = (skip_reason IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = to_regclass('ss_notices') AND conname = 'ss_notices_sent_is_dated'
+    ) THEN
+        ALTER TABLE ss_notices ADD CONSTRAINT ss_notices_sent_is_dated
+            CHECK ((state = 'sent') = (sent_at IS NOT NULL));
+    END IF;
+    IF (SELECT count(*) FROM pg_constraint
+        WHERE conrelid = to_regclass('ss_notices')
+          AND conname IN ('ss_notices_skip_has_reason', 'ss_notices_sent_is_dated')) <> 2 THEN
+        RAISE EXCEPTION 'ss_notices must carry both state CHECK constraints after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        REVOKE DELETE, TRUNCATE ON TABLE ss_notices FROM ss_app;
+        IF has_table_privilege('ss_app', 'ss_notices', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_notices', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must not delete from or truncate ss_notices after pgschema apply';
+        END IF;
+    END IF;
+END $$;

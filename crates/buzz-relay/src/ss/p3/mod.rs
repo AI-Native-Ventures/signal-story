@@ -17,11 +17,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use buzz_core::ss::clock::SystemClock;
 use sqlx::PgPool;
 
 use super::session::SsAuth;
 use crate::state::AppState;
 
+/// The notices ledger, scheduler and open tracking.
+pub mod notices;
 /// The owner portal: its host, static app and live events.
 pub mod portal;
 
@@ -75,12 +78,24 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
             Some(state.config.redis_url.clone()),
         )));
     }
+    // Notice links: the app page at /n/{token} and the open mark. Portal host only.
+    if let (Some(host), Some(dir)) = (
+        state.config.ss.portal_host.clone(),
+        state.config.ss.portal_dir.clone(),
+    ) {
+        routes = routes.merge(notices::open::router(notices::open::OpenState::new(
+            state.db.ss_writer_pool().clone(),
+            Arc::new(SystemClock),
+            dir,
+            host,
+        )));
+    }
     routes
 }
 
 /// Every Phase 3 background job. Each task adds one line.
 pub fn workers() -> Vec<Worker> {
-    Vec::new()
+    vec![notices::worker()]
 }
 
 #[cfg(test)]
