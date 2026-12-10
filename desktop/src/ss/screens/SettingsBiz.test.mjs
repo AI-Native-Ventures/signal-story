@@ -288,6 +288,51 @@ test("draft follows the saved settings: a new highest issued number re-checks th
   assert.ok(isBlocked(saveButton(view)));
 });
 
+test("an invoice issued while the page is open does not replace what was typed", () => {
+  const view = screen();
+  type(view.getByLabelText("Address"), "12 Long Street");
+  assert.ok(view.getByText(BAR));
+  // Invoice 143 goes out: the model's next number is now 144.
+  view.rerender(
+    React.createElement(SettingsBizScreen, {
+      vm: { ...calm, nextInvoiceNumber: 144, highestInvoiceIssued: 143 },
+    }),
+  );
+  assert.equal(view.getByLabelText("Address").value, "12 Long Street");
+  assert.ok(view.getByText(BAR), "the bar stays");
+  assert.equal(
+    invoice(view).value,
+    "INV-000144",
+    "an untouched number follows the model",
+  );
+});
+
+test("a number the person typed stays when the model moves, and says so when it is taken", () => {
+  const view = screen();
+  type(invoice(view), "INV-000150");
+  view.rerender(
+    React.createElement(SettingsBizScreen, {
+      vm: { ...calm, nextInvoiceNumber: 144, highestInvoiceIssued: 143 },
+    }),
+  );
+  assert.equal(invoice(view).value, "INV-000150");
+  absent(view.queryByText(`${NUMBER_USED}INV-000144.`));
+  view.rerender(
+    React.createElement(SettingsBizScreen, {
+      vm: { ...calm, nextInvoiceNumber: 151, highestInvoiceIssued: 150 },
+    }),
+  );
+  assert.equal(invoice(view).value, "INV-000150");
+  assert.ok(view.getByText(`${NUMBER_USED}INV-000151.`));
+  assert.ok(isBlocked(saveButton(view)));
+});
+
+test("typing the number the model already has is not a change", () => {
+  const view = screen();
+  type(invoice(view), "INV-000143");
+  absent(view.queryByText(BAR));
+});
+
 test("no copy carries an em-dash", () => {
   const view = screen();
   assert.ok(!view.container.textContent.includes(String.fromCharCode(0x2014)));

@@ -2,17 +2,15 @@ import { t } from "@signal-story/i18n";
 import {
   Card,
   NumberField,
-  Notice,
   SettingRow,
   SettingsLayout,
   Switch,
   TextField,
   WithUnit,
 } from "@signal-story/ui";
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, useId } from "react";
 import type { SettingsBizPatch, SettingsBizVm } from "./SettingsBiz.vm.ts";
-import { UnsavedBar } from "./UnsavedBar.tsx";
-import { isForbiddenError } from "./settingsSave.ts";
+import { SettingsSaveArea } from "./SettingsSaveArea.tsx";
 import { useSettingsDraft } from "./useSettingsDraft.ts";
 
 // admin/SettingsBiz: what is printed on every invoice, VAT, and the numbers the next invoice and credit note get.
@@ -32,7 +30,12 @@ export type SettingsBizScreenProps = {
   onUndo?: () => void;
 };
 
-/** The saved settings, as the person edits them (the two numbers as the invoice shows them: "INV-000143"). */
+/**
+ * The saved settings, as the person edits them. The two numbers are what the person typed, as the invoice shows them
+ * ("INV-000143"), or undefined for "not touched": then the field shows the model's number, whatever it moves to. They are
+ * kept out of the keyed draft because an invoice issued while the page is open moves them, and that must not replace
+ * what else was typed.
+ */
 type Draft = {
   tradingName: string;
   company: string;
@@ -40,8 +43,8 @@ type Draft = {
   address: string;
   email: string;
   vat: boolean;
-  nextInvoice: string;
-  nextCreditNote: string;
+  nextInvoice: string | undefined;
+  nextCreditNote: string | undefined;
 };
 
 const INVOICE_PREFIX = "INV-";
@@ -56,9 +59,33 @@ const toDraft = (vm: SettingsBizVm): Draft => ({
   address: vm.address,
   email: vm.email,
   vat: vm.vat,
-  nextInvoice: sequenceText(INVOICE_PREFIX, vm.nextInvoiceNumber),
-  nextCreditNote: sequenceText(CREDIT_NOTE_PREFIX, vm.nextCreditNoteNumber),
+  nextInvoice: undefined,
+  nextCreditNote: undefined,
 });
+
+/** What the number field shows: what was typed, else the model's number. */
+const shownInvoice = (draft: Draft, vm: SettingsBizVm) =>
+  draft.nextInvoice ?? sequenceText(INVOICE_PREFIX, vm.nextInvoiceNumber);
+const shownCreditNote = (draft: Draft, vm: SettingsBizVm) =>
+  draft.nextCreditNote ??
+  sequenceText(CREDIT_NOTE_PREFIX, vm.nextCreditNoteNumber);
+
+/** Typing the number the model already has is not a change. */
+function comparableOf(vm: SettingsBizVm) {
+  return (draft: Draft) => ({
+    ...draft,
+    nextInvoice:
+      sequenceOf(draft.nextInvoice ?? "", INVOICE_PREFIX) ===
+        vm.nextInvoiceNumber || draft.nextInvoice === undefined
+        ? undefined
+        : draft.nextInvoice,
+    nextCreditNote:
+      sequenceOf(draft.nextCreditNote ?? "", CREDIT_NOTE_PREFIX) ===
+        vm.nextCreditNoteNumber || draft.nextCreditNote === undefined
+        ? undefined
+        : draft.nextCreditNote,
+  });
+}
 
 /** "INV-000143" as 143. Six digits after the prefix, in either case. */
 function sequenceOf(text: string, prefix: string): number | undefined {
@@ -92,14 +119,14 @@ function errorsOf(draft: Draft, vm: SettingsBizVm) {
   const email = draft.email.trim();
   if (email !== "" && !EMAIL.test(email))
     errors.email = t("settingsBiz.errors.email");
-  const invoice = sequenceOf(draft.nextInvoice, INVOICE_PREFIX);
+  const invoice = sequenceOf(shownInvoice(draft, vm), INVOICE_PREFIX);
   if (invoice === undefined)
     errors.nextInvoice = t("settingsBiz.errors.invoiceShape");
   else if (invoice <= vm.highestInvoiceIssued)
     errors.nextInvoice = t("settingsBiz.errors.numberUsed", {
       lowest: sequenceText(INVOICE_PREFIX, vm.highestInvoiceIssued + 1),
     });
-  const credit = sequenceOf(draft.nextCreditNote, CREDIT_NOTE_PREFIX);
+  const credit = sequenceOf(shownCreditNote(draft, vm), CREDIT_NOTE_PREFIX);
   if (credit === undefined)
     errors.nextCreditNote = t("settingsBiz.errors.creditNoteShape");
   else if (credit <= vm.highestCreditNoteIssued)
@@ -130,13 +157,19 @@ function patchOf(from: Draft, to: Draft, vm: SettingsBizVm): SettingsBizPatch {
   text("address");
   text("email");
   if (to.vat !== from.vat) patch[KEYS.vat] = to.vat;
-  const invoice = sequenceOf(to.nextInvoice, INVOICE_PREFIX);
-  if (to.nextInvoice !== from.nextInvoice && invoice && !errors.nextInvoice)
+  const invoice = sequenceOf(to.nextInvoice ?? "", INVOICE_PREFIX);
+  if (
+    to.nextInvoice !== from.nextInvoice &&
+    invoice &&
+    invoice !== vm.nextInvoiceNumber &&
+    !errors.nextInvoice
+  )
     patch[KEYS.nextInvoice] = invoice;
-  const credit = sequenceOf(to.nextCreditNote, CREDIT_NOTE_PREFIX);
+  const credit = sequenceOf(to.nextCreditNote ?? "", CREDIT_NOTE_PREFIX);
   if (
     to.nextCreditNote !== from.nextCreditNote &&
     credit &&
+    credit !== vm.nextCreditNoteNumber &&
     !errors.nextCreditNote
   )
     patch[KEYS.nextCreditNote] = credit;
@@ -157,24 +190,11 @@ export function SettingsBizScreen({
   onUndo,
 }: SettingsBizScreenProps) {
   const ids = useId();
-  const { draft, base, visible, saving, failure, edit, undo, save } =
-    useSettingsDraft(vm, toDraft);
-  const [forbidden, setForbidden] = useState(false);
+  const draftState = useSettingsDraft(vm, toDraft, comparableOf(vm));
+  const { draft, base, failure, edit: change } = draftState;
   const errors = errorsOf(draft, vm);
   const server = failure?.fields ?? {};
-
-  const change = (
-    update: (d: Draft) => Draft,
-    clears: readonly string[] = [],
-  ) => {
-    setForbidden(false);
-    edit(update, clears);
-  };
   const shownKeys = new Set<string>(Object.values(KEYS));
-  const unplaced =
-    failure !== undefined &&
-    !forbidden &&
-    (failure.general || Object.keys(server).some((k) => !shownKeys.has(k)));
   const blocked = Object.keys(errors).length > 0;
 
   const text = (
@@ -206,38 +226,21 @@ export function SettingsBizScreen({
       counts={vm.needsCount ? { needs: vm.needsCount } : undefined}
       heading={t("settingsBiz.title")}
       after={
-        <>
-          {forbidden ? (
-            <Notice surface="admin" tone="danger">
-              {t("settingsBiz.forbidden")}
-            </Notice>
-          ) : null}
-          {visible ? (
-            <UnsavedBar
-              saveBlocked={blocked}
-              saving={saving}
-              failed={unplaced}
-              onUndo={() => {
-                setForbidden(false);
-                undo();
-                onUndo?.();
-              }}
-              onSave={() => {
-                const patch = patchOf(base, draft, vm);
-                setForbidden(false);
-                void save(async () => {
-                  if (Object.keys(patch).length === 0) return;
-                  try {
-                    await onSave?.(patch);
-                  } catch (error) {
-                    setForbidden(isForbiddenError(error));
-                    throw error;
-                  }
-                });
-              }}
-            />
-          ) : null}
-        </>
+        <SettingsSaveArea
+          visible={draftState.visible}
+          forbidden={draftState.forbidden}
+          forbiddenText={t("settingsBiz.forbidden")}
+          saveBlocked={blocked}
+          saving={draftState.saving}
+          failed={draftState.unplaced(shownKeys)}
+          onUndo={() => {
+            draftState.undo();
+            onUndo?.();
+          }}
+          onSave={() =>
+            void draftState.saveChanges(patchOf(base, draft, vm), onSave)
+          }
+        />
       }
     >
       <Card title={t("settingsBiz.invoice.title")}>
@@ -291,7 +294,7 @@ export function SettingsBizScreen({
                 width={120}
                 inputMode="text"
                 ariaLabel={t("settingsBiz.numbers.invoiceLabel")}
-                value={draft.nextInvoice}
+                value={shownInvoice(draft, vm)}
                 error={errors.nextInvoice ?? server[KEYS.nextInvoice]}
                 onChange={(nextInvoice) =>
                   change((d) => ({ ...d, nextInvoice }), [KEYS.nextInvoice])
@@ -305,7 +308,7 @@ export function SettingsBizScreen({
                 width={120}
                 inputMode="text"
                 ariaLabel={t("settingsBiz.numbers.creditNoteLabel")}
-                value={draft.nextCreditNote}
+                value={shownCreditNote(draft, vm)}
                 error={errors.nextCreditNote ?? server[KEYS.nextCreditNote]}
                 onChange={(nextCreditNote) =>
                   change(

@@ -4,13 +4,12 @@ import {
   ChoicePill,
   HairlineRow,
   NumberField,
-  Notice,
   SettingsLayout,
   Switch,
   TextField,
   WithUnit,
 } from "@signal-story/ui";
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, useId } from "react";
 import { formatRand, parseRand } from "../shared/money.ts";
 import {
   PLAN_FEATURES,
@@ -20,8 +19,7 @@ import {
   type SettingsPlansPatch,
   type SettingsPlansVm,
 } from "./SettingsPlans.vm.ts";
-import { UnsavedBar } from "./UnsavedBar.tsx";
-import { isForbiddenError } from "./settingsSave.ts";
+import { SettingsSaveArea } from "./SettingsSaveArea.tsx";
 import { useSettingsDraft } from "./useSettingsDraft.ts";
 
 // admin/Settings: Plans and prices. Two plan cards, what a cancelling client pays to buy the website, the setup fee and
@@ -204,20 +202,10 @@ export function SettingsPlansScreen({
   onUndo,
 }: SettingsPlansScreenProps) {
   const ids = useId();
-  const { draft, base, visible, saving, failure, edit, undo, save } =
-    useSettingsDraft(vm, toDraft);
-  const [forbidden, setForbidden] = useState(false);
+  const draftState = useSettingsDraft(vm, toDraft);
+  const { draft, base, failure, edit: change } = draftState;
   const errors = errorsOf(draft);
   const server = failure?.fields ?? {};
-
-  /** An edit takes the "not allowed" banner away, as it takes the server's field messages. */
-  const change = (
-    update: (d: Draft) => Draft,
-    clears: readonly string[] = [],
-  ) => {
-    setForbidden(false);
-    edit(update, clears);
-  };
   const changePlan = (
     id: string,
     update: (plan: PlanDraft) => PlanDraft,
@@ -236,10 +224,6 @@ export function SettingsPlansScreen({
     SETUP_KEY,
     ...vm.plans.flatMap((p) => [priceKey(p.id), nameKey(p.id)]),
   ]);
-  const unplaced =
-    failure !== undefined &&
-    !forbidden &&
-    (failure.general || Object.keys(server).some((k) => !shownKeys.has(k)));
 
   const blocked = Object.keys(errors).length > 0;
 
@@ -344,38 +328,21 @@ export function SettingsPlansScreen({
       counts={vm.needsCount ? { needs: vm.needsCount } : undefined}
       heading={t("settingsPlans.title")}
       after={
-        <>
-          {forbidden ? (
-            <Notice surface="admin" tone="danger">
-              {t("settingsPlans.forbidden")}
-            </Notice>
-          ) : null}
-          {visible ? (
-            <UnsavedBar
-              saveBlocked={blocked}
-              saving={saving}
-              failed={unplaced}
-              onUndo={() => {
-                setForbidden(false);
-                undo();
-                onUndo?.();
-              }}
-              onSave={() => {
-                const patch = patchOf(base, draft);
-                setForbidden(false);
-                void save(async () => {
-                  if (Object.keys(patch).length === 0) return;
-                  try {
-                    await onSave?.(patch);
-                  } catch (error) {
-                    setForbidden(isForbiddenError(error));
-                    throw error;
-                  }
-                });
-              }}
-            />
-          ) : null}
-        </>
+        <SettingsSaveArea
+          visible={draftState.visible}
+          forbidden={draftState.forbidden}
+          forbiddenText={t("settingsPlans.forbidden")}
+          saveBlocked={blocked}
+          saving={draftState.saving}
+          failed={draftState.unplaced(shownKeys)}
+          onUndo={() => {
+            draftState.undo();
+            onUndo?.();
+          }}
+          onSave={() =>
+            void draftState.saveChanges(patchOf(base, draft), onSave)
+          }
+        />
       }
     >
       <div style={PLANS}>{vm.plans.map(planCard)}</div>

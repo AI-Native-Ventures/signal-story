@@ -12,14 +12,13 @@ import {
   VisuallyHidden,
   WithUnit,
 } from "@signal-story/ui";
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, useId } from "react";
 import { useGuardedAction } from "../shared/useGuardedAction.ts";
 import type {
   SettingsPayfastPatch,
   SettingsPayfastVm,
 } from "./SettingsPayfast.vm.ts";
-import { UnsavedBar } from "./UnsavedBar.tsx";
-import { isForbiddenError } from "./settingsSave.ts";
+import { SettingsSaveArea } from "./SettingsSaveArea.tsx";
 import { useSettingsDraft } from "./useSettingsDraft.ts";
 
 // admin/SettingsPayfast: the PayFast connection, which payment methods are on, and what happens when a payment fails.
@@ -136,18 +135,13 @@ export function SettingsPayfastScreen({
   onReconnect,
 }: SettingsPayfastScreenProps) {
   const ids = useId();
-  const { draft, base, visible, saving, failure, edit, undo, save } =
-    useSettingsDraft(vm, toDraft);
-  const [forbidden, setForbidden] = useState(false);
+  const draftState = useSettingsDraft(vm, toDraft);
+  const { draft, base, failure, edit: change } = draftState;
   const test = useGuardedAction(onTestPayment, "Test a R5 payment");
   const reconnect = useGuardedAction(onReconnect, "Reconnect");
   // The rows are words, so there is no field for a server message to sit under: the bar says it.
   const serverMessage = Object.values(failure?.fields ?? {})[0];
-  const unplaced = failure !== undefined && !forbidden;
-  const change = (update: (d: Draft) => Draft, clears: readonly string[]) => {
-    setForbidden(false);
-    edit(update, clears);
-  };
+  const unplaced = failure !== undefined && !draftState.forbidden;
   const rules = vm.paymentFailure;
 
   return (
@@ -156,38 +150,21 @@ export function SettingsPayfastScreen({
       counts={vm.needsCount ? { needs: vm.needsCount } : undefined}
       heading={t("settingsPayfast.title")}
       after={
-        <>
-          {forbidden ? (
-            <Notice surface="admin" tone="danger">
-              {t("settingsPayfast.forbidden")}
-            </Notice>
-          ) : null}
-          {visible ? (
-            <UnsavedBar
-              saving={saving}
-              failed={unplaced}
-              failedText={serverMessage}
-              onUndo={() => {
-                setForbidden(false);
-                undo();
-                onUndo?.();
-              }}
-              onSave={() => {
-                const patch = patchOf(base, draft);
-                setForbidden(false);
-                void save(async () => {
-                  if (Object.keys(patch).length === 0) return;
-                  try {
-                    await onSave?.(patch);
-                  } catch (error) {
-                    setForbidden(isForbiddenError(error));
-                    throw error;
-                  }
-                });
-              }}
-            />
-          ) : null}
-        </>
+        <SettingsSaveArea
+          visible={draftState.visible}
+          forbidden={draftState.forbidden}
+          forbiddenText={t("settingsPayfast.forbidden")}
+          saving={draftState.saving}
+          failed={unplaced}
+          failedText={serverMessage}
+          onUndo={() => {
+            draftState.undo();
+            onUndo?.();
+          }}
+          onSave={() =>
+            void draftState.saveChanges(patchOf(base, draft), onSave)
+          }
+        />
       }
     >
       {test.failed ? (
