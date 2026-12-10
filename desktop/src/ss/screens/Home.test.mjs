@@ -189,7 +189,7 @@ test("home_links: Open, See all and the quick actions go where the parent sends 
     [...t.container.querySelectorAll("a")].find((a) =>
       a.textContent.trim().startsWith(name),
     );
-  t.fireEvent.click(t.container.querySelector("a[href='#needs/need-1']"));
+  t.fireEvent.click(t.container.querySelector("a[href='#/needs/need-1']"));
   t.fireEvent.click(byName("Find more businesses"));
   t.fireEvent.click(byName("Add an entrepreneur"));
   t.fireEvent.click(byName("Change a price or template"));
@@ -252,16 +252,52 @@ test("home_route: it loads once, shows the loading page, then the screen; a fail
   };
   const opened = [];
   const ok = rtl.render(
-    createElement(HomeRoute, { load, onOpen: (path) => opened.push(path) }),
+    createElement(HomeRoute, {
+      load,
+      canary: true,
+      onOpen: (path) => opened.push(path),
+    }),
   );
   assert.ok(ok.container.textContent.includes("Loading Home"));
   await rtl.waitFor(() =>
     assert.ok(ok.container.textContent.includes("Good morning, Ada")),
   );
   assert.equal(calls, 1);
-  rtl.fireEvent.click(ok.container.querySelector("a[href='#needs/need-1']"));
+  rtl.fireEvent.click(ok.container.querySelector("a[href='#/needs/need-1']"));
   assert.deepEqual(opened, ["/needs/need-1"]);
   ok.unmount();
+
+  // A release build: the links to sections that are not built are switched off (no address, no click), never a bounce.
+  const releaseOpened = [];
+  const release = rtl.render(
+    createElement(HomeRoute, {
+      load,
+      canary: false,
+      onOpen: (path) => releaseOpened.push(path),
+    }),
+  );
+  await rtl.waitFor(() =>
+    assert.ok(release.container.textContent.includes("Good morning, Ada")),
+  );
+  const seeAll = [...release.container.querySelectorAll("a")].find(
+    (a) => a.textContent.trim() === "See all",
+  );
+  assert.equal(seeAll.getAttribute("aria-disabled"), "true");
+  rtl.fireEvent.click(seeAll);
+  const quick = [...release.container.querySelectorAll("a")].find((a) =>
+    a.textContent.trim().startsWith("Find more businesses"),
+  );
+  assert.equal(quick.getAttribute("aria-disabled"), "true");
+  assert.equal(quick.getAttribute("href"), null);
+  rtl.fireEvent.click(quick);
+  // Settings is built: its quick action stays a live link.
+  const prices = [...release.container.querySelectorAll("a")].find((a) =>
+    a.textContent.trim().startsWith("Change a price"),
+  );
+  assert.equal(prices.getAttribute("href"), "#/settings");
+  rtl.fireEvent.click(prices);
+  assert.deepEqual(releaseOpened, ["/settings"]);
+  release.unmount();
 
   let attempts = 0;
   const flaky = () => {

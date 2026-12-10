@@ -11,7 +11,7 @@ import {
   StatTile,
   TextLink,
 } from "@signal-story/ui";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { formatRand } from "../shared/money.ts";
 import { tCount } from "./countText.ts";
 import {
@@ -30,6 +30,7 @@ import {
   EntrepreneursCard,
   FunnelCard,
   type HomeGo,
+  type HomeTarget,
   NeedsCard,
   NewestClientsCard,
   SendingCard,
@@ -47,6 +48,8 @@ export type HomeScreenProps = {
   vm: HomeVm;
   /** A link on the page was followed with a plain left click. The parent decides where each target goes. */
   onGo?: HomeGo;
+  /** Link targets that are not open on this build (held sections on a release build): drawn switched off. */
+  unavailable?: ReadonlySet<HomeTarget>;
   /** Enter was pressed in the search box, with its text (trimmed, not empty). */
   onSearch?: (text: string) => void;
 };
@@ -184,7 +187,13 @@ function RevenueCard({
   );
 }
 
-export function HomeScreen({ vm, onGo, onSearch }: HomeScreenProps) {
+export function HomeScreen({
+  vm,
+  onGo,
+  unavailable,
+  onSearch,
+}: HomeScreenProps) {
+  const links = useMemo(() => ({ go: onGo, unavailable }), [onGo, unavailable]);
   const [search, setSearch] = useState("");
   const { clients, money, pipeline } = vm;
   const stayed = stayedPercent(clients);
@@ -200,10 +209,10 @@ export function HomeScreen({ vm, onGo, onSearch }: HomeScreenProps) {
             count: vm.needsCount,
           });
   const owed = money?.owedCents ?? 0;
-  const find = linkFor("find", onGo);
-  const add = linkFor("addEntrepreneur", onGo);
-  const prices = linkFor("prices", onGo);
-  const noAddOn = linkFor("noAddOn", onGo);
+  const find = linkFor("find", links);
+  const add = linkFor("addEntrepreneur", links);
+  const prices = linkFor("prices", links);
+  const noAddOn = linkFor("noAddOn", links);
 
   return (
     <AdminShell
@@ -322,14 +331,14 @@ export function HomeScreen({ vm, onGo, onSearch }: HomeScreenProps) {
       {vm.revenueChart === null ? null : (
         <RevenueCard chart={vm.revenueChart} />
       )}
-      <NeedsCard rows={vm.needs} go={onGo} />
+      <NeedsCard rows={vm.needs} go={links} />
       <FunnelCard funnel={vm.funnel} />
 
       <div style={COLUMNS}>
         <div style={MAIN_COLUMN}>
           {vm.sending === null ? null : <SendingCard sending={vm.sending} />}
-          <AgentsCard lines={vm.agentLines} go={onGo} />
-          <EntrepreneursCard data={vm.entrepreneurs} go={onGo} />
+          <AgentsCard lines={vm.agentLines} go={links} />
+          <EntrepreneursCard data={vm.entrepreneurs} go={links} />
         </div>
         <div style={SIDE_COLUMN}>
           <StatTile
@@ -363,8 +372,13 @@ export function HomeScreen({ vm, onGo, onSearch }: HomeScreenProps) {
               ].map(({ link, label }) => (
                 <a
                   key={label}
-                  style={QUICK_LINK}
-                  href={link.href}
+                  style={
+                    link.disabled
+                      ? { ...QUICK_LINK, color: "var(--ss-color-faint)" }
+                      : QUICK_LINK
+                  }
+                  href={link.disabled ? undefined : link.href}
+                  aria-disabled={link.disabled ? true : undefined}
                   onClick={link.onClick}
                 >
                   {label}
@@ -375,7 +389,7 @@ export function HomeScreen({ vm, onGo, onSearch }: HomeScreenProps) {
               ))}
             </div>
           </Card>
-          <NewestClientsCard rows={vm.newestClients} go={onGo} />
+          <NewestClientsCard rows={vm.newestClients} go={links} />
           {vm.addOns === null ? null : (
             <StatTile
               tone="attention"
@@ -392,7 +406,11 @@ export function HomeScreen({ vm, onGo, onSearch }: HomeScreenProps) {
                     })
               }
             >
-              <TextLink href={noAddOn.href} onClick={noAddOn.onClick}>
+              <TextLink
+                href={noAddOn.href}
+                disabled={noAddOn.disabled}
+                onClick={noAddOn.onClick}
+              >
                 {t("home.addOns.link")}
               </TextLink>
             </StatTile>

@@ -1,23 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SsApiError } from "../api/client.ts";
 import { HomeScreen } from "../screens/Home.tsx";
-import type { HomeVm } from "../screens/Home.vm.ts";
-import type { HomeGo, HomeTarget } from "../screens/HomeParts.tsx";
+import type { HomeVm } from "../shared/home.ts";
+import {
+  HOME_TARGET_PATHS,
+  type HomeTarget,
+  homePath,
+} from "../shared/homeTargets.ts";
+import type { HomeGo } from "../screens/HomeParts.tsx";
 import { HomeState } from "../screens/HomeState.tsx";
-import { SECTION_PATHS } from "./sections.ts";
+import { isCanary } from "./channel.ts";
+import { heldSectionAt } from "./routing.ts";
 
-/** Where each link on Home goes. Search is not here: there is no search page yet. */
-export const HOME_TARGET_PATHS: Readonly<Record<HomeTarget, string>> = {
-  needs: SECTION_PATHS.needs,
-  need: SECTION_PATHS.needs,
-  agents: SECTION_PATHS.agents,
-  entrepreneurs: SECTION_PATHS.entrepreneurs,
-  clients: SECTION_PATHS.clients,
-  find: SECTION_PATHS.leads,
-  addEntrepreneur: SECTION_PATHS.entrepreneurs,
-  prices: SECTION_PATHS.settings,
-  noAddOn: SECTION_PATHS.clients,
-};
+/**
+ * The link targets that are not open on this build: those whose section is held, unless this is a canary build (where they
+ * open the holding page). Home draws them switched off, so a click never bounces silently back to Home.
+ */
+export function unavailableTargets(canary: boolean): ReadonlySet<HomeTarget> {
+  if (canary) return new Set();
+  return new Set(
+    (Object.keys(HOME_TARGET_PATHS) as HomeTarget[]).filter(
+      (target) => heldSectionAt(HOME_TARGET_PATHS[target]) !== null,
+    ),
+  );
+}
 
 type Loaded =
   | { state: "loading" }
@@ -59,19 +65,23 @@ export type HomeRouteProps = {
   load: () => Promise<HomeVm>;
   /** Open an address (the router glue). */
   onOpen: (path: string) => void;
+  /** This build is a canary one. Defaults to the build's own channel. */
+  canary?: boolean;
 };
 
 /** The Home page: its figures from the relay, drawn by HomeScreen, with a loading, failed and not-allowed state. */
-export function HomeRoute({ load, onOpen }: HomeRouteProps) {
+export function HomeRoute({
+  load,
+  onOpen,
+  canary = isCanary(),
+}: HomeRouteProps) {
   const { loaded, reload } = useHome(load);
   const go: HomeGo = useCallback(
-    (target, _event, id) => {
-      const base = HOME_TARGET_PATHS[target];
-      onOpen(id === undefined ? base : `${base}/${id}`);
-    },
+    (target, _event, id) => onOpen(homePath(target, id)),
     [onOpen],
   );
+  const unavailable = useMemo(() => unavailableTargets(canary), [canary]);
   if (loaded.state !== "ready")
     return <HomeState state={loaded.state} onRetry={reload} />;
-  return <HomeScreen vm={loaded.vm} onGo={go} />;
+  return <HomeScreen vm={loaded.vm} onGo={go} unavailable={unavailable} />;
 }

@@ -28,22 +28,13 @@ import {
   barPercent,
   percentOf,
 } from "./Home.vm.ts";
+import { type HomeTarget, homePath } from "../shared/homeTargets.ts";
 
 // The parts of the Home screen (admin/Main) that are a card each. Library parts and tokens only (scripts/ss-screen-rules.mjs);
 // the rows and wraps are layout. Every link is a real link: `onGo` is called for a plain left click and the screen's parent
 // decides where it goes.
 
-/** Where a link on Home goes. The parent maps each one to a route. */
-export type HomeTarget =
-  | "needs"
-  | "need"
-  | "agents"
-  | "entrepreneurs"
-  | "clients"
-  | "find"
-  | "addEntrepreneur"
-  | "prices"
-  | "noAddOn";
+export type { HomeTarget };
 
 export type HomeGo = (
   target: HomeTarget,
@@ -51,28 +42,29 @@ export type HomeGo = (
   id?: string,
 ) => void;
 
-const HASH: Record<HomeTarget, string> = {
-  needs: "#needs",
-  need: "#needs",
-  agents: "#agents",
-  entrepreneurs: "#entrepreneurs",
-  clients: "#clients",
-  find: "#leads",
-  addEntrepreneur: "#entrepreneurs",
-  prices: "#settings",
-  noAddOn: "#clients",
+/** What the parent decides about the links on Home: where a plain click goes, and which targets are not open on this build. */
+export type HomeLinks = {
+  go?: HomeGo;
+  /** Targets that look switched off and cannot be followed (a section that is not built, on a release build). */
+  unavailable?: ReadonlySet<HomeTarget>;
 };
 
-/** A link's address and its click: a plain left click goes to the parent, anything else is left to the browser. */
+/**
+ * A link's address and its click. The address is the router's own (`#/needs`), so a Cmd-click or "open in a new window" lands
+ * on a real route. A plain left click goes to the parent; anything else is left to the browser. An unavailable target has no
+ * address and no click.
+ */
 export function linkFor(
   target: HomeTarget,
-  go: HomeGo | undefined,
+  links: HomeLinks | undefined,
   id?: string,
 ) {
+  const disabled = links?.unavailable?.has(target) === true;
   return {
-    href: id === undefined ? HASH[target] : `${HASH[target]}/${id}`,
+    href: `#${homePath(target, id)}`,
+    disabled,
     onClick: (event: MouseEvent<HTMLElement>) => {
-      if (go === undefined) return;
+      if (disabled || links?.go === undefined) return;
       if (
         event.button !== 0 ||
         event.metaKey ||
@@ -82,7 +74,7 @@ export function linkFor(
       )
         return;
       event.preventDefault();
-      go(target, event, id);
+      links.go(target, event, id);
     },
   };
 }
@@ -207,13 +199,19 @@ const NEED_AGE: CSSProperties = {
   textAlign: "right",
 };
 
-export function NeedsCard({ rows, go }: { rows: HomeNeedRow[]; go?: HomeGo }) {
+export function NeedsCard({
+  rows,
+  go,
+}: {
+  rows: HomeNeedRow[];
+  go?: HomeLinks;
+}) {
   const see = linkFor("needs", go);
   return (
     <Card
       title={t("home.needs.title")}
       action={
-        <TextLink href={see.href} onClick={see.onClick}>
+        <TextLink href={see.href} disabled={see.disabled} onClick={see.onClick}>
           {t("home.needs.seeAll")}
         </TextLink>
       }
@@ -248,6 +246,7 @@ export function NeedsCard({ rows, go }: { rows: HomeNeedRow[]; go?: HomeGo }) {
                   size="admin-34"
                   variant="secondary"
                   href={open.href}
+                  disabled={open.disabled}
                   onClick={open.onClick}
                 >
                   {t("home.needs.open")}
@@ -548,7 +547,7 @@ export function AgentsCard({
   go,
 }: {
   lines: Record<HomeAgentSlug, HomeAgentLine | null>;
-  go?: HomeGo;
+  go?: HomeLinks;
 }) {
   const drawn = HOME_AGENTS.flatMap((slug) => {
     const line = lines[slug];
@@ -559,7 +558,7 @@ export function AgentsCard({
     <Card
       title={t("home.agents.title")}
       action={
-        <TextLink href={see.href} onClick={see.onClick}>
+        <TextLink href={see.href} disabled={see.disabled} onClick={see.onClick}>
           {t("home.agents.seeAll")}
         </TextLink>
       }
@@ -630,7 +629,7 @@ export function EntrepreneursCard({
   go,
 }: {
   data: HomeEntrepreneurs;
-  go?: HomeGo;
+  go?: HomeLinks;
 }) {
   const see = linkFor("entrepreneurs", go);
   const showOwed = data.owedCents !== null;
@@ -665,7 +664,7 @@ export function EntrepreneursCard({
     <Card
       title={t("home.entrepreneurs.title")}
       action={
-        <TextLink href={see.href} onClick={see.onClick}>
+        <TextLink href={see.href} disabled={see.disabled} onClick={see.onClick}>
           {t("home.entrepreneurs.seeAll")}
         </TextLink>
       }
@@ -782,14 +781,14 @@ export function NewestClientsCard({
   go,
 }: {
   rows: HomeNewestClient[];
-  go?: HomeGo;
+  go?: HomeLinks;
 }) {
   const see = linkFor("clients", go);
   return (
     <Card
       title={t("home.newest.title")}
       action={
-        <TextLink href={see.href} onClick={see.onClick}>
+        <TextLink href={see.href} disabled={see.disabled} onClick={see.onClick}>
           {t("home.newest.seeAll")}
         </TextLink>
       }

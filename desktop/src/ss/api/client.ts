@@ -6,7 +6,7 @@
  * Errors are `SsApiError` with the relay's own `{ error, message }` code, never a raw response body.
  */
 
-import type { HomeVm } from "../screens/Home.vm.ts";
+import type { HomeVm } from "../shared/home.ts";
 
 const NIP98_KIND = 27235;
 const DEFAULT_TIMEOUT_MS = 15_000;
