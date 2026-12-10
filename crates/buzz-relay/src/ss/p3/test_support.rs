@@ -120,9 +120,23 @@ async fn seed_route(State(pool): State<PgPool>, body: Option<Json<SeedBusiness>>
             })),
         )
             .into_response(),
+        // A unique violation (the cell is taken) is the caller's conflict: 409. Any other
+        // database error (pool timeout, closed pool, a failed check) is ours: 500.
         Err(SeedError::Db(error)) => {
-            tracing::warn!(%error, "test seed-business failed");
-            (StatusCode::CONFLICT, Json(json!({"error": "seed_failed"}))).into_response()
+            let conflict = matches!(
+                &error,
+                sqlx::Error::Database(db_error) if db_error.is_unique_violation()
+            );
+            tracing::warn!(%error, conflict, "test seed-business failed");
+            if conflict {
+                (StatusCode::CONFLICT, Json(json!({"error": "conflict"}))).into_response()
+            } else {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({"error": "seed_failed"})),
+                )
+                    .into_response()
+            }
         }
         Err(refused) => (
             StatusCode::BAD_REQUEST,
@@ -132,7 +146,9 @@ async fn seed_route(State(pool): State<PgPool>, body: Option<Json<SeedBusiness>>
     }
 }
 
-/// The test routes of Phase 3 over `pool`. Mounted only when `SS_TEST_ENDPOINTS=1`.
+/// The test routes of Phase 3 over `pool`. [`super::routes`] mounts them only when
+/// `SS_TEST_ENDPOINTS=1` (which the config allows only with `SS_ENV=dev`); a test holds that
+/// guard in place (`the_seed_route_is_mounted_only_when_test_endpoints_is_on`).
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route(SEED_BUSINESS_PATH, post(seed_route))

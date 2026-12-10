@@ -896,8 +896,86 @@ mod postgres_tests {
             .await
             .unwrap();
         assert_eq!(bad.status(), 400);
-        let bad = router.oneshot(post(r#"{"cell":"12ab"}"#)).await.unwrap();
+        let bad = router
+            .clone()
+            .oneshot(post(r#"{"cell":"12ab"}"#))
+            .await
+            .unwrap();
         assert_eq!(bad.status(), 400);
+    }
+
+    /// Minor 11: only a unique violation is a 409. Any other database error is a 500.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_seed_route_answers_500_for_a_database_error_that_is_not_a_conflict() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let t = TestDb::new().await;
+        let pool = t.app.clone();
+        let router = crate::ss::p3::test_support::router(pool.clone());
+        // A closed pool is a database error that is not a unique violation.
+        pool.close().await;
+        let response = router
+            .oneshot(
+                Request::post(crate::ss::p3::test_support::SEED_BUSINESS_PATH)
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 500);
+    }
+
+    /// Important 2: the seed route has no sign-in, so the only thing keeping it off is the mount
+    /// in `p3::routes()`. With `SS_TEST_ENDPOINTS` off the real mount answers 404 and nothing is
+    /// written; with it on (the config allows that only with `SS_ENV=dev`) the route is served.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_seed_route_is_mounted_only_when_test_endpoints_is_on() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        async fn seed_through_the_real_mount(t: &TestDb, on: bool) -> u16 {
+            let mut state = crate::state::tests::test_state_with_database_pool(t.app.clone()).await;
+            {
+                let state =
+                    std::sync::Arc::get_mut(&mut state).expect("the test state is not shared yet");
+                std::sync::Arc::make_mut(&mut state.config)
+                    .ss
+                    .test_endpoints = on;
+            }
+            assert_eq!(state.config.ss.test_endpoints, on);
+            let auth = crate::ss::session::SsAuth::from_state(&state);
+            let router = crate::ss::p3::routes(&state, auth);
+            router
+                .oneshot(
+                    Request::post(crate::ss::p3::test_support::SEED_BUSINESS_PATH)
+                        .header("content-type", "application/json")
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+                .as_u16()
+        }
+        async fn businesses(t: &TestDb) -> i64 {
+            sqlx::query_scalar("SELECT count(*) FROM ss_businesses")
+                .fetch_one(&t.app)
+                .await
+                .unwrap()
+        }
+
+        let t = TestDb::new().await;
+        let before = businesses(&t).await;
+        assert_eq!(seed_through_the_real_mount(&t, false).await, 404);
+        assert_eq!(businesses(&t).await, before, "nothing was written");
+        assert_eq!(seed_through_the_real_mount(&t, true).await, 201);
+        assert_eq!(businesses(&t).await, before + 1);
     }
 
     /// Cost shapes at 10 times launch size, measured with EXPLAIN (ANALYZE, BUFFERS): 50,000
