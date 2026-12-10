@@ -1,4 +1,10 @@
-import { Avatar, HairlineRow, isPlainLeftClick } from "@signal-story/ui";
+import { t } from "@signal-story/i18n";
+import {
+  Avatar,
+  Button,
+  HairlineRow,
+  isPlainLeftClick,
+} from "@signal-story/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { initials } from "./entrepreneursFormat.ts";
 
@@ -123,5 +129,65 @@ export function PersonCell({
       </span>
       <TwoLines first={name} second={area} />
     </a>
+  );
+}
+
+const PAGER: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  fontSize: "var(--ss-type-admin-meta-size)",
+  color: "var(--ss-color-muted)",
+};
+const PAGER_BUTTONS: CSSProperties = {
+  display: "flex",
+  gap: "var(--ss-space-8)",
+};
+
+/** Where a page of a long list stands, as the server reports it (a cursor list: no page numbers). */
+export type PagerPage = {
+  from: number;
+  to: number;
+  total: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+};
+
+/** "1 to 3 of 6" with Previous and Next. Which page comes next is the caller's (it holds the cursors). */
+export function Pager({
+  page,
+  onPage,
+}: {
+  page: PagerPage;
+  onPage?: (direction: "previous" | "next") => void;
+}) {
+  return (
+    <div style={PAGER}>
+      <span>
+        {t("p5.entrepreneurs.pager.range", {
+          from: page.from,
+          to: page.to,
+          total: page.total,
+        })}
+      </span>
+      <div style={PAGER_BUTTONS}>
+        <Button
+          size="admin-34"
+          variant="secondary"
+          disabled={!page.hasPrevious}
+          onClick={() => onPage?.("previous")}
+        >
+          {t("p5.entrepreneurs.pager.previous")}
+        </Button>
+        <Button
+          size="admin-34"
+          variant="secondary"
+          disabled={!page.hasNext}
+          onClick={() => onPage?.("next")}
+        >
+          {t("p5.entrepreneurs.pager.next")}
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -296,8 +296,109 @@
     }
   },
   "p5": {
+    "entrepreneur": {
+      "agreement": {
+        "commission": "Commission",
+        "commissionValue": "{percent}% for each stage",
+        "notSigned": "Not signed",
+        "paidWhile": "Paid while",
+        "paidWhileValue": "The client keeps paying",
+        "signed": "Signed",
+        "signedOn": "Signed on",
+        "support": "Support pay",
+        "supportValue": "{amount} a client a month",
+        "title": "Agreement",
+        "upgrades": "Upgrades count",
+        "upgradesValue": "Only for clients he supports",
+        "view": "View agreement"
+      },
+      "calls": {
+        "business": "Business",
+        "open": "Open brief",
+        "reason": {
+          "askedForPerson": "Asked for a person",
+          "offerIgnored": "Offer ignored 72 hours",
+          "previewUnopened": "Preview unopened 72 hours"
+        },
+        "table": "His calls",
+        "title": "His calls",
+        "tries": "Tries",
+        "triesOf": "{tries} of {max}",
+        "viewLabel": "Show calls",
+        "views": {
+          "done": "Done this week",
+          "waiting": "Waiting"
+        },
+        "waiting": "Waiting",
+        "why": "Why"
+      },
+      "clients": {
+        "addOn": "Client added {addOn}",
+        "alsoSupport": "Also her support person",
+        "client": "Client",
+        "earns": "He earns",
+        "part": {
+          "brought": "Brought her in, {percent}%",
+          "label": "His part",
+          "payment": "Got the payment, {percent}%",
+          "paymentOf": "Got the payment, {percent}% of {of}",
+          "yesAndPayment": "Got the yes and the payment, {percent}%"
+        },
+        "pays": "Pays a month",
+        "status": "Status",
+        "status_paid": "Paid",
+        "status_paused": "Paused, not paying",
+        "table": "His clients",
+        "title": "His clients"
+      },
+      "contact": {
+        "area": "Area",
+        "bank": "Bank details",
+        "bankMissing": "Not given yet",
+        "bankOnFile": "On file",
+        "title": "Contact",
+        "whatsapp": "WhatsApp"
+      },
+      "give": {
+        "button": "Give him calls",
+        "failed": "No calls were given. Try again.",
+        "givenMany": "Gave him {count} calls",
+        "givenOne": "Gave him {count} call"
+      },
+      "message": "Message",
+      "pause": "Pause",
+      "pauseAsk": {
+        "body": "{name} gets no new calls until you start the calls again.",
+        "cancel": "Cancel",
+        "confirm": "Pause",
+        "failed": "He was not paused. Try again.",
+        "title": "Pause {name}?"
+      },
+      "payouts": {
+        "due": "Due {day}",
+        "paid": "Paid",
+        "title": "Payouts"
+      },
+      "tiles": {
+        "aMonth": "A month",
+        "bringsIn": "Brings in",
+        "clients": "Clients",
+        "closes": "Calls that close",
+        "earns": "Earns",
+        "earnsSplit": "{commission} commission, {support} support",
+        "noCloses": "None yet",
+        "oldest": "Oldest: {age}",
+        "waiting": "Calls waiting"
+      },
+      "trail": "Entrepreneurs"
+    },
     "entrepreneurs": {
       "oneIn": "1 in {n}",
+      "pager": {
+        "next": "Next",
+        "previous": "Previous",
+        "range": "{from} to {to} of {total}"
+      },
       "payout": {
         "commission": "Commission",
         "due": "Due {day}",
@@ -382,6 +483,48 @@
         "paidOn": "Paid on {day}"
       },
       "title": "Entrepreneurs"
+    },
+    "support": {
+      "away": {
+        "cover": "The cover earns",
+        "coverValue": "Days with work only",
+        "goTo": "Clients go to",
+        "goToValue": "Another person",
+        "nobody": "Nobody free",
+        "nobodyValue": "Success answers"
+      },
+      "awayTitle": "Away or leaving",
+      "change": {
+        "body": "Pick who looks after {client} now. {supporter} looks after them today.",
+        "cancel": "Cancel",
+        "confirm": "Change",
+        "eyebrow": "Support",
+        "failed": "The change was not made. Try again.",
+        "full": "No room",
+        "group": "Who looks after {client}",
+        "title": "Change who looks after {client}",
+        "warning": "{client} has a question that is not answered yet."
+      },
+      "roomOf": "{taking} of {max}",
+      "roomTitle": "Room to take more",
+      "table": {
+        "answers": "Answers in",
+        "change": "Change",
+        "client": "Client",
+        "label": "Who looks after whom",
+        "person": "Their person",
+        "questions": "Open questions",
+        "since": "Since"
+      },
+      "tiles": {
+        "payOut": "We pay out",
+        "paying": "Clients paying for a person",
+        "payingMonth": "{amount} a month",
+        "perClient": "{amount} a client",
+        "questions": "Open questions",
+        "slowest": "Slowest answer today"
+      },
+      "whoTitle": "Who looks after whom"
     }
   },
   "p6": {

@@ -470,4 +470,5 @@ test("the money helpers write whole cents and days without a clock", async () =>
   assert.equal(f.day("soon"), "soon");
   assert.equal(f.initials("Thabo M."), "TM");
   assert.equal(f.initials("Nomsa"), "N");
+  assert.equal(f.initials("Royal Funeral Services"), "RF");
 });

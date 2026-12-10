@@ -62,13 +62,12 @@ export function monthYear(iso: string): string {
   return p ? `${MONTHS[p.month - 1] ?? ""} ${p.year}` : iso;
 }
 
-/** The letters in a round avatar: "Thabo M." -> "TM", "Nomsa Beauty" -> "NB". */
+/** The letters in a round avatar: the first letters of the first two words: "Thabo M." -> "TM", "Royal Funeral Services" -> "RF". */
 export function initials(name: string): string {
   const letters = name
     .split(/\s+/)
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase());
   if (letters.length === 0) return "";
-  if (letters.length === 1) return letters[0] ?? "";
-  return `${letters[0]}${letters[letters.length - 1]}`;
+  return letters.slice(0, 2).join("");
 }
