@@ -2451,6 +2451,43 @@ mod postgres_tests {
         .expect("read applied migrations")
     }
 
+    /// Drops probe databases when it goes out of scope, including when the test panics (a failed
+    /// parity run used to leave two `buzz_admin_*` databases behind). The drop runs on its own
+    /// thread and runtime because `Drop` cannot await.
+    struct DropDatabases {
+        admin_url: String,
+        names: Vec<String>,
+    }
+
+    impl Drop for DropDatabases {
+        fn drop(&mut self) {
+            let url = self.admin_url.clone();
+            let names = std::mem::take(&mut self.names);
+            let _ = std::thread::spawn(move || {
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                else {
+                    return;
+                };
+                runtime.block_on(async move {
+                    let Ok(pool) = PgPool::connect(&url).await else {
+                        return;
+                    };
+                    for name in names {
+                        let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                            "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+                        )))
+                        .execute(&pool)
+                        .await;
+                    }
+                    pool.close().await;
+                });
+            })
+            .join();
+        }
+    }
+
     /// The desired-state file (`schema/schema.sql`) and incremental migrations
     /// are independent sources of the same schema. This test bootstraps one
     /// probe database through the real `bin/pgschema apply` binary, runs the
@@ -2521,8 +2558,26 @@ mod postgres_tests {
             .expect("connect admin database");
         let (base_prefix, _) = base_url.rsplit_once('/').expect("database url has a path");
 
+        // The role is cluster-wide. Migration 1002 creates it when absent; the pgschema build
+        // needs it before the reconcile script grants to it, and both builds must see it.
+        sqlx::raw_sql(
+            "DO $$ BEGIN \
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN \
+                 CREATE ROLE ss_app NOLOGIN; \
+               END IF; \
+             EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; \
+             END $$",
+        )
+        .execute(&admin)
+        .await
+        .expect("create role ss_app");
+
         let desired_db = format!("buzz_admin_desired_{}", uuid::Uuid::new_v4().simple());
         let migrated_db = format!("buzz_admin_migrated_{}", uuid::Uuid::new_v4().simple());
+        let _probe_databases = DropDatabases {
+            admin_url: base_url.clone(),
+            names: vec![desired_db.clone(), migrated_db.clone()],
+        };
         sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {desired_db}")))
             .execute(&admin)
             .await
@@ -2592,6 +2647,86 @@ mod postgres_tests {
             .run(&migrated)
             .await
             .expect("apply all committed migrations");
+
+        // The whole catalog, not a hand-picked list of tables: every table, column, constraint,
+        // index, view, function, trigger, policy and grant (and the seed rows) must be the same
+        // whichever way the database was built. A migration whose objects are missing from
+        // schema/schema.sql (and from the reconcile script, for what pgschema cannot express)
+        // fails here and is named.
+        let desired_catalog = super::super::schema_catalog::snapshot(&desired).await;
+        let migrated_catalog = super::super::schema_catalog::snapshot(&migrated).await;
+        for (category, object) in [
+            ("table", "ss_posts"),
+            ("table", "ss_mrr_snapshots"),
+            ("function", "ss_charges_guard_update()"),
+            ("trigger", "ss_charges.ss_charges_guard_update"),
+        ] {
+            assert!(
+                migrated_catalog.contains_key(&(category.to_owned(), object.to_owned())),
+                "the catalog snapshot must see {category} {object} in the migrated database, \
+                 or the parity check below proves nothing"
+            );
+        }
+        // pgschema re-emits trigger function bodies without the `public.` qualifier. Those bodies
+        // are accepted as equal, but only these: audit_log_refuse_change() pins its search_path
+        // (the reconcile script asserts it), so an unqualified `communities` resolves to the same
+        // table. Any other function that differs only by the qualifier would be a new case to
+        // review, so the list is exact.
+        assert_eq!(
+            super::super::schema_catalog::qualifier_only_bodies(
+                &desired_catalog,
+                &migrated_catalog
+            ),
+            vec!["audit_log_refuse_change()".to_owned()],
+            "function bodies that differ only by the public. qualifier"
+        );
+        let found = super::super::schema_catalog::differences(&desired_catalog, &migrated_catalog);
+        // A maintainer who has fixed or accepted drift regenerates the known-drift file with the
+        // command in its header (BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path>), then reviews the
+        // diff. That run only writes the file and ends; the next run judges it.
+        if let Ok(path) = std::env::var("BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT") {
+            std::fs::write(
+                &path,
+                super::super::schema_catalog::render_known_drift(&found),
+            )
+            .expect("write the known-drift file");
+            eprintln!("wrote {} known-drift entries to {path}", found.len());
+            return;
+        }
+        // Everything the Signal Story migrations (1000 and above) create or alter must match.
+        let protected = super::super::schema_catalog::created_names(
+            &MIGRATOR
+                .iter()
+                .filter(|migration| migration.version >= 1000)
+                .map(|migration| migration.sql.as_ref())
+                .collect::<Vec<&str>>()
+                .join("\n"),
+        );
+        assert!(
+            protected.contains("ss_posts") && protected.contains("audit_log"),
+            "the Signal Story migrations must be read: {protected:?}"
+        );
+        let known = super::super::schema_catalog::parse_known_drift(
+            include_str!("schema_parity_known_drift.txt"),
+            &protected,
+        );
+        let verdict = super::super::schema_catalog::judge(&found, &known);
+        assert!(
+            verdict.unexpected.is_empty(),
+            "{} catalog differences between the pgschema-bootstrapped desired state (schema.sql \
+             plus the reconcile script) and the migrations. Add the missing objects to \
+             schema/schema.sql, or to scripts/reconcile-schema-after-pgschema.sql when pgschema \
+             cannot express them:\n{}",
+            verdict.unexpected.len(),
+            verdict.unexpected.join("\n")
+        );
+        assert!(
+            verdict.stale.is_empty(),
+            "known drift that no longer exists: regenerate crates/buzz-db/src/runtime/\
+             schema_parity_known_drift.txt with the command in its header, or remove these \
+             lines:\n{}",
+            verdict.stale.join("\n")
+        );
 
         for table in [
             "relay_admin_actions",
@@ -2675,16 +2810,9 @@ mod postgres_tests {
             );
         }
 
+        // The probe databases are dropped by `_probe_databases`, here and on failure.
         desired.close().await;
         migrated.close().await;
-        for probe_db in [desired_db, migrated_db] {
-            sqlx::query(AssertSqlSafe(format!(
-                "DROP DATABASE {probe_db} WITH (FORCE)"
-            )))
-            .execute(&admin)
-            .await
-            .expect("drop probe database");
-        }
     }
 
     #[tokio::test]
