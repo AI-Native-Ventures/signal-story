@@ -1,0 +1,24 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "templates": [
+    { "id": "first-offer", "name": "First offer", "kind": "marketing", "meta": "approved" },
+    { "id": "preview-ready", "name": "Your preview is ready", "kind": "utility", "meta": "approved" },
+    { "id": "new-message", "name": "You have a new message", "kind": "utility", "meta": "approved" },
+    { "id": "posts-ready", "name": "Your posts are ready", "kind": "utility", "meta": "approved" },
+    { "id": "payment-failed", "name": "Payment failed", "kind": "utility", "meta": "approved" },
+    { "id": "receipt", "name": "Receipt", "kind": "utility", "meta": "inReview" },
+    { "id": "sign-in-code", "name": "Sign in code", "kind": "signInCode", "meta": "approved" }
+  ],
+  "english": true,
+  "french": true,
+  "frenchApproved": 5,
+  "frenchTotal": 7,
+  "readChatsIn": "englishWithOriginal",
+  "maxNoticesPerDay": 2,
+  "quietStart": "18:00",
+  "quietEnd": "08:00",
+  "chatStaysInApp": true,
+  "stopWords": ["Stop", "Unsubscribe", "Remove me", "Yeka", "Emisa"],
+  "stopWordsEditable": false
+}

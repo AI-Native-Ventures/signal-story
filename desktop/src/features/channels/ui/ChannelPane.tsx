@@ -13,10 +13,6 @@ import { useMediaUpload } from "@/features/messages/lib/useMediaUpload";
 import { ComposerDockBackdrop } from "@/features/messages/ui/ComposerDockBackdrop";
 import { ComposerUploadProgressOverlay } from "@/features/messages/ui/ComposerUploadProgressOverlay";
 import { MessageComposer } from "@/features/messages/ui/MessageComposer";
-import { ComposerTimeoutBanner } from "@/features/moderation/ui/ComposerTimeoutBanner";
-import { useTimeoutState } from "@/features/moderation/lib/timeoutStore";
-import { isModerationDm } from "@/features/moderation/lib/moderationDm";
-import { useRelaySelfQuery } from "@/features/moderation/hooks";
 import { DropZoneOverlay } from "@/features/messages/ui/ComposerAttachments";
 import { MessageThreadPanel } from "@/features/messages/ui/MessageThreadPanel";
 import { MessageThreadPanelSkeleton } from "@/features/messages/ui/MessageThreadPanelSkeleton";
@@ -256,19 +252,8 @@ export const ChannelPane = React.memo(function ChannelPane({
   const isEditInThread = editTarget?.isThreadReply === true;
   const mainEditTarget = editTarget && !isEditInThread ? editTarget : null;
   const threadEditTarget = editTarget && isEditInThread ? editTarget : null;
-  const timeoutState = useTimeoutState();
-  const relaySelfQuery = useRelaySelfQuery(activeChannel?.channelType === "dm");
-  const isModerationDmChannel = isModerationDm(
-    activeChannel ?? null,
-    currentPubkey,
-    relaySelfQuery.data,
-  );
   const isComposerDisabled =
-    !activeChannel?.isMember ||
-    activeChannel.archivedAt !== null ||
-    timeoutState.active ||
-    isModerationDmChannel ||
-    isSending;
+    !activeChannel?.isMember || activeChannel.archivedAt !== null || isSending;
   const knownAgentPubkeys = React.useMemo(() => {
     const pubkeys = new Set<string>();
     for (const pubkey of agentPubkeys ?? []) {
@@ -853,7 +838,7 @@ export const ChannelPane = React.memo(function ChannelPane({
                         "composer-dock--with-activity",
                     )}
                   >
-                    {isActiveWelcomeChannel && !timeoutState.active ? (
+                    {isActiveWelcomeChannel ? (
                       <WelcomeComposerGuidanceLayer
                         onDismiss={handleDismissWelcomeBanner}
                         settingUp={welcomeKickoffSettingUp}
@@ -896,13 +881,6 @@ export const ChannelPane = React.memo(function ChannelPane({
                       onSend={handleSendMessage}
                       {...{ profiles, recentMentionPubkeys: recentMentions }}
                       showBackgroundUploadProgress={false}
-                      statusBanner={
-                        timeoutState.active ? (
-                          <ComposerTimeoutBanner
-                            expiresAtMs={timeoutState.expiresAtMs}
-                          />
-                        ) : undefined
-                      }
                       toolbarAskAction={
                         activeChannel?.channelType === "stream" ? (
                           <Button
@@ -930,18 +908,14 @@ export const ChannelPane = React.memo(function ChannelPane({
                         ) : undefined
                       }
                       placeholder={
-                        timeoutState.active
-                          ? "You're timed out by community moderators."
-                          : isModerationDmChannel
-                            ? "This channel is read-only."
-                            : activeChannel?.archivedAt
-                              ? "Archived channels are read-only."
-                              : activeChannel
-                                ? activeChannel.channelType === "dm" &&
-                                  directMessageIntro
-                                  ? `Message ${directMessageIntro.displayName}`
-                                  : `Message #${activeChannel.name}…`
-                                : "Select a channel"
+                        activeChannel?.archivedAt
+                          ? "Archived channels are read-only."
+                          : activeChannel
+                            ? activeChannel.channelType === "dm" &&
+                              directMessageIntro
+                              ? `Message ${directMessageIntro.displayName}`
+                              : `Message #${activeChannel.name}…`
+                            : "Select a channel"
                       }
                       showLeadReference={!isActiveWelcomeChannel}
                       showTopBorder={false}

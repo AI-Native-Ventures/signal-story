@@ -348,7 +348,7 @@ export function reposDirChecks(before, after, contract) {
 
 export function modelChecks(diff, observations) {
   const label =
-    "Huddle models not re-downloaded: model files moved byte-identical, no download or backup leftovers";
+    "Speech models not re-downloaded: model files moved byte-identical, no download or backup leftovers";
   const models = [
     ...diff.owned.movedClean,
     ...diff.owned.altered.map((i) => i.path),

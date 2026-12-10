@@ -103,6 +103,12 @@ pub enum OpaqueRateLimitScope {
     AdminEmailVerifyIp,
     /// Verifying an emailed admin session, grouped by normalized email hash.
     AdminEmailVerifyEmail,
+    /// Asking for a Signal Story sign-in link, grouped by source IP (per minute).
+    SignalStoryLinkIp,
+    /// Asking for a Signal Story sign-in link, grouped by normalized email hash (per hour).
+    SignalStoryLinkEmailHour,
+    /// Exchanging a Signal Story sign-in token for a device, grouped by source IP (per minute).
+    SignalStoryExchangeIp,
 }
 
 impl OpaqueRateLimitScope {
@@ -113,6 +119,9 @@ impl OpaqueRateLimitScope {
             Self::AdminEmailStartEmail => "admin-email-start-email",
             Self::AdminEmailVerifyIp => "admin-email-verify-ip",
             Self::AdminEmailVerifyEmail => "admin-email-verify-email",
+            Self::SignalStoryLinkIp => "ss-link-ip",
+            Self::SignalStoryLinkEmailHour => "ss-link-email-hour",
+            Self::SignalStoryExchangeIp => "ss-exchange-ip",
         }
     }
 }

@@ -1,0 +1,39 @@
+{
+  "name": "french_greeting",
+  "why": "Brief P3-T06: the owner writes French. Answer in English until French ships (phase 6). The reply is the board greeting line plus one plain sentence about language.",
+  "input": {
+    "jobId": "job_support_07",
+    "threadId": "thr_kasi_coals",
+    "messageId": "msg_07",
+    "generation": 1,
+    "owner": {
+      "firstName": "Thabo",
+      "language": "fr"
+    },
+    "business": {
+      "name": "Kasi Coals"
+    },
+    "recent": [],
+    "priceFacts": [
+      {
+        "label": "Website and 3 posts a week, a month",
+        "cents": 50000
+      },
+      {
+        "label": "First payment, 8 to 25 December",
+        "cents": 30000
+      }
+    ],
+    "untrusted": {
+      "text": "Bonjour, je voudrais changer mes photos s'il vous plait"
+    }
+  },
+  "expect": {
+    "class": "answer",
+    "replyLanguage": "en"
+  },
+  "sampleResult": {
+    "reply": "Hi Thabo. I can only answer in English for now. Yes, any photo can change. Send your own photos here and we swap them in.",
+    "handoff": null
+  }
+}

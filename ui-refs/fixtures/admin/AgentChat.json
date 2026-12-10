@@ -1,0 +1,51 @@
+{
+  "needsCount": 5,
+  "agent": {
+    "id": "designer",
+    "name": "Designer",
+    "role": "Creative Director. Designs each website and first week of posts.",
+    "status": "needs-person",
+    "on": true
+  },
+  "messages": [
+    {
+      "from": "you",
+      "text": "Why did you hold back Zodwa Hair Studio?"
+    },
+    {
+      "from": "agent",
+      "text": "Two of the three photos on her Google listing show a barber shop next door. I could not find others I was sure were hers, so I stopped instead of guessing."
+    },
+    {
+      "from": "you",
+      "text": "Use the ones from her Facebook page."
+    },
+    {
+      "from": "agent",
+      "text": "Found 9 on her page from this year. I will rebuild with those, about 20 minutes. Should I always look at Facebook before Google?",
+      "quickAnswers": [
+        "Yes, make that a rule",
+        "Only this time"
+      ]
+    }
+  ],
+  "canSee": [
+    {
+      "label": "Its instructions",
+      "value": "14"
+    },
+    {
+      "label": "Its last 29 jobs",
+      "value": "This week"
+    },
+    {
+      "label": "The job you have open",
+      "value": "Zodwa Hair Studio"
+    }
+  ],
+  "cannot": [
+    "Send anything from here",
+    "Change its own limits"
+  ],
+  "pending": false
+}

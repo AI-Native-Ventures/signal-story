@@ -1,15 +1,10 @@
 import * as React from "react";
 
-import { getPresenceLabel } from "@/features/presence/lib/presence";
-import { PresenceDot } from "@/features/presence/ui/PresenceBadge";
 import { useSelfProfileCache } from "@/features/profile/hooks";
 import { ProfileAvatar } from "@/features/profile/ui/ProfileAvatar";
 import { ProfilePopover } from "@/features/profile/ui/ProfilePopover";
-import { StatusEmoji } from "@/features/user-status/ui/StatusEmoji";
-import type { UserStatusInput } from "@/features/user-status/types";
 import type { SettingsSection } from "@/features/settings/ui/SettingsPanels";
-import type { PresenceStatus, Profile, UserStatus } from "@/shared/api/types";
-import { cn } from "@/shared/lib/cn";
+import type { Profile } from "@/shared/api/types";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import {
   getThemePair,
@@ -17,29 +12,17 @@ import {
 } from "@/shared/theme/theme-loader";
 
 type SidebarProfileCardProps = {
-  isPresencePending?: boolean;
   onOpenSettings: (section?: SettingsSection) => void;
   onSendFeedback?: () => void;
-  onSetPresenceStatus?: (status: PresenceStatus) => void;
-  onSetUserStatus: (status: UserStatusInput) => void;
-  onClearUserStatus: () => void;
   profile?: Profile;
   resolvedDisplayName: string;
-  selfPresenceStatus: PresenceStatus;
-  selfUserStatus?: UserStatus;
 };
 
 export function SidebarProfileCard({
-  isPresencePending,
   onOpenSettings,
   onSendFeedback,
-  onSetPresenceStatus,
-  onSetUserStatus,
-  onClearUserStatus,
   profile,
   resolvedDisplayName,
-  selfPresenceStatus,
-  selfUserStatus,
 }: SidebarProfileCardProps) {
   const selfProfileCache = useSelfProfileCache();
   const {
@@ -68,7 +51,6 @@ export function SidebarProfileCard({
     },
     [toggleProfilePopover],
   );
-  const hasStatus = Boolean(selfUserStatus?.text || selfUserStatus?.emoji);
 
   const toggleTheme = React.useCallback(() => {
     const pairedTheme = getThemePair(selectedThemeName as SyntaxThemeName);
@@ -109,14 +91,6 @@ export function SidebarProfileCard({
               label={resolvedDisplayName}
               testId="sidebar-profile-avatar"
             />
-            <span
-              aria-label={getPresenceLabel(selfPresenceStatus)}
-              className="colony-sidebar-profile-presence"
-              data-testid="self-presence-badge"
-              role="img"
-            >
-              <PresenceDot className="size-full" status={selfPresenceStatus} />
-            </span>
           </span>
         </button>
 
@@ -127,22 +101,13 @@ export function SidebarProfileCard({
             avatarDataUrl={selfProfileCache?.avatarDataUrl ?? null}
             avatarUrl={profile?.avatarUrl ?? null}
             pubkey={profile?.pubkey}
-            currentStatus={selfPresenceStatus}
             displayName={resolvedDisplayName}
             jobTitle={profile?.jobTitle ?? null}
-            isStatusPending={isPresencePending}
-            onClearUserStatus={onClearUserStatus}
             onOpenSettings={onOpenSettings}
             onSendFeedback={onSendFeedback}
-            onSetStatus={onSetPresenceStatus ?? (() => {})}
-            onSetUserStatus={onSetUserStatus}
             isDark={isDark}
             onToggleTheme={toggleTheme}
             triggerContainerRef={profileCardRef}
-            userStatusEmoji={selfUserStatus?.emoji}
-            userStatusExpiresAt={selfUserStatus?.expiresAt}
-            userStatusText={selfUserStatus?.text}
-            userStatusUpdatedAt={selfUserStatus?.updatedAt}
           >
             <button
               onClick={(event) => {
@@ -161,35 +126,6 @@ export function SidebarProfileCard({
               </p>
             </button>
           </ProfilePopover>
-
-          <button
-            aria-label={
-              hasStatus
-                ? `Open profile menu for ${resolvedDisplayName}`
-                : "Set a status"
-            }
-            className={cn(
-              "mt-0.5 flex w-full min-w-0 items-center truncate rounded-sm text-left text-2xs leading-snug text-sidebar-foreground/70 outline-hidden focus-visible:ring-1 focus-visible:ring-sidebar-ring",
-              profilePopoverOpen && "opacity-100",
-            )}
-            data-buzz-sidebar-secondary
-            data-testid="sidebar-profile-user-status"
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleProfilePopover();
-            }}
-            type="button"
-          >
-            {hasStatus && selfUserStatus?.emoji ? (
-              <StatusEmoji
-                className="mr-1 w-4 shrink-0 text-xs"
-                value={selfUserStatus.emoji}
-              />
-            ) : null}
-            <span className="truncate">
-              {hasStatus ? selfUserStatus?.text : "Set a status"}
-            </span>
-          </button>
         </div>
       </div>
     </div>

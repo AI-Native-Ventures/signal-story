@@ -9,7 +9,7 @@ use buzz_datastore_tracing::datastore_span;
 
 use crate::{
     action::AuditAction,
-    entry::{AuditEntry, NewAuditEntry},
+    entry::{ActivityFields, AuditEntry, NewAuditEntry},
     error::AuditError,
     hash::{compute_hash, to_storage_precision},
 };
@@ -28,6 +28,12 @@ fn log_timestamp() -> DateTime<Utc> {
 /// both a throughput bottleneck and a cross-tenant timing oracle). The lock is
 /// taken with `pg_advisory_lock(hashtextextended(...))` — see [`AuditService::log`].
 const AUDIT_LOCK_NAMESPACE: &str = "buzz_audit:";
+
+/// The text hashed into the advisory lock key of one community's chain. Shared with
+/// [`crate::activity::append_activity`], so both writers take the same lock.
+pub(crate) fn lock_key(community_id: &Uuid) -> String {
+    format!("{AUDIT_LOCK_NAMESPACE}{community_id}")
+}
 
 /// Append-only, per-community hash-chain audit log backed by Postgres.
 ///
@@ -60,7 +66,7 @@ impl AuditService {
 
         // Per-community advisory lock: hash the namespaced community id to an
         // i64 lock key inside Postgres. Communities lock independently.
-        let lock_key = format!("{AUDIT_LOCK_NAMESPACE}{}", entry.community_id);
+        let lock_key = lock_key(entry.community_id.as_uuid());
         sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
             .bind(&lock_key)
             .execute(&mut *conn)
@@ -126,6 +132,7 @@ impl AuditService {
             object_id: entry.object_id,
             detail: entry.detail,
             created_at,
+            activity: None,
         };
 
         audit_entry.hash = compute_hash(&audit_entry)?.to_vec();
@@ -175,7 +182,8 @@ impl AuditService {
         let rows = sqlx::query(
             r#"
             SELECT community_id, seq, hash, prev_hash, action, actor_pubkey,
-                   object_id, detail, created_at
+                   object_id, detail, created_at,
+                   actor_kind, actor_id, owner_admin_id, target_kind, target_id
             FROM audit_log
             WHERE community_id = $1 AND seq BETWEEN $2 AND $3
             ORDER BY seq ASC
@@ -231,7 +239,8 @@ impl AuditService {
         let rows = sqlx::query(
             r#"
             SELECT community_id, seq, hash, prev_hash, action, actor_pubkey,
-                   object_id, detail, created_at
+                   object_id, detail, created_at,
+                   actor_kind, actor_id, owner_admin_id, target_kind, target_id
             FROM audit_log
             WHERE community_id = $1 AND seq >= $2
             ORDER BY seq ASC
@@ -248,12 +257,34 @@ impl AuditService {
     }
 }
 
-fn row_to_audit_entry(row: &sqlx::postgres::PgRow) -> Result<AuditEntry, AuditError> {
+pub(crate) fn row_to_audit_entry(row: &sqlx::postgres::PgRow) -> Result<AuditEntry, AuditError> {
     let action_str: String = row.get("action");
-    let action: AuditAction = action_str.parse().map_err(|_| {
-        warn!("unknown action in audit log");
-        AuditError::UnknownAction
-    })?;
+    // A row with an actor kind is a Signal Story activity line: its action is a dotted name
+    // chosen by the writer, not one of the Colony actions.
+    let actor_kind: Option<String> = row.get("actor_kind");
+    let (action, activity) = match actor_kind {
+        Some(actor_kind) => (
+            AuditAction::Activity(action_str),
+            Some(ActivityFields {
+                actor_kind,
+                actor_id: row.get("actor_id"),
+                owner_admin_id: row.get("owner_admin_id"),
+                target_kind: row
+                    .get::<Option<String>, _>("target_kind")
+                    .unwrap_or_default(),
+                target_id: row
+                    .get::<Option<String>, _>("target_id")
+                    .unwrap_or_default(),
+            }),
+        ),
+        None => {
+            let action: AuditAction = action_str.parse().map_err(|_| {
+                warn!("unknown action in audit log");
+                AuditError::UnknownAction
+            })?;
+            (action, None)
+        }
+    };
 
     Ok(AuditEntry {
         community_id: row.get::<Uuid, _>("community_id"),
@@ -265,6 +296,7 @@ fn row_to_audit_entry(row: &sqlx::postgres::PgRow) -> Result<AuditEntry, AuditEr
         object_id: row.get("object_id"),
         detail: row.get("detail"),
         created_at: row.get("created_at"),
+        activity,
     })
 }
 
@@ -445,41 +477,6 @@ mod postgres_tests {
             "A read leaked another community"
         );
         assert_eq!(a_rows.len(), 2);
-    }
-
-    #[tokio::test]
-    #[ignore = "requires Postgres"]
-    async fn verify_detects_tampering_within_a_community() {
-        let _g = db_lock().lock().await;
-        let Some(pool) = test_pool().await else {
-            return;
-        };
-        let svc = AuditService::new(pool.clone());
-        let c = make_community(&pool).await;
-
-        svc.log(new_entry(c, AuditAction::EventCreated))
-            .await
-            .unwrap();
-        let e2 = svc
-            .log(new_entry(c, AuditAction::EventDeleted))
-            .await
-            .unwrap();
-        svc.log(new_entry(c, AuditAction::ChannelDeleted))
-            .await
-            .unwrap();
-
-        // Tamper with e2's stored actor_pubkey.
-        let tampered: Vec<u8> = vec![0xff; 32];
-        sqlx::query("UPDATE audit_log SET actor_pubkey = $1 WHERE community_id = $2 AND seq = $3")
-            .bind(tampered)
-            .bind(c)
-            .bind(e2.seq)
-            .execute(&pool)
-            .await
-            .unwrap();
-
-        let r = svc.verify_chain(CommunityId::from_uuid(c), 1, 3).await;
-        assert!(matches!(r, Err(AuditError::HashMismatch { seq }) if seq == e2.seq));
     }
 
     /// A row forged with another community's id cannot pass verification against

@@ -407,3 +407,75 @@ BEGIN
         RAISE EXCEPTION 'emailed operator-session audit must be operator-global after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story seed rows (migrations 1000 and 1001): pgschema does not run seed DML.
+INSERT INTO communities (id, host)
+VALUES ('5195e000-0000-4000-8000-000000000001', 'signalstory.co.za')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO ss_settings (key, version, value) VALUES
+    ('computers.takeover_minutes',            1, '10'::jsonb),
+    ('computers.offline_alert_minutes',       1, '15'::jsonb),
+    ('computers.heartbeat_seconds',           1, '30'::jsonb),
+    ('connections.check_interval_minutes',    1, '15'::jsonb),
+    ('connections.failures_before_attention', 1, '2'::jsonb)
+ON CONFLICT (key, version) DO NOTHING;
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_settings', 'Signal Story is a single community; versioned admin settings')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story admins (migration 1004): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_admins',        'Signal Story is a single community; the people who run it'),
+    ('ss_admin_devices', 'Signal Story is a single community; admin device keys'),
+    ('ss_agents',        'Signal Story is a single community; the seven agents')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story activity log (migration 1003): pgschema drops the multi-branch CHECK on
+-- audit_log (it parses it away), and extended statistics are not part of the desired state, so
+-- converge both here. The statistics keep the planner right for "who and what together".
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'audit_log_activity_columns'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'audit_log'))
+    ) THEN
+        ALTER TABLE audit_log ADD CONSTRAINT audit_log_activity_columns CHECK (
+            (actor_kind IS NULL AND actor_id IS NULL AND owner_admin_id IS NULL
+                AND target_kind IS NULL AND target_id IS NULL)
+            OR (actor_kind IS NOT NULL AND target_kind IS NOT NULL AND target_id IS NOT NULL AND (
+                   (actor_kind = 'person' AND actor_id IS NOT NULL AND owner_admin_id IS NULL)
+                OR (actor_kind = 'agent'  AND actor_id IS NOT NULL AND owner_admin_id IS NOT NULL)
+                OR (actor_kind = 'system' AND actor_id IS NULL     AND owner_admin_id IS NULL)
+            ))
+        );
+    END IF;
+END $$;
+CREATE STATISTICS IF NOT EXISTS audit_log_activity_actor_action_stats (dependencies, mcv)
+    ON actor_kind, actor_id, action FROM audit_log;
+-- A new statistics object is empty until the table is analysed; fill it at once.
+ANALYZE audit_log;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_statistic_ext
+        WHERE stxname = 'audit_log_activity_actor_action_stats'
+          AND stxrelid = to_regclass(format('%I.%I', current_schema(), 'audit_log'))
+    ) THEN
+        RAISE EXCEPTION 'audit_log activity statistics must exist after pgschema apply';
+    END IF;
+    -- pgschema writes the trigger function body without the `public.` prefix on communities, so
+    -- the pinned search_path (pg_temp last) is what keeps a temporary table from shadowing it.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_proc
+        WHERE proname = 'audit_log_refuse_change'
+          AND proconfig = ARRAY['search_path=pg_catalog, public, pg_temp']
+    ) THEN
+        RAISE EXCEPTION 'audit_log_refuse_change must pin search_path with pg_temp last after pgschema apply';
+    END IF;
+END $$;
+
+-- Signal Story admin invites (migration 1005): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin')
+ON CONFLICT (table_name) DO NOTHING;

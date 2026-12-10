@@ -1,3 +1,4 @@
+import { AgentChip } from "../../src/choices/AgentChip.tsx";
 import { Checkbox } from "../../src/choices/Checkbox.tsx";
 import { ChoiceCard, ChoiceCardText } from "../../src/choices/ChoiceCard.tsx";
 import { ChoiceError } from "../../src/choices/ChoiceError.tsx";
@@ -578,6 +579,38 @@ const variants: Story[] = [
       </ChoiceCard>
     ),
   }),
+  // The New channel board's agent chips: a picked one (2px ink ring) and an idle one (hairline ring).
+  variantStory({
+    id: "choices-agent-chip-admin-picked",
+    surface: "admin",
+    board: "admin",
+    page: "ChannelNew",
+    selector: 'span[style*="border: 2px solid #0B0B0E"][style*="border-radius: 20px"]',
+    width: 600,
+    fit: true,
+    background: "#FFFFFF",
+    render: () => (
+      <AgentChip agent="designer" selected onChange={noop}>
+        Designer
+      </AgentChip>
+    ),
+  }),
+  variantStory({
+    id: "choices-agent-chip-admin-idle",
+    surface: "admin",
+    board: "admin",
+    page: "ChannelNew",
+    selector: 'span[style*="border: 1px solid #E2E2E7"][style*="border-radius: 20px"]',
+    width: 600,
+    fit: true,
+    background: "#FFFFFF",
+    interactive: true,
+    render: () => (
+      <AgentChip agent="bookkeeper" selected={false} onChange={noop}>
+        Bookkeeper
+      </AgentChip>
+    ),
+  }),
   variantStory({
     id: "choices-choice-pill-admin-picked",
     surface: "admin",
@@ -606,6 +639,22 @@ const variants: Story[] = [
     render: () => (
       <ChoicePill surface="admin" selected={false} onChange={noop}>
         Keeps going
+      </ChoicePill>
+    ),
+  }),
+  // An action pill ("Add a type"): drawn as an idle pill, but a plain button with no aria-pressed.
+  variantStory({
+    id: "choices-choice-pill-admin-action",
+    surface: "admin",
+    board: "admin",
+    page: "NewCampaign",
+    selector: 'button:text-is("Add a type")',
+    width: 600,
+    fit: true,
+    background: "#FFFFFF",
+    render: () => (
+      <ChoicePill surface="admin" onPress={noop}>
+        Add a type
       </ChoicePill>
     ),
   }),

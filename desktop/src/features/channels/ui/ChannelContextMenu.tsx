@@ -26,7 +26,7 @@ import {
   ContextMenuIconSlot,
   deferMenuAction,
 } from "@/features/channels/ui/menuActionHelpers";
-import { StatusEmoji } from "@/features/user-status/ui/StatusEmoji";
+import { EmojiGlyph } from "@/shared/ui/EmojiGlyph";
 import type { Channel } from "@/shared/api/types";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
@@ -77,7 +77,7 @@ function MoveToSectionSubmenu({
                 strokeWidth={2.8}
               />
             ) : section.icon ? (
-              <StatusEmoji className="h-4 w-4" value={section.icon} />
+              <EmojiGlyph className="h-4 w-4" value={section.icon} />
             ) : null}
           </ContextMenuItem>
         ))}

@@ -5,7 +5,7 @@ import {
   parsePubkeyInput,
 } from "@/features/agents/lib/respondToAllowlist";
 import { parsePubkeyInput as parseCanonicalPubkey } from "@/shared/lib/nostrUtils";
-import { useIsArchivedPredicate } from "@/features/identity-archive/hooks";
+
 import {
   useUserSearchQuery,
   useUsersBatchQuery,
@@ -133,15 +133,13 @@ export function CreateAgentRespondToField({
     enabled: mode === "allowlist" && deferredQuery.length > 0,
     limit: 8,
   });
-  const isArchivedDiscovery = useIsArchivedPredicate();
+
   const searchResults = React.useMemo(
     () =>
       (userSearchQuery.data ?? []).filter(
-        (user) =>
-          !allowlistSet.has(user.pubkey.toLowerCase()) &&
-          !isArchivedDiscovery(user.pubkey),
+        (user) => !allowlistSet.has(user.pubkey.toLowerCase()),
       ),
-    [allowlistSet, isArchivedDiscovery, userSearchQuery.data],
+    [allowlistSet, userSearchQuery.data],
   );
 
   const pasteParsed = React.useMemo(

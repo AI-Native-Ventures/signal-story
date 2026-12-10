@@ -47,7 +47,7 @@ function wrapper() {
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   client.setQueryData(["identity"], { pubkey: "c".repeat(64) });
-  client.setQueryData(["archivedIdentities"], { archived: [] });
+
   clients.push(client);
   return ({ children }) =>
     createElement(QueryClientProvider, { client }, children);
@@ -64,10 +64,7 @@ for (const managedAgents of [[], [sibling]]) {
     );
     assert.equal(result.current.managedAgent, undefined);
     assert.equal(result.current.linkedPersonaId, undefined);
-    assert.deepEqual(result.current.instanceBuckets, {
-      live: [],
-      archived: [],
-    });
+
     // Only deliberately navigating to the persona may choose B or offer Start.
     rerender({ managedAgents, personaId: "shared-persona", pubkey: undefined });
     assert.equal(result.current.linkedPersonaId, "shared-persona");

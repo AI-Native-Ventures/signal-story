@@ -15,12 +15,8 @@ export function AppShellFrame({
   pendingContent?: React.ReactNode;
 }>) {
   return (
-    <div
-      className="buzz-huddle-shell relative h-dvh overflow-hidden overscroll-none"
-      data-huddle-open={false}
-      data-huddle-window={false}
-    >
-      <div className="buzz-huddle-app-surface z-10 flex min-h-0 flex-row overflow-hidden bg-background">
+    <div className="buzz-app-shell relative h-dvh overflow-hidden overscroll-none">
+      <div className="buzz-app-surface z-10 flex min-h-0 flex-row overflow-hidden bg-background">
         <RouteOriginProvider>{pendingContent ?? children}</RouteOriginProvider>
       </div>
     </div>

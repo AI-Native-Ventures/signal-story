@@ -35,8 +35,9 @@ keypair.
   `RESEND_API_KEY` with `COLONY_MAIL_FROM` for delivery, or use
   `COLONY_MAIL_SINK=log` only for local development and CI. Set
   `COLONY_GOOGLE_CLIENT_IDS` to the comma-separated desktop and mobile client ids.
-- `RELAY_OWNER_PUBKEY` is intentionally not prefixed with `BUZZ_`; it must be a
-  64-character hex Nostr pubkey when closed relay mode is enabled.
+- `RELAY_OWNER_PUBKEY` must stay unset. Signal Story has no roster owner (its member list is
+  written only by Signal Story code), and the relay refuses to start when the variable is set or
+  the community already has an owner or admin row in `relay_members`.
 - `BUZZ_AUTO_MIGRATE` is opt-in. Set `BUZZ_AUTO_MIGRATE=true` or run
   `buzz-admin migrate` before starting the relay when bootstrapping a fresh
   database. Auto-migration requires an image that includes embedded SQLx

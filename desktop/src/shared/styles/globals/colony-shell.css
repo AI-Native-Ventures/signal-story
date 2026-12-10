@@ -42,7 +42,7 @@
   right: var(--colony-composer-gutter, 1.5rem);
 }
 
-:root:has([data-colony-full-app-shell="true"]) .buzz-huddle-app-surface {
+:root:has([data-colony-full-app-shell="true"]) .buzz-app-surface {
   border: 0;
 }
 

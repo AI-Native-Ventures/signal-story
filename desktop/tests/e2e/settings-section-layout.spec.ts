@@ -141,9 +141,7 @@ test("account profile follows the design grid and type scale at desktop widths",
   const profileCard = page.getByTestId("settings-account-profile-card");
   await expect(profileCard.getByLabel("Name")).toHaveValue(/\S/);
   await expect(profileCard.getByLabel("Email")).toHaveValue(/.+@.+/);
-  await expect(page.getByTestId("account-profile-status")).toContainText(
-    "Available",
-  );
+  await expect(page.getByTestId("account-profile-status")).toHaveCount(0);
   await expect(profileCard.getByLabel("Timezone")).toHaveValue(/\S/);
   const businessCard = page.getByTestId("settings-account-business-card");
   await expect(businessCard.getByText("This business")).toBeVisible();

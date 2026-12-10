@@ -1,0 +1,78 @@
+{
+  "needsCount": 5,
+  "filter": "all",
+  "campaigns": [
+    {
+      "id": "upholstery",
+      "name": "Upholstery",
+      "place": "Soweto and Tembisa",
+      "status": "finding",
+      "found": 412,
+      "target": 500,
+      "offersSent": 380,
+      "saidBuildIt": 22,
+      "paying": 9,
+      "dateLabel": "2 December"
+    },
+    {
+      "id": "shisa-nyama",
+      "name": "Shisa nyama and restaurants",
+      "place": "Tembisa",
+      "status": "finding",
+      "found": 260,
+      "target": 400,
+      "offersSent": 150,
+      "saidBuildIt": 9,
+      "paying": 4,
+      "dateLabel": "30 November"
+    },
+    {
+      "id": "locksmiths",
+      "name": "Locksmiths",
+      "place": "East Rand",
+      "status": "finding",
+      "found": 180,
+      "target": 300,
+      "offersSent": 120,
+      "saidBuildIt": 6,
+      "paying": 3,
+      "dateLabel": "4 December"
+    },
+    {
+      "id": "car-services",
+      "name": "Car services",
+      "place": "Gauteng",
+      "status": "paused",
+      "found": 400,
+      "target": 600,
+      "offersSent": 90,
+      "saidBuildIt": 5,
+      "paying": 2,
+      "dateLabel": "1 December"
+    },
+    {
+      "id": "hair-beauty",
+      "name": "Hair and beauty",
+      "place": "Vosloorus and Katlehong",
+      "status": "complete",
+      "found": 300,
+      "target": 300,
+      "offersSent": 300,
+      "saidBuildIt": 21,
+      "paying": 8,
+      "dateLabel": "28 November"
+    },
+    {
+      "id": "funeral-services",
+      "name": "Funeral services",
+      "place": "Soweto",
+      "status": "complete",
+      "found": 540,
+      "target": 540,
+      "offersSent": 540,
+      "saidBuildIt": 30,
+      "paying": 11,
+      "dateLabel": "20 November"
+    }
+  ]
+}

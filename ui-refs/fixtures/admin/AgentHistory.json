@@ -1,0 +1,58 @@
+{
+  "needsCount": 5,
+  "agent": {
+    "id": "designer",
+    "name": "Designer",
+    "role": "Creative Director. Designs each website and first week of posts.",
+    "status": "needs-person",
+    "on": true
+  },
+  "weeks": [
+    {
+      "weekOf": "1 December",
+      "jobs": 29,
+      "withoutPersonPercent": 90,
+      "heldBack": 3,
+      "paidPercent": 38,
+      "costCents": 26100
+    },
+    {
+      "weekOf": "24 November",
+      "jobs": 24,
+      "withoutPersonPercent": 88,
+      "heldBack": 3,
+      "paidPercent": 35,
+      "costCents": 21400
+    },
+    {
+      "weekOf": "17 November",
+      "jobs": 19,
+      "withoutPersonPercent": 84,
+      "heldBack": 3,
+      "paidPercent": 31,
+      "costCents": 17000
+    },
+    {
+      "weekOf": "10 November",
+      "jobs": 12,
+      "withoutPersonPercent": 75,
+      "heldBack": 3,
+      "paidPercent": 25,
+      "costCents": 10900
+    }
+  ],
+  "changes": [
+    {
+      "date": "5 Dec",
+      "text": "You: never use stock photos of people."
+    },
+    {
+      "date": "28 Nov",
+      "text": "You: prices only from the owner's own page."
+    },
+    {
+      "date": "14 Nov",
+      "text": "You: phone layout first."
+    }
+  ]
+}

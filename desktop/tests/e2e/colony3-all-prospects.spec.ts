@@ -8,8 +8,8 @@ import { referenceSalesRecordEvents } from "../../src/testing/e2eReferenceWorksp
 import { MOCK_TENANT_COMMUNITY_ID } from "../../src/testing/e2eTenant";
 import { waitForAnimations } from "../helpers/animations";
 import { installMockBridge } from "../helpers/bridge";
-import { fixture, seedCofounderTheme } from "./cofounder-map-fixtures";
 
+const OWNER_PUBKEY = "deadbeef".repeat(8);
 const PROOF_DIR = process.env.ALL_PROSPECTS_PROOF_DIR;
 const CAMPAIGN_ID = "1e1a7000-0000-4000-9000-000000009001";
 const PERFORMANCE_QUERY = "olive house 1993";
@@ -26,6 +26,42 @@ const SCREENSHOT_SCENARIOS: Scenario[] = [
   { theme: "light", width: 1728, height: 1117 },
   { theme: "dark", width: 1728, height: 1117 },
 ];
+
+/** Pins the colour mode the shots are taken in, whatever an earlier test left. */
+async function seedTheme(page: Page, theme: "light" | "dark") {
+  await page.addInitScript(
+    ({ name, pubkey, relayUrl }) => {
+      for (const key of Object.keys(localStorage)) {
+        if (
+          key === "buzz-theme-cache" ||
+          key.startsWith("colony.appearance.v1:") ||
+          key.startsWith("buzz-community-theme.v1:") ||
+          key.startsWith("buzz-community-theme-outbox.v1:") ||
+          key.startsWith("buzz-community-theme-migrated.v1:")
+        ) {
+          localStorage.removeItem(key);
+        }
+      }
+      localStorage.setItem("buzz-theme", name);
+      localStorage.setItem("buzz-follow-system", "false");
+      localStorage.setItem("buzz-accent-color", "#5B45BE");
+      localStorage.setItem(
+        `buzz-community-theme.v1:${pubkey}:${encodeURIComponent(relayUrl)}`,
+        JSON.stringify({
+          version: 1,
+          theme: name,
+          accent: "#5B45BE",
+          followSystem: false,
+        }),
+      );
+    },
+    {
+      name: theme === "dark" ? "buzz-dark" : "buzz",
+      pubkey: OWNER_PUBKEY,
+      relayUrl: "ws://localhost:3000",
+    },
+  );
+}
 
 function prospectIds(leadCount: number): string[] {
   return referenceSalesRecordEvents("a".repeat(64), MOCK_TENANT_COMMUNITY_ID, {
@@ -104,24 +140,16 @@ async function installCampaignFixture(
     },
     { campaignId: CAMPAIGN_ID, campaignProspectIds: ids, count: leadCount },
   );
-  await seedCofounderTheme(page, theme);
+  await seedTheme(page, theme);
   await page.emulateMedia({ colorScheme: theme });
-  await installMockBridge(
-    page,
-    {
-      ...fixture(),
-      referenceWorkspace: true,
-      referenceWorkspaceDiscoveryStandIn: false,
-      referenceWorkspaceLeadCount: leadCount,
-      referenceWorkspaceOutreachReady: true,
-    },
-    { previewFeatureOverrides: { map_home: true } },
-  );
+  await installMockBridge(page, {
+    referenceWorkspace: true,
+    referenceWorkspaceDiscoveryStandIn: false,
+    referenceWorkspaceLeadCount: leadCount,
+    referenceWorkspaceOutreachReady: true,
+  });
   await page.setViewportSize({ width, height });
   await page.goto("/#/campaign");
-  await expect(page.getByTestId("map-shell-bar")).toBeVisible({
-    timeout: 15_000,
-  });
   await expect(page.getByTestId("w10-campaign-page")).toBeVisible();
   await expect(page.locator(".c3l-match-count")).toHaveText(
     `${leadCount} of ${leadCount} match`,

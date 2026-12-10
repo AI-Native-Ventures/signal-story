@@ -69,6 +69,10 @@ pub mod relay_operators;
 pub mod reminder;
 /// Replaceable-event persistence and coordinate locking.
 pub mod replaceable;
+/// Signal Story admins, their devices and the seven agents.
+pub mod ss_admins;
+/// Signal Story typed settings: the versioned `ss_settings` table.
+pub mod ss_settings;
 /// Durable completed snapshots from the isolated media-storage worker.
 pub mod storage_accounting;
 /// Thread metadata persistence.

@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { AgentChip } from "../../src/choices/AgentChip.tsx";
 import { Checkbox } from "../../src/choices/Checkbox.tsx";
 import { ChoiceCard, ChoiceCardText } from "../../src/choices/ChoiceCard.tsx";
 import { ChoicePill } from "../../src/choices/ChoicePill.tsx";
@@ -9,6 +10,7 @@ import { Radio } from "../../src/choices/Radio.tsx";
 import { Segmented } from "../../src/choices/Segmented.tsx";
 import { Switch } from "../../src/choices/Switch.tsx";
 import type { Story } from "../types.ts";
+import { record } from "./choices.kit.tsx";
 
 // Working controls with their own state, for choices.spec.ts. They have no ref: the pixel check never sees them.
 
@@ -52,6 +54,28 @@ function LiveChoicePill({ surface = "phone" }: { surface?: "admin" | "phone" }) 
       <ChoicePill surface={surface} selected={on} onChange={setOn}>
         Live pill
       </ChoicePill>
+    </Row>
+  );
+}
+
+/** An action pill: a plain button that logs its story id when pressed, and never shows a pressed state. */
+function LiveChoicePillAction() {
+  return (
+    <Row>
+      <ChoicePill surface="admin" onPress={record("choices-live-choice-pill-action")}>
+        Live action
+      </ChoicePill>
+    </Row>
+  );
+}
+
+function LiveAgentChip() {
+  const [on, setOn] = useState(false);
+  return (
+    <Row>
+      <AgentChip agent="scout" selected={on} onChange={setOn}>
+        Live agent
+      </AgentChip>
     </Row>
   );
 }
@@ -152,13 +176,27 @@ const story = (id: string, surface: "admin" | "phone", width: number, render: St
   render,
 });
 
+/** A read-only switch with a click counter: the counter must stay at 0. */
+function LiveSwitchReadOnly() {
+  const [changes, setChanges] = useState(0);
+  return (
+    <Row>
+      <Switch surface="admin" checked readOnly label="Read only switch" onChange={() => setChanges((n) => n + 1)} />
+      <output aria-label="Changes">{changes}</output>
+    </Row>
+  );
+}
+
 export const liveStories: Story[] = [
   story("choices-live-switch-admin", "admin", 300, () => <LiveSwitch surface="admin" />),
   story("choices-live-switch-phone", "phone", 300, () => <LiveSwitch surface="phone" />),
+  story("choices-live-switch-readonly", "admin", 300, () => <LiveSwitchReadOnly />),
   story("choices-live-checkbox", "phone", 300, () => <LiveCheckbox />),
   story("choices-live-choice-card", "phone", 350, () => <LiveChoiceCard />),
+  story("choices-live-agent-chip", "admin", 300, () => <LiveAgentChip />),
   story("choices-live-choice-pill", "phone", 300, () => <LiveChoicePill />),
   story("choices-live-choice-pill-admin", "admin", 300, () => <LiveChoicePill surface="admin" />),
+  story("choices-live-choice-pill-action", "admin", 300, () => <LiveChoicePillAction />),
   story("choices-live-labelled", "phone", 350, () => <LiveLabelled />),
   story("choices-live-day-tile", "phone", 300, () => <LiveDayTile />),
   story("choices-live-filter-chip", "admin", 300, () => <LiveFilterChip />),

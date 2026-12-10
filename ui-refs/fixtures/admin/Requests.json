@@ -1,0 +1,22 @@
+{
+  "needsCount": 5,
+  "tiles": {
+    "open": 9,
+    "waitingForYou": 2,
+    "oldestWaitingSeconds": 90000,
+    "doneThisWeek": 31,
+    "usualSeconds": 18000
+  },
+  "filter": "all",
+  "counts": { "all": 9, "changes": 4, "photos": 2, "brand": 1, "passedOn": 2 },
+  "rows": [
+    { "id": "r-nomsa-second-branch", "initials": "NB", "business": "Nomsa Beauty", "asks": "A page for her second branch", "cameIn": { "kind": "passedOn", "person": "Thabo M.", "how": "inChat" }, "with": { "kind": "you" }, "ageSeconds": 10800, "state": "needsYou" },
+    { "id": "r-corner-bakery-prices", "initials": "CB", "business": "Corner Bakery", "asks": "New cake prices before she pays", "cameIn": { "kind": "passedOn", "person": "Thabo M.", "how": "afterCall" }, "with": { "kind": "named", "name": "Designer" }, "ageSeconds": 7200, "state": "beingDone" },
+    { "id": "r-kasi-coals-price", "initials": "KC", "business": "Kasi Coals", "asks": "Pay R400 instead of R500", "cameIn": { "kind": "portal", "place": "talkToUs" }, "with": { "kind": "named", "name": "Lerato K." }, "ageSeconds": 7200, "state": "answered" },
+    { "id": "r-sbu-photos", "initials": "SC", "business": "Sbu's Car Wash", "asks": "6 new photos", "cameIn": { "kind": "portal", "place": "photos" }, "with": { "kind": "named", "name": "Publisher" }, "ageSeconds": 3600, "state": "beingDone" },
+    { "id": "r-royal-logo", "initials": "RF", "business": "Royal Funeral Services", "asks": "Pick logo option B", "cameIn": { "kind": "portal", "place": "brand" }, "with": { "kind": "named", "name": "Designer" }, "ageSeconds": 18000, "state": "beingDone" },
+    { "id": "r-jabu-hours", "initials": "JT", "business": "Jabu's Tyres", "asks": "Change opening hours", "cameIn": { "kind": "portal", "place": "askChange" }, "with": { "kind": "named", "name": "Designer" }, "ageSeconds": 1200, "state": "beingDone" },
+    { "id": "r-mama-thandi-menu", "initials": "MT", "business": "Mama Thandi's Kitchen", "asks": "Menu for WhatsApp orders", "cameIn": { "kind": "portal", "place": "addMore" }, "with": { "kind": "you" }, "ageSeconds": 90000, "state": "needsYou" }
+  ],
+  "page": { "from": 1, "to": 7, "total": 9, "hasPrevious": false, "hasNext": true, "previousCursor": null, "nextCursor": "after:r-mama-thandi-menu" }
+}

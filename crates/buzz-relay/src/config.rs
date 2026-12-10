@@ -1080,6 +1080,260 @@ pub struct Config {
     /// `SS_TEST_CLOCK` asked for it). `None` means the test clock is off. Offset clocks
     /// can only be built from this value, so offsets cannot be wired in without it.
     pub ss_test_clock: Option<TestClockAllowed>,
+    /// Signal Story settings (`SS_*`).
+    pub ss: SsConfig,
+}
+
+/// Which deployment this relay is: decides what is allowed to run.
+///
+/// `SS_ENV` is matched EXACTLY: `dev`, `canary` or `prod`, lower case, no spaces. Unset or empty
+/// is [`SsEnv::Unset`], which is never treated as dev. Any other text (`Dev`, `production`,
+/// `staging`, ` dev`) is a startup error: a typo must never unlock something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SsEnv {
+    /// `SS_ENV` is unset or empty. Nothing that is gated on dev or canary is allowed.
+    Unset,
+    /// A developer machine or a CI run. Only when `SS_ENV` is exactly `dev`.
+    Dev,
+    /// The canary deployment (develop, deployed on every merge).
+    Canary,
+    /// Production.
+    Prod,
+}
+
+impl SsEnv {
+    fn parse(raw: Option<&str>) -> Result<Self, ConfigError> {
+        match raw {
+            None | Some("") => Ok(Self::Unset),
+            Some("dev") => Ok(Self::Dev),
+            Some("canary") => Ok(Self::Canary),
+            Some("prod") => Ok(Self::Prod),
+            Some(other) => Err(ConfigError::InvalidValue(format!(
+                "SS_ENV must be exactly dev, canary or prod (lower case), not {other:?}"
+            ))),
+        }
+    }
+
+    /// True only for an explicit `dev` or `canary`. Use this for any NEW gate on those two
+    /// environments. Unset is false.
+    ///
+    /// The test clock guard does not call this: it is decided in buzz-core by
+    /// `TestClockAllowed::check`, the only place that can issue the witness, and it works on the
+    /// raw `SS_ENV` text. The test `clock_guard_and_ss_env_agree_on_dev_or_canary` fails if the
+    /// two ever disagree on any spelling, so there is no second rule to keep in step by hand.
+    /// No production caller yet.
+    pub fn is_dev_or_canary(self) -> bool {
+        matches!(self, Self::Dev | Self::Canary)
+    }
+
+    fn describe(self) -> &'static str {
+        match self {
+            Self::Unset => "unset",
+            Self::Dev => "dev",
+            Self::Canary => "canary",
+            Self::Prod => "prod",
+        }
+    }
+}
+
+/// Signal Story settings, read from `SS_*` variables.
+#[derive(Clone)]
+pub struct SsConfig {
+    /// `SS_ENV`: exactly dev, canary or prod; unset is [`SsEnv::Unset`], never dev.
+    pub env: SsEnv,
+    /// `SS_TEST_ENDPOINTS=1`: the test-only endpoints exist. Refused unless `SS_ENV` is exactly dev.
+    pub test_endpoints: bool,
+    /// `SS_MIGRATION_DATABASE_URL`: the table owner's URL. When set, migrations and partition
+    /// maintenance run as that role and `DATABASE_URL` is the restricted `ss_app` role.
+    /// When unset, one role does both (local development).
+    pub migration_database_url: Option<String>,
+    /// `SS_PUBLIC_ORIGIN`: where the apps and e-mailed links reach this relay, for example
+    /// `https://api.canary.signalstory.co.za`. Sign-in links are built from it and every signed
+    /// request must be signed for a URL under it. Unset means Signal Story sign-in is off: no
+    /// link is sent and no request is accepted as an admin.
+    pub public_origin: Option<String>,
+    /// `SS_BOOTSTRAP_RESEND_KEY`: the Resend key used to send sign-in mail only until the
+    /// email_sending connection is connected. Never shown.
+    pub bootstrap_resend_key: Option<String>,
+    /// `SS_MAIL_FROM`: the sender of sign-in mail, as `Name <address>` or a bare address. There is
+    /// no default in code. It is required whenever sign-in mail is switched on (`SS_PUBLIC_ORIGIN`
+    /// or `SS_BOOTSTRAP_RESEND_KEY` set), and startup fails if it is missing or malformed.
+    pub mail_from: Option<String>,
+}
+
+impl std::fmt::Debug for SsConfig {
+    /// The migration URL and the mail key are secrets: show only whether they are set.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SsConfig")
+            .field("env", &self.env)
+            .field("test_endpoints", &self.test_endpoints)
+            .field(
+                "migration_database_url",
+                &self.migration_database_url.as_ref().map(|_| "<set>"),
+            )
+            .field("public_origin", &self.public_origin)
+            .field(
+                "bootstrap_resend_key",
+                &self.bootstrap_resend_key.as_ref().map(|_| "<set>"),
+            )
+            .field("mail_from", &self.mail_from)
+            .finish()
+    }
+}
+
+impl SsConfig {
+    /// Read and validate the `SS_*` settings through `lookup`.
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let env = SsEnv::parse(lookup("SS_ENV").as_deref())?;
+        let test_endpoints = match lookup("SS_TEST_ENDPOINTS")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "" | "0" | "false" => false,
+            "1" | "true" => true,
+            other => {
+                return Err(ConfigError::InvalidValue(format!(
+                    "SS_TEST_ENDPOINTS must be 1 or 0, not {other:?}"
+                )))
+            }
+        };
+        // Fail closed: test endpoints need an explicit `SS_ENV=dev`. Unset, canary and prod all
+        // refuse. (Canary is refused on purpose: the brief and the phase constraints say the
+        // relay must not start with test endpoints on canary or prod.)
+        if test_endpoints && env != SsEnv::Dev {
+            return Err(ConfigError::InvalidValue(format!(
+                "SS_TEST_ENDPOINTS is not allowed unless SS_ENV is exactly dev (SS_ENV is {})",
+                env.describe()
+            )));
+        }
+        let migration_database_url = lookup("SS_MIGRATION_DATABASE_URL")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        // Only a deployed host (canary or prod) or a developer with a split-role database sets the
+        // owner URL, and every one of them also names its environment. An owner URL with no
+        // `SS_ENV` means a deploy forgot the variable, so refuse rather than start as `Unset`.
+        if migration_database_url.is_some() && env == SsEnv::Unset {
+            return Err(ConfigError::InvalidValue(
+                "SS_MIGRATION_DATABASE_URL is set but SS_ENV is not: set SS_ENV to dev, canary or prod"
+                    .to_string(),
+            ));
+        }
+        let public_origin = match lookup("SS_PUBLIC_ORIGIN")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            None => None,
+            Some(raw) => Some(parse_public_origin(&raw)?),
+        };
+        let bootstrap_resend_key = lookup("SS_BOOTSTRAP_RESEND_KEY")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        // Fail closed: no sender is ever invented. A malformed value is refused even when mail is
+        // off; a missing one is refused when mail is on.
+        let mail_from = match lookup("SS_MAIL_FROM")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            Some(raw) => Some(parse_mail_from(&raw)?),
+            None => None,
+        };
+        if mail_from.is_none() && (public_origin.is_some() || bootstrap_resend_key.is_some()) {
+            return Err(ConfigError::InvalidValue(
+                "SS_MAIL_FROM is required when SS_PUBLIC_ORIGIN or SS_BOOTSTRAP_RESEND_KEY is set: \
+                 use the form \"Signal Story <no-reply@example.invalid>\" with your own address"
+                    .to_string(),
+            ));
+        }
+        Ok(Self {
+            env,
+            test_endpoints,
+            migration_database_url,
+            public_origin,
+            bootstrap_resend_key,
+            mail_from,
+        })
+    }
+}
+
+/// Signal Story sign-in (`SS_PUBLIC_ORIGIN`) needs `COLONY_ACCOUNT_KEK`: every email, IP and token
+/// is stored only as a keyed hash. Fail closed at startup rather than run with sign-in silently off.
+fn ss_sign_in_needs_account_key(
+    ss: &SsConfig,
+    accounts: &AccountConfig,
+) -> Result<(), ConfigError> {
+    if ss.public_origin.is_some() && accounts.account_kek().is_none() {
+        return Err(ConfigError::InvalidValue(
+            "SS_PUBLIC_ORIGIN is set but COLONY_ACCOUNT_KEK is not: Signal Story sign-in needs it \
+             to hash emails, addresses and tokens"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// `SS_MAIL_FROM`: `Name <address>` or a bare `address`, on one line. The address needs one `@`,
+/// a local part and a dotted domain with no spaces; the name may not hold `<`, `>` or quotes.
+fn parse_mail_from(raw: &str) -> Result<String, ConfigError> {
+    let bad = || {
+        ConfigError::InvalidValue(format!(
+            "SS_MAIL_FROM must look like Signal Story <no-reply@example.invalid> (one line, one \
+             address), not {raw:?}"
+        ))
+    };
+    let (name, address) = match raw.split_once('<') {
+        Some((name, rest)) => {
+            let address = rest.strip_suffix('>').ok_or_else(bad)?;
+            (name.trim(), address.trim())
+        }
+        None => ("", raw.trim()),
+    };
+    let (local, domain) = address.split_once('@').ok_or_else(bad)?;
+    let ok = !local.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !address
+            .chars()
+            .any(|c| c.is_whitespace() || "<>\"".contains(c))
+        && !name.chars().any(|c| "<>\"@".contains(c))
+        && !raw.chars().any(char::is_control);
+    if ok {
+        Ok(raw.trim().to_string())
+    } else {
+        Err(bad())
+    }
+}
+
+/// `SS_PUBLIC_ORIGIN`: an https origin with no path, query or trailing slash (plain http is
+/// accepted for localhost only). The sign-in link carries a secret, so it must not travel over
+/// plain http to a real host.
+fn parse_public_origin(raw: &str) -> Result<String, ConfigError> {
+    let bad = || {
+        ConfigError::InvalidValue(format!(
+            "SS_PUBLIC_ORIGIN must look like https://api.example.com (scheme and host only), not {raw:?}"
+        ))
+    };
+    let url = url::Url::parse(raw).map_err(|_| bad())?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && local);
+    if !scheme_ok
+        || url.host_str().is_none()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || raw.ends_with('/')
+    {
+        return Err(bad());
+    }
+    Ok(raw.to_string())
 }
 
 fn parse_bind_addr(raw: &str) -> Result<SocketAddr, ConfigError> {
@@ -1415,10 +1669,32 @@ impl Config {
 
     /// Loads configuration from environment variables, falling back to development defaults.
     pub fn from_env() -> Result<Self, ConfigError> {
-        // Refuse to start with the test clock on anywhere but dev and canary, and
-        // keep the proof: it is the only way to build an offset clock.
-        let ss_test_clock = ss_test_clock_from_lookup(|name| std::env::var(name).ok())?;
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
 
+    /// Loads configuration, reading the Signal Story settings (`SS_*`) through `lookup`.
+    ///
+    /// The Signal Story settings are validated first, so a deployment that asks for something
+    /// forbidden (test endpoints on canary or prod, a test clock outside dev and canary) fails
+    /// before anything else is read.
+    ///
+    /// The inherited Colony settings still read the process environment directly; moving them
+    /// behind `lookup` is a mechanical follow-up that this task does not need.
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        // Refuse to start with the test clock on anywhere but dev and canary, and keep the
+        // proof: it is the only way to build an offset clock. (Was the P2-T17 hook.)
+        let ss_test_clock = ss_test_clock_from_lookup(&lookup)?;
+        let ss = SsConfig::from_lookup(&lookup)?;
+        Self::from_process_env(ss, ss_test_clock)
+    }
+
+    fn from_process_env(
+        ss: SsConfig,
+        ss_test_clock: Option<TestClockAllowed>,
+    ) -> Result<Self, ConfigError> {
         let bind_addr_raw =
             std::env::var("BUZZ_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
         let bind_addr = parse_bind_addr(&bind_addr_raw)?;
@@ -1667,6 +1943,9 @@ impl Config {
             rate_limits: rate_limit_config_from_env()?,
         };
         let accounts = account_config_from_lookup(|name| std::env::var(name).ok())?;
+        // Sign-in hashes emails, addresses and tokens with a key derived from the account key.
+        // Without it sign-in would be silently off, so refuse to start instead.
+        ss_sign_in_needs_account_key(&ss, &accounts)?;
         let payments = payments_config_from_lookup(|name| std::env::var(name).ok())?;
         let cloud_agents = crate::cloud_agents::config::CloudAgentsConfig::from_env(|name| {
             std::env::var(name).ok()
@@ -2161,6 +2440,7 @@ impl Config {
             web_dir,
             serve_git_web_gui,
             ss_test_clock,
+            ss,
         })
     }
 }
@@ -2652,6 +2932,312 @@ mod tests {
         }
         let config = config_with_ss_clock_env(Some("prod"), None).expect("off is fine");
         assert!(config.ss_test_clock.is_none());
+    }
+
+    /// The name the Signal Story tests use for [`env_of`].
+    fn lookup<'a>(set: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + use<'a> {
+        env_of(set)
+    }
+
+    #[test]
+    fn test_endpoints_refused_on_canary_and_prod() {
+        for env in ["canary", "prod"] {
+            let err = Config::from_lookup(lookup(&[("SS_ENV", env), ("SS_TEST_ENDPOINTS", "1")]))
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("SS_TEST_ENDPOINTS is not allowed"),
+                "{env}: {err}"
+            );
+        }
+    }
+
+    /// Fail closed: unset, empty and every near miss of "dev" refuse test endpoints. Matching is
+    /// exact and case sensitive (`Dev` is refused), so a typo never unlocks anything.
+    #[test]
+    fn test_endpoints_need_ss_env_to_be_exactly_dev() {
+        // Unset and empty parse, but test endpoints are refused with the plain message.
+        for set in [
+            &[("SS_TEST_ENDPOINTS", "1")][..],
+            &[("SS_ENV", ""), ("SS_TEST_ENDPOINTS", "1")][..],
+        ] {
+            let err = SsConfig::from_lookup(lookup(set)).unwrap_err();
+            assert!(
+                err.to_string().contains("SS_TEST_ENDPOINTS is not allowed"),
+                "{set:?}: {err}"
+            );
+        }
+        // Wrong spellings are a startup error, with or without the flag.
+        for bad in [
+            "production",
+            "staging",
+            "Dev",
+            "DEV",
+            "Canary",
+            " dev",
+            "dev ",
+            "development",
+        ] {
+            for flag in ["1", "0"] {
+                let err =
+                    SsConfig::from_lookup(lookup(&[("SS_ENV", bad), ("SS_TEST_ENDPOINTS", flag)]))
+                        .unwrap_err();
+                assert!(
+                    err.to_string().contains("SS_ENV must be exactly"),
+                    "{bad:?}/{flag}: {err}"
+                );
+            }
+            assert!(
+                Config::from_lookup(lookup(&[("SS_ENV", bad), ("SS_TEST_ENDPOINTS", "1")]))
+                    .is_err()
+            );
+        }
+        // Only an exact `dev` allows them.
+        let c = SsConfig::from_lookup(lookup(&[("SS_ENV", "dev"), ("SS_TEST_ENDPOINTS", "1")]))
+            .unwrap();
+        assert!(c.test_endpoints);
+        assert_eq!(c.env, SsEnv::Dev);
+    }
+
+    #[test]
+    fn ss_public_origin_is_a_bare_https_origin() {
+        const FROM: (&str, &str) = ("SS_MAIL_FROM", "Signal Story <no-reply@example.invalid>");
+        let ok = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "https://api.canary.signalstory.co.za"),
+            FROM,
+        ]))
+        .unwrap();
+        assert_eq!(
+            ok.public_origin.as_deref(),
+            Some("https://api.canary.signalstory.co.za")
+        );
+        let local = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "http://localhost:3000"),
+            FROM,
+        ]))
+        .unwrap();
+        assert_eq!(
+            local.public_origin.as_deref(),
+            Some("http://localhost:3000")
+        );
+        for bad in [
+            "http://api.signalstory.co.za",
+            "https://api.signalstory.co.za/",
+            "https://api.signalstory.co.za/path",
+            "https://api.signalstory.co.za?x=1",
+            "https://user:pw@api.signalstory.co.za",
+            "api.signalstory.co.za",
+        ] {
+            assert!(
+                SsConfig::from_lookup(lookup(&[("SS_PUBLIC_ORIGIN", bad), FROM])).is_err(),
+                "{bad}"
+            );
+        }
+        let unset = SsConfig::from_lookup(lookup(&[])).unwrap();
+        assert!(unset.public_origin.is_none());
+        assert!(unset.mail_from.is_none());
+    }
+
+    #[test]
+    fn ss_mail_sender_comes_only_from_config_and_fails_closed() {
+        let sender = "Signal Story <no-reply@example.invalid>";
+        // Mail on, sender missing: startup fails and the error names the variable.
+        for on in [
+            ("SS_PUBLIC_ORIGIN", "https://api.example.invalid"),
+            ("SS_BOOTSTRAP_RESEND_KEY", "re_secret_value"),
+        ] {
+            let err = SsConfig::from_lookup(lookup(&[on]))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("SS_MAIL_FROM"), "{err}");
+            assert!(!err.contains("re_secret_value"), "{err}");
+        }
+        // Mail on, sender given: kept exactly.
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "https://api.example.invalid"),
+            ("SS_MAIL_FROM", sender),
+        ]))
+        .unwrap();
+        assert_eq!(c.mail_from.as_deref(), Some(sender));
+        let bare =
+            SsConfig::from_lookup(lookup(&[("SS_MAIL_FROM", "no-reply@example.invalid")])).unwrap();
+        assert_eq!(bare.mail_from.as_deref(), Some("no-reply@example.invalid"));
+        // Malformed is refused, even with mail off.
+        for bad in [
+            "Signal Story",
+            "Signal Story <no-reply>",
+            "Signal Story <no-reply@example.invalid",
+            "Signal Story <a@b.invalid>>",
+            "<@example.invalid>",
+            "a@@example.invalid",
+            "a b@example.invalid",
+            "Sig\"nal <a@example.invalid>",
+            "Signal\nStory <a@example.invalid>",
+        ] {
+            assert!(
+                SsConfig::from_lookup(lookup(&[("SS_MAIL_FROM", bad)])).is_err(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ss_sign_in_without_the_account_key_refuses_to_start() {
+        let sender = ("SS_MAIL_FROM", "Signal Story <no-reply@example.invalid>");
+        let on = SsConfig::from_lookup(lookup(&[
+            ("SS_PUBLIC_ORIGIN", "https://api.example.invalid"),
+            sender,
+        ]))
+        .unwrap();
+        let off = SsConfig::from_lookup(lookup(&[])).unwrap();
+        let without_key = AccountConfig::test_config(None, None, vec![], None);
+        let with_key = AccountConfig::test_config(Some([7; 32]), None, vec![], None);
+
+        let err = ss_sign_in_needs_account_key(&on, &without_key)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("COLONY_ACCOUNT_KEK") && err.contains("SS_PUBLIC_ORIGIN"));
+        assert!(ss_sign_in_needs_account_key(&on, &with_key).is_ok());
+        assert!(ss_sign_in_needs_account_key(&off, &without_key).is_ok());
+    }
+
+    #[test]
+    fn ss_mail_key_is_never_printed() {
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_BOOTSTRAP_RESEND_KEY", "re_secret_value"),
+            ("SS_MAIL_FROM", "Signal Story <no-reply@example.invalid>"),
+        ]))
+        .unwrap();
+        assert_eq!(c.bootstrap_resend_key.as_deref(), Some("re_secret_value"));
+        assert!(!format!("{c:?}").contains("re_secret_value"));
+    }
+
+    #[test]
+    fn ss_env_helper_for_dev_or_canary_gates_is_exact() {
+        for (value, expected) in [
+            (None, SsEnv::Unset),
+            (Some("dev"), SsEnv::Dev),
+            (Some("canary"), SsEnv::Canary),
+            (Some("prod"), SsEnv::Prod),
+        ] {
+            let set: Vec<(&str, &str)> = value.map(|v| ("SS_ENV", v)).into_iter().collect();
+            let c = SsConfig::from_lookup(lookup(&set)).unwrap();
+            assert_eq!(c.env, expected);
+            assert_eq!(
+                c.env.is_dev_or_canary(),
+                matches!(expected, SsEnv::Dev | SsEnv::Canary)
+            );
+        }
+    }
+
+    /// There is one rule for "dev or canary", and two places that apply it: buzz-core's
+    /// `TestClockAllowed::check` (the clock witness, on raw text) and `SsEnv::is_dev_or_canary`
+    /// (every other gate). They must agree on every spelling, so neither can drift.
+    #[test]
+    fn clock_guard_and_ss_env_agree_on_dev_or_canary() {
+        for env in [
+            None,
+            Some(""),
+            Some("dev"),
+            Some("canary"),
+            Some("prod"),
+            Some("Dev"),
+            Some("DEV"),
+            Some("Canary"),
+            Some("production"),
+            Some("staging"),
+            Some("development"),
+        ] {
+            let clock_allowed = TestClockAllowed::check(env, Some("1")).is_ok();
+            let helper = SsEnv::parse(env).is_ok_and(SsEnv::is_dev_or_canary);
+            assert_eq!(clock_allowed, helper, "SS_ENV {env:?}");
+        }
+        // The clock guard trims whitespace and SsEnv does not; the whole configuration still
+        // refuses these spellings, because `SsConfig` is strict and runs on every start.
+        for env in [" dev", "dev ", " canary"] {
+            let err = Config::from_lookup(lookup(&[("SS_ENV", env)])).expect_err(env);
+            assert!(
+                err.to_string().contains("SS_ENV must be exactly"),
+                "{env}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn ss_config_defaults_and_flags() {
+        let c = SsConfig::from_lookup(lookup(&[])).expect("defaults");
+        assert_eq!(c.env, SsEnv::Unset, "unset is never dev");
+        assert!(!c.test_endpoints);
+        assert_eq!(c.migration_database_url, None);
+
+        for (value, expected) in [
+            ("1", true),
+            ("true", true),
+            ("0", false),
+            ("false", false),
+            ("", false),
+        ] {
+            let c =
+                SsConfig::from_lookup(lookup(&[("SS_ENV", "dev"), ("SS_TEST_ENDPOINTS", value)]))
+                    .unwrap_or_else(|e| panic!("{value:?}: {e}"));
+            assert_eq!(c.test_endpoints, expected, "{value:?}");
+        }
+        // Canary and prod are fine while the flag is off.
+        for env in ["canary", "prod"] {
+            let c = SsConfig::from_lookup(lookup(&[("SS_ENV", env), ("SS_TEST_ENDPOINTS", "0")]))
+                .expect("flag off");
+            assert!(!c.test_endpoints);
+        }
+        // An unreadable flag is a startup error, not a guess.
+        assert!(SsConfig::from_lookup(lookup(&[
+            ("SS_ENV", "dev"),
+            ("SS_TEST_ENDPOINTS", "maybe")
+        ]))
+        .is_err());
+    }
+
+    #[test]
+    fn ss_migration_database_url_is_trimmed_and_blank_means_unset() {
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_ENV", "dev"),
+            ("SS_MIGRATION_DATABASE_URL", "  postgres://owner@db/x  "),
+        ]))
+        .unwrap();
+        assert_eq!(
+            c.migration_database_url.as_deref(),
+            Some("postgres://owner@db/x")
+        );
+        let c = SsConfig::from_lookup(lookup(&[("SS_MIGRATION_DATABASE_URL", "   ")])).unwrap();
+        assert_eq!(c.migration_database_url, None);
+        // The URL is a credential: it must never show up in the Debug output.
+        let c = SsConfig::from_lookup(lookup(&[
+            ("SS_ENV", "canary"),
+            ("SS_MIGRATION_DATABASE_URL", "postgres://owner:secret@db/x"),
+        ]))
+        .unwrap();
+        assert!(!format!("{c:?}").contains("secret"));
+    }
+
+    /// An owner URL with no `SS_ENV` is a deploy that forgot the variable: refuse to start.
+    #[test]
+    fn owner_url_without_ss_env_is_refused() {
+        for env in [None, Some("")] {
+            let mut set = vec![("SS_MIGRATION_DATABASE_URL", "postgres://owner@db/x")];
+            if let Some(env) = env {
+                set.push(("SS_ENV", env));
+            }
+            let err = SsConfig::from_lookup(lookup(&set)).expect_err("must refuse");
+            assert!(err.to_string().contains("SS_ENV is not"), "{env:?}: {err}");
+            let err = Config::from_lookup(lookup(&set)).expect_err("Config must refuse too");
+            assert!(err.to_string().contains("SS_ENV is not"), "{env:?}: {err}");
+        }
+        // Setting the environment makes it fine, for each environment.
+        for env in ["dev", "canary", "prod"] {
+            SsConfig::from_lookup(lookup(&[
+                ("SS_ENV", env),
+                ("SS_MIGRATION_DATABASE_URL", "postgres://owner@db/x"),
+            ]))
+            .unwrap_or_else(|e| panic!("{env}: {e}"));
+        }
     }
 
     /// The case that matters: an operator who pinned the old flag to `false`

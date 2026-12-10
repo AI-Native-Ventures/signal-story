@@ -937,6 +937,16 @@ impl Db {
         self.read_pool.as_ref().unwrap_or(&self.pool)
     }
 
+    /// The writer pool, for Signal Story records whose functions take a transaction or executor
+    /// (see `store::ss_settings`).
+    ///
+    /// This is the writer only, never the replica: the replica carries no fence proof (see the
+    /// note on `read`). Signal Story reads and writes its own tables through the writer so a
+    /// change is visible to the next read.
+    pub fn ss_writer_pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     /// Whether a distinct read-replica pool is configured.
     pub fn has_read_pool(&self) -> bool {
         self.read_pool.is_some()
