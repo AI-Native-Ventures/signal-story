@@ -142,7 +142,7 @@ export function CofounderAccessScreen({
       {embedded ? null : (
         <AppTopChromePortal>
           <nav aria-label="Breadcrumb" className="cf2-breadcrumb">
-            <a href="#/company/map">Company</a>
+            <a href="#/team">Company</a>
             <span aria-hidden="true">/</span>
             <span aria-current="page">Access</span>
           </nav>

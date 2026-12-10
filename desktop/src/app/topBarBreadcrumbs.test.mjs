@@ -3,9 +3,8 @@ import test from "node:test";
 
 import { mapShellTrailForPath } from "./topBarBreadcrumbs.ts";
 
-test("map shell omits the trail on both company-map home routes", () => {
+test("map shell omits the trail on the home route", () => {
   assert.equal(mapShellTrailForPath("/"), null);
-  assert.equal(mapShellTrailForPath("/company/map"), null);
 });
 
 test("map shell maps screens to the company part and job from funcs.js", () => {

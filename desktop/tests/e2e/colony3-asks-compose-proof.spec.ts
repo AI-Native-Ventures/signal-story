@@ -4,7 +4,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { waitForAnimations } from "../helpers/animations";
 import {
   ASK_PEOPLE,
-  ASK_ROLE_PACKS,
   moneyBoardMock,
   openAsksBoard,
 } from "../helpers/colony3-asks-fixture";
@@ -214,48 +213,6 @@ test("AskEmpty: only member and invite dialog", async ({ page }) => {
     },
     dialog,
   );
-});
-
-test("AskHire: propose a hire", async ({ page }) => {
-  const ids = await openAsksBoard(page, {
-    route: "/#/asks/new",
-    threads: false,
-    extraThreads: [
-      {
-        key: "capacity",
-        channelName: "Operations",
-        title: "Team capacity",
-      },
-    ],
-    mock: { personas: ASK_ROLE_PACKS },
-  });
-  await page.goto(
-    `/#/asks/new?channelId=${REFERENCE_CHANNEL_IDS.operations}&threadRootEventId=${ids.capacity}`,
-  );
-  await page.getByRole("button", { name: /Hire proposal/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Propose a hire" }),
-  ).toBeVisible();
-  const recipient = page.getByLabel("Recipient");
-  await expect(recipient.locator("option")).not.toHaveCount(1, {
-    timeout: 10_000,
-  });
-  await recipient.selectOption(ASK_PEOPLE.noluthando.pubkey);
-  await page.getByLabel("Role pack").selectOption(ASK_ROLE_PACKS[0].id);
-  await page.getByLabel("Proposed name").fill("Compass");
-  await page.getByLabel("Job title").fill("Hospitality Researcher");
-  await page
-    .getByLabel("Reason", { exact: true })
-    .fill(
-      "Aya’s outreach list keeps growing. A researcher would qualify hospitality leads before they reach Sales, so Aya can focus on conversations.",
-    );
-  await page.getByLabel("Allowance period").selectOption("week");
-  await settle(page);
-  await shot(page, {
-    name: "AskHire",
-    board: "AskHire",
-    title: "Propose a hire",
-  });
 });
 
 test("AskMoney: adjust an allowance", async ({ page }) => {

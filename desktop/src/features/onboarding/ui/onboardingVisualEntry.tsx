@@ -40,15 +40,11 @@ const data: OnboardingSceneData = {
       : "We run social media for independent shops, mostly around Johannesburg.",
   harnessLabel: scene.startsWith("openrouter")
     ? "OpenCode"
-    : scene.startsWith("credits") ||
-        scene === "funding" ||
-        scene.startsWith("api-")
+    : scene === "funding" || scene.startsWith("api-")
       ? "Colony Agent"
       : "Claude Code",
   harnessStatus:
-    scene.startsWith("credits") ||
-    scene === "funding" ||
-    scene.startsWith("api-")
+    scene === "funding" || scene.startsWith("api-")
       ? "Included"
       : scene === "subscription-missing"
         ? "Not installed"

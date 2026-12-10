@@ -1,0 +1,19 @@
+/* Admin page behind a dialog: the nav beside a main area on the admin scrim. Wraps under the nav under 560, as AdminShell. */
+.ss-admin-scrim-shell {
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--ss-color-surface);
+  color: var(--ss-color-ink);
+  font-family: var(--ss-font-text);
+}
+
+.ss-admin-scrim-shell__main {
+  flex: 999 1 35rem;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 48px var(--ss-space-32);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: var(--ss-color-scrim-admin);
+}

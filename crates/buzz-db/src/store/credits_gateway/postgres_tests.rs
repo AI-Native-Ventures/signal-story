@@ -59,6 +59,17 @@ async fn extra_session(pool: &PgPool, account: Uuid, community: CommunityId, age
     id
 }
 
+/// Spend the global daily cap already counts today, from any earlier test that
+/// shares this database. The cap sums the whole deployment-global journal, so a
+/// test that sets a cap must offset it by this baseline (zero in a database of
+/// its own, as under the nextest wrapper) instead of assuming an empty journal.
+async fn spend_today(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT COALESCE(sum(COALESCE(charged_nanousd, reserved_nanousd)), 0)::bigint FROM account_ai_requests WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn aggregate_holds_allow_four_employees_and_block_fifth_and_other_debits() {
@@ -849,8 +860,9 @@ async fn free_ai_account_gets_a_session_per_device_beyond_the_regular_limit() {
 #[ignore = "requires Postgres"]
 async fn global_daily_cap_counts_holds_and_spend_refuses_new_inference_and_resets_at_utc_day() {
     let (db, pool, community, agent, ids) = fixture().await;
+    let baseline = spend_today(&pool).await;
     let policy = GatewayPolicy {
-        global_daily_cap_nanousd: Some(150_000_000),
+        global_daily_cap_nanousd: Some(baseline + 150_000_000),
         ..GatewayPolicy::default()
     };
     let sessions = [
@@ -917,8 +929,11 @@ async fn global_daily_cap_counts_holds_and_spend_refuses_new_inference_and_reset
     db.settle_credit_ai_request(requests[1], 100_000_000, false)
         .await
         .unwrap();
-    sqlx::query("UPDATE account_ai_requests SET created_at = created_at - interval '1 day'")
-        .execute(&pool)
+    sqlx::query(
+        "UPDATE account_ai_requests SET created_at = created_at - interval '1 day' WHERE account_id = $1",
+    )
+    .bind(ids[0])
+    .execute(&pool)
         .await
         .unwrap();
     assert_eq!(
@@ -970,10 +985,11 @@ async fn global_daily_cap_holds_under_concurrent_admissions_from_different_payer
         fixture()
     );
     let payers = [payers.0, payers.1, payers.2, payers.3, payers.4, payers.5];
-    // Two 100M holds fit under 250M; the other four must be refused even
-    // though each payer's own balance and row lock are independent.
+    let baseline = spend_today(&payers[0].1).await;
+    // Two 100M holds fit under 250M above that baseline; the other four must be
+    // refused even though each payer's own balance and row lock are independent.
     let policy = GatewayPolicy {
-        global_daily_cap_nanousd: Some(250_000_000),
+        global_daily_cap_nanousd: Some(baseline + 250_000_000),
         ..GatewayPolicy::default()
     };
     let digest = "a".repeat(64);

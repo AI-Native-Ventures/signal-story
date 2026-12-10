@@ -36,16 +36,6 @@ test("release installer config uses explicit platform targets and artifact label
   assert.equal(windows.artifactName, `Colony-\${version}-x64-UNSIGNED.\${ext}`);
   assert.deepEqual(windows.win.target, ["nsis"]);
   assert.equal(windows.win.verifyUpdateCodeSignature, false);
-
-  const linux = createInstallerConfig({
-    desktopPath: "/tmp/desktop",
-    platform: "linux",
-    arch: "x64",
-    version: "1.2.3",
-    signed: false,
-  });
-  assert.equal(linux.artifactName, `Colony-\${version}-x64-UNSIGNED.\${ext}`);
-  assert.deepEqual(linux.linux.target, ["AppImage"]);
 });
 
 test("release installer config rejects unsupported targets and invalid versions", () => {
@@ -53,8 +43,8 @@ test("release installer config rejects unsupported targets and invalid versions"
     () =>
       createInstallerConfig({
         desktopPath: "/tmp/desktop",
-        platform: "linux",
-        arch: "arm64",
+        platform: "freebsd",
+        arch: "x64",
         version: "1.2.3",
         signed: false,
       }),
@@ -64,8 +54,8 @@ test("release installer config rejects unsupported targets and invalid versions"
     () =>
       createInstallerConfig({
         desktopPath: "/tmp/desktop",
-        platform: "linux",
-        arch: "x64",
+        platform: "darwin",
+        arch: "arm64",
         version: "latest",
         signed: false,
       }),

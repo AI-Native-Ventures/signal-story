@@ -1,0 +1,10 @@
+{
+  "needsCount": 5,
+  "tiles": { "beingSetUp": 4, "waitingForClient": 2, "running": 7 },
+  "rows": [
+    { "id": "a-khaya-we-post", "initials": "KL", "business": "Khaya Locksmith", "addOn": "wePost", "step": "instagramMissing", "with": { "kind": "client" }, "since": "2 days", "action": "nudge" },
+    { "id": "a-mama-thandi-menu", "initials": "MT", "business": "Mama Thandi's Kitchen", "addOn": "menuOrders", "step": "waitingMenu", "with": { "kind": "client" }, "since": "1 day", "action": "nudge" },
+    { "id": "a-sbu-google-care", "initials": "SC", "business": "Sbu's Car Wash", "addOn": "googleCare", "step": "claimingGoogle", "with": { "kind": "named", "name": "Success" }, "since": "4 hours", "action": "open" },
+    { "id": "a-nomsa-support", "initials": "NB", "business": "Nomsa Beauty", "addOn": "personSupport", "step": "introduced", "introducedBy": "Thabo M.", "with": { "kind": "named", "name": "Thabo M." }, "since": "5 Dec", "action": "open" }
+  ]
+}

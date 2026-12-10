@@ -1,0 +1,9 @@
+/* Eyebrow: the eyebrow type role in the muted colour. */
+.ss-eyebrow {
+  margin: 0;
+  font-size: var(--ss-type-eyebrow-size);
+  font-weight: var(--ss-type-eyebrow-weight);
+  letter-spacing: var(--ss-type-eyebrow-tracking);
+  text-transform: var(--ss-type-eyebrow-transform);
+  color: var(--ss-color-muted);
+}

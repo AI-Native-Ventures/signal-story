@@ -1,7 +1,6 @@
 import type * as React from "react";
 
 import { MessageAuthorIdentity } from "@/features/messages/ui/MessageHeader";
-import { UserNameIndicators } from "@/features/user-status/ui/UserNameIndicators";
 
 type MessageAuthorWithIndicatorsProps = {
   authorName: string;
@@ -28,7 +27,6 @@ export function MessageAuthorWithIndicators({
       >
         {children}
       </MessageAuthorIdentity>
-      <UserNameIndicators pubkey={pubkey} />
     </span>
   );
 }

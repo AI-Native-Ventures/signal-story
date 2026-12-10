@@ -53,11 +53,11 @@ test("unknown category falls back to needs_action and warns", () => {
   assert.match(warnings[0], /unknown feed item category "mentions"/);
 });
 
-test("silences notifications from Huddle backing channels", () => {
-  const silentChannelIds = new Set(["active-huddle"]);
+test("silences notifications from silenced channels", () => {
+  const silentChannelIds = new Set(["silent-channel"]);
 
   assert.equal(
-    shouldPlayNotificationSound("active-huddle", silentChannelIds),
+    shouldPlayNotificationSound("silent-channel", silentChannelIds),
     false,
   );
   assert.equal(

@@ -192,41 +192,6 @@ test.describe("removed member escape", () => {
       .toBe("1");
   });
 
-  test("with two communities, Switch leaves the denied one for the other", async ({
-    page,
-  }) => {
-    await openAsRemovedMember(page, [COLONY, COLONY_AI]);
-    const screen = page.getByTestId("community-apply-error");
-
-    await expect(
-      screen.getByTestId("community-apply-error-message"),
-    ).toHaveText(
-      "Ask an owner or admin of Colony to add you. Share this account code with them.",
-    );
-    await expect(page.locator("body")).not.toContainText(RAW_RELAY_TEXT);
-
-    // The switch action is first and holds focus; Enter activates it.
-    const switchButton = screen.getByRole("button", {
-      name: "Switch community to Colony AI",
-    });
-    await expect(switchButton).toBeFocused();
-    await page.keyboard.press("Enter");
-
-    await expect(page.getByTestId("community-apply-error")).toHaveCount(0);
-    await expect(
-      page.getByTestId("sidebar-profile-avatar-button"),
-    ).toBeVisible();
-    await expect(
-      page.getByTestId(`community-rail-button-${COLONY_AI.id}`),
-    ).toHaveAttribute("aria-current", "true");
-    await expect
-      .poll(() => readStorage(page, "buzz-active-community-id"))
-      .toBe(COLONY_AI.id);
-    // The refusal belonged to Colony: it never follows the person to Colony AI.
-    await expect(page.getByTestId("sidebar-relay-error")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText(RAW_RELAY_TEXT);
-  });
-
   test("with two communities, Remove lands on the other community", async ({
     page,
   }) => {

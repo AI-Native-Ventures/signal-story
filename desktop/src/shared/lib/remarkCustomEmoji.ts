@@ -20,6 +20,12 @@ export type CustomEmoji = {
   url: string;
 };
 
+/**
+ * Signal Story has no community emoji palette. Composer and reaction code that
+ * once read one uses this stable empty set instead.
+ */
+export const NO_CUSTOM_EMOJI: CustomEmoji[] = [];
+
 type RemarkCustomEmojiOptions = {
   customEmoji?: CustomEmoji[];
 };

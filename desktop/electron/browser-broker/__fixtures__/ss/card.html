@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pay</title></head>
+<body>
+<form action="/pay" method="post">
+  <label for="n">Card number</label><input id="n" name="cardnumber" type="text" inputmode="numeric" autocomplete="cc-number">
+  <label for="e">Expiry</label><input id="e" name="exp" type="text" autocomplete="cc-exp" placeholder="MM / YY">
+  <label for="v">CVC</label><input id="v" name="cvc" type="text" autocomplete="cc-csc">
+  <button type="submit">Pay</button>
+</form>
+</body></html>

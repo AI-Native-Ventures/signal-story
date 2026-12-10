@@ -5,8 +5,8 @@ import { FirstRunHead } from "./FirstRunFrame";
 import { CheckIcon, TerminalIcon } from "./firstRunIcons";
 import type { OnboardingSceneData } from "./OnboardingSceneTypes";
 
-/** The three ways to run Scout, as radio cards in one group. */
-export type ConnectChoiceId = "own" | "colony" | "free";
+/** The two ways to run Scout, as radio cards in one group. */
+export type ConnectChoiceId = "own" | "colony";
 
 export function ConnectChoices({ children }: { children: React.ReactNode }) {
   return (
@@ -226,7 +226,7 @@ export function ConnectChoice({
   initial = "own",
 }: {
   data: OnboardingSceneData;
-  /** The card that starts selected (the OpenRouter and credits scenes start on Colony Agent). */
+  /** The card that starts selected (the OpenRouter scenes start on Colony Agent). */
   initial?: ConnectChoiceId;
 }) {
   const [choice, setChoice] = React.useState<ConnectChoiceId>(initial);
@@ -272,24 +272,12 @@ export function ConnectChoice({
           </RuntimeBox>
         </ConnectCard>
         <ConnectCard
-          chips={
-            <>
-              <ConnectChip>OpenRouter</ConnectChip>
-              <ConnectChip>Colony credits · Coming soon</ConnectChip>
-            </>
-          }
-          description="Runs inside Colony. Bring an OpenRouter key, or pay as you go with Colony credits."
+          chips={<ConnectChip>OpenRouter</ConnectChip>}
+          description="Runs inside Colony. Bring an OpenRouter key."
           id="colony"
           onSelect={() => setChoice("colony")}
           selected={choice === "colony"}
           title="Colony Agent"
-        />
-        <ConnectCard
-          description="Free AI on your computer. No account, no card."
-          id="free"
-          onSelect={() => setChoice("free")}
-          selected={choice === "free"}
-          title="Start free"
         />
       </ConnectChoices>
       <div className="c3fr-actions">

@@ -31,14 +31,8 @@ import { Route as moneyDotrevenueRouteImport } from "./routes/money.revenue";
 import { Route as moneyDotinvoicesRouteImport } from "./routes/money.invoices";
 import { Route as messagesDotnewRouteImport } from "./routes/messages.new";
 import { Route as listsDotlistIdRouteImport } from "./routes/lists.$listId";
-import { Route as hireDotsuccessRouteImport } from "./routes/hire.success";
-import { Route as hireDotrolesRouteImport } from "./routes/hire.roles";
-import { Route as hireDotrolePackRouteImport } from "./routes/hire.role-pack";
-import { Route as hireDotreviewRouteImport } from "./routes/hire.review";
-import { Route as hireDotconfigureRouteImport } from "./routes/hire.configure";
 import { Route as discoveryDotcampaignsRouteImport } from "./routes/discovery.campaigns";
 import { Route as companyDotweeklyReviewRouteImport } from "./routes/company.weekly-review";
-import { Route as companyDotmapRouteImport } from "./routes/company.map";
 import { Route as companyDotaccessRouteImport } from "./routes/company.access";
 import { Route as clientsDotclientIdRouteImport } from "./routes/clients.$clientId";
 import { Route as channelsDotchannelIdRouteImport } from "./routes/channels.$channelId";
@@ -54,7 +48,6 @@ import { Route as moneyDotrevenueDotinvoiceIdRouteImport } from "./routes/money.
 import { Route as moneyDotinvoiceDotinvoiceIdRouteImport } from "./routes/money.invoice.$invoiceId";
 import { Route as companyDotfunctionDotfunctionRouteImport } from "./routes/company.function.$function";
 import { Route as clientsDotrecordDotpartyIdRouteImport } from "./routes/clients.record.$partyId";
-import { Route as channelsDotpinsDotchannelIdRouteImport } from "./routes/channels.pins.$channelId";
 import { Route as asksDotchannelIdDotaskIdRouteImport } from "./routes/asks.$channelId.$askId";
 
 const todayRoute = todayRouteImport.update({
@@ -187,31 +180,6 @@ const listsDotlistIdRoute = listsDotlistIdRouteImport.update({
   path: "/lists/$listId",
   getParentRoute: () => rootRouteImport,
 } as any);
-const hireDotsuccessRoute = hireDotsuccessRouteImport.update({
-  id: "/hire/success",
-  path: "/hire/success",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const hireDotrolesRoute = hireDotrolesRouteImport.update({
-  id: "/hire/roles",
-  path: "/hire/roles",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const hireDotrolePackRoute = hireDotrolePackRouteImport.update({
-  id: "/hire/role-pack",
-  path: "/hire/role-pack",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const hireDotreviewRoute = hireDotreviewRouteImport.update({
-  id: "/hire/review",
-  path: "/hire/review",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const hireDotconfigureRoute = hireDotconfigureRouteImport.update({
-  id: "/hire/configure",
-  path: "/hire/configure",
-  getParentRoute: () => rootRouteImport,
-} as any);
 const discoveryDotcampaignsRoute = discoveryDotcampaignsRouteImport.update({
   id: "/discovery/campaigns",
   path: "/discovery/campaigns",
@@ -220,11 +188,6 @@ const discoveryDotcampaignsRoute = discoveryDotcampaignsRouteImport.update({
 const companyDotweeklyReviewRoute = companyDotweeklyReviewRouteImport.update({
   id: "/company/weekly-review",
   path: "/company/weekly-review",
-  getParentRoute: () => rootRouteImport,
-} as any);
-const companyDotmapRoute = companyDotmapRouteImport.update({
-  id: "/company/map",
-  path: "/company/map",
   getParentRoute: () => rootRouteImport,
 } as any);
 const companyDotaccessRoute = companyDotaccessRouteImport.update({
@@ -313,12 +276,6 @@ const clientsDotrecordDotpartyIdRoute =
     path: "/clients/record/$partyId",
     getParentRoute: () => rootRouteImport,
   } as any);
-const channelsDotpinsDotchannelIdRoute =
-  channelsDotpinsDotchannelIdRouteImport.update({
-    id: "/channels/pins/$channelId",
-    path: "/channels/pins/$channelId",
-    getParentRoute: () => rootRouteImport,
-  } as any);
 const asksDotchannelIdDotaskIdRoute =
   asksDotchannelIdDotaskIdRouteImport.update({
     id: "/asks/$channelId/$askId",
@@ -347,14 +304,8 @@ export interface FileRoutesByFullPath {
   "/channels/$channelId": typeof channelsDotchannelIdRoute;
   "/clients/$clientId": typeof clientsDotclientIdRoute;
   "/company/access": typeof companyDotaccessRoute;
-  "/company/map": typeof companyDotmapRoute;
   "/company/weekly-review": typeof companyDotweeklyReviewRoute;
   "/discovery/campaigns": typeof discoveryDotcampaignsRoute;
-  "/hire/configure": typeof hireDotconfigureRoute;
-  "/hire/review": typeof hireDotreviewRoute;
-  "/hire/role-pack": typeof hireDotrolePackRoute;
-  "/hire/roles": typeof hireDotrolesRoute;
-  "/hire/success": typeof hireDotsuccessRoute;
   "/lists/$listId": typeof listsDotlistIdRoute;
   "/messages/new": typeof messagesDotnewRoute;
   "/money/invoices": typeof moneyDotinvoicesRoute;
@@ -366,7 +317,6 @@ export interface FileRoutesByFullPath {
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
   "/asks/$channelId/$askId": typeof asksDotchannelIdDotaskIdRoute;
-  "/channels/pins/$channelId": typeof channelsDotpinsDotchannelIdRoute;
   "/clients/record/$partyId": typeof clientsDotrecordDotpartyIdRoute;
   "/company/function/$function": typeof companyDotfunctionDotfunctionRoute;
   "/money/invoice/$invoiceId": typeof moneyDotinvoiceDotinvoiceIdRoute;
@@ -400,14 +350,8 @@ export interface FileRoutesByTo {
   "/channels/$channelId": typeof channelsDotchannelIdRoute;
   "/clients/$clientId": typeof clientsDotclientIdRoute;
   "/company/access": typeof companyDotaccessRoute;
-  "/company/map": typeof companyDotmapRoute;
   "/company/weekly-review": typeof companyDotweeklyReviewRoute;
   "/discovery/campaigns": typeof discoveryDotcampaignsRoute;
-  "/hire/configure": typeof hireDotconfigureRoute;
-  "/hire/review": typeof hireDotreviewRoute;
-  "/hire/role-pack": typeof hireDotrolePackRoute;
-  "/hire/roles": typeof hireDotrolesRoute;
-  "/hire/success": typeof hireDotsuccessRoute;
   "/lists/$listId": typeof listsDotlistIdRoute;
   "/messages/new": typeof messagesDotnewRoute;
   "/money/invoices": typeof moneyDotinvoicesRoute;
@@ -419,7 +363,6 @@ export interface FileRoutesByTo {
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
   "/asks/$channelId/$askId": typeof asksDotchannelIdDotaskIdRoute;
-  "/channels/pins/$channelId": typeof channelsDotpinsDotchannelIdRoute;
   "/clients/record/$partyId": typeof clientsDotrecordDotpartyIdRoute;
   "/company/function/$function": typeof companyDotfunctionDotfunctionRoute;
   "/money/invoice/$invoiceId": typeof moneyDotinvoiceDotinvoiceIdRoute;
@@ -454,14 +397,8 @@ export interface FileRoutesById {
   "/channels/$channelId": typeof channelsDotchannelIdRoute;
   "/clients/$clientId": typeof clientsDotclientIdRoute;
   "/company/access": typeof companyDotaccessRoute;
-  "/company/map": typeof companyDotmapRoute;
   "/company/weekly-review": typeof companyDotweeklyReviewRoute;
   "/discovery/campaigns": typeof discoveryDotcampaignsRoute;
-  "/hire/configure": typeof hireDotconfigureRoute;
-  "/hire/review": typeof hireDotreviewRoute;
-  "/hire/role-pack": typeof hireDotrolePackRoute;
-  "/hire/roles": typeof hireDotrolesRoute;
-  "/hire/success": typeof hireDotsuccessRoute;
   "/lists/$listId": typeof listsDotlistIdRoute;
   "/messages/new": typeof messagesDotnewRoute;
   "/money/invoices": typeof moneyDotinvoicesRoute;
@@ -473,7 +410,6 @@ export interface FileRoutesById {
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
   "/asks/$channelId/$askId": typeof asksDotchannelIdDotaskIdRoute;
-  "/channels/pins/$channelId": typeof channelsDotpinsDotchannelIdRoute;
   "/clients/record/$partyId": typeof clientsDotrecordDotpartyIdRoute;
   "/company/function/$function": typeof companyDotfunctionDotfunctionRoute;
   "/money/invoice/$invoiceId": typeof moneyDotinvoiceDotinvoiceIdRoute;
@@ -509,14 +445,8 @@ export interface FileRouteTypes {
     | "/channels/$channelId"
     | "/clients/$clientId"
     | "/company/access"
-    | "/company/map"
     | "/company/weekly-review"
     | "/discovery/campaigns"
-    | "/hire/configure"
-    | "/hire/review"
-    | "/hire/role-pack"
-    | "/hire/roles"
-    | "/hire/success"
     | "/lists/$listId"
     | "/messages/new"
     | "/money/invoices"
@@ -528,7 +458,6 @@ export interface FileRouteTypes {
     | "/today/reviews-empty"
     | "/work/$workId"
     | "/asks/$channelId/$askId"
-    | "/channels/pins/$channelId"
     | "/clients/record/$partyId"
     | "/company/function/$function"
     | "/money/invoice/$invoiceId"
@@ -562,14 +491,8 @@ export interface FileRouteTypes {
     | "/channels/$channelId"
     | "/clients/$clientId"
     | "/company/access"
-    | "/company/map"
     | "/company/weekly-review"
     | "/discovery/campaigns"
-    | "/hire/configure"
-    | "/hire/review"
-    | "/hire/role-pack"
-    | "/hire/roles"
-    | "/hire/success"
     | "/lists/$listId"
     | "/messages/new"
     | "/money/invoices"
@@ -581,7 +504,6 @@ export interface FileRouteTypes {
     | "/today/reviews-empty"
     | "/work/$workId"
     | "/asks/$channelId/$askId"
-    | "/channels/pins/$channelId"
     | "/clients/record/$partyId"
     | "/company/function/$function"
     | "/money/invoice/$invoiceId"
@@ -615,14 +537,8 @@ export interface FileRouteTypes {
     | "/channels/$channelId"
     | "/clients/$clientId"
     | "/company/access"
-    | "/company/map"
     | "/company/weekly-review"
     | "/discovery/campaigns"
-    | "/hire/configure"
-    | "/hire/review"
-    | "/hire/role-pack"
-    | "/hire/roles"
-    | "/hire/success"
     | "/lists/$listId"
     | "/messages/new"
     | "/money/invoices"
@@ -634,7 +550,6 @@ export interface FileRouteTypes {
     | "/today/reviews-empty"
     | "/work/$workId"
     | "/asks/$channelId/$askId"
-    | "/channels/pins/$channelId"
     | "/clients/record/$partyId"
     | "/company/function/$function"
     | "/money/invoice/$invoiceId"
@@ -669,14 +584,8 @@ export interface RootRouteChildren {
   channelsDotchannelIdRoute: typeof channelsDotchannelIdRoute;
   clientsDotclientIdRoute: typeof clientsDotclientIdRoute;
   companyDotaccessRoute: typeof companyDotaccessRoute;
-  companyDotmapRoute: typeof companyDotmapRoute;
   companyDotweeklyReviewRoute: typeof companyDotweeklyReviewRoute;
   discoveryDotcampaignsRoute: typeof discoveryDotcampaignsRoute;
-  hireDotconfigureRoute: typeof hireDotconfigureRoute;
-  hireDotreviewRoute: typeof hireDotreviewRoute;
-  hireDotrolePackRoute: typeof hireDotrolePackRoute;
-  hireDotrolesRoute: typeof hireDotrolesRoute;
-  hireDotsuccessRoute: typeof hireDotsuccessRoute;
   listsDotlistIdRoute: typeof listsDotlistIdRoute;
   messagesDotnewRoute: typeof messagesDotnewRoute;
   moneyDotinvoicesRoute: typeof moneyDotinvoicesRoute;
@@ -688,7 +597,6 @@ export interface RootRouteChildren {
   todayDotreviewsEmptyRoute: typeof todayDotreviewsEmptyRoute;
   workDotworkIdRoute: typeof workDotworkIdRoute;
   asksDotchannelIdDotaskIdRoute: typeof asksDotchannelIdDotaskIdRoute;
-  channelsDotpinsDotchannelIdRoute: typeof channelsDotpinsDotchannelIdRoute;
   clientsDotrecordDotpartyIdRoute: typeof clientsDotrecordDotpartyIdRoute;
   companyDotfunctionDotfunctionRoute: typeof companyDotfunctionDotfunctionRoute;
   moneyDotinvoiceDotinvoiceIdRoute: typeof moneyDotinvoiceDotinvoiceIdRoute;
@@ -886,41 +794,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof listsDotlistIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/hire/success": {
-      id: "/hire/success";
-      path: "/hire/success";
-      fullPath: "/hire/success";
-      preLoaderRoute: typeof hireDotsuccessRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/hire/roles": {
-      id: "/hire/roles";
-      path: "/hire/roles";
-      fullPath: "/hire/roles";
-      preLoaderRoute: typeof hireDotrolesRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/hire/role-pack": {
-      id: "/hire/role-pack";
-      path: "/hire/role-pack";
-      fullPath: "/hire/role-pack";
-      preLoaderRoute: typeof hireDotrolePackRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/hire/review": {
-      id: "/hire/review";
-      path: "/hire/review";
-      fullPath: "/hire/review";
-      preLoaderRoute: typeof hireDotreviewRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/hire/configure": {
-      id: "/hire/configure";
-      path: "/hire/configure";
-      fullPath: "/hire/configure";
-      preLoaderRoute: typeof hireDotconfigureRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
     "/discovery/campaigns": {
       id: "/discovery/campaigns";
       path: "/discovery/campaigns";
@@ -933,13 +806,6 @@ declare module "@tanstack/react-router" {
       path: "/company/weekly-review";
       fullPath: "/company/weekly-review";
       preLoaderRoute: typeof companyDotweeklyReviewRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/company/map": {
-      id: "/company/map";
-      path: "/company/map";
-      fullPath: "/company/map";
-      preLoaderRoute: typeof companyDotmapRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/company/access": {
@@ -1047,13 +913,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof clientsDotrecordDotpartyIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
-    "/channels/pins/$channelId": {
-      id: "/channels/pins/$channelId";
-      path: "/channels/pins/$channelId";
-      fullPath: "/channels/pins/$channelId";
-      preLoaderRoute: typeof channelsDotpinsDotchannelIdRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
     "/asks/$channelId/$askId": {
       id: "/asks/$channelId/$askId";
       path: "/asks/$channelId/$askId";
@@ -1085,14 +944,8 @@ const rootRouteChildren: RootRouteChildren = {
   channelsDotchannelIdRoute: channelsDotchannelIdRoute,
   clientsDotclientIdRoute: clientsDotclientIdRoute,
   companyDotaccessRoute: companyDotaccessRoute,
-  companyDotmapRoute: companyDotmapRoute,
   companyDotweeklyReviewRoute: companyDotweeklyReviewRoute,
   discoveryDotcampaignsRoute: discoveryDotcampaignsRoute,
-  hireDotconfigureRoute: hireDotconfigureRoute,
-  hireDotreviewRoute: hireDotreviewRoute,
-  hireDotrolePackRoute: hireDotrolePackRoute,
-  hireDotrolesRoute: hireDotrolesRoute,
-  hireDotsuccessRoute: hireDotsuccessRoute,
   listsDotlistIdRoute: listsDotlistIdRoute,
   messagesDotnewRoute: messagesDotnewRoute,
   moneyDotinvoicesRoute: moneyDotinvoicesRoute,
@@ -1104,7 +957,6 @@ const rootRouteChildren: RootRouteChildren = {
   todayDotreviewsEmptyRoute: todayDotreviewsEmptyRoute,
   workDotworkIdRoute: workDotworkIdRoute,
   asksDotchannelIdDotaskIdRoute: asksDotchannelIdDotaskIdRoute,
-  channelsDotpinsDotchannelIdRoute: channelsDotpinsDotchannelIdRoute,
   clientsDotrecordDotpartyIdRoute: clientsDotrecordDotpartyIdRoute,
   companyDotfunctionDotfunctionRoute: companyDotfunctionDotfunctionRoute,
   moneyDotinvoiceDotinvoiceIdRoute: moneyDotinvoiceDotinvoiceIdRoute,
