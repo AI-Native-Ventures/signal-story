@@ -25,6 +25,8 @@ pub mod email;
 pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
+/// Leads: the list, one lead and adding one by hand.
+pub mod leads;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
 pub mod p3;
 /// Phase 6 (running lean): the empty module tree later server tasks fill, and its routes.
@@ -55,6 +57,8 @@ mod computers_postgres_tests;
 mod explain_postgres_tests;
 #[cfg(test)]
 mod invites_postgres_tests;
+#[cfg(test)]
+mod leads_postgres_tests;
 #[cfg(test)]
 mod p2_schema_postgres_tests;
 #[cfg(test)]
