@@ -14,13 +14,13 @@ export function runtimePaths({
   const nativeHost = env.COLONY_NATIVE_HOST
     ? env.COLONY_NATIVE_HOST
     : packaged
-      ? pathApi.join(resourcesPath, `colony-native-host${executableSuffix}`)
+      ? pathApi.join(resourcesPath, `signal-story-host${executableSuffix}`)
       : pathApi.join(
           appPath,
           "src-tauri",
           "target",
           "debug",
-          `colony-native-host${executableSuffix}`,
+          `signal-story-host${executableSuffix}`,
         );
 
   return {
@@ -39,7 +39,7 @@ export function runtimePaths({
 export function userDataPath({ appData, packaged, env = process.env }) {
   return (
     env.COLONY_ELECTRON_USER_DATA ||
-    path.join(appData, packaged ? "Colony Electron" : "Colony Electron Dev")
+    path.join(appData, packaged ? "Signal Story" : "Signal Story Dev")
   );
 }
 

@@ -32,13 +32,13 @@ test("an enabled host requires a driver", async () => {
   await assert.rejects(createBrowserAgentHost({ enabled: true }), /driver/u);
 });
 
-test("enabled host exports exactly the Colony ACP environment contract", async () => {
+test("enabled host exports exactly the Signal Story ACP environment contract", async () => {
   const { dir, socketPath } = tmpSocket();
   const driver = createFakePageDriver();
   const host = await createBrowserAgentHost({
     enabled: true,
     driver,
-    execPath: "/Applications/Colony.app/Contents/MacOS/Colony",
+    execPath: "/Applications/Signal Story.app/Contents/MacOS/Signal Story",
     scriptPath: "/x/mcp-server.mjs",
     socketPath,
     secret: "k".repeat(32),

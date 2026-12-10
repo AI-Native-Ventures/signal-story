@@ -20,7 +20,7 @@ export const GIT_BASH_REQUIRED_COPY =
 
 /** Shown instead when Colony can fetch its own shell tools on this PC. */
 export const SHELL_TOOLS_SETUP_COPY =
-  "Colony Agent needs a small set of shell tools on Windows. Colony can download them once (about 40 MB), with no admin prompt.";
+  "Signal Story Agent needs a small set of shell tools on Windows. Signal Story can download them once (about 40 MB), with no admin prompt.";
 
 /**
  * Colony can set up its own shell tools for the Colony Agent on this PC: bash

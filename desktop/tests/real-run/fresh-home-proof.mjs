@@ -1,7 +1,7 @@
 // Colony fresh-HOME packaged-app brand proof: Gate 1 of the buzz naming plan.
 //
 // Launches the packaged app (under the same keychain-deny sandbox as the earlier gates) with HOME
-// pointing at a THROWAWAY directory that holds no ~/.buzz and no ~/.colony, so the real user's
+// pointing at a THROWAWAY directory that holds no ~/.signal-story, ~/.buzz or ~/.colony, so the real user's
 // folders are never read or written. Signs up a disposable smoke account, creates a business,
 // connects Claude Code, then asks Scout seven things that make it use tools and name files and
 // commands. A page-side collector records every visible text on the chat, the agent session panel
@@ -159,8 +159,8 @@ await mkdir(userDataDir, { mode: 0o700 });
 await progress(`fresh HOME ${home}, profile ${privateDir}`);
 row(
   "H0",
-  "The throwaway HOME holds no ~/.buzz and no ~/.colony before launch",
-  homeVerdict({ before, after: [".colony"] }).status === "BLOCKED"
+  "The throwaway HOME holds no ~/.signal-story, ~/.buzz or ~/.colony before launch",
+  homeVerdict({ before, after: [".signal-story"] }).status === "BLOCKED"
     ? "BLOCKED"
     : "PASS",
   `Top-level entries before launch: ${before.join(", ") || "none"}`,
@@ -845,18 +845,18 @@ async function judgeAndWrite() {
   const hv = homeVerdict({ before, after });
   row(
     "H3",
-    "A fresh install created ~/.colony and did not create ~/.buzz",
+    "A fresh install created ~/.signal-story and did not create ~/.colony or ~/.buzz",
     hv.status,
     hv.detail,
   );
-  const colonyTree = after.includes(".colony")
-    ? await treeNames(path.join(home, ".colony"))
+  const colonyTree = after.includes(".signal-story")
+    ? await treeNames(path.join(home, ".signal-story"))
     : [];
   const logText = await readFile(hostLog, "utf8").catch(() => "");
   const nv = nestFolderVerdict(logText, home);
   row(
     "H4",
-    "The host logged the folder choice chosen=.colony reason=fresh-install under the throwaway HOME",
+    "The host logged the folder choice chosen=.signal-story reason=build-scoped under the throwaway HOME",
     nv.status,
     nv.detail,
   );
@@ -909,7 +909,7 @@ async function judgeAndWrite() {
         ? `${failingCount} failing findings across the surfaces, or the fresh install folder was wrong. See Findings and Checks.`
         : anyOpen
           ? "No failing finding, but at least one surface or check was never observed, so the gate is not proven."
-          : "No old name, pipe, flag or UUID on any surface, and the fresh install used ~/.colony.",
+          : "No old name, pipe, flag or UUID on any surface, and the fresh install used ~/.signal-story.",
     },
     version: info.version,
     app: APP,
@@ -920,7 +920,7 @@ async function judgeAndWrite() {
     surfaces,
     prompts: promptLog,
     method: [
-      `HOME was a throwaway directory (${home}) with no ~/.buzz and no ~/.colony; the real user's folders were denied by sandbox policy and never touched.`,
+      `HOME was a throwaway directory (${home}) with no ~/.signal-story, ~/.buzz or ~/.colony; the real user's folders were denied by sandbox policy and never touched.`,
       "The packaged app ran under the keychain-deny sandbox used by the earlier gates. No keychain was created, unlocked or modified.",
       "A page-side collector recorded every distinct visible text and the title, aria-label, aria-description and alt attributes every 150 ms plus on every DOM mutation.",
       "Plain surfaces fail on the old name in any case, pipes, command flags, UUIDs and redirects. The Show details popover and the expanded transcript are opt-in raw text and fail only on the old name.",

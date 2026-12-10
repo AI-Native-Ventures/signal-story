@@ -121,7 +121,7 @@ for (const viewport of [
   });
 }
 
-test("bundled Colony Agent is its own path, not a setup card", async ({
+test("bundled Signal Story Agent is its own path, not a setup card", async ({
   page,
 }) => {
   await openR17ConnectionSetup(page, {
@@ -132,7 +132,9 @@ test("bundled Colony Agent is its own path, not a setup card", async ({
   await expect(
     page.getByTestId("onboarding-connect-runtime-buzz-agent"),
   ).toHaveCount(0);
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
   const colonyAgent = page.getByTestId("onboarding-colony-agent");
   await expect(colonyAgent).toBeVisible();
   await expect(

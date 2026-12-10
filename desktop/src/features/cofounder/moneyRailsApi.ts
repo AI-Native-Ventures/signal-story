@@ -327,7 +327,7 @@ function normalizePaymentLink(
     statusDetail:
       statusDetail ??
       (paymentStatus === "reported"
-        ? "Notice came in, but Colony has no verified match."
+        ? "Notice came in, but Signal Story has no verified match."
         : null),
     providerReference,
     approvedHeadEventId:

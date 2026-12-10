@@ -8,14 +8,14 @@
  * name can change without moving anyone's data. `branding.test.mjs` pins both
  * halves.
  */
-export const APP_NAME = "Colony";
+export const APP_NAME = "Signal Story";
 
 /**
  * Windows groups taskbar buttons and attributes toasts by this ID. The
  * installer shortcut carries the same ID (the electron-builder `appId`), so
- * without it a running Colony is shown as "electron.app.Colony".
+ * without it a running Signal Story is shown as "electron.app.SignalStory".
  */
-export const WINDOWS_APP_USER_MODEL_ID = "xyz.block.buzz.app.electron";
+export const WINDOWS_APP_USER_MODEL_ID = "za.co.signalstory.admin.electron";
 
 /** Name the app everywhere the OS asks Electron for it. Call before ready. */
 export function applyAppBranding(app, { platform = process.platform } = {}) {

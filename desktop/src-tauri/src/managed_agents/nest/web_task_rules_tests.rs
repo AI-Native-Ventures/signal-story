@@ -24,7 +24,7 @@ fn cli_skill_ends_with_the_shared_rules() {
 #[test]
 fn fresh_nest_skill_carries_the_rules_in_every_harness_folder() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     let canonical = fs::read_to_string(root.join(CANONICAL_SKILL_DIR).join("SKILL.md")).unwrap();
@@ -45,7 +45,7 @@ fn fresh_nest_skill_carries_the_rules_in_every_harness_folder() {
 #[test]
 fn skill_written_by_the_previous_release_is_regenerated_with_the_rules() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What 1.0.6 left on disk: the skill without the rules, at version 7.
@@ -65,7 +65,7 @@ fn skill_written_by_the_previous_release_is_regenerated_with_the_rules() {
 #[test]
 fn managed_agents_md_section_carries_the_rules() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
     let agents_md = root.join("AGENTS.md");
 

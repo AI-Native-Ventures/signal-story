@@ -25,7 +25,7 @@ const AUTH_COMPLETE_HTML: &str = r#"<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Colony authentication complete</title>
+  <title>Signal Story authentication complete</title>
   <style>
     :root {
       color-scheme: light;
@@ -117,7 +117,7 @@ const AUTH_COMPLETE_HTML: &str = r#"<!doctype html>
 </head>
 <body>
   <main>
-    <svg class="bee" viewBox="0 0 466 309" role="img" aria-label="Colony">
+    <svg class="bee" viewBox="0 0 466 309" role="img" aria-label="Signal Story">
       <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="14">
         <path d="M198 201Q176 230 163 265 M229 211Q226 243 232 274 M259 190Q281 221 296 252 M327 114Q340 82 371 74 M343 126Q367 106 395 105"/>
       </g>
@@ -127,7 +127,7 @@ const AUTH_COMPLETE_HTML: &str = r#"<!doctype html>
     </svg>
     <div class="eyebrow">Authentication complete</div>
     <h1>You&rsquo;re signed in.</h1>
-    <p>You can close this window and return to Colony.</p>
+    <p>You can close this window and return to Signal Story.</p>
   </main>
 </body>
 </html>"#;
@@ -640,12 +640,12 @@ mod tests {
     #[test]
     fn auth_complete_page_uses_buzz_brand() {
         for expected in [
-            "<title>Colony authentication complete</title>",
+            "<title>Signal Story authentication complete</title>",
             "#d7d72e",
             "#231e1e",
             "#d7e7f6",
-            "aria-label=\"Colony\"",
-            "return to Colony",
+            "aria-label=\"Signal Story\"",
+            "return to Signal Story",
         ] {
             assert!(
                 AUTH_COMPLETE_HTML.contains(expected),

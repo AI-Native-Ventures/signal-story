@@ -350,17 +350,17 @@ async function createFourCityCampaign(
   await chooseByKeyboard(input, LOCATIONS[0].label);
   await chooseByPointer(dialog, input, LOCATIONS[1].label);
   await expect(queueHint).toHaveText(
-    "One campaign per city. Colony searches them at the same time, so you can close this and come back.",
+    "One campaign per city. Signal Story searches them at the same time, so you can close this and come back.",
   );
   await chooseByKeyboard(input, LOCATIONS[2].label);
   await expect(queueHint).toHaveText(
-    "One campaign per city. Colony searches them at the same time, so you can close this and come back.",
+    "One campaign per city. Signal Story searches them at the same time, so you can close this and come back.",
   );
   await expect(chips).toContainText("Durban");
   await chooseByPointer(dialog, input, LOCATIONS[3].label);
   await expect(chips).toContainText("Pretoria");
   await expect(queueHint).toHaveText(
-    "One campaign per city. Colony searches 3 at a time, so you can close this and come back.",
+    "One campaign per city. Signal Story searches 3 at a time, so you can close this and come back.",
   );
   await dialog.getByRole("button", { name: "Remove Pretoria" }).click();
   await expect(chips).not.toContainText("Pretoria");

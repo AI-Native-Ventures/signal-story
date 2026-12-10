@@ -34,11 +34,11 @@ fn failure(
         success: false,
         stdout: String::new(),
         stderr: format!(
-            "The installer finished, but Colony still could not use {runtime_id} (observed: {observed})."
+            "The installer finished, but Signal Story still could not use {runtime_id} (observed: {observed})."
         ),
         exit_code: None,
         hint: Some(
-            "Colony requires the vendor CLI executable, not only its desktop app. If the CLI was installed while Colony was open, restart Colony and check again."
+            "Signal Story requires the vendor CLI executable, not only its desktop app. If the CLI was installed while Signal Story was open, restart Signal Story and check again."
                 .to_string(),
         ),
     })

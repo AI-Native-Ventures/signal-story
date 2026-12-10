@@ -78,7 +78,36 @@ test("sandbox policy confines legacy stores without suppressing code-signing ser
   assert.match(policy, /Library\/Keychains/u);
   assert.match(policy, /Users\/test\/\.buzz/u);
   assert.doesNotMatch(policy, /security\|Security/u);
-  assert.match(nativeDir, /xyz\.block\.buzz\.app\.electron\.[a-f0-9]{16}$/u);
+  assert.match(
+    nativeDir,
+    /za\.co\.signalstory\.admin\.electron\.[a-f0-9]{16}$/u,
+  );
+});
+
+test("sandbox policy denies the Signal Story stores as well as the old ones", () => {
+  const { policy } = sandboxPolicy(
+    "/private/profile",
+    "/private/probe",
+    "/Users/test",
+  );
+  const support = "/Users/test/Library/Application Support";
+  for (const denied of [
+    "/Users/test/.signal-story",
+    "/Users/test/.signal-story-dev",
+    `${support}/za.co.signalstory.admin`,
+    `${support}/za.co.signalstory.admin.dev`,
+    `${support}/Signal Story`,
+    `${support}/Signal Story Dev`,
+    "/Users/test/.colony",
+    "/Users/test/.buzz",
+    `${support}/xyz.block.buzz.app`,
+    `${support}/Colony Electron`,
+  ]) {
+    assert.ok(
+      policy.includes(`(subpath ${JSON.stringify(denied)})`),
+      `${denied} is not denied`,
+    );
+  }
 });
 
 test("redaction removes signing formats, authorization and common tokens", () => {

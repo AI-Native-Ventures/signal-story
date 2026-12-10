@@ -42,7 +42,7 @@ test("last activity reads as today, yesterday or a dated day", () => {
 test("providers read by their names and unknown ids as typed", () => {
   assert.equal(providerName("openai"), "OpenAI");
   assert.equal(providerName("Anthropic"), "Anthropic");
-  assert.equal(providerName("relay-mesh"), "Colony shared compute");
+  assert.equal(providerName("relay-mesh"), "Signal Story shared compute");
   assert.equal(providerName("acme"), "acme");
 });
 

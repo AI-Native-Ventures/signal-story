@@ -154,7 +154,7 @@ async function verifyMacBundle(appBundlePath) {
   const colonyIcon = await readFile(path.join(iconsDir, "icon.icns"));
   if (!bundleIcon?.equals(colonyIcon)) {
     throw new Error(
-      "The macOS app does not carry the Colony icon (it would show the default Electron icon).",
+      "The macOS app does not carry the Signal Story icon (it would show the default Electron icon).",
     );
   }
 }
@@ -304,7 +304,7 @@ try {
   if (process.env.COLONY_ELECTRON_RELEASE === "1") {
     const updateConfig = [
       "provider: generic",
-      'url: "https://github.com/AI-Native-Ventures/colony-ai/releases/latest/download/"',
+      'url: "https://github.com/AI-Native-Ventures/signal-story/releases/latest/download/"',
       ...(releaseCapabilities.publisherName
         ? [
             "publisherName:",

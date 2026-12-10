@@ -417,6 +417,17 @@ mod tests {
         // keys, which have none here on purpose: those keys are saved only through the batch
         // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
         // The test goes by key, not area: `support` holds keys of both Phase 3 and Phase 5.
+        // A Phase 6 key gets exactly the permission Phase 6 gives it, whatever area arm it could
+        // also match: a future key in `support.` or `notices.` must not take Phase 3's arm.
+        for def in buzz_core::ss::p6::settings::p6_defs() {
+            assert_eq!(
+                permission_for(&def),
+                buzz_core::ss::p6::settings::p6_permission(def.key),
+                "{}",
+                def.key
+            );
+            assert!(permission_for(&def).is_some(), "{}", def.key);
+        }
         assert!(asks("support.answer_within_hours").is_some());
         assert_eq!(asks("support.pay_cents"), None);
         for def in registry::defs() {

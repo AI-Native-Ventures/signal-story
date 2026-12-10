@@ -188,7 +188,7 @@ function InviteLinkForm({
               setAddress(event.currentTarget.value);
               setError(null);
             }}
-            placeholder="yourteam.colony.example"
+            placeholder="yourteam.example.com"
             required
             spellCheck={false}
             value={address}

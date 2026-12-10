@@ -19,10 +19,10 @@ import { fileURLToPath } from "node:url";
 import { RUNTIME_MARKS } from "./HarnessMarks.tsx";
 import { PRESET_LOGOS, getRuntimeDisplayLabel } from "./RuntimeIcon.tsx";
 
-test("bundled runtime uses the Colony Agent label", () => {
+test("bundled runtime uses the Signal Story Agent label", () => {
   assert.equal(
-    getRuntimeDisplayLabel({ id: "buzz-agent", label: "Buzz Agent" }),
-    "Colony Agent",
+    getRuntimeDisplayLabel({ id: "buzz-agent", label: "Signal Story Agent" }),
+    "Signal Story Agent",
   );
 });
 

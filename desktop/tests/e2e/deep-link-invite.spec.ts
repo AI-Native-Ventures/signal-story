@@ -137,7 +137,7 @@ test("add-community deep link starts onboarding when no community is configured"
     0,
   );
   await expect(
-    page.getByRole("heading", { name: "Your Colony isn’t ready yet." }),
+    page.getByRole("heading", { name: "Your Signal Story isn’t ready yet." }),
   ).toBeVisible();
   await expect
     .poll(() =>

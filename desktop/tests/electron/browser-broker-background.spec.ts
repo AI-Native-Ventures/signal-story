@@ -220,7 +220,7 @@ test("real Electron background: an agent's tab that was never shown, shown then 
 });
 
 for (const state of ["hidden", "minimized"] as const) {
-  test(`real Electron background: with the Colony window ${state}, an agent still reads, clicks, types, scrolls and takes a screenshot`, async () => {
+  test(`real Electron background: with the Signal Story window ${state}, an agent still reads, clicks, types, scrolls and takes a screenshot`, async () => {
     test.setTimeout(180_000);
     const run = await fixture();
     try {

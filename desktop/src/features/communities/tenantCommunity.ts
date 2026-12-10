@@ -28,7 +28,7 @@ export type TenantCommunityId = string & {
 };
 
 export const TENANT_COMMUNITY_UNKNOWN_MESSAGE =
-  "Colony could not confirm which business this is. Check your connection and try again.";
+  "Signal Story could not confirm which business this is. Check your connection and try again.";
 
 export class TenantCommunityUnknownError extends Error {
   constructor() {

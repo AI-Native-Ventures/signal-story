@@ -89,7 +89,7 @@ function NumberChoice({
   const noteId = `${id}-note`;
   const errorId = `${id}-error`;
   const note = inColony
-    ? "In Colony"
+    ? "In Signal Story"
     : !number.ready
       ? "Finish setup in Meta"
       : null;
@@ -360,7 +360,8 @@ export function WhatsAppAddNumbersDialog({
             } else {
               nextErrors.set(
                 rowKey(row),
-                result?.message ?? "Colony could not connect this number.",
+                result?.message ??
+                  "Signal Story could not connect this number.",
               );
             }
           }
@@ -372,7 +373,7 @@ export function WhatsAppAddNumbersDialog({
           const message =
             error instanceof Error
               ? error.message
-              : "Colony could not connect these numbers.";
+              : "Signal Story could not connect these numbers.";
           for (const row of accountRows) nextErrors.set(rowKey(row), message);
         }
       }
@@ -425,7 +426,8 @@ export function WhatsAppAddNumbersDialog({
         <div className="c3wa-root c3wa-add-numbers">
           <DialogTitle className="c3wa-add-title">Add numbers</DialogTitle>
           <DialogDescription className="c3wa-sr-only">
-            Choose the WhatsApp numbers from Meta that Colony should send from.
+            Choose the WhatsApp numbers from Meta that Signal Story should send
+            from.
           </DialogDescription>
           {loading ? (
             <p aria-busy="true" className="c3wa-add-status" role="status">
@@ -524,7 +526,7 @@ export function WhatsAppAddNumbersDialog({
                   data-testid="wa-add-key"
                   id="wa-add-key"
                   onChange={(event) => setKeyDraft(event.currentTarget.value)}
-                  placeholder="Only if Colony's key cannot see it"
+                  placeholder="Only if Signal Story's key cannot see it"
                   type="password"
                   value={keyDraft}
                 />
