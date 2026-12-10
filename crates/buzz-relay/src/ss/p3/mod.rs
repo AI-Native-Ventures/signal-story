@@ -24,6 +24,8 @@ use crate::state::AppState;
 
 /// The owner portal: its host, static app and live events.
 pub mod portal;
+/// Laptop takeover: placements, the generation fence and the takeover tick.
+pub mod takeover;
 
 /// Why a worker tick failed. Plain text: the scheduler logs it and tries again next tick.
 pub type WorkerError = String;
@@ -80,7 +82,7 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
 
 /// Every Phase 3 background job. Each task adds one line.
 pub fn workers() -> Vec<Worker> {
-    Vec::new()
+    vec![takeover::scheduler::worker()]
 }
 
 #[cfg(test)]

@@ -4983,3 +4983,25 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1206: ss agent placements (Phase 3, laptop takeover). The app role's REVOKEs and the
+-- operator-global seed rows are in scripts/reconcile-schema-after-pgschema.sql.
+CREATE TABLE ss_agent_placements (
+    agent        TEXT        NOT NULL REFERENCES ss_agents(slug),
+    generation   BIGINT      NOT NULL CHECK (generation >= 2),
+    computer_id  UUID        NOT NULL REFERENCES ss_computers(id),
+    lease_until  TIMESTAMPTZ NOT NULL,
+    reason       TEXT        NOT NULL CHECK (reason IN ('takeover', 'giveback')),
+    changed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (agent, generation)
+);
+
+CREATE TABLE ss_computer_presence (
+    computer_id   UUID        PRIMARY KEY REFERENCES ss_computers(id),
+    seen_at       TIMESTAMPTZ NOT NULL,
+    online_since  TIMESTAMPTZ NOT NULL
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_placements',  'Signal Story is a single community; which computer runs the seven agents, with its generation'),
+    ('ss_computer_presence', 'Signal Story is a single community; how long each computer has been online without a gap');

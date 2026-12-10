@@ -361,8 +361,12 @@ async fn heartbeat(
     // The computer is back: its offline alert (if one is open) is cleared.
     clear_offline_alert(&mut tx, id).await?;
     let seconds = int_setting(&mut tx, HEARTBEAT_KEY).await?;
+    // Laptop takeover (P3-T32): note that this computer is online and hand it its own placements.
+    let placements = super::p3::takeover::api::on_heartbeat(&mut tx, id, seconds).await?;
     tx.commit().await?;
-    Ok(Json(json!({ "heartbeatSeconds": seconds })))
+    Ok(Json(
+        json!({ "heartbeatSeconds": seconds, "placements": placements }),
+    ))
 }
 
 // ---- list -----------------------------------------------------------------------------------
