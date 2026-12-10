@@ -4983,3 +4983,88 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1500: ss channels.
+CREATE TABLE ss_channels (
+    slug         TEXT        PRIMARY KEY
+                 CONSTRAINT ss_channels_slug_length CHECK (char_length(slug) BETWEEN 1 AND 64)
+                 CONSTRAINT ss_channels_slug_shape CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    name         TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 60),
+    purpose      TEXT        NOT NULL DEFAULT '' CHECK (char_length(purpose) <= 280),
+    is_default   BOOLEAN     NOT NULL DEFAULT false,
+    position     INTEGER     NOT NULL CHECK (position >= 1),
+    created_by   UUID        REFERENCES ss_admins (id),
+    archived_at  TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Board order, and no two channels in the same place.
+CREATE UNIQUE INDEX ss_channels_position_idx ON ss_channels (position);
+-- A name is taken whatever its case (the slug is already unique as the primary key).
+CREATE UNIQUE INDEX ss_channels_name_idx ON ss_channels (lower(btrim(name)));
+
+CREATE TABLE ss_channel_agents (
+    channel_slug  TEXT        NOT NULL REFERENCES ss_channels (slug),
+    agent_slug    TEXT        NOT NULL CHECK (char_length(agent_slug) BETWEEN 1 AND 32),
+    PRIMARY KEY (channel_slug, agent_slug)
+);
+
+-- "May this agent post in that channel?" starts from the agent.
+CREATE INDEX ss_channel_agents_agent_idx ON ss_channel_agents (agent_slug, channel_slug);
+
+CREATE TABLE ss_channel_post_rules (
+    channel_slug     TEXT    PRIMARY KEY REFERENCES ss_channels (slug),
+    on_start         BOOLEAN NOT NULL DEFAULT true,
+    on_needs_person  BOOLEAN NOT NULL DEFAULT true,
+    on_finished      BOOLEAN NOT NULL DEFAULT true
+);
+
+CREATE TABLE ss_channel_admin_prefs (
+    channel_slug  TEXT        NOT NULL REFERENCES ss_channels (slug),
+    admin_id      UUID        NOT NULL REFERENCES ss_admins (id),
+    notify        TEXT        NOT NULL CHECK (notify IN ('named', 'every_thread', 'never')),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (channel_slug, admin_id)
+);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_channels',            'Signal Story single community: the registry of channels'),
+    ('ss_channel_agents',      'Signal Story single community: which agents are in which channel'),
+    ('ss_channel_post_rules',  'Signal Story single community: when agents post in a channel'),
+    ('ss_channel_admin_prefs', 'Signal Story single community: how much each admin hears about a channel');
+
+-- The seven default channels, in board order. Nothing but these seven is seeded.
+INSERT INTO ss_channels (slug, name, purpose, is_default, position) VALUES
+    ('today',         'today',         'What needs doing today.',               true, 1),
+    ('outreach',      'outreach',      'Finding and writing to new businesses.', true, 2),
+    ('previews',      'previews',      'Previews being built and checked.',      true, 3),
+    ('going-live',    'going-live',    'Sites going live.',                      true, 4),
+    ('posts',         'posts',         'Posts for clients.',                     true, 5),
+    ('money',         'money',         'Payments, refunds and the books.',       true, 6),
+    ('entrepreneurs', 'entrepreneurs', 'Entrepreneurs and their clients.',       true, 7);
+
+INSERT INTO ss_channel_post_rules (channel_slug)
+SELECT slug FROM ss_channels;
+
+INSERT INTO ss_channel_agents (channel_slug, agent_slug) VALUES
+    ('today',         'designer'),
+    ('today',         'publisher'),
+    ('today',         'success'),
+    ('today',         'bookkeeper'),
+    ('today',         'scout'),
+    ('today',         'messenger'),
+    ('today',         'support'),
+    ('outreach',      'scout'),
+    ('outreach',      'messenger'),
+    ('previews',      'designer'),
+    ('previews',      'scout'),
+    ('previews',      'support'),
+    ('going-live',    'designer'),
+    ('going-live',    'success'),
+    ('posts',         'publisher'),
+    ('posts',         'success'),
+    ('money',         'bookkeeper'),
+    ('money',         'support'),
+    ('entrepreneurs', 'support'),
+    ('entrepreneurs', 'success');

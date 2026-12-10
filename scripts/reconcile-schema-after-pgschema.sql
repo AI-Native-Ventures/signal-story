@@ -1117,3 +1117,87 @@ BEGIN
         RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story Phase 6 channels (migration 1500): pgschema does not run seed
+-- DML and does not carry grants or REVOKEs. This block states the end state the migrations leave,
+-- and is safe to run again.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_channels',            'Signal Story single community: the registry of channels'),
+    ('ss_channel_agents',      'Signal Story single community: which agents are in which channel'),
+    ('ss_channel_post_rules',  'Signal Story single community: when agents post in a channel'),
+    ('ss_channel_admin_prefs', 'Signal Story single community: how much each admin hears about a channel')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- The seven default channels, in board order, each with its default agents and post rules.
+INSERT INTO ss_channels (slug, name, purpose, is_default, position) VALUES
+    ('today',         'today',         'What needs doing today.',               true, 1),
+    ('outreach',      'outreach',      'Finding and writing to new businesses.', true, 2),
+    ('previews',      'previews',      'Previews being built and checked.',      true, 3),
+    ('going-live',    'going-live',    'Sites going live.',                      true, 4),
+    ('posts',         'posts',         'Posts for clients.',                     true, 5),
+    ('money',         'money',         'Payments, refunds and the books.',       true, 6),
+    ('entrepreneurs', 'entrepreneurs', 'Entrepreneurs and their clients.',       true, 7)
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO ss_channel_post_rules (channel_slug)
+SELECT slug FROM ss_channels WHERE is_default
+ON CONFLICT (channel_slug) DO NOTHING;
+
+INSERT INTO ss_channel_agents (channel_slug, agent_slug) VALUES
+    ('today',         'designer'),
+    ('today',         'publisher'),
+    ('today',         'success'),
+    ('today',         'bookkeeper'),
+    ('today',         'scout'),
+    ('today',         'messenger'),
+    ('today',         'support'),
+    ('outreach',      'scout'),
+    ('outreach',      'messenger'),
+    ('previews',      'designer'),
+    ('previews',      'scout'),
+    ('previews',      'support'),
+    ('going-live',    'designer'),
+    ('going-live',    'success'),
+    ('posts',         'publisher'),
+    ('posts',         'success'),
+    ('money',         'bookkeeper'),
+    ('money',         'support'),
+    ('entrepreneurs', 'support'),
+    ('entrepreneurs', 'success')
+ON CONFLICT (channel_slug, agent_slug) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+            ss_channels, ss_channel_agents, ss_channel_post_rules, ss_channel_admin_prefs
+        TO ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_channels FROM ss_app;
+        REVOKE TRUNCATE ON TABLE ss_channel_agents FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_channel_post_rules, ss_channel_admin_prefs FROM ss_app;
+    END IF;
+END $$;
+
+-- Catalog assertions: the seven channels are in board order with their agents, the case-blind
+-- name index exists, and the app role keeps no DELETE on the channel registry.
+DO $$
+BEGIN
+    IF (SELECT string_agg(slug, ',' ORDER BY position) FROM ss_channels WHERE is_default)
+       IS DISTINCT FROM 'today,outreach,previews,going-live,posts,money,entrepreneurs' THEN
+        RAISE EXCEPTION 'the seven default channels must be seeded in board order after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM ss_channel_agents) < 20 THEN
+        RAISE EXCEPTION 'the default channel agents must be seeded after pgschema apply';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'ss_channels' AND indexname = 'ss_channels_name_idx'
+          AND indexdef LIKE 'CREATE UNIQUE INDEX%lower(btrim(name))%'
+    ) THEN
+        RAISE EXCEPTION 'ss_channels must have its case-blind unique name index after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app')
+       AND has_table_privilege('ss_app', 'public.ss_channels', 'DELETE') THEN
+        RAISE EXCEPTION 'ss_app must not be able to DELETE channels after pgschema apply';
+    END IF;
+END $$;
