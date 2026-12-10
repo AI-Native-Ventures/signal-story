@@ -512,6 +512,10 @@
       "trail": "Entrepreneurs"
     },
     "entrepreneurs": {
+      "format": {
+        "dayMonth": "{day} {month}",
+        "monthYear": "{month} {year}"
+      },
       "oneIn": "1 in {n}",
       "pager": {
         "next": "Next",

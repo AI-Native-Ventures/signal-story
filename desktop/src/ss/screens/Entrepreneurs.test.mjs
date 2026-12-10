@@ -479,6 +479,31 @@ test("the money helpers write whole cents and days without a clock", async () =>
   assert.equal(f.monthYear("2026-12"), "December 2026");
   assert.equal(f.monthName("2026-12-01"), "December");
   assert.equal(f.day("soon"), "soon");
+  // Every month, read from the locale (English now), long and short.
+  const long = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
+  long.forEach((name, i) => {
+    const mm = String(i + 1).padStart(2, "0");
+    assert.equal(f.monthName(`2026-${mm}`), name);
+    assert.equal(f.day(`2026-${mm}-05`), `5 ${name}`);
+    assert.equal(f.day(`2026-${mm}-05`, "short"), `5 ${name.slice(0, 3)}`);
+    assert.equal(f.monthYear(`2026-${mm}-01`), `${name} 2026`);
+  });
+  // The first and last day of a month do not slip into the next or the one before, whatever the machine's zone.
+  assert.equal(f.day("2026-01-01"), "1 January");
+  assert.equal(f.day("2026-12-31"), "31 December");
   assert.equal(f.initials("Thabo M."), "TM");
   assert.equal(f.initials("Nomsa"), "N");
   assert.equal(f.initials("Royal Funeral Services"), "RF");
