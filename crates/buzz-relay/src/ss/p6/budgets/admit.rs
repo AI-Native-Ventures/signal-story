@@ -245,6 +245,9 @@ pub async fn admit(
 
     let pause = setting_bool(conn, "budgets.pause_at_cap").await?;
     let per_client = setting_i64(conn, "budgets.jobs_per_client_per_day").await?;
+    // Read with the other two, before the counter statement takes the agent row: nothing inside
+    // the lock but the counter and the writes that must go with it.
+    let percent = u64::try_from(setting_i64(conn, "budgets.warn_percent").await?).unwrap_or(80);
     let day = day_key(now);
 
     // Both counters in one statement; a refusal by either leaves no trace of the other.
@@ -267,7 +270,7 @@ pub async fn admit(
         return Ok(deny(Denied::ClientCap, Some(next_midnight(now))));
     };
 
-    after_admit(conn, agent, day, after, cap, pause, now).await?;
+    after_admit(conn, agent, day, after, cap, pause, percent, now).await?;
     Ok(Admit::Yes)
 }
 
@@ -288,6 +291,7 @@ fn day_text(day: NaiveDate) -> String {
 ///
 /// Reaching the cap is a fact whatever `pause` says: `agent.capped` and `capped_at` are written
 /// either way. Only the refusal of further jobs depends on `pause`.
+#[allow(clippy::too_many_arguments)] // every input is read before the lock, see `admit`
 async fn after_admit(
     conn: &mut PgConnection,
     agent: &str,
@@ -295,6 +299,7 @@ async fn after_admit(
     after: i32,
     cap: i32,
     pause: bool,
+    percent: u64,
     now: DateTime<Utc>,
 ) -> Result<(), AdmitError> {
     let jobs = i64::from(after);
@@ -308,7 +313,6 @@ async fn after_admit(
         store::clear_alerts_before(conn, day, now).await?;
     }
 
-    let percent = u64::try_from(setting_i64(conn, "budgets.warn_percent").await?).unwrap_or(80);
     if warn_crossed(
         u64::try_from(jobs - 1).unwrap_or(0),
         u64::try_from(jobs).unwrap_or(0),

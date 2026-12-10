@@ -333,7 +333,9 @@ mod postgres_tests {
             .expect("marks");
         assert_eq!(capped_at, Some(utc(NOON)));
         assert_eq!(over_cap_at, Some(utc(NOON)));
-        // The page shows it as capped even though it keeps going.
+        // The page shows it as capped even though it keeps going. The page reads "today" from
+        // the clock, so it must be at the day the jobs ran on, not at real time.
+        t.app.clock.set(utc(NOON));
         let page = t.get_budgets().await;
         assert!(page["agents"][2]["cappedAt"].is_string());
         // The per-client limit still holds when the agent keeps going.
