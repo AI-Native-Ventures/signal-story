@@ -273,6 +273,7 @@ pub struct NoticeDeps {
 }
 
 static INSTALLED: OnceLock<Arc<NoticeDeps>> = OnceLock::new();
+static HEALTH: OnceLock<Arc<scheduler::FactsHealth>> = OnceLock::new();
 
 /// Hand the worker its parts. Called once at startup by the task that adapts Phase 2 and the
 /// WhatsApp sender. A second call is refused and returns the parts it was given.
@@ -326,7 +327,12 @@ pub fn worker() -> Worker {
                 let Some(deps) = INSTALLED.get() else {
                     return Ok(());
                 };
+                // One record of how the facts source is doing, for every tick of this process. A
+                // fresh process may find an alert an earlier one left open.
+                let health =
+                    Arc::clone(HEALTH.get_or_init(|| Arc::new(scheduler::FactsHealth::new(true))));
                 scheduler::Scheduler::new(pool, Arc::clone(deps))
+                    .with_health(health)
                     .tick()
                     .await
                     .map(|_| ())
@@ -474,6 +480,7 @@ fn why_not_sent(reason: &str) -> &'static str {
         "daily_cap" => "The owner has had the most notices allowed today.",
         "undeliverable" => "WhatsApp could not deliver it.",
         "interrupted" => "Signal Story stopped while it was being sent.",
+        "facts_unavailable" => "Signal Story could not check it in time.",
         _ => "It could not be sent.",
     }
 }

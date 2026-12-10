@@ -60,6 +60,10 @@ impl FakeClock {
     fn set(&self, now: &str) {
         *self.0.lock().unwrap() = at(now);
     }
+    fn advance_seconds(&self, seconds: i64) {
+        let mut now = self.0.lock().unwrap();
+        *now += chrono::Duration::seconds(seconds);
+    }
     fn advance_minutes(&self, minutes: i64) {
         let mut now = self.0.lock().unwrap();
         *now += chrono::Duration::minutes(minutes);
@@ -83,6 +87,8 @@ struct FakeFacts {
     fail: AtomicBool,
     /// Never answers (a hung adapter).
     hang: AtomicBool,
+    /// People the answer leaves out (a notice the source has nothing usable for).
+    omitted: Mutex<HashSet<String>>,
     batches: Mutex<Vec<usize>>,
 }
 
@@ -99,8 +105,10 @@ impl NoticeFacts for FakeFacts {
         let stopped = self.stopped.lock().unwrap();
         let seen = self.seen.lock().unwrap();
         let without = self.without_consent.lock().unwrap();
+        let omitted = self.omitted.lock().unwrap();
         Ok(probes
             .iter()
+            .filter(|p| !omitted.contains(&p.person_key))
             .map(|p| {
                 (
                     p.notice,
@@ -1178,8 +1186,15 @@ async fn a_failed_tick_before_sending_releases_the_rows() {
     assert_eq!(env.sender.calls(), 0);
     let row = env.row(id).await;
     assert_eq!((row.state.as_str(), row.attempts), ("pending", 0));
+    assert_eq!(facts_misses(&env, id).await, 1, "the release counts a miss");
+    assert_eq!(
+        row.send_after,
+        at("2026-12-10T08:01:00Z"),
+        "and waits a minute"
+    );
 
     env.facts.fail.store(false, Ordering::SeqCst);
+    env.clock.advance_minutes(2);
     let report = env.tick().await;
     assert_eq!(report.sent, 1);
     assert_eq!(env.row(id).await.attempts, 1);
@@ -1338,7 +1353,7 @@ async fn explain_every_lookup_uses_its_index_at_ten_times_launch() {
             format!(
                 "EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM ss_notices \
                  WHERE state IN ('pending', 'deferred') AND send_after <= '{}' \
-                 ORDER BY send_after, id LIMIT 1000 FOR UPDATE SKIP LOCKED",
+                 ORDER BY facts_misses, send_after, id LIMIT 1000 FOR UPDATE SKIP LOCKED",
                 now.to_rfc3339()
             ),
             "ss_notices_due_idx",
@@ -1371,7 +1386,8 @@ async fn explain_every_lookup_uses_its_index_at_ten_times_launch() {
         (
             "unindexed sent",
             "EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM ss_notices WHERE state = 'sent' AND indexed_at IS NULL \
-             AND index_attempts < 5 ORDER BY index_attempts, sent_at, id LIMIT 200"
+             AND index_attempts < 10 AND (next_index_at IS NULL OR next_index_at <= now()) \
+             ORDER BY index_attempts, sent_at, id LIMIT 200"
                 .to_owned(),
             "ss_notices_unindexed_idx",
         ),
@@ -1489,6 +1505,7 @@ async fn a_hung_facts_source_releases_the_rows_and_the_lock() {
     assert_eq!((row.state.as_str(), row.attempts), ("pending", 0));
 
     env.facts.hang.store(false, Ordering::SeqCst);
+    env.clock.advance_minutes(2);
     let report = tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
         .await
         .expect("the tick must not hang")
@@ -1519,8 +1536,19 @@ async fn a_hung_index_cannot_hold_the_tick() {
     assert_eq!((row.state.as_str(), row.indexed_at), ("sent", None));
     assert_eq!(index_attempts(&env, id).await, 1);
 
-    for expected in 2..=5 {
-        env.clock.advance_minutes(1);
+    // The next try waits a minute: half a minute later the index is not asked again.
+    let asked = env.index.asked.lock().unwrap().len();
+    env.clock.advance_seconds(30);
+    tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("tick");
+    assert_eq!(env.index.asked.lock().unwrap().len(), asked, "backed off");
+    assert_eq!(index_attempts(&env, id).await, 1);
+
+    for expected in 2..=scheduler::MAX_INDEX_ATTEMPTS {
+        // A day is longer than any backoff, so each round is due.
+        env.clock.advance_minutes(24 * 60);
         let started = Instant::now();
         tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
             .await
@@ -1528,12 +1556,29 @@ async fn a_hung_index_cannot_hold_the_tick() {
             .expect("the reindex tick runs");
         assert!(started.elapsed() < Duration::from_secs(5));
         assert_eq!(index_attempts(&env, id).await, expected);
+        // The next try waits twice as long as the last.
+        let next: Option<DateTime<Utc>> =
+            sqlx::query_scalar("SELECT next_index_at FROM ss_notices WHERE id = $1")
+                .bind(id)
+                .fetch_one(&env.db.owner)
+                .await
+                .expect("next_index_at");
+        assert_eq!(
+            next,
+            Some(
+                env.clock.now()
+                    + chrono::Duration::minutes(scheduler::index_backoff_minutes(expected - 1))
+            ),
+            "after miss {expected}"
+        );
     }
 
-    // Left alone after five misses, even with the index back.
+    // Left alone after MAX_INDEX_ATTEMPTS misses, even with the index back: the index was asked
+    // exactly that many times in all.
     env.index.hang.store(false, Ordering::SeqCst);
-    env.clock.advance_minutes(1);
+    env.clock.advance_minutes(24 * 60);
     let asked = env.index.asked.lock().unwrap().len();
+    assert_eq!(asked, scheduler::MAX_INDEX_ATTEMPTS as usize);
     let report = tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
         .await
         .expect("the tick must not hang")
@@ -1702,14 +1747,24 @@ async fn the_mounted_open_routes_read_the_installed_clock() {
         "nothing installed yet"
     );
     let dir = portal_dir();
-    let ss = crate::config::SsConfig::from_lookup(|key| match key {
-        "SS_PORTAL_HOST" => Some(PORTAL.to_owned()),
-        "SS_PREVIEW_HOST" => Some(PREVIEW.to_owned()),
-        "SS_PORTAL_DIR" => Some(dir.path().display().to_string()),
-        _ => None,
-    })
-    .expect("a valid portal configuration");
-    let app = super::open_routes(&ss, env.db.app.clone()).expect("mounted when configured");
+    let portal_dir = dir.path().to_path_buf();
+    // The relay's own `p3::routes`, over an app state whose configuration turns the portal on.
+    let state = crate::state::tests::test_state_with_database_pool_and_config(
+        env.db.app.clone(),
+        |config| {
+            config.ss = crate::config::SsConfig::from_lookup(|key| match key {
+                "SS_PORTAL_HOST" => Some(PORTAL.to_owned()),
+                "SS_PREVIEW_HOST" => Some(PREVIEW.to_owned()),
+                "SS_PORTAL_DIR" => Some(portal_dir.display().to_string()),
+                _ => None,
+            })
+            .expect("a valid portal configuration");
+        },
+    )
+    .await;
+    let auth = crate::ss::session::SsAuth::from_state(&state);
+    let app = crate::ss::p3::routes(&state, auth);
+    // With no portal configured, the routes do not exist.
     let none = crate::config::SsConfig::from_lookup(|_| None).expect("no portal");
     assert!(super::open_routes(&none, env.db.app.clone()).is_none());
 
@@ -1820,6 +1875,8 @@ async fn database_work_of_a_500_due_tick_is_under_50_ms() {
             .bind(vec![Some(now); n])
             .bind(vec![false; n])
             .bind(vec![false; n])
+            .bind(now)
+            .bind(vec![false; n])
     })
     .await;
 
@@ -1901,4 +1958,233 @@ async fn a_slow_index_is_cut_off_by_the_reindex_budget() {
         (8..=32).contains(&asked),
         "the budget (three times the timeout) stopped the walk before all 40: asked {asked}"
     );
+}
+
+// ---- fix round 2 ---------------------------------------------------------------------------------
+
+async fn facts_misses(env: &Env, id: NoticeId) -> i32 {
+    sqlx::query_scalar("SELECT facts_misses FROM ss_notices WHERE id = $1")
+        .bind(id)
+        .fetch_one(&env.db.owner)
+        .await
+        .expect("facts_misses")
+}
+
+/// Alerts of the facts kind: `(open, all)`.
+async fn facts_alerts(env: &Env) -> (i64, i64) {
+    let open = env
+        .count(
+            "SELECT count(*) FROM ss_alerts WHERE kind = 'notices_facts_unavailable' \
+             AND cleared_at IS NULL",
+        )
+        .await;
+    let all = env
+        .count("SELECT count(*) FROM ss_alerts WHERE kind = 'notices_facts_unavailable'")
+        .await;
+    (open, all)
+}
+
+/// Ten due notices, the facts source has nothing usable for one: the other nine go this tick and
+/// only the one is held back, counting a miss.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn one_poison_notice_does_not_block_the_rest_of_the_batch() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let mut ids = Vec::new();
+    for n in 0..10 {
+        ids.push(
+            env.enqueue(
+                NoticeKind::PreviewReady,
+                &format!("2782555{n:04}"),
+                "preview",
+            )
+            .await,
+        );
+    }
+    let poison = ids[3];
+    env.facts
+        .omitted
+        .lock()
+        .unwrap()
+        .insert("27825550003".to_owned());
+
+    let report = env.tick().await;
+    assert_eq!(report.sent, 9, "{report:?}");
+    assert_eq!(report.facts_missed, 1);
+    assert_eq!(env.sender.calls(), 9);
+    let row = env.row(poison).await;
+    assert_eq!((row.state.as_str(), row.attempts), ("pending", 0));
+    assert_eq!(row.send_after, at("2026-12-10T08:01:00Z"));
+    assert_eq!(facts_misses(&env, poison).await, 1);
+    for (n, id) in ids.iter().enumerate() {
+        if n != 3 {
+            assert_eq!(env.row(*id).await.state, "sent", "notice {n}");
+        }
+    }
+    // The source answered, so this was not a failed tick: no alert.
+    assert_eq!(facts_alerts(&env).await, (0, 0));
+}
+
+/// A notice the facts source never has anything for fails visibly at the cap, after each miss
+/// waited a little longer than the last, and does not hold the notices around it.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_notice_the_facts_source_never_answers_for_fails_visibly_at_the_cap() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let poison = env
+        .enqueue(NoticeKind::PreviewReady, "27825550003", "preview")
+        .await;
+    let good = env
+        .enqueue(NoticeKind::PreviewReady, "27825550004", "preview")
+        .await;
+    env.facts
+        .omitted
+        .lock()
+        .unwrap()
+        .insert("27825550003".to_owned());
+
+    for round in 1..=scheduler::MAX_FACTS_MISSES {
+        let report = env.tick().await;
+        let row = env.row(poison).await;
+        if round < scheduler::MAX_FACTS_MISSES {
+            assert_eq!(row.state, "pending", "round {round}");
+            // One minute more each time, up to five.
+            let wait = i64::from(round.min(5));
+            assert_eq!(
+                row.send_after,
+                env.clock.now() + chrono::Duration::minutes(wait),
+                "round {round}"
+            );
+        } else {
+            assert_eq!(report.failed, 1, "{report:?}");
+        }
+        env.clock.advance_minutes(10);
+    }
+    let row = env.row(poison).await;
+    assert_eq!(
+        (row.state.as_str(), row.skip_reason.as_deref(), row.attempts),
+        ("failed", Some("facts_unavailable"), 0)
+    );
+    assert_eq!(
+        facts_misses(&env, poison).await,
+        scheduler::MAX_FACTS_MISSES
+    );
+    assert_eq!(
+        env.row(good).await.state,
+        "sent",
+        "the notice beside it went on the first tick"
+    );
+    assert_eq!(env.sender.calls(), 1);
+    // The Messages line says so.
+    let text = super::line_text(
+        &super::LineFacts {
+            notice: poison,
+            state: row.state,
+            sent_at: row.sent_at,
+            send_after: row.send_after,
+            opened_at: row.opened_at,
+            skip_reason: row.skip_reason,
+            defer_reason: row.defer_reason,
+        },
+        env.clock.now(),
+    );
+    assert!(text.starts_with("WhatsApp notice not sent."), "{text}");
+    assert!(text.contains("could not check"), "{text}");
+}
+
+/// A facts source that always fails: each tick releases the batch with a miss, the notices reach
+/// facts_unavailable at the cap, and one alert opens on the third failed tick and stays one. A
+/// source that comes back clears it on the next good tick.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_failing_facts_source_fails_notices_at_the_cap_and_raises_one_alert() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let mut ids = Vec::new();
+    for n in 0..3 {
+        ids.push(
+            env.enqueue(
+                NoticeKind::PreviewReady,
+                &format!("2782555{n:04}"),
+                "preview",
+            )
+            .await,
+        );
+    }
+    env.facts.fail.store(true, Ordering::SeqCst);
+
+    for tick in 1..=scheduler::MAX_FACTS_MISSES {
+        assert!(env.scheduler.tick().await.is_err(), "tick {tick}");
+        let expected_open = i64::from(tick >= scheduler::FACTS_ALERT_AFTER_TICKS as i32);
+        assert_eq!(
+            facts_alerts(&env).await,
+            (expected_open, expected_open),
+            "after failed tick {tick}"
+        );
+        env.clock.advance_minutes(10);
+    }
+    for id in &ids {
+        let row = env.row(*id).await;
+        assert_eq!(
+            (row.state.as_str(), row.skip_reason.as_deref(), row.attempts),
+            ("failed", Some("facts_unavailable"), 0)
+        );
+    }
+    assert_eq!(env.sender.calls(), 0);
+    assert_eq!(facts_alerts(&env).await, (1, 1), "one alert, still open");
+
+    // The source recovers: the next notice goes, and the same tick clears the alert.
+    env.facts.fail.store(false, Ordering::SeqCst);
+    let fresh = env
+        .enqueue(NoticeKind::PreviewReady, "27825550099", "preview")
+        .await;
+    let report = env.tick().await;
+    assert_eq!(report.sent, 1);
+    assert_eq!(env.row(fresh).await.state, "sent");
+    assert_eq!(facts_alerts(&env).await, (0, 1), "cleared, not deleted");
+}
+
+/// An alert an earlier process left open is cleared by the first good facts answer of a new one.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_new_process_clears_an_alert_an_old_one_left_open() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    sqlx::query(
+        "INSERT INTO ss_alerts (kind, target, detail) VALUES ('notices_facts_unavailable', 'notices', '{}')",
+    )
+    .execute(&env.db.owner)
+    .await
+    .expect("an old alert");
+    env.enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
+        .await;
+    let scheduler = Scheduler::new(env.db.app.clone(), Arc::clone(&env.deps))
+        .with_health(Arc::new(scheduler::FactsHealth::new(true)));
+    let report = scheduler.tick().await.expect("tick");
+    assert_eq!(report.sent, 1);
+    assert_eq!(facts_alerts(&env).await, (0, 1));
+}
+
+/// The claim takes the fewest facts misses first: with room for one row, a fresh notice goes
+/// ahead of one the facts source keeps missing, even though that one is older.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_claim_takes_the_fewest_facts_misses_first() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let old = env
+        .enqueue(NoticeKind::PreviewReady, "27825550001", "preview")
+        .await;
+    env.clock.advance_minutes(5);
+    let fresh = env
+        .enqueue(NoticeKind::PreviewReady, "27825550002", "preview")
+        .await;
+    sqlx::query("UPDATE ss_notices SET facts_misses = 3 WHERE id = $1")
+        .bind(old)
+        .execute(&env.db.owner)
+        .await
+        .expect("misses");
+    env.clock.advance_minutes(5);
+    let claimed = scheduler::claim(&env.db.app, env.clock.now(), 1)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].id, fresh, "the older notice has more misses");
 }
