@@ -495,7 +495,7 @@ function EmailCodeBody(props: PresentationProps) {
         <ResetCard
           badge={<CheckIcon size={26} strokeWidth={3} />}
           headingRef={props.headingRef}
-          lede="You’re all set. Your password has been updated, and your Colony is right where you left it."
+          lede="You’re all set. Your password has been updated, and your Signal Story is right where you left it."
           step={4}
           title="Password updated."
           tone="ok"

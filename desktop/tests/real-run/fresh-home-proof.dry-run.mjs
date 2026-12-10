@@ -95,7 +95,7 @@ try {
       id,
     );
   assert.match(clean.html, /class="verdict pass">PASS/u);
-  assert.ok(clean.results.home.after.includes(".colony"));
+  assert.ok(clean.results.home.after.includes(".signal-story"));
   console.log("dry run, clean script: PASS as expected");
 } finally {
   await rm(clean.dir, { recursive: true, force: true });

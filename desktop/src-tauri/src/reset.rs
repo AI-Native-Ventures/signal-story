@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 /// Sentinel path: `<app_data_dir.parent>/.<bundle_id>.reset-pending`
 /// where `bundle_id` is the file-name component of `app_data_dir`
-/// (e.g. `xyz.block.buzz.app` or `xyz.block.buzz.app.dev`).
+/// (e.g. `za.co.signalstory.admin` or `za.co.signalstory.admin.dev`).
 pub(crate) fn sentinel_path(app_data_dir: &Path) -> PathBuf {
     let bundle_id = app_data_dir
         .file_name()
@@ -98,8 +98,8 @@ pub(crate) struct ResetContext<'a> {
     /// present and non-empty, wiped alongside `app_data_dir` to prevent
     /// `migrate_legacy_app_data_dir` from restoring the old identity.
     pub legacy_app_data_dir: Option<PathBuf>,
-    /// Nest dir this process chose (`~/.colony` or `~/.buzz` for production,
-    /// `~/.buzz-dev` for dev), injected so unit tests can override without
+    /// Nest dir this process chose (`~/.signal-story` for production,
+    /// `~/.signal-story-dev` for dev), injected so unit tests can override without
     /// touching the global OnceLock. Reset removes exactly this folder.
     pub nest_dir: Option<PathBuf>,
     pub keychain: &'a dyn ResetKeychain,
@@ -182,10 +182,10 @@ fn rename_to_trash(src: &Path) -> Result<PathBuf, String> {
     Ok(dst)
 }
 
-/// True for `~/.buzz` and `~/.colony`. A production nest folder can sit next to
-/// things Colony never wrote (other tools' environments, loose notes), so Reset
-/// removes only the entries Colony owns. Dev and demo folders are namespaced and
-/// entirely Colony's, so they are removed whole.
+/// True for `~/.signal-story`. A production nest folder can sit next to
+/// things Signal Story never wrote (other tools' environments, loose notes), so Reset
+/// removes only the entries Signal Story owns. Dev and demo folders are namespaced and
+/// entirely its own, so they are removed whole.
 fn is_production_nest_folder(nest: &Path) -> bool {
     nest.file_name()
         .and_then(|name| name.to_str())
@@ -480,7 +480,7 @@ mod tests {
         let dir = tmp
             .path()
             .join("Application Support")
-            .join("xyz.block.buzz.app");
+            .join("za.co.signalstory.admin");
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -665,7 +665,7 @@ mod tests {
         let app_data = tmp
             .path()
             .join("Application Support")
-            .join("xyz.block.buzz.app.dev");
+            .join("za.co.signalstory.admin.dev");
         std::fs::create_dir_all(&app_data).unwrap();
         write_sentinel(&app_data).unwrap();
 
@@ -703,7 +703,7 @@ mod tests {
         let app_data = tmp
             .path()
             .join("Application Support")
-            .join("xyz.block.buzz.app");
+            .join("za.co.signalstory.admin");
         std::fs::create_dir_all(&app_data).unwrap();
         write_sentinel(&app_data).unwrap();
 
@@ -733,8 +733,6 @@ mod tests {
         Absent,
         /// An initialised nest holding agent knowledge.
         Nest,
-        /// A folder with the right name that holds no nest marker.
-        Unrelated,
     }
 
     fn seed_folder(home: &Path, name: &str, seed: Seed) {
@@ -747,10 +745,6 @@ mod tests {
                 std::fs::write(folder.join(".nest-agents-version"), "6").unwrap();
                 std::fs::write(folder.join("RESEARCH").join("notes.md"), name).unwrap();
             }
-            Seed::Unrelated => {
-                std::fs::create_dir_all(&folder).unwrap();
-                std::fs::write(folder.join("not-a-nest.txt"), name).unwrap();
-            }
         }
     }
 
@@ -760,7 +754,9 @@ mod tests {
         let chosen = crate::managed_agents::nest_folder::choose_nest_folder(home, false)
             .name
             .into_owned();
-        let app_data = home.join("Application Support").join("xyz.block.buzz.app");
+        let app_data = home
+            .join("Application Support")
+            .join("za.co.signalstory.admin");
         std::fs::create_dir_all(&app_data).unwrap();
         write_sentinel(&app_data).unwrap();
         let kc = FakeKeychain::ok();
@@ -778,32 +774,21 @@ mod tests {
     }
 
     #[test]
-    fn test_reset_wipes_only_the_chosen_production_folder() {
+    fn test_reset_wipes_only_the_signal_story_folder() {
         if crate::build_identity::is_demo_build() {
             return;
         }
-        // (label, .buzz, .colony, wiped, kept)
+        // (label, .buzz, .colony): R126, the other products' folders are never touched.
         let cases = [
-            ("only .buzz", Seed::Nest, Seed::Absent, ".buzz", None),
-            ("only .colony", Seed::Absent, Seed::Nest, ".colony", None),
-            (
-                "both, .colony holds the nest",
-                Seed::Nest,
-                Seed::Nest,
-                ".colony",
-                Some((".buzz", "RESEARCH/notes.md")),
-            ),
-            (
-                "both, .colony is unrelated",
-                Seed::Nest,
-                Seed::Unrelated,
-                ".buzz",
-                Some((".colony", "not-a-nest.txt")),
-            ),
+            ("no other folder", Seed::Absent, Seed::Absent),
+            ("a Buzz nest beside it", Seed::Nest, Seed::Absent),
+            ("a Colony nest beside it", Seed::Absent, Seed::Nest),
+            ("both beside it", Seed::Nest, Seed::Nest),
         ];
-        for (label, buzz, colony, wiped, kept) in cases {
+        for (label, buzz, colony) in cases {
             let tmp = TempDir::new().unwrap();
             let home = tmp.path();
+            seed_folder(home, ".signal-story", Seed::Nest);
             seed_folder(home, ".buzz", buzz);
             seed_folder(home, ".colony", colony);
             // Tooling the owner keeps next to the nest must never be touched.
@@ -813,22 +798,21 @@ mod tests {
             let (chosen, outcome) = reset_with_chosen_folder(home);
 
             assert!(outcome.completed, "{label}: reset must complete");
-            assert_eq!(chosen, wiped, "{label}: wrong folder chosen");
+            assert_eq!(chosen, ".signal-story", "{label}: wrong folder chosen");
             assert!(
-                !home.join(wiped).exists(),
+                !home.join(".signal-story").exists(),
                 "{label}: chosen folder must be wiped"
             );
-            match kept {
-                Some((name, file)) => {
-                    let survivor = std::fs::read_to_string(home.join(name).join(file))
-                        .unwrap_or_else(|e| panic!("{label}: {name}/{file} lost: {e}"));
+            for (name, seed) in [(".buzz", buzz), (".colony", colony)] {
+                if matches!(seed, Seed::Nest) {
+                    let survivor =
+                        std::fs::read_to_string(home.join(name).join("RESEARCH/notes.md"))
+                            .unwrap_or_else(|e| panic!("{label}: {name} lost: {e}"));
                     assert_eq!(survivor, name, "{label}: {name} must be byte-identical");
-                }
-                None => {
-                    let other = if wiped == ".buzz" { ".colony" } else { ".buzz" };
+                } else {
                     assert!(
-                        !home.join(other).exists(),
-                        "{label}: reset must not create {other}"
+                        !home.join(name).exists(),
+                        "{label}: reset must not create {name}"
                     );
                 }
             }
@@ -841,32 +825,26 @@ mod tests {
     }
 
     #[test]
-    fn test_after_reset_of_the_only_folder_the_next_boot_starts_fresh_on_colony() {
+    fn test_after_reset_the_next_boot_starts_fresh_on_signal_story() {
         if crate::build_identity::is_demo_build() {
             return;
         }
-        for existing in [".buzz", ".colony"] {
-            let tmp = TempDir::new().unwrap();
-            seed_folder(tmp.path(), existing, Seed::Nest);
+        let tmp = TempDir::new().unwrap();
+        seed_folder(tmp.path(), ".signal-story", Seed::Nest);
 
-            let (_, outcome) = reset_with_chosen_folder(tmp.path());
-            assert!(outcome.completed);
+        let (_, outcome) = reset_with_chosen_folder(tmp.path());
+        assert!(outcome.completed);
 
-            let next = crate::managed_agents::nest_folder::choose_nest_folder(tmp.path(), false);
-            assert_eq!(next.name, ".colony", "after wiping {existing}");
-            assert_eq!(
-                next.reason,
-                crate::managed_agents::nest_folder::NestFolderReason::FreshInstall
-            );
-        }
+        let next = crate::managed_agents::nest_folder::choose_nest_folder(tmp.path(), false);
+        assert_eq!(next.name, ".signal-story");
     }
 
     #[test]
-    fn test_reset_of_a_shared_folder_wipes_only_colony_owned_entries() {
+    fn test_reset_of_a_shared_folder_wipes_only_signal_story_owned_entries() {
         if crate::build_identity::is_demo_build() {
             return;
         }
-        for folder in [".buzz", ".colony"] {
+        for folder in [".signal-story"] {
             let tmp = TempDir::new().unwrap();
             let home = tmp.path();
             seed_folder(home, folder, Seed::Nest);
@@ -995,7 +973,7 @@ mod tests {
         let app_data = tmp
             .path()
             .join("Application Support")
-            .join("xyz.block.buzz.app.dev");
+            .join("za.co.signalstory.admin.dev");
         std::fs::create_dir_all(&app_data).unwrap();
         write_sentinel(&app_data).unwrap();
 
@@ -1059,13 +1037,13 @@ mod tests {
     fn test_crash_retry_cleans_prior_deterministic_trash() {
         let tmp = TempDir::new().unwrap();
         let app_support = tmp.path().join("Application Support");
-        let app_data = app_support.join("xyz.block.buzz.app");
+        let app_data = app_support.join("za.co.signalstory.admin");
         std::fs::create_dir_all(&app_data).unwrap();
         write_sentinel(&app_data).unwrap();
 
         // Simulate a prior crashed boot: originals absent, deterministic trash
         // present from the crash (as if the process renamed then died).
-        let trash_app_dir = app_support.join("xyz.block.buzz.app.reset-trash");
+        let trash_app_dir = app_support.join("za.co.signalstory.admin.reset-trash");
         std::fs::create_dir_all(&trash_app_dir).unwrap();
         std::fs::write(trash_app_dir.join("identity.key"), b"old-key").unwrap();
 
@@ -1093,7 +1071,7 @@ mod tests {
     fn test_keychain_fail_restores_all_then_retry_cleans() {
         let tmp = TempDir::new().unwrap();
         let app_support = tmp.path().join("Application Support");
-        let app_data = app_support.join("xyz.block.buzz.app");
+        let app_data = app_support.join("za.co.signalstory.admin");
         std::fs::create_dir_all(&app_data).unwrap();
         std::fs::write(app_data.join("config.json"), b"{}").unwrap();
 
@@ -1145,7 +1123,7 @@ mod tests {
         assert!(!app_data.exists(), "app-data must be gone");
         assert!(!legacy.exists(), "legacy must be gone");
         // No trash directories should remain.
-        let trash_app = app_support.join("xyz.block.buzz.app.reset-trash");
+        let trash_app = app_support.join("za.co.signalstory.admin.reset-trash");
         let trash_legacy = app_support.join("xyz.block.sprout.app.reset-trash");
         assert!(!trash_app.exists(), "app trash must be cleaned");
         assert!(!trash_legacy.exists(), "legacy trash must be cleaned");

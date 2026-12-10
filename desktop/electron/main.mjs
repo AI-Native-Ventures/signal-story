@@ -140,7 +140,7 @@ if (!primaryInstance) app.quit();
 
 protocol.registerSchemesAsPrivileged([
   {
-    scheme: "colony",
+    scheme: "signalstory",
     privileges: {
       standard: true,
       secure: true,
@@ -218,7 +218,7 @@ function revealWindow() {
   });
 }
 
-/** Content-Security-Policy from the Tauri config, adapted to the colony scheme. */
+/** Content-Security-Policy from the Tauri config, adapted to the signalstory scheme. */
 async function contentSecurityPolicy(html) {
   const config = JSON.parse(
     await readFile(path.join(desktop, "src-tauri", "tauri.conf.json"), "utf8"),
@@ -248,7 +248,7 @@ async function contentSecurityPolicy(html) {
 
 function serveRenderer(csp) {
   const root = runtime.rendererRoot;
-  protocol.handle("colony", async (request) => {
+  protocol.handle("signalstory", async (request) => {
     const url = new URL(request.url);
     if (url.hostname !== "app")
       return new Response("Not found", { status: 404 });
@@ -347,13 +347,13 @@ async function boot() {
     timeout: 120_000,
   });
 
-  const appUrl = devUrl || "colony://app/";
-  const origin = devUrl ? new URL(devUrl).origin : "colony://app";
+  const appUrl = devUrl || "signalstory://app/";
+  const origin = devUrl ? new URL(devUrl).origin : "signalstory://app";
   const trusted = (url) => {
     try {
       return devUrl
         ? new URL(url).origin === origin
-        : url.startsWith("colony://app/");
+        : url.startsWith("signalstory://app/");
     } catch {
       return false;
     }
@@ -460,7 +460,7 @@ async function boot() {
       void quitApp();
       return;
     }
-    console.error(`Colony native host stopped: ${message}`);
+    console.error(`Signal Story native host stopped: ${message}`);
     for (const entry of windows.values())
       entry.send({ type: "shell", name: "disconnected", payload: message });
   });
@@ -595,7 +595,7 @@ async function boot() {
   );
   await deepLinks.setHost(host).catch((error) => {
     console.error(
-      "Colony native deep-link delivery failed:",
+      "Signal Story native deep-link delivery failed:",
       error instanceof Error ? error.message : error,
     );
   });
@@ -657,7 +657,7 @@ async function shutdown() {
           await host.close();
         } catch (error) {
           console.error(
-            "Colony native host shutdown:",
+            "Signal Story native host shutdown:",
             error instanceof Error ? error.message : error,
           );
         }
@@ -672,7 +672,7 @@ app.on("activate", () => {
   revealWindow();
   void deepLinks.retryPending().catch((error) => {
     console.error(
-      "Colony native deep-link retry failed:",
+      "Signal Story native deep-link retry failed:",
       error instanceof Error ? error.message : error,
     );
   });
@@ -682,7 +682,7 @@ app.on("window-all-closed", () => quitCoordinator.handleAllWindowsClosed());
 if (primaryInstance)
   void boot().catch(async (error) => {
     console.error(
-      "Colony Electron startup failed:",
+      "Signal Story Electron startup failed:",
       error instanceof Error ? error.message : error,
     );
     quitCoordinator.markQuitting();

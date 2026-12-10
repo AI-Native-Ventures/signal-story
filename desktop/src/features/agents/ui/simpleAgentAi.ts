@@ -76,7 +76,7 @@ export function simpleProviderLabel({
   const resolvedProvider = configuredProvider || impliedProvider;
   if (!resolvedProvider) return null;
 
-  if (resolvedProvider === "colony-credits") return "Colony free AI";
+  if (resolvedProvider === "colony-credits") return "Signal Story free AI";
 
   if (resolvedProvider === "anthropic" && runtime === "claude") {
     return hasKey(envVars, ["ANTHROPIC_API_KEY"])

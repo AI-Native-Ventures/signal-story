@@ -405,9 +405,12 @@ mod tests {
             .expect("prompt");
         let base = crate::scope::SessionPolicy::Channel
             .append_session_model(crate::prompt_framing::DEFAULT_BASE_PROMPT);
-        let framed =
-            crate::pool::framed_system_prompt("/Users/test/.colony", Some(&base), Some(&prompt))
-                .expect("framed system prompt");
+        let framed = crate::pool::framed_system_prompt(
+            "/Users/test/.signal-story",
+            Some(&base),
+            Some(&prompt),
+        )
+        .expect("framed system prompt");
         assert_eq!(framed.matches("<colony-role>").count(), 1);
         let role = framed.find("<colony-role>").expect("role block");
         let open = framed

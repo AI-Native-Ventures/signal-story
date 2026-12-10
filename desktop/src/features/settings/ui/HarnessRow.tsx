@@ -278,7 +278,7 @@ function runtimeDescription(runtime: AcpRuntimeCatalogEntry): string {
       return "Installed \u00b7 not signed in yet";
     case "not_applicable":
       return runtime.id === "buzz-agent"
-        ? "Built in \u00b7 runs on OpenRouter or Colony credits"
+        ? "Built in \u00b7 runs on OpenRouter or Signal Story credits"
         : "Installed";
     default:
       return "Installed";

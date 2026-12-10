@@ -75,7 +75,8 @@ export function employeeAvatarSource(input: {
 /** Keep legacy protocol identifiers out of the harness display label. */
 export function employeeHarnessLabel(label: string | null | undefined): string {
   return (
-    label?.replace(/\bBuzz Agent\b/gi, "Colony Agent").trim() || "Not reported"
+    label?.replace(/\bBuzz Agent\b/gi, "Signal Story Agent").trim() ||
+    "Not reported"
   );
 }
 
@@ -131,7 +132,7 @@ export function employeeFundingSource(
   const label =
     PERSONA_LLM_PROVIDER_OPTIONS.find(
       (option) => option.id === route.toLowerCase(),
-    )?.label.replace(/\bBuzz\b/g, "Colony") ?? route;
+    )?.label.replace(/\bBuzz\b/g, "Signal Story") ?? route;
   if (route.toLowerCase() === "openrouter" && !configured) {
     return {
       source: label,

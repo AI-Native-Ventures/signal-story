@@ -1,0 +1,12 @@
+{
+  "brand": {
+    "name": "Signal Story"
+  },
+  "greeting": {
+    "bye": "Au revoir",
+    "hello": "Bonjour {name}"
+  },
+  "inbox": {
+    "count": "You have {count} messages"
+  }
+}

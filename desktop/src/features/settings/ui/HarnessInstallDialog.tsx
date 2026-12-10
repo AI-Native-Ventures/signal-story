@@ -86,8 +86,8 @@ export function HarnessInstallDialog({
           <>
             <div className="px-[25px] py-[25px]">
               <AlertDialogDescription className="text-sm leading-[21px] text-[#79747f] dark:text-[#a9a1b4]">
-                Install {runtime.label} on this device. Colony will show the
-                package source and version before running the installer.
+                Install {runtime.label} on this device. Signal Story will show
+                the package source and version before running the installer.
               </AlertDialogDescription>
               <dl className="mt-3 text-sm">
                 <div className="space-y-1 border-b border-[#eae7eb] py-[18px] dark:border-[#3c3544]">

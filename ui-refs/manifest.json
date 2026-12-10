@@ -293,7 +293,7 @@
       "board": "Connections",
       "width": 1440,
       "height": 1900,
-      "htmlSha256": "33e08aefe7fc087beb0c29c12e3ebc0c62311074f691aedffc3a44908052ecc5",
+      "htmlSha256": "7de4f0834affcb625c120270ac9a8062f7487743953559df77a373b951086285",
       "referenceOnly": false
     },
     {
@@ -301,7 +301,7 @@
       "board": "ConnectionsLater",
       "width": 1440,
       "height": 2094,
-      "htmlSha256": "6417cfce740d6aa76029977f1031db4a3a22662c88810d35f75d04e994c1d524",
+      "htmlSha256": "60c67421aa79081fea6b69887fba38a208312a3e40d0a65e180c44100b096ca9",
       "referenceOnly": false
     },
     {
@@ -637,7 +637,7 @@
       "board": "SettingsPayfast",
       "width": 1440,
       "height": 1000,
-      "htmlSha256": "74f523d22f8f2527589a93038e4d9665a65beedae259ea386d2268cd692c6384",
+      "htmlSha256": "a6dce8f8df34b4b0ebc195b3f4cc7ffd8521fe639a4a3c5c87a9be95eb488bfe",
       "referenceOnly": false
     },
     {

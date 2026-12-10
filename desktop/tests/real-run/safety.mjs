@@ -79,15 +79,25 @@ export function sandboxPolicy(userDataDir, probePath, home = homedir()) {
     .digest("hex")
     .slice(0, 16);
   const support = path.join(home, "Library", "Application Support");
+  // The Electron host's own data folder: the bundle identifier, ".electron" and the profile.
   const nativeDir = path.join(
     support,
-    `xyz.block.buzz.app.electron.${profile}`,
+    `za.co.signalstory.admin.electron.${profile}`,
   );
+  // Deny both generations: the Signal Story stores a real install uses, and the
+  // Colony and Buzz stores that may sit on the same Mac.
   const forbidden = [
     path.join(home, "Library", "Keychains"),
     "/Library/Keychains",
+    path.join(home, ".signal-story"),
+    path.join(home, ".signal-story-dev"),
+    path.join(support, "za.co.signalstory.admin"),
+    path.join(support, "za.co.signalstory.admin.dev"),
+    path.join(support, "Signal Story"),
+    path.join(support, "Signal Story Dev"),
     path.join(home, ".buzz"),
     path.join(home, ".buzz-dev"),
+    path.join(home, ".colony"),
     path.join(support, "xyz.block.buzz.app"),
     path.join(support, "xyz.block.buzz.app.dev"),
     path.join(support, "Colony Electron"),

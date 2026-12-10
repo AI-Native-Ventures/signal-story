@@ -129,7 +129,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Colony 3.0 clients, money and work proof</title>
+<title>Signal Story 3.0 clients, money and work proof</title>
 <style>
   :root { --sp-measure: 78ch; }
   body { margin: 0; }
@@ -153,7 +153,7 @@ const html = `<!doctype html>
 </head>
 <body>
 <main>
-  <h1>Colony 3.0 clients, money and work proof</h1>
+  <h1>Signal Story 3.0 clients, money and work proof</h1>
   <p class="lede">The Clients, Client, Work, Money, Invoices and Invoice screens and their dialogs, built into the desktop app on branch <code>feat/colony3-money-work</code>, set next to the owner's design. For each board: the design reference, the app captured at the same size with the Lerato Social sample data, a 50 percent overlay, and a difference map (brighter means further apart). Agents keep their own avatars (owner decision A2), so avatar shapes differ by design. Every other visible difference is either fixed or listed below with its reason.</p>
 ${notes.summary?.length ? `<ul class="notes">${notes.summary.map((line) => `<li>${line}</li>`).join("")}</ul>` : ""}
 ${sections

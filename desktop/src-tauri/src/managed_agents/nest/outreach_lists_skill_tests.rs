@@ -99,7 +99,7 @@ fn skill_section_keeps_the_brand_and_punctuation_rules() {
 #[test]
 fn skill_written_by_the_previous_release_is_regenerated_with_the_lists_section() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What the previous release left on disk: the skill without the section, at version 23.
@@ -132,7 +132,7 @@ fn skill_lets_an_agent_shrink_the_approved_queue_only_on_the_owners_word() {
 #[test]
 fn skill_written_by_the_previous_release_is_regenerated_with_the_queue_rule() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What the previous release left on disk: the skill without the rule, at version 26.
@@ -165,7 +165,7 @@ fn skill_teaches_handing_a_lead_over_for_its_call_to_a_person_only() {
 #[test]
 fn skill_written_by_the_previous_release_is_regenerated_with_the_handover_rule() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join(".colony");
+    let root = tmp.path().join(".signal-story");
     ensure_nest_at(&root).unwrap();
 
     // What the previous release left on disk: the skill without the rule, at version 27.

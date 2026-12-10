@@ -186,11 +186,11 @@ const ACP_CATALOG = [
 const COLONY_AGENT_RUNTIME = {
   ...HARNESS_ENTRY,
   id: "buzz-agent",
-  label: "Colony Agent",
+  label: "Signal Story Agent",
   command: "buzz-agent",
   binary_path: "/usr/local/bin/buzz-agent",
   mcp_command: "buzz-dev-mcp",
-  install_hint: "Ships with the Colony desktop app.",
+  install_hint: "Ships with the Signal Story desktop app.",
   install_instructions_url: "https://github.com/block/buzz",
   can_auto_install: false,
   requires_external_cli: false,
@@ -324,7 +324,7 @@ export async function installColony3Agents(
     agentConfigSurfaceOverrides: {
       [PUBKEYS.scout]: {
         runtimeId: "buzz-agent",
-        runtimeLabel: "Colony Agent",
+        runtimeLabel: "Signal Story Agent",
         model: "nvidia/nemotron-3-ultra-550b-a55b:free",
         provider: "colony-credits",
         thinkingEffort: "high",

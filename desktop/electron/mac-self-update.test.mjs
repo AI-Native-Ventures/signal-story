@@ -28,20 +28,26 @@ const isRoot = process.getuid?.() === 0;
 
 test("the app bundle is found from the running executable", () => {
   assert.equal(
-    appBundleFromExecutable("/Applications/Colony.app/Contents/MacOS/Colony"),
-    "/Applications/Colony.app",
+    appBundleFromExecutable(
+      "/Applications/Signal Story.app/Contents/MacOS/Signal Story",
+    ),
+    "/Applications/Signal Story.app",
   );
   assert.equal(
-    appBundleFromExecutable("/Users/a b/Apps/Colony.app/Contents/MacOS/Colony"),
-    "/Users/a b/Apps/Colony.app",
+    appBundleFromExecutable(
+      "/Users/a b/Apps/Signal Story.app/Contents/MacOS/Signal Story",
+    ),
+    "/Users/a b/Apps/Signal Story.app",
   );
   assert.equal(appBundleFromExecutable("/usr/local/bin/electron"), null);
   assert.equal(
-    appBundleFromExecutable("/x/Colony.app/Contents/Resources/Colony"),
+    appBundleFromExecutable(
+      "/x/Signal Story.app/Contents/Resources/Signal Story",
+    ),
     null,
   );
   assert.equal(
-    appBundleFromExecutable("Colony.app/Contents/MacOS/Colony"),
+    appBundleFromExecutable("Signal Story.app/Contents/MacOS/Signal Story"),
     null,
   );
   assert.equal(appBundleFromExecutable(undefined), null);
@@ -49,7 +55,7 @@ test("the app bundle is found from the running executable", () => {
 
 async function makeBundle() {
   const root = await mkdtemp(path.join(os.tmpdir(), "colony-location-"));
-  const bundle = path.join(root, "Colony.app");
+  const bundle = path.join(root, "Signal Story.app");
   await mkdir(path.join(bundle, "Contents", "MacOS"), { recursive: true });
   return { root, bundle };
 }
@@ -68,7 +74,7 @@ test("a writable, user-owned app in a writable folder can replace itself", async
 test("an app under App Translocation falls back to the manual card", async () => {
   const result = await assessBundleLocation({
     bundlePath:
-      "/private/var/folders/ab/xyz/T/AppTranslocation/0F1E2D3C/d/Colony.app",
+      "/private/var/folders/ab/xyz/T/AppTranslocation/0F1E2D3C/d/Signal Story.app",
   });
   assert.deepEqual(result, { ok: false, reason: "translocated" });
 });
@@ -76,7 +82,7 @@ test("an app under App Translocation falls back to the manual card", async () =>
 test("an app on a read-only disk image falls back to the manual card", async () => {
   const denied = Object.assign(new Error("read-only"), { code: "EROFS" });
   const result = await assessBundleLocation({
-    bundlePath: "/Volumes/Colony 3.0.2/Colony.app",
+    bundlePath: "/Volumes/Signal Story 3.0.2/Signal Story.app",
     fs: {
       access: async () => {
         throw denied;
@@ -88,7 +94,7 @@ test("an app on a read-only disk image falls back to the manual card", async () 
 
 test("a folder the user cannot write to falls back to the manual card", async () => {
   const result = await assessBundleLocation({
-    bundlePath: "/Applications/Colony.app",
+    bundlePath: "/Applications/Signal Story.app",
     fs: {
       access: async (target) => {
         if (target === "/Applications") throw new Error("EACCES");
@@ -100,7 +106,7 @@ test("a folder the user cannot write to falls back to the manual card", async ()
 
 test("an app owned by someone else falls back to the manual card", async () => {
   const result = await assessBundleLocation({
-    bundlePath: "/Applications/Colony.app",
+    bundlePath: "/Applications/Signal Story.app",
     uid: 501,
     fs: {
       access: async () => {},
@@ -129,10 +135,10 @@ test("a real read-only folder falls back to the manual card", {
 async function makeSwapRig({ spaces = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "colony-swap-"));
   const base = path.join(root, spaces ? "My Apps's" : "apps");
-  const bundle = path.join(base, "Colony.app");
+  const bundle = path.join(base, "Signal Story.app");
   const stageDir = path.join(base, ".colony-update-3.0.91-abcd1234");
-  const staged = path.join(stageDir, "extracted", "Colony.app");
-  const previous = path.join(stageDir, "previous", "Colony.app");
+  const staged = path.join(stageDir, "extracted", "Signal Story.app");
+  const previous = path.join(stageDir, "previous", "Signal Story.app");
   const userData = path.join(root, "userData", "updates");
   const tools = path.join(root, "tools");
   await Promise.all(
@@ -267,9 +273,9 @@ test("a local test build relaunches with its throwaway profile, a release with a
     () =>
       renderSwapHelper({
         pid: 99999991,
-        bundlePath: "/a/Colony.app",
-        stagedPath: "/a/s/Colony.app",
-        previousPath: "/a/s/p/Colony.app",
+        bundlePath: "/a/Signal Story.app",
+        stagedPath: "/a/s/Signal Story.app",
+        previousPath: "/a/s/p/Signal Story.app",
         stageDir: "/a/.colony-update-x",
         resultPath: "/r.json",
         logPath: "/l.log",
@@ -291,7 +297,7 @@ test("the helper copes with spaces and quotes in the install path", async () => 
   }
 });
 
-test("the helper waits for Colony to exit before it touches the bundle", async () => {
+test("the helper waits for Signal Story to exit before it touches the bundle", async () => {
   const rig = await makeSwapRig();
   const running = spawn("/bin/sleep", ["2"], { stdio: "ignore" });
   try {
@@ -309,7 +315,7 @@ test("the helper waits for Colony to exit before it touches the bundle", async (
   }
 });
 
-test("the helper leaves everything alone when Colony never quits", async () => {
+test("the helper leaves everything alone when Signal Story never quits", async () => {
   const rig = await makeSwapRig();
   const running = spawn("/bin/sleep", ["5"], { stdio: "ignore" });
   try {
@@ -400,7 +406,7 @@ test("the helper refuses to remove a folder that is not an update stage", async 
 
 // --- staging, against a local server and stand-in system commands -----------
 
-const BUNDLE_ID = "xyz.block.buzz.app.electron";
+const BUNDLE_ID = "za.co.signalstory.admin.electron";
 
 function serve(bytes) {
   const server = createServer((request, response) => {
@@ -424,7 +430,7 @@ function serve(bytes) {
 
 async function makeInstalledApp() {
   const root = await mkdtemp(path.join(os.tmpdir(), "colony-stage-"));
-  const bundle = path.join(root, "Apps", "Colony.app");
+  const bundle = path.join(root, "Apps", "Signal Story.app");
   await mkdir(path.join(bundle, "Contents", "MacOS"), { recursive: true });
   await writeFile(
     path.join(bundle, "Contents", "Info.plist"),
@@ -439,13 +445,13 @@ function commandsExtracting(apps) {
       for (const name of apps) {
         const dir = path.join(args[3], name, "Contents", "MacOS");
         await mkdir(dir, { recursive: true });
-        await writeFile(path.join(dir, "Colony"), "x", { mode: 0o755 });
+        await writeFile(path.join(dir, "Signal Story"), "x", { mode: 0o755 });
         await writeFile(
           path.join(args[3], name, "Contents", "Info.plist"),
           JSON.stringify({
             CFBundleIdentifier: BUNDLE_ID,
             CFBundleShortVersionString: "3.0.91",
-            CFBundleExecutable: "Colony",
+            CFBundleExecutable: "Signal Story",
           }),
         );
       }
@@ -461,7 +467,12 @@ function commandsExtracting(apps) {
 
 function updaterFor(install, overrides = {}) {
   return createMacSelfUpdater({
-    executablePath: path.join(install.bundle, "Contents", "MacOS", "Colony"),
+    executablePath: path.join(
+      install.bundle,
+      "Contents",
+      "MacOS",
+      "Signal Story",
+    ),
     userDataDir: path.join(install.root, "userData"),
     currentVersion: "3.0.90",
     requestQuit: async () => {},
@@ -479,7 +490,7 @@ test("a production updater never downloads over plain http", async () => {
   try {
     const updater = updaterFor(install, {
       allowInsecureLoopback: false,
-      runCommand: commandsExtracting(["Colony.app"]),
+      runCommand: commandsExtracting(["Signal Story.app"]),
     });
     await assert.rejects(
       updater.stage({
@@ -508,7 +519,7 @@ test("a download that returns an error status is refused with a plain message", 
   try {
     await assert.rejects(
       updaterFor(install, {
-        runCommand: commandsExtracting(["Colony.app"]),
+        runCommand: commandsExtracting(["Signal Story.app"]),
       }).stage({
         version: "3.0.91",
         archiveUrl: `${server.url}/missing.zip`,
@@ -530,14 +541,14 @@ test("an archive that holds more than one app is refused", async () => {
   try {
     await assert.rejects(
       updaterFor(install, {
-        runCommand: commandsExtracting(["Colony.app", "Other.app"]),
+        runCommand: commandsExtracting(["Signal Story.app", "Other.app"]),
       }).stage({
         version: "3.0.91",
         archiveUrl: `${server.url}/a.zip`,
         size: bytes.byteLength,
         sha256: createHash("sha256").update(bytes).digest("hex"),
       }),
-      /not a single Colony app/,
+      /not a single Signal Story app/,
     );
   } finally {
     await server.close();
@@ -552,7 +563,7 @@ test("download progress climbs to 100 and a good archive is staged beside the ap
   try {
     const seen = [];
     const updater = updaterFor(install, {
-      runCommand: commandsExtracting(["Colony.app"]),
+      runCommand: commandsExtracting(["Signal Story.app"]),
     });
     await updater.stage({
       version: "3.0.91",

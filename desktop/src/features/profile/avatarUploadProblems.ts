@@ -117,7 +117,7 @@ export function describeAvatarFailure(
   if (phase === "prepare") {
     return {
       kind: "unreadable",
-      title: "Colony could not read that image",
+      title: "Signal Story could not read that image",
       message:
         "The file may be damaged. Try again, or cancel and choose another image.",
     };
@@ -190,9 +190,9 @@ export function describeCameraProblem(error: unknown): AvatarProblem {
   if (name === "NotAllowedError" || name === "SecurityError") {
     return {
       kind: "camera",
-      title: "Colony cannot use your camera",
+      title: "Signal Story cannot use your camera",
       message:
-        "Allow camera access for Colony in your system settings, or upload an image instead.",
+        "Allow camera access for Signal Story in your system settings, or upload an image instead.",
     };
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {

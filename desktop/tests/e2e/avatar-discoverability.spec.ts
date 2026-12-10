@@ -365,7 +365,7 @@ test.describe("avatar dialog never hides a failure", () => {
     await page.getByTestId("avatar-camera-open").click();
 
     const alert = page.getByTestId("avatar-camera-error");
-    await expect(alert).toContainText("Colony cannot use your camera");
+    await expect(alert).toContainText("Signal Story cannot use your camera");
     await page.getByTestId("avatar-camera-use-upload").click();
     await expect(page.getByTestId("avatar-file-input")).toBeVisible();
   });

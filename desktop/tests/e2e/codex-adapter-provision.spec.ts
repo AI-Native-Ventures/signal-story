@@ -37,7 +37,7 @@ const CODEX_MISSING = {
   binary_path: null,
   default_args: [],
   mcp_command: "buzz-dev-mcp",
-  install_hint: "Colony will set up Codex.",
+  install_hint: "Signal Story will set up Codex.",
   install_instructions_url: "https://developers.openai.com/codex/cli/",
   can_auto_install: true,
   command_candidates: ["codex-acp"],
@@ -394,7 +394,7 @@ test("Codex setup failure shows the cause and one retry action", async ({
   );
 });
 
-test("an unavailable harness Colony cannot start is not offered for agent selection", async ({
+test("an unavailable harness Signal Story cannot start is not offered for agent selection", async ({
   page,
 }) => {
   await installMockBridge(page, {

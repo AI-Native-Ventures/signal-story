@@ -403,7 +403,7 @@ export function OnboardingScenePresentation(props: PresentationProps) {
     ) : scene === "signin" ? (
       <>
         <span>
-          New to Colony?{" "}
+          New to Signal Story?{" "}
           <FirstRunLink onClick={() => props.onNavigate?.("account")}>
             Create an account
           </FirstRunLink>

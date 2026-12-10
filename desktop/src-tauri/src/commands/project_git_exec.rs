@@ -269,7 +269,7 @@ pub(crate) fn validate_clone_url(clone_url: &str) -> Result<(), String> {
         })
         .unwrap_or(false);
     if !is_buzz_repo_path {
-        return Err("clone URL must point at a Colony git repository".into());
+        return Err("clone URL must point at a Signal Story git repository".into());
     }
     Ok(())
 }
@@ -311,7 +311,7 @@ pub(crate) fn validate_local_clone_url(clone_url: &str) -> Result<(), String> {
     if validate_clone_url(clone_url).is_ok() || validate_github_clone_url(clone_url).is_ok() {
         return Ok(());
     }
-    Err("clone URL must point at a Colony repository or public GitHub repository".into())
+    Err("clone URL must point at a Signal Story repository or public GitHub repository".into())
 }
 
 pub(crate) fn validate_local_clone_url_for_workspace(
@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(
             git_subcommand(&[
                 "-c",
-                "user.name=Colony User",
+                "user.name=Signal Story User",
                 "-c",
                 "user.email=user@example.com",
                 "merge",
@@ -391,7 +391,7 @@ mod tests {
         assert!(git_needs_credentials(&["fetch", "origin"]));
         assert!(git_needs_credentials(&[
             "-c",
-            "user.name=Colony User",
+            "user.name=Signal Story User",
             "merge",
             "HEAD"
         ]));

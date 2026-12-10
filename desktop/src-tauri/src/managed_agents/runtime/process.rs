@@ -125,7 +125,7 @@ pub(crate) fn process_belongs_to_us(_pid: u32) -> bool {
 
 /// The value stamped into the `BUZZ_MANAGED_AGENT` env var of every agent we
 /// spawn, identifying *which* desktop instance owns it. We use the app's bundle
-/// identifier (`xyz.block.buzz.app` for release, `xyz.block.buzz.app.dev`
+/// identifier (`za.co.signalstory.admin` for release, `za.co.signalstory.admin.dev`
 /// for `just dev`) because it is stable across restarts — a relaunched dev
 /// instance still recognizes its own previously-spawned agents as reclaimable,
 /// while never matching another instance's (e.g. a dev build never reaps a DMG
@@ -547,7 +547,7 @@ mod marker_probe_tests {
     use super::*;
     use std::io::{Error, ErrorKind};
 
-    const INSTANCE: &str = "xyz.block.buzz.app";
+    const INSTANCE: &str = "za.co.signalstory.admin";
 
     fn environ(entries: &[&str]) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -562,7 +562,7 @@ mod marker_probe_tests {
     fn an_environment_with_this_installs_marker_is_ours() {
         let data = environ(&[
             "PATH=/usr/bin",
-            "BUZZ_MANAGED_AGENT=xyz.block.buzz.app",
+            "BUZZ_MANAGED_AGENT=za.co.signalstory.admin",
             "HOME=/h",
         ]);
         assert_eq!(classify_environ(Ok(data), INSTANCE), MarkerProbe::Ours);
@@ -613,9 +613,9 @@ mod marker_probe_tests {
 
     #[test]
     fn another_installs_marker_is_foreign() {
-        let data = environ(&["BUZZ_MANAGED_AGENT=xyz.block.buzz.app.dev"]);
+        let data = environ(&["BUZZ_MANAGED_AGENT=za.co.signalstory.admin.dev"]);
         assert_eq!(classify_environ(Ok(data), INSTANCE), MarkerProbe::Foreign);
-        let data = environ(&["BUZZ_MANAGED_AGENT=xyz.block.buzz.app2"]);
+        let data = environ(&["BUZZ_MANAGED_AGENT=za.co.signalstory.admin2"]);
         assert_eq!(classify_environ(Ok(data), INSTANCE), MarkerProbe::Foreign);
     }
 }
