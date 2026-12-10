@@ -323,34 +323,41 @@ fn bad_field(message: &'static str) -> ApiError {
     ApiError::bad_request("invalid_field", message)
 }
 
+/// A display name as stored: trimmed, 1 to 100 characters. `None` when it is not one.
+pub(super) fn valid_name(raw: &str) -> Option<String> {
+    let name = raw.trim();
+    (!name.is_empty() && name.chars().count() <= 100 && !name.chars().any(char::is_control))
+        .then(|| name.to_owned())
+}
+
+/// A cell number as stored: trimmed, digits, spaces and `+ - ( )` only, at most 32 characters.
+/// `Some(None)` is a blank number (no cell); `None` is a number that is not allowed.
+pub(super) fn valid_cell(raw: &str) -> Option<Option<String>> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return Some(None);
+    }
+    let ok = text.chars().count() <= 32
+        && text
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, ' ' | '+' | '-' | '(' | ')'));
+    ok.then(|| Some(text.to_owned()))
+}
+
 fn profile_update(body: ProfileBody) -> Result<(ProfileUpdate, Vec<&'static str>), ApiError> {
     let mut update = ProfileUpdate::default();
     let mut fields = Vec::new();
     if let Some(name) = body.name {
-        let name = name.trim().to_owned();
-        if name.is_empty() || name.chars().count() > 100 {
-            return Err(bad_field("Use a name of 1 to 100 characters."));
-        }
+        let name =
+            valid_name(&name).ok_or_else(|| bad_field("Use a name of 1 to 100 characters."))?;
         update.name = Some(name);
         fields.push("name");
     }
     if let Some(cell) = body.cell {
         let cell = match cell {
             None => None,
-            Some(text) => {
-                let text = text.trim().to_owned();
-                if text.is_empty() {
-                    None
-                } else if text.chars().count() > 32
-                    || !text
-                        .chars()
-                        .all(|c| c.is_ascii_digit() || matches!(c, ' ' | '+' | '-' | '(' | ')'))
-                {
-                    return Err(bad_field("Use digits, spaces, + - and brackets only."));
-                } else {
-                    Some(text)
-                }
-            }
+            Some(text) => valid_cell(&text)
+                .ok_or_else(|| bad_field("Use digits, spaces, + - and brackets only."))?,
         };
         update.cell = Some(cell);
         fields.push("cell");
@@ -461,16 +468,13 @@ pub async fn bootstrap_first_admin(
     name: &str,
 ) -> Result<Uuid, BootstrapError> {
     let email = normalize_email(email).ok_or(BootstrapError::InvalidEmail)?;
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 100 {
-        return Err(BootstrapError::InvalidName);
-    }
+    let name = valid_name(name).ok_or(BootstrapError::InvalidName)?;
     let mut tx = pool.begin().await?;
     ss_admins::lock_bootstrap(&mut tx).await?;
     if ss_admins::any_admin(&mut tx).await? {
         return Err(BootstrapError::AlreadyExist);
     }
-    let id = ss_admins::insert(&mut tx, &email, name, Role::Everything.as_str(), None).await?;
+    let id = ss_admins::insert(&mut tx, &email, &name, Role::Everything.as_str(), None).await?;
     for (slug, cap) in AGENT_SEED {
         ss_admins::insert_agent(&mut tx, slug, id, cap).await?;
     }

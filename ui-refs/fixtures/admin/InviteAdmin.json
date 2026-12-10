@@ -1,0 +1,12 @@
+{
+  "needsCount": 5,
+  "name": "Naledi M.",
+  "email": "naledi@example.com",
+  "role": "run_the_day",
+  "expireDays": "3",
+  "rolePermissions": {
+    "everything": { "approveDailyList": true, "changeInstructions": true },
+    "run_the_day": { "approveDailyList": true, "changeInstructions": false },
+    "see_money": { "approveDailyList": false, "changeInstructions": false }
+  }
+}

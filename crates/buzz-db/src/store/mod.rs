@@ -69,6 +69,8 @@ pub mod relay_operators;
 pub mod reminder;
 /// Replaceable-event persistence and coordinate locking.
 pub mod replaceable;
+/// Signal Story admin invites: the `ss_admin_invites` table.
+pub mod ss_admin_invites;
 /// Signal Story admins, their devices and the seven agents.
 pub mod ss_admins;
 /// Signal Story typed settings: the versioned `ss_settings` table.
