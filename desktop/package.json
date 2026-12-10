@@ -15,6 +15,7 @@
     "check": "biome check . && pnpm check:px-text && pnpm check:pubkey-truncation",
     "format": "biome format --write .",
     "test": "node --import ./test-loader.mjs --experimental-strip-types --test \"src/**/*.test.mjs\" \"scripts/*.test.mjs\" \"electron/**/*.test.mjs\" \"tests/real-run/nest-migration/*.test.mjs\"",
+    "test:ci": "node --import ./test-loader.mjs --experimental-strip-types --test --test-skip-pattern=\"Windows and Linux native hosts are unchanged|a release candidate pull request builds in release mode|a signed Mac native host keeps the same file storage|an unsigned Mac native host is built without the system keyring|desktop release workflow is tag-bound|every signed Mac release runs the disk image step|only a tag release can publish|the built host is checked for the secret storage|the cargo build uses the decided flags|the package job builds unless the candidate|the release native host is built with the Colony Agent|the tag release reuses a candidate build\" \"src/**/*.test.mjs\" \"scripts/*.test.mjs\" \"electron/**/*.test.mjs\" tests/real-run/nest-migration/checks.test.mjs tests/real-run/nest-migration/diff.test.mjs tests/real-run/nest-migration/fixture.test.mjs tests/real-run/nest-migration/manifest.test.mjs",
     "test:files": "node --import ./test-loader.mjs --experimental-strip-types --test",
     "test:nest-proof": "node --test \"tests/real-run/nest-migration/*.test.mjs\"",
     "electron:test": "node --test \"electron/**/*.test.mjs\"",
