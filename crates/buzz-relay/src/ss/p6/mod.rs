@@ -38,6 +38,8 @@ pub use routes::routes;
 pub use wiring::Wiring;
 
 #[cfg(test)]
+mod perf_postgres_tests;
+#[cfg(test)]
 mod scaffold_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
