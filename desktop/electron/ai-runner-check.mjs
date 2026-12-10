@@ -6,9 +6,10 @@
 // (crates/buzz-relay/src/ss/connections/ai_account.rs).
 //
 // What this module never does:
-// - It never reads the keychain. Codex's sign-in is read with `readCodexAccount` (ai-subscriptions.mjs), which forces
-//   Codex's file credential store and so cannot reach the keychain: no account there is reported as `not_signed_in`,
-//   before the CLI is started. Claude Code's credential lives in the keychain on a Mac (the prompt is in
+// - It never reads the keychain. When the Codex test fails, its sign-in is read with `readCodexAccount`
+//   (ai-subscriptions.mjs), which forces Codex's file credential store and so cannot reach the keychain: no account there
+//   is reported as `not_signed_in`. A passing test is `ok` whatever that read finds, so a Codex that keeps its login in
+//   the keychain and works is not misreported. Claude Code's credential lives in the keychain on a Mac (the prompt is in
 //   claude-credential-access.mjs, behind an explicit button, and automatic scanning stays away from it), so Claude
 //   Code's sign-in cannot be read here. LIMIT: a signed-out Claude Code is reported as `test_failed`, never as
 //   `not_signed_in`, and `signedIn` for Claude Code only means "answered".
@@ -182,8 +183,8 @@ async function stopTree(child, platform) {
  * Ask the runner to reply "OK" and say whether it did.
  *
  * Resolves with `{ runner, signedIn, testOk, checkedAt, detail }`, where `detail` is one of `ok`, `not_installed`,
- * `not_signed_in` (Codex only), `test_failed` or `timeout`. For Codex the sign-in is read first, without the keychain;
- * when there is no account the CLI is not started. For Claude Code a signed-out runner can only be told by its words, and
+ * `not_signed_in` (Codex only), `test_failed` or `timeout`. For Codex, when the test fails the sign-in is read, without
+ * the keychain, and no account turns `test_failed` into `not_signed_in`. For Claude Code a signed-out runner can only be told by its words, and
  * any reply that is not OK is `test_failed` (see the limit in the module header). The whole check, sign-in read
  * included, stays within `timeoutMs`. It never rejects for a runner problem; a runner name the app does not know is a
  * programming error and does reject.
@@ -218,69 +219,73 @@ export async function checkRunner({
   if (!binary) return done("not_installed");
   const childEnv = runnerEnv({ binary, env, home, platform });
 
-  if (runner === "codex") {
-    // The sign-in first, with Codex's own file store (no keychain). No account: say so and do not start the CLI.
-    // A read that fails (old Codex, closed early) tells nothing, so the test below decides.
-    let read = null;
-    try {
-      read = await readAccount(binary, {
-        env: childEnv,
-        deadlineMs: Math.min(SIGN_IN_READ_MS, timeoutMs),
+  /** Start the runner and say how the test went (a detail word), within `limitMs`. */
+  const runTest = (limitMs) =>
+    new Promise((resolve) => {
+      let settled = false;
+      let bytes = 0;
+      const chunks = [];
+      let timer;
+      let child;
+      const finish = (detail, { kill = false } = {}) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (kill && child) void stopTree(child, platform).catch(() => {});
+        resolve(detail);
+      };
+      try {
+        child = spawnProcess(binary, [...binArgs, ...argumentsFor(runner)], {
+          env: childEnv,
+          cwd: os.tmpdir(),
+          stdio: ["ignore", "pipe", "ignore"],
+          windowsHide: true,
+          // Its own process group on macOS, so a timeout can stop whatever the runner started.
+          detached: platform !== "win32",
+        });
+      } catch {
+        return finish("test_failed");
+      }
+      timer = setTimeout(() => finish("timeout", { kill: true }), limitMs);
+      child.once("error", (error) =>
+        finish(
+          error?.code === "ENOENT" || error?.code === "ENOTDIR"
+            ? "not_installed"
+            : "test_failed",
+        ),
+      );
+      child.stdout.on("data", (chunk) => {
+        bytes += chunk.length;
+        if (bytes > MAX_OUTPUT_BYTES)
+          return finish("test_failed", { kill: true });
+        chunks.push(chunk);
       });
-    } catch {
-      read = null;
-    }
-    if (read && !read.account) return done("not_signed_in");
-  }
-  const remainingMs = timeoutMs - (Date.now() - startedAt);
-  if (remainingMs <= 0) return done("timeout");
+      child.once("close", (code) => {
+        if (settled) return;
+        const output = Buffer.concat(chunks).toString("utf8");
+        finish(code === 0 && saysOk(output) ? "ok" : "test_failed");
+      });
+    });
 
-  return new Promise((resolve) => {
-    let settled = false;
-    let bytes = 0;
-    const chunks = [];
-    let timer;
-    let child;
-    const finish = (detail, { kill = false } = {}) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      const result = done(detail);
-      if (kill && child) void stopTree(child, platform).catch(() => {});
-      resolve(result);
-    };
-    try {
-      child = spawnProcess(binary, [...binArgs, ...argumentsFor(runner)], {
-        env: childEnv,
-        cwd: os.tmpdir(),
-        stdio: ["ignore", "pipe", "ignore"],
-        windowsHide: true,
-        // Its own process group on macOS, so a timeout can stop whatever the runner started.
-        detached: platform !== "win32",
-      });
-    } catch {
-      return finish("test_failed");
+  let detail = await runTest(timeoutMs);
+  if (runner === "codex" && detail === "test_failed") {
+    // The test failed. Was Codex signed in? Read it with Codex's own file store (no keychain). A passing test never
+    // gets here, so a Codex that keeps its login in the keychain and works reads `ok`. A read that fails (old Codex,
+    // closed early) tells nothing, and the failed test stands.
+    const remainingMs = timeoutMs - (Date.now() - startedAt);
+    if (remainingMs > 0) {
+      try {
+        const read = await readAccount(binary, {
+          env: childEnv,
+          deadlineMs: Math.min(SIGN_IN_READ_MS, remainingMs),
+        });
+        if (read && !read.account) detail = "not_signed_in";
+      } catch {
+        /* the failed test stands */
+      }
     }
-    timer = setTimeout(() => finish("timeout", { kill: true }), remainingMs);
-    child.once("error", (error) =>
-      finish(
-        error?.code === "ENOENT" || error?.code === "ENOTDIR"
-          ? "not_installed"
-          : "test_failed",
-      ),
-    );
-    child.stdout.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > MAX_OUTPUT_BYTES)
-        return finish("test_failed", { kill: true });
-      chunks.push(chunk);
-    });
-    child.once("close", (code) => {
-      if (settled) return;
-      const output = Buffer.concat(chunks).toString("utf8");
-      finish(code === 0 && saysOk(output) ? "ok" : "test_failed");
-    });
-  });
+  }
+  return done(detail);
 }
 
 /**

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -38,9 +37,8 @@ async function fakeNode(body) {
 }
 
 const noFind = async () => null;
-/** What readCodexAccount resolves with for a signed in and for a signed out Codex. */
+/** What readCodexAccount resolves with for a signed in Codex. */
 const signedIn = async () => ({ account: { type: "chatgpt" }, limits: null });
-const signedOut = async () => ({ account: null, limits: null });
 
 test("signed in and answering", posixOnly, async () => {
   const s = await checkRunner({
@@ -339,8 +337,10 @@ test("an unknown runner is refused", async () => {
 });
 
 // ---- the Codex sign-in -----------------------------------------------------------------------------------------
+// The test runs first. A passing test is `ok` whatever the file login says (a Codex that keeps its login in the keychain
+// has no file login and works). Only a failed test makes the app look at the login.
 
-/** A fake runner that leaves a file behind when it is started, so a test can tell whether the CLI ran. */
+/** A fake runner (node, so it runs on both platforms) that answers `answer` and leaves a file behind when started. */
 async function marked(answer = "OK") {
   const marker = next("started");
   const fakeRunner = await fakeNode(
@@ -354,68 +354,69 @@ async function marked(answer = "OK") {
   return { ...fakeRunner, started };
 }
 
-test("Codex with no account is not signed in, and the CLI is not started", async () => {
-  for (const readAccount of [signedOut, async () => ({ account: undefined })]) {
-    const { bin, binArgs, started } = await marked();
+/** A readAccount that counts how often it is asked. */
+function counted(result) {
+  const calls = [];
+  const readAccount = async (binary, options) => {
+    calls.push({ binary, options });
+    if (result instanceof Error) throw result;
+    return result;
+  };
+  return { readAccount, calls };
+}
+
+test("no file login but the test passes gives ok, and the login is never read", async () => {
+  for (const result of [{ account: null }, { account: undefined }]) {
+    const { bin, binArgs, started } = await marked("OK");
+    const { readAccount, calls } = counted(result);
     const s = await checkRunner({ runner: "codex", bin, binArgs, readAccount });
-    assert.equal(s.detail, "not_signed_in");
-    assert.deepEqual([s.signedIn, s.testOk], [false, false]);
-    assert.equal(await started(), false, "the CLI was not started");
+    assert.deepEqual([s.signedIn, s.testOk, s.detail], [true, true, "ok"]);
+    assert.equal(await started(), true);
+    assert.equal(calls.length, 0, "a passing test needs no login read");
   }
 });
 
-test("Codex with an account runs the test", async () => {
-  const { bin, binArgs, started } = await marked();
-  const s = await checkRunner({
-    runner: "codex",
-    bin,
-    binArgs,
-    readAccount: signedIn,
-  });
-  assert.deepEqual([s.signedIn, s.testOk, s.detail], [true, true, "ok"]);
-  assert.equal(await started(), true);
+test("no file login and the test fails gives not_signed_in", async () => {
+  for (const result of [{ account: null }, { account: undefined }]) {
+    const { bin, binArgs, started } = await marked("Please log in");
+    const { readAccount, calls } = counted(result);
+    const s = await checkRunner({ runner: "codex", bin, binArgs, readAccount });
+    assert.equal(s.detail, "not_signed_in");
+    assert.deepEqual([s.signedIn, s.testOk], [false, false]);
+    assert.equal(await started(), true, "the CLI was run first");
+    assert.equal(calls.length, 1);
+  }
 });
 
-test("Codex signed in but not answering is a failed test, not a sign-in problem", async () => {
+test("a file login and the test fails gives test_failed", async () => {
   const { bin, binArgs } = await marked("Rate limit reached");
-  const s = await checkRunner({
-    runner: "codex",
-    bin,
-    binArgs,
-    readAccount: signedIn,
-  });
+  const { readAccount, calls } = counted({ account: { type: "chatgpt" } });
+  const s = await checkRunner({ runner: "codex", bin, binArgs, readAccount });
+  assert.equal(s.detail, "test_failed");
+  assert.deepEqual([s.signedIn, s.testOk], [false, false]);
+  assert.equal(calls.length, 1);
+});
+
+test("a login read that fails tells nothing, so the failed test stands", async () => {
+  const { bin, binArgs } = await marked("Please log in");
+  const { readAccount } = counted(
+    new Error("Codex closed the connection. Update Codex and try again."),
+  );
+  const s = await checkRunner({ runner: "codex", bin, binArgs, readAccount });
   assert.equal(s.detail, "test_failed");
 });
 
-test("a sign-in read that fails tells nothing, so the test decides", async () => {
-  const { bin, binArgs, started } = await marked();
-  const s = await checkRunner({
-    runner: "codex",
-    bin,
-    binArgs,
-    readAccount: async () => {
-      throw new Error(
-        "Codex closed the connection. Update Codex and try again.",
-      );
-    },
-  });
-  assert.equal(s.detail, "ok");
-  assert.equal(await started(), true);
-});
-
-test("the sign-in is read from the program the check will run, with the clean environment", async () => {
-  const { bin, binArgs } = await marked();
-  const calls = [];
+test("the login is read from the program the check ran, with the clean environment and a bounded wait", async () => {
+  const { bin, binArgs } = await marked("Please log in");
+  const { readAccount, calls } = counted({ account: null });
   process.env.OPENAI_API_KEY = "sk-fake-not-a-real-key";
   try {
     await checkRunner({
       runner: "codex",
       bin,
       binArgs,
-      readAccount: async (binary, options) => {
-        calls.push({ binary, options });
-        return { account: { type: "chatgpt" } };
-      },
+      timeoutMs: 3000,
+      readAccount,
     });
   } finally {
     delete process.env.OPENAI_API_KEY;
@@ -423,46 +424,32 @@ test("the sign-in is read from the program the check will run, with the clean en
   assert.equal(calls.length, 1);
   assert.equal(calls[0].binary, bin);
   assert.ok(!("OPENAI_API_KEY" in calls[0].options.env));
-  assert.ok(calls[0].options.deadlineMs <= 15_000);
+  assert.ok(calls[0].options.deadlineMs <= 3000);
 });
 
 test("Claude Code's sign-in is never read: a signed out Claude Code is a failed test", async () => {
-  let read = 0;
   const { bin, binArgs } = await marked("Please log in");
+  const { readAccount, calls } = counted({ account: null });
   const s = await checkRunner({
     runner: "claude_code",
     bin,
     binArgs,
-    readAccount: async () => {
-      read += 1;
-      return { account: null };
-    },
+    readAccount,
   });
-  assert.equal(read, 0);
+  assert.equal(calls.length, 0);
   assert.equal(s.detail, "test_failed");
 });
 
-test("the sign-in read counts against the same time limit", async () => {
-  const { bin, binArgs, started } = await marked();
-  let spawned = 0;
-  const spy = (...args) => {
-    spawned += 1;
-    return spawn(...args);
-  };
+test("a timeout is a timeout: the login is not read", async () => {
+  const { readAccount, calls } = counted({ account: null });
   const s = await checkRunner({
     runner: "codex",
-    bin,
-    binArgs,
-    timeoutMs: 150,
-    spawnProcess: spy,
-    readAccount: async () => {
-      await new Promise((r) => setTimeout(r, 400));
-      return { account: { type: "chatgpt" } };
-    },
+    timeoutMs: 300,
+    readAccount,
+    ...(await fakeNode("setTimeout(() => {}, 20000);")),
   });
   assert.equal(s.detail, "timeout");
-  assert.equal(spawned, 0, "no CLI was started with no time left");
-  assert.equal(await started(), false);
+  assert.equal(calls.length, 0);
 });
 
 // ---- when the check runs ---------------------------------------------------------------------------------------
