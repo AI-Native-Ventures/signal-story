@@ -114,23 +114,18 @@ mod postgres_tests {
             let ports = fakes.ports();
             handles.push(tokio::spawn(async move {
                 let mut tx = pool.begin().await.unwrap();
-                let id = previews::start(&mut tx, &ports, business, &Actor::system()).await;
-                match id {
-                    Ok(id) => {
-                        tx.commit().await.unwrap();
-                        Some(id)
-                    }
-                    Err(_) => None,
-                }
+                let id = previews::start(&mut tx, &ports, business, &Actor::system())
+                    .await
+                    .expect("a concurrent start must succeed, not fail");
+                tx.commit().await.unwrap();
+                id
             }));
         }
         let mut ids = Vec::new();
         for h in handles {
-            if let Some(id) = h.await.unwrap() {
-                ids.push(id);
-            }
+            ids.push(h.await.unwrap());
         }
-        assert!(!ids.is_empty());
+        assert_eq!(ids.len(), 6, "all six calls succeed");
         assert!(ids.iter().all(|id| *id == ids[0]));
         let rows: i64 =
             sqlx::query_scalar("SELECT count(*) FROM ss_previews WHERE business_id = $1")
@@ -205,17 +200,69 @@ mod postgres_tests {
         .await
         .unwrap();
         assert!(columns.len() > 100, "the scan must cover the schema");
-        for (table, column, _) in columns {
-            let sql = format!(
-                "SELECT count(*) FROM \"{table}\" WHERE position($1 in \"{column}\"::text) > 0"
-            );
-            let hits: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-                .bind(&tok)
-                .fetch_one(&t.owner)
+        /// How many rows of `table` hold `needle` in `column`. A bytea column is searched for
+        /// the needle's UTF-8 bytes (`bytea::text` is hex, which could never match the text).
+        async fn rows_holding(
+            pool: &PgPool,
+            table: &str,
+            column: &str,
+            data_type: &str,
+            needle: &str,
+        ) -> i64 {
+            let sql = if data_type == "bytea" {
+                format!(
+                    "SELECT count(*) FROM \"{table}\" \
+                     WHERE position(convert_to($1, 'UTF8') in \"{column}\") > 0"
+                )
+            } else {
+                format!(
+                    "SELECT count(*) FROM \"{table}\" WHERE position($1 in \"{column}\"::text) > 0"
+                )
+            };
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .bind(needle)
+                .fetch_one(pool)
                 .await
-                .unwrap();
+                .unwrap()
+        }
+        for (table, column, data_type) in columns {
+            let hits = rows_holding(&t.owner, &table, &column, &data_type, &tok).await;
             assert_eq!(hits, 0, "{table}.{column} holds the token");
         }
+        // The scan is not blind: the same search finds the token in a text, a json and a bytea
+        // column that do hold it (and finds nothing in a bytea that only holds its hash).
+        sqlx::raw_sql(
+            "CREATE TABLE scan_control (t TEXT, j JSONB, b BYTEA); \
+             CREATE TABLE scan_control_clean (b BYTEA)",
+        )
+        .execute(&t.owner)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO scan_control VALUES ($1, jsonb_build_object('k', $1::text), convert_to($1, 'UTF8'))")
+            .bind(&tok)
+            .execute(&t.owner)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO scan_control_clean VALUES ($1)")
+            .bind(token::hash(&tok).to_vec())
+            .execute(&t.owner)
+            .await
+            .unwrap();
+        for (column, data_type) in [("t", "text"), ("j", "jsonb"), ("b", "bytea")] {
+            assert_eq!(
+                rows_holding(&t.owner, "scan_control", column, data_type, &tok).await,
+                1,
+                "the scan must find the token in a {data_type} column"
+            );
+        }
+        assert_eq!(
+            rows_holding(&t.owner, "scan_control_clean", "b", "bytea", &tok).await,
+            0
+        );
+        sqlx::raw_sql("DROP TABLE scan_control, scan_control_clean")
+            .execute(&t.owner)
+            .await
+            .unwrap();
 
         // It resolves while it works.
         match token::resolve(&mut conn, &tok).await.unwrap() {
