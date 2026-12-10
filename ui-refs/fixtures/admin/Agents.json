@@ -1,0 +1,167 @@
+{
+  "needsCount": 5,
+  "tiles": {
+    "jobsDone": 269,
+    "withoutPersonPercent": 99,
+    "handedOver": 2,
+    "stillOpen": 2,
+    "costCents": 8800,
+    "costPerClientCents": 200
+  },
+  "strip": [
+    { "slug": "scout", "count": 60 },
+    { "slug": "messenger", "count": 30 },
+    { "slug": "designer", "count": 5 },
+    { "slug": "support", "count": 23 },
+    { "slug": "success", "count": 8 },
+    { "slug": "publisher", "count": 126 },
+    { "slug": "bookkeeper", "cents": 60000 }
+  ],
+  "agents": [
+    {
+      "slug": "scout",
+      "name": "Scout",
+      "role": "Research. Finds businesses worth contacting",
+      "chip": "running",
+      "doingNow": "Searching upholstery in Tembisa",
+      "doneToday": 60,
+      "withoutPersonPercent": 100,
+      "handedOver": 0,
+      "costCents": 900,
+      "on": true
+    },
+    {
+      "slug": "messenger",
+      "name": "Messenger",
+      "role": "Outreach. Sends offers and reads the replies",
+      "chip": "done",
+      "doingNow": "Waiting for 08:00 tomorrow",
+      "doneToday": 44,
+      "withoutPersonPercent": 100,
+      "handedOver": 0,
+      "costCents": 600,
+      "on": true
+    },
+    {
+      "slug": "designer",
+      "name": "Designer",
+      "role": "Creative. Designs each website and first posts",
+      "chip": "needs_person",
+      "doingNow": "Building Jozi Glass",
+      "doneToday": 5,
+      "withoutPersonPercent": 80,
+      "handedOver": 1,
+      "costCents": 4100,
+      "on": true
+    },
+    {
+      "slug": "support",
+      "name": "Support",
+      "role": "Client care. Answers owners in Talk to us",
+      "chip": "needs_person",
+      "doingNow": "In 2 chats",
+      "doneToday": 23,
+      "withoutPersonPercent": 96,
+      "handedOver": 1,
+      "costCents": 800,
+      "on": true
+    },
+    {
+      "slug": "success",
+      "name": "Success",
+      "role": "Customer success. Looks after every client once they pay",
+      "chip": "running",
+      "doingNow": "Helping Jabu's Tyres set up its address",
+      "doneToday": 8,
+      "withoutPersonPercent": 100,
+      "handedOver": 0,
+      "costCents": 400,
+      "on": true
+    },
+    {
+      "slug": "publisher",
+      "name": "Publisher",
+      "role": "Content. Makes every client's weekly posts",
+      "chip": "done",
+      "doingNow": "Done until Monday",
+      "doneToday": 126,
+      "withoutPersonPercent": 100,
+      "handedOver": 0,
+      "costCents": 1900,
+      "on": true
+    },
+    {
+      "slug": "bookkeeper",
+      "name": "Bookkeeper",
+      "role": "Accounts. Collects payments and sends invoices",
+      "chip": "running",
+      "doingNow": "Next run on 25 December",
+      "doneToday": 3,
+      "withoutPersonPercent": 100,
+      "handedOver": 0,
+      "costCents": 100,
+      "on": true
+    }
+  ],
+  "feed": {
+    "tab": "everything",
+    "counts": { "everything": 265, "problems": 3 },
+    "range": { "from": 1, "to": 6, "total": 265 },
+    "rows": [
+      {
+        "id": "f1",
+        "time": "09:52",
+        "agent": "Support",
+        "what": "Handed over",
+        "tone": "danger",
+        "text": "Kasi Coals asks for a lower price."
+      },
+      {
+        "id": "f2",
+        "time": "09:40",
+        "agent": "Designer",
+        "what": "Started",
+        "tone": "neutral",
+        "text": "Preview for Jozi Glass."
+      },
+      {
+        "id": "f3",
+        "time": "09:31",
+        "agent": "Designer",
+        "what": "Held back",
+        "tone": "danger",
+        "text": "Zodwa Hair Studio: photos do not match the business."
+      },
+      {
+        "id": "f4",
+        "time": "09:14",
+        "agent": "Messenger",
+        "what": "Build it",
+        "tone": "success",
+        "text": "Mpho Catering tapped Build it."
+      },
+      {
+        "id": "f5",
+        "time": "08:45",
+        "agent": "Success",
+        "what": "Welcomed",
+        "tone": "success",
+        "text": "Jabu's Tyres. Walked through the address steps."
+      },
+      {
+        "id": "f6",
+        "time": "06:00",
+        "agent": "Publisher",
+        "what": "Done",
+        "tone": "success",
+        "text": "126 posts for 42 clients."
+      }
+    ]
+  },
+  "limits": [
+    { "key": "businessesPerDay", "count": 100 },
+    { "key": "offersPerDayPerNumber", "count": 30 },
+    { "key": "previewsAtOnce", "count": 5 },
+    { "key": "spendPerDay", "cents": 15000 }
+  ]
+}

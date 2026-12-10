@@ -10,8 +10,7 @@
 //! table that only ever holds a few hundred rows.
 
 use axum::body::Bytes;
-use axum::extract::{FromRequestParts, Path, State};
-use axum::http::request::Parts;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as get_route;
@@ -22,8 +21,8 @@ use sqlx::{Acquire, PgPool, Postgres};
 
 use buzz_core::ss::settings::{self as registry, SettingDef, ValueError};
 
-use super::activity::{self, Actor};
-use super::auth::{AdminSession, Permission};
+use super::activity::{self, ActivityError, Actor, Entry, Target};
+use super::auth::{MaybeSession, Permission};
 
 /// Why a setting could not be read or changed.
 #[derive(Debug, thiserror::Error)]
@@ -63,6 +62,9 @@ pub enum SettingError {
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
+    /// The activity line could not be recorded, so the change was not made.
+    #[error("activity log error: {0}")]
+    Activity(#[from] ActivityError),
 }
 
 fn find(key: &str) -> Result<&'static SettingDef, SettingError> {
@@ -163,12 +165,15 @@ where
         }
     };
     let version = from_version + 1;
-    buzz_db::ss_settings::append(&mut tx, key, version, &value, actor.id).await?;
+    buzz_db::ss_settings::append(&mut tx, key, version, &value, actor.admin_id()).await?;
     activity::record(
         &mut tx,
-        actor,
-        "setting.changed",
-        json!({"key": key, "from": from, "to": value}),
+        Entry {
+            actor,
+            action: "setting.changed",
+            target: Target::new("setting", key),
+            details: json!({"key": key, "from": from, "to": value}),
+        },
     )
     .await?;
     tx.commit().await?;
@@ -183,17 +188,6 @@ fn permission_for(def: &SettingDef) -> Option<Permission> {
         "computers" => Some(Permission::ChangeAgentInstructions),
         "connections" => Some(Permission::ConnectAccountsInviteAdmins),
         _ => None,
-    }
-}
-
-/// The signed-in admin, if the sign-in middleware (Task 8) put one in the request.
-struct MaybeSession(Option<AdminSession>);
-
-impl<S: Send + Sync> FromRequestParts<S> for MaybeSession {
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self(parts.extensions.get::<AdminSession>().cloned()))
     }
 }
 
@@ -245,8 +239,8 @@ impl IntoResponse for SettingError {
                 "Someone else changed this setting. Review the new value and try again.",
                 json!({"version": current_version, "value": current_value}),
             ),
-            SettingError::Database(e) => {
-                tracing::error!(error = %e, "settings database error");
+            SettingError::Database(_) | SettingError::Activity(_) => {
+                tracing::error!(error = %self, "settings database error");
                 error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "internal",
@@ -333,7 +327,7 @@ async fn put_setting(
 }
 
 /// `GET` and `PUT /api/ss/settings/{key}`. Every request needs an [`AdminSession`] in its
-/// extensions (Task 8's middleware); until that exists every request is answered 401.
+/// extensions (the Task 9 sign-in layer); until that exists every request is answered 401.
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route(
@@ -346,6 +340,35 @@ pub fn router(pool: PgPool) -> Router {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+
+    /// The permission each settings area asks for is fixed here, since no role holds only one of
+    /// the two (only Everything holds either), so the HTTP tests cannot tell them apart.
+    #[test]
+    fn each_area_asks_for_its_own_permission() {
+        use super::{permission_for, Permission};
+        use buzz_core::ss::settings as registry;
+        let asks = |key: &str| permission_for(registry::def(key).expect("a known key"));
+        assert_eq!(
+            asks("computers.takeover_minutes"),
+            Some(Permission::ChangeAgentInstructions)
+        );
+        assert_eq!(
+            asks("computers.heartbeat_seconds"),
+            Some(Permission::ChangeAgentInstructions)
+        );
+        assert_eq!(
+            asks("connections.check_interval_minutes"),
+            Some(Permission::ConnectAccountsInviteAdmins)
+        );
+        assert_eq!(
+            asks("connections.failures_before_attention"),
+            Some(Permission::ConnectAccountsInviteAdmins)
+        );
+        // Every key in the registry belongs to one of the two areas that have a permission.
+        for def in registry::defs() {
+            assert!(permission_for(def).is_some(), "{}", def.key);
+        }
+    }
 
     fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {

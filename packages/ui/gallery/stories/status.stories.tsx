@@ -118,6 +118,8 @@ const badgeStories: Story[] = [
   badge("info", "admin", "admin", "AgentWork", "Building", { tone: "info" }),
   badge("danger", "admin", "admin", "Agent", "Needs a person", { tone: "danger" }),
   badge("neutral-tag", "admin", "admin", "Agent", "Google listing and photos", { tone: "neutral" }),
+  // Inline: the badge in a table cell or row (admin/Agent, Latest work), the same pill, but part of its line.
+  badge("inline", "admin", "admin", "Agent", "Held back", { tone: "danger", inline: true }),
   // "Fits us now": the pixel ref is the white card on admin/Industry. admin/Leads draws it on a photo, so the
   // computed-style test in status.spec.ts also reads that instance.
   badge("small-on-white", "admin", "admin", "Industry", "Fits us now", { tone: "success", size: "small", onWhite: true }),
