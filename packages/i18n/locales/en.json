@@ -1119,5 +1119,39 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "connections": {
+    "actions": {
+      "open": "Open",
+      "topUp": "Top up"
+    },
+    "balance": "Balance {amount}",
+    "byBrowser": "By browser",
+    "columns": {
+      "account": "Account",
+      "action": "Action",
+      "status": "Status",
+      "usedBy": "Used by",
+      "usedFor": "Used for"
+    },
+    "groups": {
+      "building_and_hosting": "Building and hosting websites",
+      "finding_businesses": "Finding businesses",
+      "keeping_watch": "Keeping watch",
+      "money": "Money",
+      "posting_and_listings": "Posting and listings",
+      "talking_to_people": "Talking to people"
+    },
+    "sharedWithColony": "Shared with Colony",
+    "tableLabel": "{group}: accounts",
+    "tiles": {
+      "connected": "Connected",
+      "connectedValue": "{connected} of {total}",
+      "keys": "Keys",
+      "keysNote": "Agents never see them",
+      "keysValue": "Sealed on the server",
+      "needYou": "Need you"
+    },
+    "title": "Connections"
   }
 }

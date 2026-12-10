@@ -97,6 +97,8 @@ pub struct SsAuth {
     pub link_ttl: Duration,
     /// When the mail is sent.
     pub delivery: Delivery,
+    /// The connections routes and scheduler share this: pool, `SS_SECRETS_KEK` and the checks.
+    pub connections: Arc<super::connections::ConnectionsState>,
 }
 
 impl SsAuth {
@@ -132,6 +134,7 @@ impl SsAuth {
             hash_key: state.config.accounts.account_kek().map(derive_hash_key),
             link_ttl: LINK_TTL,
             delivery: Delivery::Background,
+            connections: super::connections::ConnectionsState::from_app_state(state),
         })
     }
 
@@ -151,6 +154,7 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::settings::router(auth.pool.clone()))
                 .merge(super::admins::router(auth.pool.clone()))
                 .merge(super::activity::router(auth.pool.clone()))
+                .merge(super::connections::router(Arc::clone(&auth.connections)))
                 .merge(super::devices::router(Arc::clone(&auth)))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),

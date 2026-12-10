@@ -479,3 +479,16 @@ END $$;
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin')
 ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story connections (migration 1007): pgschema does not run seed DML. The 15 rows are the
+-- list the Connections screen shows; the registry rows keep the migration lint's allowlist.
+INSERT INTO ss_connections (kind) VALUES
+    ('whatsapp_business'), ('email_sending'), ('payfast'), ('outscraper'), ('logo_dev'),
+    ('ai_account'), ('github'), ('cloudflare'), ('address_registrar'), ('stock_photos'),
+    ('website_forms'), ('facebook_instagram'), ('google_business_profile'), ('uptime_checks'),
+    ('file_storage')
+ON CONFLICT (kind) DO NOTHING;
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_connections', 'Signal Story is a single community; the 15 outside accounts and their sealed keys'),
+    ('ss_alerts',      'Signal Story is a single community; things that need a person')
+ON CONFLICT (table_name) DO NOTHING;

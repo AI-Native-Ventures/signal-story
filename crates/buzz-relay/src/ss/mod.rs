@@ -11,6 +11,8 @@ pub mod admins;
 pub mod auth;
 /// Sign-in by e-mailed link: ask for a link, the link page, exchange the token for a device.
 pub mod auth_link;
+/// The 15 outside accounts: sealed keys, health checks and the scheduler that runs them.
+pub mod connections;
 /// An admin's devices: list, sign one out, sign them all out.
 pub mod devices;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.

@@ -3256,3 +3256,49 @@ CREATE TABLE ss_admin_invites (
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin');
+
+-- Signal Story: the 15 outside accounts and the alerts raised for them (migration 1007).
+CREATE TABLE ss_connections (
+    kind                 TEXT        PRIMARY KEY CHECK (kind IN (
+                             'whatsapp_business', 'email_sending', 'payfast', 'outscraper',
+                             'logo_dev', 'ai_account', 'github', 'cloudflare',
+                             'address_registrar', 'stock_photos', 'website_forms',
+                             'facebook_instagram', 'google_business_profile',
+                             'uptime_checks', 'file_storage')),
+    status               TEXT        NOT NULL DEFAULT 'not_connected'
+                             CHECK (status IN ('not_connected', 'checking', 'healthy', 'needs_attention')),
+    sealed_secret        BYTEA,
+    kek_id               TEXT,
+    secret_last4         TEXT        CHECK (secret_last4 IS NULL OR char_length(secret_last4) = 4),
+    config               JSONB       NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(config) = 'object'),
+    detail               JSONB,
+    settings_version     BIGINT      NOT NULL DEFAULT 0,
+    last_checked_at      TIMESTAMPTZ,
+    last_ok_at           TIMESTAMPTZ,
+    consecutive_failures INTEGER     NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
+    last_error_code      TEXT,
+    connected_by         UUID        REFERENCES ss_admins(id),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_connections_secret_has_kek CHECK ((sealed_secret IS NULL) = (kek_id IS NULL))
+);
+
+CREATE INDEX ss_connections_check_due
+    ON ss_connections (last_checked_at NULLS FIRST)
+    WHERE status <> 'not_connected';
+
+CREATE TABLE IF NOT EXISTS ss_alerts (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    kind        TEXT        NOT NULL,
+    target      TEXT        NOT NULL,
+    detail      JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    cleared_at  TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ss_alerts_one_open
+    ON ss_alerts (kind, target)
+    WHERE cleared_at IS NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_connections', 'Signal Story is a single community; the 15 outside accounts and their sealed keys'),
+    ('ss_alerts',      'Signal Story is a single community; things that need a person');

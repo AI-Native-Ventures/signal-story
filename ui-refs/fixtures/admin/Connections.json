@@ -1,0 +1,144 @@
+{
+  "needsCount": 5,
+  "connected": 15,
+  "total": 15,
+  "needYou": 0,
+  "rows": [
+    {
+      "kind": "whatsapp_business",
+      "name": "WhatsApp Business",
+      "group": "talking_to_people",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Offers, notices, sign in codes",
+      "usedBy": "Four agents"
+    },
+    {
+      "kind": "email_sending",
+      "name": "Email sending",
+      "group": "talking_to_people",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Sign in links, invoices",
+      "usedBy": "Bookkeeper"
+    },
+    {
+      "kind": "payfast",
+      "name": "PayFast",
+      "group": "money",
+      "mode": "shared_with_colony",
+      "status": "healthy",
+      "usedFor": "Payments, debit orders, refunds",
+      "usedBy": "Bookkeeper"
+    },
+    {
+      "kind": "outscraper",
+      "name": "Outscraper",
+      "group": "finding_businesses",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Searching Google Maps",
+      "usedBy": "Scout"
+    },
+    {
+      "kind": "logo_dev",
+      "name": "Logo.dev",
+      "group": "finding_businesses",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Business logos in lists",
+      "usedBy": "Scout"
+    },
+    {
+      "kind": "ai_account",
+      "name": "AI account",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "The thinking behind every agent",
+      "usedBy": "All seven"
+    },
+    {
+      "kind": "github",
+      "name": "GitHub",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Each website, with its history",
+      "usedBy": "Designer"
+    },
+    {
+      "kind": "cloudflare",
+      "name": "Cloudflare",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Hosting, addresses, certificates",
+      "usedBy": "Designer"
+    },
+    {
+      "kind": "address_registrar",
+      "name": "Address registrar",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Buying .co.za addresses",
+      "usedBy": "Designer",
+      "balanceRand": 1240
+    },
+    {
+      "kind": "stock_photos",
+      "name": "Pexels and Pixabay",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Stock photos",
+      "usedBy": "Designer, Publisher"
+    },
+    {
+      "kind": "website_forms",
+      "name": "Website forms",
+      "group": "building_and_hosting",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Enquiries from client websites",
+      "usedBy": "Success"
+    },
+    {
+      "kind": "facebook_instagram",
+      "name": "Facebook and Instagram",
+      "group": "posting_and_listings",
+      "mode": "by_browser",
+      "status": "healthy",
+      "usedFor": "Posting for clients",
+      "usedBy": "Publisher"
+    },
+    {
+      "kind": "google_business_profile",
+      "name": "Google Business Profile",
+      "group": "posting_and_listings",
+      "mode": "by_browser",
+      "status": "healthy",
+      "usedFor": "Google care: reviews and listing",
+      "usedBy": "Success"
+    },
+    {
+      "kind": "uptime_checks",
+      "name": "Uptime checks",
+      "group": "keeping_watch",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Tells us when a client website is down",
+      "usedBy": "Success"
+    },
+    {
+      "kind": "file_storage",
+      "name": "File storage",
+      "group": "keeping_watch",
+      "mode": "key",
+      "status": "healthy",
+      "usedFor": "Client photos, website backups",
+      "usedBy": "All"
+    }
+  ]
+}
