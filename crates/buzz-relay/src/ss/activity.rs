@@ -184,7 +184,10 @@ pub enum ActivityError {
 /// change it describes. It takes the community's chain lock until that transaction ends, so
 /// call it last, right before the commit.
 pub async fn record(conn: &mut PgConnection, entry: Entry<'_>) -> Result<i64, ActivityError> {
-    if !ACTIONS.contains(&entry.action) {
+    // Phase 6 areas own their actions: one term each (a later area adds its own line).
+    let known = ACTIONS.contains(&entry.action)
+        || super::p6::budgets::ACTIONS.contains(&entry.action);
+    if !known {
         return Err(ActivityError::UnknownAction(entry.action.to_owned()));
     }
     let id = buzz_audit::append_activity(

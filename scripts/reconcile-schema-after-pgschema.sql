@@ -1117,3 +1117,61 @@ BEGIN
         RAISE EXCEPTION 'ss_connections_check_due must sort NULLS FIRST after pgschema apply';
     END IF;
 END $$;
+
+-- Phase 6 budgets (migration 1503): pgschema parses away the OR-style
+-- CHECKs below, does not run the seed rows and does not carry REVOKEs. Converge them here, then assert
+-- that they exist. The parity test in buzz-db compares them with the migration-built database.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_agent_schedules_shape'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_agent_schedules'))
+    ) THEN
+        ALTER TABLE ss_agent_schedules ADD CONSTRAINT ss_agent_schedules_shape CHECK (
+            (kind IN ('weekdays', 'every_day') AND weekday IS NULL
+                AND from_minute IS NOT NULL AND to_minute IS NOT NULL)
+            OR (kind = 'weekly' AND weekday IS NOT NULL AND from_minute IS NOT NULL)
+            OR (kind IN ('day_and_night', 'on_trigger') AND weekday IS NULL
+                AND from_minute IS NULL AND to_minute IS NULL)
+        );
+    END IF;
+END $$;
+
+INSERT INTO ss_agent_schedules (agent, kind, weekday, from_minute, to_minute, label) VALUES
+    ('scout',      'weekdays',      NULL, 360,  480,  'Weekdays, 06:00 to 08:00'),
+    ('messenger',  'every_day',     NULL, 480,  1080, 'Every day, 08:00 to 18:00'),
+    ('designer',   'on_trigger',    NULL, NULL, NULL, 'When an owner says Build it'),
+    ('support',    'day_and_night', NULL, NULL, NULL, 'Day and night'),
+    ('success',    'day_and_night', NULL, NULL, NULL, 'Day and night'),
+    ('publisher',  'weekly',        0,    1080, NULL, 'Sundays, 18:00'),
+    ('bookkeeper', 'day_and_night', NULL, NULL, NULL, 'Day and night')
+ON CONFLICT (agent) DO NOTHING;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_schedules',          'Signal Story single community: the seven agent work windows and On switches'),
+    ('ss_agent_usage_daily',        'Signal Story single community: jobs each agent ran per Johannesburg day'),
+    ('ss_agent_usage_client_daily', 'Signal Story single community: jobs run for each client per Johannesburg day')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        REVOKE DELETE, TRUNCATE ON TABLE ss_agent_schedules, ss_agent_usage_daily FROM ss_app;
+        REVOKE TRUNCATE ON TABLE ss_agent_usage_client_daily FROM ss_app;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ss_agent_schedules_shape') THEN
+        RAISE EXCEPTION 'the Signal Story Phase 6 budget CHECK must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM ss_agent_schedules) <> 7 THEN
+        RAISE EXCEPTION 'ss_agent_schedules must hold the seven agent windows after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') AND (
+           has_table_privilege('ss_app', 'public.ss_agent_schedules', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_agent_usage_daily', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_agent_usage_client_daily', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_agent_schedules', 'UPDATE')
+    ) THEN
+        RAISE EXCEPTION 'Phase 6 budget tables must keep their ss_app rights after pgschema apply';
+    END IF;
+END $$;

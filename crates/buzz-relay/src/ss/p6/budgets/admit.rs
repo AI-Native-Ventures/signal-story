@@ -1,0 +1,432 @@
+//! `admit`: may this agent run one more job for this client right now?
+//!
+//! Called once per claimed job, inside the claiming transaction. The decision order is fixed:
+//! the agent exists and is On, the clock is inside its window, then the two counters.
+//!
+//! The counters are the only part that must be exact under a race, so they are one atomic
+//! statement (see `buzz_db::ss_p6::budgets::bump_both`): `INSERT ... ON CONFLICT DO UPDATE ...
+//! WHERE jobs < cap RETURNING jobs`, once for the client and once for the agent. Fifty claims for
+//! ten slots therefore admit exactly ten. The client row is locked first and the agent row second
+//! for every caller, so two admits cannot deadlock, and the hot agent row is held only from the
+//! statement to the caller's commit. A refusal leaves no trace on either counter.
+//!
+//! Cost shape: one primary key read (agent, schedule, three settings), then one statement with
+//! two primary key upserts. On the three crossings of a day (warn, cap, first job over the cap) one more
+//! mark update, one alert insert and one activity line. Never a scan.
+
+use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc, Weekday};
+use serde_json::{json, Value};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use buzz_core::ss::settings as registry;
+use buzz_db::ss_p6::budgets::{self as store, AgentContext, Mark};
+use ss_p6_rules::budgets::{day_key, in_window, warn_crossed, Hm, Window};
+
+use crate::ss::activity::{self, ActivityError, Actor, Entry, Target};
+
+/// Why a job was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Denied {
+    /// The agent's daily cap is used up and it is set to pause.
+    AtCap,
+    /// This client already has its jobs for the day.
+    ClientCap,
+    /// The agent is outside its work window.
+    OutsideWindow,
+    /// The agent's On switch is off.
+    AgentOff,
+    /// The agent has no row (it was never set up), so nothing runs.
+    NotSetUp,
+}
+
+impl Denied {
+    /// The wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Denied::AtCap => "at_cap",
+            Denied::ClientCap => "client_cap",
+            Denied::OutsideWindow => "outside_window",
+            Denied::AgentOff => "agent_off",
+            Denied::NotSetUp => "not_set_up",
+        }
+    }
+}
+
+/// The answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admit {
+    /// Run it. The counters were bumped in the caller's transaction.
+    Yes,
+    /// Do not run it now. `not_before` is the earliest instant a retry can succeed (the next
+    /// Johannesburg midnight for a cap, the next window opening for a closed window), or `None`
+    /// when no clock time helps (off, not set up, or waiting for a trigger).
+    Deny {
+        /// Why.
+        reason: Denied,
+        /// When to try again.
+        not_before: Option<DateTime<Utc>>,
+    },
+}
+
+impl Admit {
+    /// Was the job admitted?
+    pub fn is_yes(&self) -> bool {
+        matches!(self, Admit::Yes)
+    }
+
+    /// When a refused job may try again.
+    pub fn not_before(&self) -> Option<DateTime<Utc>> {
+        match self {
+            Admit::Yes => None,
+            Admit::Deny { not_before, .. } => *not_before,
+        }
+    }
+
+    /// Why a job was refused.
+    pub fn reason(&self) -> Option<Denied> {
+        match self {
+            Admit::Yes => None,
+            Admit::Deny { reason, .. } => Some(*reason),
+        }
+    }
+}
+
+/// Why `admit` could not decide. The caller's transaction must not commit a claim after this.
+#[derive(Debug, thiserror::Error)]
+pub enum AdmitError {
+    /// The database failed.
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    /// The activity line for a crossing could not be written.
+    #[error("activity log error: {0}")]
+    Activity(#[from] ActivityError),
+}
+
+/// Midnight Johannesburg after `now`, as a UTC instant (22:00 UTC the same or the next day).
+pub fn next_midnight(now: DateTime<Utc>) -> DateTime<Utc> {
+    local_midnight_utc(day_key(now) + Duration::days(1))
+}
+
+fn local_midnight_utc(day: NaiveDate) -> DateTime<Utc> {
+    // Johannesburg is UTC+2 all year, so local midnight is 22:00 UTC the day before.
+    Utc.from_utc_datetime(&day.and_hms_opt(0, 0, 0).unwrap_or_default()) - Duration::hours(2)
+}
+
+fn setting_value(stored: &Option<Value>, key: &str) -> Value {
+    stored.clone().unwrap_or_else(|| {
+        registry::def(key)
+            .map(|d| d.default.clone())
+            .unwrap_or(Value::Null)
+    })
+}
+
+fn hm(minute: i16) -> Hm {
+    let minute = u16::try_from(minute).unwrap_or(0);
+    Hm::new(
+        u8::try_from(minute / 60).unwrap_or(24),
+        u8::try_from(minute % 60).unwrap_or(0),
+    )
+}
+
+/// The rules-crate window a schedule row stands for. `None` for a row that does not make sense
+/// (the table CHECK makes that unreachable, and `None` is treated as closed).
+pub fn window_of(
+    kind: &str,
+    weekday: Option<i16>,
+    from: Option<i16>,
+    to: Option<i16>,
+) -> Option<Window> {
+    match kind {
+        "day_and_night" => Some(Window::DayAndNight),
+        "on_trigger" => Some(Window::OnTrigger),
+        "weekdays" => Some(Window::Weekdays {
+            from: hm(from?),
+            to: hm(to?),
+        }),
+        "every_day" => Some(Window::EveryDay {
+            from: hm(from?),
+            to: hm(to?),
+        }),
+        "weekly" => Some(Window::Weekly {
+            day: match weekday? {
+                0 => Weekday::Sun,
+                1 => Weekday::Mon,
+                2 => Weekday::Tue,
+                3 => Weekday::Wed,
+                4 => Weekday::Thu,
+                5 => Weekday::Fri,
+                6 => Weekday::Sat,
+                _ => return None,
+            },
+            from: hm(from?),
+            to: to.map(hm),
+        }),
+        _ => None,
+    }
+}
+
+/// The next instant after `now` at which `window` opens, looking at most eight days ahead.
+/// The window opens at its `from` minute, so each day's candidate is checked with the rules
+/// crate's own `in_window` (which knows weekdays and windows that cross midnight).
+pub fn next_open(
+    window: Window,
+    from_minute: Option<i16>,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    if matches!(window, Window::OnTrigger | Window::DayAndNight) {
+        return None;
+    }
+    let from = i64::from(from_minute?);
+    let today = day_key(now);
+    for offset in 0..=8_i64 {
+        let day = today.checked_add_signed(Duration::days(offset))?;
+        let candidate = local_midnight_utc(day) + Duration::minutes(from);
+        if candidate > now && in_window(window, candidate, false) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn read_i64(value: &Value, fallback: i64) -> i64 {
+    value.as_i64().unwrap_or(fallback)
+}
+
+/// May `agent` run one more job for `business_id` at `now`? `triggered` is true when something
+/// asked for the job (only an on-trigger agent such as the Designer reads it).
+///
+/// On `Admit::Yes` the counters were bumped inside the caller's transaction; the caller commits
+/// the claim together with them. On `Admit::Deny` nothing was counted (the counters of a refused
+/// job are given back).
+pub async fn admit(
+    conn: &mut PgConnection,
+    agent: &str,
+    business_id: Uuid,
+    triggered: bool,
+    now: DateTime<Utc>,
+) -> Result<Admit, AdmitError> {
+    let Some(ctx) = store::agent_context(conn, agent).await? else {
+        return Ok(deny(Denied::NotSetUp, None));
+    };
+    if !ctx.is_on {
+        return Ok(deny(Denied::AgentOff, None));
+    }
+    let Some(window) = window_of(&ctx.kind, ctx.weekday, ctx.from_minute, ctx.to_minute) else {
+        return Ok(deny(Denied::OutsideWindow, None));
+    };
+    if !in_window(window, now, triggered) {
+        return Ok(deny(
+            Denied::OutsideWindow,
+            next_open(window, ctx.from_minute, now),
+        ));
+    }
+
+    let pause = setting_value(&ctx.pause_at_cap, "budgets.pause_at_cap")
+        .as_bool()
+        .unwrap_or(true);
+    let per_client = read_i64(
+        &setting_value(&ctx.per_client, "budgets.jobs_per_client_per_day"),
+        6,
+    );
+    let day = day_key(now);
+
+    // Both counters in one statement; a refusal by either leaves no trace of the other.
+    let per_client = i32::try_from(per_client).unwrap_or(0);
+    let bumped = store::bump_both(conn, day, agent, business_id, per_client, pause).await?;
+    let Some(after) = bumped.agent else {
+        if bumped.client.is_some() {
+            // The agent is at its cap (the client count was given back).
+            note_capped_if_new(conn, agent, day, &ctx, now).await?;
+            return Ok(deny(Denied::AtCap, Some(next_midnight(now))));
+        }
+        // The client is at its limit. The agent's cap is reported first when both are hit.
+        if pause && store::agent_at_cap(conn, day, agent).await? {
+            note_capped_if_new(conn, agent, day, &ctx, now).await?;
+            return Ok(deny(Denied::AtCap, Some(next_midnight(now))));
+        }
+        return Ok(deny(Denied::ClientCap, Some(next_midnight(now))));
+    };
+
+    after_admit(conn, agent, day, after, pause, &ctx, now).await?;
+    Ok(Admit::Yes)
+}
+
+fn deny(reason: Denied, not_before: Option<DateTime<Utc>>) -> Admit {
+    Admit::Deny { reason, not_before }
+}
+
+fn day_text(day: NaiveDate) -> String {
+    format!("{:04}-{:02}-{:02}", day.year(), day.month(), day.day())
+}
+
+/// The crossings. Each is one step of an atomic counter, so exactly one admitted job sees it and
+/// no mark has to be read to decide: the marks only record the time (the board and the lazy path
+/// below read them).
+async fn after_admit(
+    conn: &mut PgConnection,
+    agent: &str,
+    day: NaiveDate,
+    after: i32,
+    pause: bool,
+    ctx: &AgentContext,
+    now: DateTime<Utc>,
+) -> Result<(), AdmitError> {
+    let cap = i64::from(ctx.daily_job_cap);
+    let jobs = i64::from(after);
+    let detail = json!({"jobs": after, "cap": ctx.daily_job_cap, "day": day_text(day)});
+
+    if after == 1 {
+        // A new day for this agent: yesterday's budget alerts are over.
+        store::clear_agent_alerts(conn, agent).await?;
+    }
+
+    let percent = u64::try_from(read_i64(
+        &setting_value(&ctx.warn_percent, "budgets.warn_percent"),
+        80,
+    ))
+    .unwrap_or(80);
+    let crossed = warn_crossed(
+        u64::try_from(jobs - 1).unwrap_or(0),
+        u64::try_from(jobs).unwrap_or(0),
+        u64::try_from(cap).unwrap_or(0),
+        percent,
+    );
+    if crossed {
+        store::set_mark(conn, day, agent, Mark::Warned, now).await?;
+        let mut warn = detail.clone();
+        warn["percent"] = json!(percent);
+        store::raise_alert(conn, "agent_near_cap", agent, &warn).await?;
+        record(conn, "agent.near_cap", agent, warn).await?;
+    }
+
+    if pause && jobs == cap {
+        store::set_mark(conn, day, agent, Mark::Capped, now).await?;
+        store::raise_alert(conn, "agent_capped", agent, &detail).await?;
+        record(conn, "agent.capped", agent, detail).await?;
+    } else if !pause && jobs == cap + 1 {
+        store::set_mark(conn, day, agent, Mark::OverCap, now).await?;
+        record(conn, "agent.over_cap", agent, detail).await?;
+    }
+    Ok(())
+}
+
+/// A refusal at the cap when the cap was lowered below today's count: the counter never crossed
+/// the cap in front of anyone, so mark it here (once) and say so.
+async fn note_capped_if_new(
+    conn: &mut PgConnection,
+    agent: &str,
+    day: NaiveDate,
+    ctx: &AgentContext,
+    now: DateTime<Utc>,
+) -> Result<(), AdmitError> {
+    if store::set_mark(conn, day, agent, Mark::Capped, now).await? {
+        let detail = json!({"cap": ctx.daily_job_cap, "day": day_text(day)});
+        store::raise_alert(conn, "agent_capped", agent, &detail).await?;
+        record(conn, "agent.capped", agent, detail).await?;
+    }
+    Ok(())
+}
+
+async fn record(
+    conn: &mut PgConnection,
+    action: &'static str,
+    agent: &str,
+    details: Value,
+) -> Result<(), ActivityError> {
+    activity::record(
+        conn,
+        Entry {
+            actor: Actor::system(),
+            action,
+            target: Target::new("agent", agent),
+            details,
+        },
+    )
+    .await
+    .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ss_p6_rules::budgets::{MESSENGER, PUBLISHER, SCOUT};
+
+    fn utc(text: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(text)
+            .expect("test instant")
+            .with_timezone(&Utc)
+    }
+
+    #[test]
+    fn midnight_is_22_utc() {
+        assert_eq!(
+            next_midnight(utc("2026-12-09T10:00:00Z")),
+            utc("2026-12-09T22:00:00Z")
+        );
+        // Exactly at midnight Johannesburg the new day has begun, so the next one is a day later.
+        assert_eq!(
+            next_midnight(utc("2026-12-09T22:00:00Z")),
+            utc("2026-12-10T22:00:00Z")
+        );
+        assert_eq!(
+            next_midnight(utc("2026-12-09T21:59:59Z")),
+            utc("2026-12-09T22:00:00Z")
+        );
+    }
+
+    #[test]
+    fn seeded_rows_map_to_the_rules_crate_windows() {
+        assert_eq!(
+            window_of("weekdays", None, Some(360), Some(480)),
+            Some(SCOUT)
+        );
+        assert_eq!(
+            window_of("every_day", None, Some(480), Some(1080)),
+            Some(MESSENGER)
+        );
+        assert_eq!(
+            window_of("weekly", Some(0), Some(1080), None),
+            Some(PUBLISHER)
+        );
+        assert_eq!(
+            window_of("on_trigger", None, None, None),
+            Some(Window::OnTrigger)
+        );
+        assert_eq!(window_of("weekdays", None, None, Some(480)), None);
+        assert_eq!(window_of("nonsense", None, None, None), None);
+    }
+
+    #[test]
+    fn next_open_finds_the_next_window_start() {
+        // Saturday 12:00 SAST: the Scout opens again Monday 06:00 SAST = 04:00 UTC.
+        assert_eq!(
+            next_open(SCOUT, Some(360), utc("2026-12-12T10:00:00Z")),
+            Some(utc("2026-12-14T04:00:00Z"))
+        );
+        // Monday 09:00 SAST (after the window): Tuesday 06:00.
+        assert_eq!(
+            next_open(SCOUT, Some(360), utc("2026-12-14T07:00:00Z")),
+            Some(utc("2026-12-15T04:00:00Z"))
+        );
+        // Monday 05:00 SAST (before the window): the same morning.
+        assert_eq!(
+            next_open(SCOUT, Some(360), utc("2026-12-14T03:00:00Z")),
+            Some(utc("2026-12-14T04:00:00Z"))
+        );
+        // The Publisher opens on Sundays at 18:00 SAST = 16:00 UTC.
+        assert_eq!(
+            next_open(PUBLISHER, Some(1080), utc("2026-12-09T10:00:00Z")),
+            Some(utc("2026-12-13T16:00:00Z"))
+        );
+        // Nothing to wait for with no window or only a trigger.
+        assert_eq!(
+            next_open(Window::DayAndNight, None, utc("2026-12-09T10:00:00Z")),
+            None
+        );
+        assert_eq!(
+            next_open(Window::OnTrigger, None, utc("2026-12-09T10:00:00Z")),
+            None
+        );
+    }
+}

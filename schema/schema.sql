@@ -4983,3 +4983,46 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1503: ss budgets.
+CREATE TABLE ss_agent_schedules (
+    agent        TEXT        PRIMARY KEY CHECK (agent IN
+                     ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    kind         TEXT        NOT NULL CHECK (kind IN
+                     ('weekdays', 'every_day', 'day_and_night', 'on_trigger', 'weekly')),
+    weekday      SMALLINT    CHECK (weekday BETWEEN 0 AND 6),
+    from_minute  SMALLINT    CHECK (from_minute BETWEEN 0 AND 1439),
+    to_minute    SMALLINT    CHECK (to_minute BETWEEN 1 AND 1440),
+    label        TEXT        NOT NULL CHECK (char_length(label) BETWEEN 1 AND 100),
+    is_on        BOOLEAN     NOT NULL DEFAULT true,
+    CONSTRAINT ss_agent_schedules_shape CHECK (
+        (kind IN ('weekdays', 'every_day') AND weekday IS NULL
+            AND from_minute IS NOT NULL AND to_minute IS NOT NULL)
+        OR (kind = 'weekly' AND weekday IS NOT NULL AND from_minute IS NOT NULL)
+        OR (kind IN ('day_and_night', 'on_trigger') AND weekday IS NULL
+            AND from_minute IS NULL AND to_minute IS NULL)
+    )
+);
+
+CREATE TABLE ss_agent_usage_daily (
+    day          DATE        NOT NULL,
+    agent        TEXT        NOT NULL CHECK (agent IN
+                     ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    jobs         INTEGER     NOT NULL DEFAULT 0 CHECK (jobs >= 0),
+    warned_at    TIMESTAMPTZ,
+    capped_at    TIMESTAMPTZ,
+    over_cap_at  TIMESTAMPTZ,
+    PRIMARY KEY (day, agent)
+);
+
+CREATE TABLE ss_agent_usage_client_daily (
+    day          DATE        NOT NULL,
+    business_id  UUID        NOT NULL,
+    jobs         INTEGER     NOT NULL DEFAULT 0 CHECK (jobs >= 0),
+    PRIMARY KEY (day, business_id)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_schedules',          'Signal Story single community: the seven agent work windows and On switches'),
+    ('ss_agent_usage_daily',        'Signal Story single community: jobs each agent ran per Johannesburg day'),
+    ('ss_agent_usage_client_daily', 'Signal Story single community: jobs run for each client per Johannesburg day');
