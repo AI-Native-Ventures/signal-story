@@ -53,7 +53,46 @@
     }
   },
   "firstRun": {
-    "title": "Set up this computer"
+    "title": "Set up this computer",
+    "checkAgain": "Check again",
+    "chooseFolder": "Choose folder",
+    "connectionsUnknown": {
+      "message": "We could not check the connections. Try again.",
+      "name": "Connections"
+    },
+    "continue": "Continue",
+    "errors": {
+      "agents": "We could not start the agents. Try again.",
+      "folder": "We could not use that folder. Pick another.",
+      "heartbeat": "We could not reach Signal Story. Try again.",
+      "link": "We could not link this computer. Try again."
+    },
+    "folderLabel": "Builds folder",
+    "nameError": "Give this computer a name of 1 to 100 characters.",
+    "nameLabel": "Computer name",
+    "needsAttention": "Needs attention",
+    "steps": {
+      "agents": {
+        "note": "All seven run on this computer",
+        "title": "Start the agents"
+      },
+      "connections": {
+        "note": "WhatsApp, PayFast, hosting and the rest",
+        "title": "Check the connections"
+      },
+      "folder": {
+        "note": "About 2 GB to start",
+        "title": "Pick a folder for website builds"
+      },
+      "name": {
+        "note": "All seven agents will work here",
+        "title": "Name this computer"
+      },
+      "signedIn": {
+        "title": "Signed in"
+      }
+    },
+    "stepsLabel": "Setup steps"
   },
   "frames": {
     "browser": {
@@ -2224,48 +2263,6 @@
       "needYou": "Need you"
     },
     "title": "Connections"
-  },
-  "firstRun": {
-    "checkAgain": "Check again",
-    "chooseFolder": "Choose folder",
-    "connectionsUnknown": {
-      "message": "We could not check the connections. Try again.",
-      "name": "Connections"
-    },
-    "continue": "Continue",
-    "errors": {
-      "agents": "We could not start the agents. Try again.",
-      "folder": "We could not use that folder. Pick another.",
-      "heartbeat": "We could not reach Signal Story. Try again.",
-      "link": "We could not link this computer. Try again."
-    },
-    "folderLabel": "Builds folder",
-    "nameError": "Give this computer a name of 1 to 100 characters.",
-    "nameLabel": "Computer name",
-    "needsAttention": "Needs attention",
-    "steps": {
-      "agents": {
-        "note": "All seven run on this computer",
-        "title": "Start the agents"
-      },
-      "connections": {
-        "note": "WhatsApp, PayFast, hosting and the rest",
-        "title": "Check the connections"
-      },
-      "folder": {
-        "note": "About 2 GB to start",
-        "title": "Pick a folder for website builds"
-      },
-      "name": {
-        "note": "All seven agents will work here",
-        "title": "Name this computer"
-      },
-      "signedIn": {
-        "title": "Signed in"
-      }
-    },
-    "stepsLabel": "Setup steps",
-    "title": "Set up this computer"
   },
   "computer": {
     "agentRoles": {
