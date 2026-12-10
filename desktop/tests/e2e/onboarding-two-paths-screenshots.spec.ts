@@ -27,7 +27,7 @@ for (const viewport of [
       ],
     });
     const routes = page.getByRole("radiogroup", { name: "AI connection" });
-    await expect(routes.getByRole("radio")).toHaveCount(3);
+    await expect(routes.getByRole("radio")).toHaveCount(2);
     await expect(
       routes.getByRole("radio", { name: "Claude Code or Codex", exact: true }),
     ).toBeChecked();

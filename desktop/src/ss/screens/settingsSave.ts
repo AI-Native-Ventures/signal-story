@@ -27,3 +27,8 @@ export function fieldErrorsOf(error: unknown): SettingsFieldErrors {
     ),
   );
 }
+
+/** True when the server refused the change because the person's role may not make it (a 403). */
+export function isForbiddenError(error: unknown): boolean {
+  return (error as { status?: unknown } | null)?.status === 403;
+}

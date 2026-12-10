@@ -62,7 +62,7 @@ async function openKnowledgeTab(page: Page) {
 }
 
 test.describe("work area Knowledge tab", () => {
-  test("the channel's Knowledge control opens a tab with the channel notes and pins", async ({
+  test("the channel's Knowledge control opens a tab with the channel notes", async ({
     page,
   }) => {
     await boot(page);
@@ -76,7 +76,7 @@ test.describe("work area Knowledge tab", () => {
     ).toBeVisible();
     await expect(
       dock(page).getByTestId("work-area-knowledge-pins"),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(knowledgeState(page)).toHaveCount(0);
   });
 
@@ -172,9 +172,6 @@ test.describe("work area Knowledge tab", () => {
     await expect(
       dock(page).getByTestId("work-area-knowledge-notes-topic"),
     ).toContainText("Company-wide updates");
-    await expect(
-      dock(page).getByTestId("work-area-knowledge-pins"),
-    ).toBeVisible();
 
     // The relay recovers; Retry (keyboard) brings the canvas row in.
     await page.evaluate(() => {

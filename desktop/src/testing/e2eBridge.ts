@@ -166,7 +166,6 @@ import type {
 import type { AccountAuthTestCall } from "@/features/onboarding/accountAuthAdapter";
 import { getMarkdownParseCount } from "@/shared/ui/markdown/nodeCache";
 import { syncAgentTurnsFromEvents } from "@/features/agents/activeAgentTurnsStore";
-import { recordTimeoutFromRejection } from "@/features/moderation/lib/timeoutStore";
 import {
   injectObserverEventsForE2E,
   syncAgentObserverEvents,
@@ -213,7 +212,6 @@ import {
   KIND_GIT_STATUS_DRAFT,
   KIND_GIT_STATUS_MERGED,
   KIND_GIT_STATUS_OPEN,
-  KIND_HUDDLE_STARTED,
   KIND_CLIENT_HEAD,
   KIND_INVOICE_HEAD,
   KIND_INVOICE_VERSION,
@@ -407,22 +405,6 @@ type MockSearchProfileSeed = {
   about?: string | null;
   ownerPubkey?: string | null;
   isAgent?: boolean;
-};
-
-type MockHuddleMemberSeed = {
-  pubkey: string;
-  role: "owner" | "admin" | "member" | "guest" | "bot";
-};
-
-type MockHuddleSeed = {
-  parentChannelId: string;
-  ephemeralChannelId: string;
-  huddleThreadEventId?: string | null;
-  phase?: "creating" | "connected" | "active";
-  members: MockHuddleMemberSeed[];
-  transcriptionEnabled?: boolean;
-  ttsEnabled?: boolean;
-  isCreator?: boolean;
 };
 
 export type MockCofounderSettings = {
@@ -937,25 +919,6 @@ type E2eConfig = {
       string,
       MockAgentConfigSurfaceOverride
     >;
-    /** Result returned by the mocked `add_agent_to_huddle` command. */
-    addAgentToHuddleResult?: {
-      ephemeral_added: boolean;
-      parent_added: boolean;
-      parent_error: string | null;
-    };
-    /** When set, the mocked `add_agent_to_huddle` command throws. */
-    addAgentToHuddleError?: string;
-    /** Delay an invocation-time huddle snapshot to exercise hydration ordering. */
-    huddleStateReadDelayMs?: number;
-    /** Delay (ms) for `sync_agents_to_active_huddle` so e2e tests can hold the
-     *  send path open across a leg that writes nothing to the relay (no active
-     *  huddle) and revoke a mention mid-hold.
-     *  Releasable early via `__BUZZ_E2E_RELEASE_HUDDLE_AGENT_SYNCS__()`. */
-    syncAgentsToActiveHuddleDelayMs?: number;
-    /** Delay companion creation to expose the newly-started huddle handoff state. */
-    openHuddleWindowDelayMs?: number;
-    /** Delay the native start result after membership arrives in the channel list. */
-    startHuddleReturnDelayMs?: number;
     /** Per agent+relay runtime rows for the pair-scoped lifecycle commands
      *  (`list/start/stop/restart_managed_agent_runtime`). */
     managedAgentRuntimes?: MockManagedAgentRuntimeSeed[];
@@ -976,8 +939,6 @@ type E2eConfig = {
     relayAgentListErrors?: (string | null)[];
     /** Pubkeys omitted only from targeted send-time authorization checks. */
     relayAgentRevalidationRevokedPubkeys?: string[];
-    /** Native-like huddle state seeded from authoritative role-bearing membership. */
-    huddle?: MockHuddleSeed;
     agentListDelayMs?: number;
     agentMemory?: RawAgentMemoryListing | Record<string, RawAgentMemoryListing>;
     /** Fail successive `get_agent_memory` calls with these messages, then answer. */
@@ -2199,10 +2160,6 @@ declare global {
       sent: number;
       total: number;
     }) => Promise<void>;
-    __BUZZ_E2E_EMIT_MOCK_HUDDLE_TTS_SPEAKER__?: (payload: {
-      pubkey: string | null;
-      level: number;
-    }) => Promise<void>;
     __BUZZ_E2E_WEBVIEW_ZOOM__?: number;
     __BUZZ_E2E_HAS_MOCK_LIVE_SUBSCRIPTION__?: (input: {
       channelName: string;
@@ -2282,10 +2239,6 @@ declare global {
       event: string,
       payload: unknown,
     ) => Promise<void>;
-    __BUZZ_E2E_SET_MOCK_HUDDLE_SNAPSHOT__?: (input: {
-      members: MockHuddleMemberSeed[];
-      transcriptionEnabled: boolean;
-    }) => Promise<void>;
     /**
      * Replace the stored kind:30178 head for a coordinate WITHOUT notifying
      * live subscribers. Reproduces a head that moved on the relay while a
@@ -2499,7 +2452,6 @@ declare global {
      * timeout message. Lets E2E tests prove the timeout gate fires before encode.
      * Call after page load. Pass expiresAtMs (epoch ms) or 0 for unknown expiry.
      */
-    __BUZZ_E2E_ACTIVATE_TIMEOUT__?: (expiresAtMs: number) => void;
     /**
      * Invalidate the channels React Query cache so E2E tests can trigger a
      * re-fetch after calling archive_channel / update_channel via
@@ -2559,10 +2511,6 @@ declare global {
     __BUZZ_E2E_BLOCK_MANAGED_AGENT_LIST__?: () => void;
     /** Let `list_managed_agents` answer again. */
     __BUZZ_E2E_RELEASE_MANAGED_AGENT_LIST__?: () => void;
-    /** Release every `sync_agents_to_active_huddle` currently held behind
-     *  `syncAgentsToActiveHuddleDelayMs`, letting it resolve without waiting
-     *  out the delay. Returns the number of holds flushed. */
-    __BUZZ_E2E_RELEASE_HUDDLE_AGENT_SYNCS__?: () => number;
     /** Hold the next channel read until released. */
     __BUZZ_E2E_DEFER_NEXT_CHANNELS_READ__?: () => void;
     /** Disarm the latch and release the held channel read, if any. */
@@ -2740,11 +2688,6 @@ let heldChannelMembersReadReleases: Array<() => void> = [];
 // deterministic AND a way to settle it on demand afterwards.
 let heldManagedAgentStartReleases: Array<() => void> = [];
 let managedAgentListBlocked = false;
-// Huddle agent syncs currently held behind `syncAgentsToActiveHuddleDelayMs`,
-// releasable early via `__BUZZ_E2E_RELEASE_HUDDLE_AGENT_SYNCS__()`. The hold
-// must outlast the mid-send mutation a spec injects, then settle on demand
-// rather than on a timer, so the publish never races the injection.
-let heldHuddleAgentSyncReleases: Array<() => void> = [];
 let cancelledMediaUploadIds = new Set<string>();
 let cancelledMediaFetchIds = new Set<string>();
 let mockMediaFetchControllers = new Map<string, AbortController>();
@@ -5259,166 +5202,6 @@ function resetMockMesh() {
 let mockPersonas: RawPersona[] = [];
 let mockTeams: RawTeam[] = [];
 
-type MockHuddleState = {
-  phase: "creating" | "connected" | "active";
-  parent_channel_id: string;
-  ephemeral_channel_id: string;
-  huddle_thread_event_id: string | null;
-  participants: string[];
-  agent_pubkeys: string[];
-  agent_voice_settings: Record<string, { enabled: boolean; voice_key: string }>;
-  tts_enabled: boolean;
-  transcription_enabled: boolean;
-  is_creator: boolean;
-  voice_input_mode: "push_to_talk" | "voice_activity";
-};
-
-type PersistedMockHuddle = {
-  members: MockHuddleMemberSeed[];
-  state: MockHuddleState;
-};
-
-const MOCK_HUDDLE_STORAGE_KEY = "buzz.e2e.mock-huddle.v1";
-let mockHuddle: PersistedMockHuddle | null = null;
-
-function persistMockHuddle() {
-  if (mockHuddle) {
-    window.sessionStorage.setItem(
-      MOCK_HUDDLE_STORAGE_KEY,
-      JSON.stringify(mockHuddle),
-    );
-  }
-}
-
-async function emitMockHuddleState() {
-  if (!mockHuddle) return;
-  await emit("huddle-state-changed", structuredClone(mockHuddle.state));
-}
-
-const MOCK_POCKET_VOICE_KEYS = [
-  "pocket:anna",
-  "pocket:vera",
-  "pocket:fantine",
-  "pocket:charles",
-  "pocket:paul",
-  "pocket:eponine",
-  "pocket:azelma",
-  "pocket:george",
-  "pocket:mary",
-  "pocket:jane",
-  "pocket:michael",
-  "pocket:eve",
-];
-
-function refreshMockHuddleMembership(config?: E2eConfig | null) {
-  if (!mockHuddle) return;
-  mockHuddle.state.agent_pubkeys = mockHuddle.members
-    .filter((member) => member.role === "bot")
-    .map((member) => member.pubkey);
-  mockHuddle.state.participants = mockHuddle.members.map(
-    (member) => member.pubkey,
-  );
-  mockHuddle.state.agent_voice_settings ??= {};
-  const agentSet = new Set(mockHuddle.state.agent_pubkeys);
-  for (const pubkey of Object.keys(mockHuddle.state.agent_voice_settings)) {
-    if (!agentSet.has(pubkey)) {
-      delete mockHuddle.state.agent_voice_settings[pubkey];
-    }
-  }
-  const defaultVoice =
-    config?.mock?.ttsSettings?.voicePreferences.find((key) =>
-      key.startsWith("pocket:"),
-    ) ?? "pocket:mary";
-  const used = new Set(
-    Object.values(mockHuddle.state.agent_voice_settings).map(
-      (settings) => settings.voice_key,
-    ),
-  );
-  mockHuddle.state.agent_pubkeys.forEach((pubkey, index) => {
-    if (mockHuddle?.state.agent_voice_settings[pubkey]) return;
-    const voiceKey =
-      index === 0 && !used.has(defaultVoice)
-        ? defaultVoice
-        : (MOCK_POCKET_VOICE_KEYS.find(
-            (key) => key !== defaultVoice && !used.has(key),
-          ) ?? defaultVoice);
-    used.add(voiceKey);
-    if (mockHuddle) {
-      mockHuddle.state.agent_voice_settings[pubkey] = {
-        enabled: true,
-        voice_key: voiceKey,
-      };
-    }
-  });
-}
-
-function initializeMockHuddle(
-  seed: MockHuddleSeed | undefined,
-  config?: E2eConfig,
-) {
-  mockHuddle = null;
-  if (!seed) {
-    window.sessionStorage.removeItem(MOCK_HUDDLE_STORAGE_KEY);
-    return;
-  }
-
-  const persisted = window.sessionStorage.getItem(MOCK_HUDDLE_STORAGE_KEY);
-  if (persisted) {
-    try {
-      mockHuddle = JSON.parse(persisted) as PersistedMockHuddle;
-    } catch {
-      window.sessionStorage.removeItem(MOCK_HUDDLE_STORAGE_KEY);
-    }
-  }
-
-  if (!mockHuddle) {
-    mockHuddle = {
-      members: structuredClone(seed.members),
-      state: {
-        phase: seed.phase ?? "active",
-        parent_channel_id: seed.parentChannelId,
-        ephemeral_channel_id: seed.ephemeralChannelId,
-        huddle_thread_event_id: seed.huddleThreadEventId ?? null,
-        participants: [],
-        agent_pubkeys: [],
-        agent_voice_settings: {},
-        tts_enabled: seed.ttsEnabled ?? false,
-        transcription_enabled: seed.transcriptionEnabled ?? false,
-        is_creator: seed.isCreator ?? true,
-        voice_input_mode: "push_to_talk",
-      },
-    };
-  }
-  if (!mockChannels.some((channel) => channel.id === seed.ephemeralChannelId)) {
-    const owner = createCurrentMember(config, "owner");
-    mockChannels.push(
-      createMockChannel({
-        id: seed.ephemeralChannelId,
-        name: "huddle",
-        channel_type: "stream",
-        visibility: "private",
-        description: "",
-        topic: null,
-        purpose: null,
-        last_message_at: null,
-        archived_at: null,
-        created_by: owner.pubkey,
-        topic_set_by: null,
-        topic_set_at: null,
-        purpose_set_by: null,
-        purpose_set_at: null,
-        topic_required: false,
-        max_members: null,
-        nip29_group_id: null,
-        ttl_seconds: 3_600,
-        created_minutes_ago: 0,
-        members: [owner],
-      }),
-    );
-  }
-  refreshMockHuddleMembership(config);
-  persistMockHuddle();
-}
 const openedExternalUrls: string[] = [];
 const defaultMockRelayAgents: RawRelayAgent[] = [
   {
@@ -13506,15 +13289,6 @@ function emitMockChannelMessage(
   if (pending) event.pending = true;
   recordMockMessage(channelId, event);
   emitMockLiveEvent(channelId, event);
-  const rootEvent = history.find((candidate) => candidate.id === rootEventId);
-  if (rootEvent && mockHuddle?.state.ephemeral_channel_id === channelId) {
-    const summary = buildMockChannelThreadSummary(
-      channelId,
-      rootEvent,
-      getMockMessageStore(channelId),
-    );
-    if (summary) emitMockLiveEvent(channelId, summary);
-  }
   return event;
 }
 
@@ -13804,7 +13578,6 @@ const TIMELINE_KINDS = new Set([
   43005,
   43006,
   KIND_ASK_ACTION,
-  KIND_HUDDLE_STARTED,
 ]);
 
 const KIND_GIFT_WRAP = 1059;
@@ -14076,7 +13849,6 @@ async function handleGetChannelReconnectRepair(
 ): Promise<RelayEvent[]> {
   const kinds = new Set([
     5, 7, 9, 9005, 40001, 40002, 40003, 40008, 40099, 45001, 45003, 47032,
-    48100, 48101, 48102, 48103,
   ]);
   const filter: Record<string, unknown> = {
     "#h": [args.channelId],
@@ -22682,7 +22454,6 @@ export function maybeInstallE2eTauriMocks() {
   resetMockPendingCommunityDeepLinks(config);
   resetMockPendingNavigationDeepLinks(config);
   resetMockPendingEntityDeepLinks(config);
-  initializeMockHuddle(config.mock?.huddle, config);
   mockWebsocketSendMutexWedged = false;
   if (config.mock?.windowLabel) {
     (window as Window & { isTauri?: boolean }).isTauri = true;
@@ -22732,8 +22503,6 @@ export function maybeInstallE2eTauriMocks() {
     ensureRelayOriginFetch();
     return mockMediaProxyPort;
   };
-  window.__BUZZ_E2E_EMIT_MOCK_HUDDLE_TTS_SPEAKER__ = (payload) =>
-    emit("huddle-tts-speaker-level", payload);
   window.__BUZZ_E2E_SIGNED_EVENTS__ = [];
   window.__BUZZ_E2E_WEBVIEW_ZOOM__ = 1;
   window.__BUZZ_E2E_EMIT_MEDIA_UPLOAD_PHASE__ = async (input) => {
@@ -22741,19 +22510,6 @@ export function maybeInstallE2eTauriMocks() {
   };
   window.__BUZZ_E2E_EMIT_MEDIA_UPLOAD_PROGRESS__ = async (input) => {
     await emit("media-upload-progress", input);
-  };
-  window.__BUZZ_E2E_SET_MOCK_HUDDLE_SNAPSHOT__ = async ({
-    members,
-    transcriptionEnabled,
-  }) => {
-    if (!mockHuddle) {
-      throw new Error("No mock huddle is configured.");
-    }
-    mockHuddle.members = structuredClone(members);
-    mockHuddle.state.transcription_enabled = transcriptionEnabled;
-    refreshMockHuddleMembership(config);
-    persistMockHuddle();
-    await emitMockHuddleState();
   };
   window.__BUZZ_E2E_PUBLISH_MOCK_ASK_HEAD__ = ({
     channelId,
@@ -22995,14 +22751,6 @@ export function maybeInstallE2eTauriMocks() {
     return item;
   };
   window.__BUZZ_E2E_MD_PARSE_COUNT__ = getMarkdownParseCount;
-  window.__BUZZ_E2E_ACTIVATE_TIMEOUT__ = (expiresAtMs: number) => {
-    const expiresAtSec = expiresAtMs > 0 ? Math.floor(expiresAtMs / 1000) : 0;
-    const msg =
-      expiresAtSec > 0
-        ? `restricted: you are timed out until ${expiresAtSec}`
-        : "restricted: you are timed out until 0";
-    recordTimeoutFromRejection(msg);
-  };
   window.__BUZZ_E2E_INVALIDATE_CHANNELS__ = async () => {
     await window.__BUZZ_E2E_QUERY_CLIENT__?.invalidateQueries({
       queryKey: ["channels"],
@@ -23063,12 +22811,6 @@ export function maybeInstallE2eTauriMocks() {
   };
   window.__BUZZ_E2E_RELEASE_MANAGED_AGENT_LIST__ = () => {
     managedAgentListBlocked = false;
-  };
-  heldHuddleAgentSyncReleases = [];
-  window.__BUZZ_E2E_RELEASE_HUDDLE_AGENT_SYNCS__ = () => {
-    const held = heldHuddleAgentSyncReleases.splice(0);
-    for (const release of held) release();
-    return held.length;
   };
   deferNextChannelsRead = false;
   deferredChannelsReadResolve = null;
@@ -23488,280 +23230,6 @@ export function maybeInstallE2eTauriMocks() {
         storeReferenceBusinessEvent(fixture.channelId, event, true);
         return { eventId: event.id };
       }
-      case "get_huddle_state": {
-        const snapshot = mockHuddle ? structuredClone(mockHuddle.state) : null;
-        const delayMs = activeConfig?.mock?.huddleStateReadDelayMs ?? 0;
-        if (delayMs > 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, delayMs));
-        }
-        return snapshot;
-      }
-      case "get_voice_input_mode":
-        return mockHuddle?.state.voice_input_mode ?? "push_to_talk";
-      case "set_voice_input_mode": {
-        if (!mockHuddle) throw new Error("No active mock huddle.");
-        const mode = (payload as { mode?: unknown }).mode;
-        if (mode !== "push_to_talk" && mode !== "voice_activity") {
-          throw new Error("Missing voice input mode.");
-        }
-        mockHuddle.state.voice_input_mode = mode;
-        persistMockHuddle();
-        await emitMockHuddleState();
-        return null;
-      }
-      case "set_huddle_manual_mic_unmuted":
-        return null;
-      case "get_huddle_agent_pubkeys":
-        if (!mockHuddle) return [];
-        return [...mockHuddle.state.agent_pubkeys];
-      case "start_huddle": {
-        const request = payload as {
-          parentChannelId: string;
-          memberPubkeys?: string[];
-          channelName?: string;
-        };
-        const ephemeralChannelId = crypto.randomUUID();
-        const selfPubkey = identity?.pubkey ?? DEFAULT_MOCK_IDENTITY.pubkey;
-        const owner = createCurrentMember(activeConfig, "owner");
-        mockHuddle = {
-          members: [
-            { pubkey: selfPubkey, role: "owner" },
-            ...(request.memberPubkeys ?? []).map((pubkey) => ({
-              pubkey,
-              role: "bot" as const,
-            })),
-          ],
-          state: {
-            phase: "creating",
-            parent_channel_id: request.parentChannelId,
-            ephemeral_channel_id: ephemeralChannelId,
-            huddle_thread_event_id: null,
-            participants: [],
-            agent_pubkeys: [],
-            agent_voice_settings: {},
-            tts_enabled: false,
-            transcription_enabled: false,
-            is_creator: true,
-            voice_input_mode: "push_to_talk",
-          },
-        };
-        refreshMockHuddleMembership(activeConfig);
-        persistMockHuddle();
-        await emitMockHuddleState();
-        mockChannels.push(
-          createMockChannel({
-            id: ephemeralChannelId,
-            name: request.channelName ?? "huddle",
-            channel_type: "stream",
-            visibility: "private",
-            description: "",
-            topic: null,
-            purpose: null,
-            last_message_at: null,
-            archived_at: null,
-            created_by: owner.pubkey,
-            topic_set_by: null,
-            topic_set_at: null,
-            purpose_set_by: null,
-            purpose_set_at: null,
-            topic_required: false,
-            max_members: null,
-            nip29_group_id: null,
-            ttl_seconds: 3_600,
-            created_minutes_ago: 0,
-            members: [owner],
-          }),
-        );
-        emitMockGlobalEvent(
-          createMockEvent(
-            KIND_MEMBER_ADDED_NOTIFICATION,
-            "",
-            [
-              ["h", ephemeralChannelId],
-              ["p", selfPubkey],
-            ],
-            selfPubkey,
-          ),
-        );
-        if ((activeConfig?.mock?.startHuddleReturnDelayMs ?? 0) > 0) {
-          await new Promise((resolve) =>
-            window.setTimeout(
-              resolve,
-              activeConfig?.mock?.startHuddleReturnDelayMs ?? 0,
-            ),
-          );
-        }
-        if (mockHuddle) {
-          mockHuddle.state.phase = "connected";
-          persistMockHuddle();
-          await emitMockHuddleState();
-        }
-        return { ephemeral_channel_id: ephemeralChannelId };
-      }
-      case "confirm_huddle_active":
-        if (mockHuddle) {
-          mockHuddle.state.phase = "active";
-          persistMockHuddle();
-          await emitMockHuddleState();
-        }
-        return null;
-      case "open_huddle_window":
-        if ((activeConfig?.mock?.openHuddleWindowDelayMs ?? 0) > 0) {
-          await new Promise((resolve) =>
-            window.setTimeout(
-              resolve,
-              activeConfig?.mock?.openHuddleWindowDelayMs ?? 0,
-            ),
-          );
-        }
-        return null;
-      case "close_huddle_companion":
-        await emit("huddle-companion-returned", null);
-        return null;
-      case "leave_huddle":
-      case "end_huddle":
-        mockHuddle = null;
-        window.sessionStorage.removeItem(MOCK_HUDDLE_STORAGE_KEY);
-        // Deliberately leave the unarchived backing channel in the mock list.
-        // This models relay/cache propagation lag and proves the UI removes it
-        // at the local huddle lifecycle boundary rather than waiting for data.
-        await emit("huddle-state-changed", {
-          phase: "idle",
-          parent_channel_id: null,
-          ephemeral_channel_id: null,
-          huddle_thread_event_id: null,
-          participants: [],
-          agent_pubkeys: [],
-          agent_voice_settings: {},
-          tts_enabled: false,
-          transcription_enabled: false,
-          is_creator: false,
-          voice_input_mode: "push_to_talk",
-        });
-        return null;
-      case "set_huddle_transcription_enabled":
-        if (!mockHuddle) {
-          throw new Error("No active mock huddle.");
-        }
-        mockHuddle.state.transcription_enabled = Boolean(
-          (payload as { enabled?: boolean }).enabled,
-        );
-        persistMockHuddle();
-        await emitMockHuddleState();
-        return null;
-      case "ensure_huddle_agent_voice_settings":
-        refreshMockHuddleMembership(activeConfig);
-        persistMockHuddle();
-        return structuredClone(mockHuddle?.state.agent_voice_settings ?? {});
-      case "set_huddle_agent_tts_enabled": {
-        if (!mockHuddle) throw new Error("No active mock huddle.");
-        const request = payload as { agentPubkey?: string; enabled?: boolean };
-        if (!request.agentPubkey || typeof request.enabled !== "boolean") {
-          throw new Error("Missing agent text-to-speech setting.");
-        }
-        refreshMockHuddleMembership(activeConfig);
-        const settings =
-          mockHuddle.state.agent_voice_settings[request.agentPubkey];
-        if (!settings) throw new Error("Agent is not in the active huddle.");
-        settings.enabled = request.enabled;
-        persistMockHuddle();
-        await emitMockHuddleState();
-        return structuredClone(settings);
-      }
-      case "set_huddle_agent_voice": {
-        if (!mockHuddle) throw new Error("No active mock huddle.");
-        const request = payload as { agentPubkey?: string; voiceKey?: string };
-        if (!request.agentPubkey || !request.voiceKey) {
-          throw new Error("Missing agent voice setting.");
-        }
-        refreshMockHuddleMembership(activeConfig);
-        const settings =
-          mockHuddle.state.agent_voice_settings[request.agentPubkey];
-        if (!settings) throw new Error("Agent is not in the active huddle.");
-        settings.voice_key = request.voiceKey;
-        persistMockHuddle();
-        await emitMockHuddleState();
-        return structuredClone(settings);
-      }
-      case "sync_agents_to_active_huddle": {
-        const request = payload as {
-          channelId?: string;
-          agentPubkeys?: string[];
-        };
-        const syncDelayMs =
-          activeConfig?.mock?.syncAgentsToActiveHuddleDelayMs ?? 0;
-        if (syncDelayMs > 0) {
-          await new Promise<void>((resolve) => {
-            let settled = false;
-            const release = () => {
-              if (settled) return;
-              settled = true;
-              window.clearTimeout(timer);
-              heldHuddleAgentSyncReleases = heldHuddleAgentSyncReleases.filter(
-                (held) => held !== release,
-              );
-              resolve();
-            };
-            const timer = window.setTimeout(release, syncDelayMs);
-            heldHuddleAgentSyncReleases.push(release);
-          });
-        }
-        if (
-          !mockHuddle ||
-          !request.channelId ||
-          (request.channelId !== mockHuddle.state.parent_channel_id &&
-            request.channelId !== mockHuddle.state.ephemeral_channel_id)
-        ) {
-          return { matched_active_huddle: false, added: [] };
-        }
-
-        const existingAgents = new Set(
-          mockHuddle.members
-            .filter((member) => member.role === "bot")
-            .map((member) => member.pubkey),
-        );
-        const added: string[] = [];
-        for (const pubkey of request.agentPubkeys ?? []) {
-          if (!pubkey || existingAgents.has(pubkey)) continue;
-          existingAgents.add(pubkey);
-          added.push(pubkey);
-          mockHuddle.members.push({ pubkey, role: "bot" });
-        }
-        refreshMockHuddleMembership(activeConfig);
-        persistMockHuddle();
-        if (added.length > 0) {
-          await emitMockHuddleState();
-        }
-        return { matched_active_huddle: true, added };
-      }
-      case "add_agent_to_huddle": {
-        const error = activeConfig?.mock?.addAgentToHuddleError;
-        if (error) {
-          throw new Error(error);
-        }
-        const result = activeConfig?.mock?.addAgentToHuddleResult;
-        if (!result) {
-          throw new Error("No mock add-agent result configured.");
-        }
-        return structuredClone(result);
-      }
-      case "remove_agent_from_huddle": {
-        const agentPubkey = (payload as { agentPubkey?: string })?.agentPubkey;
-        if (!mockHuddle || !agentPubkey) {
-          throw new Error("No active huddle agent to remove.");
-        }
-        const initialCount = mockHuddle.members.length;
-        mockHuddle.members = mockHuddle.members.filter(
-          (member) => member.role !== "bot" || member.pubkey !== agentPubkey,
-        );
-        if (mockHuddle.members.length === initialCount) {
-          throw new Error("Agent is not in this huddle.");
-        }
-        refreshMockHuddleMembership(activeConfig);
-        persistMockHuddle();
-        await emitMockHuddleState();
-        return;
-      }
       case "list_audio_output_devices":
         return activeConfig?.mock?.audioOutputDevices ?? [];
       case "get_audio_output_device":
@@ -23905,8 +23373,6 @@ export function maybeInstallE2eTauriMocks() {
         }
         return settings;
       }
-      case "interrupt_huddle_speech":
-        return;
       case "set_pocket_voice": {
         const voiceKey = (payload as { voiceKey?: string })?.voiceKey;
         if (!voiceKey) throw new Error("Missing Pocket voice key");

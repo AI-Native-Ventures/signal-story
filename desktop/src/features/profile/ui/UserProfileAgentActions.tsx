@@ -1,46 +1,30 @@
-import * as React from "react";
-import {
-  Archive,
-  ArchiveRestore,
-  CopyPlus,
-  Download,
-  Power,
-  Settings,
-} from "lucide-react";
+import { CopyPlus, Download, Power, Settings } from "lucide-react";
 
-import type { IdentityArchiveActions } from "@/features/identity-archive/hooks";
-import { ArchiveConfirmDialog } from "@/features/profile/ui/ArchiveConfirmDialog";
 import type { ManagedAgent } from "@/shared/api/types";
 import { Button } from "@/shared/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { Switch } from "@/shared/ui/switch";
 
 export function UserProfileAgentSettingsMenu({
-  archiveActions,
   isPending,
-  isBot = false,
   managedAgent,
   onDuplicatePersona,
   onExportPersona,
   onToggleAutoStart,
   personaActionKey,
 }: {
-  archiveActions?: IdentityArchiveActions;
   isPending: boolean;
-  isBot?: boolean;
   managedAgent?: ManagedAgent;
   onDuplicatePersona?: () => void;
   onExportPersona?: () => void;
   onToggleAutoStart?: () => void;
   personaActionKey?: string;
 }) {
-  const [archiveConfirmOpen, setArchiveConfirmOpen] = React.useState(false);
   const actionKey = managedAgent?.pubkey ?? "persona-draft";
   const personaKey = personaActionKey ?? actionKey;
   const canToggleAutoStart =
@@ -49,18 +33,11 @@ export function UserProfileAgentSettingsMenu({
     onToggleAutoStart !== undefined;
   const autoStartSwitchId = `user-profile-agent-auto-start-${actionKey}`;
   const hasPrimaryActions = Boolean(onDuplicatePersona || onExportPersona);
-  const hasArchiveAction =
-    archiveActions?.canArchive === true &&
-    archiveActions.isArchived !== undefined;
-  const hasActions =
-    canToggleAutoStart || hasPrimaryActions || hasArchiveAction;
+  const hasActions = canToggleAutoStart || hasPrimaryActions;
 
   if (!hasActions) {
     return null;
   }
-
-  const archiveLabel = isBot ? "Archive agent" : "Archive identity";
-  const unarchiveLabel = isBot ? "Unarchive agent" : "Unarchive identity";
 
   return (
     <>
@@ -125,50 +102,13 @@ export function UserProfileAgentSettingsMenu({
               Export
             </DropdownMenuItem>
           ) : null}
-          {hasArchiveAction && (canToggleAutoStart || hasPrimaryActions) ? (
-            <DropdownMenuSeparator />
-          ) : null}
-          {hasArchiveAction && archiveActions ? (
-            archiveActions.isArchived ? (
-              <DropdownMenuItem
-                data-testid="user-profile-unarchive-identity"
-                disabled={isPending}
-                onClick={archiveActions.unarchive}
-              >
-                <ArchiveRestore className="h-4 w-4" />
-                {archiveActions.isPending ? "Unarchiving…" : unarchiveLabel}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem
-                data-testid="user-profile-archive-identity"
-                disabled={isPending}
-                onSelect={() => setArchiveConfirmOpen(true)}
-              >
-                <Archive className="h-4 w-4" />
-                {archiveActions.isPending ? "Archiving…" : archiveLabel}
-              </DropdownMenuItem>
-            )
-          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-      {hasArchiveAction && archiveActions ? (
-        <ArchiveConfirmDialog
-          isBot={isBot}
-          isPending={archiveActions.isPending}
-          onConfirm={() => {
-            archiveActions.archive();
-            setArchiveConfirmOpen(false);
-          }}
-          onOpenChange={setArchiveConfirmOpen}
-          open={archiveConfirmOpen}
-        />
-      ) : null}
     </>
   );
 }
 
 export function UserProfileAgentSettingsMenuSlot({
-  archiveActions,
   canInstantiateAgent,
   canManagePersona,
   isAgentActionPending,
@@ -180,7 +120,6 @@ export function UserProfileAgentSettingsMenuSlot({
   personaActionKey,
   viewerIsOwner,
 }: {
-  archiveActions: IdentityArchiveActions;
   canInstantiateAgent: boolean;
   canManagePersona: boolean;
   isAgentActionPending: boolean;
@@ -192,14 +131,8 @@ export function UserProfileAgentSettingsMenuSlot({
   personaActionKey?: string;
   viewerIsOwner: boolean;
 }) {
-  const canShowArchiveAction =
-    archiveActions.canArchive && archiveActions.isArchived !== undefined;
-  const settingsActionPending =
-    isAgentActionPending || archiveActions.isPending;
   const sharedProps = {
-    archiveActions: !isBot && canShowArchiveAction ? archiveActions : undefined,
-    isBot,
-    isPending: settingsActionPending,
+    isPending: isAgentActionPending,
     onDuplicatePersona:
       !isBot && canManagePersona ? onDuplicatePersona : undefined,
     onExportPersona: !isBot && canManagePersona ? onExportPersona : undefined,
@@ -218,16 +151,6 @@ export function UserProfileAgentSettingsMenuSlot({
 
   if (canInstantiateAgent) {
     return <UserProfileAgentSettingsMenu {...sharedProps} />;
-  }
-
-  if (canShowArchiveAction && !isBot) {
-    return (
-      <UserProfileAgentSettingsMenu
-        archiveActions={archiveActions}
-        isBot={isBot}
-        isPending={settingsActionPending}
-      />
-    );
   }
 
   return null;

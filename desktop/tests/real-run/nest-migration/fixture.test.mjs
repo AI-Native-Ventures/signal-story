@@ -224,7 +224,7 @@ test("foreign venv scripts name their own absolute path and run from it", async 
   }
 });
 
-test("huddle speech model folder satisfies the host's readiness rule (manifest version and expected files)", async () => {
+test("speech model folder satisfies the host's readiness rule (manifest version and expected files)", async () => {
   const stt = path.join(
     owner.home,
     OLD_NEST,

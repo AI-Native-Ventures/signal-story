@@ -32,11 +32,7 @@ import {
   BROWSER_SEND_RULES_CHANNEL,
   createBrowserSendRulesIpcHandler,
 } from "./browser-broker/send-rules-ipc.mjs";
-import {
-  applyWindowAction,
-  createAppWindow,
-  validWindowLabel,
-} from "./app-window.mjs";
+import { applyWindowAction, createAppWindow } from "./app-window.mjs";
 import {
   createDeepLinkRouter,
   deepLinkSchemesFromConfig,
@@ -261,14 +257,7 @@ const SHELL_EVENTS = {
   quit: "electron-shell:quit",
   windowAction: "electron-shell:window-action",
   vibrancy: "electron-shell:set-window-vibrancy",
-  openHuddle: "electron-shell:open-huddle-window",
-  closeHuddle: "electron-shell:close-huddle-window",
 };
-
-function windowByLabel(label) {
-  for (const entry of windows.values()) if (entry.label === label) return entry;
-  return null;
-}
 
 function openExternal(url) {
   // External links open in the system browser, never inside the app.
@@ -579,7 +568,7 @@ async function boot() {
       error instanceof Error ? error.message : error,
     );
   });
-  // Native code (tray, menus, notifications, huddle) drives windows here.
+  // Native code (tray, menus, notifications) drives windows here.
   const handlers = {
     [SHELL_EVENTS.showWindow]: () => revealWindow(),
     [SHELL_EVENTS.quit]: () => void quitApp(),
@@ -590,29 +579,6 @@ async function boot() {
       window.setVibrancy(
         payload?.enabled ? payload.material || "under-window" : null,
       );
-    },
-    [SHELL_EVENTS.openHuddle]: (payload) => {
-      const label = `huddle-${payload?.channelId}`;
-      if (!validWindowLabel(label)) return;
-      const existing = windowByLabel(label);
-      if (existing) {
-        existing.window.show();
-        existing.window.focus();
-        return;
-      }
-      const huddle = openWindow(label, {
-        width: 960,
-        height: 720,
-        minWidth: 720,
-        minHeight: 520,
-        title: "Huddle",
-      });
-      huddle.window.on("close", () => void huddle.dispose());
-      void huddle.load(appUrl).then(() => huddle.window.show());
-    },
-    [SHELL_EVENTS.closeHuddle]: (payload) => {
-      const entry = windowByLabel(`huddle-${payload?.channelId}`);
-      if (entry && !entry.window.isDestroyed()) entry.window.close();
     },
   };
   const subscriptions = new Map();
