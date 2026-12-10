@@ -1173,19 +1173,19 @@ INSERT INTO ss_agent_schedules (agent, kind, weekday, from_minute, to_minute, la
 ON CONFLICT (agent) DO NOTHING;
 
 INSERT INTO ss_browser_sites
-    (id, label, needs_sign_in, signed_in_as, sign_in, used_by, agents_may, may_buy, hourly_limit, position)
+    (id, label, address, needs_sign_in, signed_in_as, sign_in, used_by, agents_may, may_buy, hourly_limit, position)
 VALUES
-    ('meta',            'Meta Business Suite',                      true,  'Signal Story', 'good',
+    ('meta',            'Meta Business Suite',                      'business.facebook.com', true,  'Signal Story', 'good',
         '{publisher}',          'prepare_you_approve', false, 20,   0),
-    ('google-business', 'Google Business Profile',                  true,  'Signal Story', 'good',
+    ('google-business', 'Google Business Profile',                  'business.google.com', true,  'Signal Story', 'good',
         '{success}',            'prepare_you_approve', false, 10,   1),
-    ('registrar',       'Address registrar',                        true,  'Signal Story', 'good',
+    ('registrar',       'Address registrar',                        'domains.co.za', true,  'Signal Story', 'good',
         '{designer}',           'buy_from_balance',    true,  5,    2),
-    ('lead-pages',      'A lead''s website and public Facebook page', false, NULL, NULL,
+    ('lead-pages',      'A lead''s website and public Facebook page', NULL, false, NULL, NULL,
         '{scout,designer}',     'read_only',           false, 60,   3),
-    ('maps',            'Google Maps',                              false, NULL, NULL,
+    ('maps',            'Google Maps',                              'maps.google.com', false, NULL, NULL,
         '{scout}',              'read_only',           false, 60,   4),
-    ('own-sites',       'Our own previews and live websites',       false, NULL, NULL,
+    ('own-sites',       'Our own previews and live websites',       NULL, false, NULL, NULL,
         '{designer}',           'read_only',           false, NULL, 5)
 ON CONFLICT (id) DO NOTHING;
 

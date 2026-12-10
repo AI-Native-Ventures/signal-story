@@ -8,7 +8,13 @@
 //! * Only the address registrar may buy from the prepaid balance (`may_buy` is set by the seed,
 //!   no route sets it). A site that needs no sign-in is read only.
 //! * The Mac reports who it is signed in as and one health word. Nothing else: the route refuses
-//!   any other field, and no `ss_browser_*` table has a column that could hold a secret.
+//!   any other field, and no `ss_browser_*` table has a column that could hold a secret. The
+//!   report needs `SeeHomePipelineNeeds` (Everything and Run the day hold it, so a Mac signed in
+//!   as either can report; see money only cannot), and is stamped with the relay clock.
+//! * Narrowing trust narrows everything inside it: choosing "scheduling" for every site, or for
+//!   one site, also narrows that scope's per-client rows that say "anything". GET lists the
+//!   per-client overrides so the board can show them.
+//! * A site address is a lower case host, unique across sites (409 `address_taken`).
 //!
 //! Cost shape: GET is two statements over tens of rows (all sites, site-level trust) plus one
 //! settings probe. Every write is a primary key lock on one site (or one grouped upsert over the
@@ -18,8 +24,8 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::Extension;
 use axum::Json;
-use chrono::Utc;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -27,13 +33,14 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use buzz_core::ss::roles::Permission;
-use buzz_core::ss::settings as registry;
-use buzz_db::ss_p6::browser_sites::{self as store, NewSite, SiteRow, TrustRow};
+use buzz_db::ss_p6::browser_sites::{self as store, ClientTrustRow, NewSite, SiteRow, TrustRow};
 
 use super::BrowserError;
 use crate::ss::activity::{self, Actor, Entry, Target};
 use crate::ss::p6::budgets::usage::BOARD_ORDER;
+use crate::ss::p6::SharedClock;
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
+use crate::ss::settings::{self, SettingError};
 
 /// What agents may do on a site.
 const AGENTS_MAY: [&str; 3] = ["read_only", "prepare_you_approve", "buy_from_balance"];
@@ -57,7 +64,7 @@ fn parse_body<T: DeserializeOwned>(body: &Bytes, shape: &'static str) -> Result<
     })
 }
 
-fn site_json(site: &SiteRow, trust: Option<&TrustRow>) -> Value {
+fn site_json(site: &SiteRow, trust: Option<&TrustRow>, overrides: &[&ClientTrustRow]) -> Value {
     json!({
         "id": site.id,
         "label": site.label,
@@ -69,6 +76,11 @@ fn site_json(site: &SiteRow, trust: Option<&TrustRow>) -> Value {
         "signIn": site.sign_in,
         "healthAt": site.health_at,
         "trustScope": trust.map_or("scheduling", |t| t.scope.as_str()),
+        // Clients whose trust on this site differs from the site's own row.
+        "clientOverrides": overrides
+            .iter()
+            .map(|c| json!({"businessId": c.business_id, "scope": c.scope}))
+            .collect::<Vec<_>>(),
     })
 }
 
@@ -97,18 +109,26 @@ pub async fn get_sites(
     let mut conn = pool.acquire().await?;
     let sites = store::list_sites(&mut conn).await?;
     let trust = store::site_trust(&mut conn).await?;
-    let threshold = buzz_db::ss_settings::latest(&mut conn, "trust.approvals_to_earn")
+    let mut clients = store::client_trust(&mut conn).await?;
+    let truncated = i64::try_from(clients.len()).is_ok_and(|n| n > store::CLIENT_OVERRIDE_LIMIT);
+    clients.truncate(usize::try_from(store::CLIENT_OVERRIDE_LIMIT).unwrap_or(1000));
+    let threshold = settings::get_on(&mut conn, "trust.approvals_to_earn")
         .await?
-        .map(|(_, v)| v)
-        .or_else(|| registry::def("trust.approvals_to_earn").map(|d| d.default.clone()))
-        .and_then(|v| v.as_i64())
-        .unwrap_or(20);
-    let item = |s: &SiteRow| site_json(s, trust.iter().find(|t| t.site_id == s.id));
+        .as_i64()
+        .ok_or_else(|| SettingError::TypeMismatch {
+            key: "trust.approvals_to_earn".to_owned(),
+            expected: "a whole number",
+        })?;
+    let item = |s: &SiteRow| {
+        let own: Vec<&ClientTrustRow> = clients.iter().filter(|c| c.site_id == s.id).collect();
+        site_json(s, trust.iter().find(|t| t.site_id == s.id), &own)
+    };
     Ok(Json(json!({
         "signedIn": sites.iter().filter(|s| s.needs_sign_in).map(item).collect::<Vec<_>>(),
         "noSignIn": sites.iter().filter(|s| !s.needs_sign_in).map(item).collect::<Vec<_>>(),
         // A constant: no table or column of the browser can hold a password.
         "passwordsHeld": 0,
+        "clientOverridesTruncated": truncated,
         "earnTrust": earn_trust(threshold, &sites, &trust),
     })))
 }
@@ -166,6 +186,7 @@ struct PutSite {
 /// `PUT /api/ss/browser/sites/{id}`: what agents may do and the hour limit.
 pub async fn put_site(
     State(pool): State<PgPool>,
+    Extension(clock): Extension<SharedClock>,
     me: CurrentAdmin,
     Path(id): Path<String>,
     body: Bytes,
@@ -191,7 +212,7 @@ pub async fn put_site(
     check_agents_may(agents_may, site.may_buy, site.needs_sign_in)?;
     let hourly = new_limit.unwrap_or(site.hourly_limit);
     if agents_may != site.agents_may || hourly != site.hourly_limit {
-        store::update_site(&mut tx, &id, agents_may, hourly).await?;
+        store::update_site(&mut tx, &id, agents_may, hourly, clock.now()).await?;
         activity::record(
             &mut tx,
             Entry {
@@ -226,9 +247,11 @@ struct PostSite {
     hourly_limit: Option<i64>,
 }
 
-/// A lower-case host name, or `None`.
+/// A lower-case host name (one trailing dot dropped, so `Example.com.` and `example.com` are the
+/// same host), or `None`.
 fn clean_address(raw: &str) -> Option<String> {
-    let host = raw.trim().to_ascii_lowercase();
+    let lowered = raw.trim().to_ascii_lowercase();
+    let host = lowered.strip_suffix('.').unwrap_or(&lowered).to_owned();
     let ok = (3..=253).contains(&host.len())
         && host.contains('.')
         && !host.starts_with(['.', '-'])
@@ -317,9 +340,19 @@ pub async fn post_site(
             agents_may: &body.agents_may,
             hourly_limit: hourly,
         };
-        if store::insert_site(&mut tx, &site).await? {
-            added = Some(id);
-            break;
+        match store::insert_site(&mut tx, &site).await {
+            Ok(true) => {
+                added = Some(id);
+                break;
+            }
+            Ok(false) => {}
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+                return Err(BrowserError::Conflict {
+                    code: "address_taken",
+                    message: "Another site already uses that address.",
+                });
+            }
+            Err(e) => return Err(e.into()),
         }
     }
     let Some(id) = added else {
@@ -371,11 +404,14 @@ struct PostHealth {
 /// `POST /api/ss/browser/sites/{id}/health`: the Mac says who it is signed in as and how it is.
 pub async fn post_health(
     State(pool): State<PgPool>,
+    Extension(clock): Extension<SharedClock>,
     me: CurrentAdmin,
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Json<Value>, BrowserError> {
-    require(&me, Permission::ChangeAgentInstructions)?;
+    // The Mac reports its own state, signed in as Everything or Run the day: the permission both
+    // hold (the one that lets a person see Home), not the one that changes instructions.
+    require(&me, Permission::SeeHomePipelineNeeds)?;
     let body: PostHealth = parse_body(&body, "health")?;
     if !HEALTH.contains(&body.health.as_str()) {
         return Err(BrowserError::unprocessable(
@@ -409,7 +445,7 @@ pub async fn post_health(
         &id,
         signed_in_as.as_deref(),
         &body.health,
-        Utc::now(),
+        clock.now(),
     )
     .await?;
     // The Mac reports often; only a change is worth a line in the activity log.
@@ -448,6 +484,7 @@ struct PutScope {
 /// every site; with a `siteId` that site; with both a `siteId` and a `businessId` one client on it.
 pub async fn put_trust_scope(
     State(pool): State<PgPool>,
+    Extension(clock): Extension<SharedClock>,
     me: CurrentAdmin,
     body: Bytes,
 ) -> Result<Json<Value>, BrowserError> {
@@ -477,9 +514,10 @@ pub async fn put_trust_scope(
         &body.scope,
         body.site_id.as_deref(),
         body.business_id,
+        clock.now(),
     )
     .await?;
-    if !changed.is_empty() {
+    if !changed.sites.is_empty() || !changed.clients_narrowed.is_empty() {
         activity::record(
             &mut tx,
             Entry {
@@ -488,15 +526,24 @@ pub async fn put_trust_scope(
                 target: Target::new("browser_site", body.site_id.as_deref().unwrap_or("all")),
                 details: json!({
                     "scope": body.scope,
-                    "sites": changed,
+                    "sites": changed.sites,
                     "businessId": body.business_id,
+                    "clientsNarrowed": changed.clients_narrowed.len(),
                 }),
             },
         )
         .await?;
     }
     tx.commit().await?;
-    Ok(Json(json!({"scope": body.scope, "changed": changed})))
+    Ok(Json(json!({
+        "scope": body.scope,
+        "changed": changed.sites,
+        "clientsNarrowed": changed
+            .clients_narrowed
+            .iter()
+            .map(|(site, business)| json!({"siteId": site, "businessId": business}))
+            .collect::<Vec<_>>(),
+    })))
 }
 
 #[cfg(test)]
@@ -514,6 +561,8 @@ mod tests {
     #[test]
     fn only_a_plain_host_name_is_an_address() {
         assert_eq!(clean_address(" Example.COM "), Some("example.com".into()));
+        assert_eq!(clean_address("Example.com."), Some("example.com".into()));
+        assert_eq!(clean_address("example.com.."), None);
         assert_eq!(
             clean_address("shop.example.co.za"),
             Some("shop.example.co.za".into())

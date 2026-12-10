@@ -11,6 +11,8 @@
 --                        client. scope is what the board's "Only for" choice says. The count of clean
 --                        approvals and when trust was earned live here too, so the board reads one row.
 --
+-- Narrowing trust narrows everything inside it (see the API); the table only stores the rows.
+--
 -- may_buy marks the one site (the address registrar) where an agent may buy from the prepaid
 -- balance; it is set by this seed only, no API writes it.
 --
@@ -23,7 +25,8 @@
 CREATE TABLE ss_browser_sites (
     id                TEXT        PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(id) <= 60),
     label             TEXT        NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 100),
-    address           TEXT        CHECK (address IS NULL OR char_length(address) BETWEEN 1 AND 253),
+    address           TEXT        CHECK (address IS NULL OR
+                          (char_length(address) >= 1 AND char_length(address) <= 253 AND address = lower(btrim(address)))),
     needs_sign_in     BOOLEAN     NOT NULL,
     signed_in_as      TEXT        CHECK (signed_in_as IS NULL OR char_length(signed_in_as) BETWEEN 1 AND 100),
     sign_in           TEXT        CHECK (sign_in IN ('good', 'needs_attention', 'not_signed_in')),
@@ -43,20 +46,26 @@ CREATE TABLE ss_browser_sites (
 
 CREATE UNIQUE INDEX ss_browser_sites_position_idx ON ss_browser_sites (position, id);
 
+-- One row per host: two rows for one host could carry different hourly limits and the broker
+-- could not tell which governs. Hosts are stored lower case (the CHECK above).
+CREATE UNIQUE INDEX ss_browser_sites_address_idx ON ss_browser_sites (address) WHERE address IS NOT NULL;
+
+-- The three signed-in sites and Google Maps have one host each. A lead's own website and our own
+-- previews and live sites are families of hosts, so they have no single address (NULL).
 INSERT INTO ss_browser_sites
-    (id, label, needs_sign_in, signed_in_as, sign_in, used_by, agents_may, may_buy, hourly_limit, position)
+    (id, label, address, needs_sign_in, signed_in_as, sign_in, used_by, agents_may, may_buy, hourly_limit, position)
 VALUES
-    ('meta',            'Meta Business Suite',                      true,  'Signal Story', 'good',
+    ('meta',            'Meta Business Suite',                      'business.facebook.com', true,  'Signal Story', 'good',
         '{publisher}',          'prepare_you_approve', false, 20,   0),
-    ('google-business', 'Google Business Profile',                  true,  'Signal Story', 'good',
+    ('google-business', 'Google Business Profile',                  'business.google.com', true,  'Signal Story', 'good',
         '{success}',            'prepare_you_approve', false, 10,   1),
-    ('registrar',       'Address registrar',                        true,  'Signal Story', 'good',
+    ('registrar',       'Address registrar',                        'domains.co.za', true,  'Signal Story', 'good',
         '{designer}',           'buy_from_balance',    true,  5,    2),
-    ('lead-pages',      'A lead''s website and public Facebook page', false, NULL, NULL,
+    ('lead-pages',      'A lead''s website and public Facebook page', NULL, false, NULL, NULL,
         '{scout,designer}',     'read_only',           false, 60,   3),
-    ('maps',            'Google Maps',                              false, NULL, NULL,
+    ('maps',            'Google Maps',                              'maps.google.com', false, NULL, NULL,
         '{scout}',              'read_only',           false, 60,   4),
-    ('own-sites',       'Our own previews and live websites',       false, NULL, NULL,
+    ('own-sites',       'Our own previews and live websites',       NULL, false, NULL, NULL,
         '{designer}',           'read_only',           false, NULL, 5);
 
 CREATE TABLE ss_browser_site_trust (

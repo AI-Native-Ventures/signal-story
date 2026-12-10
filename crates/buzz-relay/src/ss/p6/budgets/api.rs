@@ -7,14 +7,14 @@
 //!   and the `agent.budget_changed` line commits with them. A change that changes nothing writes
 //!   nothing. Raising the cap clears the agent's open near-cap and capped alerts: the stop is over.
 //!
-//! The page's "today" is the Johannesburg day of the relay clock. Test clock: Phase 2's clock
-//! offset is not wired here yet (see the report); `admit` takes `now` from its caller.
+//! The page's "today", the month and every time a change stamps come from the relay clock in the
+//! router (`SharedClock`), never `Utc::now()` or SQL `now()`; `admit` takes `now` from its caller.
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
+use axum::Extension;
 use axum::Json;
-use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -24,6 +24,7 @@ use buzz_db::ss_p6::budgets as store;
 
 use super::usage::{self, BOARD_ORDER};
 use crate::ss::activity::{self, Actor, Entry, Target};
+use crate::ss::p6::SharedClock;
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
 
 /// The most jobs a day an admin may allow one agent.
@@ -42,11 +43,16 @@ fn cap_out_of_range() -> ApiError {
 /// `GET /api/ss/budgets`.
 pub async fn get_budgets(
     State(pool): State<PgPool>,
+    Extension(clock): Extension<SharedClock>,
     me: CurrentAdmin,
 ) -> Result<Json<Value>, ApiError> {
     require(&me, Permission::SeeHomePipelineNeeds)?;
     let mut conn = pool.acquire().await?;
-    Ok(Json(usage::page(&mut conn, Utc::now()).await?))
+    let page = usage::page(&mut conn, clock.now()).await.map_err(|e| {
+        tracing::error!(error = %e, "budgets page setting error");
+        ApiError::internal()
+    })?;
+    Ok(Json(page))
 }
 
 /// The body of `PUT /api/ss/budgets/{agent}`.
@@ -62,6 +68,7 @@ pub struct PutBudget {
 /// `PUT /api/ss/budgets/{agent}`.
 pub async fn put_budget(
     State(pool): State<PgPool>,
+    Extension(clock): Extension<SharedClock>,
     me: CurrentAdmin,
     Path(agent): Path<String>,
     body: Bytes,
@@ -88,7 +95,7 @@ pub async fn put_budget(
     let changed = before.daily_job_cap != cap || before.is_on != body.on;
     if changed {
         if cap > before.daily_job_cap {
-            store::clear_agent_alerts(&mut tx, &agent).await?;
+            store::clear_agent_alerts(&mut tx, &agent, clock.now()).await?;
         }
         activity::record(
             &mut tx,

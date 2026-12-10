@@ -86,16 +86,32 @@ fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
     })
 }
 
+/// The value in force and its version, read on a connection the caller already holds. A key with
+/// no stored row reports its default as version 1; an unknown key is an error. This is the one
+/// lookup: [`get_versioned`] and [`get`] call it. It takes a concrete connection (not a generic
+/// `Acquire`) so a route handler holding a connection stays `Send`.
+pub async fn get_versioned_on(
+    conn: &mut sqlx::PgConnection,
+    key: &str,
+) -> Result<(i32, Value), SettingError> {
+    let def = find(key)?;
+    Ok(buzz_db::ss_settings::latest(conn, key)
+        .await?
+        .unwrap_or_else(|| (1, def.default.clone())))
+}
+
+/// The value in force on a connection the caller already holds (see [`get_versioned_on`]).
+pub async fn get_on(conn: &mut sqlx::PgConnection, key: &str) -> Result<Value, SettingError> {
+    Ok(get_versioned_on(conn, key).await?.1)
+}
+
 /// The value in force and its version. A key with no stored row reports its default as version 1.
 pub async fn get_versioned<'c, A>(db: A, key: &str) -> Result<(i32, Value), SettingError>
 where
     A: Acquire<'c, Database = Postgres>,
 {
-    let def = find(key)?;
     let mut conn = db.acquire().await?;
-    Ok(buzz_db::ss_settings::latest(&mut conn, key)
-        .await?
-        .unwrap_or_else(|| (1, def.default.clone())))
+    get_versioned_on(&mut conn, key).await
 }
 
 /// The value in force for `key`.
@@ -288,6 +304,14 @@ async fn get_setting(
     }
 }
 
+/// The route a key must change through, when it is not the generic one. The `browser.*` pace and
+/// hours keys depend on each other (shortest gap at most longest gap, start before end), so they
+/// change only through the browser rules route.
+fn dedicated_route(key: &str) -> Option<&'static str> {
+    key.starts_with("browser.")
+        .then_some("/api/ss/browser/rules")
+}
+
 #[derive(Deserialize)]
 struct PutBody {
     value: Value,
@@ -312,6 +336,16 @@ async fn put_setting(
     };
     if !permission_for(def).is_some_and(|p| session.allows(p)) {
         return ApiError::not_allowed().into_response();
+    }
+    // A key with a dedicated route changes only there, where the rules that span several keys are
+    // checked under one lock (the generic route validates one key alone).
+    if let Some(route) = dedicated_route(&key) {
+        return error(
+            StatusCode::CONFLICT,
+            "use_dedicated_route",
+            "This setting changes on its own page, where it is checked with the others.",
+            json!({"route": route}),
+        );
     }
     let Ok(PutBody {
         value,

@@ -29,7 +29,7 @@ use ss_p6_rules::browser::{classify, Ctx};
 use super::BrowserError;
 use crate::ss::activity::Actor;
 use crate::ss::permission::{require, ApiError, CurrentAdmin};
-use crate::ss::settings::set_in_tx;
+use crate::ss::settings::{self, set_in_tx, SettingError};
 
 /// The eight golden rows as the Rules board draws them: the key the rules crate knows, the board's
 /// words and its example. A test compares them with `ui-refs/fixtures/admin/browser-rules.golden.json`.
@@ -110,32 +110,40 @@ pub struct Rules {
     pub address_cap_cents: i64,
 }
 
-async fn stored(conn: &mut PgConnection, key: &str) -> Result<Value, sqlx::Error> {
-    Ok(buzz_db::ss_settings::latest(conn, key)
-        .await?
-        .map(|(_, value)| value)
-        .or_else(|| registry::def(key).map(|d| d.default.clone()))
-        .unwrap_or(Value::Null))
+fn wrong_type(key: &str, expected: &'static str) -> SettingError {
+    SettingError::TypeMismatch {
+        key: key.to_owned(),
+        expected,
+    }
 }
 
-/// Read the rules settings in force.
-pub async fn read_rules(conn: &mut PgConnection) -> Result<Rules, sqlx::Error> {
-    let mut v = Vec::with_capacity(KEYS.len());
-    for key in KEYS {
-        v.push(stored(conn, key).await?);
-    }
-    let int = |i: usize| v[i].as_i64().unwrap_or(0);
-    let flag = |i: usize| v[i].as_bool().unwrap_or(false);
+async fn int_setting(conn: &mut PgConnection, key: &str) -> Result<i64, SettingError> {
+    settings::get_on(&mut *conn, key)
+        .await?
+        .as_i64()
+        .ok_or_else(|| wrong_type(key, "a whole number"))
+}
+
+async fn flag_setting(conn: &mut PgConnection, key: &str) -> Result<bool, SettingError> {
+    settings::get_on(&mut *conn, key)
+        .await?
+        .as_bool()
+        .ok_or_else(|| wrong_type(key, "true or false"))
+}
+
+/// Read the rules settings in force (through `settings::get_on`: a key with no stored row reads as
+/// its default, an unknown key is an error).
+pub async fn read_rules(conn: &mut PgConnection) -> Result<Rules, SettingError> {
     Ok(Rules {
-        gap_min: int(0),
-        gap_max: int(1),
-        work_from: int(2),
-        work_to: int(3),
-        schedule_ahead: flag(4),
-        keep_proof: flag(5),
-        proof_days: int(6),
-        save_post_link: flag(7),
-        address_cap_cents: int(8),
+        gap_min: int_setting(conn, KEYS[0]).await?,
+        gap_max: int_setting(conn, KEYS[1]).await?,
+        work_from: int_setting(conn, KEYS[2]).await?,
+        work_to: int_setting(conn, KEYS[3]).await?,
+        schedule_ahead: flag_setting(conn, KEYS[4]).await?,
+        keep_proof: flag_setting(conn, KEYS[5]).await?,
+        proof_days: int_setting(conn, KEYS[6]).await?,
+        save_post_link: flag_setting(conn, KEYS[7]).await?,
+        address_cap_cents: int_setting(conn, KEYS[8]).await?,
     })
 }
 
@@ -211,6 +219,21 @@ struct PutRules {
     proof_days: Option<i64>,
     save_post_link: Option<bool>,
     address_cap_cents: Option<i64>,
+}
+
+impl PutRules {
+    /// A body that names no rule at all is a mistake, not a change.
+    fn is_empty(&self) -> bool {
+        self.gap_min.is_none()
+            && self.gap_max.is_none()
+            && self.work_from.is_none()
+            && self.work_to.is_none()
+            && self.schedule_ahead.is_none()
+            && self.keep_proof.is_none()
+            && self.proof_days.is_none()
+            && self.save_post_link.is_none()
+            && self.address_cap_cents.is_none()
+    }
 }
 
 /// The keys a rules change would write: key and new value.
@@ -336,6 +359,12 @@ pub async fn put_rules(
             "Send the rules to change, for example {\"gapMin\": 2, \"gapMax\": 5}.",
         ))
     })?;
+    if body.is_empty() {
+        return Err(BrowserError::Api(ApiError::bad_request(
+            "bad_body",
+            "Send the rules to change.",
+        )));
+    }
 
     let mut tx = pool.begin().await?;
     // Lock the one row that every browser rules change shares, so two admins saving at once run

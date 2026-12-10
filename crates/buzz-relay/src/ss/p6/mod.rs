@@ -33,6 +33,11 @@ pub mod trust;
 
 pub use routes::routes;
 
+/// The relay clock every Phase 6 route reads for the Johannesburg day, the month and the times
+/// it stamps (never `Utc::now()` or SQL `now()` on these paths). Production hands in the system
+/// clock; tests hand in a clock they can move.
+pub type SharedClock = std::sync::Arc<dyn buzz_core::ss::clock::Clock>;
+
 #[cfg(test)]
 mod browser_sites_postgres_tests;
 #[cfg(test)]

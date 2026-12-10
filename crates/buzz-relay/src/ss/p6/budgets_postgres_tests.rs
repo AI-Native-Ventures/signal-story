@@ -9,6 +9,8 @@ mod postgres_tests {
     use chrono::{DateTime, Utc};
     use futures::future::join_all;
     use serde_json::{json, Value};
+    use sqlx::postgres::PgPoolOptions;
+    use sqlx::PgPool;
     use uuid::Uuid;
 
     use buzz_core::ss::roles::Role;
@@ -67,6 +69,23 @@ mod postgres_tests {
             answer
         }
 
+        /// A pool of `n` connections as the app role, for tests that must really run `n` claims at
+        /// once (the shared test pool has four).
+        async fn wide_pool(&self, n: u32) -> PgPool {
+            let options = (*self.app.db.app.connect_options()).clone();
+            PgPoolOptions::new()
+                .max_connections(n)
+                .after_connect(|conn, _| {
+                    Box::pin(async move {
+                        sqlx::raw_sql("SET ROLE ss_app").execute(&mut *conn).await?;
+                        Ok(())
+                    })
+                })
+                .connect_with(options)
+                .await
+                .expect("a wide pool")
+        }
+
         /// Claim as a triggered job at noon on a weekday.
         async fn admit(&self, agent: &str, business: Uuid) -> Admit {
             self.admit_at(agent, business, true, NOON).await
@@ -122,13 +141,27 @@ mod postgres_tests {
         }
     }
 
-    /// Guard: the atomic upsert is what stops a race. Fifty claims for ten slots admit ten.
+    /// One claim in its own transaction on `pool`.
+    async fn admit_on(pool: &PgPool, agent: &str, business: Uuid, now: &str) -> Admit {
+        let mut tx = pool.begin().await.expect("begin");
+        let answer = admit::admit(&mut tx, agent, business, true, utc(now))
+            .await
+            .expect("admit decides");
+        tx.commit().await.expect("commit");
+        answer
+    }
+
+    /// Guard: the atomic upsert is what stops a race. Fifty claims for ten slots admit ten, on a
+    /// pool of fifty connections so all fifty really are in flight together.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires Postgres"]
     async fn budgets_fifty_claims_race_for_ten_slots() {
         let t = T::new().await;
         t.set_cap("designer", 10).await;
-        let answers = join_all((0..50u128).map(|i| t.admit("designer", biz(i)))).await;
+        let pool = t.wide_pool(50).await;
+        assert!(pool.options().get_max_connections() >= 50);
+        let answers =
+            join_all((0..50u128).map(|i| admit_on(&pool, "designer", biz(i), NOON))).await;
         let admitted = answers.iter().filter(|a| a.is_yes()).count();
         assert_eq!(admitted, 10);
         assert!(answers
@@ -189,7 +222,7 @@ mod postgres_tests {
     }
 
     /// Guard: six jobs a day for one client across all agents; the seventh is refused and the
-    /// refusal leaves the agent's count alone (the savepoint rolled it back).
+    /// refusal leaves the agent's count alone (one statement counts both or neither).
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn budgets_per_client_cap_is_six_a_day() {
@@ -240,6 +273,16 @@ mod postgres_tests {
         .await
         .expect("capped_at");
         assert!(capped.is_some());
+        // The marks are readable facts: warned at the 8th job, capped at the 10th.
+        let (warned_at, over_cap_at): (Option<DateTime<Utc>>, Option<DateTime<Utc>>) =
+            sqlx::query_as(
+                "SELECT warned_at, over_cap_at FROM ss_agent_usage_daily WHERE agent = 'designer'",
+            )
+            .fetch_one(&t.app.db.owner)
+            .await
+            .expect("marks");
+        assert_eq!(warned_at, Some(utc(NOON)));
+        assert_eq!(over_cap_at, None);
         // The next day's first job clears yesterday's alerts.
         assert!(t
             .admit_at("designer", biz(1), true, "2026-12-11T10:00:00Z")
@@ -249,7 +292,9 @@ mod postgres_tests {
         assert_eq!(t.open_alerts("agent_capped").await, 0);
     }
 
-    /// Guard: with `budgets.pause_at_cap` off the agent keeps going over its cap, and says so once.
+    /// Guard (R169): with `budgets.pause_at_cap` off the agent keeps going over its cap. Reaching
+    /// the cap is a fact either way: `agent.capped`, `capped_at` and the capped alert are written
+    /// once at the cap, and `agent.over_cap` once at the first job past it.
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn budgets_keeps_going_when_the_setting_says_so() {
@@ -264,12 +309,33 @@ mod postgres_tests {
             )
             .await;
         assert_eq!(res.status(), 200);
-        for i in 0..5 {
+        for i in 0..2 {
+            assert!(t.admit("designer", biz(i)).await.is_yes(), "job {i}");
+        }
+        // The cap is reached on the second job: that is when it is written, in "keeps going"
+        // mode too (not later, at the first job past it), and nothing is over the cap yet.
+        assert_eq!(t.activity("agent.capped").await, 1);
+        assert_eq!(t.open_alerts("agent_capped").await, 1);
+        assert_eq!(t.activity("agent.over_cap").await, 0);
+        for i in 2..5 {
             assert!(t.admit("designer", biz(i)).await.is_yes(), "job {i}");
         }
         assert_eq!(t.jobs("designer").await, 5);
         assert_eq!(t.activity("agent.over_cap").await, 1);
-        assert_eq!(t.open_alerts("agent_capped").await, 0);
+        assert_eq!(t.activity("agent.capped").await, 1);
+        assert_eq!(t.open_alerts("agent_capped").await, 1);
+        let (capped_at, over_cap_at): (Option<DateTime<Utc>>, Option<DateTime<Utc>>) =
+            sqlx::query_as(
+                "SELECT capped_at, over_cap_at FROM ss_agent_usage_daily WHERE agent = 'designer'",
+            )
+            .fetch_one(&t.app.db.owner)
+            .await
+            .expect("marks");
+        assert_eq!(capped_at, Some(utc(NOON)));
+        assert_eq!(over_cap_at, Some(utc(NOON)));
+        // The page shows it as capped even though it keeps going.
+        let page = t.get_budgets().await;
+        assert!(page["agents"][2]["cappedAt"].is_string());
         // The per-client limit still holds when the agent keeps going.
         for _ in 0..6 {
             assert!(t.admit("support", biz(99)).await.is_yes());
@@ -285,7 +351,10 @@ mod postgres_tests {
     #[ignore = "requires Postgres"]
     async fn budgets_page_totals() {
         let t = T::new().await;
-        let today = ss_p6_rules::budgets::day_key(Utc::now());
+        // The page's day comes from the relay clock, so the seed and the handler cannot disagree
+        // across 22:00 UTC.
+        t.app.clock.set(utc(NOON));
+        let today = ss_p6_rules::budgets::day_key(utc(NOON));
         let seeded = [
             ("scout", 60, 100),
             ("messenger", 44, 90),
@@ -541,6 +610,7 @@ mod postgres_tests {
             assert!(t.admit("designer", biz(i)).await.is_yes());
         }
         assert_eq!(t.open_alerts("agent_capped").await, 1);
+        t.app.clock.set(utc("2031-05-06T07:08:09Z"));
         let res = t
             .app
             .as_admin(&t.app.owner_admin)
@@ -551,37 +621,163 @@ mod postgres_tests {
             .await;
         assert_eq!(res.status(), 200);
         assert_eq!(t.open_alerts("agent_capped").await, 0);
+        // The alert is cleared at the relay clock's time.
+        let cleared: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT cleared_at FROM ss_alerts WHERE kind = 'agent_capped' AND target = 'designer'",
+        )
+        .fetch_one(&t.app.db.owner)
+        .await
+        .expect("cleared_at");
+        assert_eq!(cleared, Some(utc("2031-05-06T07:08:09Z")));
         assert!(t.admit("designer", biz(7)).await.is_yes());
     }
 
-    /// Measurement, not a gate on a loaded machine: 50 concurrent callers, 40 jobs each, over many
-    /// clients and a high cap, all on ONE agent row (the worst case: every call queues on one row
-    /// lock). Prints p50, p95 and max for `admit()` alone and for begin + admit + commit.
+    /// Guard (R173): ONE function decides whether an agent is on, for the page and for admit. An
+    /// agent with no schedule row is Off on both: no spend without a schedule.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn budgets_a_missing_schedule_row_is_off_on_the_page_and_in_admit() {
+        let t = T::new().await;
+        t.app.clock.set(utc(NOON));
+        let page = t.get_budgets().await;
+        assert_eq!(page["totals"]["allowed"], 700);
+        sqlx::query("DELETE FROM ss_agent_schedules WHERE agent = 'support'")
+            .execute(&t.app.db.owner)
+            .await
+            .expect("remove the schedule row");
+        let page = t.get_budgets().await;
+        let support = &page["agents"][3];
+        assert_eq!(support["slug"], "support");
+        assert_eq!(support["on"], false);
+        // Its cap is not counted as allowed work.
+        assert_eq!(page["totals"]["allowed"], 600);
+        let answer = t.admit("support", biz(1)).await;
+        assert!(!answer.is_yes());
+        assert_eq!(t.jobs("support").await, 0);
+        assert_eq!(t.client_jobs(biz(1)).await, 0);
+        // The two surfaces use the same function.
+        assert!(!buzz_db::ss_p6::budgets::is_on(None));
+        assert!(buzz_db::ss_p6::budgets::is_on(Some(true)));
+        assert!(!buzz_db::ss_p6::budgets::is_on(Some(false)));
+    }
+
+    /// Guard: budget alerts clear at the Johannesburg day end, not at the agent's next job. The
+    /// Publisher (Sundays only) caps on a Sunday; on Monday's first job of ANY agent the alert is
+    /// cleared. The relay clock drives both days.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn budgets_alerts_clear_when_the_day_ends() {
+        let t = T::new().await;
+        t.set_cap("publisher", 1).await;
+        let sunday = "2026-12-13T16:30:00Z";
+        assert!(t
+            .admit_at("publisher", biz(1), false, sunday)
+            .await
+            .is_yes());
+        assert_eq!(t.open_alerts("agent_capped").await, 1);
+        assert_eq!(t.open_alerts("agent_near_cap").await, 1);
+        // Later the same day another agent's job leaves them open.
+        assert!(t
+            .admit_at("support", biz(2), false, "2026-12-13T20:00:00Z")
+            .await
+            .is_yes());
+        assert_eq!(t.open_alerts("agent_capped").await, 1);
+        // Monday morning (05:00 UTC, 07:00 in Johannesburg, inside the Scout's window): the
+        // first job of the new day, from another agent, clears the Publisher's alerts.
+        t.app.clock.set(utc("2026-12-14T05:00:00Z"));
+        assert!(t
+            .admit_at("scout", biz(3), false, "2026-12-14T05:00:00Z")
+            .await
+            .is_yes());
+        assert_eq!(t.open_alerts("agent_capped").await, 0);
+        assert_eq!(t.open_alerts("agent_near_cap").await, 0);
+        let cleared: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT cleared_at FROM ss_alerts WHERE kind = 'agent_capped' AND target = 'publisher'",
+        )
+        .fetch_one(&t.app.db.owner)
+        .await
+        .expect("cleared_at");
+        assert_eq!(cleared, Some(utc("2026-12-14T05:00:00Z")));
+        // An alert raised today is not cleared by today's jobs.
+        t.set_cap("scout", 1).await;
+        assert!(!t
+            .admit_at("scout", biz(4), false, "2026-12-14T05:30:00Z")
+            .await
+            .is_yes());
+        assert_eq!(t.open_alerts("agent_capped").await, 1);
+    }
+
+    /// Guard: the warn and cap lines are the last thing a job writes, and the two crossings of a
+    /// one-job cap come out in order (near cap, then capped), each once, with their alerts.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn budgets_a_one_job_cap_writes_both_lines_in_order_and_last() {
+        let t = T::new().await;
+        t.set_cap("designer", 1).await;
+        assert!(t.admit("designer", biz(1)).await.is_yes());
+        let lines: Vec<(String,)> = sqlx::query_as(
+            "SELECT action FROM audit_log WHERE action IN ('agent.near_cap', 'agent.capped') \
+             ORDER BY seq",
+        )
+        .fetch_all(&t.app.db.owner)
+        .await
+        .expect("lines");
+        assert_eq!(
+            lines.into_iter().map(|(a,)| a).collect::<Vec<_>>(),
+            ["agent.near_cap", "agent.capped"]
+        );
+        assert_eq!(t.open_alerts("agent_near_cap").await, 1);
+        assert_eq!(t.open_alerts("agent_capped").await, 1);
+        // The crossings use the cap the counter statement used, which it reports.
+        let mut conn = t.app.db.app.acquire().await.expect("acquire");
+        let bumped = buzz_db::ss_p6::budgets::bump_both(
+            &mut conn,
+            ss_p6_rules::budgets::day_key(utc(NOON)),
+            "support",
+            biz(9),
+            6,
+            true,
+        )
+        .await
+        .expect("bump");
+        assert_eq!(bumped.cap, Some(100));
+    }
+
+    /// R167: the speed target of `admit()`, measured at three shapes.
+    ///
+    /// 1. one caller: p95 under 5 ms;
+    /// 2. 50 callers spread over the 7 agents (the real shape): p95 under 50 ms;
+    /// 3. 50 callers on ONE agent: every job counted exactly once (correctness, no time bound; they
+    ///    queue on one row by design).
+    ///
+    /// (1) and (2) are asserted strictly only under `SS_PERF_STRICT=1`. Without it the bounds are
+    /// ten times looser (a regression to a per-row scan still fails, a loaded CI machine does not).
+    /// The numbers are printed either way.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires Postgres"]
-    async fn budgets_measure_admit_latency_with_50_callers() {
-        use sqlx::postgres::PgPoolOptions;
+    async fn budgets_measure_admit_latency() {
         use std::time::{Duration, Instant};
+        let strict = std::env::var("SS_PERF_STRICT").is_ok_and(|v| v == "1");
+        let margin: u32 = if strict { 1 } else { 10 };
         let t = T::new().await;
-        t.set_cap("support", 1_000_000).await;
-        let options = (*t.app.db.app.connect_options()).clone();
-        let pool = PgPoolOptions::new()
-            .max_connections(50)
-            .after_connect(|conn, _| {
-                Box::pin(async move {
-                    sqlx::raw_sql("SET ROLE ss_app").execute(&mut *conn).await?;
-                    Ok(())
-                })
-            })
-            .connect_with(options)
-            .await
-            .expect("a pool of 50");
-        // One caller alone: the cost of the call itself, with nobody queued behind a row lock.
+        for agent in BOARD_ORDER {
+            t.set_cap(agent, 1_000_000).await;
+        }
+        let pool = t.wide_pool(50).await;
+        // An instant inside each agent's window (the Scout, Publisher and Messenger have one).
+        let at = |agent: &str| match agent {
+            "scout" => "2026-12-10T05:00:00Z",
+            "publisher" => "2026-12-13T16:30:00Z",
+            _ => NOON,
+        };
+        let at_q = |v: &[Duration], q: f64| v[((v.len() as f64) * q).ceil() as usize - 1];
+
+        // 1. One caller alone.
         let mut alone = Vec::new();
         for i in 0..200u128 {
             let mut tx = pool.begin().await.expect("begin");
             let started = Instant::now();
-            let answer = admit::admit(&mut tx, "support", biz(900_000 + i), false, utc(NOON))
+            let answer = admit::admit(&mut tx, "support", biz(900_000 + i), true, utc(NOON))
                 .await
                 .expect("admit");
             alone.push(started.elapsed());
@@ -589,70 +785,102 @@ mod postgres_tests {
             assert!(answer.is_yes());
         }
         alone.sort();
+        let alone_p95 = at_q(&alone, 0.95);
         eprintln!(
-            "admit() with one caller over {} calls: p50 {:?}, p95 {:?}, max {:?}",
+            "(1) admit(), one caller, {} calls: p50 {:?}, p95 {:?}, max {:?}",
             alone.len(),
-            alone[alone.len() / 2],
-            alone[alone.len() * 95 / 100 - 1],
+            at_q(&alone, 0.5),
+            alone_p95,
             alone[alone.len() - 1]
         );
-        let all_started = Instant::now();
-        let per_caller = 40u128;
+        assert!(alone_p95 < Duration::from_millis(5) * margin);
+
+        // 2. 50 callers over the 7 agents, 40 jobs each, every job a different client.
+        let spread_started = Instant::now();
+        let runs = join_all((0..50u128).map(|caller| {
+            let pool = pool.clone();
+            async move {
+                let agent = BOARD_ORDER[(caller % 7) as usize];
+                let mut calls = Vec::new();
+                for i in 0..40u128 {
+                    let mut tx = pool.begin().await.expect("begin");
+                    let started = Instant::now();
+                    let answer = admit::admit(
+                        &mut tx,
+                        agent,
+                        biz(1_000_000 + caller * 1000 + i),
+                        true,
+                        utc(at(agent)),
+                    )
+                    .await
+                    .expect("admit");
+                    calls.push(started.elapsed());
+                    tx.commit().await.expect("commit");
+                    assert!(answer.is_yes(), "{agent}");
+                }
+                calls
+            }
+        }))
+        .await;
+        let mut spread: Vec<Duration> = runs.into_iter().flatten().collect();
+        let spread_elapsed = spread_started.elapsed();
+        spread.sort();
+        let spread_p95 = at_q(&spread, 0.95);
+        eprintln!(
+            "(2) admit(), 50 callers over 7 agents, {} calls in {:?} ({:.0} jobs a second): p50 {:?}, p95 {:?}, max {:?}",
+            spread.len(),
+            spread_elapsed,
+            spread.len() as f64 / spread_elapsed.as_secs_f64(),
+            at_q(&spread, 0.5),
+            spread_p95,
+            spread[spread.len() - 1]
+        );
+        assert!(spread_p95 < Duration::from_millis(50) * margin);
+
+        // 3. 50 callers on one agent: exact count, whatever the time.
+        let one_started = Instant::now();
         let runs = join_all((0..50u128).map(|caller| {
             let pool = pool.clone();
             async move {
                 let mut calls = Vec::new();
-                let mut whole = Vec::new();
-                for i in 0..per_caller {
-                    let started = Instant::now();
+                for i in 0..40u128 {
                     let mut tx = pool.begin().await.expect("begin");
-                    let admit_started = Instant::now();
-                    let answer =
-                        admit::admit(&mut tx, "support", biz(caller * 1000 + i), false, utc(NOON))
-                            .await
-                            .expect("admit");
-                    calls.push(admit_started.elapsed());
+                    let started = Instant::now();
+                    let answer = admit::admit(
+                        &mut tx,
+                        "bookkeeper",
+                        biz(5_000_000 + caller * 1000 + i),
+                        false,
+                        utc(NOON),
+                    )
+                    .await
+                    .expect("admit");
+                    calls.push(started.elapsed());
                     tx.commit().await.expect("commit");
                     assert!(answer.is_yes());
-                    whole.push(started.elapsed());
                 }
-                (calls, whole)
+                calls
             }
         }))
         .await;
-        let (mut calls, mut whole): (Vec<Duration>, Vec<Duration>) = (Vec::new(), Vec::new());
-        for (c, w) in runs {
-            calls.extend(c);
-            whole.extend(w);
-        }
-        let elapsed = all_started.elapsed();
+        let mut one: Vec<Duration> = runs.into_iter().flatten().collect();
+        let one_elapsed = one_started.elapsed();
+        one.sort();
         eprintln!(
-            "50 callers: {} admitted jobs in {:?}, {:.0} jobs a second",
-            whole.len(),
-            elapsed,
-            whole.len() as f64 / elapsed.as_secs_f64()
+            "(3) admit(), 50 callers on ONE agent, {} calls in {:?} ({:.0} jobs a second): p50 {:?}, p95 {:?}, max {:?}",
+            one.len(),
+            one_elapsed,
+            one.len() as f64 / one_elapsed.as_secs_f64(),
+            at_q(&one, 0.5),
+            at_q(&one, 0.95),
+            one[one.len() - 1]
         );
-        calls.sort();
-        whole.sort();
-        let at = |v: &[Duration], q: f64| v[((v.len() as f64) * q) as usize - 1];
-        eprintln!(
-            "admit() alone over {} calls, 50 callers on ONE agent row: p50 {:?}, p95 {:?}, max {:?}",
-            calls.len(),
-            at(&calls, 0.5),
-            at(&calls, 0.95),
-            calls[calls.len() - 1]
-        );
-        eprintln!(
-            "begin + admit + commit: p50 {:?}, p95 {:?}, max {:?}",
-            at(&whole, 0.5),
-            at(&whole, 0.95),
-            whole[whole.len() - 1]
-        );
-        // A loose bound only: the numbers above are the measurement.
-        assert!(at(&calls, 0.95) < Duration::from_secs(2));
-        assert_eq!(
-            t.jobs("support").await,
-            200 + 50 * i64::try_from(per_caller).unwrap_or(0)
-        );
+        // Every job was counted exactly once. The spread run gave each agent 40 jobs for each
+        // caller whose number leaves that agent's index when divided by 7.
+        let spread_jobs = |index: u128| {
+            i64::try_from((0..50u128).filter(|c| c % 7 == index).count()).unwrap_or(0) * 40
+        };
+        assert_eq!(t.jobs("bookkeeper").await, 2000 + spread_jobs(6));
+        assert_eq!(t.jobs("support").await, 200 + spread_jobs(3));
     }
 }

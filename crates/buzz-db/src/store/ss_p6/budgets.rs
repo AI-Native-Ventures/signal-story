@@ -4,8 +4,7 @@
 //! 1503) and the cap on `ss_agents.daily_job_cap`. Every function takes a connection so the caller
 //! owns the transaction.
 //!
-//! Cost shape: [`agent_context`] is one primary key read of `ss_agents` joined to its schedule row
-//! plus three primary key probes of `ss_settings`. Each counter bump is one primary key upsert.
+//! Cost shape: [`agent_context`] is one primary key read of `ss_agents` joined to its schedule row. Each counter bump is one primary key upsert.
 //! [`budget_rows`] is one grouped pass over at most 31 x 7 usage rows (a primary key range on `day`).
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -28,28 +27,23 @@ pub struct AgentContext {
     pub to_minute: Option<i16>,
     /// The On switch.
     pub is_on: bool,
-    /// Newest stored `budgets.pause_at_cap`, if any version exists.
-    pub pause_at_cap: Option<Value>,
-    /// Newest stored `budgets.warn_percent`, if any version exists.
-    pub warn_percent: Option<Value>,
-    /// Newest stored `budgets.jobs_per_client_per_day`, if any version exists.
-    pub per_client: Option<Value>,
 }
 
-/// Read the agent, its schedule and the three budget settings in one statement. `None` when the
-/// agent has no row (the bootstrap never ran) or no schedule row.
+/// Is an agent on? ONE function decides, for the page and for `admit` alike. A missing schedule
+/// row means Off (fail closed: no spend without a schedule).
+pub fn is_on(schedule_is_on: Option<bool>) -> bool {
+    schedule_is_on == Some(true)
+}
+
+/// Read the agent and its schedule in one statement. `None` when the agent has no row (the
+/// bootstrap never ran) or no schedule row. The budget settings are read by the caller through
+/// `settings::get`, so an unknown key is an error and never a silent default.
 pub async fn agent_context(
     conn: &mut PgConnection,
     agent: &str,
 ) -> Result<Option<AgentContext>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT a.daily_job_cap, s.kind, s.weekday, s.from_minute, s.to_minute, s.is_on, \
-                (SELECT value FROM ss_settings WHERE key = 'budgets.pause_at_cap' \
-                  ORDER BY version DESC LIMIT 1) AS pause_at_cap, \
-                (SELECT value FROM ss_settings WHERE key = 'budgets.warn_percent' \
-                  ORDER BY version DESC LIMIT 1) AS warn_percent, \
-                (SELECT value FROM ss_settings WHERE key = 'budgets.jobs_per_client_per_day' \
-                  ORDER BY version DESC LIMIT 1) AS per_client \
+        "SELECT a.daily_job_cap, s.kind, s.weekday, s.from_minute, s.to_minute, s.is_on \
          FROM ss_agents a JOIN ss_agent_schedules s ON s.agent = a.slug \
          WHERE a.slug = $1",
     )
@@ -66,6 +60,9 @@ pub struct Bumped {
     /// The agent's count after this job, or `None` when it was not counted (the client was at its
     /// limit, or the agent is at its cap and set to pause).
     pub agent: Option<i32>,
+    /// The agent's cap as THIS statement saw it (the one its `WHERE` compared with), so the
+    /// crossings the caller decides use the same cap as the count. `None` for an unknown agent.
+    pub cap: Option<i32>,
 }
 
 /// Count one job for a client and for an agent on `day`, in ONE statement.
@@ -88,7 +85,7 @@ pub async fn bump_both(
     per_client: i32,
     pause: bool,
 ) -> Result<Bumped, sqlx::Error> {
-    let (client, agent_jobs): (Option<i32>, Option<i32>) = sqlx::query_as(
+    let (client, agent_jobs, cap): (Option<i32>, Option<i32>, Option<i32>) = sqlx::query_as(
         "WITH c AS ( \
              INSERT INTO ss_agent_usage_client_daily AS cd (day, business_id, jobs) \
              SELECT $1, $2, 1 WHERE $3 > 0 \
@@ -101,7 +98,8 @@ pub async fn bump_both(
              ON CONFLICT (day, agent) DO UPDATE SET jobs = u.jobs + 1 \
                  WHERE $5 = false OR u.jobs < (SELECT daily_job_cap FROM ss_agents WHERE slug = $4) \
              RETURNING jobs) \
-         SELECT (SELECT jobs FROM c), (SELECT jobs FROM a)",
+         SELECT (SELECT jobs FROM c), (SELECT jobs FROM a), \
+                (SELECT daily_job_cap FROM ss_agents WHERE slug = $4)",
     )
     .bind(day)
     .bind(business_id)
@@ -123,6 +121,7 @@ pub async fn bump_both(
     Ok(Bumped {
         client,
         agent: agent_jobs,
+        cap,
     })
 }
 
@@ -186,35 +185,62 @@ pub async fn set_mark(
         == 1)
 }
 
-/// Raise an alert (one open per kind and target; a second raise is a no-op).
+/// Raise an alert at `at` (one open per kind and target; a second raise is a no-op).
 pub async fn raise_alert(
     conn: &mut PgConnection,
     kind: &str,
     target: &str,
     detail: &Value,
+    at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO ss_alerts (kind, target, detail) VALUES ($1, $2, $3) \
+        "INSERT INTO ss_alerts (kind, target, detail, created_at) VALUES ($1, $2, $3, $4) \
          ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
     )
     .bind(kind)
     .bind(target)
     .bind(detail)
+    .bind(at)
     .execute(&mut *conn)
     .await?;
     Ok(())
 }
 
-/// Clear the open budget alerts of one agent (a new day began, or its cap was raised).
-pub async fn clear_agent_alerts(conn: &mut PgConnection, agent: &str) -> Result<(), sqlx::Error> {
+/// Clear the open budget alerts of one agent (its cap was raised), at `at`.
+pub async fn clear_agent_alerts(
+    conn: &mut PgConnection,
+    agent: &str,
+    at: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE ss_alerts SET cleared_at = now() \
+        "UPDATE ss_alerts SET cleared_at = $2 \
          WHERE kind IN ('agent_near_cap', 'agent_capped') AND target = $1 AND cleared_at IS NULL",
     )
     .bind(agent)
+    .bind(at)
     .execute(&mut *conn)
     .await?;
     Ok(())
+}
+
+/// Clear every open budget alert raised for a Johannesburg day before `today` (an alert says what
+/// day it is about, as `YYYY-MM-DD` in its detail), whichever agent it belongs to. A Sunday-only
+/// agent, or one switched off, therefore does not keep a stale alert open for days.
+pub async fn clear_alerts_before(
+    conn: &mut PgConnection,
+    today: NaiveDate,
+    at: DateTime<Utc>,
+) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE ss_alerts SET cleared_at = $2 \
+         WHERE kind IN ('agent_near_cap', 'agent_capped') AND cleared_at IS NULL \
+           AND detail ->> 'day' < $1",
+    )
+    .bind(today.to_string())
+    .bind(at)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected())
 }
 
 /// One agent as the AgentsControl page shows it.
@@ -224,8 +250,9 @@ pub struct BudgetRow {
     pub slug: String,
     /// The daily cap.
     pub daily_job_cap: i32,
-    /// The On switch (an agent with no schedule row reads as on).
-    pub is_on: bool,
+    /// The On switch of the schedule row; `None` when the agent has no schedule row (read it with
+    /// [`is_on`], which treats that as Off).
+    pub schedule_is_on: Option<bool>,
     /// The "Works" text as drawn on the board.
     pub label: Option<String>,
     /// Window kind.
@@ -254,7 +281,7 @@ pub async fn budget_rows(
              SELECT agent, sum(jobs)::bigint AS jobs, \
                     count(*) FILTER (WHERE capped_at IS NOT NULL) AS capped_days \
              FROM ss_agent_usage_daily WHERE day BETWEEN $2 AND $1 GROUP BY agent) \
-         SELECT a.slug, a.daily_job_cap, coalesce(s.is_on, true) AS is_on, s.label, s.kind, \
+         SELECT a.slug, a.daily_job_cap, s.is_on AS schedule_is_on, s.label, s.kind, \
                 c.name AS home_computer_name, coalesce(u.jobs, 0) AS jobs_today, u.capped_at, \
                 coalesce(m.jobs, 0)::bigint AS jobs_month, \
                 coalesce(m.capped_days, 0)::bigint AS capped_days \

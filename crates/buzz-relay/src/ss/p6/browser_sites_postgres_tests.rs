@@ -163,17 +163,16 @@ mod postgres_tests {
                 "{body}"
             );
         }
+        // Not a rules change: an empty body names no rule, a wrong type and an unknown field are
+        // not understood. All three are 400 bad_body, and nothing is stored.
         for body in [json!({}), json!({"keepProof": "yes"}), json!({"nope": 1})] {
-            // Empty and unknown bodies are not a rules change.
             let res = t.put_rules(body.clone()).await;
-            assert!(
-                res.status() == 400 || res.status() == 200,
-                "{body}: {}",
-                res.status()
+            assert_eq!(
+                (res.status(), res.json()["error"].clone()),
+                (400, json!("bad_body")),
+                "{body}"
             );
         }
-        assert_eq!(t.put_rules(json!({"keepProof": "yes"})).await.status(), 400);
-        assert_eq!(t.put_rules(json!({"nope": 1})).await.status(), 400);
 
         let registrar = "registrar";
         let res = t.put_site(registrar, json!({"hourlyLimit": 0})).await;
@@ -224,12 +223,13 @@ mod postgres_tests {
         .fetch_all(&t.app.db.owner)
         .await
         .expect("read the catalog");
+        // Every browser table that exists is scanned, whatever a later task adds (runs, approvals,
+        // steps). These two must be among them; the list is not pinned to exactly these.
         let tables: std::collections::BTreeSet<_> =
             columns.iter().map(|(t, _)| t.clone()).collect();
-        assert_eq!(
-            tables.into_iter().collect::<Vec<_>>(),
-            ["ss_browser_site_trust", "ss_browser_sites"]
-        );
+        for expected in ["ss_browser_site_trust", "ss_browser_sites"] {
+            assert!(tables.contains(expected), "{expected} is scanned");
+        }
         let names: Vec<String> = columns.iter().map(|(_, c)| c.clone()).collect();
         assert!(names.len() > 10, "the scan must read real columns");
         assert_eq!(secret_columns(&names), Vec::<String>::new());
@@ -240,7 +240,8 @@ mod postgres_tests {
         assert_eq!(secret_columns(&bad), ["session_cookie", "API_TOKEN"]);
     }
 
-    /// Guard: only the Everything role changes the rules, sites and trust. Run the day reads them.
+    /// Guard: only the Everything role changes the rules, sites and trust. Run the day reads them
+    /// (and, as the Mac, reports sign-in health: see `browser_sites_the_mac_reports_health`).
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn browser_sites_only_everything_may_change_rules() {
@@ -270,15 +271,6 @@ mod postgres_tests {
                     )
                     .await,
                 "add",
-            ),
-            (
-                run_the_day
-                    .post(
-                        "/api/ss/browser/sites/meta/health",
-                        json!({"signedInAs": "x", "health": "good"}),
-                    )
-                    .await,
-                "health",
             ),
             (
                 run_the_day
@@ -459,14 +451,35 @@ mod postgres_tests {
         let res = add(good.clone()).await;
         assert_eq!(res.status(), 201, "{}", res.text());
         let made = res.json();
-        // The label collides with the seeded one's id slug base only if the slugs match; they
-        // differ in nothing but case, so this one gets a suffix.
+        // The id is the label as a slug. The seeded Meta site is `meta`, so this one is plain.
         assert_eq!(made["id"], "meta-business-suite");
         assert_eq!(made["address"], "business.example.com");
         assert_eq!(made["usedBy"], json!(["publisher", "success"]));
-        let second = add(good).await;
+        // The same label again (at another address) gets the next free id.
+        let mut again = good.clone();
+        again["address"] = json!("business2.example.com");
+        let second = add(again).await;
         assert_eq!(second.status(), 201);
         assert_eq!(second.json()["id"], "meta-business-suite-2");
+        // One row per host: the first address again, in any case or with a trailing dot, is 409
+        // and writes nothing.
+        let count = t.app.db.activity_count().await;
+        for address in [
+            "business.example.com",
+            "BUSINESS.example.com.",
+            "business.facebook.com",
+        ] {
+            let mut dup = good.clone();
+            dup["label"] = json!("Another name");
+            dup["address"] = json!(address);
+            let res = add(dup).await;
+            assert_eq!(
+                (res.status(), res.json()["error"].clone()),
+                (409, json!("address_taken")),
+                "{address}"
+            );
+        }
+        assert_eq!(t.app.db.activity_count().await, count);
         let s = t.sites().await;
         assert_eq!(s["signedIn"].as_array().expect("signed in").len(), 5);
         // The new site shows in board order, last, with no health yet.
@@ -523,11 +536,16 @@ mod postgres_tests {
         );
     }
 
-    /// Guard: the Mac's health report stores who and how, logs only a change, and takes nothing else.
+    /// Guard: the Mac's health report stores who and how, stamped with the relay clock, logs only a
+    /// change, takes nothing else, and works for a Mac signed in as Run the day.
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn browser_sites_the_mac_reports_health() {
         let t = T::new().await;
+        let moment = chrono::DateTime::parse_from_rfc3339("2031-03-04T05:06:07Z")
+            .expect("instant")
+            .with_timezone(&chrono::Utc);
+        t.app.clock.set(moment);
         let report = |id: &str, body: Value| {
             let owner = t.owner();
             let path = format!("/api/ss/browser/sites/{id}/health");
@@ -551,7 +569,8 @@ mod postgres_tests {
         let meta = t.sites().await["signedIn"][0].clone();
         assert_eq!(meta["signIn"], "not_signed_in");
         assert_eq!(meta["signedInAs"], Value::Null);
-        assert!(meta["healthAt"].is_string());
+        // The time comes from the relay clock, not the database or the process clock.
+        assert_eq!(meta["healthAt"], json!("2031-03-04T05:06:07Z"));
         // Repeating it is quiet.
         report(
             "meta",
@@ -598,6 +617,36 @@ mod postgres_tests {
                 .status(),
             404
         );
+
+        // The permission is "see Home", held by Everything and Run the day: a Mac signed in as
+        // Run the day can report. A role without it (see money only) cannot, and nothing changes.
+        let thabo = t.app.admin(Role::RunTheDay).await;
+        let res = t
+            .app
+            .as_admin(&thabo)
+            .post(
+                "/api/ss/browser/sites/meta/health",
+                json!({"signedInAs": "Signal Story", "health": "good"}),
+            )
+            .await;
+        assert_eq!(res.status(), 200, "{}", res.text());
+        assert_eq!(t.sites().await["signedIn"][0]["signIn"], "good");
+        let before = t.app.db.activity_count().await;
+        let money = t.app.admin(Role::SeeMoney).await;
+        let res = t
+            .app
+            .as_admin(&money)
+            .post(
+                "/api/ss/browser/sites/meta/health",
+                json!({"signedInAs": "x", "health": "needs_attention"}),
+            )
+            .await;
+        assert_eq!(
+            (res.status(), res.json()["error"].clone()),
+            (403, json!("not_allowed"))
+        );
+        assert_eq!(t.app.db.activity_count().await, before);
+        assert_eq!(t.sites().await["signedIn"][0]["signIn"], "good");
     }
 
     /// Guard: trust scope for every site, one site and one client; a no-op logs nothing.
@@ -662,5 +711,164 @@ mod postgres_tests {
                 .status(),
             404
         );
+    }
+
+    /// Guard (R171): narrowing trust narrows everything inside it, in one transaction, and the
+    /// board lists the per-client overrides.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn browser_sites_narrowing_trust_narrows_the_clients_inside_it() {
+        let t = T::new().await;
+        let put = |body: Value| async { t.owner().put("/api/ss/browser/trust-scope", body).await };
+        let (x, y) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
+        // Client X on meta and on maps, client Y on meta, all set to "anything".
+        for (site, client) in [("meta", x), ("maps", x), ("meta", y)] {
+            let res = put(json!({"scope": "anything", "siteId": site, "businessId": client})).await;
+            assert_eq!(res.status(), 200, "{}", res.text());
+        }
+        // The board lists them.
+        let s = t.sites().await;
+        assert_eq!(
+            s["signedIn"][0]["clientOverrides"],
+            json!([
+                {"businessId": x, "scope": "anything"},
+                {"businessId": y, "scope": "anything"}
+            ])
+        );
+        assert_eq!(
+            s["noSignIn"][1]["clientOverrides"],
+            json!([{"businessId": x, "scope": "anything"}])
+        );
+        assert_eq!(s["clientOverridesTruncated"], false);
+
+        // Widening a site never touches a client row.
+        put(json!({"scope": "anything", "siteId": "meta"})).await;
+        // Narrow ONE site: its clients narrow, the other site's client does not.
+        let res = put(json!({"scope": "scheduling", "siteId": "meta"})).await;
+        assert_eq!(res.status(), 200);
+        assert_eq!(
+            res.json()["clientsNarrowed"],
+            json!([
+                {"siteId": "meta", "businessId": x},
+                {"siteId": "meta", "businessId": y}
+            ])
+        );
+        let s = t.sites().await;
+        assert_eq!(s["signedIn"][0]["trustScope"], "scheduling");
+        assert_eq!(
+            s["signedIn"][0]["clientOverrides"],
+            json!([
+                {"businessId": x, "scope": "scheduling"},
+                {"businessId": y, "scope": "scheduling"}
+            ])
+        );
+        assert_eq!(
+            s["noSignIn"][1]["clientOverrides"],
+            json!([{"businessId": x, "scope": "anything"}]),
+            "another site's client is outside the narrowing"
+        );
+        // The line says how many clients were narrowed.
+        assert_eq!(
+            t.app.db.last_activity().await.details["clientsNarrowed"],
+            json!(2)
+        );
+
+        // Narrow EVERY site: X's maps row narrows too.
+        put(json!({"scope": "anything"})).await;
+        let res = put(json!({"scope": "scheduling"})).await;
+        assert_eq!(
+            res.json()["clientsNarrowed"],
+            json!([{"siteId": "maps", "businessId": x}])
+        );
+        let rows: Vec<(String,)> =
+            sqlx::query_as("SELECT scope FROM ss_browser_site_trust WHERE business_id IS NOT NULL")
+                .fetch_all(&t.app.db.owner)
+                .await
+                .expect("client rows");
+        assert!(
+            rows.iter().all(|(scope,)| scope == "scheduling"),
+            "{rows:?}"
+        );
+
+        // A client row alone can be widened or narrowed on its own, and a narrowing that has
+        // nothing inside it to narrow writes no client change.
+        let res = put(json!({"scope": "scheduling", "siteId": "meta"})).await;
+        assert_eq!(res.json()["clientsNarrowed"], json!([]));
+    }
+
+    /// Guard (R170): the pace and hours keys change only through the rules route. The generic
+    /// settings route refuses them, so an inverted pair cannot be stored behind the rules check.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn browser_sites_the_generic_settings_route_refuses_browser_keys() {
+        let t = T::new().await;
+        let before = t.app.db.activity_count().await;
+        for (key, value) in [
+            ("browser.gap_min_minutes", json!(60)),
+            ("browser.work_to_minute", json!(1)),
+            ("browser.keep_proof", json!(false)),
+            ("browser.address_cap_cents", json!(1)),
+        ] {
+            let res = t
+                .owner()
+                .put(
+                    &format!("/api/ss/settings/{key}"),
+                    json!({ "value": value }),
+                )
+                .await;
+            assert_eq!(
+                (res.status(), res.json()["code"].clone()),
+                (409, json!("use_dedicated_route")),
+                "{key}"
+            );
+        }
+        assert_eq!(t.app.db.activity_count().await, before);
+        // The pair is still ordered, and reading a browser key through the generic route works.
+        let rules = t.owner().get("/api/ss/browser/rules").await.json();
+        assert_eq!(rules["pace"]["gapMin"], 2);
+        assert_eq!(rules["pace"]["gapMax"], 5);
+        let res = t
+            .owner()
+            .get("/api/ss/settings/browser.gap_min_minutes")
+            .await;
+        assert_eq!(res.status(), 200);
+        // Other areas' keys are still changed on the generic route.
+        let res = t
+            .owner()
+            .put(
+                "/api/ss/settings/budgets.warn_percent",
+                json!({"value": 70}),
+            )
+            .await;
+        assert_eq!(res.status(), 200);
+    }
+
+    /// Guard (R170): two rules saves at once never store an inverted pair. Each is valid against
+    /// the stored 2..5 alone (min 4 and max 3), but together they would store 4 > 3. The rules
+    /// lock makes the second one see the first, so exactly one is saved and the other refused.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "requires Postgres"]
+    async fn browser_sites_two_concurrent_rules_saves_never_store_an_inverted_pair() {
+        let t = T::new().await;
+        for round in 0..8 {
+            // Back to 2..5 (the second statement is valid against whatever the round left).
+            let res = t.put_rules(json!({"gapMax": 5})).await;
+            assert_eq!(res.status(), 200, "round {round}: {}", res.text());
+            let res = t.put_rules(json!({"gapMin": 2})).await;
+            assert_eq!(res.status(), 200, "round {round}: {}", res.text());
+            let (a, b) = futures::join!(
+                t.put_rules(json!({"gapMin": 4})),
+                t.put_rules(json!({"gapMax": 3})),
+            );
+            let mut statuses = [a.status(), b.status()];
+            statuses.sort_unstable();
+            assert_eq!(statuses, [200, 422], "round {round}");
+            let rules = t.owner().get("/api/ss/browser/rules").await.json();
+            let (lo, hi) = (
+                rules["pace"]["gapMin"].as_i64().unwrap_or(0),
+                rules["pace"]["gapMax"].as_i64().unwrap_or(0),
+            );
+            assert!(lo <= hi, "round {round}: stored {lo}..{hi}");
+        }
     }
 }

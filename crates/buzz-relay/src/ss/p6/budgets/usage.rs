@@ -2,15 +2,16 @@
 //! jobs, and the totals the board draws above them.
 //!
 //! Cost shape: one grouped statement over the 7 agents and at most 31 x 7 usage rows, one probe
-//! of one setting. No per-agent query.
+//! of one setting (through `settings::get_on`). No per-agent query.
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde_json::{json, Value};
 use sqlx::PgConnection;
 
-use buzz_core::ss::settings as registry;
-use buzz_db::ss_p6::budgets::{budget_rows, BudgetRow};
+use buzz_db::ss_p6::budgets::{budget_rows, is_on, BudgetRow};
 use ss_p6_rules::budgets::day_key;
+
+use crate::ss::settings::{self, SettingError};
 
 /// The agents in the order the board draws them.
 pub const BOARD_ORDER: [&str; 7] = [
@@ -33,7 +34,7 @@ fn agent_json(row: &BudgetRow) -> Value {
         "slug": row.slug,
         "works": row.label,
         "window": row.kind,
-        "on": row.is_on,
+        "on": is_on(row.schedule_is_on),
         "dailyJobCap": row.daily_job_cap,
         "jobsToday": row.jobs_today,
         "jobsThisMonth": row.jobs_month,
@@ -43,7 +44,7 @@ fn agent_json(row: &BudgetRow) -> Value {
 }
 
 /// Build the page for the Johannesburg day `now` falls in.
-pub async fn page(conn: &mut PgConnection, now: DateTime<Utc>) -> Result<Value, sqlx::Error> {
+pub async fn page(conn: &mut PgConnection, now: DateTime<Utc>) -> Result<Value, SettingError> {
     let today = day_key(now);
     let mut rows = budget_rows(conn, today, month_start(today)).await?;
     rows.sort_by_key(|r| {
@@ -52,17 +53,18 @@ pub async fn page(conn: &mut PgConnection, now: DateTime<Utc>) -> Result<Value, 
             .position(|slug| *slug == r.slug)
             .unwrap_or(BOARD_ORDER.len())
     });
-    let per_client = buzz_db::ss_settings::latest(conn, "budgets.jobs_per_client_per_day")
+    let per_client = settings::get_on(&mut *conn, "budgets.jobs_per_client_per_day")
         .await?
-        .map(|(_, value)| value)
-        .or_else(|| registry::def("budgets.jobs_per_client_per_day").map(|d| d.default.clone()))
-        .and_then(|v| v.as_i64())
-        .unwrap_or(6);
+        .as_i64()
+        .ok_or_else(|| SettingError::TypeMismatch {
+            key: "budgets.jobs_per_client_per_day".to_owned(),
+            expected: "a whole number",
+        })?;
     let jobs_today: i64 = rows.iter().map(|r| i64::from(r.jobs_today)).sum();
-    // An agent that is switched off allows nothing today.
+    // An agent that is off (switched off, or with no schedule row) allows nothing today.
     let allowed: i64 = rows
         .iter()
-        .filter(|r| r.is_on)
+        .filter(|r| is_on(r.schedule_is_on))
         .map(|r| i64::from(r.daily_job_cap))
         .sum();
     let capped_this_month: i64 = rows.iter().map(|r| r.capped_days).sum();

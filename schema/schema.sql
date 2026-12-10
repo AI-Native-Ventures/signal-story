@@ -5031,7 +5031,8 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
 CREATE TABLE ss_browser_sites (
     id                TEXT        PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(id) <= 60),
     label             TEXT        NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 100),
-    address           TEXT        CHECK (address IS NULL OR char_length(address) BETWEEN 1 AND 253),
+    address           TEXT        CHECK (address IS NULL OR
+                          (char_length(address) >= 1 AND char_length(address) <= 253 AND address = lower(btrim(address)))),
     needs_sign_in     BOOLEAN     NOT NULL,
     signed_in_as      TEXT        CHECK (signed_in_as IS NULL OR char_length(signed_in_as) BETWEEN 1 AND 100),
     sign_in           TEXT        CHECK (sign_in IN ('good', 'needs_attention', 'not_signed_in')),
@@ -5050,6 +5051,10 @@ CREATE TABLE ss_browser_sites (
 );
 
 CREATE UNIQUE INDEX ss_browser_sites_position_idx ON ss_browser_sites (position, id);
+
+-- One row per host: two rows for one host could carry different hourly limits and the broker
+-- could not tell which governs. Hosts are stored lower case (the CHECK above).
+CREATE UNIQUE INDEX ss_browser_sites_address_idx ON ss_browser_sites (address) WHERE address IS NOT NULL;
 
 CREATE TABLE ss_browser_site_trust (
     id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
