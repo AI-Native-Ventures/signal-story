@@ -125,14 +125,6 @@ function isDiscoveryPath(pathname: string): boolean {
 
 const COMPANY_VIEWS: readonly AppSidebarProps["selectedView"][] = ["team"];
 
-function isCompanyMapPath(pathname: string): boolean {
-  return pathname === "/company/map";
-}
-
-function isCompanyPath(pathname: string): boolean {
-  return isCompanyMapPath(pathname);
-}
-
 const company: SidebarDestination = {
   kind: "group",
   id: "company",
@@ -140,16 +132,13 @@ const company: SidebarDestination = {
   label: "Company",
   Icon: CompanyIcon,
   defaultExpanded: false,
-  isActive: ({ pathname, selectedView }) =>
-    COMPANY_VIEWS.includes(selectedView) || isCompanyPath(pathname),
-  isCurrent: ({ pathname, selectedView }) =>
-    COMPANY_VIEWS.includes(selectedView) || isCompanyPath(pathname),
+  isActive: ({ selectedView }) => COMPANY_VIEWS.includes(selectedView),
+  isCurrent: ({ selectedView }) => COMPANY_VIEWS.includes(selectedView),
   rail: {
     testId: "sidebar-collapsed-company",
     label: "Company",
     Icon: CompanyIcon,
-    isActive: ({ pathname, selectedView }) =>
-      COMPANY_VIEWS.includes(selectedView) || isCompanyPath(pathname),
+    isActive: ({ selectedView }) => COMPANY_VIEWS.includes(selectedView),
     onSelect: ({ handlers }) => handlers.onSelectTeam(),
   },
   items: [
@@ -160,14 +149,6 @@ const company: SidebarDestination = {
       isActive: ({ selectedView }) => selectedView === "team",
       onSelect: ({ handlers }) => handlers.onSelectTeam(),
       Badge: TeamCountBadge,
-    },
-    {
-      id: "company-map",
-      testId: "sidebar-company-map",
-      label: "Company map",
-      href: "#/company/map",
-      available: ({ cofounderModeEnabled }) => cofounderModeEnabled === true,
-      isActive: ({ pathname }) => isCompanyMapPath(pathname),
     },
   ],
 };

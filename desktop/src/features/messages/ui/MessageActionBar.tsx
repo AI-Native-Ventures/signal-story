@@ -2,14 +2,11 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { buildMessageLink } from "@/features/messages/lib/messageLink";
-import { EmojiPicker } from "@/features/custom-emoji/ui/EmojiPicker";
-import { useCustomEmoji } from "@/features/custom-emoji/hooks";
+import { EmojiPicker } from "@/shared/ui/EmojiPicker";
 import { buildMentionClipboardHtml } from "@/features/messages/lib/mentionClipboard";
 import { getThreadReference } from "@/features/messages/lib/threading";
 import { useMessageMentionIdentities } from "@/features/messages/lib/useMessageMentionIdentities";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
-import { ReportMessageDialog } from "@/features/moderation/ui/ReportMessageDialog";
-import { MessageModerationMenuItems } from "@/features/moderation/ui/MessageModerationMenuItems";
 import type {
   TimelineMessage,
   TimelineReaction,
@@ -19,20 +16,17 @@ import {
   useQuickReactionEmojis,
 } from "@/features/messages/ui/useQuickReactionEmojis";
 import { reactionEmojiUrl } from "@/shared/api/customEmoji";
+import { NO_CUSTOM_EMOJI } from "@/shared/lib/remarkCustomEmoji";
 import { cn } from "@/shared/lib/cn";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { emojiDisplayName } from "@/shared/lib/emojiName";
 import { rewriteRelayUrl } from "@/shared/lib/mediaUrl";
-import { MessagePinMenuItem } from "@/features/pins/ui/MessagePinMenuItem";
-import { PINNABLE_MESSAGE_KINDS } from "@/features/pins/pinModels";
-import { KIND_HUDDLE_STARTED } from "@/shared/constants/kinds";
 import { Button } from "@/shared/ui/button";
 import {
   AskGlyph,
   CheckCircleGlyph,
   CopyGlyph,
   EditGlyph,
-  FlagGlyph,
   FollowThreadGlyph,
   HeartGlyph,
   KebabIcon,
@@ -73,17 +67,13 @@ function copyMessageLink(channelId: string, message: TimelineMessage) {
 }
 
 /** Gate shared by every copy-link surface: pending sends have no delivered
- *  event to link to, legacy huddle system rows aren't linkable, and callers
- *  without a channelId (e.g. inbox preview rows) can't build the link. */
+ *  event to link to, and callers without a channelId (e.g. inbox preview
+ *  rows) can't build the link. */
 function canCopyMessageLink(
   message: TimelineMessage,
   channelId: string | null | undefined,
 ): channelId is string {
-  return (
-    !message.pending &&
-    message.kind !== KIND_HUDDLE_STARTED &&
-    Boolean(channelId)
-  );
+  return !message.pending && Boolean(channelId);
 }
 
 function MoreActionsMenu({
@@ -123,37 +113,17 @@ function MoreActionsMenu({
   isUnread?: boolean;
 }) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
-  const [isReportDialogOpen, setIsReportDialogOpen] = React.useState(false);
   // Transfer focus ownership only after the menu has finished closing.
   // During its exit animation Radix's pointer-leave handler can still focus
   // the menu, stealing keystrokes from an already-open composer. Merely
   // suppressing trigger restoration does not prevent that earlier race.
   const pendingEditRef = React.useRef<(() => void) | null>(null);
 
-  const hasCopyActions =
-    !message.pending && message.kind !== KIND_HUDDLE_STARTED;
+  const hasCopyActions = !message.pending;
   // "Copy message" copies the Markdown body verbatim, so its plain flavor is
   // already readable anywhere. The HTML sidecar adds only identity, letting a
   // paste back into Buzz re-light each chip with the pubkey the author tagged.
   const mentionIdentities = useMessageMentionIdentities(message.tags, profiles);
-
-  // A pin points at a delivered stream message of a known channel and author.
-  const pinChannelId =
-    !message.pending &&
-    channelId &&
-    message.pubkey &&
-    typeof message.kind === "number" &&
-    PINNABLE_MESSAGE_KINDS.includes(message.kind)
-      ? channelId
-      : null;
-
-  // A report needs a real, delivered event to target and a known author to
-  // name in the NIP-56 `p` tag. Pending sends and legacy huddle system rows
-  // have neither, so the entry is hidden for them.
-  const canReport =
-    !message.pending &&
-    message.kind !== KIND_HUDDLE_STARTED &&
-    Boolean(message.pubkey);
 
   return (
     <>
@@ -295,31 +265,7 @@ function MoreActionsMenu({
             </DropdownMenuItem>
           ) : null}
 
-          {pinChannelId ? (
-            <MessagePinMenuItem
-              channelId={pinChannelId}
-              message={{
-                id: message.id,
-                pubkey: message.pubkey ?? "",
-                content: message.body,
-                createdAt: message.createdAt,
-              }}
-            />
-          ) : null}
-
-          {canReport || onDelete ? <DropdownMenuSeparator /> : null}
-
-          {canReport ? (
-            <DropdownMenuItem
-              data-testid={`report-message-${message.id}`}
-              onClick={() => {
-                setIsReportDialogOpen(true);
-              }}
-            >
-              <FlagGlyph size={17} />
-              Report message
-            </DropdownMenuItem>
-          ) : null}
+          {onDelete ? <DropdownMenuSeparator /> : null}
 
           {onDelete ? (
             <DropdownMenuItem
@@ -333,13 +279,6 @@ function MoreActionsMenu({
               Delete message
             </DropdownMenuItem>
           ) : null}
-
-          {canReport ? (
-            <MessageModerationMenuItems
-              channelId={channelId}
-              message={message}
-            />
-          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -348,15 +287,6 @@ function MoreActionsMenu({
           onConfirm={() => onDelete(message)}
           onOpenChange={setIsDeleteDialogOpen}
           open={isDeleteDialogOpen}
-        />
-      ) : null}
-
-      {canReport ? (
-        <ReportMessageDialog
-          open={isReportDialogOpen}
-          onOpenChange={setIsReportDialogOpen}
-          authorPubkey={message.pubkey ?? ""}
-          eventId={message.id}
         />
       ) : null}
     </>
@@ -477,7 +407,7 @@ export const MessageActionBar = React.memo(function MessageActionBar({
 }) {
   const [isReactionPickerOpen, setIsReactionPickerOpen] = React.useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = React.useState(false);
-  const customEmoji = useCustomEmoji();
+  const customEmoji = NO_CUSTOM_EMOJI;
   const quickReactionEmojis = useQuickReactionEmojis(3, customEmoji);
   const quickReactionItems = React.useMemo(
     () =>
@@ -489,7 +419,7 @@ export const MessageActionBar = React.memo(function MessageActionBar({
         .filter(
           (item) => !isCustomEmojiShortcode(item.emoji) || item.customEmojiUrl,
         ),
-    [customEmoji, quickReactionEmojis],
+    [quickReactionEmojis],
   );
   const hasReplyAction = Boolean(onReply);
   const hasReactionAction = Boolean(onReactionSelect);

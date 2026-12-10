@@ -27,6 +27,8 @@ The other top-level folders (`desktop`, `crates`, `migrations`, `docs` and so on
 
 The first Rust cut removed Colony crates Signal Story does not use: the relay mesh, the push gateway, voice, the Kubernetes backend, the git credential and signing helpers, `ifc-core`, `buzz-conformance` and the `examples` folder. The huddle code is gone too, in the desktop Rust app and in the relay (event validation, database link lookups). `buzz-deletion` and `buzz-admin` stay for now and are trimmed later.
 
+The first desktop cut removed these Colony features from `desktop/src/features`: the map shell, community switching and hosting (the single relay connection stays), company hiring screens, credits, moderation, pins, presence and status editing, the terminal, GIFs, custom emoji, identity and local archives, account claiming, and the design studio. Desktop tabs and CI no longer target Linux. The Phase 2 discovery folder (`desktop/src/features/discovery`) was left untouched, so a few small modules it imports stay where they were.
+
 ## Develop
 
 You need Node 24.15.0 and pnpm 11.4.0. The repo pins both in `bin/`, so `./bin/node` and `./bin/pnpm` work with nothing installed. A system Node and pnpm at those versions also work.

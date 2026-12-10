@@ -1,0 +1,91 @@
+name: Postgres 17 and Redis (macOS)
+description: >-
+  Installs Postgres 17 and Redis with Homebrew, starts both inside the job, creates the ss_app role, and exports
+  the connection settings the PostgreSQL test lane reads. Container services are Linux-only on GitHub Actions
+  and Signal Story runs no Linux job, so this runs the servers directly on the macOS runner.
+
+inputs:
+  port:
+    description: TCP port for Postgres (127.0.0.1 only)
+    default: "5432"
+  redis-port:
+    description: TCP port for Redis (127.0.0.1 only)
+    default: "6379"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Postgres 17 and Redis
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        HOMEBREW_NO_ENV_HINTS: "1"
+      run: |
+        set -euo pipefail
+        brew install postgresql@17 redis
+        pg_bin="$(brew --prefix postgresql@17)/bin"
+        "$pg_bin/postgres" --version
+        echo "$pg_bin" >> "$GITHUB_PATH"
+        echo "PG_BIN_DIR=$pg_bin" >> "$GITHUB_ENV"
+
+    - name: Start Postgres and Redis
+      shell: bash
+      env:
+        PG_PORT: ${{ inputs.port }}
+        REDIS_PORT: ${{ inputs.redis-port }}
+      run: |
+        set -euo pipefail
+        pg_bin="$(brew --prefix postgresql@17)/bin"
+        data="$RUNNER_TEMP/pgdata"
+        # Trust authentication on 127.0.0.1 only: a throwaway server that lives for this job. The password
+        # variables below exist because the test scripts require them to be set, not because they are checked.
+        # fsync and friends are off: database-per-test cloning forces checkpoints, and durability is wasted on
+        # a disposable server.
+        "$pg_bin/initdb" --pgdata "$data" --username buzz --auth trust --encoding UTF8 --no-sync >/dev/null
+        "$pg_bin/pg_ctl" --pgdata "$data" --wait --timeout 60 --log "$RUNNER_TEMP/postgres.log" \
+          -o "-p $PG_PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$RUNNER_TEMP -c fsync=off -c full_page_writes=off -c synchronous_commit=off -c max_connections=300" \
+          start
+        "$pg_bin/pg_isready" --host 127.0.0.1 --port "$PG_PORT" --username buzz
+        redis-server --port "$REDIS_PORT" --bind 127.0.0.1 --save "" --appendonly no --daemonize yes \
+          --logfile "$RUNNER_TEMP/redis.log" >/dev/null
+        for _ in $(seq 1 30); do
+          if redis-cli -p "$REDIS_PORT" ping 2>/dev/null | grep -qx PONG; then break; fi
+          sleep 1
+        done
+        redis-cli -p "$REDIS_PORT" ping | grep -qx PONG
+
+    - name: Create the ss_app role
+      shell: bash
+      env:
+        PG_PORT: ${{ inputs.port }}
+        REDIS_PORT: ${{ inputs.redis-port }}
+      run: |
+        set -euo pipefail
+        # The app connects as ss_app, a role with no superuser, create-database or create-role rights (Task 6
+        # grants it what it needs). Created before any test runs so migrations and tests can grant to it. The
+        # password is random per run and masked.
+        ss_app_password="$(openssl rand -hex 16)"
+        echo "::add-mask::$ss_app_password"
+        psql_admin=("$PG_BIN_DIR/psql" --host 127.0.0.1 --port "$PG_PORT" --username buzz --dbname postgres)
+        "${psql_admin[@]}" --set ON_ERROR_STOP=1 --set ss_app_password="$ss_app_password" <<'SQL'
+        select not exists (select 1 from pg_roles where rolname = 'ss_app') as missing \gset
+        \if :missing
+          create role ss_app login nosuperuser nocreatedb nocreaterole noinherit password :'ss_app_password';
+        \endif
+        SQL
+        "${psql_admin[@]}" --tuples-only --no-align --command \
+          "select rolname || ' super=' || rolsuper from pg_roles where rolname = 'ss_app'" | grep -qx 'ss_app super=false'
+        {
+          echo "SS_APP_PASSWORD=$ss_app_password"
+          echo "PGHOST=127.0.0.1"
+          echo "PGPORT=$PG_PORT"
+          echo "PGUSER=buzz"
+          echo "PGPASSWORD=trust-auth-unused"
+          echo "PGSCHEMA_PLAN_HOST=127.0.0.1"
+          echo "PGSCHEMA_PLAN_PORT=$PG_PORT"
+          echo "PGSCHEMA_PLAN_USER=buzz"
+          echo "PGSCHEMA_PLAN_PASSWORD=trust-auth-unused"
+          echo "BUZZ_POSTGRES_ADMIN_URL=postgres://buzz:trust-auth-unused@127.0.0.1:$PG_PORT/postgres"
+          echo "REDIS_URL=redis://127.0.0.1:$REDIS_PORT"
+        } >> "$GITHUB_ENV"

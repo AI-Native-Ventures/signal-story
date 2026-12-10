@@ -152,12 +152,26 @@ const variants: Story[] = [
     },
   },
   {
+    id: "fields-admin-search-page-live-empty",
+    surface: "admin",
+    width: 1144,
+    background: WHITE,
+    render: () => <SearchField ariaLabel="Search" size={56} value="" trailingText="" trailingLive onChange={noop} />,
+  },
+  {
+    id: "fields-admin-number-readonly",
+    surface: "admin",
+    width: 374,
+    background: WHITE,
+    render: () => <NumberField ariaLabel="Value" value="72" readOnly onChange={noop} />,
+  },
+  {
     id: "fields-admin-search-page",
     surface: "admin",
     width: 1144,
     background: WHITE,
     render: () => (
-      <SearchField ariaLabel="Search" size={56} value="bakery" trailingText="4 results" onChange={noop} />
+      <SearchField ariaLabel="Search" size={56} value="bakery" trailingText="4 results" trailingLive onChange={noop} />
     ),
     ref: { surface: "admin", board: "Search", selector: "div:has(> input#sq)" },
   },
@@ -286,14 +300,18 @@ function LiveText() {
 
 function LiveNumber() {
   const [value, setValue] = useState("100");
+  const [committed, setCommitted] = useState<string[]>([]);
   return (
     <Live>
       <NumberField
         ariaLabel="Value"
         value={value}
         onChange={setValue}
+        onCommit={(text) => setCommitted((all) => [...all, text])}
+        onCancel={() => setValue("100")}
         error={/^\d*$/.test(value) ? undefined : "Use numbers only"}
       />
+      <output data-testid="committed">{committed.join(",")}</output>
     </Live>
   );
 }

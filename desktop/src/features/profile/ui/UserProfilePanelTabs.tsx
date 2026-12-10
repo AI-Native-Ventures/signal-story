@@ -1,8 +1,7 @@
 import * as React from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChevronRight, Info, RefreshCw, ScrollText } from "lucide-react";
+import { ChevronRight, RefreshCw, ScrollText } from "lucide-react";
 
-import type { IdentityArchiveActions } from "@/features/identity-archive/hooks";
 import type { ManagedAgent, RestartDiffEntry } from "@/shared/api/types";
 import {
   AUTO_RESTART_OFF_BLURB,
@@ -28,7 +27,6 @@ import { useCopyFeedback } from "@/shared/ui/HoverCopyIndicator";
 import { CheckIcon } from "@/shared/ui/colonyIcons";
 import { PanelSectionGroup } from "@/shared/ui/PanelSectionGroup";
 import { Switch } from "@/shared/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 
 export function ProfileIngressRow({
   disabled,
@@ -178,8 +176,6 @@ export function ProfileTabBar({
 }
 
 export function ProfileInfoTabContent({
-  archiveActions,
-  canArchiveAgent,
   canDeleteAgent,
   facts,
   isDeleteAgentPending,
@@ -194,8 +190,6 @@ export function ProfileInfoTabContent({
   startOnLaunchEnabled,
   startOnLaunchPending = false,
 }: {
-  archiveActions: IdentityArchiveActions;
-  canArchiveAgent: boolean;
   canDeleteAgent: boolean;
   /** The labelled facts, already in board order. */
   facts: ProfileField[];
@@ -212,12 +206,8 @@ export function ProfileInfoTabContent({
   startOnLaunchEnabled?: boolean;
   startOnLaunchPending?: boolean;
 }) {
-  const showArchiveAction =
-    canArchiveAgent && archiveActions.isArchived !== undefined;
-
   if (
     facts.length === 0 &&
-    !showArchiveAction &&
     !canDeleteAgent &&
     !onCreateCard &&
     !onDuplicateAgent &&
@@ -255,8 +245,6 @@ export function ProfileInfoTabContent({
         </dl>
       ) : null}
       <UserProfileAgentManagementRows
-        archiveActions={archiveActions}
-        canArchiveAgent={showArchiveAction}
         canDeleteAgent={canDeleteAgent}
         isDeletePending={isDeleteAgentPending}
         managedAgent={managedAgent}
@@ -364,32 +352,8 @@ function ProfileFact({
   );
 }
 
-export function ArchiveStatusTooltip() {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          aria-label="What archived means"
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          data-testid="user-profile-archived-info"
-          type="button"
-        >
-          <Info className="h-4 w-4" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent align="end" className="max-w-72 text-left" side="top">
-        <p className="text-sm">
-          Archived agents do not appear in search, autocomplete, or member-add
-          flows in this space. You can unarchive them at any time.
-        </p>
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function ProfileRuntimeTabContent({
   autoRestartEnabled = false,
-  archivedInstances,
   currentPubkey,
   diagnosticsFields,
   diagnosticsSummary,
@@ -407,7 +371,6 @@ export function ProfileRuntimeTabContent({
 }: {
   /** Whether the per-agent auto-restart toggle is ON. */
   autoRestartEnabled?: boolean;
-  archivedInstances: ManagedAgent[];
   currentPubkey: string | null;
   diagnosticsFields: ProfileField[];
   diagnosticsSummary: React.ReactNode;
@@ -448,7 +411,7 @@ export function ProfileRuntimeTabContent({
     startOnLaunchField !== undefined ||
     showDiagnosticsIngress;
   const hasConfigurationRows = remainingConfigurationFields.length > 0;
-  const hasInstances = instances.length > 0 || archivedInstances.length > 0;
+  const hasInstances = instances.length > 0;
 
   if (
     statusDiagnosticsFields.length === 0 &&
@@ -561,7 +524,6 @@ export function ProfileRuntimeTabContent({
       {modelSettings}
       {hasInstances ? (
         <ProfileInstancesSection
-          archivedInstances={archivedInstances}
           currentPubkey={currentPubkey}
           instances={instances}
           onOpenInstance={onOpenInstance}

@@ -288,7 +288,6 @@ test("profile panel shows communication actions as a button row", async ({
   const messageAction = panel.getByTestId("user-profile-message");
   await expect(messageAction).toHaveText("Message");
   await expect(waveAction).toHaveText("Wave");
-  await expect(panel.getByTestId("user-profile-huddle")).toHaveCount(0);
   const communicationActionOrder = await actionGroup
     .locator("button[data-testid]")
     .evaluateAll((buttons) =>
@@ -373,54 +372,6 @@ test("owned agent profile stays in parity between its profile panel and its DM",
   const dmSurface = await readOwnedAgentProfileContract(page);
 
   expect(dmSurface).toEqual(agentsSurface);
-});
-
-test("keeps the saved display name after a community round trip", async ({
-  page,
-}) => {
-  const communities = [
-    {
-      id: "profile-community-a",
-      name: "Alpha",
-      relayUrl: "ws://localhost:3000",
-      addedAt: "2026-01-01T00:00:00.000Z",
-    },
-    {
-      id: "profile-community-b",
-      name: "Bravo",
-      relayUrl: "ws://localhost:3001",
-      addedAt: "2026-01-02T00:00:00.000Z",
-    },
-  ];
-  await page.addInitScript((seed) => {
-    window.localStorage.setItem("buzz-communities", JSON.stringify(seed));
-    window.localStorage.setItem("buzz-active-community-id", seed[0].id);
-  }, communities);
-  await page.goto("/");
-
-  const displayName = "Name that should survive switching";
-  await openSettings(page, "profile");
-  const nameInput = page.getByTestId("profile-display-name");
-  await nameInput.fill(displayName);
-  await nameInput.press("Enter");
-  await expect(nameInput).toHaveValue(displayName);
-  await page.getByTestId("settings-back-to-app").click();
-
-  const communityA = page.getByTestId(
-    "community-rail-button-profile-community-a",
-  );
-  const communityB = page.getByTestId(
-    "community-rail-button-profile-community-b",
-  );
-  await communityB.click();
-  await expect(communityB).toHaveAttribute("aria-current", "true");
-  await communityA.click();
-  await expect(communityA).toHaveAttribute("aria-current", "true");
-
-  await openSettings(page, "profile");
-  await expect(page.getByTestId("profile-display-name")).toHaveValue(
-    displayName,
-  );
 });
 
 test("updates the relay-backed profile from settings", async ({ page }) => {
@@ -703,29 +654,6 @@ test("feedback form follows the frozen fields and consent controls", async ({
   await expect(dialog.getByTestId("feedback-include-logs")).not.toBeChecked();
 });
 
-test("updates presence from the profile menu", async ({ page }) => {
-  await page.goto("/");
-
-  await openProfileMenu(page);
-  await expect(
-    page.getByTestId("profile-popover-presence-trigger"),
-  ).toContainText("Online");
-
-  await page.getByTestId("profile-popover-presence-trigger").click();
-  await page.getByTestId("profile-popover-status-away").click();
-  await openProfileMenu(page);
-  await expect(
-    page.getByTestId("profile-popover-presence-trigger"),
-  ).toContainText("Away");
-
-  await page.getByTestId("profile-popover-presence-trigger").click();
-  await page.getByTestId("profile-popover-status-offline").click();
-  await openProfileMenu(page);
-  await expect(
-    page.getByTestId("profile-popover-presence-trigger"),
-  ).toContainText("Offline");
-});
-
 test("renders the agent profile panel from the Playwright mock bridge", async ({
   page,
 }) => {
@@ -733,8 +661,6 @@ test("renders the agent profile panel from the Playwright mock bridge", async ({
   test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await installMockBridge(page, {
-    // The viewer is the agent's verified NIP-OA owner, so archiveActions
-    // grants the Archive row (canArchive gate; the relay re-verifies on submit).
     oaOwnerIsMe: true,
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -963,7 +889,6 @@ test("renders the agent profile panel from the Playwright mock bridge", async ({
     "user-profile-duplicate-agent-row",
     "user-profile-export-agent-row",
     "user-profile-create-card-row",
-    "user-profile-archive-agent-row",
     "user-profile-delete-agent-row",
   ]);
   await page.getByTestId("user-profile-duplicate-agent-row").click();
@@ -979,11 +904,6 @@ test("renders the agent profile panel from the Playwright mock bridge", async ({
   await expect(cardMintDialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(cardMintDialog).toHaveCount(0);
-  const archiveAgentRow = page.getByTestId("user-profile-archive-agent-row");
-  await expect(archiveAgentRow).toHaveText(/Archive agent/);
-  await archiveAgentRow.click();
-  await expect(page.getByTestId("archive-confirm-dialog")).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
   const deleteAgentRow = page.getByTestId("user-profile-delete-agent-row");
   await expect(deleteAgentRow).toHaveText("Delete agent");
   await deleteAgentRow.click();

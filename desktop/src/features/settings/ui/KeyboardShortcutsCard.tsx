@@ -4,7 +4,7 @@ import {
 } from "@/shared/lib/keyboard-shortcuts";
 
 /** Shortcuts for features that are not in the lean app are not listed. */
-const NOT_LISTED = new Set(["publish-note", "toggle-huddle", "push-to-talk"]);
+const NOT_LISTED = new Set(["publish-note"]);
 
 /** "⇧⌘K" reads "⇧ ⌘ K"; "Escape" reads "Esc"; "Ctrl+K" reads "Ctrl K". */
 function spacedKeys(keys: string): string {

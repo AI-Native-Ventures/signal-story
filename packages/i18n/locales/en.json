@@ -315,6 +315,50 @@
       },
       "talkTo": "Talk to {name}"
     },
+    "agentHistory": {
+      "changes": {
+        "title": "Changes to its instructions"
+      },
+      "weeks": {
+        "cost": "Cost",
+        "held": "Held back",
+        "jobs": "Jobs",
+        "paid": "Owners who paid",
+        "title": "Week by week",
+        "weekOf": "Week of",
+        "without": "Without a person"
+      }
+    },
+    "agentJob": {
+      "actionFailed": "That did not go through. Try again.",
+      "facts": {
+        "askedBy": "Asked by",
+        "cost": "Cost",
+        "ranOn": "Ran on",
+        "started": "Started",
+        "title": "This job",
+        "took": "Took"
+      },
+      "openPreview": "Open the preview",
+      "runAgain": "Run it again",
+      "steps": {
+        "minutes": "{n} min",
+        "title": "What it did"
+      },
+      "used": {
+        "title": "It used"
+      },
+      "work": "Work"
+    },
+    "agentProblem": {
+      "actionFailed": "That did not go through. Try again.",
+      "everythingElse": "Everything else",
+      "eyebrow": "Needs you",
+      "remind": "Remind me in an hour",
+      "since": "Since",
+      "still_running": "Still running",
+      "waitingBecause": "Waiting because of it"
+    },
     "agentProfile": {
       "about": {
         "answersTo": "Answers to",
@@ -350,6 +394,82 @@
       },
       "worksWith": {
         "title": "Works with"
+      }
+    },
+    "agentRules": {
+      "actionFailed": "That did not go through. Try again.",
+      "changes": {
+        "title": "Changes"
+      },
+      "checks": {
+        "spotCheck": "A person looks at 1 in {n}",
+        "title": "Checks before sending"
+      },
+      "editor": {
+        "addLabel": "New instruction",
+        "cancel": "Cancel",
+        "done": "Done",
+        "editLabel": "Edit instruction: {text}",
+        "empty": "Write the instruction first.",
+        "tooLong": "Use at most 500 characters."
+      },
+      "instructions": {
+        "add": "Add an instruction",
+        "edit": "Edit",
+        "title": "Instructions",
+        "version": "Version {n}"
+      },
+      "levels": {
+        "alone": "Alone",
+        "askFirst": "Ask first",
+        "groupFor": "How far it may go: {what}",
+        "never": "Never"
+      },
+      "limits": {
+        "numbersOnly": "Use numbers only",
+        "title": "Limits"
+      },
+      "mayDo": {
+        "title": "What {name} may do"
+      }
+    },
+    "agentTalk": {
+      "actionFailed": "That did not go through. Try again.",
+      "canSee": {
+        "title": "It can see"
+      },
+      "cannot": {
+        "title": "It cannot"
+      },
+      "message": "Message",
+      "placeholder": "Ask or tell {name}",
+      "quick": "Quick answers",
+      "send": "Send",
+      "thinking": "Thinking",
+      "thread": "Conversation with {name}",
+      "you": "You"
+    },
+    "agentWork": {
+      "table": {
+        "business": "Business",
+        "job": "Job",
+        "label": "Jobs",
+        "open": "Open",
+        "started": "Started",
+        "state": "State",
+        "took": "Took"
+      },
+      "tabs": {
+        "heldBack": "Held back",
+        "label": "Show jobs",
+        "today": "Today",
+        "week": "This week"
+      },
+      "tiles": {
+        "heldBack": "Held back",
+        "jobsToday": "Jobs today",
+        "usualTime": "Usual time for a preview",
+        "withoutPerson": "Finished without a person"
       }
     },
     "agentsOverview": {
@@ -467,6 +587,215 @@
         "title": "Trust is taken back when"
       }
     },
+    "browserApprovals": {
+      "actionFailed": "That did not go through. Try again.",
+      "agentOn": "{agent}, on {site}",
+      "approve": "Approve",
+      "approveAll": "Approve the {posts} posts",
+      "approveFor": "for {client}",
+      "approveReplyFor": "reply for {client}",
+      "askFirst": "Ask {owner} first",
+      "checksPassed": "{count} checks passed",
+      "edit": "Edit",
+      "groups": {
+        "answer_review": "Answer a Google review",
+        "schedule_posts": "Schedule next week's posts"
+      },
+      "include": "Include {client}",
+      "look": "Look",
+      "lookFor": "at {client}",
+      "oldest": {
+        "both": "{hours} h {minutes} min",
+        "hours": "{hours} h",
+        "minutes": "{minutes} min"
+      },
+      "replyAs": "Reply, as {client}",
+      "reviewBy": "{reviewer}, {stars} stars, for {client}",
+      "stats": {
+        "clients": "{clients} clients",
+        "clientsEach": "{clients} clients, {each} each",
+        "last30": "Last 30 days",
+        "noChange": "Approved with no change",
+        "oldest": "Oldest",
+        "posts": "Posts for next week",
+        "waiting": "Waiting for you"
+      }
+    },
+    "browserHandoff": {
+      "actionFailed": "That did not go through. Try again.",
+      "agentSees": {
+        "nothing": "{agent} sees nothing"
+      },
+      "alsoHandsOver": "Also hands you the tab for",
+      "handBack": "Hand back to {agent}",
+      "needsYou": "Needs you",
+      "pictureLabel": "Picture of the page on {host}",
+      "pictures": "Pictures of this step",
+      "picturesState": {
+        "not_kept": "Not kept"
+      },
+      "remind": "Remind me in an hour",
+      "waiting": "Waiting behind it",
+      "whileYouType": "While you type",
+      "yourTurn": "Your turn. {agent} has stepped away from this tab."
+    },
+    "browserHistory": {
+      "approvedBy": "Approved by",
+      "clientSees": "The client sees",
+      "columns": {
+        "agent": "Agent",
+        "did": "Did",
+        "on": "On",
+        "open": "Open",
+        "outcome": "Outcome",
+        "when": "When"
+      },
+      "dayLabel": "Day: {day}",
+      "open": "Open",
+      "savedOn": "Saved on",
+      "tableLabel": "Browser runs",
+      "took": "Took"
+    },
+    "browserNow": {
+      "approve": "Approve",
+      "asks": "{agent} asks",
+      "checks": {
+        "not_there_already": "Not there already",
+        "page": "Right page",
+        "words_and_picture": "Right words and pictures"
+      },
+      "drivingStopped": "{agent} is driving. It has stopped at a button.",
+      "edit": "Edit",
+      "next": "Next",
+      "pause": "Pause",
+      "skip": "Skip",
+      "state": {
+        "asks_to_schedule": "Asks to schedule",
+        "reading_only": "Reading only"
+      },
+      "steps": "Steps",
+      "stopAsking": "Stop asking for this client",
+      "takeOver": "Take over",
+      "waiting": "Waiting for you",
+      "working": "Working"
+    },
+    "browserRules": {
+      "checks": {
+        "lastNote": "If a button has moved, the agent stops and asks",
+        "title": "Checked before anything is posted"
+      },
+      "columns": {
+        "action": "What",
+        "decision": "What happens",
+        "example": "For example"
+      },
+      "decision": {
+        "always": "Asks you every time",
+        "goes": "Goes ahead",
+        "handOver": "Never. Hands you the tab.",
+        "untilTrusted": "Asks you, until trusted on that site"
+      },
+      "errors": {
+        "days": "Use a whole number from 1 to 365",
+        "gap": {
+          "format": "Write it like 2 to 5",
+          "order": "The first number must be the smaller one"
+        },
+        "time": "Write a time like 08:00",
+        "timeOrder": "Start before {end}"
+      },
+      "pace": {
+        "ahead": "Schedule the week ahead",
+        "aheadNote": "Posts go out even when this computer is off",
+        "between": "Work in the browser between",
+        "betweenEnd": "and {end}",
+        "betweenLabel": "Start of the working hours",
+        "gap": "Gap between two posts",
+        "gapLabel": "Gap between two posts, as a range in minutes",
+        "gapUnit": "minutes",
+        "oneJob": "One job on a site at a time",
+        "title": "Pace"
+      },
+      "proof": {
+        "days": "Keep them for",
+        "daysLabel": "Days to keep the pictures",
+        "daysUnit": "days",
+        "keep": "Keep a picture of every step",
+        "saveLink": "Save the link to the live post on the client's post",
+        "title": "Proof"
+      },
+      "title": "What an agent may do in the browser"
+    },
+    "browserShell": {
+      "title": "Agents"
+    },
+    "browserSites": {
+      "add": "Add a site",
+      "clientPages": {
+        "facebook": "Facebook pages",
+        "instagram": "Instagram accounts",
+        "instagramValue": "{have} of {of}",
+        "passwords": "Client passwords we hold",
+        "passwordsHeld": {
+          "none": "None, ever"
+        },
+        "seeEach": "See each client",
+        "through": "Through",
+        "throughValue": "Signal Story's Meta business account",
+        "title": "Client pages we can reach"
+      },
+      "columns": {
+        "hourly": "An hour",
+        "may": "Agents may",
+        "open": "Open",
+        "signIn": "Sign-in",
+        "signedInAs": "Signed in as",
+        "site": "Site",
+        "usedBy": "Used by"
+      },
+      "errors": {
+        "approvals": "Use a whole number from 1 to 999"
+      },
+      "live": {
+        "kept": "Kept",
+        "keptValue": {
+          "on_this_computer_locked": "On this computer, locked"
+        },
+        "others": "Other admins",
+        "othersValue": "Sign in on their own computer",
+        "read": "Agents can read passwords",
+        "readValue": {
+          "never": "Never"
+        },
+        "signOut": "Sign out everything",
+        "signOutButton": "Sign out",
+        "title": "Where sign-ins live"
+      },
+      "may": {
+        "buy_from_balance": "Buy from the balance",
+        "prepare_you_approve": "Prepare, you approve",
+        "read_only": "Read only"
+      },
+      "noLimit": "No limit",
+      "noSignInTitle": "No sign-in needed",
+      "open": "Open",
+      "signIn": {
+        "good": "Good"
+      },
+      "signedInTitle": "Signed in on this computer",
+      "trust": {
+        "after": "Stop asking on a site after",
+        "afterLabel": "Approvals with no change before it stops asking",
+        "afterUnit": "approvals with no change",
+        "mistake": "One mistake takes it back",
+        "only": "Only for",
+        "scope": {
+          "anything": "Anything on that site",
+          "scheduling": "Scheduling posts"
+        },
+        "title": "Earning trust"
+      }
+    },
     "browserTabs": {
       "approvals": "Approvals",
       "history": "History",
@@ -474,6 +803,173 @@
       "now": "Now",
       "rules": "Rules",
       "sites": "Sites and sign-ins"
+    },
+    "channelNew": {
+      "agents": "Agents in it",
+      "cancel": "Cancel",
+      "errors": {
+        "nameEmpty": "Add your name",
+        "nameTaken": "That name is already a channel"
+      },
+      "eyebrow": "Channels",
+      "name": "Name",
+      "postWhen": {
+        "finished": "Work is finished",
+        "label": "Agents post here when",
+        "needsPerson": "Something needs a person",
+        "start": "Work on it starts"
+      },
+      "purpose": "What it is for",
+      "submit": "Make the channel",
+      "tellMe": {
+        "everyThread": "Every new thread",
+        "label": "Tell me",
+        "named": "Only when I am named",
+        "never": "Never"
+      },
+      "title": "New channel"
+    },
+    "channels": {
+      "agents": "Agents",
+      "composer": {
+        "label": "Message",
+        "placeholder": "Message #{channel}, or @ an agent",
+        "send": "Send",
+        "threadPlaceholder": "Reply in this thread"
+      },
+      "members": "In this channel",
+      "new": "New",
+      "people": "People",
+      "state": {
+        "building": "Building",
+        "done": "Done",
+        "needsYou": "Needs you",
+        "sent": "Sent"
+      },
+      "status": {
+        "idle": "Idle",
+        "needsPerson": "Needs a person",
+        "running": "Running"
+      },
+      "thread": {
+        "approve": "Approve",
+        "label": "Thread",
+        "lookFirst": "Look first"
+      },
+      "title": "Channels",
+      "today": "Today",
+      "waiting": "Threads waiting for you"
+    },
+    "rules": {
+      "errors": {
+        "endCeiling": "End cannot be after {ceiling}.",
+        "numbers": "Use numbers only",
+        "range": "Use a whole number from {min} to {max}."
+      },
+      "freePreviews": {
+        "codes": "Codes last",
+        "confirm": "Before we build, confirm",
+        "confirmBoth": "WhatsApp and email, with a code each",
+        "confirmWhatsapp": "WhatsApp only",
+        "minutes": "minutes",
+        "perContact": "Free previews for one number or email",
+        "perDevice": "Previews from one phone or computer a day",
+        "realEmails": "Email addresses that must be real",
+        "realEmailsNote": "Checked before a code is sent",
+        "wrongTries": "Wrong tries before a new code is needed"
+      },
+      "paymentFails": {
+        "callLabel": "Days until someone calls",
+        "callText": "An entrepreneur or a person calls",
+        "day0": "Day 0",
+        "day0Text": "The payment fails",
+        "days": "days",
+        "downLabel": "Days until the website comes down",
+        "downText": "The website comes down",
+        "pauseLabel": "Days until the website pauses",
+        "pauseText": "The website pauses",
+        "retryLabel": "Days until the card is tried again",
+        "retryText": "The card is tried again"
+      },
+      "posts": {
+        "approveFirst": "Clients can switch to approve every post first",
+        "onTheDay": "Post on the day unless the client says stop"
+      },
+      "quiet": {
+        "agentSends": "The agent sends the message",
+        "callsLabel": "Calls to try",
+        "callsText": "Calls before giving up",
+        "callsUnit": "calls",
+        "hoursLabel": "Hours before an entrepreneur gets the call",
+        "hoursText": "With no reply, an entrepreneur gets the call",
+        "hoursUnit": "hours",
+        "lost": "Lost",
+        "lostText": "The lead is closed",
+        "offerSent": "Offer or preview sent"
+      },
+      "sections": {
+        "freePreviews": "Free previews from the website",
+        "paymentFails": "When a payment fails",
+        "posts": "Posts we put up for clients",
+        "quiet": "When an owner goes quiet",
+        "sending": "Sending"
+      },
+      "sending": {
+        "fromLabel": "Sending hours, from",
+        "hours": "Sending hours",
+        "newChats": "New chats a day, per number",
+        "to": "to",
+        "toLabel": "Sending hours, to"
+      },
+      "title": "Rules and timers"
+    },
+    "search": {
+      "label": "Search",
+      "nothing": "Nothing found for this search.",
+      "resultMany": "{count} results",
+      "resultOne": "1 result"
+    },
+    "threads": {
+      "back": "Back to channels",
+      "chip": {
+        "approve": "Approve",
+        "approveOrLook": "Approve or look",
+        "call": "Needs a call"
+      },
+      "columns": {
+        "action": "Open",
+        "channel": "Channel",
+        "last": "Last",
+        "sender": "From",
+        "status": "What it needs",
+        "thread": "Thread"
+      },
+      "more": "Show more",
+      "moreHidden": "threads",
+      "open": "Open",
+      "panel": {
+        "approve": {
+          "key": "Approve in any of them",
+          "value": "It clears in all three"
+        },
+        "browser": {
+          "key": "Browser approvals",
+          "value": "The same approvals, with the page shown"
+        },
+        "needs": {
+          "key": "Needs a person",
+          "value": "The same threads, as a work list"
+        },
+        "title": "One list, three places"
+      },
+      "table": "Threads",
+      "tabs": {
+        "doneToday": "Done today",
+        "following": "You are following",
+        "label": "Show",
+        "waiting": "Waiting for you"
+      },
+      "title": "Threads"
     }
   },
   "shells": {
@@ -1119,5 +1615,308 @@
     "message": "You have changes that are not saved.",
     "save": "Save changes",
     "undo": "Undo"
+  },
+  "keeping": {
+    "actionFailed": "That did not work. Try again.",
+    "addOns": {
+      "googleCare": "Google care",
+      "menuOrders": "Menu and WhatsApp orders",
+      "personSupport": "A person for support",
+      "wePost": "We post for you"
+    },
+    "age": {
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "hours": {
+        "one": "{count} hour",
+        "other": "{count} hours"
+      },
+      "minutes": "{count} min"
+    },
+    "pager": {
+      "next": "Next",
+      "previous": "Previous",
+      "range": "{from} to {to} of {total}"
+    },
+    "payment": {
+      "cancelling": "Cancelling",
+      "dueTomorrow": "Due tomorrow",
+      "failed": {
+        "one": "Failed once",
+        "other": "Failed {count} times",
+        "two": "Failed twice"
+      },
+      "paid": "Paid",
+      "paused": "Paused",
+      "takenDown": "Taken down"
+    },
+    "sources": {
+      "friend": "Friend of a client",
+      "offer": "Offer",
+      "website": "Website"
+    }
+  },
+  "clients": {
+    "columns": {
+      "addOns": "Add-ons",
+      "broughtIn": "Brought in by",
+      "client": "Client",
+      "joined": "Joined",
+      "payment": "Payment",
+      "plan": "Plan",
+      "pays": "Pays a month"
+    },
+    "dropdowns": {
+      "area": "Area",
+      "broughtIn": "Brought in by",
+      "trade": "Trade"
+    },
+    "export": "Export",
+    "filters": {
+      "addOn": "Has an add-on",
+      "all": "All",
+      "cancelling": "Cancelling",
+      "label": "Show clients",
+      "paymentProblem": "Payment problem",
+      "plan1500": "R1,500 plan",
+      "plan500": "R500 plan"
+    },
+    "place": "{trade}, {area}",
+    "search": {
+      "label": "Search clients",
+      "placeholder": "Client name or number"
+    },
+    "table": {
+      "label": "Clients"
+    },
+    "title": "Clients"
+  },
+  "client": {
+    "back": "Clients",
+    "contact": {
+      "broughtIn": "Brought in by",
+      "earns": "She earns",
+      "earnsValue": "{amount} a month, {percent}%",
+      "joinedOn": "Joined on",
+      "lookedAfterBy": "Looked after by",
+      "owner": "Owner",
+      "perMonth": "{amount} a month",
+      "title": "Contact",
+      "whatsapp": "WhatsApp"
+    },
+    "history": {
+      "title": "History"
+    },
+    "message": "Message",
+    "openPortal": "Open their portal",
+    "plan": {
+      "nextPayment": "Next payment",
+      "payingWith": "Paying with",
+      "title": "Plan"
+    },
+    "posts": {
+      "columns": {
+        "goesOut": "Goes out",
+        "post": "Post",
+        "status": "Status"
+      },
+      "status": {
+        "clientOk": "Client said OK",
+        "posted": "Posted",
+        "waitingOk": "Waiting for OK"
+      },
+      "table": "Posts this week",
+      "title": "Posts this week",
+      "weCreate": "We post for them"
+    },
+    "requests": {
+      "columns": {
+        "asked": "Asked",
+        "request": "Request",
+        "status": "Status"
+      },
+      "state": {
+        "beingDone": "Being done",
+        "done": "Done",
+        "needsYou": "Needs you",
+        "successAnswered": "Success answered",
+        "usedInPosts": "Used in posts"
+      },
+      "table": "Requests",
+      "title": "Requests"
+    },
+    "summary": "{trade}, {area}. Client since {since}.",
+    "tiles": {
+      "paidSoFar": "Paid so far",
+      "pays": "Pays a month",
+      "posts": "Posts made",
+      "requests": "Open requests"
+    },
+    "website": {
+      "lastChange": "Last change",
+      "liveAt": "Live at",
+      "open": "Open website",
+      "ownAddress": "Own address",
+      "title": "Website"
+    }
+  },
+  "requests": {
+    "allClients": "All clients",
+    "cameIn": {
+      "addMore": "Add more",
+      "askChange": "Ask for a change",
+      "brand": "Brand",
+      "passedOn": {
+        "afterCall": "{person}, after a call",
+        "inChat": "{person}, in chat"
+      },
+      "photos": "Photos tab",
+      "talkToUs": "Talk to us"
+    },
+    "columns": {
+      "age": "Age",
+      "asks": "Asks for",
+      "cameIn": "Came in through",
+      "client": "From",
+      "open": "Open",
+      "state": "State",
+      "with": "With"
+    },
+    "filters": {
+      "all": "All",
+      "brand": "Brand",
+      "changes": "Changes",
+      "label": "Show requests",
+      "passedOn": "Passed on from a chat",
+      "photos": "Photos"
+    },
+    "open": "Open",
+    "state": {
+      "answered": "Answered",
+      "beingDone": "Being done",
+      "needsYou": "Needs you"
+    },
+    "table": {
+      "label": "Requests"
+    },
+    "tiles": {
+      "done": "Done by agents this week",
+      "oldest": "Oldest: {age}",
+      "open": "Open",
+      "usual": "Usual time to done",
+      "waiting": "Waiting for you"
+    },
+    "title": "Requests",
+    "with": {
+      "you": "You"
+    }
+  },
+  "setup": {
+    "accounts": {
+      "columns": {
+        "action": "Action",
+        "client": "Client",
+        "facebook": "Facebook page",
+        "google": "Google profile",
+        "instagram": "Instagram",
+        "website": "Website address"
+      },
+      "states": {
+        "claiming": "Claiming",
+        "have": "We have it",
+        "missing": "Missing",
+        "mustLogIn": "He must log in",
+        "notNeeded": "Not needed",
+        "pointing": "Pointing",
+        "waitingForLogin": "Waiting for login"
+      },
+      "table": {
+        "label": "Client accounts"
+      },
+      "tiles": {
+        "blocks": "Blocks posting",
+        "google": "Google care clients",
+        "missing": "Access missing",
+        "postedFor": "Clients we post for"
+      }
+    },
+    "actions": {
+      "help": "Help him",
+      "nudge": "Nudge",
+      "open": "Open"
+    },
+    "addOns": {
+      "columns": {
+        "action": "Action",
+        "addOn": "Add-on",
+        "client": "Client",
+        "since": "Since",
+        "step": "Step",
+        "with": "With"
+      },
+      "steps": {
+        "claimingGoogle": "Claiming his Google profile",
+        "instagramMissing": "Instagram access missing",
+        "introduced": "{name} introduced",
+        "waitingMenu": "Waiting for her menu"
+      },
+      "table": {
+        "label": "Add-ons"
+      },
+      "tiles": {
+        "beingSetUp": "Being set up",
+        "running": "Running",
+        "waiting": "Waiting for the client"
+      },
+      "withClient": "Client"
+    },
+    "goingLive": {
+      "columns": {
+        "action": "Action",
+        "address": "Website address",
+        "client": "Client",
+        "since": "Since",
+        "source": "Where the address comes from",
+        "step": "Step"
+      },
+      "filters": {
+        "label": "Show clients",
+        "live": "Live",
+        "renewals": "Renewals",
+        "todo": "To do"
+      },
+      "source": {
+        "hasOneHe": "He has one",
+        "hasOneThey": "They have one",
+        "newBuy": "New, we buy it"
+      },
+      "steps": {
+        "buyingAddress": "Buying the address",
+        "cannotLogIn": "Cannot log in to the old one",
+        "checksBeforeLive": "Checks before live",
+        "pointing": "Pointing to the website",
+        "waitingForLogin": "Waiting for their login"
+      },
+      "table": {
+        "label": "Going live"
+      },
+      "tiles": {
+        "addresses": "Addresses to connect",
+        "goingLive": "Going live",
+        "paidNotLive": "Paid, not live yet",
+        "renewals": "Renewals in 30 days",
+        "stuck": "Stuck",
+        "stuckLine": "{business}, {age}"
+      }
+    },
+    "tabs": {
+      "accounts": "Client accounts",
+      "addOns": "Add-ons",
+      "goingLive": "Going live",
+      "label": "Setup sections"
+    },
+    "title": "Setup"
   }
 }

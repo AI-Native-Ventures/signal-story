@@ -188,7 +188,6 @@ export function WelcomeSetup({
   if (page === "connect" && connectTarget) {
     return (
       <ConnectSetupStep
-        autoPick
         business={connectTarget.profile}
         communityId={connectTarget.business.id}
         relayUrl={businessCommunityRelayUrl(connectTarget.business)}

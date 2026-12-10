@@ -1,8 +1,14 @@
 import { t } from "@signal-story/i18n";
-import { Badge, Button, Card, isPlainLeftClick, Table } from "@signal-story/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  isPlainLeftClick,
+  Table,
+  VisuallyHidden,
+} from "@signal-story/ui";
 import type { CSSProperties } from "react";
 import { rand } from "../../screens/pipelineFormat.ts";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import type { LatestRow } from "./ProfileScreen.vm.ts";
 
 // "Latest work": the last few jobs, each with its result and an Open button.

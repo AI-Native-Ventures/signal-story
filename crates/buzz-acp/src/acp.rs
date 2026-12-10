@@ -10,7 +10,7 @@
 
 use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
-use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::process::{Child, ChildStdin};
 use tokio_util::codec::{FramedRead, LinesCodec, LinesCodecError};
 
 use crate::observer::{ObserverContext, ObserverHandle};
@@ -140,6 +140,10 @@ fn build_initialize_params() -> serde_json::Value {
     })
 }
 
+/// The agent's stdout as the reader sees it: the child's pipe in production. Boxed so the idle and deadline tests
+/// can feed an in-memory stream and let tokio's paused clock decide every deadline, instead of racing real time.
+type AgentStdout = Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin>;
+
 /// ACP client that owns an agent subprocess and communicates over its stdio.
 ///
 /// One `AcpClient` per agent process. Multiple sessions can be created on the
@@ -165,7 +169,7 @@ pub struct AcpClient {
     /// Framed reader over the agent's stdout pipe (line-oriented, bounded).
     /// Uses `LinesCodec::new_with_max_length` to enforce MAX_LINE_SIZE at the
     /// read level — prevents OOM from rogue agents writing infinite non-newline bytes.
-    reader: FramedRead<ChildStdout, LinesCodec>,
+    reader: FramedRead<AgentStdout, LinesCodec>,
     /// Monotonically increasing JSON-RPC request id counter.
     /// Harness-generated IDs are always numeric.
     next_id: u64,
@@ -645,7 +649,10 @@ impl AcpClient {
             reply_unconfirmed: false,
             own_process_group,
             stdin,
-            reader: FramedRead::new(stdout, LinesCodec::new_with_max_length(MAX_LINE_SIZE)),
+            reader: FramedRead::new(
+                Box::new(stdout),
+                LinesCodec::new_with_max_length(MAX_LINE_SIZE),
+            ),
             next_id: 0,
             pending_permission_id: None,
             permission_responded: false,
@@ -3689,17 +3696,52 @@ mod tests {
         );
     }
 
-    #[tokio::test]
+    const THOUGHT_CHUNK: &str = r#"{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"thinking"}}}}"#;
+    const KEEPALIVE: &str = r#"{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"keepalive"}}}"#;
+    const TOOL_CALL: &str = r#"{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call","title":"long_running","kind":"shell"}}}"#;
+
+    /// A client whose agent stdout is an in-memory pipe the test writes to. The idle tests run on tokio's paused
+    /// clock (`start_paused = true`) and move time only with `sleep` in the writer task, so every deadline is exact and
+    /// no real elapsed time, scheduler delay or loaded runner can change the outcome. The child behind the client is
+    /// an idle `sleep` that is never read from (killed when the client drops).
+    async fn spawn_in_memory_agent() -> (AcpClient, tokio::io::DuplexStream) {
+        spawn_in_memory_agent_with_capacity(1 << 16).await
+    }
+
+    async fn spawn_in_memory_agent_with_capacity(
+        capacity: usize,
+    ) -> (AcpClient, tokio::io::DuplexStream) {
+        let mut client = spawn_script("sleep 600").await;
+        let (agent_out, harness_in) = tokio::io::duplex(capacity);
+        client.reader = FramedRead::new(
+            Box::new(harness_in),
+            LinesCodec::new_with_max_length(MAX_LINE_SIZE),
+        );
+        (client, agent_out)
+    }
+
+    async fn send_line(agent: &mut tokio::io::DuplexStream, line: &str) {
+        use tokio::io::AsyncWriteExt;
+        agent.write_all(line.as_bytes()).await.expect("write line");
+        agent.write_all(b"\n").await.expect("write newline");
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn idle_resets_on_stdout_activity() {
-        // Send valid JSON (session/update notifications) to reset the idle timer.
-        // Non-JSON lines no longer reset idle — only valid JSON notifications do.
-        let mut client = spawn_script(
-            r#"for i in $(seq 1 10); do echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"thinking"}}}}'; sleep 0.05; done; sleep 10"#,
-        )
-        .await;
+        // Valid JSON notifications reset the idle timer (non-JSON lines do not). Ten of them, 50ms apart, against a
+        // 200ms idle limit: the last one is written at 450ms, so idle fires at 650ms. Without the reset it would
+        // fire at 200ms.
+        let (mut client, mut agent) = spawn_in_memory_agent().await;
+        let writer = tokio::spawn(async move {
+            for _ in 0..10 {
+                send_line(&mut agent, THOUGHT_CHUNK).await;
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            agent // returned, not dropped: a closed pipe would be EOF, not silence
+        });
         let max_dur = std::time::Duration::from_secs(10);
         let hard_deadline = tokio::time::Instant::now() + max_dur;
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let result = client
             .read_until_response_with_idle_timeout(
                 "test",
@@ -3710,10 +3752,16 @@ mod tests {
             )
             .await;
         let elapsed = start.elapsed();
-        // 10 messages × 50ms = ~500ms of activity, then idle timeout fires after 200ms more
-        assert!(elapsed >= std::time::Duration::from_millis(400));
-        assert!(elapsed < std::time::Duration::from_secs(3));
-        assert!(matches!(result, Err(AcpError::IdleTimeout(_))));
+        assert!(
+            elapsed >= std::time::Duration::from_millis(650)
+                && elapsed < std::time::Duration::from_millis(700),
+            "activity should keep idle from firing until 200ms after the last line (650ms), got {elapsed:?}"
+        );
+        assert!(
+            matches!(result, Err(AcpError::IdleTimeout(_))),
+            "got {result:?}"
+        );
+        drop(writer);
     }
 
     #[tokio::test]
@@ -3819,39 +3867,41 @@ mod tests {
     /// Without the pre-select check, this test hangs against the infinite
     /// bash subprocess until the test harness's own outer timeout, and the
     /// returned error would never be `HardTimeout`.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn hard_deadline_fires_under_continuous_valid_json_stream() {
-        // Truly infinite, gapless stream of valid JSON. No `sleep` between
-        // echoes — the reader arm is continuously ready, which is the
-        // exact starvation scenario the pre-select check guards against.
-        // `while :; do echo ...; done` (not a fixed-count `for`) so the
-        // subprocess never naturally exits before the hard deadline,
-        // regardless of how fast the host drains bash output. Without
-        // this, fast hardware drains a bounded loop in < hard_deadline
-        // and the reader hits EOF (`AgentExited`) before the timer fires,
-        // masking whether the pre-select check actually works.
-        let mut client = spawn_script(
-            r#"while :; do echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"x"}}}}'; done"#,
-        )
-        .await;
+        // A gapless stream of valid JSON: 1000 lines are buffered before the read starts, so the reader arm is ready
+        // on every poll and `biased` never reaches `sleep_until`. The hard deadline has already passed (it is "now"
+        // on the paused clock), so the only thing that can stop the turn at once is the pre-select check at the top
+        // of the loop. Nothing here depends on real time.
+        //
+        // Without the check the loop reads every buffered line, then sees EOF (the writer is dropped after the last
+        // line) and returns `AgentExited` instead of `HardTimeout`, and no line is left unread.
+        const LINES: usize = 1000;
+        let (mut client, mut agent) = spawn_in_memory_agent_with_capacity(1 << 20).await;
+        for _ in 0..LINES {
+            send_line(&mut agent, THOUGHT_CHUNK).await;
+        }
+        drop(agent);
         let hard = std::time::Duration::from_millis(300);
-        let hard_deadline = tokio::time::Instant::now() + hard;
-        let idle = std::time::Duration::from_secs(60); // idle ≫ hard
-        let start = std::time::Instant::now();
+        let hard_deadline = tokio::time::Instant::now();
+        let idle = std::time::Duration::from_secs(60); // idle much longer than hard
         let result = client
             .read_until_response_with_idle_timeout("test", 999, idle, hard_deadline, hard)
             .await;
-        let elapsed = start.elapsed();
         assert!(
             matches!(result, Err(AcpError::HardTimeout { .. })),
-            "expected HardTimeout under gapless valid-JSON stream, got {result:?} (elapsed {elapsed:?})"
+            "expected HardTimeout under a gapless valid-JSON stream, got {result:?}"
         );
-        // Must fire close to the hard deadline, not late. Without the
-        // pre-select check the reader arm starves sleep_until and elapsed
-        // tracks the bash subprocess lifetime instead.
-        assert!(
-            elapsed < std::time::Duration::from_secs(2),
-            "HardTimeout fired late ({elapsed:?}); reader arm may be starving sleep_until"
+        // It stopped before reading anything: every buffered line is still there.
+        let mut unread = 0;
+        while let Ok(Some(Ok(_))) =
+            tokio::time::timeout(std::time::Duration::ZERO, client.reader.next()).await
+        {
+            unread += 1;
+        }
+        assert_eq!(
+            unread, LINES,
+            "the hard deadline should end the turn before the reader arm is polled"
         );
     }
 
@@ -3886,17 +3936,22 @@ mod tests {
         assert_eq!(result.unwrap()["worked"], serde_json::json!(true));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn keepalive_resets_idle_past_deadline() {
-        // Keepalive session/update lines every 50ms against a 100ms idle deadline.
-        // The turn should survive well past the 100ms deadline (proves the fix).
-        let mut client = spawn_script(
-            r#"for i in $(seq 1 20); do echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"keepalive"}}}'; sleep 0.05; done; sleep 10"#,
-        )
-        .await;
+        // A keepalive session/update every 50ms against a 100ms idle limit keeps the turn alive well past 100ms.
+        // Twenty of them: the last is written at 950ms, so idle fires at 1050ms. Without the reset it would fire
+        // at 100ms.
+        let (mut client, mut agent) = spawn_in_memory_agent().await;
+        let writer = tokio::spawn(async move {
+            for _ in 0..20 {
+                send_line(&mut agent, KEEPALIVE).await;
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            agent
+        });
         let max_dur = std::time::Duration::from_secs(10);
         let hard_deadline = tokio::time::Instant::now() + max_dur;
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let result = client
             .read_until_response_with_idle_timeout(
                 "test",
@@ -3907,32 +3962,34 @@ mod tests {
             )
             .await;
         let elapsed = start.elapsed();
-        // 20 keepalives × 50ms = ~1000ms of activity, then idle fires after 100ms more.
-        // Must survive well past the 100ms deadline.
         assert!(
-            elapsed >= std::time::Duration::from_millis(500),
-            "keepalive should reset idle past the deadline; elapsed only {elapsed:?}"
+            elapsed >= std::time::Duration::from_millis(1050)
+                && elapsed < std::time::Duration::from_millis(1100),
+            "keepalive should reset idle past the deadline (1050ms), got {elapsed:?}"
         );
-        assert!(elapsed < std::time::Duration::from_secs(5));
-        assert!(matches!(result, Err(AcpError::IdleTimeout(_))));
+        assert!(
+            matches!(result, Err(AcpError::IdleTimeout(_))),
+            "got {result:?}"
+        );
+        drop(writer);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn tool_call_resets_idle_then_silence_times_out() {
-        // A tool_call session/update resets the idle timer (belt-and-suspenders path),
-        // then silence causes idle timeout. This proves the reset works for tool_call
-        // specifically — not just via the general valid-JSON reset at line 839.
-        //
-        // The script emits a tool_call, waits 80ms (under the 200ms idle), then goes
-        // silent. If the tool_call reset didn't fire, idle would fire at 200ms from
-        // start. With the reset, idle fires at 80ms + 200ms = ~280ms from start.
-        let mut client = spawn_script(
-            r#"echo '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call","title":"long_running","kind":"shell"}}}'; sleep 0.08; sleep 10"#,
-        )
-        .await;
+        // A tool_call session/update resets the idle timer, then silence causes idle timeout. (Two code paths reset
+        // the timer for a tool_call: the general valid-JSON reset and the tool-call one. Both must be gone for this
+        // to fail, by design: it is belt and suspenders.) The agent is silent for 150ms, under the 200ms idle limit,
+        // then emits the tool_call and goes silent: idle fires at 150ms + 200ms = 350ms. Without any reset it
+        // would fire at 200ms.
+        let (mut client, mut agent) = spawn_in_memory_agent().await;
+        let writer = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            send_line(&mut agent, TOOL_CALL).await;
+            agent
+        });
         let max_dur = std::time::Duration::from_secs(10);
         let hard_deadline = tokio::time::Instant::now() + max_dur;
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let result = client
             .read_until_response_with_idle_timeout(
                 "test",
@@ -3943,18 +4000,16 @@ mod tests {
             )
             .await;
         let elapsed = start.elapsed();
-        // The tool_call arrives near-instantly and resets idle.
-        // Then 80ms of silence, then idle fires at ~280ms from start.
-        // Must be > 200ms (proves the reset happened after the tool_call).
         assert!(
-            elapsed >= std::time::Duration::from_millis(200),
-            "tool_call should reset idle; elapsed only {elapsed:?}"
+            elapsed >= std::time::Duration::from_millis(350)
+                && elapsed < std::time::Duration::from_millis(400),
+            "tool_call should reset idle (350ms), got {elapsed:?}"
         );
-        assert!(elapsed < std::time::Duration::from_secs(2));
         assert!(
             matches!(result, Err(AcpError::IdleTimeout(_))),
             "expected IdleTimeout after silence, got {result:?}"
         );
+        drop(writer);
     }
 
     #[tokio::test]
@@ -4992,12 +5047,16 @@ mod tests {
         assert_eq!(client.standard_adapter, Some(StandardAdapterKind::Claude));
         client.notify_session_spawned("wire-session");
 
+        // Wall-clock on purpose: a real adapter process reads the request and answers over real pipes, so there is
+        // nothing to pause. The test asserts the wire lifecycle and usage, not timing, so the idle and hard limits
+        // only need to be far longer than a slow runner's process start (they were 2s and 5s, which a loaded runner
+        // can miss); a hang still ends the test at 60s.
         let stop = client
             .session_prompt_with_idle_timeout(
                 "wire-session",
                 "hello",
-                std::time::Duration::from_secs(2),
-                std::time::Duration::from_secs(5),
+                std::time::Duration::from_secs(30),
+                std::time::Duration::from_secs(60),
             )
             .await
             .expect("wire prompt");

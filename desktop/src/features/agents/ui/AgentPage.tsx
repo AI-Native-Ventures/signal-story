@@ -23,9 +23,7 @@ import {
 } from "@/features/company-team/ui/TeamDialogs";
 import { EmployeeAvatar } from "@/features/company-team/ui/EmployeeAvatar";
 import type { TeamMember } from "@/features/company-team/teamModels";
-import { useIdentityArchive } from "@/features/identity-archive/hooks";
 import { useUserProfileQuery } from "@/features/profile/hooks";
-import { ArchiveConfirmDialog } from "@/features/profile/ui/ArchiveConfirmDialog";
 import { useIdentityQuery } from "@/shared/api/hooks";
 import type { ManagedAgent } from "@/shared/api/types";
 import { CloseIcon } from "@/shared/ui/colonyIcons";
@@ -178,7 +176,6 @@ export function AgentPage({
   const relayAgentsQuery = useRelayAgentsQuery({ enabled: true });
   const activeTurns = useActiveAgentTurns(key);
   const profileQuery = useUserProfileQuery(key);
-  const archive = useIdentityArchive(key);
   // The agents directory is gone: every agent page goes back to Team.
   const routeBack = useRouteBack({
     to: "/team",
@@ -217,7 +214,6 @@ export function AgentPage({
   )?.role;
   const canManage = viewerRole === "owner" || viewerRole === "admin";
 
-  const [archiveOpen, setArchiveOpen] = React.useState(false);
   const [configOpen, setConfigOpen] = React.useState(false);
   const [dialog, setDialog] = React.useState<
     "edit" | "terminate" | "rehire" | null
@@ -344,18 +340,6 @@ export function AgentPage({
             onSelect={() => setRemoveOpen(true)}
           >
             Remove employee
-          </DropdownMenuItem>
-        ) : null}
-        {archive.canArchive && archive.isArchived !== undefined ? (
-          <DropdownMenuItem
-            disabled={archive.isPending}
-            onSelect={() =>
-              archive.isArchived
-                ? void archive.unarchive()
-                : setArchiveOpen(true)
-            }
-          >
-            {archive.isArchived ? "Unarchive agent" : "Archive agent"}
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
@@ -547,9 +531,6 @@ export function AgentPage({
                   tone={positionChip.tone}
                 />
               ) : null}
-              {archive.isArchived ? (
-                <AgentStatusChip label="Archived" size="sm" />
-              ) : null}
               <AgentStatusChip
                 label={runtimeText.text}
                 size="sm"
@@ -708,13 +689,6 @@ export function AgentPage({
           open
         />
       ) : null}
-      <ArchiveConfirmDialog
-        isBot
-        isPending={archive.isPending}
-        onConfirm={archive.archive}
-        onOpenChange={setArchiveOpen}
-        open={archiveOpen}
-      />
       {origin === "team" && member ? (
         <RemoveManagedEmployeeDialog
           agent={agent}

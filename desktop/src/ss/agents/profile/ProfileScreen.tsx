@@ -5,10 +5,10 @@ import {
   Button,
   isPlainLeftClick,
   Notice,
+  VisuallyHidden,
 } from "@signal-story/ui";
 import type { CSSProperties } from "react";
 import { AgentFrame, type AgentFrameTab } from "../AgentFrame.tsx";
-import { VisuallyHidden } from "../VisuallyHidden.tsx";
 import { AboutCard } from "./AboutCard.tsx";
 import { DoingNow, PerDay } from "./DoingNow.tsx";
 import { LatestWork } from "./LatestWork.tsx";

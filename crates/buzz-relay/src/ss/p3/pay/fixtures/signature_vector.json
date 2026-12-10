@@ -1,0 +1,65 @@
+{
+  "about": "PayFast signature vectors. The inputs are copied from the tests in crates/buzz-relay/src/payfast.rs (valid_itn, form_encoding_matches_payfast_spaces_and_reserved_characters, the subscription checkout field order and api_signature), with the example email changed to ada@example.test. The Rust tests compute their hashes at run time, so the expected MD5 values here were computed independently with Python hashlib over the parameter strings written out below. Test credentials only, never a real merchant.",
+  "credentials": {
+    "merchant_id": "test-merchant-id",
+    "merchant_key": "test-merchant-key",
+    "passphrase": "test-passphrase"
+  },
+  "itn": {
+    "rule": "incoming: every received field except signature, in received order, empty values kept, values form-encoded, passphrase appended last",
+    "pairs": [
+      ["m_payment_id", "topup-ref-1"],
+      ["item_name", "Colony credit top-up"],
+      ["payment_status", "COMPLETE"],
+      ["amount_gross", "5.00"],
+      ["email_address", "ada@example.test"],
+      ["name_last", ""],
+      ["custom_str2", ""],
+      ["merchant_id", "test-merchant-id"]
+    ],
+    "passphrase": "test-passphrase",
+    "parameter_string": "m_payment_id=topup-ref-1&item_name=Colony+credit+top-up&payment_status=COMPLETE&amount_gross=5.00&email_address=ada%40example.test&name_last=&custom_str2=&merchant_id=test-merchant-id&passphrase=test-passphrase",
+    "md5": "3c8ebe713704016441d59383e7343fe9"
+  },
+  "checkout": {
+    "rule": "outgoing: fields in PayFast's documented order, empty values skipped, values form-encoded, passphrase appended last",
+    "pairs": [
+      ["merchant_id", "test-merchant-id"],
+      ["merchant_key", "test-merchant-key"],
+      ["notify_url", "https://example.test/itn"],
+      ["m_payment_id", "ss-spike-0001"],
+      ["amount", "300.00"],
+      ["item_name", "Signal Story sandbox spike"],
+      ["item_description", ""],
+      ["subscription_type", "1"],
+      ["billing_date", "2026-12-25"],
+      ["recurring_amount", "500.00"],
+      ["frequency", "3"],
+      ["cycles", "0"]
+    ],
+    "passphrase": "test-passphrase",
+    "parameter_string": "merchant_id=test-merchant-id&merchant_key=test-merchant-key&notify_url=https%3A%2F%2Fexample.test%2Fitn&m_payment_id=ss-spike-0001&amount=300.00&item_name=Signal+Story+sandbox+spike&subscription_type=1&billing_date=2026-12-25&recurring_amount=500.00&frequency=3&cycles=0&passphrase=test-passphrase",
+    "md5": "8d57c30aa9720c241360dc9255f9ef13"
+  },
+  "api": {
+    "rule": "API headers and body fields (all strings), plus passphrase, sorted by name, values trimmed and form-encoded",
+    "fields": {
+      "merchant-id": "test-merchant-id",
+      "timestamp": "2026-12-10T08:00:00+00:00",
+      "version": "v1",
+      "amount": "1000",
+      "item_name": "Extra pack"
+    },
+    "passphrase": "test-passphrase",
+    "parameter_string": "amount=1000&item_name=Extra+pack&merchant-id=test-merchant-id&passphrase=test-passphrase&timestamp=2026-12-10T08%3A00%3A00%2B00%3A00&version=v1",
+    "md5": "4aed8843a10850250a78088c3d2e872e"
+  },
+  "encoding": {
+    "rule": "raw values are encoded by the signer: space is plus, reserved bytes are percent-encoded, the passphrase is trimmed first",
+    "pairs": [["item_name", "Colony+credit"]],
+    "passphrase": "pass phrase&",
+    "parameter_string": "item_name=Colony%2Bcredit&passphrase=pass+phrase%26",
+    "note": "The Rust test hands parameter_string_with an already-encoded value (Colony+credit), so its expected string keeps the plus. The script encodes raw values itself, so a raw plus becomes %2B here.",
+    "md5": "5c611a65c1ea62d43d12c38e50b60ac4"
+  }
+}

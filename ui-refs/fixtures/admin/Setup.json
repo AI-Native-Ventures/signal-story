@@ -1,0 +1,18 @@
+{
+  "needsCount": 5,
+  "tiles": {
+    "goingLive": 2,
+    "addressesToConnect": 3,
+    "stuck": { "count": 1, "business": "Khaya Locksmith", "ageSeconds": 691200 },
+    "renewalsIn30Days": 4
+  },
+  "tab": "todo",
+  "counts": { "todo": 5, "live": 37, "renewals": 4 },
+  "rows": [
+    { "id": "s-jabus-tyres", "initials": "JT", "business": "Jabu's Tyres", "address": "jabustyres.co.za", "source": "newBuy", "step": "buyingAddress", "since": "Paid today", "action": "open" },
+    { "id": "s-nomsa-beauty", "initials": "NB", "business": "Nomsa Beauty", "address": "nomsabeauty.co.za", "source": "newBuy", "step": "pointing", "since": "3 days", "action": "open" },
+    { "id": "s-khaya-locksmith", "initials": "KL", "business": "Khaya Locksmith", "address": "khayalocks.co.za", "source": "hasOneHe", "step": "cannotLogIn", "since": "8 days", "action": "help" },
+    { "id": "s-corner-bakery", "initials": "CB", "business": "Corner Bakery", "address": "cornerbakery.co.za", "source": "newBuy", "step": "checksBeforeLive", "since": "Paid today", "action": "open" },
+    { "id": "s-royal-funeral", "initials": "RF", "business": "Royal Funeral Services", "address": "royalfuneral.co.za", "source": "hasOneThey", "step": "waitingForLogin", "since": "2 days", "action": "nudge" }
+  ]
+}
