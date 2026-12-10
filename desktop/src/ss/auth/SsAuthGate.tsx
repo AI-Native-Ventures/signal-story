@@ -2,6 +2,7 @@ import { t } from "@signal-story/i18n";
 import { type ReactNode, useLayoutEffect } from "react";
 import { FirstRunPage } from "./FirstRunPage.tsx";
 import { SignInPage } from "./SignInPage.tsx";
+import { UnreachablePage } from "./UnreachablePage.tsx";
 import { signalStorySignInEnabled, useSignInState } from "./ssSession.ts";
 
 /** The hash the app's router uses for each place this gate shows, so the address always says where the person is. */
@@ -53,6 +54,7 @@ function Gate({ children }: { children: ReactNode }) {
   }
   if (stage === "signed-out") return <SignInPage />;
   if (stage === "first-run") return <FirstRunPage />;
+  if (stage === "unreachable") return <UnreachablePage />;
   return <>{children}</>;
 }
 

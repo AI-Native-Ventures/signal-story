@@ -1,6 +1,7 @@
 // Sign in by email link, in the real app against a real local relay (SS_TEST_ENDPOINTS=1).
 //
-//   SS_E2E_RELAY_BIN=<buzz-relay> SS_E2E_DATABASE_URL=<db with the schema applied> COLONY_NATIVE_HOST=<host binary> \
+//   SS_E2E_RELAY_BIN=<buzz-relay> SS_E2E_DATABASE_URL=<db with the schema applied> \
+//   SS_E2E_HOST_WITHOUT_KEYRING=1 COLONY_NATIVE_HOST=<host binary built --no-default-features> \
 //     pnpm -C desktop test:ss-app
 //
 // A person types the work email, asks for a link, opens it (the OS hands the app `signalstory://auth?t=...`), and the
@@ -11,11 +12,15 @@ import { launchApp } from "../helpers/ssApp";
 import { type LocalRelay, startLocalRelay } from "../helpers/ssRelay";
 
 const ADMIN_EMAIL = "ada@example.test";
+// The second check asks for its own link: the relay allows one link per address every 30 seconds, so it must not
+// share an address with the first check.
+const SECOND_ADMIN_EMAIL = "grace@example.test";
 
 let relay: LocalRelay;
 
 test.beforeAll(async () => {
   relay = await startLocalRelay({ adminEmail: ADMIN_EMAIL, adminName: "Ada" });
+  relay.addAdmin(SECOND_ADMIN_EMAIL, "Grace");
 });
 
 test.afterAll(async () => {
@@ -83,7 +88,7 @@ test("a link that was already used shows the expired card, and a new link can be
     ).toBeVisible({
       timeout: 60_000,
     });
-    await first.page.getByLabel("Email").fill(ADMIN_EMAIL);
+    await first.page.getByLabel("Email").fill(SECOND_ADMIN_EMAIL);
     await first.page
       .getByRole("button", { name: "Email me a link to sign in" })
       .click();
@@ -93,11 +98,16 @@ test("a link that was already used shows the expired card, and a new link can be
     await expect
       .poll(
         async () =>
-          (await fetch(`${relay.url}/api/ss/test/last-mail?to=${ADMIN_EMAIL}`))
-            .status,
+          (
+            await fetch(
+              `${relay.url}/api/ss/test/last-mail?to=${SECOND_ADMIN_EMAIL}`,
+            )
+          ).status,
       )
       .toBe(200);
-    used = deepLinkFrom((await relay.lastMail(ADMIN_EMAIL)).link as string);
+    used = deepLinkFrom(
+      (await relay.lastMail(SECOND_ADMIN_EMAIL)).link as string,
+    );
     await first.openDeepLink(used);
     await expect(
       first.page.getByRole("heading", { name: "Set up this computer" }),

@@ -2,8 +2,7 @@
 // fixture server (tools/fixture-server) instead of a relay. The browser check (ss-screens.browser.spec.ts) draws a
 // screen in a harness; this one proves the same board is what the shipped app shows, route, gate and all.
 //
-//   COLONY_NATIVE_HOST=<host binary> pnpm -C desktop test:ss-app
-//   SS_APP_PATH=<installed app executable> pnpm -C desktop test:ss-app   (the same check against an installed app)
+//   SS_E2E_HOST_WITHOUT_KEYRING=1 COLONY_NATIVE_HOST=<host binary built --no-default-features> pnpm -C desktop test:ss-app
 //
 // Each entry names a board and the route the app must be on. A screen the app cannot reach by that route fails here.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -70,6 +69,8 @@ for (const { board, route } of SCREENS) {
         fullPage: true,
         animations: "disabled",
         caret: "hide",
+        // A Retina screen draws two device pixels per CSS pixel; the board is drawn at one.
+        scale: "css",
       });
 
       const [ref] = await renderRefs({ out: refsDir, only: [board] });

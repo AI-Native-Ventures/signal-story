@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SsApiError } from "../api/client.ts";
 import { DeviceKeyError } from "./deviceKey.ts";
-import { createSignInFlow } from "./signInFlow.ts";
+import { RETRY_WAITS_MS, createSignInFlow } from "./signInFlow.ts";
 
 const TOKEN = "Ab3-_".repeat(9).slice(0, 43);
 const PUBKEY = "ab".repeat(32);
 
 function rig(overrides = {}) {
   const calls = [];
-  const clock = { ticks: new Set() };
+  const clock = { ticks: new Set(), waits: [] };
   let linkWaiting = null;
   let linkCallback = () => {};
   const api = {
@@ -35,6 +35,16 @@ function rig(overrides = {}) {
     },
     ...overrides.api,
   };
+  // Calls to an overridden me() and thisComputer() are recorded too.
+  for (const name of ["me", "thisComputer"]) {
+    if (overrides.api?.[name]) {
+      const inner = overrides.api[name];
+      api[name] = async (...args) => {
+        calls.push([name]);
+        return inner(...args);
+      };
+    }
+  }
   const deviceKey = {
     get: async () => ({ publicKey: PUBKEY, storage: "system-keyring" }),
     signAuthToken: async (token) => {
@@ -64,6 +74,13 @@ function rig(overrides = {}) {
       clock.ticks.add(tick);
       return () => clock.ticks.delete(tick);
     },
+    after: (callback, ms) => {
+      const wait = { callback, ms };
+      clock.waits.push(wait);
+      return () => {
+        clock.waits = clock.waits.filter((w) => w !== wait);
+      };
+    },
     ...overrides.deps,
   });
   return {
@@ -78,6 +95,15 @@ function rig(overrides = {}) {
     /** A link was waiting before the app looked. */
     preload(token) {
       linkWaiting = token;
+    },
+    /** The retry waits still pending. */
+    waits: () => clock.waits,
+    /** The oldest pending retry wait runs (the clock turned past it). Returns how long it was. */
+    elapse() {
+      const wait = clock.waits.shift();
+      assert.ok(wait, "no retry wait is pending");
+      wait.callback();
+      return wait.ms;
     },
     tick(times = 1) {
       for (let i = 0; i < times; i += 1)
@@ -112,33 +138,361 @@ test("a computer that is signed in goes to the app when it has a computer row, t
   assert.equal(fresh.flow.getState().stage, "first-run");
 });
 
-test("a signed-out device and an unreachable relay both show the form, the second with its reason", async () => {
+test("a definite signed-out answer shows the form", async () => {
+  for (const code of ["not_signed_in", "device_signed_out"]) {
+    const out = rig({
+      api: {
+        me: async () => Promise.reject(new SsApiError(code, { status: 401 })),
+      },
+    });
+    await out.flow.start();
+    assert.deepEqual(out.flow.getState(), {
+      stage: "signed-out",
+      vm: { state: "idle", email: "" },
+    });
+  }
+});
+
+test("a relay that cannot be reached is not 'signed out': the unreachable page, then a retry that finds the truth", async () => {
+  let failing = true;
+  const { flow, calls, elapse } = rig({
+    api: {
+      me: async () => {
+        if (failing) throw new SsApiError("network_error");
+        return { id: "1", role: "everything" };
+      },
+      thisComputer: async () => ({ id: "c1", name: "Mac" }),
+    },
+  });
+  await flow.start();
+  assert.equal(flow.getState().stage, "unreachable");
+  assert.deepEqual(flow.getState().retry, {
+    problem: "offline",
+    phase: "waiting",
+  });
+  failing = false;
+  elapse();
+  await settle();
+  assert.equal(
+    flow.getState().stage,
+    "signed-in",
+    "a signed-in admin is not stranded by one blip",
+  );
+  assert.equal(calls.filter((c) => c[0] === "me").length, 2);
+});
+
+test("a timeout, a 500 and a 503 are 'could not find out' too, each with its own reason", async () => {
+  const cases = [
+    [new SsApiError("timeout"), "offline"],
+    [new SsApiError("unavailable", { status: 500 }), "server"],
+    [new SsApiError("internal", { status: 503 }), "server"],
+  ];
+  for (const [error, problem] of cases) {
+    const { flow } = rig({ api: { me: async () => Promise.reject(error) } });
+    await flow.start();
+    assert.equal(flow.getState().stage, "unreachable", error.code);
+    assert.equal(flow.getState().retry.problem, problem, error.code);
+  }
+});
+
+test("a computer that cannot be looked up is not 'not set up': unreachable, and first run only on a definite no row", async () => {
+  const signedIn = { me: async () => ({ id: "1", role: "everything" }) };
+  const blip = rig({
+    api: {
+      ...signedIn,
+      thisComputer: async () => Promise.reject(new SsApiError("network_error")),
+    },
+  });
+  await blip.flow.start();
+  assert.equal(blip.flow.getState().stage, "unreachable");
+
+  const broken = rig({
+    api: {
+      ...signedIn,
+      thisComputer: async () =>
+        Promise.reject(new SsApiError("unavailable", { status: 502 })),
+    },
+  });
+  await broken.flow.start();
+  assert.equal(broken.flow.getState().stage, "unreachable");
+
+  // The client turns a definite 404 into null: that is the only way to first run.
+  const none = rig({ api: { ...signedIn, thisComputer: async () => null } });
+  await none.flow.start();
+  assert.equal(none.flow.getState().stage, "first-run");
+
+  // The computer lookup finding the device signed out goes to Sign in.
   const out = rig({
     api: {
-      me: async () =>
+      ...signedIn,
+      thisComputer: async () =>
         Promise.reject(new SsApiError("device_signed_out", { status: 401 })),
     },
   });
   await out.flow.start();
-  assert.deepEqual(out.flow.getState().vm, { state: "idle", email: "" });
-
-  const offline = rig({
-    api: { me: async () => Promise.reject(new SsApiError("network_error")) },
-  });
-  await offline.flow.start();
-  assert.equal(offline.flow.getState().stage, "signed-out");
-  assert.match(offline.flow.getState().vm.error, /could not be reached/);
+  assert.equal(out.flow.getState().stage, "signed-out");
 });
 
-test("an unknown answer about this computer never counts as set up", async () => {
-  const { flow } = rig({
+test("an answer that is neither definite nor a network failure stops at once and offers Try again", async () => {
+  let answer = new SsApiError("invalid_response", { status: 200 });
+  const { flow, waits, calls } = rig({
     api: {
-      me: async () => ({ id: "1", role: "everything" }),
-      thisComputer: async () => Promise.reject(new SsApiError("network_error")),
+      me: async () => {
+        if (answer) throw answer;
+        return { id: "1", role: "everything" };
+      },
+      thisComputer: async () => ({ id: "c1", name: "Mac" }),
     },
   });
   await flow.start();
+  assert.deepEqual(flow.getState().retry, {
+    problem: "other",
+    phase: "stopped",
+  });
+  assert.equal(
+    waits().length,
+    0,
+    "no automatic retry for an answer retrying cannot change",
+  );
+  answer = null;
+  await flow.tryAgain();
+  assert.equal(flow.getState().stage, "signed-in");
+  assert.equal(calls.filter((c) => c[0] === "me").length, 2);
+});
+
+test("the automatic retries are bounded: four, with a growing wait, then a stop that says so", async () => {
+  const { flow, calls, elapse, waits } = rig({
+    api: { me: async () => Promise.reject(new SsApiError("network_error")) },
+  });
+  await flow.start();
+  const waited = [];
+  for (let i = 0; i < RETRY_WAITS_MS.length; i += 1) {
+    assert.equal(flow.getState().retry.phase, "waiting");
+    waited.push(elapse());
+    await settle();
+  }
+  assert.deepEqual(waited, RETRY_WAITS_MS);
+  assert.ok(
+    waited.every((ms, i) => i === 0 || ms > waited[i - 1]),
+    "each wait is longer than the one before",
+  );
+  assert.deepEqual(flow.getState().retry, {
+    problem: "offline",
+    phase: "stopped",
+  });
+  assert.equal(waits().length, 0, "nothing is scheduled once it has stopped");
+  assert.equal(
+    calls.filter((c) => c[0] === "me").length,
+    1 + RETRY_WAITS_MS.length,
+    "the first try plus the four automatic ones",
+  );
+});
+
+test("Try again after the stop asks again, and starts a fresh run of retries if it fails again", async () => {
+  let up = false;
+  const { flow, calls, elapse, waits } = rig({
+    api: {
+      me: async () => {
+        if (!up) throw new SsApiError("timeout");
+        return { id: "1", role: "everything" };
+      },
+      thisComputer: async () => ({ id: "c1", name: "Mac" }),
+    },
+  });
+  await flow.start();
+  for (let i = 0; i < RETRY_WAITS_MS.length; i += 1) {
+    elapse();
+    await settle();
+  }
+  assert.equal(flow.getState().retry.phase, "stopped");
+
+  await flow.tryAgain();
+  assert.equal(flow.getState().stage, "unreachable");
+  assert.equal(
+    flow.getState().retry.phase,
+    "waiting",
+    "a fresh run of retries",
+  );
+  assert.equal(waits().length, 1);
+
+  up = true;
+  await flow.tryAgain();
+  assert.equal(flow.getState().stage, "signed-in");
+  assert.equal(waits().length, 0, "the pending wait was cancelled");
+  assert.equal(calls.filter((c) => c[0] === "me").length, 1 + 4 + 1 + 1);
+});
+
+test("Try again is ignored when nothing is unreachable", async () => {
+  const { flow, calls } = rig();
+  await flow.start();
+  const before = calls.length;
+  await flow.tryAgain();
+  assert.equal(calls.length, before);
+  assert.equal(flow.getState().stage, "signed-out");
+});
+
+test("a network failure during the exchange keeps the link, and Try again finishes the sign-in", async () => {
+  let exchanges = 0;
+  const { flow, calls, arrive, elapse } = rig({
+    api: {
+      exchange: async (input) => {
+        calls.push(["exchange", input]);
+        exchanges += 1;
+        if (exchanges === 1) throw new SsApiError("network_error");
+        return { adminId: "a", role: "everything" };
+      },
+    },
+  });
+  await flow.start();
+  await flow.submit("ada@example.test");
+  arrive(TOKEN);
+  await settle();
+  assert.equal(flow.getState().stage, "unreachable");
+
+  elapse();
+  await settle();
   assert.equal(flow.getState().stage, "first-run");
+  const spent = calls.filter((c) => c[0] === "exchange").map((c) => c[1].token);
+  assert.deepEqual(
+    spent,
+    [TOKEN, TOKEN],
+    "the same link, still valid, was spent again",
+  );
+});
+
+test("if the first exchange went through and only the answer was lost, the retry finds the computer signed in and does not spend the link again", async () => {
+  let signedIn = false;
+  const { flow, calls, arrive, elapse } = rig({
+    api: {
+      me: async () => {
+        if (!signedIn) throw new SsApiError("not_signed_in", { status: 401 });
+        return { id: "1", role: "everything" };
+      },
+      exchange: async (input) => {
+        calls.push(["exchange", input]);
+        signedIn = true;
+        throw new SsApiError("timeout");
+      },
+      thisComputer: async () => ({ id: "c1", name: "Mac" }),
+    },
+  });
+  await flow.start();
+  arrive(TOKEN);
+  await settle();
+  assert.equal(flow.getState().stage, "unreachable");
+  elapse();
+  await settle();
+  assert.equal(flow.getState().stage, "signed-in");
+  assert.equal(calls.filter((c) => c[0] === "exchange").length, 1);
+});
+
+test("a retry of a held link that the relay now calls used shows the expired card with the address kept", async () => {
+  let exchanges = 0;
+  const { flow, arrive, elapse } = rig({
+    api: {
+      exchange: async () => {
+        exchanges += 1;
+        if (exchanges === 1) throw new SsApiError("network_error");
+        throw new SsApiError("link_used_or_expired", { status: 401 });
+      },
+    },
+  });
+  await flow.start();
+  await flow.submit("ada@example.test");
+  arrive(TOKEN);
+  await settle();
+  elapse();
+  await settle();
+  assert.deepEqual(flow.getState().vm, {
+    state: "expired",
+    email: "ada@example.test",
+  });
+});
+
+test("a link that arrives while the relay is unreachable is held and spent once the computer is found signed out", async () => {
+  let up = false;
+  const { flow, calls, preload, arrive, elapse } = rig({
+    api: {
+      me: async () => {
+        if (!up) throw new SsApiError("network_error");
+        throw new SsApiError("not_signed_in", { status: 401 });
+      },
+    },
+  });
+  await flow.start();
+  assert.equal(flow.getState().stage, "unreachable");
+  arrive(TOKEN);
+  await settle();
+  assert.equal(
+    names(calls).includes("exchange"),
+    false,
+    "not spent while unknown",
+  );
+  up = true;
+  elapse();
+  await settle();
+  assert.equal(calls.filter((c) => c[0] === "exchange").length, 1);
+  assert.equal(flow.getState().stage, "first-run");
+  void preload;
+});
+
+test("a held link is dropped, not spent, when the retry finds the computer already signed in", async () => {
+  let up = false;
+  const { flow, calls, arrive, elapse } = rig({
+    api: {
+      me: async () => {
+        if (!up) throw new SsApiError("network_error");
+        return { id: "1", role: "everything" };
+      },
+      thisComputer: async () => ({ id: "c1", name: "Mac" }),
+    },
+  });
+  await flow.start();
+  arrive(TOKEN);
+  await settle();
+  up = true;
+  elapse();
+  await settle();
+  assert.equal(flow.getState().stage, "signed-in");
+  assert.equal(names(calls).includes("exchange"), false);
+});
+
+test("a bad signature is not shown as an expired link", async () => {
+  const { flow, arrive } = rig({
+    api: {
+      exchange: async () =>
+        Promise.reject(new SsApiError("bad_signature", { status: 401 })),
+    },
+  });
+  await flow.start();
+  arrive(TOKEN);
+  await settle();
+  assert.equal(flow.getState().vm.state, "idle");
+  assert.match(flow.getState().vm.error, /Something went wrong/);
+});
+
+test("a server error gets its own words, not 'could not be reached'", async () => {
+  const { flow } = rig({
+    api: {
+      requestLink: async () =>
+        Promise.reject(new SsApiError("unavailable", { status: 502 })),
+    },
+  });
+  await flow.start();
+  await flow.submit("ada@example.test");
+  assert.match(flow.getState().vm.error, /having trouble/);
+  assert.doesNotMatch(flow.getState().vm.error, /could not be reached/);
+});
+
+test("dispose cancels a pending retry", async () => {
+  const { flow, calls, waits } = rig({
+    api: { me: async () => Promise.reject(new SsApiError("network_error")) },
+  });
+  await flow.start();
+  assert.equal(waits().length, 1);
+  flow.dispose();
+  assert.equal(waits().length, 0);
+  assert.equal(calls.filter((c) => c[0] === "me").length, 1);
 });
 
 test("submitting an address asks for a link and shows the sent card with a 30 second count", async () => {

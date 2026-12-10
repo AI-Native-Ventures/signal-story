@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isSignalStoryUrl, parseAuthLink } from "./ss-auth.mjs";
 
 const ELECTRON_DEEP_LINK_COMMAND = "handle_electron_deep_link";
@@ -134,7 +135,9 @@ export function createDeepLinkRouter({
       // not echoed anywhere (its query is the one-time token).
       const token = parseAuthLink(url);
       if (token === null) return false;
-      if (!markSeen(url)) return true;
+      // The dedupe map keeps a hash, never the token: it must not hold a one-time secret after it was handed on.
+      const seenKey = `ss-auth:${createHash("sha256").update(token).digest("hex")}`;
+      if (!markSeen(seenKey)) return true;
       revealWindow();
       onAuthLink(token);
       return true;

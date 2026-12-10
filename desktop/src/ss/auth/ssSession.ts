@@ -15,7 +15,7 @@ import {
 export type SignalStoryBridge = {
   /** The newest sign-in link's token, once (null when none is waiting). */
   takeLink: () => Promise<string | null>;
-  config: () => Promise<{ apiBase: string | null }>;
+  config: () => Promise<{ apiBase: string | null; packaged: boolean }>;
   /** Called when a link arrives. Returns the way to stop listening. */
   onLink: (callback: () => void) => () => void;
 };

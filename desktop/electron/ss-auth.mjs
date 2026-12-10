@@ -76,8 +76,10 @@ function isLoopback(hostname) {
  * `SS_API_BASE`: where the app talks to the relay when it is not the one the build names (the fixture server in the
  * screen checks, a local relay in the end to end checks). Only an https origin, or http to this computer, and nothing
  * but an origin. Anything else is ignored, so a stray variable cannot point the app at plain http somewhere else.
+ * A packaged (installed) app takes loopback origins only: a variable in the environment of an installed canary or
+ * release app must never send the person's email, sign-in token and signed requests to another host.
  */
-export function apiBaseFromEnv(env) {
+export function apiBaseFromEnv(env, { packaged = false } = {}) {
   const raw =
     typeof env?.SS_API_BASE === "string" ? env.SS_API_BASE.trim() : "";
   if (raw === "") return null;
@@ -95,5 +97,6 @@ export function apiBaseFromEnv(env) {
   ) {
     return null;
   }
+  if (packaged && !isLoopback(url.hostname)) return null;
   return url.origin;
 }

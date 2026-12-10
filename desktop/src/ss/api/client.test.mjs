@@ -189,6 +189,60 @@ test("a body that is not the relay's shape is invalid_response, not a crash", as
   );
 });
 
+test("the response cap stops the read: a body with no length is not held past the cap", async () => {
+  let pulled = 0;
+  const chunk = new Uint8Array(64 * 1024).fill(0x61);
+  const endless = new ReadableStream({
+    pull(controller) {
+      pulled += 1;
+      controller.enqueue(chunk);
+    },
+  });
+  const api = createSsApi({
+    baseUrl: BASE,
+    sign,
+    fetcher: async () => new Response(endless, { status: 200 }),
+  });
+  await assert.rejects(api.me(), (error) => error.code === "invalid_response");
+  // 256 KiB cap in 64 KiB pieces: the fifth piece crosses it, and nothing more is pulled after the cancel.
+  assert.ok(pulled <= 8, `pulled ${pulled} pieces of an endless body`);
+
+  // A declared length over the cap is refused, and the body is cancelled rather than read.
+  let cancelled = false;
+  const lying = createSsApi({
+    baseUrl: BASE,
+    sign,
+    fetcher: async () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.enqueue(chunk);
+          },
+          cancel() {
+            cancelled = true;
+          },
+        }),
+        {
+          status: 200,
+          headers: { "content-length": String(10 * 1024 * 1024) },
+        },
+      ),
+  });
+  await assert.rejects(
+    lying.me(),
+    (error) => error.code === "invalid_response",
+  );
+  assert.equal(cancelled, true);
+
+  // A multi-byte body is counted in bytes, not characters: 100k three-byte characters are 300 KB.
+  const wide = createSsApi({
+    baseUrl: BASE,
+    sign,
+    fetcher: async () => new Response("€".repeat(100_000), { status: 200 }),
+  });
+  await assert.rejects(wide.me(), (error) => error.code === "invalid_response");
+});
+
 test("a network failure, a timeout and a signing failure are told apart", async () => {
   const offline = createSsApi({
     baseUrl: BASE,

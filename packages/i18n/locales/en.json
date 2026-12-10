@@ -1050,6 +1050,7 @@
       "invalidEmail": "Enter a valid email address.",
       "keyUnavailable": "This computer's key is not available. Restart Signal Story and try again.",
       "offline": "Signal Story could not be reached. Check your internet and try again.",
+      "serverTrouble": "Signal Story is having trouble. Try again in a minute.",
       "slowDown": "Too many requests. Try again shortly.",
       "somethingWrong": "Something went wrong. Try again.",
       "tooManyLinks": "Too many links for this address. Try again later.",
@@ -1070,7 +1071,17 @@
       "title": "Check your email",
       "waiting": "While waiting"
     },
-    "title": "Sign in"
+    "title": "Sign in",
+    "unreachable": {
+      "offline": "Signal Story could not be reached. Check your internet connection.",
+      "other": "Signal Story gave an answer this app could not read.",
+      "server": "Signal Story is having trouble. This is not caused by your computer.",
+      "stopped": "Still not reachable. Try again when you are ready.",
+      "title": "Can't reach Signal Story",
+      "tryAgain": "Try again",
+      "trying": "Trying again",
+      "waiting": "Trying again by itself shortly."
+    }
   },
   "status": {
     "agents": {

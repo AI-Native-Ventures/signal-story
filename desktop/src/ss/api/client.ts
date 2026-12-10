@@ -137,9 +137,31 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 async function readBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.length > MAX_RESPONSE_BYTES) {
-    throw new SsApiError("invalid_response", { status: response.status });
+  const tooBig = () =>
+    new SsApiError("invalid_response", { status: response.status });
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+    await response.body?.cancel().catch(() => undefined);
+    throw tooBig();
+  }
+  // Read in pieces and stop at the cap: the bytes counted are the bytes held, so a body without a length (or one that
+  // lies about it) cannot grow past the cap in memory.
+  let text = "";
+  if (response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw tooBig();
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
   }
   if (text === "") return null;
   try {

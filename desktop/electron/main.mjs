@@ -192,7 +192,8 @@ const quitApp = () => quitCoordinator.quit();
 // and `SS_API_BASE` (a fixture server or a local relay) is the one override of where the app talks to the relay.
 const SS_CHANNEL = "colony:ss";
 const SS_LINK_EVENT = "colony:ss-link";
-const ssApiBase = apiBaseFromEnv(process.env);
+// An installed app takes loopback only (see `apiBaseFromEnv`).
+const ssApiBase = apiBaseFromEnv(process.env, { packaged: app.isPackaged });
 const authLinks = createAuthLinkInbox({
   notify: () => {
     if (mainWindow && !mainWindow.isDestroyed())
@@ -510,7 +511,9 @@ async function boot() {
       throw new Error("Untrusted desktop sign-in caller");
     }
     if (action === "take-link") return authLinks.take();
-    if (action === "config") return { apiBase: ssApiBase };
+    // `packaged` lets the renderer refuse a device key from the environment in an installed app.
+    if (action === "config")
+      return { apiBase: ssApiBase, packaged: app.isPackaged };
     throw new Error("Invalid sign-in action");
   });
 

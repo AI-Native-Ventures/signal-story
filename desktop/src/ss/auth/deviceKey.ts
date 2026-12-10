@@ -4,9 +4,14 @@ import { invokeTauri } from "@/shared/api/tauriTransport";
  * This computer's device key.
  *
  * The key is the native host's identity key. The host creates it on the first launch, keeps it in the macOS Keychain
- * or the Windows Credential Manager (a 0600 file only where the build has no OS keyring) and loads the same key on
- * every later launch, so the renderer never creates, sees or stores a secret: it asks for the public half and has
- * the host sign. Nothing in this file touches a private key.
+ * or the Windows Credential Manager and loads the same key on every later launch, so the renderer never creates,
+ * sees or stores a secret: it asks for the public half and has the host sign. Nothing in this file touches a private
+ * key.
+ *
+ * No plaintext key on disk (ruling R119): a key the host reports as stored in `local-file` (the 0600 fallback file)
+ * is refused everywhere, because both Mac and Windows have an OS keystore. A key from `BUZZ_PRIVATE_KEY`
+ * (`environment`) is accepted only when the app is not packaged (development and tests). A packaged app without the
+ * OS keystore shows the "key not available" message instead of registering a computer under a key on disk.
  */
 
 /** Where the host keeps the key, as `get_identity` reports it. */
@@ -24,7 +29,7 @@ export type DeviceKey = {
 
 /** Why there is no usable device key. `message` is safe to show in a log, never carries a key. */
 export class DeviceKeyError extends Error {
-  readonly reason: "unavailable" | "needs_recovery" | "invalid";
+  readonly reason: "unavailable" | "needs_recovery" | "not_secure" | "invalid";
 
   constructor(reason: DeviceKeyError["reason"], message: string) {
     super(message);
@@ -37,6 +42,11 @@ type Invoke = <T>(
   command: string,
   args?: Record<string, unknown>,
 ) => Promise<T>;
+
+export type DeviceKeyOptions = {
+  /** Whether this is a packaged (installed) app. `environment` keys are refused when it is. Default: packaged. */
+  isPackaged?: () => Promise<boolean> | boolean;
+};
 
 type RawIdentity = {
   pubkey?: unknown;
@@ -59,8 +69,21 @@ const STORAGES = new Set<string>([
  * A device key source over the native host. The public key is read once and kept: the host holds one key for the
  * life of the process, so there is nothing to refresh, and every request asks for it.
  */
-export function createDeviceKey(invoke: Invoke = invokeTauri) {
+export function createDeviceKey(
+  invoke: Invoke = invokeTauri,
+  options: DeviceKeyOptions = {},
+) {
+  // Unknown means packaged: the stricter rule is the default.
+  const isPackaged = options.isPackaged ?? (() => true);
   let cached: Promise<DeviceKey> | null = null;
+
+  async function packaged(): Promise<boolean> {
+    try {
+      return (await isPackaged()) !== false;
+    } catch {
+      return true;
+    }
+  }
 
   async function load(): Promise<DeviceKey> {
     let raw: RawIdentity;
@@ -92,7 +115,20 @@ export function createDeviceKey(invoke: Invoke = invokeTauri) {
         "The app returned a device key in an unexpected form.",
       );
     }
-    return { publicKey, storage: raw.storage as DeviceKeyStorage };
+    const storage = raw.storage as DeviceKeyStorage;
+    if (storage === "local-file") {
+      throw new DeviceKeyError(
+        "not_secure",
+        "The device key is kept in a plain file, not in the computer's key store.",
+      );
+    }
+    if (storage === "environment" && (await packaged())) {
+      throw new DeviceKeyError(
+        "not_secure",
+        "The device key comes from the environment, which an installed app does not accept.",
+      );
+    }
+    return { publicKey, storage };
   }
 
   return {
@@ -127,4 +163,7 @@ export function createDeviceKey(invoke: Invoke = invokeTauri) {
 export type DeviceKeySource = ReturnType<typeof createDeviceKey>;
 
 /** The app's one device key source. */
-export const deviceKey: DeviceKeySource = createDeviceKey();
+export const deviceKey: DeviceKeySource = createDeviceKey(invokeTauri, {
+  isPackaged: async () =>
+    (await window.colonySignalStory?.config())?.packaged !== false,
+});

@@ -20,6 +20,12 @@ export type LocalRelay = {
     link: string | null;
     text: string;
   }>;
+  /**
+   * Add another Everything admin straight into this run's own test database (the relay has no route that creates an
+   * admin, and `ss-bootstrap-admin` only works while there is none). Another address has its own 30 second link gap,
+   * so two checks in one run do not trip each other's `too_soon`. Test database only.
+   */
+  addAdmin(email: string, name: string): void;
   log(): string;
   stop(): Promise<void>;
 };
@@ -139,6 +145,30 @@ export async function startLocalRelay(options: {
     url: origin,
     log: () => lines.join("\n"),
     stop,
+    addAdmin(email, name) {
+      const insert = spawnSync(
+        "psql",
+        [
+          databaseUrl,
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-v",
+          `email=${email.toLowerCase()}`,
+          "-v",
+          `name=${name}`,
+        ],
+        {
+          input:
+            "insert into ss_admins (email, name, role) values (:'email', :'name', 'everything');\n",
+          encoding: "utf8",
+        },
+      );
+      if (insert.status !== 0) {
+        throw new Error(
+          `could not add admin ${email}: ${insert.stderr}${insert.stdout}`,
+        );
+      }
+    },
     async lastMail(to) {
       const response = await fetch(
         `${origin}/api/ss/test/last-mail?to=${encodeURIComponent(to)}`,

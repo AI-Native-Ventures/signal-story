@@ -116,6 +116,26 @@ test("a sign-in board is signed out, any other board is signed in as the fixture
   });
 });
 
+test("this computer has a computer row on a signed-in board, and no session on a sign-in board", async () => {
+  const target = "/api/ss/computers/this";
+  await withServer("admin/Leads", async (url) => {
+    const response = await fetch(`${url}${target}`, {
+      headers: { authorization: header("GET", target) },
+    });
+    assert.equal(response.status, 200);
+    const computer = await response.json();
+    assert.equal(typeof computer.id, "string");
+    assert.equal(typeof computer.name, "string");
+    assert.equal((await fetch(`${url}${target}`)).status, 401);
+  });
+  await withServer("admin/SignIn", async (url) => {
+    const response = await fetch(`${url}${target}`, {
+      headers: { authorization: header("GET", target) },
+    });
+    assert.equal(response.status, 401);
+  });
+});
+
 test("it accepts any NIP-98 signature but not a header that is not a NIP-98 event for this request", async () => {
   const target = "/api/ss/me";
   await withServer("admin/Leads", async (url) => {

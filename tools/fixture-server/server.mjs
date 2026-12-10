@@ -12,7 +12,7 @@
 // * Which side of sign-in the app sees follows the board: the sign-in boards (admin/SignIn, SignInSent, SignInExpired)
 //   are signed out, every other board is signed in as the fixture admin.
 //
-// Routes: GET /api/ss/me, GET /api/ss/fixture (the board's data), POST /api/ss/auth/link,
+// Routes: GET /api/ss/me, GET /api/ss/computers/this, GET /api/ss/fixture (the board's data), POST /api/ss/auth/link,
 // POST /api/ss/auth/exchange. Anything else under /api/ss is 404 `not_in_fixture`, so a screen that asks for more
 // than its board shows fails loudly rather than silently getting nothing.
 
@@ -40,6 +40,13 @@ const FIXTURE_ADMIN = {
   status: "active",
   notify: {},
   permissions: [],
+};
+
+/** The computer row this computer has on every signed-in board, so none of them lands on first run. */
+const FIXTURE_COMPUTER = {
+  id: "00000000-0000-4000-8000-0000000000c1",
+  name: "Fixture Mac",
+  platform: "macos",
 };
 
 const CORS = {
@@ -145,6 +152,14 @@ export async function startFixtureServer({ board, env = process.env }) {
           return;
         }
         send(response, 200, FIXTURE_ADMIN);
+        return;
+      }
+      if (method === "GET" && url.pathname === "/api/ss/computers/this") {
+        if (!signed || signedOut) {
+          fail(response, 401, "not_signed_in", "Sign in to continue.");
+          return;
+        }
+        send(response, 200, FIXTURE_COMPUTER);
         return;
       }
       if (method === "POST" && url.pathname === "/api/ss/auth/link") {

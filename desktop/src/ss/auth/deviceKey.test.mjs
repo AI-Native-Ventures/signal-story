@@ -124,6 +124,49 @@ test("the auth token is signed by the host and only a 128 hex signature is accep
   );
 });
 
+const refusedAsNotSecure = (error) =>
+  error instanceof DeviceKeyError && error.reason === "not_secure";
+
+test("a key kept in a plain file is refused everywhere, packaged or not", async () => {
+  for (const isPackaged of [() => true, () => false, undefined]) {
+    await assert.rejects(
+      createDeviceKey(host({ ...stored, storage: "local-file" }).invoke, {
+        isPackaged,
+      }).get(),
+      refusedAsNotSecure,
+    );
+  }
+});
+
+test("a key from the environment is refused in a packaged app and accepted in development", async () => {
+  const fromEnvironment = host({ ...stored, storage: "environment" }).invoke;
+  // Packaged, unknown and a failed answer all mean refuse.
+  for (const isPackaged of [
+    () => true,
+    undefined,
+    async () => {
+      throw new Error("no bridge");
+    },
+  ]) {
+    await assert.rejects(
+      createDeviceKey(fromEnvironment, { isPackaged }).get(),
+      refusedAsNotSecure,
+    );
+  }
+  const key = await createDeviceKey(fromEnvironment, {
+    isPackaged: async () => false,
+  }).get();
+  assert.equal(key.storage, "environment");
+  assert.equal(key.publicKey, PUBKEY);
+});
+
+test("the OS key store is accepted in a packaged app", async () => {
+  const key = await createDeviceKey(host(stored).invoke, {
+    isPackaged: () => true,
+  }).get();
+  assert.equal(key.storage, "system-keyring");
+});
+
 test("a private key never appears in what the module returns", async () => {
   const key = await createDeviceKey(
     host({ ...stored, nsec: "nsec1secret", secretKeyHex: "11".repeat(32) })
