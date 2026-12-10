@@ -303,21 +303,18 @@ async fn home_query_is_a_primary_key_lookup_at_ten_times_the_size() {
             .fetch_one(&db.owner)
             .await
             .expect("an admin");
-    let statement = format!(
-        "EXPLAIN (ANALYZE, BUFFERS) SELECT name, email::text FROM ss_admins WHERE id = '{id}'"
-    );
-    // The first run warms the cache; the second is the one that counts.
-    for _ in 0..2 {
-        let _ = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(statement.clone()))
+    // The production string itself, with the id bound as the route binds it.
+    let statement = format!("EXPLAIN (ANALYZE, BUFFERS) {}", super::home::ADMIN_NAME_SQL);
+    let explain = || async {
+        sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(statement.clone()))
+            .bind(id)
             .fetch_all(&db.owner)
             .await
-            .expect("explain");
-    }
-    let plan = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(statement))
-        .fetch_all(&db.owner)
-        .await
-        .expect("explain")
-        .join("\n");
+            .expect("explain")
+    };
+    // The first run warms the cache; the second is the one that counts.
+    let _ = explain().await;
+    let plan = explain().await.join("\n");
     eprintln!("---- home admin lookup\n{plan}\n");
     assert!(
         !plan.contains("Seq Scan"),

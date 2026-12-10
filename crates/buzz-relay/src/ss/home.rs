@@ -512,17 +512,19 @@ struct HomeState {
     clock: Arc<dyn Clock>,
 }
 
+/// The one query of the route: the admin's own name by primary key. The cost-shape test runs `EXPLAIN` on this same string.
+pub(crate) const ADMIN_NAME_SQL: &str = "SELECT name, email::text FROM ss_admins WHERE id = $1";
+
 async fn get_home(
     State(state): State<HomeState>,
     me: CurrentAdmin,
 ) -> Result<Json<HomeVm>, ApiError> {
     require(&me, Permission::SeeHomePipelineNeeds)?;
     // One primary key lookup: the admin's own name.
-    let row: Option<(String, String)> =
-        sqlx::query_as("SELECT name, email::text FROM ss_admins WHERE id = $1")
-            .bind(me.id)
-            .fetch_optional(&state.pool)
-            .await?;
+    let row: Option<(String, String)> = sqlx::query_as(ADMIN_NAME_SQL)
+        .bind(me.id)
+        .fetch_optional(&state.pool)
+        .await?;
     let (name, email) = row.ok_or_else(ApiError::not_signed_in)?;
     let ctx = HomeContext {
         admin_id: me.id,
