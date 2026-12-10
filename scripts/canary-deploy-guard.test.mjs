@@ -109,6 +109,12 @@ test("the workflow never mentions production or main", () => {
   assert.doesNotMatch(workflow, /refs\/heads\/main|branches: \[[^\]]*main/);
 });
 
+test("the deploy runs on Windows, in bash, so it does not wait behind the macOS CI queue", () => {
+  const job = workflow.slice(workflow.indexOf("\n  deploy:"));
+  assert.match(job, /^\s+runs-on:\s*windows-latest\s*$/m);
+  assert.match(job, /defaults:\s*\n\s+run:\s*\n\s+shell:\s*bash/);
+});
+
 test("the workflow runs on macOS or Windows only, never Linux", () => {
   const runners = [...workflow.matchAll(/^\s+runs-on:\s*(\S+)/gm)].map((m) => m[1]);
   assert.ok(runners.length > 0);
