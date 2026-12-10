@@ -77,5 +77,3 @@ export type NeedsVm = {
   /** `false` disables "Give to an entrepreneur" (entrepreneurs arrive in Phase 5). */
   canGiveToEntrepreneur: boolean;
 };
-
-export * from "../needs/p6RowKinds.ts";
