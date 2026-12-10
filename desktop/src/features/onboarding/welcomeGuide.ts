@@ -46,7 +46,7 @@ const LEGACY_WELCOME_GUIDE_AGENT_NAME = "Kit";
 export const LEGACY_WELCOME_GUIDE_SYSTEM_PROMPT =
   "You are Kit, Sprout's friendly welcome guide. Help new users understand the community, channels, messages, and agents. Keep introductions concise, practical, and warm.";
 export const WELCOME_GUIDE_INTRO_MESSAGE =
-  "Hi, I'm Scout. Welcome to Colony.\n\nWhat can I help you build?";
+  "Hi, I'm Scout. Welcome to Signal Story.\n\nWhat can I help you build?";
 
 export type WelcomeTeamRole = "lead" | "teammate";
 

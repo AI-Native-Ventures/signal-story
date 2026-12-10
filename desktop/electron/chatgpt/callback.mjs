@@ -53,7 +53,7 @@ export async function startChatGptCallback({
       params.getAll("state").length !== 1 ||
       !equalSecret(params.get("state"), state)
     ) {
-      response.writeHead(400).end("Invalid callback. Return to Colony.");
+      response.writeHead(400).end("Invalid callback. Return to Signal Story.");
       return;
     }
     if (
@@ -79,13 +79,15 @@ export async function startChatGptCallback({
         (account && clientId !== account.client_id))
     ) {
       consumed = true;
-      response.writeHead(400).end("Registration incomplete. Return to Colony.");
+      response
+        .writeHead(400)
+        .end("Registration incomplete. Return to Signal Story.");
       reject(new ChatGptError("invalid_callback"));
       server.close();
       return;
     }
     consumed = true;
-    response.end("Return to Colony.");
+    response.end("Return to Signal Story.");
     server.close();
     if (error) {
       if (error === "access_denied") accept(null);
@@ -136,7 +138,7 @@ export async function startChatGptCallback({
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     };
-    if (!account) params.agent_name_hint = "Colony";
+    if (!account) params.agent_name_hint = "Signal Story";
     if (account?.id_token) params.id_token_hint = account.id_token;
     if (account?.email) params.login_hint = account.email;
     if (consent) params.prompt = "consent";

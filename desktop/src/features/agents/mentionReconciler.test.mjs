@@ -690,7 +690,7 @@ describe("when the person asks to try again", () => {
     assert.deepEqual(r.log.steps, ["stop", "handBack", "start"]);
   });
 
-  it("is refused while Colony has no scope", async () => {
+  it("is refused while Signal Story has no scope", async () => {
     const r = rig();
     r.state.scope = null;
     await assert.rejects(r.reconciler.retryAgent(SCOUT, T), /still connecting/);

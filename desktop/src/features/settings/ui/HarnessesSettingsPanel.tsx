@@ -91,7 +91,7 @@ function GitBashCard({
               <p role="status">
                 {setup.pending
                   ? (setup.line ?? "Setting up shell tools…")
-                  : "Colony can download its own copy once (about 40 MB), with no admin prompt."}
+                  : "Signal Story can download its own copy once (about 40 MB), with no admin prompt."}
               </p>
             ) : (
               <p>{prerequisite.installHint}</p>

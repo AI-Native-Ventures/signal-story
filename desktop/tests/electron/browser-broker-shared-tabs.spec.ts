@@ -18,7 +18,7 @@ import {
  * and a tab marked private is invisible.
  */
 
-const PAGE = `<!doctype html><title>Colony home</title>
+const PAGE = `<!doctype html><title>Signal Story home</title>
 <body>
   <h1>Footer test</h1>
   <button type="button" onclick="document.querySelector('#status').textContent='Changed'">Change</button>
@@ -92,7 +92,7 @@ test("real Electron shared tabs: an AI employee finds the person's own tab and r
         async () =>
           (await app.listTabs()).find((t) => t.id === person.id)?.title,
       )
-      .toBe("Colony home");
+      .toBe("Signal Story home");
     const scout = await defaultAgent(app, "a");
     const before = await app.listTabs();
 
@@ -102,7 +102,7 @@ test("real Electron shared tabs: an AI employee finds the person's own tab and r
     );
     const mine = rows.find((row) => row.id === person.id);
     expect(mine).toMatchObject({
-      title: "Colony home",
+      title: "Signal Story home",
       shown: true,
       control: "free",
     });

@@ -26,9 +26,9 @@ test("model discovery status names missing OpenAI-compatible credentials", () =>
   assert.match(status?.message ?? "", /OpenAI models/);
 });
 
-test("Colony shared compute names the empty state and next action", () => {
+test("Signal Story shared compute names the empty state and next action", () => {
   const status = formatModelDiscoveryErrorStatus(
-    new Error("no Colony shared compute serving members are available"),
+    new Error("no Signal Story shared compute serving members are available"),
     "relay-mesh",
   );
 
@@ -37,9 +37,11 @@ test("Colony shared compute names the empty state and next action", () => {
   assert.match(status?.message ?? "", /Settings > Compute/);
 });
 
-test("Colony shared compute distinguishes relay lookup failures", () => {
+test("Signal Story shared compute distinguishes relay lookup failures", () => {
   const status = formatModelDiscoveryErrorStatus(
-    new Error("Colony shared compute model discovery failed: relay offline"),
+    new Error(
+      "Signal Story shared compute model discovery failed: relay offline",
+    ),
     "relay-mesh",
   );
 
@@ -48,9 +50,11 @@ test("Colony shared compute distinguishes relay lookup failures", () => {
   assert.match(status?.message ?? "", /relay connection/);
 });
 
-test("Colony shared compute names a missing relay member roster", () => {
+test("Signal Story shared compute names a missing relay member roster", () => {
   const status = formatModelDiscoveryErrorStatus(
-    new Error("Colony shared compute is waiting for the current member roster"),
+    new Error(
+      "Signal Story shared compute is waiting for the current member roster",
+    ),
     "relay-mesh",
   );
 

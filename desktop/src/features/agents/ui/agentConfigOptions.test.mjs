@@ -28,7 +28,7 @@ function makeRuntime(id, availability = "available") {
   };
 }
 
-test("runtime selectors offer ready or Colony-installable harnesses and keep the current choice", () => {
+test("runtime selectors offer ready or Signal Story-installable harnesses and keep the current choice", () => {
   const codexMissing = {
     ...makeRuntime("codex", "adapter_missing"),
     canAutoInstall: true,
@@ -45,7 +45,10 @@ test("runtime selectors offer ready or Colony-installable harnesses and keep the
     runtimesLoading: false,
   });
   const ids = runtimeDropdownOptions.map((option) => option.value);
-  assert.ok(ids.includes("codex"), "Colony-provisionable Codex stays offered");
+  assert.ok(
+    ids.includes("codex"),
+    "Signal Story-provisionable Codex stays offered",
+  );
   assert.ok(
     ids.includes("legacy-custom"),
     "the saved choice keeps a recovery path",

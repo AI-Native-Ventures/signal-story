@@ -68,7 +68,7 @@ test("a link that arrives before the host is ready still reaches the sign-in scr
   assert.deepEqual(host.calls, []);
 });
 
-test("a signalstory:// link that is not a well-formed sign-in link is dropped without a trace", async () => {
+test("a signalstory://auth link that is not a well-formed sign-in link is dropped without a trace", async () => {
   const host = fakeHost();
   const tokens = [];
   const errors = [];
@@ -82,9 +82,9 @@ test("a signalstory:// link that is not a well-formed sign-in link is dropped wi
   });
   for (const url of [
     "signalstory://auth?t=short",
-    `signalstory://other?t=${TOKEN}`,
     `signalstory://auth?t=${TOKEN}&x=1`,
-    "signalstory://anything",
+    `signalstory://user:pw@auth?t=${TOKEN}`,
+    `signalstory://auth:80?t=${TOKEN}`,
   ]) {
     router.handleOpenUrl({ preventDefault() {} }, url);
   }
@@ -95,7 +95,7 @@ test("a signalstory:// link that is not a well-formed sign-in link is dropped wi
   assert.equal(reveals, 0);
 });
 
-test("colony and buzz links still go to the native host", async () => {
+test("other signalstory links still go to the native host", async () => {
   const host = fakeHost();
   const tokens = [];
   const router = createDeepLinkRouter({
@@ -104,9 +104,30 @@ test("colony and buzz links still go to the native host", async () => {
     revealWindow() {},
     onAuthLink: (token) => tokens.push(token),
   });
-  const url = "colony://join?relay=wss%3A%2F%2Fcanary.example&code=abc";
+  const url = "signalstory://join?relay=wss%3A%2F%2Fcanary.example&code=abc";
   router.handleOpenUrl({ preventDefault() {} }, url);
   await settle();
   assert.deepEqual(tokens, []);
   assert.equal(host.calls.length, 1);
+});
+
+test("the retired colony and buzz schemes are not routed anywhere", async () => {
+  const host = fakeHost();
+  const tokens = [];
+  const router = createDeepLinkRouter({
+    host,
+    schemes,
+    revealWindow() {},
+    onAuthLink: (token) => tokens.push(token),
+  });
+  for (const url of [
+    "colony://join?relay=wss%3A%2F%2Fcanary.example&code=abc",
+    "buzz://message?channel=1&id=2",
+    `colony://auth?t=${TOKEN}`,
+  ]) {
+    router.handleOpenUrl({ preventDefault() {} }, url);
+  }
+  await settle();
+  assert.deepEqual(tokens, []);
+  assert.deepEqual(host.calls, []);
 });

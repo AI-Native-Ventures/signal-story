@@ -170,7 +170,7 @@ for distributable builds or builds from an immutable release tag.
 
 ## Where the Mac app keeps its secrets
 
-The Electron package workflow builds `colony-native-host` for macOS in one of two
+The Electron package workflow builds `signal-story-host` for macOS in one of two
 ways, decided by whether the Apple signing secrets are complete (`mac_signed`):
 
 - **Unsigned (ad-hoc) Mac build:** built with `--no-default-features`, so it has

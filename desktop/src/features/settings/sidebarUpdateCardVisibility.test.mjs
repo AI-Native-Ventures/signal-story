@@ -34,7 +34,7 @@ test("shows the card on an error that carries the manual download link", () => {
     shouldShowSidebarUpdateCard({
       state: "error",
       message: "The downloaded update did not match its checksum.",
-      releaseUrl: "https://colony.global/#download",
+      releaseUrl: "https://github.com/AI-Native-Ventures/signal-story/releases",
     }),
     true,
   );

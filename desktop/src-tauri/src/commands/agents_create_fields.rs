@@ -15,10 +15,10 @@ pub(super) fn normalize_relay_mesh(
 
     let model_ref = config.model_ref.trim();
     if model_ref.is_empty() {
-        return Err("Colony shared compute model is required".to_string());
+        return Err("Signal Story shared compute model is required".to_string());
     }
     if backend != &BackendKind::Local {
-        return Err("Colony shared compute agents must use the local backend".to_string());
+        return Err("Signal Story shared compute agents must use the local backend".to_string());
     }
 
     Ok(Some(RelayMeshConfig {

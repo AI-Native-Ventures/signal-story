@@ -202,7 +202,7 @@ export function ConnectedScene({
           kind="primary"
           onClick={() => onNavigate?.("workspace")}
         >
-          Open my Colony
+          Open my Signal Story
         </FirstRunButton>
         <FirstRunButton onClick={() => onNavigate?.("connect")}>
           Change connection
@@ -324,7 +324,7 @@ export function ReadyScene({
           <div className="c3fr-callout-body">
             <div className="c3fr-callout-text">
               <h2 className="c3fr-callout-title" ref={headingRef} tabIndex={-1}>
-                Your Colony isn’t ready yet.
+                Your Signal Story isn’t ready yet.
               </h2>
               <p>
                 Something interrupted the setup. Your account and business are
@@ -346,7 +346,7 @@ export function ReadyScene({
               >
                 {data.entryCanOpen === false
                   ? "Change community"
-                  : "Open my Colony for now"}
+                  : "Open my Signal Story for now"}
               </FirstRunButton>
             </div>
           </div>
@@ -362,11 +362,11 @@ export function ReadyScene({
       <FirstRunHead
         headingRef={headingRef}
         lede="We’re preparing your Welcome channel and Scout."
-        title="Getting your Colony ready."
+        title="Getting your Signal Story ready."
       />
       <div className="c3fr-card c3fr-ready-card" style={{ gap: 18 }}>
         <div
-          aria-label={`Setting up ${data.business || "your Colony"}`}
+          aria-label={`Setting up ${data.business || "your Signal Story"}`}
           aria-valuemax={100}
           aria-valuemin={0}
           aria-valuenow={percent}
@@ -400,7 +400,7 @@ export function ReadyScene({
         kind="primary"
         onClick={entry?.onOpen ?? (() => onNavigate?.("workspace"))}
       >
-        {entry?.openRequested ? "Opening…" : "Open my Colony"}
+        {entry?.openRequested ? "Opening…" : "Open my Signal Story"}
       </FirstRunButton>
     </div>
   );

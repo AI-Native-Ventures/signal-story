@@ -110,7 +110,7 @@ test("a Mac update that is ready names its version and installs on one click", a
 
   await openUpdatesSettings(page);
   await expect(page.getByTestId("settings-panel-updates")).toContainText(
-    "Update v3.0.91 is ready. Colony will restart to apply it.",
+    "Update v3.0.91 is ready. Signal Story will restart to apply it.",
   );
   await page.getByTestId("settings-back-to-app").click();
 

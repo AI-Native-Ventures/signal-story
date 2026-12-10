@@ -135,7 +135,7 @@ for (const viewport of [
           : original(command, args);
     });
     await page
-      .getByRole("radio", { name: "Colony Agent", exact: true })
+      .getByRole("radio", { name: "Signal Story Agent", exact: true })
       .click();
     const action = page.getByTestId("onboarding-test-connection");
     await expect(action).toBeEnabled();

@@ -28,7 +28,7 @@ type KeySource = "key" | "file";
 
 const STORY: FirstRunStory = {
   heading: "Your people, your agents, your projects, all in one place.",
-  body: "Your identity in Colony is a private key. Bring one you already have, or let Colony make a new one on this device.",
+  body: "Your identity in Signal Story is a private key. Bring one you already have, or let Signal Story make a new one on this device.",
   status: "Here to help",
   tone: "help",
   pose: "hello",
@@ -385,8 +385,8 @@ export function AdvancedSignIn({
         </h2>
         <p className="c3fr-lede c3fr-lede-wide">
           {identityLost
-            ? "This computer lost its sign-in. Everything you send in Colony is signed with your key, so bring it back or start a new one."
-            : "Everything you send in Colony is signed with your key. Choose how this device gets one."}
+            ? "This computer lost its sign-in. Everything you send in Signal Story is signed with your key, so bring it back or start a new one."
+            : "Everything you send in Signal Story is signed with your key. Choose how this device gets one."}
         </p>
       </div>
       {error ? (
@@ -418,11 +418,12 @@ export function AdvancedSignIn({
             <OptionHead
               icon={<KeyIcon size={22} />}
               id="adv-create"
-              title="Create a Colony sign-in"
+              title="Create a Signal Story sign-in"
             />
             <p className="c3fr-option-copy">
-              Colony makes a new identity key and keeps it protected by your
-              system keychain. You can make a locked backup file afterwards.
+              Signal Story makes a new identity key and keeps it protected by
+              your system keychain. You can make a locked backup file
+              afterwards.
             </p>
             <div className="c3fr-option-actions">
               <button
@@ -464,8 +465,8 @@ export function AdvancedSignIn({
               title="Recover with your phone"
             />
             <p className="c3fr-option-copy">
-              Already signed in on Colony for mobile? Scan this code from your
-              phone and it sends your identity here securely.
+              Already signed in on Signal Story for mobile? Scan this code from
+              your phone and it sends your identity here securely.
             </p>
             <div data-testid="identity-recovery-stage">
               <IdentityRecoveryPairing onRecovered={onRecovered} />
@@ -476,9 +477,9 @@ export function AdvancedSignIn({
             <div>
               <strong>Keep your key safe.</strong>
               <span>
-                Colony can’t recover your key if you lose it. Once you’re in,
-                create a password-protected backup file and keep the password
-                somewhere separate.
+                Signal Story can’t recover your key if you lose it. Once you’re
+                in, create a password-protected backup file and keep the
+                password somewhere separate.
               </span>
             </div>
           </aside>

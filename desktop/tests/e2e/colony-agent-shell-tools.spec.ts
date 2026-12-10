@@ -23,7 +23,7 @@ const SETUP_OK = {
   steps: [
     {
       step: "git-bash",
-      command: "Colony shell tools (MinGit 2.56.0.4)",
+      command: "Signal Story shell tools (MinGit 2.56.0.4)",
       success: true,
       stdout: "The shell tools are ready.",
       stderr: "",
@@ -40,12 +40,12 @@ const SETUP_FAILED = {
   steps: [
     {
       step: "git-bash",
-      command: "Colony shell tools (MinGit 2.56.0.4)",
+      command: "Signal Story shell tools (MinGit 2.56.0.4)",
       success: false,
       stdout: "",
       stderr: "download shell tools request failed: dns error",
       exit_code: null,
-      hint: "Check your internet connection and try again. If it keeps failing, install Git for Windows from https://git-scm.com/download/win and restart Colony.",
+      hint: "Check your internet connection and try again. If it keeps failing, install Git for Windows from https://git-scm.com/download/win and restart Signal Story.",
     },
   ],
   restarted_count: 0,
@@ -55,7 +55,7 @@ const SETUP_FAILED = {
 
 const BUZZ_AGENT = {
   id: "buzz-agent",
-  label: "Buzz Agent",
+  label: "Signal Story Agent",
   avatar_url: "",
   availability: "available",
   command: "buzz-agent",
@@ -98,16 +98,18 @@ async function openColonyAgentWithoutGit(
       ...mock,
     },
   });
-  await page.getByRole("radio", { name: "Colony Agent", exact: true }).click();
+  await page
+    .getByRole("radio", { name: "Signal Story Agent", exact: true })
+    .click();
 }
 
-test("the Colony Agent offers its own shell tools and finishes with progress", async ({
+test("the Signal Story Agent offers its own shell tools and finishes with progress", async ({
   page,
 }) => {
   await openColonyAgentWithoutGit(page, {
     gitBashPrerequisite: MISSING_BUT_FIXABLE,
     installAcpRuntimeOutputLines: [
-      "Setting up shell tools for the Colony Agent (one time, about 40 MB)",
+      "Setting up shell tools for the Signal Story Agent (one time, about 40 MB)",
       "Downloading shell tools: 8 of 38 MB",
       "Unpacking shell tools",
     ],
@@ -116,7 +118,7 @@ test("the Colony Agent offers its own shell tools and finishes with progress", a
     },
   });
   const setup = page.getByTestId("onboarding-shell-tools-setup");
-  await expect(setup).toContainText("Colony can download them once");
+  await expect(setup).toContainText("Signal Story can download them once");
   // No dead end: the install guide for Git is not the only way forward.
   await expect(
     page
@@ -165,7 +167,7 @@ test("a failed download says so plainly and Try again finishes the setup", async
   await expect(setup).toHaveCount(0);
 });
 
-test("a PC where Colony cannot fetch shell tools keeps the Git for Windows guide", async ({
+test("a PC where Signal Story cannot fetch shell tools keeps the Git for Windows guide", async ({
   page,
 }) => {
   await openColonyAgentWithoutGit(page, {

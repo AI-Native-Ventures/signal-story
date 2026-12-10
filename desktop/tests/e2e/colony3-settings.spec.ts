@@ -14,7 +14,7 @@ const OWNER = {
   relayRole: "owner" as const,
 };
 
-test.describe("Colony 3.0 Settings", () => {
+test.describe("Signal Story 3.0 Settings", () => {
   test("shows the lean pages and nothing for the cut ones", async ({
     page,
   }) => {

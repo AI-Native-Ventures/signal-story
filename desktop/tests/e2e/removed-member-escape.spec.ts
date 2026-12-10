@@ -16,17 +16,17 @@ const NESTED_REFUSAL =
   "relay owned-agent query failed: relay returned 403 Forbidden: You must be a relay member to access this relay";
 const PLAIN_REASON = "You must be a relay member to access this relay";
 const PLAIN_SERVER_SENTENCE =
-  "Colony could not reach this community. Try again.";
+  "Signal Story could not reach this community. Try again.";
 
 const COLONY = {
   id: "community-colony",
-  name: "Colony",
+  name: "Signal Story",
   relayUrl: "ws://localhost:3000",
   addedAt: "2026-01-01T00:00:00.000Z",
 };
 const COLONY_AI = {
   id: "community-colony-ai",
-  name: "Colony AI",
+  name: "Signal Story AI",
   relayUrl: "ws://localhost:3001",
   addedAt: "2026-01-02T00:00:00.000Z",
 };
@@ -154,7 +154,7 @@ test.describe("removed member escape", () => {
     await expect(
       screen.getByTestId("community-apply-error-message"),
     ).toHaveText(
-      "Ask an owner or admin of Colony to add you. Share this account code with them.",
+      "Ask an owner or admin of Signal Story to add you. Share this account code with them.",
     );
     await expect(screen.getByTestId("community-escape-switch")).toHaveCount(0);
     await expect(screen.getByRole("button", { name: "Retry" })).toBeFocused();
@@ -232,7 +232,7 @@ test.describe("removed member escape", () => {
     await expect(screen).toBeVisible({ timeout: 15_000 });
     await expect(
       screen.getByTestId("community-apply-error-message"),
-    ).toContainText("Ask an owner or admin of Colony");
+    ).toContainText("Ask an owner or admin of Signal Story");
     await expectPlainDetails(page);
 
     // Added back: Retry opens the workspace again.
@@ -265,7 +265,7 @@ test.describe("removed member escape", () => {
       await expect(
         screen.getByTestId("community-apply-error-message"),
       ).toHaveText(
-        "Ask an owner or admin of Colony to add you. Share this account code with them.",
+        "Ask an owner or admin of Signal Story to add you. Share this account code with them.",
       );
       await expectPlainDetails(page);
     }
@@ -309,7 +309,7 @@ test.describe("removed member escape", () => {
     );
     await retryUntilApplyFails(page);
     await expect(message).toContainText(
-      "Colony couldn’t reach Colony at localhost:3000",
+      "Signal Story couldn’t reach Signal Story at localhost:3000",
     );
     await expect(details).toHaveText("Can't reach the relay.");
     await expectNoRawRelayText(page);
@@ -345,7 +345,7 @@ test.describe("removed member escape", () => {
     const notice = page.getByTestId("sidebar-relay-error");
     await expect(notice).toBeVisible({ timeout: 15_000 });
     await expect(notice).toContainText(
-      "Colony could not reach this community. Try again.",
+      "Signal Story could not reach this community. Try again.",
     );
     await expect(page.locator("body")).not.toContainText(RAW_RELAY_TEXT);
     await expect(page.locator("body")).not.toContainText("upstream exploded");

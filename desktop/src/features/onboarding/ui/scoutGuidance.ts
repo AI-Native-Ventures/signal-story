@@ -47,7 +47,7 @@ export function scoutGuidance(
 ): ScoutGuidance {
   if (override) return override;
   let guidance: ScoutGuidance = {
-    title: "Welcome. Let’s create a colony.",
+    title: "Welcome. Let’s set up your workspace.",
     copy: "I’m Scout, your Chief of Staff. I’ll help you get set up.",
     status: HELP,
     pose: "hello",
@@ -63,7 +63,7 @@ export function scoutGuidance(
   else if (/subscription|openrouter|connect|funding/.test(scene))
     guidance = {
       title: "Choose how I think.",
-      copy: "I run on the AI you connect. Use an app you already have, or start with Colony Agent. You can switch at any time.",
+      copy: "I run on the AI you connect. Use an app you already have, or start with Signal Story Agent. You can switch at any time.",
       status: TURN,
       pose: "waiting",
     };

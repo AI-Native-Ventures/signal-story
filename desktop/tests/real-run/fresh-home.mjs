@@ -1,7 +1,7 @@
 // Throwaway HOME for the packaged-app brand proof (see fresh-home-proof.mjs).
 //
 // The app and everything it starts (native host, harness, agents) get HOME pointing at a fresh
-// directory that holds no ~/.buzz and no ~/.colony, so the folder choice for a NEW install is
+// directory that holds no ~/.signal-story, ~/.buzz or ~/.colony, so the folder choice for a NEW install is
 // observed for real. The real user's folders are never read or written: HOME is replaced in the
 // launch environment, and the sandbox policy additionally denies the real folders by absolute
 // path in case something resolves the home directory some other way.
@@ -22,11 +22,17 @@ import path from "node:path";
 
 /** Entries under the REAL home that the app tree must never reach. */
 export const REAL_HOME_FORBIDDEN = [
+  ".signal-story",
+  ".signal-story-dev",
   ".buzz",
   ".buzz-dev",
   ".colony",
   ".colony-dev",
   "Library/Keychains",
+  "Library/Application Support/za.co.signalstory.admin",
+  "Library/Application Support/za.co.signalstory.admin.dev",
+  "Library/Application Support/Signal Story",
+  "Library/Application Support/Signal Story Dev",
   "Library/Application Support/xyz.block.buzz.app",
   "Library/Application Support/xyz.block.buzz.app.dev",
   "Library/Application Support/Colony Electron",
@@ -129,7 +135,7 @@ export function assertFreshHome({ home, realHome, existing = [] }) {
     throw new Error(
       "The throwaway HOME is inside the real HOME, so a relative lookup could reach real data",
     );
-  for (const name of [".buzz", ".colony"])
+  for (const name of [".signal-story", ".buzz", ".colony"])
     if (existing.includes(name))
       throw new Error(`The throwaway HOME already contains ${name}`);
   return resolved;
@@ -170,7 +176,7 @@ export async function treeNames(dir, { maxDepth = 3, maxEntries = 200 } = {}) {
 
 /**
  * Create the throwaway HOME outside the real home, mode 0700, with only the folders macOS apps
- * expect (Library). It contains no ~/.buzz and no ~/.colony; the assertion enforces that.
+ * expect (Library). It contains no ~/.signal-story, ~/.buzz or ~/.colony; the assertion enforces that.
  */
 export async function createFreshHome({
   realHome = os.homedir(),

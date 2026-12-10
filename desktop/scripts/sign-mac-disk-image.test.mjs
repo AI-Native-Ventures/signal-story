@@ -21,7 +21,7 @@ import {
 // not. These tests pin the step that signs, notarizes and staples it. The
 // workflow that ran the step was removed in the first cut.
 
-const DISK_IMAGE = "Colony-1.2.3-arm64-SIGNED.dmg";
+const DISK_IMAGE = "Signal-Story-1.2.3-arm64-SIGNED.dmg";
 const ENVIRONMENT = {
   COLONY_APPLE_DEVELOPER_IDENTITY: "Developer ID Application: Example (TEAM)",
   COLONY_APPLE_NOTARY_KEY_PATH: "/tmp/key.p8",
@@ -35,9 +35,9 @@ async function releaseDir(t, files = {}) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const contents = {
     [DISK_IMAGE]: "disk image",
-    "Colony-1.2.3-arm64-SIGNED.zip": "zip",
+    "Signal-Story-1.2.3-arm64-SIGNED.zip": "zip",
     "latest-mac.yml":
-      "version: 1.2.3\nfiles:\n  - url: Colony-1.2.3-arm64-SIGNED.zip\n",
+      "version: 1.2.3\nfiles:\n  - url: Signal-Story-1.2.3-arm64-SIGNED.zip\n",
     ...files,
   };
   for (const [name, text] of Object.entries(contents)) {
@@ -254,7 +254,7 @@ test("a disk image listed in the update feed is refused before it is changed", a
       wait: async () => {},
       log: () => {},
     }),
-    /latest-mac\.yml lists Colony-1\.2\.3-arm64-SIGNED\.dmg/,
+    /latest-mac\.yml lists Signal-Story-1\.2\.3-arm64-SIGNED\.dmg/,
   );
   assert.deepEqual(calls, []);
   assert.doesNotThrow(() =>
@@ -298,11 +298,12 @@ test("missing signing settings are named", () => {
 test("exactly one signed disk image is expected", () => {
   assert.equal(findSignedDiskImage([DISK_IMAGE, "latest-mac.yml"]), DISK_IMAGE);
   assert.throws(
-    () => findSignedDiskImage(["Colony-1.2.3-arm64-UNSIGNED.dmg"]),
+    () => findSignedDiskImage(["Signal-Story-1.2.3-arm64-UNSIGNED.dmg"]),
     /found 0/,
   );
   assert.throws(
-    () => findSignedDiskImage([DISK_IMAGE, "Colony-1.2.4-arm64-SIGNED.dmg"]),
+    () =>
+      findSignedDiskImage([DISK_IMAGE, "Signal-Story-1.2.4-arm64-SIGNED.dmg"]),
     /found 2/,
   );
 });

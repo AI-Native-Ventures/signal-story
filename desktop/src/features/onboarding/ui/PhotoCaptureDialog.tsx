@@ -31,7 +31,7 @@ export function PhotoCaptureDialog({
     setProblem(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       setProblem(
-        "This computer has no camera Colony can use. Upload a photo instead.",
+        "This computer has no camera Signal Story can use. Upload a photo instead.",
       );
       return;
     }
@@ -53,7 +53,7 @@ export function PhotoCaptureDialog({
       .catch(() => {
         if (live)
           setProblem(
-            "Colony couldn’t open the camera. Check camera access, or upload a photo instead.",
+            "Signal Story couldn’t open the camera. Check camera access, or upload a photo instead.",
           );
       });
     return () => {

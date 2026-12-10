@@ -182,7 +182,7 @@ test("fetcher preserves an HTTPS to HTTP downgrade signal and robots rules", asy
   assert.equal(page.downgradedFromHttps, true);
   assert.equal(
     robotsAllows(
-      "User-agent: Colony-Qualify\nDisallow: /private",
+      "User-agent: Signal-Story-Qualify\nDisallow: /private",
       "/private/lead",
     ),
     false,
@@ -193,7 +193,7 @@ test("fetcher preserves an HTTPS to HTTP downgrade signal and robots rules", asy
   );
   assert.equal(
     robotsAllows(
-      "User-agent: *\nDisallow: /\n\nUser-agent: Colony-Qualify\nAllow: /",
+      "User-agent: *\nDisallow: /\n\nUser-agent: Signal-Story-Qualify\nAllow: /",
       "/private",
     ),
     true,

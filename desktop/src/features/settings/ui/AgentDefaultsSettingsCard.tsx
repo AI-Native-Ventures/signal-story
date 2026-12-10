@@ -229,7 +229,7 @@ export function AgentDefaultsSettingsCard({
             data-testid="agent-way-credits"
           >
             <span className="cs-badge">Coming soon</span>
-            <strong>Colony credits</strong>
+            <strong>Signal Story credits</strong>
             <span className="cs-way-copy">
               Buy credits once and let any agent draw on them.
             </span>

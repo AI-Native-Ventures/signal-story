@@ -123,14 +123,14 @@ export function IdentityKeyHelpBody() {
   return (
     <>
       <p>
-        Colony gives you a sign-in that belongs to you. You can use it on
+        Signal Story gives you a sign-in that belongs to you. You can use it on
         another device and in compatible apps. Find the code you can share in
-        Colony settings.
+        Signal Story settings.
       </p>
       <p>
         Only you can restore this sign-in. Keep its recovery details somewhere
-        safe, and never share them. If you lose them, Colony can’t get them back
-        for you.
+        safe, and never share them. If you lose them, Signal Story can’t get
+        them back for you.
       </p>
     </>
   );
