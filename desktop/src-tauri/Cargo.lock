@@ -1034,6 +1034,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "chrono-tz",
  "hex",
  "hmac 0.13.0",
  "nostr 0.44.7",
@@ -1042,6 +1043,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "ss-billing",
  "subtle",
  "thiserror 2.0.18",
  "url",
@@ -9758,6 +9760,16 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "ss-billing"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "serde",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
