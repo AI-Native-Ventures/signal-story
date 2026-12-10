@@ -91,14 +91,22 @@ test("the daemon port is one the sandbox lets the daemon listen on", {
         const script =
           'const s=require("net").createServer();s.on("error",()=>process.exit(1));' +
           `s.listen(${port},"127.0.0.1",()=>s.close(()=>process.exit(0)))`;
-        const child = spawn("/usr/bin/sandbox-exec", ["-f", profileFile, process.execPath, "-e", script], {
-          stdio: "ignore",
-        });
+        const child = spawn(
+          "/usr/bin/sandbox-exec",
+          ["-f", profileFile, process.execPath, "-e", script],
+          {
+            stdio: "ignore",
+          },
+        );
         child.once("close", (code) => resolve(code === 0));
       });
     let badPort = null;
     let goodPort = null;
-    for (let port = 50176; port < 50900 && (badPort === null || goodPort === null); port++) {
+    for (
+      let port = 50176;
+      port < 50900 && (badPort === null || goodPort === null);
+      port++
+    ) {
       await writeFile(
         profileFile,
         colonySandboxProfile(
@@ -115,11 +123,15 @@ test("the daemon port is one the sandbox lets the daemon listen on", {
     }
     assert.ok(goodPort, "no port in the scan range worked at all");
     if (badPort === null) {
-      t.skip("this macOS accepted every port in the scan range, so there is no refused port to offer");
+      t.skip(
+        "this macOS accepted every port in the scan range, so there is no refused port to offer",
+      );
       return;
     }
     const offered = [badPort, goodPort];
-    const chosen = await getSandboxedPort(dir, "codex", async () => offered.shift());
+    const chosen = await getSandboxedPort(dir, "codex", async () =>
+      offered.shift(),
+    );
     assert.equal(chosen, goodPort);
     assert.deepEqual(offered, []);
   } finally {
