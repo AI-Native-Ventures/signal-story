@@ -1652,5 +1652,31 @@
       "sent": "Sent"
     },
     "website": "Website"
+  },
+  "needs": {
+    "call": "Call {phone}",
+    "done": "Done",
+    "empty": "Nothing needs a person right now.",
+    "failed": "That did not go. Try again.",
+    "giveToEntrepreneur": "Give to an entrepreneur",
+    "openLead": "Open the lead",
+    "replyLabel": "Reply as Signal Story",
+    "replyPlaceholder": "Type a reply. It goes into the same chat.",
+    "sendReply": "Send reply",
+    "tab": {
+      "all": "All",
+      "chats": "Chats",
+      "domains": "Domains",
+      "previews": "Previews",
+      "queries": "Queries"
+    },
+    "title": "Needs a person",
+    "transcript": "The chat so far",
+    "who": {
+      "entrepreneurs": "Entrepreneurs",
+      "everyone": "Everyone",
+      "signalStory": "Signal Story"
+    },
+    "with": "With {name}"
   }
 }
