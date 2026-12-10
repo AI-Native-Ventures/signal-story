@@ -492,7 +492,10 @@ test("the stale-version case allows only AGENTS.md and its stamp to change, and 
             /<!-- BEGIN BUZZ MANAGED[^\n]*-->/,
             "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->",
           )
-          .replace("<!-- END BUZZ MANAGED -->", "<!-- END SIGNAL STORY MANAGED -->"),
+          .replace(
+            "<!-- END BUZZ MANAGED -->",
+            "<!-- END SIGNAL STORY MANAGED -->",
+          ),
       );
       await writeFile(path.join(home, ".colony/.nest-agents-version"), "7\n");
       return out;

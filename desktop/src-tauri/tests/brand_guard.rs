@@ -103,6 +103,21 @@ const PACKAGING_SCRIPTS: &[&str] = &[
     "verify-macos-entitlements.sh",
 ];
 
+/// The words the screens show come from `packages/i18n`, outside `desktop/`. Left
+/// unscanned, a screen could ship the old product name in its catalogue.
+fn shared_copy_surfaces(prose: bool) -> Vec<Surface> {
+    let repo = desktop()
+        .parent()
+        .expect("desktop/ lives in the repository")
+        .to_path_buf();
+    let dir = repo.join("packages/i18n/locales");
+    if prose {
+        brand_guard::prose_surfaces(&repo, &dir, &["json"])
+    } else {
+        brand_guard::source_surfaces(&repo, &dir, &["json"])
+    }
+}
+
 fn packaging_script_surfaces(root: &Path, prose: bool) -> Vec<Surface> {
     let dir = root.join("scripts");
     let all = if prose {
@@ -171,6 +186,7 @@ fn surfaces() -> Vec<Surface> {
         &root.join("src-tauri").join("src"),
         &["rs", "md", "txt"],
     ));
+    out.extend(shared_copy_surfaces(false));
     out.extend(packaging_script_surfaces(&root, false));
     out.extend(brand_guard::source_surfaces(
         &root,
@@ -202,6 +218,7 @@ fn prose_surfaces() -> Vec<Surface> {
         &root.join("src-tauri").join("src"),
         &["rs", "md", "txt"],
     ));
+    out.extend(shared_copy_surfaces(true));
     out.extend(packaging_script_surfaces(&root, true));
     out.extend(brand_guard::prose_surfaces(
         &root,
@@ -276,6 +293,7 @@ fn corpus_covers_renderer_shell_host_and_packaging() {
     assert!(has("scripts/electron-package-config.mjs"));
     assert!(has("scripts/electron-installer.mjs"));
     assert!(has("scripts/package-macos-dmg.sh"));
+    assert!(has("packages/i18n/locales/en.json"));
     assert!(
         desktop().join(VERTICAL_TAGS).is_file(),
         "the vertical-tags exclusion points at a file that is gone"

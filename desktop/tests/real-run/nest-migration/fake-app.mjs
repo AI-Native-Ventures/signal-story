@@ -183,7 +183,10 @@ function refreshAgentsMd(folder) {
       /^<!-- BEGIN BUZZ MANAGED[^\n]*$/m,
       "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->",
     )
-    .replace(/^<!-- END BUZZ MANAGED -->/m, "<!-- END SIGNAL STORY MANAGED -->");
+    .replace(
+      /^<!-- END BUZZ MANAGED -->/m,
+      "<!-- END SIGNAL STORY MANAGED -->",
+    );
   writeFileSync(agentsFile, text);
   writeFileSync(stampFile, `${HOST_AGENTS_VERSION}\n`);
 }

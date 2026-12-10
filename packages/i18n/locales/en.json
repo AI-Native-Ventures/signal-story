@@ -2579,7 +2579,7 @@
     },
     "merchant": {
       "label": "Merchant account",
-      "value": "Shared with Colony, ID ending {last4}"
+      "value": "Shared with Signal Story, ID ending {last4}"
     },
     "methods": {
       "card": "Card payments",
