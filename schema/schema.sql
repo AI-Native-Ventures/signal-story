@@ -5053,18 +5053,19 @@ CREATE TABLE ss_approval_stand_in (
     approval_id        UUID        PRIMARY KEY,
     stand_in_admin_id  UUID        NOT NULL REFERENCES ss_admins (id),
     handed_at          TIMESTAMPTZ NOT NULL,
-    auto_resolved_at   TIMESTAMPTZ
+    auto_resolved_at   TIMESTAMPTZ,
+    closed_at          TIMESTAMPTZ
 );
 
 CREATE INDEX ss_approval_stand_in_open_idx
-    ON ss_approval_stand_in (handed_at DESC) WHERE auto_resolved_at IS NULL;
+    ON ss_approval_stand_in (handed_at DESC) WHERE closed_at IS NULL;
 
 CREATE TABLE ss_stand_in_runs (
     id        BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind      TEXT        NOT NULL CHECK (kind IN ('daily_list', 'posts')),
     due_on    DATE        NOT NULL,
     outcome   TEXT        NOT NULL CHECK (outcome IN ('auto_approved', 'held_changed', 'held_setting',
-                                                      'held_no_stand_in')),
+                                                      'held_no_stand_in', 'person_approved')),
     at        TIMESTAMPTZ NOT NULL,
     UNIQUE (kind, due_on)
 );

@@ -18,7 +18,7 @@ pub struct RunRow {
     pub kind: String,
     /// The day the rule was due (Johannesburg calendar day).
     pub due_on: NaiveDate,
-    /// `auto_approved`, `held_changed`, `held_setting` or `held_no_stand_in`.
+    /// `auto_approved`, `held_changed`, `held_setting`, `held_no_stand_in` or `person_approved`.
     pub outcome: String,
     /// When the run was decided.
     pub at: DateTime<Utc>,
@@ -92,14 +92,14 @@ pub async fn hand_off(
     .await
 }
 
-/// Note that a stand-in rule decided an approval that had been handed over.
+/// Note that a stand-in rule decided an approval that had been handed over (it is closed too).
 pub async fn mark_auto_resolved(
     conn: &mut PgConnection,
     approval_id: Uuid,
     at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE ss_approval_stand_in SET auto_resolved_at = $2 \
+        "UPDATE ss_approval_stand_in SET auto_resolved_at = $2, closed_at = coalesce(closed_at, $2) \
          WHERE approval_id = $1 AND auto_resolved_at IS NULL",
     )
     .bind(approval_id)
@@ -120,23 +120,51 @@ pub struct HandoffRow {
     pub handed_at: DateTime<Utc>,
     /// When a rule decided it on its own, if one did.
     pub auto_resolved_at: Option<DateTime<Utc>>,
+    /// When it stopped being open (decided by a rule or a person), if it has.
+    pub closed_at: Option<DateTime<Utc>>,
 }
 
 /// Every hand-over, oldest first (small: a few hundred a year).
 pub async fn handoffs(conn: &mut PgConnection) -> Result<Vec<HandoffRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT approval_id, stand_in_admin_id, handed_at, auto_resolved_at \
+        "SELECT approval_id, stand_in_admin_id, handed_at, auto_resolved_at, closed_at \
          FROM ss_approval_stand_in ORDER BY handed_at, approval_id",
     )
     .fetch_all(&mut *conn)
     .await
 }
 
-/// How many approvals are handed over and not yet decided by a rule.
-pub async fn open_handoff_count(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT count(*) FROM ss_approval_stand_in WHERE auto_resolved_at IS NULL")
-        .fetch_one(&mut *conn)
-        .await
+/// The oldest handed-over approvals not yet known to be closed, at most `limit` (the partial index
+/// on `handed_at` where `closed_at IS NULL`). The owning phase says which of them are still open.
+pub async fn open_handoff_ids(
+    conn: &mut PgConnection,
+    limit: i64,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT approval_id FROM ss_approval_stand_in WHERE closed_at IS NULL \
+         ORDER BY handed_at LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(&mut *conn)
+    .await
+}
+
+/// Close these hand-overs: the approvals are no longer open. Set based; ids already closed are left
+/// alone. Returns how many were closed.
+pub async fn close_handoffs(
+    conn: &mut PgConnection,
+    approval_ids: &[Uuid],
+    at: DateTime<Utc>,
+) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query(
+        "UPDATE ss_approval_stand_in SET closed_at = $2 \
+         WHERE approval_id = ANY($1) AND closed_at IS NULL",
+    )
+    .bind(approval_ids)
+    .bind(at)
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// An admin as the stand-in check needs them.

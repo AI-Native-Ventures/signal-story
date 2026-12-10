@@ -18,9 +18,10 @@ use ss_p6_rules::standin::Category;
 use uuid::Uuid;
 
 use super::standin::{
-    tick, ApproveOutcome, ApproveRequest, ListSnapshot, OpenApproval, PostsSnapshot, StandInPort,
-    TickError, TickReport,
+    step, tick, ApproveOutcome, ApproveRequest, ListSnapshot, Next, OpenApproval, PostsSnapshot,
+    StandInPort, Streak, TickError, TickReport,
 };
+use super::Wiring;
 use crate::ss::activity::Actor;
 use crate::ss::settings;
 use crate::ss::test_support::{TestAdmin, TestApp, TestResponse};
@@ -46,6 +47,15 @@ struct PortState {
     open: Vec<OpenApproval>,
     approvals_made: Vec<Uuid>,
     fail_next_approve: bool,
+    /// Every read of open approvals fails (a port that is down).
+    fail_open: bool,
+    /// How many approvals `open_approvals` returns at most (the real port's cap).
+    open_limit: usize,
+    /// How many times the list, and the posts, were read.
+    list_reads: usize,
+    posts_reads: usize,
+    /// Run once, at the next `approve_as_system`, before it decides: a person approving in between.
+    person_first: Option<Uuid>,
 }
 
 /// Stands in for the phases that own the list, the posts and the approvals. Deciding is atomic
@@ -54,6 +64,33 @@ struct PortState {
 struct FakePort(Arc<Mutex<PortState>>);
 
 impl FakePort {
+    fn new() -> Self {
+        let port = Self::default();
+        port.0.lock().unwrap().open_limit = 500;
+        port
+    }
+
+    fn list_reads(&self) -> usize {
+        self.0.lock().unwrap().list_reads
+    }
+
+    fn posts_reads(&self) -> usize {
+        self.0.lock().unwrap().posts_reads
+    }
+
+    fn set_open_limit(&self, limit: usize) {
+        self.0.lock().unwrap().open_limit = limit;
+    }
+
+    fn fail_open(&self, on: bool) {
+        self.0.lock().unwrap().fail_open = on;
+    }
+
+    /// A person approves `id` between the tick reading the state and deciding.
+    fn person_approves_during_the_next_tick(&self, id: Uuid) {
+        self.0.lock().unwrap().person_first = Some(id);
+    }
+
     fn approvals_made(&self) -> usize {
         self.0.lock().unwrap().approvals_made.len()
     }
@@ -94,6 +131,7 @@ impl FakePort {
             return 409;
         }
         state.approvals_made.push(id);
+        state.open.retain(|a| a.id != id);
         for (_, snap) in state.list.iter_mut() {
             if snap.approval_id == id {
                 snap.approved = true;
@@ -112,17 +150,36 @@ impl FakePort {
 impl StandInPort for FakePort {
     async fn open_approvals(
         &self,
-        _conn: &mut PgConnection,
+        conn: &mut PgConnection,
         opened_before: DateTime<Utc>,
     ) -> anyhow::Result<Vec<OpenApproval>> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
+        // The contract: leave out what is already handed over, then cap.
+        let handed: Vec<Uuid> = sqlx::query_scalar("SELECT approval_id FROM ss_approval_stand_in")
+            .fetch_all(&mut *conn)
+            .await?;
+        let state = self.0.lock().unwrap();
+        if state.fail_open {
+            anyhow::bail!("the approvals could not be read");
+        }
+        Ok(state
             .open
             .iter()
-            .filter(|a| a.opened_at <= opened_before)
+            .filter(|a| a.opened_at <= opened_before && !handed.contains(&a.id))
+            .take(state.open_limit)
             .cloned()
+            .collect())
+    }
+
+    async fn still_open(
+        &self,
+        _conn: &mut PgConnection,
+        approval_ids: &[Uuid],
+    ) -> anyhow::Result<Vec<Uuid>> {
+        let state = self.0.lock().unwrap();
+        Ok(approval_ids
+            .iter()
+            .copied()
+            .filter(|id| state.open.iter().any(|a| a.id == *id))
             .collect())
     }
 
@@ -131,6 +188,7 @@ impl StandInPort for FakePort {
         _conn: &mut PgConnection,
         date: NaiveDate,
     ) -> anyhow::Result<Option<ListSnapshot>> {
+        self.0.lock().unwrap().list_reads += 1;
         Ok(self
             .0
             .lock()
@@ -146,6 +204,7 @@ impl StandInPort for FakePort {
         _conn: &mut PgConnection,
         due_on: NaiveDate,
     ) -> anyhow::Result<Option<PostsSnapshot>> {
+        self.0.lock().unwrap().posts_reads += 1;
         Ok(self
             .0
             .lock()
@@ -161,6 +220,10 @@ impl StandInPort for FakePort {
         _conn: &mut PgConnection,
         request: ApproveRequest,
     ) -> anyhow::Result<ApproveOutcome> {
+        let interleaved = self.0.lock().unwrap().person_first.take();
+        if let Some(id) = interleaved {
+            self.person_approves(id);
+        }
         let mut state = self.0.lock().unwrap();
         if state.fail_next_approve {
             state.fail_next_approve = false;
@@ -194,8 +257,11 @@ struct S {
 
 impl S {
     async fn with_clock(now: &str) -> Self {
-        let app = TestApp::new().await;
-        let port = FakePort::default();
+        let port = FakePort::new();
+        let app = TestApp::with_wiring(
+            Wiring::system().with_standin_port(Arc::new(port.clone()) as Arc<dyn StandInPort>),
+        )
+        .await;
         let list_approval = Uuid::new_v4();
         port.put_list(
             "2026-12-10",
@@ -243,6 +309,14 @@ impl S {
 
     async fn try_tick(&self) -> Result<TickReport, TickError> {
         tick(&self.app.db.app, &self.port, self.clock.as_ref()).await
+    }
+
+    /// A second relay machine: the same database and port, its own clock set to the same time.
+    fn second_machine(&self) -> S2<'_> {
+        S2 {
+            s: self,
+            clock: FixedClock(Mutex::new(*self.clock.0.lock().unwrap())),
+        }
     }
 
     async fn run(&self, kind: &str) -> Option<String> {
@@ -300,8 +374,11 @@ async fn untouched_list_goes_at_0800_exactly_once() {
     );
     assert_eq!(t.run("daily_list").await.as_deref(), Some("auto_approved"));
     assert_eq!(t.tick().await.auto_approved, 0);
-    let (a, b) = tokio::join!(t.tick(), t.tick());
-    let _ = (a, b);
+    // Two machines tick at the same moment, after the day already has its run: neither approves.
+    let other = t.second_machine();
+    let (a, b) = tokio::join!(t.try_tick(), other.try_tick());
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(a.auto_approved + b.auto_approved, 0);
     assert_eq!(t.port.approvals_made(), 1);
     assert_eq!(t.runs().await, 1);
 }
@@ -747,4 +824,252 @@ async fn a_day_is_claimed_once() {
     .await
     .unwrap();
     assert_eq!(kept, "auto_approved", "the second claim changed nothing");
+}
+
+impl S {
+    /// What the People screen says is still open among the approvals handed to the stand-in.
+    async fn open_handed_over(&self) -> i64 {
+        let res = self
+            .app
+            .as_admin(&self.app.owner_admin)
+            .get("/api/ss/standin")
+            .await;
+        assert_eq!(res.status(), 200, "{}", res.text());
+        res.json()["handedOver"]["open"].as_i64().expect("a count")
+    }
+}
+
+/// Guard: the handed-over count falls when a person decides a handed-over approval by hand.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn handed_over_count_falls_when_a_person_decides_one() {
+    let (t, _naledi) = S::with_clock("2026-12-10T03:00:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    let now = at("2026-12-10T03:00:00Z");
+    let ids: Vec<Uuid> = (0..3)
+        .map(|_| {
+            t.port.open(
+                "review_reply",
+                Category::General,
+                now - Duration::minutes(300),
+            )
+        })
+        .collect();
+    assert_eq!(t.tick().await.handed_off, 3);
+    assert_eq!(t.open_handed_over().await, 3);
+    assert_eq!(t.port.person_approves(ids[0]), 200);
+    assert_eq!(t.open_handed_over().await, 2);
+    // A tick notices too (the row is closed), and nothing is handed over twice.
+    let closed = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM ss_approval_stand_in WHERE closed_at IS NOT NULL",
+        )
+        .fetch_one(&t.app.db.owner)
+        .await
+        .unwrap()
+    };
+    assert_eq!(closed().await, 0);
+    assert_eq!(t.tick().await.handed_off, 0);
+    assert_eq!(closed().await, 1);
+    assert_eq!(t.open_handed_over().await, 2);
+    assert_eq!(t.port.person_approves(ids[1]), 200);
+    assert_eq!(t.port.person_approves(ids[2]), 200);
+    assert_eq!(t.open_handed_over().await, 0);
+}
+
+/// A second machine ticking against the same database.
+struct S2<'a> {
+    s: &'a S,
+    clock: FixedClock,
+}
+
+impl S2<'_> {
+    async fn try_tick(&self) -> Result<TickReport, TickError> {
+        tick(&self.s.app.db.app, &self.s.port, &self.clock).await
+    }
+}
+
+/// Guard: a person approves the list after the tick read it and before the tick decides: the rule
+/// loses cleanly (nothing approved twice, no run kept), and the next tick records the day as taken.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_person_approving_between_the_read_and_the_decision_wins() {
+    let (t, _naledi) = S::with_clock("2026-12-10T06:00:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    let lines = t.app.db.activity_count().await;
+    t.port.person_approves_during_the_next_tick(t.list_approval);
+    let report = t.tick().await;
+    assert_eq!((report.auto_approved, report.skipped), (0, 1));
+    assert_eq!(t.port.approvals_made(), 1, "only the person's approval");
+    assert_eq!(t.runs().await, 0, "the lost claim was rolled back");
+    assert_eq!(
+        t.app.db.activity_count().await,
+        lines,
+        "the rule wrote no line"
+    );
+    // The next tick sees it approved and keeps the day as person_approved.
+    let report = t.tick().await;
+    assert_eq!((report.auto_approved, report.skipped), (0, 1));
+    assert_eq!(
+        t.run("daily_list").await.as_deref(),
+        Some("person_approved")
+    );
+    assert_eq!(t.port.approvals_made(), 1);
+}
+
+/// Guard: a person approved first: the day is kept as `person_approved` and the rest of the day does
+/// not read the list again.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_day_a_person_approved_costs_no_more_reads() {
+    let (t, _naledi) = S::with_clock("2026-12-10T06:00:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    assert_eq!(t.port.person_approves(t.list_approval), 200);
+    t.tick().await;
+    assert_eq!(
+        t.run("daily_list").await.as_deref(),
+        Some("person_approved")
+    );
+    let reads = t.port.list_reads();
+    assert_eq!(reads, 1);
+    for minute in 1..=5 {
+        t.set_clock(&format!("2026-12-10T06:0{minute}:00Z"));
+        assert_eq!(t.tick().await, TickReport::default());
+    }
+    assert_eq!(t.port.list_reads(), reads, "no more reads for the day");
+    assert_eq!(t.port.approvals_made(), 1);
+}
+
+/// Guard: the posts are due from the shared deadline rule: not a minute early, on the right weekday,
+/// and a week a person approved is not read again.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn posts_follow_the_shared_deadline_and_a_taken_day_is_not_read_again() {
+    // 2026-12-13 is a Sunday. 17:59 UTC is 19:59 in Johannesburg.
+    let (t, _naledi) = S::with_clock("2026-12-13T17:59:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    let posts = Uuid::new_v4();
+    t.port.put_posts(
+        "2026-12-13",
+        ListSnapshot {
+            approval_id: posts,
+            approved: false,
+            written_at: at("2026-12-12T10:00:00Z"),
+            admin_edit_at: None,
+            stop_list_change_at: None,
+            client_change_at: None,
+        },
+    );
+    t.tick().await;
+    assert_eq!(t.port.posts_reads(), 0, "a minute early: not read at all");
+    assert_eq!(t.runs().await, 0);
+    t.port.person_approves(posts);
+    t.set_clock("2026-12-13T18:00:00Z");
+    t.tick().await;
+    assert_eq!(t.run("posts").await.as_deref(), Some("person_approved"));
+    let reads = t.port.posts_reads();
+    assert_eq!(reads, 1);
+    t.set_clock("2026-12-13T19:00:00Z");
+    t.tick().await;
+    assert_eq!(t.port.posts_reads(), reads);
+}
+
+/// Guard: more than the port's cap of handed-over approvals cannot hide a newer one.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn old_handed_over_approvals_cannot_stall_the_hand_over() {
+    let (t, _naledi) = S::with_clock("2026-12-10T03:00:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    t.port.set_open_limit(2);
+    let now = at("2026-12-10T03:00:00Z");
+    let old: Vec<Uuid> = (0..2)
+        .map(|n| {
+            t.port.open(
+                "review_reply",
+                Category::General,
+                now - Duration::minutes(600 - n),
+            )
+        })
+        .collect();
+    assert_eq!(t.tick().await.handed_off, 2);
+    let newer = t.port.open(
+        "review_reply",
+        Category::General,
+        now - Duration::minutes(300),
+    );
+    // The two old ones are still open and are the oldest: before the fix they filled the cap.
+    assert_eq!(t.tick().await.handed_off, 1);
+    let handed: Vec<Uuid> = t.handoffs().await.into_iter().map(|(id, _)| id).collect();
+    assert!(handed.contains(&newer));
+    assert!(old.iter().all(|id| handed.contains(id)));
+}
+
+/// Guard: a tick that keeps failing backs off, raises one alert line after three in a row, and starts
+/// over after a success.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_tick_that_keeps_failing_backs_off_and_alerts_once() {
+    let (t, _naledi) = S::with_clock("2026-12-10T03:00:00Z")
+        .await
+        .with_stand_in(Role::RunTheDay)
+        .await;
+    t.port.fail_open(true);
+    let mut streak = Streak::default();
+    let mut waits = Vec::new();
+    let before = t.app.db.activity_count().await;
+    for _ in 0..5 {
+        waits.push(step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut streak).await);
+    }
+    let minutes: Vec<u64> = waits.iter().map(|w| w.as_secs() / 60).collect();
+    assert_eq!(minutes, [1, 2, 4, 8, 16]);
+    let lines = t.app.db.activity_count().await - before;
+    assert_eq!(lines, 1, "one alert for the whole run of failures");
+    let line = t.app.db.last_activity().await;
+    assert_eq!(line.action, "standin.failing");
+    assert_eq!(line.actor_kind, "system");
+    assert_eq!(line.details["failures"], 3);
+    // A success starts it over; a later run of failures alerts again.
+    t.port.fail_open(false);
+    assert_eq!(
+        step(&t.app.db.app, &t.port, t.clock.as_ref(), &mut streak).await,
+        std::time::Duration::from_secs(60)
+    );
+    assert_eq!(streak.failures(), 0);
+}
+
+/// The pacing rule on its own: 1, 2, 4, 8, 16, 16 minutes, one alert at the third failure.
+#[test]
+fn the_streak_backs_off_to_sixteen_minutes_and_alerts_at_the_third_failure() {
+    let mut streak = Streak::default();
+    let seen: Vec<(u64, bool)> = (0..7)
+        .map(|_| {
+            let Next { wait, alert } = streak.record(false);
+            (wait.as_secs() / 60, alert)
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (1, false),
+            (2, false),
+            (4, true),
+            (8, false),
+            (16, false),
+            (16, false),
+            (16, false)
+        ]
+    );
+    let ok = streak.record(true);
+    assert_eq!((ok.wait.as_secs(), ok.alert), (60, false));
+    assert_eq!(streak.failures(), 0);
 }

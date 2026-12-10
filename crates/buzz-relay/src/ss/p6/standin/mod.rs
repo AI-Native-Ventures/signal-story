@@ -21,9 +21,11 @@ pub mod validate;
 use axum::Router;
 use sqlx::PgPool;
 
+use super::Wiring;
+
 pub use engine::{
-    tick, ApproveOutcome, ApproveRequest, ListSnapshot, OpenApproval, PostsSnapshot, StandInPort,
-    TickError, TickReport,
+    step, tick, ApproveOutcome, ApproveRequest, ListSnapshot, Next, OpenApproval, PostsSnapshot,
+    StandInPort, Streak, TickError, TickReport,
 };
 
 /// The activity action written when a stand-in rule approves something on its own.
@@ -31,7 +33,10 @@ pub const ACTION_AUTO_APPROVED: &str = "standin.auto_approved";
 /// The activity action written when an approval is handed to the stand-in.
 pub const ACTION_HANDED_OFF: &str = "standin.handed_off";
 
+/// The activity action written once when the tick keeps failing.
+pub const ACTION_FAILING: &str = "standin.failing";
+
 /// The admin routes of this area.
-pub fn routes(pool: PgPool) -> Router {
-    api::router(pool)
+pub fn routes(pool: PgPool, wiring: &Wiring) -> Router {
+    api::router(pool, wiring.standin_port.clone())
 }
