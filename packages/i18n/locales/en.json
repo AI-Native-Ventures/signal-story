@@ -1893,5 +1893,26 @@
       "title": "A person for support"
     },
     "title": "Commission and billing"
+  },
+  "settingsGuide": {
+    "guide": {
+      "addTopic": "Add a topic",
+      "edit": "Edit",
+      "opensFrom": "Opens from",
+      "reread": "Ask them to read again when a topic changes",
+      "title": "Guide inside their app",
+      "topic": "Topic",
+      "walkThrough": "Walk them through each screen the first time"
+    },
+    "title": "Training and guide",
+    "training": {
+      "addLesson": "Add a lesson",
+      "edit": "Edit",
+      "lesson": "Lesson, {minutes} minutes",
+      "mustPass": "Must pass",
+      "practice": "An agent plays the owner",
+      "quiz": "{questions} questions, pass at {passAt}",
+      "title": "Training before they start"
+    }
   }
 }
