@@ -22,6 +22,8 @@ pub mod replies;
 pub mod roles;
 /// Typed admin settings: the registry of keys, their kinds, ranges and defaults.
 pub mod settings;
+/// Phase 2 (getting clients) settings: sending, messages, discovery, pipeline, jobs, test mode.
+pub mod settings_p2;
 /// Phase 5 (entrepreneurs) settings, chained into the one registry in `settings`.
 pub mod settings_p5;
 /// Pipeline stage machine: which stage moves are allowed, move-on percent and stuck cards.

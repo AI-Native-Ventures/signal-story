@@ -198,6 +198,9 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
     if super::entrepreneurs::settings::def(def.key).is_some() {
         return None;
     }
+    // Phase 2 keys other than the notice limits fall to the `_` arm below and get no permission
+    // here: they are changed through their own screen's routes (sending, messages settings), each
+    // with its own rules. `each_area_asks_for_its_own_permission` holds that line.
     match def.area() {
         "plans" | "billing" | "addons" | "refunds" | "business" => {
             Some(Permission::ChangePricesCommission)
@@ -386,10 +389,14 @@ mod tests {
         assert!(asks("support.answer_within_hours").is_some());
         assert_eq!(asks("support.pay_cents"), None);
         for def in registry::defs() {
-            if buzz_core::ss::settings_p5::defs()
+            let closed_to_this_route = buzz_core::ss::settings_p5::defs()
                 .iter()
                 .any(|own| own.key == def.key)
-            {
+                || (buzz_core::ss::settings_p2::defs()
+                    .iter()
+                    .any(|own| own.key == def.key)
+                    && def.area() != "notices");
+            if closed_to_this_route {
                 assert_eq!(permission_for(def), None, "{}", def.key);
             } else {
                 assert!(permission_for(def).is_some(), "{}", def.key);

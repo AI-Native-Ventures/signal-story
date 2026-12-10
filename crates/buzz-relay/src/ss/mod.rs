@@ -40,6 +40,8 @@ pub mod roster;
 pub mod session;
 /// Typed, versioned settings: read, change (with an activity line) and the HTTP routes.
 pub mod settings;
+/// The Sending numbers and Messages settings screens: window, gap, numbers, stop words.
+pub mod settings_messaging;
 /// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
 pub mod socket_guard;
 /// The stop list: the numbers we never message, one list for every path (ruling R8).
@@ -67,6 +69,8 @@ mod p2_schema_postgres_tests;
 mod p2_seed;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
+#[cfg(test)]
+mod settings_messaging_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]
