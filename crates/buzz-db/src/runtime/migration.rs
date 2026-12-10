@@ -2665,6 +2665,19 @@ mod postgres_tests {
                  or the parity check below proves nothing"
             );
         }
+        // pgschema re-emits trigger function bodies without the `public.` qualifier. Those bodies
+        // are accepted as equal, but only these: audit_log_refuse_change() pins its search_path
+        // (the reconcile script asserts it), so an unqualified `communities` resolves to the same
+        // table. Any other function that differs only by the qualifier would be a new case to
+        // review, so the list is exact.
+        assert_eq!(
+            super::super::schema_catalog::qualifier_only_bodies(
+                &desired_catalog,
+                &migrated_catalog
+            ),
+            vec!["audit_log_refuse_change()".to_owned()],
+            "function bodies that differ only by the public. qualifier"
+        );
         let found = super::super::schema_catalog::differences(&desired_catalog, &migrated_catalog);
         // A maintainer who has fixed or accepted drift regenerates the known-drift file with the
         // command in its header (BUZZ_SCHEMA_PARITY_WRITE_KNOWN_DRIFT=<path>), then reviews the

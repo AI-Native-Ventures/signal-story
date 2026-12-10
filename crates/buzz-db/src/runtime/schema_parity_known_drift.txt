@@ -14,26 +14,26 @@
 # NIP-RS and Buzz mesh event guards: five guard and purge functions, their bodies, their triggers on
 # events and event_mentions, and the EXECUTE grants that follow from the functions existing. The
 # migrations create them; schema.sql never gained them.
-function	guard_event_mention_live()	-	6755d0a4891632e8
-function	guard_nip_rs_hard_delete()	-	6755d0a4891632e8
-function	guard_nip_rs_watermark()	-	6755d0a4891632e8
-function	purge_soft_deleted_buzz_mesh_status()	-	6755d0a4891632e8
-function	purge_soft_deleted_nip_rs()	-	6755d0a4891632e8
+function	guard_event_mention_live()	-	97ef62e0f1a59210
+function	guard_nip_rs_hard_delete()	-	97ef62e0f1a59210
+function	guard_nip_rs_watermark()	-	97ef62e0f1a59210
+function	purge_soft_deleted_buzz_mesh_status()	-	97ef62e0f1a59210
+function	purge_soft_deleted_nip_rs()	-	97ef62e0f1a59210
 function_body	guard_event_mention_live()	-	989be15176987ceb
 function_body	guard_nip_rs_hard_delete()	-	8a5a57d5b030c3dd
 function_body	guard_nip_rs_watermark()	-	ef0c6fa34e9a052d
 function_body	purge_soft_deleted_buzz_mesh_status()	-	12c7b5c11c39479d
 function_body	purge_soft_deleted_nip_rs()	-	7aa942b8430d3a4e
+grant	function:guard_event_mention_live():<owner>	-	daea414285e66184
 grant	function:guard_event_mention_live():PUBLIC	-	daea414285e66184
-grant	function:guard_event_mention_live():buzz	-	daea414285e66184
+grant	function:guard_nip_rs_hard_delete():<owner>	-	daea414285e66184
 grant	function:guard_nip_rs_hard_delete():PUBLIC	-	daea414285e66184
-grant	function:guard_nip_rs_hard_delete():buzz	-	daea414285e66184
+grant	function:guard_nip_rs_watermark():<owner>	-	daea414285e66184
 grant	function:guard_nip_rs_watermark():PUBLIC	-	daea414285e66184
-grant	function:guard_nip_rs_watermark():buzz	-	daea414285e66184
+grant	function:purge_soft_deleted_buzz_mesh_status():<owner>	-	daea414285e66184
 grant	function:purge_soft_deleted_buzz_mesh_status():PUBLIC	-	daea414285e66184
-grant	function:purge_soft_deleted_buzz_mesh_status():buzz	-	daea414285e66184
+grant	function:purge_soft_deleted_nip_rs():<owner>	-	daea414285e66184
 grant	function:purge_soft_deleted_nip_rs():PUBLIC	-	daea414285e66184
-grant	function:purge_soft_deleted_nip_rs():buzz	-	daea414285e66184
 trigger	event_mentions.trg_event_mentions_require_live_event	-	053002f61243a172
 trigger	events.trg_events_guard_nip_rs_hard_delete	-	d4eaec03287f936e
 trigger	events.trg_events_nip_rs_watermark	-	77bc70b02ae79d96

@@ -18,8 +18,9 @@
 //!   are the NOT NULL constraints PostgreSQL 18 lists (nullability is compared on the column)
 //! - `index` (full definition and `indoption`), `view` (definition), `statistics`
 //! - `function` (signature, result, language, security definer, volatility, parallel safety,
-//!   strictness, owner and `proconfig`) and `function_body` (the source with whitespace
-//!   collapsed and the `public.` qualifier removed, which pgschema drops)
+//!   strictness, owner and `proconfig`) and `function_body` (the source with whitespace collapsed
+//!   outside string literals, quoted identifiers and dollar-quoted text, which stay byte-exact; see
+//!   [`normalise_body`])
 //! - `trigger` (full definition and enabled state), `policy` (row-level security policies)
 //! - `grant` (table, view and sequence privileges, column privileges, function privileges, the
 //!   schema's privileges and the default privileges, one line per grantee)
@@ -28,6 +29,11 @@
 //!
 //! The snapshot does not compare comments, ownership of the schema itself, or the data of any
 //! other table.
+//!
+//! The snapshot is independent of the role that ran the migrations: wherever a catalog names the
+//! connecting role (an owner, a grantee, a default-privilege role) it is shown as `<owner>`, so the
+//! test does not need a role named `buzz`. It does need a role that can create databases and roles
+//! (a superuser in CI), because it builds two probe databases and creates `ss_app` when absent.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,7 +81,7 @@ SELECT c.relname,
 const TABLES: &str = "\
 SELECT c.relname,
        concat_ws(' ', 'kind=' || c.relkind::text, 'persistence=' || c.relpersistence::text,
-                 'owner=' || pg_get_userbyid(c.relowner),
+                 'owner=' || ROLE(c.relowner),
                  'rls=' || c.relrowsecurity::text || '/' || c.relforcerowsecurity::text,
                  'replident=' || c.relreplident::text,
                  'options=' || coalesce(c.reloptions::text, '-'),
@@ -148,7 +154,7 @@ SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
                  'lang=' || l.lanname, 'secdef=' || p.prosecdef::text,
                  'volatility=' || p.provolatile::text, 'parallel=' || p.proparallel::text,
                  'strict=' || p.proisstrict::text, 'leakproof=' || p.proleakproof::text,
-                 'owner=' || pg_get_userbyid(p.proowner),
+                 'owner=' || ROLE(p.proowner),
                  'config=' || coalesce(p.proconfig::text, '-'))
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -157,9 +163,10 @@ SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
                       AND d.objid = p.oid AND d.deptype = 'e')";
 
+/// The raw source of each function; [`snapshot`] normalises it with [`normalise_body`].
 const FUNCTION_BODIES: &str = "\
 SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
-       trim(regexp_replace(replace(coalesce(p.prosrc, ''), 'public.', ''), '\\s+', ' ', 'g'))
+       coalesce(p.prosrc, '')
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
  WHERE n.nspname = 'public'
@@ -177,7 +184,7 @@ const POLICIES: &str = "\
 SELECT c.relname || '.' || p.polname,
        concat_ws(' ', 'cmd=' || p.polcmd::text, 'permissive=' || p.polpermissive::text,
                  'roles=' || coalesce((SELECT string_agg(
-                         CASE WHEN r = 0 THEN 'public' ELSE pg_get_userbyid(r) END, ',' ORDER BY r)
+                         CASE WHEN r = 0 THEN 'public' ELSE ROLE(r) END, ',' ORDER BY r)
                        FROM unnest(p.polroles) AS r), '-'),
                  'using=' || coalesce(pg_get_expr(p.polqual, p.polrelid), '-'),
                  'check=' || coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '-'))
@@ -191,7 +198,7 @@ SELECT c.relname || '.' || p.polname,
 /// was rewritten to the same thing.
 const GRANTS: &str = "\
 SELECT 'relation:' || c.relname || ':' || CASE WHEN x.grantee = 0 THEN 'PUBLIC'
-                                              ELSE pg_get_userbyid(x.grantee) END,
+                                              ELSE ROLE(x.grantee) END,
        string_agg(x.privilege_type || CASE WHEN x.is_grantable THEN '*' ELSE '' END, ','
                   ORDER BY x.privilege_type)
   FROM pg_class c
@@ -202,7 +209,7 @@ SELECT 'relation:' || c.relname || ':' || CASE WHEN x.grantee = 0 THEN 'PUBLIC'
  GROUP BY c.relname, x.grantee
 UNION ALL
 SELECT 'column:' || c.relname || '.' || a.attname || ':' || CASE WHEN x.grantee = 0 THEN 'PUBLIC'
-                                                                ELSE pg_get_userbyid(x.grantee) END,
+                                                                ELSE ROLE(x.grantee) END,
        string_agg(x.privilege_type || CASE WHEN x.is_grantable THEN '*' ELSE '' END, ','
                   ORDER BY x.privilege_type)
   FROM pg_attribute a
@@ -213,7 +220,7 @@ SELECT 'column:' || c.relname || '.' || a.attname || ':' || CASE WHEN x.grantee 
  GROUP BY c.relname, a.attname, x.grantee
 UNION ALL
 SELECT 'function:' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || '):'
-           || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END,
+           || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE ROLE(x.grantee) END,
        string_agg(x.privilege_type || CASE WHEN x.is_grantable THEN '*' ELSE '' END, ','
                   ORDER BY x.privilege_type)
   FROM pg_proc p
@@ -224,7 +231,7 @@ SELECT 'function:' || p.proname || '(' || pg_get_function_identity_arguments(p.o
                       AND d.objid = p.oid AND d.deptype = 'e')
  GROUP BY p.oid, p.proname, x.grantee
 UNION ALL
-SELECT 'schema:public:' || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END,
+SELECT 'schema:public:' || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE ROLE(x.grantee) END,
        string_agg(x.privilege_type || CASE WHEN x.is_grantable THEN '*' ELSE '' END, ','
                   ORDER BY x.privilege_type)
   FROM pg_namespace n
@@ -232,9 +239,9 @@ SELECT 'schema:public:' || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_use
  WHERE n.nspname = 'public'
  GROUP BY x.grantee
 UNION ALL
-SELECT 'default:' || pg_get_userbyid(d.defaclrole) || ':' || d.defaclobjtype::text || ':'
+SELECT 'default:' || ROLE(d.defaclrole) || ':' || d.defaclobjtype::text || ':'
            || coalesce(d.defaclnamespace::regnamespace::text, 'all-schemas') || ':'
-           || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END,
+           || CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE ROLE(x.grantee) END,
        string_agg(x.privilege_type || CASE WHEN x.is_grantable THEN '*' ELSE '' END, ','
                   ORDER BY x.privilege_type)
   FROM pg_default_acl d
@@ -274,7 +281,8 @@ const PARTITION_NAMES: &str = "events_p(_past|_future|[0-9]{4}_[0-9]{2})";
 /// Read the catalog of `pool` into a [`Snapshot`].
 pub(crate) async fn snapshot(pool: &PgPool) -> Snapshot {
     let mut out = Snapshot::new();
-    for (category, sql) in CATEGORIES {
+    for (category, template) in CATEGORIES {
+        let sql = expand_roles(template);
         // Two normalisations, applied to every category: the monthly `events` partitions
         // are folded into one name (they are created on a schedule, and each carries the same
         // definitions), and the migration ledger `_sqlx_migrations` is left out (only the
@@ -292,6 +300,11 @@ pub(crate) async fn snapshot(pool: &PgPool) -> Snapshot {
             .await
             .unwrap_or_else(|error| panic!("read the {category} catalog: {error}"));
         for (object, definition) in rows {
+            let definition = if category == "function_body" {
+                normalise_body(&definition)
+            } else {
+                definition
+            };
             let previous = out.insert((category.to_owned(), object.clone()), definition);
             assert!(
                 previous.is_none(),
@@ -300,6 +313,221 @@ pub(crate) async fn snapshot(pool: &PgPool) -> Snapshot {
         }
     }
     out
+}
+
+/// Replace every `ROLE(<oid expression>)` in `sql` with SQL that names the role, except that the
+/// connecting role (the one that ran the migrations and owns every object) is shown as `<owner>`.
+/// This keeps the snapshot, and the hashes in the known-drift file, independent of the role name.
+fn expand_roles(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 256);
+    let mut rest = sql;
+    while let Some(start) = rest.find("ROLE(") {
+        out.push_str(&rest[..start]);
+        let args_start = start + "ROLE(".len();
+        let mut depth = 1usize;
+        let mut end = args_start;
+        for (offset, c) in rest[args_start..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = args_start + offset;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(depth == 0, "unbalanced ROLE( in a catalog query");
+        let oid = &rest[args_start..end];
+        out.push_str(&format!(
+            "(CASE WHEN ({oid}) = (SELECT rl.oid FROM pg_roles rl WHERE rl.rolname = current_user) \
+             THEN '<owner>' ELSE pg_get_userbyid({oid}) END)"
+        ));
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Normalise a function body for comparison: whitespace outside string literals, quoted
+/// identifiers and dollar-quoted text collapses to one space (and the ends are trimmed), and
+/// nothing else changes. The contents of `'...'` (including `E'...'` with backslash escapes),
+/// `"..."` and `$tag$...$tag$` stay byte-exact, so a changed message, pattern or setting name is a
+/// difference. Comments stay (their whitespace collapses like code) and an apostrophe inside a
+/// comment does not open a literal. The `public.` qualifier is NOT removed: the two builds'
+/// bodies are compared as written.
+pub(crate) fn normalise_body(source: &str) -> String {
+    normalise_body_with(source, false)
+}
+
+/// True when `chars[i..]` starts a `public.` qualifier: not part of a longer identifier or a
+/// qualified name.
+fn at_public_qualifier(chars: &[char], i: usize) -> bool {
+    let word: Vec<char> = "public.".chars().collect();
+    i + word.len() <= chars.len()
+        && chars[i..i + word.len()]
+            .iter()
+            .zip(&word)
+            .all(|(a, b)| a.to_ascii_lowercase() == *b)
+        && (i == 0 || !(chars[i - 1].is_alphanumeric() || matches!(chars[i - 1], '_' | '.' | '$')))
+}
+
+/// [`normalise_body`], optionally also removing the `public.` qualifier from code and comments
+/// (never from literals, quoted identifiers or dollar-quoted text).
+fn normalise_body_with(source: &str, strip_public: bool) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut pending_space = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() {
+            pending_space = true;
+            i += 1;
+            continue;
+        }
+        if pending_space && !out.is_empty() {
+            out.push(' ');
+        }
+        pending_space = false;
+        let next = chars.get(i + 1).copied();
+        match c {
+            '-' if next == Some('-') => {
+                // Line comment: whitespace collapses, the newline ends it.
+                while i < chars.len() && chars[i] != '\n' {
+                    if strip_public && at_public_qualifier(&chars, i) {
+                        i += "public.".len();
+                        continue;
+                    }
+                    if chars[i].is_whitespace() {
+                        if !out.ends_with(' ') {
+                            out.push(' ');
+                        }
+                    } else {
+                        out.push(chars[i]);
+                    }
+                    i += 1;
+                }
+                pending_space = true;
+            }
+            '/' if next == Some('*') => {
+                // Block comment: whitespace collapses.
+                out.push_str("/*");
+                i += 2;
+                while i < chars.len() {
+                    if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
+                        out.push_str("*/");
+                        i += 2;
+                        break;
+                    }
+                    if strip_public && at_public_qualifier(&chars, i) {
+                        i += "public.".len();
+                        continue;
+                    }
+                    if chars[i].is_whitespace() {
+                        if !out.ends_with(' ') {
+                            out.push(' ');
+                        }
+                    } else {
+                        out.push(chars[i]);
+                    }
+                    i += 1;
+                }
+            }
+            '\'' => {
+                // An E'...' string treats a backslash as an escape.
+                let escapes = i > 0
+                    && matches!(chars[i - 1], 'e' | 'E')
+                    && (i < 2 || !(chars[i - 2].is_alphanumeric() || chars[i - 2] == '_'));
+                out.push('\'');
+                i += 1;
+                while i < chars.len() {
+                    let ch = chars[i];
+                    out.push(ch);
+                    i += 1;
+                    if escapes && ch == '\\' && i < chars.len() {
+                        out.push(chars[i]);
+                        i += 1;
+                    } else if ch == '\'' {
+                        if chars.get(i) == Some(&'\'') {
+                            out.push('\'');
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+            '"' => {
+                out.push('"');
+                i += 1;
+                while i < chars.len() {
+                    let ch = chars[i];
+                    out.push(ch);
+                    i += 1;
+                    if ch == '"' {
+                        if chars.get(i) == Some(&'"') {
+                            out.push('"');
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+            '$' => {
+                // $tag$ ... $tag$ (the tag may be empty); $1 is a parameter, not a quote.
+                let mut j = i + 1;
+                while j < chars.len() && (chars[j].is_alphanumeric() || chars[j] == '_') {
+                    j += 1;
+                }
+                let is_tag = j < chars.len()
+                    && chars[j] == '$'
+                    && !chars.get(i + 1).is_some_and(|d| d.is_ascii_digit());
+                if is_tag {
+                    let tag: Vec<char> = chars[i..=j].to_vec();
+                    out.extend(&tag);
+                    let body_start = j + 1;
+                    let end = (body_start..chars.len())
+                        .find(|&k| chars[k..].starts_with(&tag[..]))
+                        .map_or(chars.len(), |k| k + tag.len());
+                    out.extend(&chars[body_start..end]);
+                    i = end;
+                } else {
+                    out.push('$');
+                    i += 1;
+                }
+            }
+            _ => {
+                if strip_public && at_public_qualifier(&chars, i) {
+                    i += "public.".len();
+                } else {
+                    out.push(c);
+                    i += 1;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Function bodies that differ between the builds only by the `public.` qualifier, which pgschema
+/// removes when it re-emits a body. They are accepted as equal, and the parity test asserts the
+/// exact list (see `ACCEPTED_QUALIFIER_ONLY`) so no other function can hide behind this.
+pub(crate) fn qualifier_only_bodies(desired: &Snapshot, migrated: &Snapshot) -> Vec<String> {
+    migrated
+        .iter()
+        .filter(|((category, _), _)| category == "function_body")
+        .filter_map(|(key, migrated_body)| {
+            let desired_body = desired.get(key)?;
+            (desired_body != migrated_body
+                && normalise_body_with(desired_body, true)
+                    == normalise_body_with(migrated_body, true))
+            .then(|| key.1.clone())
+        })
+        .collect()
 }
 
 /// Where two long strings first differ, with a little context from each side.
@@ -356,7 +584,11 @@ pub(crate) struct Difference {
 /// Empty means they match.
 pub(crate) fn differences(desired: &Snapshot, migrated: &Snapshot) -> Vec<Difference> {
     let mut found = Vec::new();
+    let qualifier_only = qualifier_only_bodies(desired, migrated);
     for (key, migrated_definition) in migrated {
+        if key.0 == "function_body" && qualifier_only.contains(&key.1) {
+            continue;
+        }
         let line = match desired.get(key) {
             None => format!(
                 "MISSING from the pgschema build: {} {} = {}",
@@ -897,5 +1129,91 @@ mod tests {
         // Regenerating from the same differences gives the same text.
         assert_eq!(render_known_drift(&found), text);
         assert_eq!(judge(&found, &known), Verdict::default());
+    }
+
+    #[test]
+    fn body_normaliser_collapses_whitespace_only_outside_literals() {
+        assert_eq!(
+            normalise_body("  BEGIN\n\tIF  a   THEN b; END IF;\n"),
+            "BEGIN IF a THEN b; END IF;"
+        );
+        // Literals are byte-exact: two spaces and one space are different messages.
+        assert_ne!(
+            normalise_body("RAISE EXCEPTION 'two  spaces';"),
+            normalise_body("RAISE EXCEPTION 'two spaces';")
+        );
+        assert_eq!(
+            normalise_body("x := 'it''s  here';  y := 1;"),
+            "x := 'it''s  here'; y := 1;"
+        );
+        // Quoted identifiers and dollar-quoted text are exact too.
+        assert_eq!(
+            normalise_body("SELECT \"a  b\"   FROM t"),
+            "SELECT \"a  b\" FROM t"
+        );
+        assert_eq!(
+            normalise_body("EXECUTE $q$ select   1 $q$;   RETURN"),
+            "EXECUTE $q$ select   1 $q$; RETURN"
+        );
+        assert_eq!(normalise_body("SELECT $1,   $2"), "SELECT $1, $2");
+    }
+
+    #[test]
+    fn body_normaliser_handles_comments_and_escape_strings() {
+        // An apostrophe in a comment must not open a literal: the double space after it is code.
+        assert_eq!(
+            normalise_body("-- don't  panic\nRETURN   NEW;"),
+            "-- don't panic RETURN NEW;"
+        );
+        assert_eq!(normalise_body("/* a  'b */  x   y"), "/* a 'b */ x y");
+        // E'...' with a backslash-escaped quote stays one literal.
+        assert_eq!(normalise_body("v := E'a\\'  b';   w"), "v := E'a\\'  b'; w");
+    }
+
+    #[test]
+    fn body_normaliser_keeps_the_public_qualifier() {
+        assert_ne!(
+            normalise_body("SELECT 1 FROM public.communities"),
+            normalise_body("SELECT 1 FROM communities")
+        );
+    }
+
+    #[test]
+    fn role_expansion_names_the_connecting_role_as_owner() {
+        let sql = expand_roles("SELECT ROLE(c.relowner), ROLE(unnest(p.polroles)) FROM t");
+        assert!(
+            sql.contains("THEN '<owner>' ELSE pg_get_userbyid(c.relowner) END"),
+            "{sql}"
+        );
+        assert!(sql.contains("pg_get_userbyid(unnest(p.polroles))"), "{sql}");
+        assert!(!sql.contains("ROLE("), "{sql}");
+    }
+
+    #[test]
+    fn qualifier_only_bodies_ignore_public_in_code_and_comments_but_not_in_literals() {
+        let migrated = snap(&[
+            (
+                "function_body",
+                "f()",
+                "-- uses `public.c`\nSELECT 1 FROM public.c WHERE x = 'public.a'",
+            ),
+            ("function_body", "g()", "SELECT 'public.a'"),
+            ("function_body", "h()", "SELECT 1 FROM public.c"),
+        ]);
+        let desired = snap(&[
+            (
+                "function_body",
+                "f()",
+                "-- uses `c`\nSELECT 1 FROM c WHERE x = 'public.a'",
+            ),
+            // A literal changed along with the qualifier: a real difference.
+            ("function_body", "g()", "SELECT 'a'"),
+            ("function_body", "h()", "SELECT 1 FROM public.c"),
+        ]);
+        let only: Vec<String> = qualifier_only_bodies(&desired, &migrated);
+        assert_eq!(only, vec!["f()".to_owned()]);
+        let found = differences(&desired, &migrated);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(found[0].object == "g()");
     }
 }

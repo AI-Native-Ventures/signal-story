@@ -610,22 +610,32 @@ BEGIN
        OR NOT has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'USAGE') THEN
         RAISE EXCEPTION 'ss_subscription_events_id_seq must give ss_app usage but not update after pgschema apply';
     END IF;
-    IF NOT has_schema_privilege('ss_app', 'public', 'USAGE')
-       OR has_schema_privilege('ss_app', 'public', 'CREATE') THEN
-        RAISE EXCEPTION 'ss_app must have usage but not create on schema public after pgschema apply';
+    -- The grant itself: has_schema_privilege is also true through PUBLIC, so read the ACL of the
+    -- schema for the ss_app entry.
+    IF NOT EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(n.nspacl) x
+                   WHERE n.nspname = 'public' AND x.grantee = 'ss_app'::regrole::oid
+                     AND x.privilege_type = 'USAGE')
+       OR EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(n.nspacl) x
+                  WHERE n.nspname = 'public' AND x.grantee = 'ss_app'::regrole::oid
+                    AND x.privilege_type = 'CREATE') THEN
+        RAISE EXCEPTION 'ss_app must be granted usage but not create on schema public after pgschema apply';
     END IF;
-    -- Default privileges: new tables get select, insert, update and delete; new sequences get
-    -- usage and select and nothing else.
-    IF (SELECT array_agg(x.privilege_type ORDER BY x.privilege_type)
+    -- Default privileges of the role running this script (ALTER DEFAULT PRIVILEGES without FOR
+    -- ROLE sets them for the current role): new tables get select, insert, update and delete; new
+    -- sequences get usage and select and nothing else. Compared as a set, and only for this role,
+    -- so another role's default privileges in the same schema do not matter.
+    IF (SELECT array_agg(DISTINCT x.privilege_type ORDER BY x.privilege_type)
           FROM pg_default_acl d, aclexplode(d.defaclacl) x
          WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'r'
+           AND d.defaclrole = (SELECT r.oid FROM pg_roles r WHERE r.rolname = current_user)
            AND x.grantee = 'ss_app'::regrole::oid)
        IS DISTINCT FROM ARRAY['DELETE', 'INSERT', 'SELECT', 'UPDATE'] THEN
         RAISE EXCEPTION 'default table privileges for ss_app must be select, insert, update and delete after pgschema apply';
     END IF;
-    IF (SELECT array_agg(x.privilege_type ORDER BY x.privilege_type)
+    IF (SELECT array_agg(DISTINCT x.privilege_type ORDER BY x.privilege_type)
           FROM pg_default_acl d, aclexplode(d.defaclacl) x
          WHERE d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'S'
+           AND d.defaclrole = (SELECT r.oid FROM pg_roles r WHERE r.rolname = current_user)
            AND x.grantee = 'ss_app'::regrole::oid)
        IS DISTINCT FROM ARRAY['SELECT', 'USAGE'] THEN
         RAISE EXCEPTION 'default sequence privileges for ss_app must be select and usage after pgschema apply';
