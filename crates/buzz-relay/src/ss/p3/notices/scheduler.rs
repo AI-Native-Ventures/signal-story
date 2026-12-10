@@ -47,9 +47,8 @@ use futures_util::FutureExt;
 use serde_json::Value;
 use sqlx::pool::PoolConnection;
 use sqlx::{PgPool, Postgres};
-use ss_notices::hours::local_date;
 use ss_notices::templates::render_body;
-use ss_notices::{decide, template_for, Ctx, Decision, NoticeKind, NoticeRules, Sent};
+use ss_notices::{decide_with_why, template_for, Ctx, Decision, DeferWhy, NoticeRules, Sent};
 use uuid::Uuid;
 
 use super::{
@@ -65,15 +64,43 @@ pub const MAX_PER_TICK: i64 = 1_000;
 pub const MAX_REINDEX_PER_TICK: i64 = 200;
 /// How far back the history looks. The longest rule is the daily cap, which counts one
 /// Johannesburg day, so two days always covers it.
-const HISTORY_DAYS: i64 = 2;
+pub(crate) const HISTORY_DAYS: i64 = 2;
 /// A claimed row older than this was left by a tick that died.
-const STALE_CLAIM_MINUTES: i32 = 10;
-/// The most time one send may take before it is written off as failed.
-const SEND_TIMEOUT: Duration = Duration::from_secs(60);
-/// How many sends run at once.
+pub(crate) const STALE_CLAIM_MINUTES: i32 = 10;
+/// How many sends (and index calls) run at once.
 const SEND_PARALLEL: usize = 8;
 /// How many times the outcome write is tried.
 const WRITE_TRIES: u32 = 3;
+/// The most real send attempts one notice gets. A `Retry` answer at this attempt becomes a failure
+/// (`attempts_exhausted`): the scheduler enforces the limit, it does not rely on the sender to.
+pub const MAX_SEND_ATTEMPTS: i32 = 5;
+/// How many times the Messages thread is asked to index one sent notice before it is left alone
+/// (the row stays visible, unindexed). The same number is written in `CLAIM_SQL` and in the
+/// `ss_notices_unindexed_idx` predicate, so the reindex lookup is an index range scan.
+pub const MAX_INDEX_ATTEMPTS: i32 = 5;
+
+/// The time an outside part may take before the tick stops waiting for it. The tick holds the
+/// advisory lock and claimed rows while it waits, so every call out is bounded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timeouts {
+    /// One send. A send that times out is failed, never retried (it may have gone).
+    pub send: Duration,
+    /// The facts call for the whole batch. On a timeout the claimed rows are released, uncounted.
+    pub facts: Duration,
+    /// One index call. On a timeout the notice stays unindexed and a later tick tries again. The
+    /// reindex of old rows also stops after three times this, in total.
+    pub index: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            send: Duration::from_secs(60),
+            facts: Duration::from_secs(30),
+            index: Duration::from_secs(30),
+        }
+    }
+}
 
 /// Why a tick failed.
 #[derive(Debug, thiserror::Error)]
@@ -181,7 +208,7 @@ pub(crate) struct Claimed {
 }
 
 /// The one claim statement (see the module docs).
-const CLAIM_SQL: &str = "\
+pub(crate) const CLAIM_SQL: &str = "\
 WITH reaped AS ( \
     UPDATE ss_notices \
        SET state = 'failed', skip_reason = 'interrupted', \
@@ -214,9 +241,35 @@ UNION ALL \
 (SELECT id, person_key, business_id, kind, vars, supersede_key, send_after, attempts, NULL::text, sent_at, \
         'index'::text \
    FROM ss_notices \
-  WHERE state = 'sent' AND indexed_at IS NULL \
-  ORDER BY sent_at, id \
+  WHERE state = 'sent' AND indexed_at IS NULL AND index_attempts < 5 \
+  ORDER BY index_attempts, sent_at, id \
   LIMIT $4)";
+
+/// Statement 2: the last days of sent notices of every person in the batch.
+pub(crate) const HISTORY_SQL: &str = "\
+SELECT person_key, kind, sent_at, opened_at FROM ss_notices \
+ WHERE person_key = ANY($1) AND state = 'sent' AND sent_at >= $2";
+
+/// Statement 3: every outcome at once. A claim that ended without a real send attempt (held back,
+/// skipped or failed by the rules) gives its attempt back; a failed index call is counted.
+pub(crate) const WRITE_SQL: &str = "\
+UPDATE ss_notices n SET \
+     state = u.state, \
+     send_after = coalesce(u.send_after, n.send_after), \
+     sent_at = CASE WHEN u.state = 'sent' THEN coalesce(n.sent_at, u.sent_at) END, \
+     skip_reason = u.skip_reason, \
+     defer_reason = u.defer_reason, \
+     last_error = u.last_error, \
+     provider_ref = coalesce(u.provider_ref, n.provider_ref), \
+     indexed_at = coalesce(n.indexed_at, u.indexed_at), \
+     attempts = CASE WHEN u.give_back THEN greatest(n.attempts - 1, 0) ELSE n.attempts END, \
+     index_attempts = n.index_attempts + CASE WHEN u.index_failed THEN 1 ELSE 0 END, \
+     updated_at = now() \
+ FROM unnest($1::uuid[], $2::text[], $3::timestamptz[], $4::timestamptz[], $5::text[], \
+             $6::text[], $7::text[], $8::text[], $9::timestamptz[], $10::bool[], $11::bool[]) \
+      AS u(id, state, send_after, sent_at, skip_reason, defer_reason, last_error, \
+           provider_ref, indexed_at, give_back, index_failed) \
+ WHERE n.id = u.id AND n.state IN ('sending', 'sent')";
 
 /// Claim the due rows (and find sent rows still to be indexed). Statement 1 of a tick.
 pub(crate) async fn claim(
@@ -276,28 +329,12 @@ pub(crate) enum Action {
     Fail(&'static str),
 }
 
-/// Why a deferral happened, named from the same inputs `decide` read.
-fn why_deferred(
-    rules: &NoticeRules,
-    now: DateTime<Utc>,
-    history: &[Sent],
-    until: DateTime<Utc>,
-) -> &'static str {
-    let earlier = || history.iter().filter(|s| s.kind != NoticeKind::SignInCode);
-    let today = local_date(now);
-    let sent_today = earlier().filter(|s| local_date(s.at) == today).count();
-    if u32::try_from(sent_today).map_or(true, |n| n >= rules.max_per_day) {
-        return defer_reason::DAILY_CAP;
-    }
-    let gap = ChronoDuration::minutes(i64::from(rules.second_after_minutes));
-    let ready = earlier()
-        .filter(|s| s.opened_at.is_none())
-        .map(|s| s.at + gap)
-        .fold(now, DateTime::max);
-    if until == ready {
-        defer_reason::WAITING_FOR_EARLIER
-    } else {
-        defer_reason::QUIET_HOURS
+/// The stored name of a deferral reason, which `decide_with_why` returns with the time.
+fn defer_reason_key(why: DeferWhy) -> &'static str {
+    match why {
+        DeferWhy::DailyCap => defer_reason::DAILY_CAP,
+        DeferWhy::WaitingForEarlier => defer_reason::WAITING_FOR_EARLIER,
+        DeferWhy::QuietHours => defer_reason::QUIET_HOURS,
     }
 }
 
@@ -333,8 +370,8 @@ pub(crate) fn plan(
             already_seen: f.already_seen,
             sent_recently,
         };
-        match decide(rules, &ctx) {
-            Decision::SendNow => {
+        match decide_with_why(rules, &ctx) {
+            (Decision::SendNow, _) => {
                 sent_recently.push(Sent {
                     kind,
                     at: now,
@@ -342,11 +379,15 @@ pub(crate) fn plan(
                 });
                 out.push((row.id, Action::Send));
             }
-            Decision::DeferUntil(until) => {
-                let reason = why_deferred(rules, now, sent_recently, until);
+            (Decision::DeferUntil(until), why) => {
+                // `decide_with_why` names a reason for every deferral; the quiet hours reason is
+                // the safe answer for a build where it did not.
+                let reason = why.map_or(defer_reason::QUIET_HOURS, defer_reason_key);
                 out.push((row.id, Action::Defer { until, reason }));
             }
-            Decision::Skip(reason) => out.push((row.id, Action::Skip(skip_reason_key(reason)))),
+            (Decision::Skip(reason), _) => {
+                out.push((row.id, Action::Skip(skip_reason_key(reason))));
+            }
         }
     }
     out
@@ -364,6 +405,11 @@ struct Outcome {
     last_error: Option<String>,
     provider_ref: Option<String>,
     indexed_at: Option<DateTime<Utc>>,
+    /// The claim ended without a real send attempt (held back, skipped or failed by the rules, or
+    /// released unsent), so its attempt is given back.
+    give_back: bool,
+    /// The Messages thread could not be told about this sent notice this time.
+    index_failed: bool,
 }
 
 /// Statement 3: write every outcome at once. Only rows this tick holds (`sending`) or only needs
@@ -380,35 +426,23 @@ async fn write_outcomes(pool: &PgPool, outcomes: &[Outcome]) -> Result<u64, sqlx
     let provider_ref: Vec<Option<String>> =
         outcomes.iter().map(|o| o.provider_ref.clone()).collect();
     let indexed_at: Vec<Option<DateTime<Utc>>> = outcomes.iter().map(|o| o.indexed_at).collect();
+    let give_back: Vec<bool> = outcomes.iter().map(|o| o.give_back).collect();
+    let index_failed: Vec<bool> = outcomes.iter().map(|o| o.index_failed).collect();
     let mut conn = pool.acquire().await?;
-    let result = sqlx::query(
-        "UPDATE ss_notices n SET \
-             state = u.state, \
-             send_after = coalesce(u.send_after, n.send_after), \
-             sent_at = CASE WHEN u.state = 'sent' THEN coalesce(n.sent_at, u.sent_at) END, \
-             skip_reason = u.skip_reason, \
-             defer_reason = u.defer_reason, \
-             last_error = u.last_error, \
-             provider_ref = coalesce(u.provider_ref, n.provider_ref), \
-             indexed_at = coalesce(n.indexed_at, u.indexed_at), \
-             updated_at = now() \
-         FROM unnest($1::uuid[], $2::text[], $3::timestamptz[], $4::timestamptz[], $5::text[], \
-                     $6::text[], $7::text[], $8::text[], $9::timestamptz[]) \
-              AS u(id, state, send_after, sent_at, skip_reason, defer_reason, last_error, \
-                   provider_ref, indexed_at) \
-         WHERE n.id = u.id AND n.state IN ('sending', 'sent')",
-    )
-    .bind(ids)
-    .bind(states)
-    .bind(send_after)
-    .bind(sent_at)
-    .bind(skip_reason)
-    .bind(defer_reason)
-    .bind(last_error)
-    .bind(provider_ref)
-    .bind(indexed_at)
-    .execute(&mut *conn)
-    .await?;
+    let result = sqlx::query(WRITE_SQL)
+        .bind(ids)
+        .bind(states)
+        .bind(send_after)
+        .bind(sent_at)
+        .bind(skip_reason)
+        .bind(defer_reason)
+        .bind(last_error)
+        .bind(provider_ref)
+        .bind(indexed_at)
+        .bind(give_back)
+        .bind(index_failed)
+        .execute(&mut *conn)
+        .await?;
     Ok(result.rows_affected())
 }
 
@@ -428,12 +462,24 @@ fn values_of(vars: &Value) -> Vec<String> {
 pub struct Scheduler {
     pool: PgPool,
     deps: Arc<NoticeDeps>,
+    timeouts: Timeouts,
 }
 
 impl Scheduler {
-    /// A scheduler over the app pool and its parts.
+    /// A scheduler over the app pool and its parts, with the default [`Timeouts`].
     pub fn new(pool: PgPool, deps: Arc<NoticeDeps>) -> Self {
-        Self { pool, deps }
+        Self {
+            pool,
+            deps,
+            timeouts: Timeouts::default(),
+        }
+    }
+
+    /// The same scheduler with other time limits on the outside parts (tests use short ones).
+    #[must_use]
+    pub fn with_timeouts(mut self, timeouts: Timeouts) -> Self {
+        self.timeouts = timeouts;
+        self
     }
 
     /// One tick: take the lock, send what is due, release the lock.
@@ -500,6 +546,7 @@ impl Scheduler {
                             state: "failed",
                             skip_reason: Some("unknown_kind".into()),
                             last_error: Some("this build cannot send that kind of notice".into()),
+                            give_back: true,
                             ..Outcome::default()
                         });
                     }
@@ -511,6 +558,7 @@ impl Scheduler {
                         state: "deferred",
                         send_after: Some(until),
                         defer_reason: Some(reason.to_owned()),
+                        give_back: true,
                         ..Outcome::default()
                     });
                 }
@@ -520,6 +568,7 @@ impl Scheduler {
                         id,
                         state: "skipped",
                         skip_reason: Some(reason.to_owned()),
+                        give_back: true,
                         ..Outcome::default()
                     });
                 }
@@ -529,6 +578,7 @@ impl Scheduler {
                         id,
                         state: "failed",
                         skip_reason: Some(reason.to_owned()),
+                        give_back: true,
                         ..Outcome::default()
                     });
                 }
@@ -549,17 +599,11 @@ impl Scheduler {
         }
 
         // Sent notices the thread was not told about on an earlier tick.
-        for row in &reindex {
-            if self.index_row(row).await {
+        for outcome in self.reindex_all(&reindex).await {
+            if outcome.indexed_at.is_some() {
                 report.indexed += 1;
-                outcomes.push(Outcome {
-                    id: row.id,
-                    state: "sent",
-                    sent_at: row.sent_at,
-                    indexed_at: Some(self.now_for(row.business_id)),
-                    ..Outcome::default()
-                });
             }
+            outcomes.push(outcome);
         }
 
         self.write_with_retries(&outcomes).await?;
@@ -581,14 +625,11 @@ impl Scheduler {
         people.dedup();
         let since = now - ChronoDuration::days(HISTORY_DAYS);
         let mut conn = self.pool.acquire().await?;
-        let rows: Vec<HistoryRow> = sqlx::query_as(
-            "SELECT person_key, kind, sent_at, opened_at FROM ss_notices \
-              WHERE person_key = ANY($1) AND state = 'sent' AND sent_at >= $2",
-        )
-        .bind(&people)
-        .bind(since)
-        .fetch_all(&mut *conn)
-        .await?;
+        let rows: Vec<HistoryRow> = sqlx::query_as(HISTORY_SQL)
+            .bind(&people)
+            .bind(since)
+            .fetch_all(&mut *conn)
+            .await?;
         drop(conn);
         let mut history: HashMap<String, Vec<Sent>> = HashMap::new();
         for (person, kind, at, opened_at) in rows {
@@ -614,11 +655,10 @@ impl Scheduler {
                 })
             })
             .collect();
-        let facts = self
-            .deps
-            .facts
-            .facts(&probes)
+        // Bounded: this tick holds the advisory lock and the claimed rows while it waits.
+        let facts = tokio::time::timeout(self.timeouts.facts, self.deps.facts.facts(&probes))
             .await
+            .map_err(|_| TickError::Port("the facts source did not answer in time".to_owned()))?
             .map_err(TickError::Port)?;
         if let Some(missing) = probes.iter().find(|p| !facts.contains_key(&p.notice)) {
             return Err(TickError::Port(format!(
@@ -655,6 +695,10 @@ impl Scheduler {
 
     /// Send up to [`SEND_PARALLEL`] at a time. Each send is bounded in time and survives a panic in
     /// the sender; a send that times out or panics is failed, never retried (it may have gone).
+    ///
+    /// If every send of a chunk timed out the sender is not answering: the notices not yet handed
+    /// to it go back to `pending` uncounted instead of each waiting out its own timeout while this
+    /// tick holds the lock.
     async fn send_all(
         &self,
         to_send: Vec<(Uuid, Option<Uuid>, SendRequest)>,
@@ -670,22 +714,47 @@ impl Scheduler {
             for (id, business, request) in chunk {
                 sends.push(self.send_one(id, business, request));
             }
-            done.extend(futures_util::future::join_all(sends).await);
+            let results = futures_util::future::join_all(sends).await;
+            let all_timed_out = results.iter().all(|(_, _, timed_out)| *timed_out);
+            done.extend(
+                results
+                    .into_iter()
+                    .map(|(outcome, kind, _)| (outcome, kind)),
+            );
+            if all_timed_out {
+                for (id, _, _) in waiting.by_ref() {
+                    done.push((
+                        Outcome {
+                            id,
+                            state: "pending",
+                            last_error: Some(
+                                "the sender was not answering; held for the next tick".to_owned(),
+                            ),
+                            give_back: true,
+                            ..Outcome::default()
+                        },
+                        SentKind::Retried,
+                    ));
+                }
+                break;
+            }
         }
         done
     }
 
+    /// One send. The last value is `true` when the sender did not answer in time.
     async fn send_one(
         &self,
         id: Uuid,
         business: Option<Uuid>,
         request: SendRequest,
-    ) -> (Outcome, SentKind) {
+    ) -> (Outcome, SentKind, bool) {
         let sent = tokio::time::timeout(
-            SEND_TIMEOUT,
+            self.timeouts.send,
             AssertUnwindSafe(self.deps.sender.send(&request)).catch_unwind(),
         )
         .await;
+        let timed_out = sent.is_err();
         let outcome = match sent {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(_)) => SendOutcome::Fail {
@@ -699,7 +768,7 @@ impl Scheduler {
             },
         };
         let now = self.now_for(business);
-        match outcome {
+        let (done, kind) = match outcome {
             SendOutcome::Sent { provider_ref } => {
                 let mut done = Outcome {
                     id,
@@ -708,11 +777,24 @@ impl Scheduler {
                     provider_ref,
                     ..Outcome::default()
                 };
-                if self.index_sent(&request, now).await {
+                if self.index_sent(&request, now).await == IndexResult::Done {
                     done.indexed_at = Some(now);
+                } else {
+                    done.index_failed = true;
                 }
                 (done, SentKind::Sent)
             }
+            SendOutcome::Retry { error, .. } if request.attempt >= MAX_SEND_ATTEMPTS => (
+                // The scheduler enforces the attempt limit; it does not rely on the sender to.
+                Outcome {
+                    id,
+                    state: "failed",
+                    skip_reason: Some("attempts_exhausted".to_owned()),
+                    last_error: Some(truncate(&error)),
+                    ..Outcome::default()
+                },
+                SentKind::Failed,
+            ),
             SendOutcome::Retry { after, error } => {
                 let wait =
                     ChronoDuration::from_std(after).unwrap_or_else(|_| ChronoDuration::minutes(5));
@@ -746,14 +828,16 @@ impl Scheduler {
                 },
                 SentKind::Failed,
             ),
-        }
+        };
+        (done, kind, timed_out)
     }
 
-    /// Tell the Messages thread a notice went out. `false` when it could not: the row stays
-    /// unindexed and a later tick tries again.
-    async fn index_sent(&self, request: &SendRequest, sent_at: DateTime<Utc>) -> bool {
+    /// Tell the Messages thread a notice went out, bounded by the index timeout. Anything but
+    /// [`IndexResult::Done`] leaves the row unindexed, and a later tick tries again (up to
+    /// [`MAX_INDEX_ATTEMPTS`] times).
+    async fn index_sent(&self, request: &SendRequest, sent_at: DateTime<Utc>) -> IndexResult {
         let Some(template) = template_for(request.kind) else {
-            return false;
+            return IndexResult::Failed;
         };
         let body = {
             let values: Vec<&str> = request.vars.iter().map(String::as_str).collect();
@@ -768,22 +852,27 @@ impl Scheduler {
             body,
             sent_at,
         };
-        match self.deps.index.index_notice(&notice).await {
-            Ok(()) => true,
-            Err(error) => {
+        match tokio::time::timeout(self.timeouts.index, self.deps.index.index_notice(&notice)).await
+        {
+            Ok(Ok(())) => IndexResult::Done,
+            Ok(Err(error)) => {
                 tracing::warn!(notice = %request.notice, %error, "could not index a sent notice, will retry");
-                false
+                IndexResult::Failed
+            }
+            Err(_) => {
+                tracing::warn!(notice = %request.notice, "the Messages index did not answer in time, will retry");
+                IndexResult::TimedOut
             }
         }
     }
 
     /// Index a sent notice read back from the ledger.
-    async fn index_row(&self, row: &Claimed) -> bool {
+    async fn index_row(&self, row: &Claimed) -> IndexResult {
         let (Some(kind), Some(sent_at)) = (parse_kind(&row.kind), row.sent_at) else {
-            return false;
+            return IndexResult::Failed;
         };
         let Some(template) = template_for(kind) else {
-            return false;
+            return IndexResult::Failed;
         };
         let request = SendRequest {
             notice: row.id,
@@ -797,6 +886,43 @@ impl Scheduler {
             attempt: row.attempts,
         };
         self.index_sent(&request, sent_at).await
+    }
+
+    /// Tell the Messages thread about sent notices it missed on an earlier tick, [`SEND_PARALLEL`]
+    /// at a time. It stops when a whole chunk timed out (the index is not answering) or after three
+    /// index timeouts in total, so a hung index cannot hold this tick. Every row tried gets an
+    /// outcome: indexed, or a counted failure (so a row that never indexes is left alone after
+    /// [`MAX_INDEX_ATTEMPTS`] and cannot starve newer ones).
+    async fn reindex_all(&self, rows: &[Claimed]) -> Vec<Outcome> {
+        let mut outcomes = Vec::with_capacity(rows.len());
+        let started = tokio::time::Instant::now();
+        let budget = self.timeouts.index * 3;
+        for chunk in rows.chunks(SEND_PARALLEL) {
+            if started.elapsed() >= budget {
+                break;
+            }
+            let mut calls = Vec::with_capacity(chunk.len());
+            for row in chunk {
+                calls.push(self.index_row(row));
+            }
+            let results = futures_util::future::join_all(calls).await;
+            let all_timed_out = results.iter().all(|r| *r == IndexResult::TimedOut);
+            for (row, result) in chunk.iter().zip(results) {
+                outcomes.push(Outcome {
+                    id: row.id,
+                    state: "sent",
+                    sent_at: row.sent_at,
+                    indexed_at: (result == IndexResult::Done)
+                        .then(|| self.now_for(row.business_id)),
+                    index_failed: result != IndexResult::Done,
+                    ..Outcome::default()
+                });
+            }
+            if all_timed_out {
+                break;
+            }
+        }
+        outcomes
     }
 
     /// Statement 3, tried [`WRITE_TRIES`] times: the sends already happened, so losing the record
@@ -818,6 +944,14 @@ impl Scheduler {
         }
         Err(TickError::Database(last.unwrap_or(sqlx::Error::PoolClosed)))
     }
+}
+
+/// How one call to the Messages index ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IndexResult {
+    Done,
+    Failed,
+    TimedOut,
 }
 
 /// How a send ended, for the tick report.
@@ -845,6 +979,7 @@ fn truncate_reason(text: &str) -> String {
 mod tests {
     use super::*;
     use chrono::NaiveTime;
+    use ss_notices::NoticeKind;
 
     fn at(s: &str) -> DateTime<Utc> {
         s.parse().expect("test instant")

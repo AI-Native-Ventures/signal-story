@@ -55,6 +55,8 @@ CREATE TABLE ss_notices (
     link_token_hash  BYTEA       CHECK (octet_length(link_token_hash) = 32),
     provider_ref     TEXT        CHECK (char_length(provider_ref) <= 200),
     indexed_at       TIMESTAMPTZ,
+    -- Times the Messages thread could not be told about this sent notice; at 5 it is left alone.
+    index_attempts   INTEGER     NOT NULL DEFAULT 0 CHECK (index_attempts >= 0),
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- A skipped or failed notice says why, and nothing else carries a skip reason.
@@ -75,7 +77,8 @@ CREATE UNIQUE INDEX ss_notices_token_idx ON ss_notices (link_token_hash) WHERE l
 -- Rows a crashed tick left claimed.
 CREATE INDEX ss_notices_sending_idx ON ss_notices (claimed_at) WHERE state = 'sending';
 -- Sent notices the Messages thread has not been told about yet.
-CREATE INDEX ss_notices_unindexed_idx ON ss_notices (sent_at, id) WHERE state = 'sent' AND indexed_at IS NULL;
+CREATE INDEX ss_notices_unindexed_idx ON ss_notices (index_attempts, sent_at, id)
+    WHERE state = 'sent' AND indexed_at IS NULL AND index_attempts < 5;
 -- One business's notice lines, newest first, keyset.
 CREATE INDEX ss_notices_business_idx
     ON ss_notices (business_id, created_at DESC, id DESC) WHERE business_id IS NOT NULL;

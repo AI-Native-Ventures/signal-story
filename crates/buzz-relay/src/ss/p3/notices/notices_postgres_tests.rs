@@ -60,6 +60,10 @@ impl FakeClock {
     fn set(&self, now: &str) {
         *self.0.lock().unwrap() = at(now);
     }
+    fn advance_minutes(&self, minutes: i64) {
+        let mut now = self.0.lock().unwrap();
+        *now += chrono::Duration::minutes(minutes);
+    }
 }
 
 impl Clock for FakeClock {
@@ -77,6 +81,8 @@ struct FakeFacts {
     without_consent: Mutex<HashSet<String>>,
     test_mode: AtomicBool,
     fail: AtomicBool,
+    /// Never answers (a hung adapter).
+    hang: AtomicBool,
     batches: Mutex<Vec<usize>>,
 }
 
@@ -84,6 +90,9 @@ struct FakeFacts {
 impl NoticeFacts for FakeFacts {
     async fn facts(&self, probes: &[FactsProbe]) -> Result<HashMap<NoticeId, Facts>, PortError> {
         self.batches.lock().unwrap().push(probes.len());
+        if self.hang.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         if self.fail.load(Ordering::SeqCst) {
             return Err("the facts source is down".into());
         }
@@ -158,12 +167,36 @@ impl NoticeSender for FakeSender {
 struct FakeIndex {
     told: Mutex<Vec<IndexedNotice>>,
     fail: AtomicBool,
+    /// Never answers (a hung adapter).
+    hang: AtomicBool,
+    /// People whose notices always fail to index.
+    fail_people: Mutex<HashSet<String>>,
+    /// People whose notices never get an answer.
+    hang_people: Mutex<HashSet<String>>,
+    /// Every notice it was asked about, in order, answered or not.
+    asked: Mutex<Vec<NoticeId>>,
 }
 
 #[async_trait]
 impl NoticeIndex for FakeIndex {
     async fn index_notice(&self, notice: &IndexedNotice) -> Result<(), PortError> {
-        if self.fail.load(Ordering::SeqCst) {
+        self.asked.lock().unwrap().push(notice.notice);
+        if self.hang.load(Ordering::SeqCst)
+            || self
+                .hang_people
+                .lock()
+                .unwrap()
+                .contains(&notice.person_key)
+        {
+            std::future::pending::<()>().await;
+        }
+        if self.fail.load(Ordering::SeqCst)
+            || self
+                .fail_people
+                .lock()
+                .unwrap()
+                .contains(&notice.person_key)
+        {
             return Err("the thread is not reachable".into());
         }
         self.told.lock().unwrap().push(notice.clone());
@@ -610,8 +643,10 @@ async fn batch_query_count() {
         [500],
         "one facts call for the whole batch"
     );
+    // Wall clock over the whole tick with fakes: a loose smoke bound only. The database work is
+    // held to 50 ms by `database_work_of_a_500_due_tick_is_under_50_ms`.
     assert!(
-        elapsed < Duration::from_millis(250),
+        elapsed < Duration::from_secs(1),
         "a tick over 500 due notices took {elapsed:?}"
     );
 
@@ -1336,7 +1371,7 @@ async fn explain_every_lookup_uses_its_index_at_ten_times_launch() {
         (
             "unindexed sent",
             "EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM ss_notices WHERE state = 'sent' AND indexed_at IS NULL \
-             ORDER BY sent_at, id LIMIT 200"
+             AND index_attempts < 5 ORDER BY index_attempts, sent_at, id LIMIT 200"
                 .to_owned(),
             "ss_notices_unindexed_idx",
         ),
@@ -1354,4 +1389,516 @@ async fn explain_every_lookup_uses_its_index_at_ten_times_launch() {
             "{name} must not scan the table:\n{plan}"
         );
     }
+}
+
+// ---- fix round 1 ---------------------------------------------------------------------------------
+
+/// A scheduler over the same deps with short time limits, for the hung adapter tests.
+fn quick(env: &Env) -> Scheduler {
+    Scheduler::new(env.db.app.clone(), Arc::clone(&env.deps)).with_timeouts(scheduler::Timeouts {
+        send: Duration::from_millis(300),
+        facts: Duration::from_millis(300),
+        index: Duration::from_millis(300),
+    })
+}
+
+async fn index_attempts(env: &Env, id: NoticeId) -> i32 {
+    sqlx::query_scalar("SELECT index_attempts FROM ss_notices WHERE id = $1")
+        .bind(id)
+        .fetch_one(&env.db.owner)
+        .await
+        .expect("index_attempts")
+}
+
+/// Waiting for quiet hours does not use up an attempt: after many holds the first real send is
+/// attempt 1, and a skip by the rules leaves the count at 0 as well.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_held_back_notice_keeps_its_attempts_for_real_sends() {
+    // 17:30 UTC is 19:30 in Johannesburg: quiet hours.
+    let env = Env::new("2026-12-10T17:30:00Z").await;
+    let id = env
+        .enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
+        .await;
+    for round in 1..=7 {
+        sqlx::query("UPDATE ss_notices SET send_after = $2 WHERE id = $1")
+            .bind(id)
+            .bind(at("2026-12-10T17:00:00Z"))
+            .execute(&env.db.owner)
+            .await
+            .expect("make it due again");
+        let report = env.tick().await;
+        assert_eq!((report.deferred, report.sent), (1, 0), "round {round}");
+        let row = env.row(id).await;
+        assert_eq!(
+            (row.state.as_str(), row.attempts),
+            ("deferred", 0),
+            "round {round}: a hold is not an attempt"
+        );
+    }
+    assert_eq!(env.sender.calls(), 0);
+
+    env.clock.set("2026-12-11T06:00:00Z");
+    let report = env.tick().await;
+    assert_eq!(report.sent, 1, "{report:?}");
+    assert_eq!(
+        env.sender.last().attempt,
+        1,
+        "the first real send is attempt 1"
+    );
+    assert_eq!(env.row(id).await.attempts, 1);
+
+    // A notice the rules skip never reached the sender: no attempt either.
+    let other = env
+        .enqueue(NoticeKind::PreviewReady, "27825550111", "preview-2")
+        .await;
+    env.facts
+        .stopped
+        .lock()
+        .unwrap()
+        .insert("27825550111".to_owned());
+    env.clock.set("2026-12-11T07:00:00Z");
+    env.tick().await;
+    let row = env.row(other).await;
+    assert_eq!((row.state.as_str(), row.attempts), ("skipped", 0));
+}
+
+/// A facts source that never answers cannot hold the tick: it fails within the facts timeout, the
+/// claimed rows go back uncounted, and the next tick (with the facts back) sends them.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_hung_facts_source_releases_the_rows_and_the_lock() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let id = env
+        .enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
+        .await;
+    env.facts.hang.store(true, Ordering::SeqCst);
+    let scheduler = quick(&env);
+    let started = Instant::now();
+    let result = tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+        .await
+        .expect("the tick must not hang");
+    let waited = started.elapsed();
+    assert!(result.is_err(), "{result:?}");
+    assert!(
+        waited < Duration::from_secs(5),
+        "the tick waited {waited:?}"
+    );
+    assert_eq!(env.sender.calls(), 0);
+    let row = env.row(id).await;
+    assert_eq!((row.state.as_str(), row.attempts), ("pending", 0));
+
+    env.facts.hang.store(false, Ordering::SeqCst);
+    let report = tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("the lock was released");
+    assert_eq!(report.sent, 1);
+}
+
+/// An index that never answers cannot hold the tick either, on a fresh send or on a reindex. The
+/// notice stays sent and unindexed, each miss is counted, and after five it is left alone.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_hung_index_cannot_hold_the_tick() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let id = env
+        .enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
+        .await;
+    env.index.hang.store(true, Ordering::SeqCst);
+    let scheduler = quick(&env);
+
+    let started = Instant::now();
+    let report = tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("the tick runs");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!((report.sent, report.indexed), (1, 0));
+    let row = env.row(id).await;
+    assert_eq!((row.state.as_str(), row.indexed_at), ("sent", None));
+    assert_eq!(index_attempts(&env, id).await, 1);
+
+    for expected in 2..=5 {
+        env.clock.advance_minutes(1);
+        let started = Instant::now();
+        tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+            .await
+            .expect("the tick must not hang")
+            .expect("the reindex tick runs");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(index_attempts(&env, id).await, expected);
+    }
+
+    // Left alone after five misses, even with the index back.
+    env.index.hang.store(false, Ordering::SeqCst);
+    env.clock.advance_minutes(1);
+    let asked = env.index.asked.lock().unwrap().len();
+    let report = tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("tick");
+    assert_eq!(report.indexed, 0);
+    assert_eq!(
+        env.index.asked.lock().unwrap().len(),
+        asked,
+        "not asked again"
+    );
+    assert_eq!(env.sender.calls(), 1, "never sent twice");
+}
+
+/// A sender that does not answer fails its notice (it may have gone), and the notices behind it
+/// go back uncounted instead of each waiting out its own timeout.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_silent_sender_holds_the_rest_back_uncounted() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    for n in 0..20 {
+        env.enqueue(
+            NoticeKind::PreviewReady,
+            &format!("2782555{n:04}"),
+            "preview",
+        )
+        .await;
+    }
+    *env.sender.delay.lock().unwrap() = Duration::from_secs(30);
+    let scheduler = quick(&env);
+    let started = Instant::now();
+    tokio::time::timeout(Duration::from_secs(10), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("tick");
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "one chunk of eight waited out the timeout, not twenty sends: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        env.sender.calls(),
+        8,
+        "only the first chunk was handed over"
+    );
+    let failed = env
+        .count("SELECT count(*) FROM ss_notices WHERE state = 'failed'")
+        .await;
+    let pending = env
+        .count("SELECT count(*) FROM ss_notices WHERE state = 'pending' AND attempts = 0")
+        .await;
+    assert_eq!((failed, pending), (8, 12));
+}
+
+/// A sender that keeps saying retry gets five attempts, then the row fails visibly.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn retry_answers_stop_at_the_attempt_limit() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let id = env
+        .enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
+        .await;
+    for _ in 0..10 {
+        env.sender
+            .script
+            .lock()
+            .unwrap()
+            .push_back(SendOutcome::Retry {
+                after: Duration::from_secs(60),
+                error: "rate limited".into(),
+            });
+    }
+    for round in 1..=scheduler::MAX_SEND_ATTEMPTS {
+        let report = env.tick().await;
+        assert_eq!(report.claimed, 1, "round {round}");
+        env.clock.advance_minutes(2);
+    }
+    assert_eq!(env.sender.calls(), scheduler::MAX_SEND_ATTEMPTS as usize);
+    let row = env.row(id).await;
+    assert_eq!(
+        (row.state.as_str(), row.skip_reason.as_deref()),
+        ("failed", Some("attempts_exhausted"))
+    );
+    assert_eq!(env.tick().await.claimed, 0);
+}
+
+/// 200 old notices the thread never accepts must not keep newer unindexed ones waiting: the newer
+/// one is told on the second tick.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn failing_reindex_rows_do_not_starve_newer_ones() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    env.index
+        .fail_people
+        .lock()
+        .unwrap()
+        .insert("27825559999".to_owned());
+    sqlx::query(
+        "INSERT INTO ss_notices \
+             (person_key, kind, vars, supersede_key, state, send_after, sent_at, \
+              link_token_hash, created_at) \
+         SELECT '27825559999', 'preview_ready', '[\"Thabo\", \"Kasi Coals\"]'::jsonb, \
+                'old-' || g, 'sent', $1::timestamptz - interval '2 days', \
+                $1::timestamptz - interval '2 days' + g * interval '1 second', \
+                sha256(convert_to('old-' || g, 'UTF8')), $1::timestamptz - interval '2 days' \
+         FROM generate_series(1, 200) g",
+    )
+    .bind(env.clock.now())
+    .execute(&env.db.owner)
+    .await
+    .expect("old unindexed rows");
+    let newer: NoticeId = sqlx::query_scalar(
+        "INSERT INTO ss_notices \
+             (person_key, kind, vars, supersede_key, state, send_after, sent_at, \
+              link_token_hash, created_at) \
+         VALUES ('27825550123', 'preview_ready', '[\"Thabo\", \"Kasi Coals\"]'::jsonb, 'newer', \
+                 'sent', $1, $1, sha256(convert_to('newer', 'UTF8')), $1) RETURNING id",
+    )
+    .bind(env.clock.now() - chrono::Duration::hours(1))
+    .fetch_one(&env.db.owner)
+    .await
+    .expect("newer unindexed row");
+
+    env.tick().await;
+    assert_eq!(
+        env.row(newer).await.indexed_at,
+        None,
+        "the first 200 filled the tick"
+    );
+    env.clock.advance_minutes(1);
+    env.tick().await;
+    assert!(
+        env.row(newer).await.indexed_at.is_some(),
+        "the newer row was reached on the second tick"
+    );
+}
+
+/// `SendRequest` prints with no token and no link.
+#[test]
+fn the_send_request_debug_hides_the_token() {
+    let request = SendRequest {
+        notice: Uuid::nil(),
+        person_key: THABO.to_owned(),
+        business_id: None,
+        kind: NoticeKind::PreviewReady,
+        template: "ss_preview_ready",
+        vars: vec!["Thabo".into()],
+        token: "SECRET-TOKEN-VALUE".into(),
+        link: "https://my.example/n/SECRET-TOKEN-VALUE".into(),
+        attempt: 1,
+    };
+    let printed = format!("{request:?} {request:#?}");
+    assert!(!printed.contains("SECRET-TOKEN-VALUE"), "{printed}");
+    assert!(printed.contains("[redacted]"));
+    assert!(printed.contains(THABO), "the rest still prints");
+}
+
+/// The relay's own mount of the notice routes stamps `opened_at` from the installed clock, the one
+/// that stamped `sent_at`, not from the real time. (`install` is process wide: nextest runs each
+/// test in its own process.)
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn the_mounted_open_routes_read_the_installed_clock() {
+    let env = Env::new("2031-03-04T10:00:00Z").await;
+    assert!(
+        super::install(Arc::clone(&env.deps)).is_ok(),
+        "nothing installed yet"
+    );
+    let dir = portal_dir();
+    let ss = crate::config::SsConfig::from_lookup(|key| match key {
+        "SS_PORTAL_HOST" => Some(PORTAL.to_owned()),
+        "SS_PREVIEW_HOST" => Some(PREVIEW.to_owned()),
+        "SS_PORTAL_DIR" => Some(dir.path().display().to_string()),
+        _ => None,
+    })
+    .expect("a valid portal configuration");
+    let app = super::open_routes(&ss, env.db.app.clone()).expect("mounted when configured");
+    let none = crate::config::SsConfig::from_lookup(|_| None).expect("no portal");
+    assert!(super::open_routes(&none, env.db.app.clone()).is_none());
+
+    let id = env
+        .enqueue(NoticeKind::PreviewReady, THABO, "preview-1")
+        .await;
+    env.tick().await;
+    let token = env.sender.last().token;
+    env.clock.set("2031-03-04T10:07:00Z");
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        PORTAL,
+        &format!("/api/ss/portal/notices/{token}/opened"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let row = env.row(id).await;
+    assert_eq!(row.sent_at, Some(at("2031-03-04T10:00:00Z")));
+    assert_eq!(
+        row.opened_at,
+        Some(at("2031-03-04T10:07:00Z")),
+        "opened_at comes from the installed clock"
+    );
+}
+
+type ExplainQuery<'q> =
+    sqlx::query::QueryScalar<'q, sqlx::Postgres, serde_json::Value, sqlx::postgres::PgArguments>;
+
+/// Server side time of one statement: planning plus execution from `EXPLAIN (ANALYZE)`, run in a
+/// transaction that is rolled back, so the table is left as it was. The best of three runs: the
+/// first one reads a cold cache (a live table is warm) and a loaded machine adds scheduling noise
+/// to any one run, but no run can be faster than the work itself.
+async fn explain_ms(
+    env: &Env,
+    sql: &'static str,
+    bind: impl for<'q> Fn(ExplainQuery<'q>) -> ExplainQuery<'q>,
+) -> f64 {
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        let mut tx = env.db.owner.begin().await.expect("begin");
+        let explain = format!("EXPLAIN (ANALYZE, FORMAT JSON) {sql}");
+        let plan: serde_json::Value = bind(sqlx::query_scalar(sqlx::AssertSqlSafe(explain)))
+            .fetch_one(&mut *tx)
+            .await
+            .expect("explain");
+        tx.rollback().await.expect("rollback");
+        let top = &plan[0];
+        let ms = top["Planning Time"].as_f64().expect("planning time")
+            + top["Execution Time"].as_f64().expect("execution time");
+        best = best.min(ms);
+    }
+    best
+}
+
+/// R137: the database work of one tick with 500 due notices at 50,000 notices of history, measured
+/// on the server (planning plus execution of the three statements, from EXPLAIN ANALYZE), is under
+/// 50 ms. The whole tick with fakes is held only to a loose wall clock bound in
+/// `batch_query_count`, because the fakes, the test runner and a busy machine are not the system
+/// under test.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn database_work_of_a_500_due_tick_is_under_50_ms() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    let now = at("2026-12-10T08:00:00Z");
+    seed_at_ten_times_launch(&env, now).await;
+
+    // Statement 1, the claim (including the 200 row reindex branch, which finds nothing here).
+    let claim_ms = explain_ms(&env, scheduler::CLAIM_SQL, |q| {
+        q.bind(now)
+            .bind(scheduler::MAX_PER_TICK)
+            .bind(scheduler::STALE_CLAIM_MINUTES)
+            .bind(scheduler::MAX_REINDEX_PER_TICK)
+    })
+    .await;
+
+    // The real claim, so statements 2 and 3 run over the rows a tick would hold.
+    let claimed = scheduler::claim(&env.db.app, now, scheduler::MAX_PER_TICK)
+        .await
+        .expect("claim");
+    assert_eq!(claimed.len(), 500);
+    let people: Vec<String> = claimed
+        .iter()
+        .map(|c| c.person_key.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let ids: Vec<Uuid> = claimed.iter().map(|c| c.id).collect();
+
+    // Statement 2, the history of those people over the last two days.
+    let since = now - chrono::Duration::days(scheduler::HISTORY_DAYS);
+    let history_ms = explain_ms(&env, scheduler::HISTORY_SQL, |q| {
+        q.bind(people.clone()).bind(since)
+    })
+    .await;
+
+    // Statement 3, 500 outcomes at once: every notice sent.
+    let n = ids.len();
+    let write_ms = explain_ms(&env, scheduler::WRITE_SQL, |q| {
+        q.bind(ids.clone())
+            .bind(vec!["sent"; n])
+            .bind(vec![None::<DateTime<Utc>>; n])
+            .bind(vec![Some(now); n])
+            .bind(vec![None::<String>; n])
+            .bind(vec![None::<String>; n])
+            .bind(vec![None::<String>; n])
+            .bind(vec![Some("wamid.x".to_owned()); n])
+            .bind(vec![Some(now); n])
+            .bind(vec![false; n])
+            .bind(vec![false; n])
+    })
+    .await;
+
+    let total = claim_ms + history_ms + write_ms;
+    eprintln!(
+        "database_work_of_a_500_due_tick: claim {claim_ms:.2} ms, history {history_ms:.2} ms, \
+         outcomes {write_ms:.2} ms, total {total:.2} ms (50,500 rows, 500 due, {} people)",
+        people.len()
+    );
+    assert!(
+        total < 50.0,
+        "database work of a 500 due tick took {total:.2} ms (claim {claim_ms:.2}, history {history_ms:.2}, outcomes {write_ms:.2})"
+    );
+}
+
+/// 40 sent notices for the reindex, `send_after` ascending so they are walked in this order. Row
+/// `n` belongs to person `2782555{n:04}`.
+async fn seed_unindexed(env: &Env, count: i32) {
+    sqlx::query(
+        "INSERT INTO ss_notices \
+             (person_key, kind, vars, supersede_key, state, send_after, sent_at, \
+              link_token_hash, created_at) \
+         SELECT '2782555' || lpad(g::text, 4, '0'), 'preview_ready', \
+                '[\"Thabo\", \"Kasi Coals\"]'::jsonb, 'seed-' || g, 'sent', \
+                $1::timestamptz - interval '1 day' + g * interval '1 second', \
+                $1::timestamptz - interval '1 day' + g * interval '1 second', \
+                sha256(convert_to('seed-' || g, 'UTF8')), $1::timestamptz - interval '1 day' \
+         FROM generate_series(0, $2 - 1) g",
+    )
+    .bind(env.clock.now())
+    .bind(count)
+    .execute(&env.db.owner)
+    .await
+    .expect("unindexed rows");
+}
+
+/// An index that answers no call stops the reindex after the first chunk of eight, not after
+/// forty calls each waiting out the timeout.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_silent_index_ends_the_reindex_after_one_chunk() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    seed_unindexed(&env, 40).await;
+    env.index.hang.store(true, Ordering::SeqCst);
+    let scheduler = quick(&env);
+    let started = Instant::now();
+    tokio::time::timeout(Duration::from_secs(20), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("tick");
+    assert!(started.elapsed() < Duration::from_millis(1200));
+    assert_eq!(
+        env.index.asked.lock().unwrap().len(),
+        8,
+        "one chunk was tried, then the reindex stopped"
+    );
+}
+
+/// An index that is slow for one notice in every chunk still cannot hold the tick for more than
+/// three times the index timeout in all.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_slow_index_is_cut_off_by_the_reindex_budget() {
+    let env = Env::new("2026-12-10T08:00:00Z").await;
+    seed_unindexed(&env, 40).await;
+    {
+        let mut slow = env.index.hang_people.lock().unwrap();
+        for n in (0..40).step_by(8) {
+            slow.insert(format!("2782555{n:04}"));
+        }
+    }
+    let scheduler = quick(&env);
+    tokio::time::timeout(Duration::from_secs(20), scheduler.tick())
+        .await
+        .expect("the tick must not hang")
+        .expect("tick");
+    let asked = env.index.asked.lock().unwrap().len();
+    assert!(
+        (8..=32).contains(&asked),
+        "the budget (three times the timeout) stopped the walk before all 40: asked {asked}"
+    );
 }
