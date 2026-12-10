@@ -29,6 +29,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::activity;
+pub use super::p2_seed::SeedStats;
 
 /// The newest activity line, as the tests read it.
 #[derive(Debug, Clone)]
