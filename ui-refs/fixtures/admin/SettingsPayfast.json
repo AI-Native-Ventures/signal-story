@@ -1,0 +1,16 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "connection": "connected",
+  "merchantLast4": "2291",
+  "cardEnabled": true,
+  "debitOrderEnabled": true,
+  "payoutTiming": "[PAYOUT TIMING]",
+  "lastMessageAgoSeconds": 120,
+  "paymentFailure": {
+    "retryAfterDays": [1, 3, 7],
+    "pauseWebsiteAfterDays": 14,
+    "takeWebsiteDownAfterDays": 30,
+    "tellClient": true
+  }
+}
