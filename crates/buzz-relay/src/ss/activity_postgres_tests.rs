@@ -804,7 +804,7 @@ async fn record_refuses_an_unknown_action() {
 async fn every_phase_one_action_records() {
     let t = TestDb::new().await;
     let mut tx = t.app.begin().await.unwrap();
-    for action in activity::ACTIONS {
+    for &action in activity::ACTIONS {
         activity::record(
             &mut tx,
             Entry {

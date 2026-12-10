@@ -4983,3 +4983,163 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Migration 1500: ss channels.
+CREATE TABLE ss_channels (
+    slug         TEXT        PRIMARY KEY
+                 CONSTRAINT ss_channels_slug_length CHECK (char_length(slug) BETWEEN 1 AND 64)
+                 CONSTRAINT ss_channels_slug_shape CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    name         TEXT        NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 60),
+    purpose      TEXT        NOT NULL DEFAULT '' CHECK (char_length(purpose) <= 280),
+    is_default   BOOLEAN     NOT NULL DEFAULT false,
+    position     INTEGER     NOT NULL CHECK (position >= 1),
+    created_by   UUID        REFERENCES ss_admins (id),
+    archived_at  TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Board order, and no two channels in the same place.
+CREATE UNIQUE INDEX ss_channels_position_idx ON ss_channels (position);
+-- A name is taken whatever its case (the slug is already unique as the primary key).
+CREATE UNIQUE INDEX ss_channels_name_idx ON ss_channels (lower(btrim(name)));
+
+CREATE TABLE ss_channel_agents (
+    channel_slug  TEXT        NOT NULL REFERENCES ss_channels (slug),
+    agent_slug    TEXT        NOT NULL CHECK (char_length(agent_slug) BETWEEN 1 AND 32),
+    PRIMARY KEY (channel_slug, agent_slug)
+);
+
+-- "May this agent post in that channel?" starts from the agent.
+CREATE INDEX ss_channel_agents_agent_idx ON ss_channel_agents (agent_slug, channel_slug);
+
+CREATE TABLE ss_channel_post_rules (
+    channel_slug     TEXT    PRIMARY KEY REFERENCES ss_channels (slug),
+    on_start         BOOLEAN NOT NULL DEFAULT true,
+    on_needs_person  BOOLEAN NOT NULL DEFAULT true,
+    on_finished      BOOLEAN NOT NULL DEFAULT true
+);
+
+CREATE TABLE ss_channel_admin_prefs (
+    channel_slug  TEXT        NOT NULL REFERENCES ss_channels (slug),
+    admin_id      UUID        NOT NULL REFERENCES ss_admins (id),
+    notify        TEXT        NOT NULL CHECK (notify IN ('named', 'every_thread', 'never')),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (channel_slug, admin_id)
+);
+
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_channels',            'Signal Story single community: the registry of channels'),
+    ('ss_channel_agents',      'Signal Story single community: which agents are in which channel'),
+    ('ss_channel_post_rules',  'Signal Story single community: when agents post in a channel'),
+    ('ss_channel_admin_prefs', 'Signal Story single community: how much each admin hears about a channel');
+
+-- The seven default channels, in board order. Nothing but these seven is seeded.
+INSERT INTO ss_channels (slug, name, purpose, is_default, position) VALUES
+    ('today',         'today',         'What needs doing today.',               true, 1),
+    ('outreach',      'outreach',      'Finding and writing to new businesses.', true, 2),
+    ('previews',      'previews',      'Previews being built and checked.',      true, 3),
+    ('going-live',    'going-live',    'Sites going live.',                      true, 4),
+    ('posts',         'posts',         'Posts for clients.',                     true, 5),
+    ('money',         'money',         'Payments, refunds and the books.',       true, 6),
+    ('entrepreneurs', 'entrepreneurs', 'Entrepreneurs and their clients.',       true, 7);
+
+INSERT INTO ss_channel_post_rules (channel_slug)
+SELECT slug FROM ss_channels;
+
+INSERT INTO ss_channel_agents (channel_slug, agent_slug) VALUES
+    ('today',         'designer'),
+    ('today',         'publisher'),
+    ('today',         'success'),
+    ('today',         'bookkeeper'),
+    ('today',         'scout'),
+    ('today',         'messenger'),
+    ('today',         'support'),
+    ('outreach',      'scout'),
+    ('outreach',      'messenger'),
+    ('previews',      'designer'),
+    ('previews',      'scout'),
+    ('previews',      'support'),
+    ('going-live',    'designer'),
+    ('going-live',    'success'),
+    ('posts',         'publisher'),
+    ('posts',         'success'),
+    ('money',         'bookkeeper'),
+    ('money',         'support'),
+    ('entrepreneurs', 'support'),
+    ('entrepreneurs', 'success');
+
+-- Migration 1501: ss inbox.
+CREATE TABLE ss_inbox_threads (
+    thread_id             UUID        PRIMARY KEY,
+    channel_slug          TEXT        NOT NULL CHECK (char_length(channel_slug) BETWEEN 1 AND 64),
+    business_id           UUID,
+    title                 TEXT        NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+    state                 TEXT        NOT NULL CHECK (state IN ('waiting', 'quiet')),
+    ask_id                UUID,
+    ask_kind              TEXT        CHECK (char_length(ask_kind) BETWEEN 1 AND 64),
+    with_kind             TEXT        CHECK (with_kind IN ('signal_story', 'entrepreneur')),
+    with_entrepreneur_id  UUID,
+    waiting_since         TIMESTAMPTZ,
+    last_author           TEXT        NOT NULL CHECK (char_length(last_author) BETWEEN 1 AND 200),
+    last_preview          TEXT        NOT NULL CHECK (char_length(last_preview) <= 160),
+    last_at               TIMESTAMPTZ NOT NULL,
+    resolved_at           TIMESTAMPTZ,
+    resolved_by           TEXT        CHECK (char_length(resolved_by) BETWEEN 1 AND 200),
+    CONSTRAINT ss_inbox_threads_waiting_has_since
+        CHECK ((state = 'waiting') = (waiting_since IS NOT NULL)),
+    -- "a implies b" is written (a) <= (b) on booleans, so no CHECK needs an OR.
+    CONSTRAINT ss_inbox_threads_waiting_has_ask
+        CHECK ((state = 'waiting') <= (ask_id IS NOT NULL)),
+    CONSTRAINT ss_inbox_threads_waiting_not_resolved
+        CHECK ((state = 'waiting') <= (resolved_at IS NULL AND resolved_by IS NULL)),
+    CONSTRAINT ss_inbox_threads_entrepreneur_has_id
+        CHECK ((with_kind = 'entrepreneur') = (with_entrepreneur_id IS NOT NULL))
+);
+
+-- The waiting tab: oldest waiting first, keyset on (waiting_since, thread_id).
+CREATE INDEX ss_inbox_threads_waiting_idx
+    ON ss_inbox_threads (waiting_since, thread_id)
+    WHERE state = 'waiting';
+
+-- Done today: newest resolved first.
+CREATE INDEX ss_inbox_threads_resolved_idx
+    ON ss_inbox_threads (resolved_at DESC, thread_id DESC)
+    WHERE resolved_at IS NOT NULL;
+
+-- A channel's feed, newest first.
+CREATE INDEX ss_inbox_threads_channel_idx
+    ON ss_inbox_threads (channel_slug, last_at DESC, thread_id DESC);
+
+CREATE TABLE ss_inbox_open_asks (
+    thread_id  UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
+    ask_id     UUID        NOT NULL,
+    ask_kind   TEXT        NOT NULL CHECK (char_length(ask_kind) BETWEEN 1 AND 64),
+    opened_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (thread_id, ask_id)
+);
+
+CREATE TABLE ss_inbox_follows (
+    thread_id   UUID        NOT NULL REFERENCES ss_inbox_threads (thread_id),
+    admin_id    UUID        NOT NULL REFERENCES ss_admins (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (thread_id, admin_id)
+);
+
+-- The Following tab starts from the admin.
+CREATE INDEX ss_inbox_follows_admin_idx ON ss_inbox_follows (admin_id, thread_id);
+
+CREATE TABLE ss_inbox_checkpoint (
+    source      TEXT        PRIMARY KEY CHECK (char_length(source) BETWEEN 1 AND 64),
+    last_seq    BIGINT      NOT NULL CHECK (last_seq >= 0),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A thread is history (resolved asks are what "done today" shows), never deleted; the projector
+-- only moves rows forward. Following is undone by deleting the follow row.
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_inbox_threads',    'Signal Story single community: the inbox read model, one row per thread'),
+    ('ss_inbox_open_asks',  'Signal Story single community: the asks that are open in each inbox thread'),
+    ('ss_inbox_follows',    'Signal Story single community: which admin follows which thread'),
+    ('ss_inbox_checkpoint', 'Signal Story single community: how far the inbox projector has read');
