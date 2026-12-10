@@ -26,6 +26,8 @@ pub mod inbox;
 pub mod lang;
 /// Every Phase 6 route, merged.
 mod routes;
+/// Rules and timers: read and save many settings in one step.
+pub mod rules_settings;
 /// Stand-in rules for an absent admin.
 pub mod standin;
 /// Test mode: one guard for every effect kind.
@@ -39,6 +41,8 @@ pub use routes::routes;
 mod agent_rules_postgres_tests;
 #[cfg(test)]
 mod lang_postgres_tests;
+#[cfg(test)]
+mod rules_settings_postgres_tests;
 #[cfg(test)]
 mod scaffold_tests;
 #[cfg(test)]
