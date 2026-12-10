@@ -81,19 +81,6 @@ impl KeyStore for FakeKeyStore {
         *self.read_count.borrow_mut() += 1;
         Ok(self.stored.borrow().get(name).cloned())
     }
-    fn load_all_readonly(&self) -> Result<Option<HashMap<String, String>>, String> {
-        if !self.reachable {
-            return Err("keyring backend unreachable".to_string());
-        }
-        *self.read_count.borrow_mut() += 1;
-        let map = self.stored.borrow().clone();
-        // Return None when completely empty (simulates no blob written yet).
-        if map.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(map))
-        }
-    }
     fn write_and_verify(&self, name: &str, value: &str) -> Result<(), String> {
         if self.fail_verify {
             return Err("read-back verify failed".to_string());
@@ -102,20 +89,6 @@ impl KeyStore for FakeKeyStore {
         self.stored
             .borrow_mut()
             .insert(name.to_string(), value.to_string());
-        Ok(())
-    }
-    fn store_all(&self, entries: &HashMap<String, String>) -> Result<(), String> {
-        if !self.reachable {
-            return Err("keyring backend unreachable".to_string());
-        }
-        if self.fail_verify {
-            return Err("read-back verify failed".to_string());
-        }
-        *self.write_count.borrow_mut() += 1;
-        let mut stored = self.stored.borrow_mut();
-        for (k, v) in entries {
-            stored.insert(k.clone(), v.clone());
-        }
         Ok(())
     }
 }

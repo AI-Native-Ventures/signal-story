@@ -733,8 +733,6 @@ mod tests {
         Absent,
         /// An initialised nest holding agent knowledge.
         Nest,
-        /// A folder with the right name that holds no nest marker.
-        Unrelated,
     }
 
     fn seed_folder(home: &Path, name: &str, seed: Seed) {
@@ -746,10 +744,6 @@ mod tests {
                 std::fs::write(folder.join("AGENTS.md"), "nest").unwrap();
                 std::fs::write(folder.join(".nest-agents-version"), "6").unwrap();
                 std::fs::write(folder.join("RESEARCH").join("notes.md"), name).unwrap();
-            }
-            Seed::Unrelated => {
-                std::fs::create_dir_all(&folder).unwrap();
-                std::fs::write(folder.join("not-a-nest.txt"), name).unwrap();
             }
         }
     }

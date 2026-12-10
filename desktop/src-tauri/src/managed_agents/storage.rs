@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{Read as _, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -153,15 +152,9 @@ trait KeyStore {
     /// Read a key. `Ok(None)` is "no such entry" (absent); `Err` is a backend
     /// failure (keyring unreachable) — the caller MUST NOT collapse the two.
     fn load(&self, name: &str) -> Result<Option<String>, String>;
-    /// Read the entire blob as a map without any side effects.
-    /// `Ok(None)` when no blob exists yet; `Err` only on backend failure.
-    /// Callers must not call `migrate_legacy_key` — this is a read-only view.
-    fn load_all_readonly(&self) -> Result<Option<HashMap<String, String>>, String>;
     /// Write `value` and read it back to confirm before the caller strips the
     /// inline copy.
     fn write_and_verify(&self, name: &str, value: &str) -> Result<(), String>;
-    /// Insert all entries from `entries` in a single blob mutation.
-    fn store_all(&self, entries: &HashMap<String, String>) -> Result<(), String>;
 }
 
 impl KeyStore for SecretStore {
@@ -171,18 +164,12 @@ impl KeyStore for SecretStore {
     fn load(&self, name: &str) -> Result<Option<String>, String> {
         SecretStore::load(self, name)
     }
-    fn load_all_readonly(&self) -> Result<Option<HashMap<String, String>>, String> {
-        SecretStore::load_all_readonly(self)
-    }
     fn write_and_verify(&self, name: &str, value: &str) -> Result<(), String> {
         self.store(name, value)?;
         match self.load(name)? {
             Some(stored) if stored == value => Ok(()),
             _ => Err("keyring read-back verify failed".to_string()),
         }
-    }
-    fn store_all(&self, entries: &HashMap<String, String>) -> Result<(), String> {
-        SecretStore::store_all(self, entries)
     }
 }
 

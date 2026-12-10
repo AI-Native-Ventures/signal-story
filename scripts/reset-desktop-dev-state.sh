@@ -58,12 +58,12 @@ case "$(uname -s)" in
     ;;
 esac
 
-remove_path "$HOME/.buzz-dev"
+remove_path "$HOME/.signal-story-dev"
 remove_path "$HOME/.sprout-dev"
 
-# A fresh dev nest must not re-import the installed app's ~/.buzz contents on
-# its next boot. The sentinel is the same one used by migrate_dev_nest().
-mkdir -p "$HOME/.buzz-dev"
-: > "$HOME/.buzz-dev/.dev-nest-migrated"
+# A fresh dev nest must not re-import an older nest on its next boot. The
+# sentinel is the same one used by migrate_dev_nest().
+mkdir -p "$HOME/.signal-story-dev"
+: > "$HOME/.signal-story-dev/.dev-nest-migrated"
 
 log "Development desktop state removed; production Buzz state was not touched"

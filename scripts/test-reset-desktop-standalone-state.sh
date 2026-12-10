@@ -9,8 +9,8 @@ export BUZZ_TEST_PLATFORM=Darwin
 mkdir -p "$HOME/Library/Application Support/za.co.signalstory.admin.dev.example"
 mkdir -p "$HOME/Library/Application Support/za.co.signalstory.admin.dev.other"
 mkdir -p "$HOME/Library/Application Support/za.co.signalstory.admin"
-mkdir -p "$HOME/.buzz-dev"
-touch "$HOME/.buzz-dev/keep"
+mkdir -p "$HOME/.signal-story-dev"
+touch "$HOME/.signal-story-dev/keep"
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/security" <<'MOCK'
 #!/usr/bin/env bash
@@ -26,7 +26,7 @@ export PATH="$tmp/bin:$PATH"
 [[ ! -e "$HOME/Library/Application Support/za.co.signalstory.admin.dev.example" ]]
 [[ -d "$HOME/Library/Application Support/za.co.signalstory.admin.dev.other" ]]
 [[ -d "$HOME/Library/Application Support/za.co.signalstory.admin" ]]
-[[ -f "$HOME/.buzz-dev/keep" ]]
+[[ -f "$HOME/.signal-story-dev/keep" ]]
 grep -Fx -- "delete-generic-password -s signal-story-admin-dev.example" "$HOME/security-calls" >/dev/null
 
 if "$repo_root/scripts/reset-desktop-standalone-state.sh" \
