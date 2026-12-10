@@ -9,18 +9,35 @@ pub mod activity;
 pub mod admins;
 /// The session shape the settings routes check, built from a `CurrentAdmin`.
 pub mod auth;
+/// Sign-in by e-mailed link: ask for a link, the link page, exchange the token for a device.
+pub mod auth_link;
+/// An admin's devices: list, sign one out, sign them all out.
+pub mod devices;
+/// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
+pub mod email;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
+/// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
+/// code. The refusal every inherited Colony roster writer returns, and the startup check.
+pub mod roster;
+/// The shared sign-in state and the layer that turns a signed request into a `CurrentAdmin`.
+pub mod session;
 /// Typed, versioned settings: read, change (with an activity line) and the HTTP routes.
 pub mod settings;
+/// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
+pub mod socket_guard;
 
 #[cfg(test)]
 mod activity_postgres_tests;
 #[cfg(test)]
 mod admins_postgres_tests;
 #[cfg(test)]
+mod auth_postgres_tests;
+#[cfg(test)]
+mod explain_postgres_tests;
+#[cfg(test)]
 mod p4_schema_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;

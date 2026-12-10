@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { readBusinessLogoForWorkspace } from "@/features/communities/businessProfileStorage";
-import { useActiveCommunityIcon } from "@/features/communities/useCommunityIcons";
 
 type WorkspaceMarkProps = {
   name: string;
@@ -25,27 +24,11 @@ type WorkspaceMarkProps = {
 };
 
 /**
- * The shared workspace mark resolver. A cached or fetched NIP-11 icon wins,
- * then the saved business-profile logo, then the workspace initial.
+ * The shared workspace mark resolver. The saved business-profile logo wins,
+ * then the workspace initial.
  */
 export function WorkspaceMark(props: WorkspaceMarkProps) {
-  return props.relayUrl ? (
-    <WorkspaceMarkWithCommunityIcon {...props} relayUrl={props.relayUrl} />
-  ) : (
-    <WorkspaceMarkContent {...props} communityIcon={null} />
-  );
-}
-
-function WorkspaceMarkWithCommunityIcon(
-  props: WorkspaceMarkProps & { relayUrl: string },
-) {
-  const communityIconQuery = useActiveCommunityIcon(props.relayUrl);
-  return (
-    <WorkspaceMarkContent
-      {...props}
-      communityIcon={communityIconQuery.data ?? null}
-    />
-  );
+  return <WorkspaceMarkContent {...props} communityIcon={null} />;
 }
 
 function WorkspaceMarkContent({

@@ -24,10 +24,6 @@ type EmojiBurstPayload = {
 
 type EmojiBurstContextValue = {
   burstEmoji: (emoji: string, origin?: EmojiBurstOrigin) => void;
-  burstHuddleReaction: (
-    reaction: string | EmojiBurstPayload,
-    origin?: EmojiBurstOrigin,
-  ) => void;
   celebrateWithEmojiFloatBurst: () => void;
 };
 
@@ -52,7 +48,6 @@ type Particle = {
 
 const NOOP_CONTEXT: EmojiBurstContextValue = {
   burstEmoji: () => {},
-  burstHuddleReaction: () => {},
   celebrateWithEmojiFloatBurst: () => {},
 };
 
@@ -68,8 +63,6 @@ const EMOJI_CACHE_SCALE = 2;
 const EMOJI_LABEL_REFERENCE_SCALE = 1.5;
 const PICKER_PARTICLES_PER_BURST = 5;
 const PICKER_PARTICLE_LIFE_FRAMES = 108;
-const HUDDLE_PARTICLES_PER_BURST = 14;
-const HUDDLE_PARTICLE_LIFE_FRAMES = 118;
 const CELEBRATION_PARTICLE_COUNT = 102;
 const HEART_PARTICLE_EMOJIS = [
   "❤️",
@@ -404,13 +397,6 @@ function viewportCenter(): BurstPoint {
   };
 }
 
-function huddleReactionOrigin(): BurstPoint {
-  return {
-    x: 58,
-    y: Math.max(64, window.innerHeight - 58),
-  };
-}
-
 function normalizeBurstPayload(
   reaction: string | EmojiBurstPayload,
 ): EmojiBurstPayload | null {
@@ -457,59 +443,6 @@ function spawnPickerEmojiBurst(
       fontSize: 18 + Math.ceil(Math.random() * 24),
       radius: 0,
       gravity: -(0.018 + Math.random() * 0.018),
-    });
-  }
-}
-
-function spawnHuddleEmojiBurst(
-  particles: Particle[],
-  point: BurstPoint,
-  reaction: EmojiBurstPayload,
-) {
-  if (particles.length + HUDDLE_PARTICLES_PER_BURST + 1 > MAX_ACTIVE) return;
-
-  const heroLife = HUDDLE_PARTICLE_LIFE_FRAMES + 42;
-  particles.push({
-    x: point.x + 6,
-    y: point.y - 4,
-    xv: 2.6 + Math.random() * 0.8,
-    yv: -(4.6 + Math.random() * 1.2),
-    rotation: 0,
-    spin: 0,
-    scale: 0.48,
-    opacity: 1,
-    life: heroLife,
-    maxLife: heroLife,
-    emoji: reaction.emoji,
-    emojiUrl: reaction.emojiUrl ?? null,
-    label: reaction.senderName || null,
-    fontSize: 87,
-    radius: 0,
-    gravity: 0.018,
-  });
-
-  for (let i = 0; i < HUDDLE_PARTICLES_PER_BURST; i += 1) {
-    const lift = 3.2 + Math.random() * 4.1;
-    const rightwardFan = 1.2 + Math.random() * 5.4;
-    const life = HUDDLE_PARTICLE_LIFE_FRAMES + Math.floor(Math.random() * 28);
-
-    particles.push({
-      x: point.x + Math.random() * 12,
-      y: point.y + (Math.random() - 0.5) * 12,
-      xv: rightwardFan + (Math.random() - 0.5) * 1.1,
-      yv: -lift,
-      rotation: (Math.random() - 0.5) * 26,
-      spin: (Math.random() - 0.5) * 4.2,
-      scale: 0.24 + Math.random() * 0.12,
-      opacity: 1,
-      life,
-      maxLife: life,
-      emoji: reaction.emoji,
-      emojiUrl: reaction.emojiUrl ?? null,
-      label: null,
-      fontSize: 18 + Math.ceil(Math.random() * 26),
-      radius: 0,
-      gravity: 0.012 + Math.random() * 0.018,
     });
   }
 }
@@ -682,21 +615,6 @@ export function EmojiBurstProvider({
     [startLoop],
   );
 
-  const burstHuddleReaction = React.useCallback(
-    (input: string | EmojiBurstPayload, origin?: EmojiBurstOrigin) => {
-      const reaction = normalizeBurstPayload(input);
-      if (!reaction || reducedMotionRef.current) return;
-
-      spawnHuddleEmojiBurst(
-        particlesRef.current,
-        pointFromOrigin(origin) ?? huddleReactionOrigin(),
-        reaction,
-      );
-      startLoop();
-    },
-    [startLoop],
-  );
-
   const celebrateWithEmojiFloatBurst = React.useCallback(() => {
     if (reducedMotionRef.current) return;
 
@@ -705,8 +623,8 @@ export function EmojiBurstProvider({
   }, [startLoop]);
 
   const value = React.useMemo<EmojiBurstContextValue>(
-    () => ({ burstEmoji, burstHuddleReaction, celebrateWithEmojiFloatBurst }),
-    [burstEmoji, burstHuddleReaction, celebrateWithEmojiFloatBurst],
+    () => ({ burstEmoji, celebrateWithEmojiFloatBurst }),
+    [burstEmoji, celebrateWithEmojiFloatBurst],
   );
 
   return (

@@ -9,7 +9,6 @@ const desktop = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const platformTargets = {
   "darwin-arm64": { flag: "mac", targets: ["dmg", "zip"], appBundle: true },
   "win32-x64": { flag: "win", targets: ["nsis"], appBundle: false },
-  "linux-x64": { flag: "linux", targets: ["AppImage"], appBundle: false },
 };
 
 export function createInstallerConfig({
@@ -21,9 +20,7 @@ export function createInstallerConfig({
 }) {
   const target = platformTargets[`${platform}-${arch}`];
   if (!target) {
-    throw new Error(
-      "Installer target must be darwin-arm64, win32-x64, or linux-x64.",
-    );
+    throw new Error("Installer target must be darwin-arm64 or win32-x64.");
   }
   if (!semver.valid(version)) {
     throw new Error(
@@ -31,8 +28,7 @@ export function createInstallerConfig({
     );
   }
 
-  const artifactLabel =
-    platform === "linux" ? "UNSIGNED" : signed ? "SIGNED" : "UNSIGNED";
+  const artifactLabel = signed ? "SIGNED" : "UNSIGNED";
   const config = {
     appId: "xyz.block.buzz.app.electron",
     productName: "Colony",
@@ -52,11 +48,7 @@ export function createInstallerConfig({
         desktopPath,
         "src-tauri",
         "icons",
-        platform === "win32"
-          ? "icon.ico"
-          : platform === "linux"
-            ? "icon.png"
-            : "icon.icns",
+        platform === "win32" ? "icon.ico" : "icon.icns",
       ),
     },
   };
@@ -81,9 +73,6 @@ export function createInstallerConfig({
       config.dmg = { sign: false, writeUpdateInfo: false };
     }
   }
-  if (platform === "linux") {
-    config.linux.category = "Network;InstantMessaging;";
-  }
   return config;
 }
 
@@ -95,9 +84,7 @@ async function main(args) {
   );
   const target = platformTargets[`${platform}-${arch}`];
   if (!target) {
-    throw new Error(
-      "Installer target must be darwin-arm64, win32-x64, or linux-x64.",
-    );
+    throw new Error("Installer target must be darwin-arm64 or win32-x64.");
   }
   const signed = process.env.COLONY_ELECTRON_SIGNED === "1";
   const config = createInstallerConfig({

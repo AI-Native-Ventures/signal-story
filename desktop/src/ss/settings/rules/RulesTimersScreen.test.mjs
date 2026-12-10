@@ -1,5 +1,5 @@
 // P6-T49: Settings, Rules and timers. The frame (five sections, one unsaved bar) and the sections built here (quiet,
-// sending, free previews, plus the two board crops that Phase 4 replaces).
+// sending, free previews). The two Phase 4 sections are tested in ../sections/.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -691,41 +691,43 @@ test("pills and the free previews switch are named, follow the model, and save t
   ]);
 });
 
-test("the two Phase 4 sections are drawn as the board shows them and nothing in them edits, marks a change or is sent", async () => {
+test("the two Phase 4 sections are drawn as the board shows them and are edited and saved with the rest, in one patch", async () => {
   const saved = [];
   const t = await showScreen({
     onSave: async (patch) => {
       saved.push(patch);
     },
   });
-  // The model's bar is up (as the board draws it); an edit elsewhere takes over, then everything is undone.
   const post = t.screen.getByRole("switch", {
     name: "Post on the day unless the client says stop",
   });
   const approve = t.screen.getByRole("switch", {
     name: "Clients can switch to approve every post first",
   });
-  t.fireEvent.click(post);
-  t.fireEvent.click(approve);
   assert.equal(post.getAttribute("aria-checked"), "true");
   assert.equal(approve.getAttribute("aria-checked"), "true");
-  // Announced as read only, so assistive technology does not offer a working switch.
-  assert.equal(post.getAttribute("aria-readonly"), "true");
-  assert.equal(approve.getAttribute("aria-readonly"), "true");
-  const retry = field(t, "Days until the card is tried again");
-  assert.equal(retry.value, "3");
-  assert.ok(retry.readOnly);
-  t.fireEvent.change(retry, { target: { value: "9" } });
-  assert.equal(retry.value, "3");
-  // Save on the model's bar with nothing edited writes nothing and never mentions these sections.
+  assert.equal(post.getAttribute("aria-readonly"), null);
+  assert.equal(field(t, "Days until the card is tried again").value, "3");
+  assert.equal(field(t, "Days until someone calls").value, "7");
+  assert.equal(field(t, "Days until the website pauses").value, "14");
+  assert.equal(field(t, "Days until the website comes down").value, "30");
+  // The model's bar is up (as the board draws it); Save with nothing edited writes nothing.
   await press(t, saveButton(t));
   assert.deepEqual(saved, []);
   assert.ok(!bar(t));
-  // An edit in a real section: the patch has no key for the crops.
+  // One edit in each of three sections is one write.
   type(t, "Calls to try", "4");
+  type(t, "Days until the card is tried again", "2, 5");
+  t.fireEvent.click(post);
   await press(t, saveButton(t));
   await t.waitFor(() => assert.ok(!bar(t)));
-  assert.deepEqual(saved, [{ quiet: { callTries: 4 } }]);
+  assert.deepEqual(saved, [
+    {
+      quiet: { callTries: 4 },
+      paymentFails: { retryDays: [2, 5] },
+      posts: { postOnTheDay: false },
+    },
+  ]);
 });
 
 test("every field and switch has its own name", async () => {

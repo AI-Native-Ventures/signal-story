@@ -534,6 +534,7 @@ mod postgres_tests {
             "ss_admins",
             "ss_admin_devices",
             "ss_agents",
+            "ss_admin_invites",
             "ss_posts",
             "ss_post_weeks",
             "ss_client_prefs",
@@ -765,13 +766,14 @@ mod postgres_tests {
 
         // A lower bound, not an exact count: every phase adds its own migrations in its own
         // number range, and an exact count would make each of them edit this line.
-        assert!(migrations.len() >= 89, "{} migrations", migrations.len());
+        assert!(migrations.len() >= 90, "{} migrations", migrations.len());
         // Signal Story's own migrations sit far above Colony's so the two series never collide.
         assert_eq!(migrations[78].version, 1000);
         assert_eq!(migrations[79].version, 1001);
         assert_eq!(migrations[80].version, 1002);
         assert_eq!(migrations[81].version, 1003);
         assert_eq!(migrations[82].version, 1004);
+        assert_eq!(migrations[83].version, 1005);
         // Phase 4 schema: 1300 to 1306 and the grants file 1309 (1307 is reserved for the
         // cross-phase foreign keys). Present wherever the other phases' numbers fall.
         let phase_four: Vec<i64> = migrations

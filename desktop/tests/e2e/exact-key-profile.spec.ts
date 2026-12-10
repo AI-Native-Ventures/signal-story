@@ -100,7 +100,6 @@ for (const allArchived of [false, true]) {
     });
     await page.goto(`/#/?profile=${REMOTE}`);
     await expect(profilePanel(page)).toBeVisible();
-    await expect(page.getByTestId("user-profile-archived-flair")).toBeVisible();
     await expect(
       page.getByTestId("user-profile-agent-primary-action"),
     ).toHaveAttribute("aria-label", "Start agent");

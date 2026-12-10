@@ -1,0 +1,44 @@
+{
+  "needsCount": 5,
+  "period": "26 Nov to 25 Dec",
+  "owedCents": 45000,
+  "clientsOwed": 3,
+  "usedThisCycleCents": 15000,
+  "refundsThisCycle": { "cents": 30000, "payments": 1 },
+  "credits": [
+    {
+      "id": "credit-1",
+      "client": "Khaya Locksmith",
+      "initials": "KL",
+      "friend": "Jabu's Tyres",
+      "creditCents": 15000,
+      "usedCents": 15000
+    },
+    {
+      "id": "credit-2",
+      "client": "Sbu's Car Wash",
+      "initials": "SC",
+      "friend": "Nomsa Beauty",
+      "creditCents": 45000,
+      "usedCents": 0
+    },
+    {
+      "id": "credit-3",
+      "client": "Kasi Coals",
+      "initials": "KC",
+      "friend": "Corner Bakery",
+      "creditCents": 15000,
+      "usedCents": 15000
+    }
+  ],
+  "refunds": [
+    {
+      "id": "refund-1",
+      "date": "2 Dec",
+      "client": "Dube Spares",
+      "initials": "DS",
+      "cents": 30000,
+      "why": "Charged twice"
+    }
+  ]
+}

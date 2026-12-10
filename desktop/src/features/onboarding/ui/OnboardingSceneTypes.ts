@@ -1,7 +1,6 @@
 import type { ScoutGuidance } from "./scoutGuidance";
 import type * as React from "react";
 import type { OnboardingSceneId } from "./onboardingScenes";
-import type { CreditsSnapshot } from "./creditsOnboardingApi";
 
 export type OnboardingSceneData = {
   hideProgress?: boolean;
@@ -31,7 +30,6 @@ export type OnboardingSceneData = {
   error?: string | null;
   pending?: boolean;
   visualOnly?: boolean;
-  creditsSnapshot?: CreditsSnapshot;
 };
 
 export type OnboardingBusinessChoice = {
@@ -63,20 +61,11 @@ export type OnboardingSceneActions = {
   onChooseHarness?: () => void;
   onCancelTest?: () => void;
   onResend?: () => void;
-  onCreditsRetry?: () => void;
   onRuntimeContinue?: () => void;
   onSelectConnection?: (scene: OnboardingSceneId) => void;
   pending?: boolean;
   contentOverride?: React.ReactNode;
   connectionContentOverride?: React.ReactNode;
-  /** Start free vs Use your own AI on the Connect step; absent in visual-only scenes. */
-  connectionMode?: {
-    value: "free" | "own";
-    onChange: (mode: "free" | "own") => void;
-    freeContent: React.ReactNode;
-    /** True while Start free installs: the choice and Back are locked. */
-    locked?: boolean;
-  };
   harnessMark?: React.ReactNode;
   businessChoices?: OnboardingBusinessChoice[];
   onSelectBusiness?: (id: string) => void;

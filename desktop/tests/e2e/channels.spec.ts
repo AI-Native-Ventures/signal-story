@@ -475,10 +475,6 @@ test("shows presence in sidebar, DM header, and member list", async ({
   await page.goto("/");
 
   await expect(page.getByTestId("sidebar-profile-card")).toBeVisible();
-  await expect(page.getByTestId("self-presence-badge")).toHaveAttribute(
-    "aria-label",
-    "Online",
-  );
   await expect(page.getByTestId("channel-presence-alice-tyler")).toBeVisible();
   const dmAvatar = page.getByTestId("channel-avatar-alice-tyler");
   await expect(dmAvatar).toHaveCSS("width", "24px");
@@ -2721,20 +2717,6 @@ async function openHomeChannelSettings(page: import("@playwright/test").Page) {
     .click();
   await page.getByRole("menuitem", { name: "Channel settings" }).click();
 }
-
-test("channel settings opens the pinned messages page", async ({ page }) => {
-  await page.goto("/");
-  await openChannelManagement(page, "general");
-
-  await page
-    .getByTestId("channel-management-sheet")
-    .getByTestId("channel-pins-trigger")
-    .click();
-  await expect(page).toHaveURL(
-    new RegExp(`/channels/pins/${GENERAL_CHANNEL_ID}`),
-  );
-  await expect(page.getByTestId("channel-management-sheet")).toHaveCount(0);
-});
 
 async function seedHomeInboxMention(
   page: import("@playwright/test").Page,

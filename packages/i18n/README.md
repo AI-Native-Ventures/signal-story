@@ -10,7 +10,7 @@ Every UI string goes through `t("key")`. English only until Phase 6.
 | `locales/ss-admin/library.en.json` | the keys of library components only the admin portal draws (`shells.adminNav`, `shells.settingsLayout`, `lists.breadcrumb`, `lists.channels`, `lists.message`, `frames.browser`, `status.agents`, `status.audio`, and the connection and computer badges `status.connected`, `notConnected`, `checking`, `online`, `offline`, `standingBy`), same key names, merged key by key into the shared groups. Loaded only by the desktop (and the gallery) |
 | `locales/ss-admin/legacy.en.json` | the keys of the first desktop screens (`discovery.*`, `addLead.*`, `signIn.*`, ...), names unchanged, at the top level. Loaded only by the desktop. A screen that moves to its own file takes its keys out of this one |
 | `locales/ss-client/<file>.en.json` | `client.<file>.*` (the client portal) |
-| `locales/ss-admin/<file>.en.json` | `admin.<file>.*` (the admin app) |
+| `locales/ss-admin/<file>.en.json` | `admin.<file>.*` (the admin app). Example: `ss-admin/client.en.json` is `admin.client.*`, the admin Client screen (a top-level `client` key is reserved for the client portal, so that screen cannot keep it in `legacy.en.json`) |
 
 **A screen task adds one new file and never edits a shared JSON**, so two screens never conflict.
 Example: `locales/ss-client/terms.en.json` holds `{ "title": "..." }`, read as `t("client.terms.title")`.

@@ -474,3 +474,8 @@ BEGIN
         RAISE EXCEPTION 'audit_log_refuse_change must pin search_path with pg_temp last after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story admin invites (migration 1005): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_admin_invites', 'Signal Story is a single community; invitations to become an admin')
+ON CONFLICT (table_name) DO NOTHING;

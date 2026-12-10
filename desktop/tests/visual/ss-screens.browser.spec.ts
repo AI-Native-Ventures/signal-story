@@ -31,10 +31,15 @@ const PINNED: Record<string, { maxRatio: number; reason: string }> = {
 const registered = Object.keys(SCREENS);
 
 const HARNESS_ORIGIN = `http://127.0.0.1:${process.env.SS_HARNESS_PORT ?? "5611"}/`;
-const diffDir = path.resolve(import.meta.dirname, "../../test-results/ss-screens/diffs");
+const diffDir = path.resolve(
+  import.meta.dirname,
+  "../../test-results/ss-screens/diffs",
+);
 
 // `pnpm test:screens --changed` and SS_SCREENS=a/B,c/D narrow the run to these entries.
-const only = process.env.SS_SCREENS ? new Set(process.env.SS_SCREENS.split(",").filter(Boolean)) : null;
+const only = process.env.SS_SCREENS
+  ? new Set(process.env.SS_SCREENS.split(",").filter(Boolean))
+  : null;
 const keys = Object.keys(SCREENS).filter((key) => !only || only.has(key));
 
 for (const surface of ["admin", "client", "entrepreneur"] as const) {

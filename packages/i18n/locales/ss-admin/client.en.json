@@ -1,0 +1,69 @@
+{
+  "back": "Clients",
+  "contact": {
+    "broughtIn": "Brought in by",
+    "earns": "She earns",
+    "earnsValue": "{amount} a month, {percent}%",
+    "joinedOn": "Joined on",
+    "lookedAfterBy": "Looked after by",
+    "owner": "Owner",
+    "perMonth": "{amount} a month",
+    "title": "Contact",
+    "whatsapp": "WhatsApp"
+  },
+  "history": {
+    "title": "History"
+  },
+  "message": "Message",
+  "openPortal": "Open their portal",
+  "plan": {
+    "nextPayment": "Next payment",
+    "payingWith": "Paying with",
+    "title": "Plan"
+  },
+  "posts": {
+    "columns": {
+      "goesOut": "Goes out",
+      "post": "Post",
+      "status": "Status"
+    },
+    "status": {
+      "clientOk": "Client said OK",
+      "posted": "Posted",
+      "waitingOk": "Waiting for OK"
+    },
+    "table": "Posts this week",
+    "title": "Posts this week",
+    "weCreate": "We post for them"
+  },
+  "requests": {
+    "columns": {
+      "asked": "Asked",
+      "request": "Request",
+      "status": "Status"
+    },
+    "state": {
+      "beingDone": "Being done",
+      "done": "Done",
+      "needsYou": "Needs you",
+      "successAnswered": "Success answered",
+      "usedInPosts": "Used in posts"
+    },
+    "table": "Requests",
+    "title": "Requests"
+  },
+  "summary": "{trade}, {area}. Client since {since}.",
+  "tiles": {
+    "paidSoFar": "Paid so far",
+    "pays": "Pays a month",
+    "posts": "Posts made",
+    "requests": "Open requests"
+  },
+  "website": {
+    "lastChange": "Last change",
+    "liveAt": "Live at",
+    "open": "Open website",
+    "ownAddress": "Own address",
+    "title": "Website"
+  }
+}

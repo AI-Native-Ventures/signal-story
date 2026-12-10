@@ -1184,6 +1184,23 @@ mod tests {
             .with_state(state)
     }
 
+    /// Signal Story is a closed relay (ruling R88): every HTTP route needs a registered relay
+    /// member, whatever `require_relay_membership` says. A test that reads media as a fresh key
+    /// registers the key first, so it tests the read and not the gate.
+    async fn register_media_reader(keys: &Keys) {
+        test_state()
+            .await
+            .db
+            .add_relay_member(
+                buzz_core::CommunityId::from_uuid(buzz_core::tenant::SS_COMMUNITY_ID),
+                &keys.public_key().to_hex(),
+                "member",
+                None,
+            )
+            .await
+            .expect("register the reading key as a relay member");
+    }
+
     fn media_get_auth_header(keys: &Keys, tags: Vec<Tag>) -> String {
         let event = EventBuilder::new(Kind::from(24242), "Get media")
             .tags(tags)
@@ -1236,6 +1253,7 @@ mod tests {
     #[tokio::test]
     async fn media_read_with_valid_server_scoped_token_reaches_sidecar_gate() {
         let keys = Keys::generate();
+        register_media_reader(&keys).await;
         let auth = media_get_auth_header(&keys, media_get_tags_for("relay.example", None));
         let response = media_get_auth_router()
             .await
@@ -1290,6 +1308,7 @@ mod tests {
     #[tokio::test]
     async fn media_read_accepts_range_header_only_after_auth() {
         let keys = Keys::generate();
+        register_media_reader(&keys).await;
         let auth = media_get_auth_header(&keys, media_get_tags_for("relay.example", None));
         let mut request = media_request("GET", Some(auth));
         request

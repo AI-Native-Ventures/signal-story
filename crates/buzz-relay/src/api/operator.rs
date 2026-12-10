@@ -182,6 +182,7 @@ pub async fn provision_community(
         Err(msg) if msg.starts_with("actor not authorized") => {
             Err(api_error(StatusCode::FORBIDDEN, &msg))
         }
+        Err(msg) if msg == crate::ss::roster::nostr_refusal() => Err(crate::ss::roster::refusal()),
         Err(msg) if msg == "community already exists" || msg.starts_with("limit_reached:") => {
             Err(api_error(StatusCode::CONFLICT, &msg))
         }
@@ -398,6 +399,11 @@ pub async fn transfer_community(
                 "invalid expected_owner_pubkey: expected 64-char hex pubkey",
             )
         })?;
+
+    // Signal Story's roster is written only by Signal Story code (ruling R91).
+    if crate::ss::roster::is_closed_id(&community_uuid) {
+        return Err(crate::ss::roster::refusal());
+    }
 
     let community = CommunityId::from_uuid(community_uuid);
 
@@ -1252,6 +1258,56 @@ mod postgres_tests {
         .await;
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    /// Ruling R91: even a configured operator cannot write the Signal Story roster. The transfer
+    /// route refuses the Signal Story community id, and the provisioning route refuses to give an
+    /// owner to the community a host name reaches when that is the Signal Story community. Both
+    /// answer 403 `roster_closed` in the `{error, message}` shape and leave no owner row.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn the_operator_cannot_write_the_signal_story_roster() {
+        let operator = Keys::generate();
+        let owner = Keys::generate();
+        let Some(state) = operator_test_state(std::slice::from_ref(&operator)).await else {
+            panic!("requires reachable Postgres");
+        };
+        let ss = buzz_core::tenant::SS_COMMUNITY_ID;
+        let transfer = serde_json::json!({
+            "community_id": ss.to_string(),
+            "new_owner_pubkey": owner.public_key().to_hex(),
+            "expected_owner_pubkey": owner.public_key().to_hex(),
+        })
+        .to_string();
+        let provision = serde_json::json!({
+            "host": "signalstory.co.za",
+            "initial_owner_pubkey": owner.public_key().to_hex(),
+        })
+        .to_string();
+        for (path, body) in [
+            ("/operator/communities/transfer", transfer),
+            ("/operator/communities", provision),
+        ] {
+            let response =
+                signed_operator_request(state.clone(), &operator, "POST", path, Some(body)).await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+            let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+                .await
+                .expect("body");
+            let json: Value = serde_json::from_slice(&bytes).expect("json");
+            assert_eq!(json["error"], "roster_closed", "{path}: {json}");
+            assert_eq!(json.as_object().map(|o| o.len()), Some(2), "{path}: {json}");
+        }
+
+        assert!(
+            state
+                .db
+                .get_relay_member(CommunityId::from_uuid(ss), &owner.public_key().to_hex())
+                .await
+                .expect("roster read")
+                .is_none(),
+            "the refused requests wrote no roster row for the key"
+        );
     }
 
     /// Regression for the RELAY_OPERATOR_API_ORIGIN decoupling: with the

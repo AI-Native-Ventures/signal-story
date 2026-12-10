@@ -12,7 +12,7 @@ import {
 import { resolveJobTitle } from "@/features/profile/lib/jobTitle";
 import { IdentityLabelText } from "@/features/profile/ui/IdentityLabelText";
 import { ProfileAvatar } from "@/features/profile/ui/ProfileAvatar";
-import { ChevronRightIcon, PlusIcon } from "@/shared/ui/colonyIcons";
+import { ChevronRightIcon } from "@/shared/ui/colonyIcons";
 import { EmployeeAvatar } from "./EmployeeAvatar";
 import { useEmployeeRuntime } from "../useEmployeeRuntime";
 import { usePersonasQuery } from "@/features/agents/hooks";
@@ -212,7 +212,6 @@ export function TeamScreen() {
   const teamQuery = useCompanyTeamQuery();
   const identityQuery = useIdentityQuery();
   const personasQuery = usePersonasQuery();
-  const { goHireChooser } = useAppNavigation();
   const members = teamQuery.data?.members ?? [];
   const memberPubkeys = React.useMemo(
     () => members.map((member) => member.pubkey),
@@ -222,11 +221,6 @@ export function TeamScreen() {
     enabled: memberPubkeys.length > 0,
   });
   const profiles: UserProfileLookup = profilesQuery.data?.profiles ?? {};
-  const role = teamQuery.data?.relayMembers.find(
-    (member) =>
-      member.pubkey.toLowerCase() === identityQuery.data?.pubkey.toLowerCase(),
-  )?.role;
-  const canHire = role === "owner" || role === "admin";
 
   if (
     teamQuery.isLoading ||
@@ -287,17 +281,6 @@ export function TeamScreen() {
             {countLabel(peopleCount, "person", "people")}
           </span>
         </div>
-        {canHire ? (
-          <button
-            className="team-hire-button"
-            data-testid="team-hire-button"
-            onClick={() => void goHireChooser()}
-            type="button"
-          >
-            <PlusIcon aria-hidden="true" size={17} strokeWidth={2.4} />
-            Hire an agent
-          </button>
-        ) : null}
       </div>
       <KeyRescueCard className="mb-4" />
       <div className="team-card">

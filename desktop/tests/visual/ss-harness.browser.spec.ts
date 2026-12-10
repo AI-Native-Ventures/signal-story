@@ -7,7 +7,11 @@ import { expect, test } from "@playwright/test";
 import { comparePng } from "../../../tools/pixel/compare.mjs";
 import { snappedScreenshot } from "../../../tools/pixel/crop-ref.mjs";
 import { copyDiff, describeCopyDiff } from "../../../tools/pixel/ss-copy.mjs";
-import { readBoard, screenViewport, visibleCopy } from "../../../tools/pixel/ss-screen-checks.ts";
+import {
+  readBoard,
+  screenViewport,
+  visibleCopy,
+} from "../../../tools/pixel/ss-screen-checks.ts";
 
 const fixtures = path.resolve(import.meta.dirname, "fixtures/ss-harness");
 
@@ -193,13 +197,17 @@ test.describe("the page is as high as the board", () => {
 });
 
 test.describe("a screen that throws while rendering fails fast with the reason", () => {
-  test("a missing t() key shows [data-screen-error] naming the key, not an empty page", async ({ page }) => {
+  test("a missing t() key shows [data-screen-error] naming the key, not an empty page", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/ss-harness.html?screen=fixture/MissingKey");
     // Short timeout on purpose: the error must be on the page at once, not after the check's own timeout.
     await page.locator("[data-screen-error]").waitFor({ timeout: 5000 });
     const message = await page.locator("[data-screen-error]").innerText();
-    expect(message).toContain("missing translation: admin.fixture.not-a-real-key");
+    expect(message).toContain(
+      "missing translation: admin.fixture.not-a-real-key",
+    );
     expect(message).toContain("fixture/MissingKey");
     expect(await page.locator("[data-screen]").count()).toBe(0);
   });

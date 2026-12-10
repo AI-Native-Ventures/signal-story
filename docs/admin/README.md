@@ -101,7 +101,7 @@ source that describes how the grant was established:
 | Resolution order | Role | Source |
 |---|---|---|
 | Pubkey is in `RELAY_OPERATOR_PUBKEYS` (config) | Operator | `config` |
-| Pubkey equals `RELAY_OWNER_PUBKEY` **and** `RELAY_OPERATOR_PUBKEYS` is empty | Operator | `owner_fallback` |
+| Pubkey equals `RELAY_OWNER_PUBKEY` **and** `RELAY_OPERATOR_PUBKEYS` is empty (not available in Signal Story: setting `RELAY_OWNER_PUBKEY` stops the relay there, R91) | Operator | `owner_fallback` |
 | Pubkey has a row in the `relay_operators` DB table | Operator or Moderator | `db` |
 | No grant found | — | 403 |
 
@@ -115,6 +115,11 @@ request time — staffing the roster cannot make it flap. Once any pubkey is add
 to `RELAY_OPERATOR_PUBKEYS`, the fallback deactivates. A malformed
 `RELAY_OWNER_PUBKEY` is a startup error (not warn-and-ignore): once the owner key
 can be a break-glass root, silently discarding it would be a lockout.
+
+Signal Story (ruling R91) has no owner fallback: setting `RELAY_OWNER_PUBKEY` stops the relay at
+startup, because the Signal Story member list is written only by Signal Story code. Set
+`RELAY_OPERATOR_PUBKEYS` for the admin console. The first admin of the app is made with
+`buzz-relay ss-bootstrap-admin --email <email> --name <name>` and signs in by e-mailed link.
 
 #### Capabilities by role
 
@@ -237,7 +242,7 @@ Choose the mode that fits your deployment:
 
 - **Nostr principal model (default):** set `BUZZ_ADMIN_AUTH=nip98` (or leave it
   unset) and populate `RELAY_OPERATOR_PUBKEYS` with at least one operator pubkey
-  (or rely on owner fallback if `RELAY_OWNER_PUBKEY` is already set) in your
+  (Colony only: or rely on owner fallback if `RELAY_OWNER_PUBKEY` is already set; Signal Story refuses to start with it set, R91) in your
   deploy config, then roll the new version. In a single config rollout, both set
   `BUZZ_ADMIN_AUTH=nip98` and add the operator pubkey(s) — never split these
   across separate rollouts, as a mode-flip without operators configured leaves

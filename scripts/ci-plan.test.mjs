@@ -272,8 +272,8 @@ test("related unit tests follow imports, aliases, file reads and folders", () =>
 });
 
 test("the real desktop tree resolves its import graph", () => {
-  const related = relatedUnitTests(["desktop/src/app/communityViewTransition.ts"], repoRoot);
-  assert.ok(related.includes("src/app/communityViewTransition.test.mjs"), related.join(", "));
+  const related = relatedUnitTests(["desktop/src/app/topBarBreadcrumbs.ts"], repoRoot);
+  assert.ok(related.includes("src/app/topBarBreadcrumbs.test.mjs"), related.join(", "));
 });
 
 test("PostgreSQL discovery failing runs the database tests of every affected crate, never none", () => {

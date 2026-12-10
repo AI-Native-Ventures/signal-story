@@ -11,7 +11,6 @@ import {
   useEmojiAutocomplete,
   type EmojiSuggestion,
 } from "@/features/messages/lib/useEmojiAutocomplete";
-import { useCustomEmoji } from "@/features/custom-emoji/hooks";
 import {
   findSpoileredImetaMediaUrls,
   type ImetaMedia,
@@ -75,6 +74,7 @@ import { ComposerSendButton } from "./ComposerAddressControls";
 import { FormattingToolbar } from "./FormattingToolbar";
 import { SelectionFormattingTray } from "./SelectionFormattingTray";
 import { OutreachMentionComposerButton } from "./OutreachMentionComposerButton";
+import { NO_CUSTOM_EMOJI } from "@/shared/lib/remarkCustomEmoji";
 function MessageComposerImpl({
   audienceContext = null,
   channelId = null,
@@ -163,7 +163,7 @@ function MessageComposerImpl({
     recentMentionPubkeys,
   });
   const channelLinks = useChannelLinks();
-  const customEmoji = useCustomEmoji();
+  const customEmoji = NO_CUSTOM_EMOJI;
   const emojiAutocomplete = useEmojiAutocomplete(customEmoji);
   const notifyTyping = useTypingBroadcast(
     channelId,
@@ -552,7 +552,7 @@ function MessageComposerImpl({
       setIsEmojiPickerOpen(false);
       mentions.clearMentions();
     },
-    [richText.editor, mentions.clearMentions, customEmoji],
+    [richText.editor, mentions.clearMentions],
   );
   const mentionPicker = useComposerMentionPicker({
     mentions,
@@ -677,7 +677,6 @@ function MessageComposerImpl({
   }, [
     channelId,
     channelLinks.clearChannels,
-    customEmoji,
     drafts.loadDraft,
     emojiAutocomplete.clearEmojis,
     getLiveLinkPreviewCandidates,
@@ -1041,7 +1040,6 @@ function MessageComposerImpl({
                 composerDisabled={composerDisabled}
                 editor={richText.editor}
                 extraActions={toolbarExtraActions}
-                gifMediaController={media}
                 isEmojiPickerOpen={isEmojiPickerOpen}
                 isFormattingOpen={isFormattingOpen}
                 isSending={isSending || mentionSendFlow.isPreparingMentionSend}
