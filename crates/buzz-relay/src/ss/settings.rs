@@ -186,30 +186,19 @@ where
 /// The permission a key asks for. A key with no permission is closed to everyone.
 ///
 /// By area: prices, the billing cycle, add-ons, refunds and the invoice details are
-/// `ChangePricesCommission`; the agents' rules, notices, owner sign-in and previews are
-/// `ChangeAgentInstructions`; accounts the relay connects to (PayFast, website hosting,
-/// connections) are `ConnectAccountsInviteAdmins`. The `computers` area is split: Phase 1's keys
-/// keep `ChangeAgentInstructions`, the laptop takeover keys Phase 3 added ask for
-/// `ConnectAccountsInviteAdmins` (the Phase 3 settings brief).
+/// `ChangePricesCommission`; the agents' rules, what the computers do (every `computers.*` key,
+/// Phase 1's and Phase 3's alike: one Computer board never needs two permissions), notices,
+/// owner sign-in and previews are `ChangeAgentInstructions`; accounts the relay connects to
+/// (PayFast, website hosting, connections) are `ConnectAccountsInviteAdmins`.
 pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
     match def.area() {
         "plans" | "billing" | "addons" | "refunds" | "business" => {
             Some(Permission::ChangePricesCommission)
         }
-        "designer" | "support" | "notices" | "portal" | "preview" => {
+        "designer" | "support" | "computers" | "notices" | "portal" | "preview" => {
             Some(Permission::ChangeAgentInstructions)
         }
         "payfast" | "websites" | "connections" => Some(Permission::ConnectAccountsInviteAdmins),
-        "computers" => {
-            if buzz_core::ss::p3_settings::defs()
-                .iter()
-                .any(|d| d.key == def.key)
-            {
-                Some(Permission::ConnectAccountsInviteAdmins)
-            } else {
-                Some(Permission::ChangeAgentInstructions)
-            }
-        }
         _ => None,
     }
 }

@@ -29,12 +29,9 @@ const ASKS: [(&str, Permission); 8] = [
     ),
     (
         "computers.giveback_minutes",
-        Permission::ConnectAccountsInviteAdmins,
+        Permission::ChangeAgentInstructions,
     ),
-    (
-        "computers.lease_beats",
-        Permission::ConnectAccountsInviteAdmins,
-    ),
+    ("computers.lease_beats", Permission::ChangeAgentInstructions),
     (
         "payfast.card_enabled",
         Permission::ConnectAccountsInviteAdmins,
@@ -49,7 +46,7 @@ fn asks(key: &str) -> Option<Permission> {
     permission_for(buzz_core::ss::settings::def(key).expect("a registered key"))
 }
 
-/// The three areas the brief names, key by key; and Phase 1's computers keys keep theirs.
+/// The areas, key by key. Every `computers.*` key (ruling R117) asks for `ChangeAgentInstructions`.
 #[test]
 fn p3_settings_permissions_by_area() {
     for (key, permission) in ASKS {

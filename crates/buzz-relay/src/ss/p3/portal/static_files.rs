@@ -8,7 +8,7 @@
 //! Cost shape: one file read per request (a few kilobytes for the index, a hashed bundle for an
 //! asset), no database, no lock. The operating system caches the files.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
@@ -67,18 +67,30 @@ impl StaticFiles {
         }
     }
 
-    /// One file under `assets/`, named by its path segments below it. A segment that is empty,
-    /// hidden (starts with a dot) or carries a separator makes the whole name a 404, so no name
-    /// can leave the folder.
+    /// One file under `assets/`, named by its path segments below it. A segment that is not one
+    /// plain path component (empty, hidden, carrying a separator, a colon, a drive or a prefix)
+    /// makes the whole name a 404, and the file found must still sit under the real `assets/`
+    /// folder after symbolic links are followed, so no name can leave the folder.
     pub async fn asset(&self, segments: &[String], head: bool) -> Response {
         if segments.is_empty() || !segments.iter().all(|s| safe_segment(s)) {
             return not_found();
         }
-        let mut path = self.dir.join("assets");
+        let root = self.dir.join("assets");
+        let mut path = root.clone();
         for segment in segments {
             path.push(segment);
         }
-        let Ok(file) = tokio::fs::File::open(&path).await else {
+        // Follow links before opening: a link in the build output must not lead outside.
+        let (Ok(real_root), Ok(real_path)) = (
+            tokio::fs::canonicalize(&root).await,
+            tokio::fs::canonicalize(&path).await,
+        ) else {
+            return not_found();
+        };
+        if !real_path.starts_with(&real_root) {
+            return not_found();
+        }
+        let Ok(file) = tokio::fs::File::open(&real_path).await else {
             return not_found();
         };
         let Ok(meta) = file.metadata().await else {
@@ -100,13 +112,23 @@ impl StaticFiles {
     }
 }
 
-/// A path segment that names one ordinary file or folder: not empty, not hidden, no separator,
-/// no control character.
+/// A path segment that is exactly one ordinary file or folder name on every platform the relay
+/// runs on: not empty, not hidden, no separator, no colon (a Windows drive such as `C:x`, or a
+/// stream name), no control character, and `Path::components` reads it as a single normal
+/// component (no drive, prefix, root or `..`).
 fn safe_segment(segment: &str) -> bool {
-    !segment.is_empty()
-        && !segment.starts_with('.')
-        && !segment.contains(['/', '\\', '\0'])
-        && !segment.chars().any(char::is_control)
+    if segment.is_empty()
+        || segment.starts_with('.')
+        || segment.contains(['/', '\\', ':', '\0'])
+        || segment.chars().any(char::is_control)
+    {
+        return false;
+    }
+    let mut components = Path::new(segment).components();
+    matches!(
+        (components.next(), components.next()),
+        (Some(Component::Normal(name)), None) if name == std::ffi::OsStr::new(segment)
+    )
 }
 
 /// The content type for a build output file, by extension. Anything unknown is a download.
@@ -156,4 +178,44 @@ fn unavailable() -> Response {
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static(NO_STORE));
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_segment;
+
+    /// One plain name passes; anything that is more than one plain component on any platform the
+    /// relay runs on does not. On Windows `C:x` pushed onto a path replaces the whole path, so a
+    /// colon is refused whether or not such a file exists (this test needs no such file).
+    #[test]
+    fn safe_segment_is_one_plain_component() {
+        for ok in [
+            "app.js",
+            "index-3f9a2c.js",
+            "font.woff2",
+            "a b.css",
+            "a-b_c.1.map",
+        ] {
+            assert!(safe_segment(ok), "{ok:?}");
+        }
+        for bad in [
+            "",
+            ".",
+            "..",
+            ".hidden",
+            "C:x",
+            "c:x",
+            "C:",
+            "C:\\Windows",
+            "a:b",
+            "file.txt:stream",
+            "a/b",
+            "a\\b",
+            "\\\\server\\share",
+            "a\0b",
+            "a\nb",
+        ] {
+            assert!(!safe_segment(bad), "{bad:?}");
+        }
+    }
 }

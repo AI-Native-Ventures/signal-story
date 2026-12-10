@@ -1301,16 +1301,22 @@ impl SsConfig {
                 "SS_PORTAL_HOST and SS_PREVIEW_HOST must be different hosts".to_string(),
             ));
         }
-        if let (Some(portal), Some(origin)) = (&portal_host, &public_origin) {
+        if let Some(origin) = &public_origin {
             let api_host = url::Url::parse(origin).ok().and_then(|u| {
                 u.host_str().map(|h| match u.port() {
                     Some(port) => format!("{h}:{port}"),
                     None => h.to_string(),
                 })
             });
-            if api_host.as_deref() == Some(portal.as_str()) {
+            if api_host.is_some() && api_host == portal_host {
                 return Err(ConfigError::InvalidValue(
                     "SS_PORTAL_HOST must not be the same host as SS_PUBLIC_ORIGIN (the admin API)"
+                        .to_string(),
+                ));
+            }
+            if api_host.is_some() && api_host == preview_host {
+                return Err(ConfigError::InvalidValue(
+                    "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN (the admin API)"
                         .to_string(),
                 ));
             }
@@ -3118,8 +3124,37 @@ mod tests {
                 ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
                 ("SS_MAIL_FROM", "no-reply@example.invalid"),
             ],
-            "must not be the same host as SS_PUBLIC_ORIGIN",
+            "SS_PORTAL_HOST must not be the same host as SS_PUBLIC_ORIGIN",
         );
+        // The previews (AI-built code) never share a host with the admin API either, in any case
+        // and whether or not the origin spells a port.
+        refuses(
+            &[
+                ("SS_PREVIEW_HOST", "API.example.test"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        refuses(
+            &[
+                ("SS_PORTAL_HOST", "my.example.test"),
+                ("SS_PREVIEW_HOST", "api.example.test:8443"),
+                ("SS_PORTAL_DIR", "/x"),
+                ("SS_PUBLIC_ORIGIN", "https://api.example.test:8443"),
+                ("SS_MAIL_FROM", "no-reply@example.invalid"),
+            ],
+            "SS_PREVIEW_HOST must not be the same host as SS_PUBLIC_ORIGIN",
+        );
+        // Three different hosts are fine, and so is a preview host on another port.
+        assert!(SsConfig::from_lookup(lookup(&[
+            ("SS_PORTAL_HOST", "my.example.test"),
+            ("SS_PREVIEW_HOST", "p.example.test"),
+            ("SS_PORTAL_DIR", "/x"),
+            ("SS_PUBLIC_ORIGIN", "https://api.example.test"),
+            ("SS_MAIL_FROM", "no-reply@example.invalid"),
+        ]))
+        .is_ok());
         for bad in [
             "https://my.example.test",
             "my.example.test/path",

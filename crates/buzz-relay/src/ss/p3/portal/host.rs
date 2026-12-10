@@ -7,8 +7,13 @@
 //!   notices) go to the routes registered for them;
 //! - `GET` and `HEAD` of `/assets/*` serve the built app's hashed files;
 //! - every other `GET` and `HEAD` serves the app shell (`index.html`, never cached);
-//! - everything else is a plain 404: the admin API, webhooks, the Nostr endpoints, git, the
-//!   WebSocket upgrade on `/`. The admin API is not reachable from the owner's host.
+//! - everything else is a plain 404: the admin API, webhooks, the Nostr endpoints, git. The
+//!   admin API is not reachable from the owner's host. (A WebSocket upgrade on `/` is a `GET`
+//!   of the app page, so it is answered with the shell, 200, and never reaches the relay.)
+//!
+//! The owner API is the other way round too: on any host except the portal host, `/api/ss/portal/*`
+//! is a plain 404, so the owner routes and the live events are reachable from the portal host
+//! only, with its headers.
 //!
 //! The decision is made on the decoded, normalised path, and a request for the API or a notice
 //! link is only passed on when its raw path is already the canonical spelling, so no encoding
@@ -132,6 +137,18 @@ pub fn classify(method: &Method, raw_path: &str) -> Target {
     Target::Shell
 }
 
+/// Whether a `Host` value names `host` (already lower case, no port): the name matches in any
+/// case, with a trailing dot, and with the default port of either scheme (`:443`, `:80`) that a
+/// proxy may add. Any other port is another address and does not match.
+fn names_host(raw: &str, host: &str) -> bool {
+    let raw = raw.trim().to_ascii_lowercase();
+    let name = raw
+        .strip_suffix(":443")
+        .or_else(|| raw.strip_suffix(":80"))
+        .unwrap_or(&raw);
+    name.strip_suffix('.').unwrap_or(name) == host
+}
+
 /// The portal host's settings, built once from the configuration.
 #[derive(Debug, Clone)]
 pub struct PortalHost {
@@ -161,17 +178,14 @@ impl PortalHost {
     }
 
     /// Whether `request` was addressed to the portal host (the `Host` header, or the URI's
-    /// authority over HTTP/2; case and a trailing dot do not matter).
+    /// authority over HTTP/2). See [`names_host`].
     fn is_for_me(&self, request: &Request) -> bool {
         let raw = request
             .headers()
             .get(HOST)
             .and_then(|v| v.to_str().ok())
             .or_else(|| request.uri().authority().map(|a| a.as_str()));
-        raw.is_some_and(|raw| {
-            let host = raw.trim().to_ascii_lowercase();
-            host.strip_suffix('.').unwrap_or(&host) == self.host
-        })
+        raw.is_some_and(|raw| names_host(raw, &self.host))
     }
 
     async fn handle(&self, request: Request, next: Next) -> Response {
@@ -201,9 +215,27 @@ async fn guard_layer(
 ) -> Response {
     if host.is_for_me(&request) {
         host.handle(request, next).await
+    } else if is_owner_api_path(request.uri().path()) {
+        // The owner API (and the live events) answer on the portal host only.
+        not_found()
     } else {
         next.run(request).await
     }
+}
+
+/// Whether `raw_path` is under the owner API, in any spelling the router could read as such: the
+/// decoded path is checked, case-insensitively, so an encoded or upper-case spelling is no way in.
+fn is_owner_api_path(raw_path: &str) -> bool {
+    let Some(decoded) = percent_decode(raw_path).and_then(|b| String::from_utf8(b).ok()) else {
+        return false;
+    };
+    let segments: Vec<&str> = decoded.split('/').filter(|s| !s.is_empty()).collect();
+    matches!(
+        segments.as_slice(),
+        [a, b, c, ..] if a.eq_ignore_ascii_case("api")
+            && b.eq_ignore_ascii_case("ss")
+            && c.eq_ignore_ascii_case("portal")
+    )
 }
 
 /// Put the portal host rules in front of `router`, when `SS_PORTAL_HOST` is set. The rules wrap

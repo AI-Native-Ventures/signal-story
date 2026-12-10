@@ -48,8 +48,14 @@ pub const SESSION_RECHECK: Duration = Duration::from_secs(10);
 /// Events a slow reader may fall behind by before its stream is closed (it reconnects).
 const HUB_CAPACITY: usize = 1024;
 
-/// The largest event payload, in bytes of JSON.
+/// The largest event this code publishes, in bytes of JSON.
 pub const MAX_PAYLOAD_BYTES: usize = 8 * 1024;
+
+/// The largest Redis message a relay machine will read off a portal channel, in bytes. Larger
+/// than [`MAX_PAYLOAD_BYTES`] so a message from a newer relay still reads, and fixed so the
+/// 1,024-event buffer ([`HUB_CAPACITY`]) is bounded in bytes (64 MiB at the very most) whatever
+/// else publishes on `ss:portal:ev:*`.
+pub const MAX_INCOMING_BYTES: usize = 64 * 1024;
 
 /// The Redis channel for one business.
 pub fn channel_for(business_id: Uuid) -> String {
@@ -91,6 +97,11 @@ pub mod portal_events {
     /// Tell every open portal page of `business_id` that `kind` happened, with `payload` (small
     /// JSON the page may use to refetch the right thing). Returns how many relay machines'
     /// subscribers received it. One Redis command.
+    ///
+    /// The payload carries ids only (a thread id, an invoice id), never personal or money
+    /// details: the same stream is open to anyone holding a forwarded preview link for that
+    /// business, so an event is a nudge to refetch through the real, permissioned API, never the
+    /// data itself.
     pub async fn publish(
         redis: &deadpool_redis::Pool,
         business_id: Uuid,
@@ -129,8 +140,11 @@ pub struct PortalEvent {
 }
 
 /// Read a Redis message into an event. `None` for anything this code did not write: another
-/// channel shape, bad JSON, a bad name.
+/// channel shape, a message over [`MAX_INCOMING_BYTES`], bad JSON, a bad name.
 pub fn parse_message(channel: &str, payload: &str) -> Option<PortalEvent> {
+    if payload.len() > MAX_INCOMING_BYTES {
+        return None;
+    }
     let business_id = Uuid::parse_str(channel.strip_prefix(CHANNEL_PREFIX)?).ok()?;
     let value: Value = serde_json::from_str(payload).ok()?;
     let kind = value.get("kind")?.as_str()?;
@@ -413,6 +427,14 @@ mod tests {
         assert!(parse_message(&channel, "not json").is_none());
         assert!(parse_message(&channel, r#"{"kind":"Bad Kind"}"#).is_none());
         assert!(parse_message(&channel, r#"{"payload":{}}"#).is_none());
+        // A message over the incoming limit is dropped, one at the limit is read.
+        let pad = |len: usize| {
+            let head = r#"{"kind":"a","payload":{"x":""#;
+            let tail = r#""}}"#;
+            format!("{head}{}{tail}", "x".repeat(len - head.len() - tail.len()))
+        };
+        assert!(parse_message(&channel, &pad(MAX_INCOMING_BYTES)).is_some());
+        assert!(parse_message(&channel, &pad(MAX_INCOMING_BYTES + 1)).is_none());
         // No payload reads as null, which is one line.
         assert_eq!(
             parse_message(&channel, r#"{"kind":"a"}"#).map(|e| e.data),

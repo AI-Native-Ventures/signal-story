@@ -65,8 +65,10 @@ impl std::fmt::Debug for Worker {
 /// accident. `state` carries the configuration (hosts, Redis) and the shared pools.
 pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
     let mut routes = Router::new();
-    // Owner portal live events, only when the portal host is on. The identity source is the
-    // closed default until the sessions task registers its own here (one line).
+    // Owner portal live events, only when the portal host is on. The portal guard (router.rs)
+    // answers `/api/ss/portal/*` on the portal host only: every other host gets a 404 and the
+    // portal host adds its security headers. The identity source is the closed default until the
+    // sessions task registers its own here (one line).
     if state.config.ss.portal_host.is_some() {
         routes = routes.merge(portal::sse::router(portal::sse::SseState::new(
             Arc::new(portal::sse::NoIdentity),

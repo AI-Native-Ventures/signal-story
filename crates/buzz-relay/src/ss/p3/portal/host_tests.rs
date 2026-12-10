@@ -252,7 +252,16 @@ async fn portal_host_matches_only_its_own_name() {
     let dir = portal_dir();
     let router = guard(stand_in(), &ss_config(dir.path()));
 
-    for host in ["MY.CANARY.TEST", "my.canary.test.", " my.canary.test "] {
+    for host in [
+        "MY.CANARY.TEST",
+        "my.canary.test.",
+        " my.canary.test ",
+        // A proxy that adds the default port is still the portal host.
+        "my.canary.test:443",
+        "My.Canary.Test:443",
+        "my.canary.test.:443",
+        "my.canary.test:80",
+    ] {
         let response = send(&router, Method::GET, host, "/api/ss/me").await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{host:?}");
     }
@@ -276,6 +285,73 @@ async fn portal_host_matches_only_its_own_name() {
         .await
         .unwrap();
     assert_eq!(no_host.status(), StatusCode::OK);
+    // A request with no Host header is not the portal: it never gets portal content.
+    let body = body_text(no_host).await;
+    assert_eq!(body, "admin: me");
+    assert!(!body.contains("<div id=root>"));
+    let no_host_root = router
+        .clone()
+        .oneshot(request(Method::GET, None, "/"))
+        .await
+        .unwrap();
+    assert_eq!(body_text(no_host_root).await, "relay: root");
+}
+
+/// The owner API answers on the portal host only: any other host (the admin API host, the
+/// preview host, no host) gets a plain 404 for `/api/ss/portal/*`, in any spelling, and the
+/// rest of the relay is untouched there.
+#[tokio::test]
+async fn owner_api_is_404_on_every_other_host() {
+    let dir = portal_dir();
+    let identity = Arc::new(FakeIdentity::default());
+    identity.add("s", Uuid::new_v4());
+    let router = guard(
+        stand_in().merge(sse::router(SseState::new(identity, None))),
+        &ss_config(dir.path()),
+    );
+    for host in [API, PREVIEW, "canary.test", "my.canary.test:8443"] {
+        for path in [
+            "/api/ss/portal/ping",
+            "/api/ss/portal/events",
+            "/API/ss/portal/events",
+            "/api/ss/portal/",
+            "/api/ss/%70ortal/events",
+            "/api/ss/portal",
+        ] {
+            let response = send(&router, Method::GET, host, path).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{host} {path}");
+        }
+        let mut with_token = events_request(Some("s"), Some("s"));
+        with_token
+            .headers_mut()
+            .insert(header::HOST, host.parse().unwrap());
+        let response = router.clone().oneshot(with_token).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "{host} with a token"
+        );
+    }
+    let no_host = router
+        .clone()
+        .oneshot(request(Method::GET, None, "/api/ss/portal/events"))
+        .await
+        .unwrap();
+    assert_eq!(no_host.status(), StatusCode::NOT_FOUND);
+    // The rest of the relay is untouched on those hosts.
+    let other = send(&router, Method::GET, API, "/api/ss/me").await;
+    assert_eq!(other.status(), StatusCode::OK);
+    // And the portal host still reaches the events route with the portal headers.
+    let on_portal = router
+        .clone()
+        .oneshot(events_request(Some("s"), None))
+        .await
+        .unwrap();
+    assert_eq!(on_portal.status(), StatusCode::OK);
+    assert_eq!(
+        header_of(&on_portal, header::CONTENT_SECURITY_POLICY),
+        EXPECTED_CSP
+    );
 }
 
 /// With no portal host configured the guard changes nothing.
@@ -432,6 +508,15 @@ async fn spa_fallback_and_cache() {
         "/assets/nested",
         "/assets/nested/",
         "/assets/%2ehidden",
+        // A Windows drive-relative name (`C:x`) replaces the whole path when pushed onto one;
+        // a colon is never part of a built file name, so it is refused in any spelling.
+        "/assets/C:x",
+        "/assets/c%3Ax",
+        "/assets/C%3a/Windows/win.ini",
+        "/assets/nested/C:x",
+        "/assets/a%5Cb",
+        "/assets/a%5cb.js",
+        "/assets/..%5Csecret.txt",
     ] {
         let response = send(&router, Method::GET, PORTAL, path).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
@@ -440,6 +525,41 @@ async fn spa_fallback_and_cache() {
             "{path}"
         );
     }
+}
+
+/// A symbolic link in the build output that points outside `assets/` is never followed out: the
+/// file behind it is a 404, while a link that stays inside the folder still works.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_asset_link_cannot_leave_the_assets_folder() {
+    let dir = portal_dir();
+    std::os::unix::fs::symlink(
+        dir.path().join("secret.txt"),
+        dir.path().join("assets/outside.txt"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(dir.path(), dir.path().join("assets/up")).unwrap();
+    std::os::unix::fs::symlink("app.js", dir.path().join("assets/inside.js")).unwrap();
+    let router = guard(stand_in(), &ss_config(dir.path()));
+
+    for path in ["/assets/outside.txt", "/assets/up/secret.txt"] {
+        let response = send(&router, Method::GET, PORTAL, path).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert!(
+            !body_text(response).await.contains("not for owners"),
+            "{path}"
+        );
+    }
+    // A file whose name holds a colon exists on Unix, and is still refused: on Windows the same
+    // name would replace the whole path, so no platform serves it.
+    std::fs::write(dir.path().join("assets/c:x"), "colon").unwrap();
+    for path in ["/assets/c:x", "/assets/c%3Ax"] {
+        let response = send(&router, Method::GET, PORTAL, path).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    let inside = send(&router, Method::GET, PORTAL, "/assets/inside.js").await;
+    assert_eq!(inside.status(), StatusCode::OK);
+    assert_eq!(body_text(inside).await, "console.log('app')");
 }
 
 /// The index is read per request: a release that replaces the file is served at once, and a
