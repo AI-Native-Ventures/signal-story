@@ -1,0 +1,73 @@
+{
+  "needsCount": 5,
+  "tabs": { "now": 3, "approvals": 16 },
+  "waiting": [
+    {
+      "id": "meta-publisher",
+      "agent": "publisher",
+      "site": "Meta Business Suite",
+      "doing": "Scheduling next week for Royal Funeral Services",
+      "state": "asks_to_schedule"
+    }
+  ],
+  "working": [
+    {
+      "id": "facebook-scout",
+      "agent": "scout",
+      "site": "facebook.com/sunriseupholstery",
+      "doing": "Reading a lead's page",
+      "state": "reading_only"
+    },
+    {
+      "id": "preview-designer",
+      "agent": "designer",
+      "site": "Preview: jozi-glass",
+      "doing": "Checking its own website at phone size",
+      "state": "reading_only"
+    }
+  ],
+  "next": [
+    "Publisher: 4 more clients to schedule",
+    "Success: 2 Google reviews to answer",
+    "Scout: 26 lead pages to read"
+  ],
+  "driven": {
+    "itemId": "meta-publisher",
+    "agent": "publisher",
+    "url": "business.facebook.com/latest/planner",
+    "planner": {
+      "title": "Planner, Royal Funeral Services",
+      "week": "Week of 14 December",
+      "posts": [
+        { "when": "Mon, 15:00", "text": "We are here day and night." },
+        { "when": "Wed, 15:00", "text": "Plan ahead. It spares your family." },
+        { "when": "Fri, 15:00", "text": "Thank you, Tembisa, for 20 years." }
+      ],
+      "target": "Schedule 3 posts"
+    },
+    "ask": {
+      "title": "Schedule 3 posts for Royal Funeral Services?",
+      "checks": [
+        {
+          "key": "page",
+          "detail": "Name and page number match the client"
+        },
+        {
+          "key": "words_and_picture",
+          "detail": "Same as the client approved on Sunday"
+        },
+        {
+          "key": "not_there_already",
+          "detail": "Nothing scheduled for these days"
+        }
+      ],
+      "stopAsking": false
+    },
+    "steps": [
+      { "time": "14:01", "text": "Opened the planner" },
+      { "time": "14:01", "text": "Chose the Royal Funeral Services page" },
+      { "time": "14:02", "text": "Added 3 posts with pictures" },
+      { "time": "14:02", "text": "Stopped at Schedule" }
+    ]
+  }
+}

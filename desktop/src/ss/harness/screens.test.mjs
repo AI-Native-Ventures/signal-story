@@ -140,7 +140,10 @@ test("every file in screens/ uses only the library and tokens (tools/pixel/ss-sc
     const source = readFileSync(path.join(screensDir, file), "utf8");
     if (source.includes(String.fromCodePoint(0x2014)))
       problems.push(`${file}: no em-dash`);
-    for (const v of scanScreenSource(file, source, { keys: { surface: "admin", legacyKeys: true } })) {
+    for (const v of scanScreenSource(file, source, {
+      keys: { surface: "admin", legacyKeys: true },
+      dir: screensDir,
+    })) {
       problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);
     }
   }

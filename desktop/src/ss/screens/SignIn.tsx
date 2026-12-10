@@ -6,6 +6,7 @@ import {
   PageTitle,
   TextField,
   TextLink,
+  Eyebrow,
 } from "@signal-story/ui";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import type { SignInVm } from "./SignIn.vm.ts";
@@ -51,14 +52,6 @@ const BODY: CSSProperties = {
 const NOTE: CSSProperties = {
   fontSize: "var(--ss-type-admin-meta-size)",
   color: "var(--ss-color-muted)",
-};
-const EYEBROW: CSSProperties = {
-  color: "var(--ss-color-muted)",
-  fontSize: "var(--ss-type-eyebrow-size)",
-  fontWeight: "var(--ss-type-eyebrow-weight)",
-  letterSpacing: "var(--ss-type-eyebrow-tracking)",
-  textTransform:
-    "var(--ss-type-eyebrow-transform)" as CSSProperties["textTransform"],
 };
 
 // The email form board draws its page box without border-box (so it is 64px taller than the sent and expired boards).
@@ -125,7 +118,7 @@ function Sent({ vm }: { vm: SignInVm }) {
           gap: "var(--ss-space-10)",
         }}
       >
-        <span style={EYEBROW}>{t("signIn.sent.waiting")}</span>
+        <Eyebrow>{t("signIn.sent.waiting")}</Eyebrow>
         <div
           style={{
             boxSizing: "border-box",

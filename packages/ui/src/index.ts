@@ -62,6 +62,10 @@ export { Panel, type PanelGap, type PanelProps } from "./surfaces/Panel.tsx";
 export { StatTile, type StatTileProps, type StatTileTone } from "./surfaces/StatTile.tsx";
 // Lists and text (Task 15)
 export { ChatBubble, type ChatBubbleProps } from "./lists/ChatBubble.tsx";
+export { CardHead, type CardHeadProps } from "./lists/CardHead.tsx";
+export { CheckList, type CheckItem, type CheckListProps } from "./lists/CheckList.tsx";
+export { Eyebrow, type EyebrowProps } from "./lists/Eyebrow.tsx";
+export { FactRows, type Fact, type FactRowsProps } from "./lists/FactRows.tsx";
 export { HairlineRow, type HairlineRowProps } from "./lists/HairlineRow.tsx";
 export { Heatmap, type HeatCell, type HeatLevel, type HeatmapProps, type HeatmapRow } from "./lists/Heatmap.tsx";
 export { ListRow, type ListRowProps } from "./lists/ListRow.tsx";
@@ -69,8 +73,10 @@ export { PageTitle, type PageTitleProps } from "./lists/PageTitle.tsx";
 export { SectionTitle, type SectionTitleProps } from "./lists/SectionTitle.tsx";
 export { Table, type TableColumn, type TableProps, type TableRow } from "./lists/Table.tsx";
 export { TickList, type TickListProps } from "./lists/TickList.tsx";
+export { VisuallyHidden, type VisuallyHiddenProps } from "./lists/VisuallyHidden.tsx";
 // Shells (Task 16)
 export { AdminNav, type AdminNavId, type AdminNavProps } from "./shells/AdminNav.tsx";
+export { AdminScrimShell, type AdminScrimShellProps } from "./shells/AdminScrimShell.tsx";
 export { AdminShell, type AdminShellProps } from "./shells/AdminShell.tsx";
 export { Brand, type BrandProps } from "./shells/Brand.tsx";
 export { NavItem, type NavItemProps } from "./shells/NavItem.tsx";
