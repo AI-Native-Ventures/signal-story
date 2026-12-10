@@ -1,0 +1,17 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "addOns": [
+    { "id": "posting", "priceCents": 50000, "on": true },
+    { "id": "google_care", "priceCents": 30000, "on": true },
+    { "id": "whatsapp_assistant", "priceCents": 50000, "on": true },
+    { "id": "menu_orders", "priceCents": 50000, "on": true },
+    { "id": "person_support", "priceCents": 50000, "on": true },
+    { "id": "ads", "priceCents": 75000, "on": false }
+  ],
+  "entrepreneurEarnsCents": 20000,
+  "midMonth": {
+    "firstChargeCoversDaysLeft": true,
+    "fullPriceFromNextCycle": true
+  }
+}
