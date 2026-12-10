@@ -91,7 +91,7 @@ test("allowlisted Discovery codes retain their specific safe recovery guidance",
   );
   assert.equal(
     tenant.message,
-    "Colony could not confirm which business this is. Check your connection and try again.",
+    "Signal Story could not confirm which business this is. Check your connection and try again.",
   );
   assert.doesNotMatch(search.message, /untrusted/i);
   assert.doesNotMatch(sales.message, /untrusted/i);

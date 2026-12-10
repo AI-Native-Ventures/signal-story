@@ -176,7 +176,7 @@ function description(input: {
       return {
         title: "Business could not be confirmed",
         message:
-          "Colony could not confirm which business this is. Check your connection and try again.",
+          "Signal Story could not confirm which business this is. Check your connection and try again.",
       };
     }
     if (input.code === "sales_channel_not_allowed") {
@@ -245,13 +245,13 @@ function description(input: {
   if (input.failureClass === "signing") {
     return {
       title: "Signing failed",
-      message: `Colony could not sign the ${label}. Restore or unlock your identity, then relaunch.`,
+      message: `Signal Story could not sign the ${label}. Restore or unlock your identity, then relaunch.`,
     };
   }
   if (input.failureClass === "connection") {
     return {
       title: "Connection failed",
-      message: `Colony could not reach the relay for the ${label}. Check your connection and retry.`,
+      message: `Signal Story could not reach the relay for the ${label}. Check your connection and retry.`,
     };
   }
   if (input.failureClass === "server") {
@@ -265,7 +265,7 @@ function description(input: {
   }
   return {
     title: "Action failed",
-    message: `Colony could not complete the ${label}. Retry after checking the details.`,
+    message: `Signal Story could not complete the ${label}. Retry after checking the details.`,
   };
 }
 

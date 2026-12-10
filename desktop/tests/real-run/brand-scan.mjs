@@ -166,28 +166,33 @@ export function failingFindings(scan) {
 
 /**
  * Judge the throwaway HOME after the run. `names` are the top-level entry names of the fresh HOME.
- * A fresh install must create the Colony folder and must not create the old one.
+ * A fresh install must create the Signal Story folder and must not create an old one.
  */
 export function homeVerdict({ before = [], after = [] }) {
   const had = (names, name) => names.includes(name);
-  if (had(before, ".buzz") || had(before, ".colony"))
+  if (
+    had(before, ".buzz") ||
+    had(before, ".colony") ||
+    had(before, ".signal-story")
+  )
     return {
       status: "BLOCKED",
       detail: `The throwaway HOME was not fresh before launch (${before.join(", ")}). Nothing was proven.`,
     };
-  if (had(after, ".buzz"))
-    return {
-      status: "FAIL",
-      detail: `A fresh install created ~/.buzz. Top-level entries after the run: ${after.join(", ")}`,
-    };
-  if (!had(after, ".colony"))
+  for (const old of [".buzz", ".colony"])
+    if (had(after, old))
+      return {
+        status: "FAIL",
+        detail: `A fresh install created ~/${old}. Top-level entries after the run: ${after.join(", ")}`,
+      };
+  if (!had(after, ".signal-story"))
     return {
       status: "NOT OBSERVED",
-      detail: `Neither ~/.colony nor ~/.buzz exists after the run (the agent folder was never created). Entries: ${after.join(", ") || "none"}`,
+      detail: `~/.signal-story does not exist after the run (the agent folder was never created). Entries: ${after.join(", ") || "none"}`,
     };
   return {
     status: "PASS",
-    detail: `~/.colony was created and ~/.buzz was not. Top-level entries after the run: ${after.join(", ")}`,
+    detail: `~/.signal-story was created and neither ~/.colony nor ~/.buzz was. Top-level entries after the run: ${after.join(", ")}`,
   };
 }
 
@@ -213,7 +218,7 @@ export function promptCoverage(promptLog) {
 /**
  * Judge the one-line record of the folder choice the app logs at boot:
  * `buzz-desktop: nest-folder: chosen=<name> reason=<reason> path=<absolute path>`.
- * On a fresh HOME the choice must be `.colony` for reason `fresh-install`, under that HOME.
+ * On a fresh HOME the choice must be `.signal-story` for reason `build-scoped`, under that HOME.
  */
 export function nestFolderVerdict(logText, home) {
   const line = String(logText ?? "")
@@ -234,10 +239,10 @@ export function nestFolderVerdict(logText, home) {
   const [, chosen, reason, folder] = match;
   const underHome =
     folder === `${home}/${chosen}` || folder.startsWith(`${home}/`);
-  if (chosen !== ".colony" || reason !== "fresh-install")
+  if (chosen !== ".signal-story" || reason !== "build-scoped")
     return {
       status: "FAIL",
-      detail: `A fresh HOME chose ${chosen} (reason ${reason}), expected .colony (reason fresh-install). Line: ${line.trim()}`,
+      detail: `A fresh HOME chose ${chosen} (reason ${reason}), expected .signal-story (reason build-scoped). Line: ${line.trim()}`,
     };
   if (!underHome)
     return {

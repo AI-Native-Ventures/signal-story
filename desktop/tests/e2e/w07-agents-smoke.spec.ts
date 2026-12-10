@@ -255,7 +255,7 @@ test.describe("one-time Keychain key rescue card", () => {
     });
     await page.goto("/#/team", { waitUntil: "domcontentloaded" });
     const card = page.getByTestId("key-rescue-card");
-    await expect(card).toContainText("did not let Colony read");
+    await expect(card).toContainText("did not let Signal Story read");
     await expect(page.getByTestId("key-rescue-agents")).toContainText(
       "Scout, Nova",
     );

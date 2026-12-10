@@ -115,7 +115,7 @@ export const settingsGroups: SettingsGroupDescriptor[] = [
     label: "Preferences",
     icon: PreferencesIcon,
     title: "Preferences",
-    subtitle: "When Colony gets your attention, and how it sounds.",
+    subtitle: "When Signal Story gets your attention, and how it sounds.",
     sections: [
       { value: "notifications", label: "Notifications & sounds" },
       { value: "shortcuts", label: "Keyboard shortcuts" },

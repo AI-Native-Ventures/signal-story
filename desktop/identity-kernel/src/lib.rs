@@ -261,7 +261,7 @@ pub const MIGRATION_MARKER_NAME: &str = "identity.migrated";
 
 /// Derive the existing marker naming policy used by Tauri's keyring adapter.
 pub fn migration_marker_name(service: &str, default_name: &str) -> String {
-    if service == "buzz-desktop" || service == "buzz-desktop-dev" {
+    if service == "signal-story-admin" || service == "signal-story-admin-dev" {
         default_name.to_string()
     } else {
         format!("identity.{service}.migrated")
@@ -968,7 +968,7 @@ mod tests {
     }
 
     fn scope(path: &Path) -> ProfileScope {
-        ProfileScope::for_keyring_service(path, "buzz-desktop-dev.identity-kernel-test")
+        ProfileScope::for_keyring_service(path, "signal-story-admin-dev.identity-kernel-test")
     }
 
     #[test]

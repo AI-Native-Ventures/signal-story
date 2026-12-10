@@ -102,7 +102,10 @@ fn test_plan_adapter_install_never_uses_global_npm_for_outdated_codex() {
         "0.x codex adapter must trigger install plan"
     );
     let cmds = plan.unwrap();
-    assert!(cmds.is_empty(), "Codex must use its Colony-managed runtime");
+    assert!(
+        cmds.is_empty(),
+        "Codex must use its Signal Story-managed runtime"
+    );
 }
 
 #[cfg(unix)]
@@ -151,7 +154,7 @@ fn test_plan_adapter_install_updates_older_1x_codex_binary() {
     );
     assert!(
         plan.unwrap().is_empty(),
-        "Codex must use its Colony-managed runtime"
+        "Codex must use its Signal Story-managed runtime"
     );
 }
 
@@ -162,7 +165,7 @@ fn test_plan_adapter_install_returns_catalog_cmds_when_no_adapter_path() {
     assert_eq!(
         plan.unwrap(),
         Vec::<&str>::new(),
-        "missing Codex adapter must use the Colony-managed runtime"
+        "missing Codex adapter must use the Signal Story-managed runtime"
     );
 }
 

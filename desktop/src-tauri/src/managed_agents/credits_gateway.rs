@@ -73,11 +73,12 @@ pub(crate) fn validate_selection(
         return Ok(());
     }
     if !flag {
-        return Err("Colony credits are unavailable in this build.".into());
+        return Err("Signal Story credits are unavailable in this build.".into());
     }
     if runtime != Some("buzz-agent") || !matches!(backend, BackendKind::Local) {
         return Err(
-            "Colony credits require the bundled Colony Agent running on this computer.".into(),
+            "Signal Story credits require the bundled Signal Story Agent running on this computer."
+                .into(),
         );
     }
     Ok(())
@@ -87,17 +88,17 @@ fn bounded_json<T: serde::de::DeserializeOwned>(
     response: reqwest::blocking::Response,
 ) -> Result<T, String> {
     if !response.status().is_success() {
-        return Err("Colony credits are unavailable or this agent is not authorized. Try restarting your Colony Agent.".into());
+        return Err("Signal Story credits are unavailable or this agent is not authorized. Try restarting your Signal Story Agent.".into());
     }
     let mut bytes = Vec::new();
     response
         .take(16 * 1024 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Could not read Colony credits authorization.".to_string())?;
+        .map_err(|_| "Could not read Signal Story credits authorization.".to_string())?;
     if bytes.len() > 16 * 1024 {
-        return Err("Invalid Colony credits authorization.".into());
+        return Err("Invalid Signal Story credits authorization.".into());
     }
-    serde_json::from_slice(&bytes).map_err(|_| "Invalid Colony credits authorization.".into())
+    serde_json::from_slice(&bytes).map_err(|_| "Invalid Signal Story credits authorization.".into())
 }
 
 /// Runs at the existing blocking native spawn boundary with an explicit relay.
@@ -124,9 +125,9 @@ pub(super) fn authorize_with_model(
     std::thread::Builder::new()
         .name("colony-credits-session".into())
         .spawn(move || authorize_blocking(&relay, &agent, &owner, model.as_deref()))
-        .map_err(|_| "Could not start Colony credits authorization.".to_string())?
+        .map_err(|_| "Could not start Signal Story credits authorization.".to_string())?
         .join()
-        .map_err(|_| "Colony credits authorization stopped.".to_string())?
+        .map_err(|_| "Signal Story credits authorization stopped.".to_string())?
 }
 
 fn authorize_blocking(
@@ -143,14 +144,14 @@ fn authorize_blocking(
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .build()
-        .map_err(|_| "Colony credits are unavailable.".to_string())?;
+        .map_err(|_| "Signal Story credits are unavailable.".to_string())?;
     let capability: serde_json::Value = bounded_json(
         http.get(format!("{origin}/api/credits-gateway/capabilities"))
             .send()
-            .map_err(|_| "Could not check Colony credits availability.".to_string())?,
+            .map_err(|_| "Could not check Signal Story credits availability.".to_string())?,
     )?;
     if capability["enabled"] != true || capability["runtime"] != "colony" {
-        return Err("Colony credits are not configured on this relay.".into());
+        return Err("Signal Story credits are not configured on this relay.".into());
     }
     // First launch has not authenticated the harness yet. Establish the existing
     // immutable NIP-OA ownership mapping before the gateway checks it. This
@@ -191,7 +192,7 @@ fn authorize_blocking(
         session_request["model"] = serde_json::json!(model);
     }
     let body = serde_json::to_vec(&session_request)
-        .map_err(|_| "Could not authorize Colony credits.".to_string())?;
+        .map_err(|_| "Could not authorize Signal Story credits.".to_string())?;
     let auth =
         crate::relay::build_nip98_auth_header_for_keys(owner, &reqwest::Method::POST, &url, &body)?;
     let mut authorization: Authorization = bounded_json(
@@ -201,7 +202,8 @@ fn authorize_blocking(
             .body(body)
             .send()
             .map_err(|_| {
-                "Could not authorize Colony credits. Try restarting your Colony Agent.".to_string()
+                "Could not authorize Signal Story credits. Try restarting your Signal Story Agent."
+                    .to_string()
             })?,
     )?;
     if authorization.model.trim().is_empty()
@@ -209,7 +211,7 @@ fn authorize_blocking(
         || authorization.expires_in_seconds == 0
         || authorization.expires_in_seconds > 7200
     {
-        return Err("Invalid Colony credits authorization.".into());
+        return Err("Invalid Signal Story credits authorization.".into());
     }
     authorization.auth_tag = Some(auth_tag);
     Ok(authorization)

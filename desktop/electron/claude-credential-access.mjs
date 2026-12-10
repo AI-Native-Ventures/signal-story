@@ -14,9 +14,9 @@ export async function requestClaudeCredential({
   const result = await confirm({
     type: "question",
     title: "Check Claude subscription",
-    message: "Allow Colony to read your Claude Code sign-in?",
+    message: "Allow Signal Story to read your Claude Code sign-in?",
     detail:
-      "macOS may ask for keychain permission. Colony uses the credential only to read your plan and allowance from Claude. It will not store it, show it, or send a message.",
+      "macOS may ask for keychain permission. Signal Story uses the credential only to read your plan and allowance from Claude. It will not store it, show it, or send a message.",
     buttons: ["Cancel", "Check subscription"],
     defaultId: 0,
     cancelId: 0,

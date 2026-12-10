@@ -5,13 +5,13 @@ import type {
 } from "@/shared/api/keyRescue";
 
 export const KEY_RESCUE_OFFER_TEXT =
-  "Your agents' keys are still in the Mac Keychain from an earlier version. Colony can move them once. macOS will ask for your Mac password; choose Always Allow.";
+  "Your agents' keys are still in the Mac Keychain from an earlier version. Signal Story can move them once. macOS will ask for your Mac password; choose Always Allow.";
 export const KEY_RESCUE_BUTTON_LABEL = "Move my agents' keys";
 export const KEY_RESCUE_PENDING_LABEL = "Waiting for macOS";
 export const KEY_RESCUE_DONE_TEXT =
-  "Your agents' keys are moved. Colony left the old Keychain item as it was.";
+  "Your agents' keys are moved. Signal Story left the old Keychain item as it was.";
 export const KEY_RESCUE_READD_TEXT =
-  "Delete each of these agents and add it again to give it a new key. Colony left the old Keychain item as it was.";
+  "Delete each of these agents and add it again to give it a new key. Signal Story left the old Keychain item as it was.";
 
 export type KeyRescueCardState =
   | { kind: "hidden" }
@@ -28,9 +28,9 @@ const FAILED_HEADLINE: Record<KeyRescueOutcome, string> = {
   rescued: "Some agents could not be moved.",
   partial: "Some agents could not be moved.",
   nothingFound: "The Keychain had no keys for these agents.",
-  denied: "macOS did not let Colony read the old keys.",
+  denied: "macOS did not let Signal Story read the old keys.",
   notFound: "No old keys were found in the Mac Keychain.",
-  unreadable: "Colony could not read the old keys.",
+  unreadable: "Signal Story could not read the old keys.",
 };
 
 /**

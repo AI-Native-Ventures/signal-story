@@ -48,7 +48,7 @@ function createHarness({ withDock = true, backgroundMode = false } = {}) {
     },
     getName: () => {
       calls.push(["getName"]);
-      return "Colony";
+      return "Signal Story";
     },
     setBadgeCount: (value) => calls.push(["setBadgeCount", value]),
     relaunch: () => calls.push(["relaunch"]),
@@ -167,9 +167,9 @@ const commandCases = [
   { command: "plugin:window|theme", result: "dark", calls: [] },
   {
     command: "plugin:window|set_title",
-    args: { value: "Colony" },
+    args: { value: "Signal Story" },
     result: null,
-    calls: [["setTitle", "Colony"]],
+    calls: [["setTitle", "Signal Story"]],
   },
   {
     command: "plugin:window|show",
@@ -237,7 +237,7 @@ const commandCases = [
   },
   {
     command: "plugin:app|name",
-    result: "Colony",
+    result: "Signal Story",
     calls: [["getName"]],
   },
   {

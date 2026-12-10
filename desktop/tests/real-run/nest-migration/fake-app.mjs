@@ -181,9 +181,12 @@ function refreshAgentsMd(folder) {
   const text = readFileSync(agentsFile, "utf8")
     .replace(
       /^<!-- BEGIN BUZZ MANAGED[^\n]*$/m,
-      "<!-- BEGIN COLONY MANAGED - regenerated automatically, do not edit below -->",
+      "<!-- BEGIN SIGNAL STORY MANAGED - regenerated automatically, do not edit below -->",
     )
-    .replace(/^<!-- END BUZZ MANAGED -->/m, "<!-- END COLONY MANAGED -->");
+    .replace(
+      /^<!-- END BUZZ MANAGED -->/m,
+      "<!-- END SIGNAL STORY MANAGED -->",
+    );
   writeFileSync(agentsFile, text);
   writeFileSync(stampFile, `${HOST_AGENTS_VERSION}\n`);
 }

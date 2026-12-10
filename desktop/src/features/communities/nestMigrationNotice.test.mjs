@@ -27,7 +27,7 @@ function makeDeps({ notice = null, cancelled = false, failShow = false } = {}) {
 
 const NOTICE = {
   key: "migrated",
-  message: "Colony moved your agents' files to a new folder.",
+  message: "Signal Story moved your agents' files to a new folder.",
   acknowledged: false,
 };
 

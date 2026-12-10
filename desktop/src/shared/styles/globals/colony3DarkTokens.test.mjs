@@ -333,13 +333,16 @@ function scopedStylesheets(directory) {
   return matches;
 }
 
-test("Colony dark surfaces use central color tokens instead of raw hex", () => {
+test("Signal Story dark surfaces use central color tokens instead of raw hex", () => {
   const roots = [
     path.resolve("src/features"),
     path.resolve("src/shared/styles/globals"),
   ];
   const files = roots.flatMap(scopedStylesheets);
-  assert.ok(files.length > 0, "Expected to find Colony theme stylesheets");
+  assert.ok(
+    files.length > 0,
+    "Expected to find Signal Story theme stylesheets",
+  );
   const rawColors = [];
 
   for (const file of files) {

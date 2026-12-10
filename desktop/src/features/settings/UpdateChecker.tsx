@@ -41,7 +41,7 @@ export function UpdateChecker() {
       line = (
         <>
           <CheckSmallIcon size={14} strokeWidth={3} />
-          Colony is up to date{version ? ` · version ${version}` : ""}
+          Signal Story is up to date{version ? ` · version ${version}` : ""}
         </>
       );
       tone = "ok";
@@ -51,7 +51,7 @@ export function UpdateChecker() {
         "Automatic updates aren't available on this build. Download the latest release manually.";
       break;
     case "manual-required":
-      line = `Update available · v${status.version}. Colony can't update itself from here. Download the new version from colony.global.`;
+      line = `Update available · v${status.version}. Signal Story can't update itself from here. Download the new version.`;
       action = {
         label: "Download update",
         onClick: () => void openUrl(status.releaseUrl),
@@ -74,7 +74,7 @@ export function UpdateChecker() {
       break;
     case "ready":
       line = status.version
-        ? `Update v${status.version} is ready. Colony will restart to apply it.`
+        ? `Update v${status.version} is ready. Signal Story will restart to apply it.`
         : "Update downloaded. Click to apply.";
       action = { label: "Update now", onClick: installAndRelaunch };
       break;

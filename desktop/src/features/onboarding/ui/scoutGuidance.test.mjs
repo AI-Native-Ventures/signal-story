@@ -24,7 +24,7 @@ test("all onboarding forms render Scout with text status and no legacy mascots",
     assert.match(html, /scout-status/, scene);
     assert.doesNotMatch(
       html,
-      /Welcome to Buzz|Take me to Buzz|Meet your starter team|starter-team\//,
+      /Welcome to Signal Story|Take me to Signal Story|Meet your starter team|starter-team\//,
       scene,
     );
   }
@@ -38,7 +38,7 @@ test("first reply screen renders the supplied reply instead of a fixture", () =>
   );
   assert.match(html, /Hello Amina. Your reply arrived./);
   assert.match(html, /Connection verified/);
-  assert.match(html, /Open my Colony/);
+  assert.match(html, /Open my Signal Story/);
   assert.doesNotMatch(
     html,
     /Claude Code subscription|What shall we work on first/,
@@ -123,14 +123,14 @@ test("connection controls keep one label owner and radio semantics", () => {
     [...html.matchAll(/class="c3fr-choice-title"[^>]*>([^<]+)</g)].map(
       (match) => match[1],
     ),
-    ["Claude Code or Codex", "Colony Agent"],
+    ["Claude Code or Codex", "Signal Story Agent"],
   );
   assert.equal((html.match(/checked=""/g) ?? []).length, 1);
   assert.doesNotMatch(html, /Bring your own key|More tools|Subscriptions</);
   assert.doesNotMatch(html, /Skip for now/);
 });
 
-test("OpenRouter scenes select the Colony Agent path", () => {
+test("OpenRouter scenes select the Signal Story Agent path", () => {
   for (const scene of ["openrouter-unlinked", "openrouter-error"]) {
     const html = renderToStaticMarkup(
       React.createElement(OnboardingScenePresentation, {
@@ -141,7 +141,7 @@ test("OpenRouter scenes select the Colony Agent path", () => {
     assert.equal((html.match(/type="radio"/g) ?? []).length, 2, scene);
     assert.match(
       html,
-      /name="c3fr-ai" checked=""\/><span class="c3fr-choice-copy"[^>]*><span class="c3fr-choice-title"[^>]*>Colony Agent</,
+      /name="c3fr-ai" checked=""\/><span class="c3fr-choice-copy"[^>]*><span class="c3fr-choice-title"[^>]*>Signal Story Agent</,
       scene,
     );
   }

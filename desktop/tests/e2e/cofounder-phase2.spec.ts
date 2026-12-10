@@ -269,7 +269,7 @@ function paymentLinkGapRecord(): MockCompanyAccessRecord {
       gapId: PAYMENT_GAP_ID,
       gap: {
         title: "Connect a payment link account",
-        need: "To send deposit links from Colony and see when they are paid.",
+        need: "To send deposit links from Signal Story and see when they are paid.",
         options: [
           {
             name: "Payment links",
@@ -312,7 +312,7 @@ function companyInitiativeRecords(step: CofounderOnboardingStep = "brief"): {
     whatYouSell: "Social campaigns and brand work",
     whoBuys: "Local hospitality and retail teams",
     howYouTalk: "Warm, direct and never pushy.",
-    sources: ["Website", "Colony history"],
+    sources: ["Website", "Signal Story history"],
   };
   const briefContent = {
     schemaVersion: 1,
@@ -1031,13 +1031,13 @@ test.describe("Co-founder mode Phase 2", () => {
       scoutDmChannelName: "Lerato and Scout",
       step: "brief",
       withoutBrief: true,
-      businessName: "Colony",
+      businessName: "Signal Story",
     });
     await page.goto("/#/settings?section=experimental");
     const card = page.getByTestId("cofounder-scout-entry");
     await expect(card).toBeVisible();
     await expect(
-      card.getByText("Scout is getting to know Colony", {
+      card.getByText("Scout is getting to know Signal Story", {
         exact: true,
       }),
     ).toBeVisible();
@@ -1083,13 +1083,13 @@ test.describe("Co-founder mode Phase 2", () => {
       identity: TEST_IDENTITIES.tyler,
       step: "brief",
       withoutBrief: true,
-      businessName: "Colony",
+      businessName: "Signal Story",
     });
     await page.goto("/#/settings?section=experimental");
 
     const card = page.getByTestId("cofounder-scout-entry");
     await expect(
-      card.getByText("Scout is getting to know Colony"),
+      card.getByText("Scout is getting to know Signal Story"),
     ).toBeVisible();
     await page.clock.fastForward(3 * 60 * 1000);
     await expect(card.getByText("Scout has not started yet")).toBeVisible();
@@ -1138,7 +1138,7 @@ test.describe("Co-founder mode Phase 2", () => {
       step: "brief",
       withoutBrief: true,
       withoutOnboarding: true,
-      businessName: "Colony",
+      businessName: "Signal Story",
       managedAgents: [stoppedScout()],
     });
     await page.goto("/#/settings?section=experimental");
@@ -1146,7 +1146,7 @@ test.describe("Co-founder mode Phase 2", () => {
     // The card is there although no onboarding record exists yet.
     const card = page.getByTestId("cofounder-scout-entry");
     await expect(
-      card.getByText("Scout is getting to know Colony", { exact: true }),
+      card.getByText("Scout is getting to know Signal Story", { exact: true }),
     ).toBeVisible();
     // Scout was started, and told to start with the app from now on.
     await expect
@@ -1166,14 +1166,14 @@ test.describe("Co-founder mode Phase 2", () => {
       step: "brief",
       withoutBrief: true,
       withoutOnboarding: true,
-      businessName: "Colony",
+      businessName: "Signal Story",
       managedAgents: [{ ...stoppedScout(), status: "running" }],
     });
     await page.goto("/#/settings?section=experimental");
 
     const card = page.getByTestId("cofounder-scout-entry");
     await expect(
-      card.getByText("Scout is getting to know Colony"),
+      card.getByText("Scout is getting to know Signal Story"),
     ).toBeVisible();
     await page.clock.fastForward(3 * 60 * 1000);
     await expect(card.getByText("Scout has not started yet")).toBeVisible();
@@ -1190,7 +1190,7 @@ test.describe("Co-founder mode Phase 2", () => {
       step: "brief",
       withoutBrief: true,
       withoutOnboarding: true,
-      businessName: "Colony",
+      businessName: "Signal Story",
       managedAgents: [stoppedScout()],
       startManagedAgentErrors: ["Claude Code is not installed."],
     });
@@ -1210,7 +1210,7 @@ test.describe("Co-founder mode Phase 2", () => {
       .toBeGreaterThan(startsBefore);
     await expect(card.getByText("Scout could not start")).toHaveCount(0);
     await expect(
-      card.getByText("Scout is getting to know Colony"),
+      card.getByText("Scout is getting to know Signal Story"),
     ).toBeVisible();
   });
 
@@ -1223,7 +1223,7 @@ test.describe("Co-founder mode Phase 2", () => {
       step: "brief",
       withoutBrief: true,
       withoutOnboarding: true,
-      businessName: "Colony",
+      businessName: "Signal Story",
       managedAgents: [stoppedScout()],
       startManagedAgentErrors: ["Claude Code is not installed."],
     });
@@ -2415,14 +2415,14 @@ test.describe("Co-founder mode Phase 2", () => {
         route: "/#/settings?section=experimental",
         step: "brief" as const,
         withoutBrief: true,
-        businessName: "Colony",
+        businessName: "Signal Story",
       },
       {
         surface: "settings-stalled",
         route: "/#/settings?section=experimental",
         step: "brief" as const,
         withoutBrief: true,
-        businessName: "Colony",
+        businessName: "Signal Story",
         stalled: true,
       },
       {
@@ -2477,7 +2477,7 @@ test.describe("Co-founder mode Phase 2", () => {
               theme,
               step: item.step,
               ...(item.surface.startsWith("settings")
-                ? { businessName: "Colony" }
+                ? { businessName: "Signal Story" }
                 : {}),
               ...(item.surface.startsWith("settings")
                 ? { withoutBrief: true }

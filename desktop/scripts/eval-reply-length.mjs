@@ -42,7 +42,7 @@ const API_BACKENDS = {
 
 export const OWNER_MESSAGES = [
   "are you there?",
-  "what do you know about me and about Colony",
+  "what do you know about me and about Signal Story",
   "help me find customers",
   "what should I do today?",
   "write a short Instagram post about our launch",
@@ -511,7 +511,7 @@ async function main() {
     );
     writeFileSync(
       path.join(args.out, "examples.md"),
-      `${renderExamples(oldRun, newRun, "what do you know about me and about Colony")}\n${renderExamples(oldRun, newRun, "help me find customers")}`,
+      `${renderExamples(oldRun, newRun, "what do you know about me and about Signal Story")}\n${renderExamples(oldRun, newRun, "help me find customers")}`,
     );
     console.log(renderTable(oldRun, newRun));
   }

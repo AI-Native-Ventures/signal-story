@@ -309,7 +309,9 @@ export function createMultiCityCampaignGroup({
     throw new Error("Choose at least two different cities for this campaign.");
   }
   if (cityIds.length < locations.length) {
-    throw new Error("Colony could not prepare every city for this campaign.");
+    throw new Error(
+      "Signal Story could not prepare every city for this campaign.",
+    );
   }
   return {
     groupId,
