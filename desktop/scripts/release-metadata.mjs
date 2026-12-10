@@ -108,7 +108,7 @@ export async function writeReleaseMetadata({
       (name) => name !== "checksums.txt" && name !== "update-metadata.json",
     )
     .sort();
-  const versionPrefix = `Colony-${escapeRegExp(normalizedVersion)}-`;
+  const versionPrefix = `Signal-Story-${escapeRegExp(normalizedVersion)}-`;
   const macDmg = findOne(
     files,
     new RegExp(`^${versionPrefix}arm64-(SIGNED|UNSIGNED)\\.dmg$`),

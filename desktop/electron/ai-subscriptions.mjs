@@ -295,7 +295,7 @@ export function readCodexAccount(
       }
     });
     send("initialize", 0, {
-      clientInfo: { name: "colony", title: "Colony", version: "1.0.3" },
+      clientInfo: { name: "colony", title: "Signal Story", version: "1.0.3" },
     });
   });
 }
@@ -439,7 +439,7 @@ export function createSubscriptionService({
       return unavailable(
         "claude",
         platform === "darwin"
-          ? "Allow access to Claude sign-in to read your allowance. macOS may ask permission. Used only with Claude, never saved by Colony."
+          ? "Allow access to Claude sign-in to read your allowance. macOS may ask permission. Used only with Claude, never saved by Signal Story."
           : "Sign in to Claude Code, then check again. No readable subscription credential was found.",
         { plan: cachedPlan, source: cachedPlan ? "cached" : "unavailable" },
       );

@@ -16,6 +16,18 @@ export function isSignalStoryUrl(value) {
 }
 
 /**
+ * True for a `signalstory://` URL that is meant for the sign-in screen: its authority names `auth` (the host, or a
+ * host smuggled behind credentials or a port). Every other `signalstory://` link (invite, connect, message) belongs to
+ * the native host. A link caught here that is not a well-formed sign-in link is dropped, never forwarded, because its
+ * query may be the one-time token.
+ */
+export function isAuthUrl(value) {
+  if (!isSignalStoryUrl(value)) return false;
+  const authority = value.slice("signalstory://".length).split(/[/?#]/, 1)[0];
+  return /auth/i.test(authority);
+}
+
+/**
  * The token in `signalstory://auth?t=<token>`, or null for anything else: another host, a path, a fragment, a second
  * parameter, a repeated `t`, credentials, or a value that is not token-shaped.
  */

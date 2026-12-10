@@ -102,7 +102,7 @@ export function SidebarUpdateCard({ onDismiss }: SidebarUpdateCardProps) {
     const { message, releaseUrl } = status;
     return (
       <SidebarCompactActionCard
-        actionAriaLabel="Download update from colony.global"
+        actionAriaLabel="Download the new version"
         actionTestId="sidebar-update-download-error"
         description={message}
         dismissLabel="Dismiss update notification"
@@ -120,9 +120,9 @@ export function SidebarUpdateCard({ onDismiss }: SidebarUpdateCardProps) {
   if (status.state === "manual-required") {
     return (
       <SidebarCompactActionCard
-        actionAriaLabel="Download update from colony.global"
+        actionAriaLabel="Download the new version"
         actionTestId="sidebar-update-download"
-        description={`v${status.version} available. Download the new version from colony.global.`}
+        description={`v${status.version} available. Download the new version.`}
         dismissLabel="Dismiss update notification"
         icon={<UpdateAvailableIcon size={20} />}
         iconKey="manual"

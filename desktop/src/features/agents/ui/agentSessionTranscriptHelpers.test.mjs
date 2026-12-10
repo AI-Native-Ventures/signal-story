@@ -35,7 +35,7 @@ test("parsePromptText wraps header-less free text in a single Prompt section", (
   );
   assert.equal(result.sections[0].body, "just some free text");
   assert.equal(result.userText, "");
-  assert.equal(result.userTitle, "Colony event");
+  assert.equal(result.userTitle, "Signal Story event");
   assert.equal(result.userPubkey, null);
   assert.equal(result.userEventId, null);
 });
@@ -63,7 +63,7 @@ test("parsePromptText extracts event id, content, hex pubkey, and a title-cased 
   // Both headers become sections.
   assert.deepEqual(
     result.sections.map((s) => s.title),
-    ["System", "Colony event: @mention"],
+    ["System", "Signal Story event: @mention"],
   );
 });
 
@@ -121,10 +121,10 @@ test("parsePromptText yields a null pubkey when From has no hex", () => {
   assert.equal(result.userTitle, "Note");
 });
 
-test("parsePromptText defaults the title to 'Colony event' when no kind is present", () => {
+test("parsePromptText defaults the title to 'Signal Story event' when no kind is present", () => {
   const text = ["[Colony event]", "Content: x"].join("\n");
   const result = parsePromptText(text);
-  assert.equal(result.userTitle, "Colony event");
+  assert.equal(result.userTitle, "Signal Story event");
 });
 
 test("parsePromptText leading text before a header becomes a Prompt section", () => {
@@ -160,7 +160,7 @@ test("parsePromptText splits a tagged standing prefix from the dynamic turn", ()
   assert.equal(parsed.userText, "ship it");
   assert.deepEqual(
     parsed.sections.map((section) => section.title),
-    ["Base", "Agent Instructions", "Context", "Colony event: @mention"],
+    ["Base", "Agent Instructions", "Context", "Signal Story event: @mention"],
   );
 });
 
@@ -191,7 +191,7 @@ test("parsePromptText splits paired top-level turn sections and preserves inner 
       body: "[1] Alice (2026-08-25T12:00:00Z): prior message",
     },
     {
-      title: "Colony event: @mention",
+      title: "Signal Story event: @mention",
       body: "Event ID: abc123\nFrom: Alice (hex: AABBCC)\nContent: ship it",
     },
   ]);
@@ -260,7 +260,7 @@ test("extractPromptText returns empty string when prompt is missing or not an ar
   assert.equal(extractPromptText({ params: { prompt: "nope" } }), "");
 });
 
-test("extractToolIdentity ignores Buzz tool names that only appear in file contents", () => {
+test("extractToolIdentity ignores Signal Story tool names that only appear in file contents", () => {
   const identity = extractToolIdentity({
     sessionUpdate: "tool_call_update",
     toolCallId: "read-file-1",
@@ -282,7 +282,7 @@ test("extractToolIdentity ignores Buzz tool names that only appear in file conte
   });
 });
 
-test("extractToolIdentity still recognizes explicit Buzz tool fields", () => {
+test("extractToolIdentity still recognizes explicit Signal Story tool fields", () => {
   const identity = extractToolIdentity({
     sessionUpdate: "tool_call",
     title: "Tool call",
@@ -802,7 +802,7 @@ test("parseSystemPromptSections extracts Team Instructions with Core Memory and 
   // compose_prompt() produces the canonical delimiter; with_core() and with_canvas() append their frames.
   const framed = [
     "[Base]",
-    "You are a helpful AI assistant running in Buzz.",
+    "You are a helpful AI assistant running in Signal Story.",
     "",
     "[System]",
     "You are Observer Agent. You coordinate multi-agent workflows.",
@@ -824,7 +824,10 @@ test("parseSystemPromptSections extracts Team Instructions with Core Memory and 
   ].join("\n");
   const sections = parseSystemPromptSections(framed);
   assert.deepEqual(sections, [
-    { title: "Base", body: "You are a helpful AI assistant running in Buzz." },
+    {
+      title: "Base",
+      body: "You are a helpful AI assistant running in Signal Story.",
+    },
     {
       title: "System",
       body: "You are Observer Agent. You coordinate multi-agent workflows.",
@@ -1000,7 +1003,7 @@ test("parseSystemPromptSections (modern) pins full 5-section shape: Base+System+
   // Production shape from with_team() + with_core() + with_canvas(): all five sections present.
   const framed = [
     "[Base]",
-    "You are a helpful AI assistant running in Buzz.",
+    "You are a helpful AI assistant running in Signal Story.",
     "",
     "[System]",
     "You are Observer Agent. You coordinate multi-agent workflows.",
@@ -1021,7 +1024,10 @@ test("parseSystemPromptSections (modern) pins full 5-section shape: Base+System+
   ].join("\n");
   const sections = parseSystemPromptSections(framed);
   assert.deepEqual(sections, [
-    { title: "Base", body: "You are a helpful AI assistant running in Buzz." },
+    {
+      title: "Base",
+      body: "You are a helpful AI assistant running in Signal Story.",
+    },
     {
       title: "System",
       body: "You are Observer Agent. You coordinate multi-agent workflows.",

@@ -23,7 +23,7 @@ const UNTRUSTED =
  * with; this compact version preserves its browser-access rule.
  */
 export const WEB_TASKS =
-  "Use these tools for every task that opens, checks or operates a website. Never reach a website another way: no shell command that opens a browser or a link, no AppleScript or other desktop automation, no Playwright, Puppeteer, Selenium, or headless browser, and no browser skill or plugin, even when one is installed. Your first call opens the Colony browser automatically. If access is pending, wait for Colony to prepare it. If the person stopped access, wait for the Allow card in the conversation. Never ask the person to type approval in chat.";
+  "Use these tools for every task that opens, checks or operates a website. Never reach a website another way: no shell command that opens a browser or a link, no AppleScript or other desktop automation, no Playwright, Puppeteer, Selenium, or headless browser, and no browser skill or plugin, even when one is installed. Your first call opens the Signal Story browser automatically. If access is pending, wait for Signal Story to prepare it. If the person stopped access, wait for the Allow card in the conversation. Never ask the person to type approval in chat.";
 
 const tab = {
   type: "string",
@@ -64,7 +64,7 @@ export const TOOLS = Object.freeze([
   {
     name: "browser_open",
     description:
-      "Open a page in the Colony browser. Your first call opens the browser for the person and gives you access, so you can open any public website straight away. Pages open in the task's own tab first, then in new tabs." +
+      "Open a page in the Signal Story browser. Your first call opens the browser for the person and gives you access, so you can open any public website straight away. Pages open in the task's own tab first, then in new tabs." +
       UNTRUSTED +
       ` ${WEB_TASKS}`,
     inputSchema: object(

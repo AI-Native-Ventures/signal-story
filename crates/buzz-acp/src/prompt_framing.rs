@@ -1,6 +1,6 @@
 //! Shared framing for standing prompt context.
 
-/// Rules for any task that involves a website: use the Colony browser, open
+/// Rules for any task that involves a website: use the Signal Story browser, open
 /// the person's own browser only when their message asks for it, otherwise
 /// wait for automatic access when it is preparing, and never reach a site another way.
 ///
@@ -259,7 +259,7 @@ mod tests {
         ] {
             let base = policy.append_session_model(DEFAULT_BASE_PROMPT);
             let framed = crate::pool::framed_system_prompt(
-                "/Users/test/.colony",
+                "/Users/test/.signal-story",
                 Some(&base),
                 Some("You are Scout."),
             )
@@ -280,11 +280,11 @@ mod tests {
     #[test]
     fn web_task_rules_state_the_owner_decision() {
         for phrase in [
-            "Use the Colony browser",
+            "Use the Signal Story browser",
             "only when their current message explicitly asks for that browser",
             "Open the site yourself with `browser_open`",
-            "ask them to sign in once in a Colony browser tab",
-            "If a tool says browser access is pending, wait for Colony to finish preparing it",
+            "ask them to sign in once in a Signal Story browser tab",
+            "If a tool says browser access is pending, wait for Signal Story to finish preparing it",
             "one Allow card is waiting in that conversation",
             "Never ask the person to type approval in chat.",
             "call `browser_tabs` first, then pass the id of the right tab as `tab`",
@@ -310,7 +310,7 @@ mod tests {
             let base = policy.append_session_model(DEFAULT_BASE_PROMPT);
             // Modern agents get the standing context in `session/new`.
             let session_new = crate::pool::framed_system_prompt(
-                "/Users/test/.colony",
+                "/Users/test/.signal-story",
                 Some(&base),
                 Some("You are Scout."),
             )
@@ -352,7 +352,7 @@ mod tests {
             "never post a pickup or status line, and never repeat what you already posted",
             "Chat text is at most 50 words, written like a teammate in chat, result first.",
             "Match the length of the person's message",
-            "Colony refuses chat text over 60 words.",
+            "Signal Story refuses chat text over 60 words.",
             "Long things go in a fenced block, after one short line of chat.",
             "a fence with the info string `doc`, markdown inside, and a first line `# Title`",
             "Code goes in a fence with its language tag. Fenced blocks have no word limit.",
@@ -372,7 +372,7 @@ mod tests {
     fn voice_rules_send_documents_with_the_doc_flag_not_a_typed_fence() {
         for phrase in [
             "`colony messages send --doc --title \"Title\" --content -`",
-            "Colony builds the fence, so you never type one.",
+            "Signal Story builds the fence, so you never type one.",
             "never put it inside a double-quoted shell string, where the shell deletes the backticks",
         ] {
             assert!(VOICE_RULES.contains(phrase), "missing voice rule: {phrase}");
@@ -487,7 +487,7 @@ mod tests {
         ] {
             let base = policy.append_session_model(DEFAULT_BASE_PROMPT);
             let session_new = crate::pool::framed_system_prompt(
-                "/Users/test/.colony",
+                "/Users/test/.signal-story",
                 Some(&base),
                 Some("You are Scout."),
             )

@@ -17,7 +17,7 @@ import {
 } from "./prebuiltAgents.ts";
 
 const APPROVED_PREBUILT_SOURCE_SHA256 =
-  "3ac4a3e4390b1394395be13c8ed682a333f0c21993d9d0cf9ce5ee6e93bedd52";
+  "86b59eb8778247bc23fb6e98b5d48674862b9b3b0ce1760373ed5b362573c52f";
 
 function escaped(value) {
   return value.replace(/[.*+?^()|[\]\\]/g, "\\$&");

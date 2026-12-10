@@ -74,7 +74,7 @@ test("providers remain visible when the harness does not imply them", () => {
       runtimeId: "buzz-agent",
       provider: "colony-credits",
     }),
-    "Colony free AI",
+    "Signal Story free AI",
   );
   assert.equal(
     simpleProviderLabel({ runtimeId: "custom", provider: null }),
@@ -173,7 +173,7 @@ test("profile effort labels use only values advertised by the running adapter", 
   assert.equal(acceptedEffortLabel("high", undefined), null);
 });
 
-test("Colony Agent effort uses model capability values without ACP options", () => {
+test("Signal Story Agent effort uses model capability values without ACP options", () => {
   const colonyAgent = {
     runtimeId: "buzz-agent",
     provider: "colony-credits",

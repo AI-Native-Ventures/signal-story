@@ -61,7 +61,7 @@ fn folder_sits_under_the_colony_runtimes_folder_per_version() {
         parts,
         [
             "data",
-            "Colony",
+            "Signal Story",
             "runtimes",
             "mingit",
             "2.56.0.4",

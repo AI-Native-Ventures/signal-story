@@ -151,7 +151,7 @@ test("a literal colour in a helper file the screen imports fails too", () => {
   );
 });
 
-test("a Colony import fails", () => {
+test("a Signal Story import fails", () => {
   const root = repoWith({
     [`${DIR}/ThingScreen.tsx`]: `import { Button } from "@/shared/ui/button";\nexport function ThingScreen() { return <Button />; }\n`,
     [`${DIR}/ThingScreen.vm.ts`]: "export type ThingVm = { a: 1 };\n",

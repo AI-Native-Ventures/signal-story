@@ -175,7 +175,7 @@ executable and `mcp-server.mjs`, so no separate Node install is required and
 the server has no npm dependencies. In development it is `node`. UNPROVEN: that
 Electron's node mode loads an ES module from inside `app.asar`. If it does not,
 the fix is to `asarUnpack` the `browser-broker` directory or ship the server as
-one bundled file next to `colony-native-host`. A packaged run must prove this
+one bundled file next to `signal-story-host`. A packaged run must prove this
 before the feature is enabled. The feature ships dark: nothing starts unless
 `COLONY_BROWSER_AGENT=1` (later a setting), so there is no extra process per
 agent session by default.
