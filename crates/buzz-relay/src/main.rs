@@ -852,9 +852,15 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
     // machine ticks; an advisory lock lets only one of them do the work.
     {
         let offline_pool = state.db.ss_writer_pool().clone();
-        tokio::spawn(
-            async move { buzz_relay::ss::computers::run_offline_loop(offline_pool).await },
-        );
+        let cancel = state.community_revalidator_cancel.clone();
+        tokio::spawn(run_periodic_until_cancelled(
+            buzz_relay::ss::computers::OFFLINE_CHECK_EVERY,
+            cancel,
+            move || {
+                let pool = offline_pool.clone();
+                async move { buzz_relay::ss::computers::offline_tick(&pool).await }
+            },
+        ));
         info!("Signal Story offline check started");
     }
 

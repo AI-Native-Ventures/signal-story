@@ -12,8 +12,10 @@
 //!   heartbeat its own computer (any other id is a 404, so the route tells nobody which ids
 //!   exist). A signed-out device never gets here: the sign-in layer answers `401
 //!   device_signed_out` first.
-//! * `GET /api/ss/computers`: every computer with `online`, its agents and its role (`home` or
-//!   `standing_by`), from one statement.
+//! * `GET /api/ss/computers`: the computers (at most [`LIST_LIMIT`], oldest first, always including
+//!   this device's own) with `online`, their agents and their role (`home` or `standing_by`),
+//!   from one statement. `agentsHaveHome` and each `thisComputer` do not depend on the cut, and
+//!   `truncated` is true when more computers exist than the list shows.
 //! * `PATCH /api/ss/computers/{id}` `{ name }`: rename.
 //!
 //! Linking, renaming and (in `agents.rs`) setting the home need `ChangeAgentInstructions` (the
@@ -31,14 +33,17 @@
 //! same moment only one does the work. The WhatsApp message to the admins arrives with notices in
 //! a later phase.
 //!
-//! Cost shapes (computers: tens of rows at most; agents: 7 rows):
-//! * list: ONE statement. Computers x primary key probe of `ss_computer_ai_status` x one grouped
-//!   pass over 7 agent rows, plus one `ss_settings` primary key probe for the cadence.
-//! * heartbeat: one primary key UPDATE, one primary key upsert (only when `ai` is sent), one
-//!   partial-index UPDATE on `ss_alerts`, one primary key probe on `ss_settings`.
-//! * link and rename: one probe or upsert plus the activity line.
-//! * offline check: one pass over `ss_computers` with a probe of the 7 agent rows per computer
-//!   (tens x 7), one insert guarded by the partial unique index, one update over the open alerts.
+//! Cost shapes (computers: tens of rows at most; agents: 7 rows; measured at 2,000 computers and
+//! 20,000 alerts in `explain_postgres_tests`):
+//! * list: ONE statement. At most 200 computers by age plus this device's own (primary key
+//!   probes), a probe of `ss_computer_ai_status`, one grouped pass over 7 agent rows, one count of
+//!   the computers (for `truncated`) and one `ss_settings` primary key probe for the cadence.
+//! * heartbeat: one index UPDATE on `ss_computers`, one primary key upsert (only when `ai` is
+//!   sent), one `ss_alerts_one_open` UPDATE, one primary key probe on `ss_settings`.
+//! * link and rename: one probe or upsert, the same alert clear on a relink, and the activity line.
+//! * offline check: one pass over `ss_computers` with a probe of the 7 agent rows, one insert
+//!   guarded by the partial unique index, one update that reads only the OPEN alerts through
+//!   `ss_alerts_one_open` and finds each computer by primary key.
 
 use std::time::Duration;
 
@@ -61,17 +66,20 @@ use super::permission::{require, ApiError, CurrentAdmin};
 /// The largest request body a computer route reads.
 const MAX_BODY_BYTES: usize = 16 * 1024;
 
-/// Most computers one list returns. A bound, not a page: Signal Story has a few computers.
+/// Most computers one list returns (R123: a Signal Story install has a handful, so this is a
+/// bound with a `truncated` flag, not a page).
 const LIST_LIMIT: i64 = 200;
 
-/// The agents in board order. Lists and views sort by this, never alphabetically.
+/// The agents in the order the Computer board lists them. The desktop sorts by the same order
+/// (`desktop/src/ss/computer/computerVm.ts`); both are pinned to `ui-refs/fixtures/admin/Computer.json`
+/// by a test each. Lists and views sort by this, never alphabetically.
 pub(super) const AGENT_ORDER: [&str; 7] = [
     "scout",
-    "messenger",
     "designer",
+    "publisher",
+    "messenger",
     "support",
     "success",
-    "publisher",
     "bookkeeper",
 ];
 
@@ -127,7 +135,10 @@ fn clean_version(raw: &str) -> Result<String, ApiError> {
     }
 }
 
-/// The builds folder: empty (not chosen yet) or a path of at most 1024 characters with no
+/// The builds folder as the app SHOWS it (`~/...` or `%USERPROFILE%\...`), not a resolved path.
+/// Phase 2's job runner must resolve it on the computer itself and must not trust this string as
+/// a real path. Empty means not chosen yet; otherwise at most 1024 characters with no
+/// control characters (a NUL would be refused by the database as well). A path of at most 1024 characters with no
 /// control characters (a NUL would be refused by the database as well).
 fn clean_folder(raw: &str) -> Result<String, ApiError> {
     let folder = raw.trim();
@@ -181,6 +192,11 @@ async fn link_computer(
     .bind(me.id)
     .fetch_one(&mut *tx)
     .await?;
+    if !inserted {
+        // Relinking is a sign of life, like a heartbeat: an open offline alert is cleared here,
+        // in the same transaction, not left for the next check.
+        clear_offline_alert(&mut tx, id).await?;
+    }
     if inserted {
         activity::record(
             &mut tx,
@@ -269,6 +285,26 @@ async fn int_setting(conn: &mut sqlx::PgConnection, key: &str) -> Result<i64, sq
         .unwrap_or(0))
 }
 
+/// The heartbeat write: one primary key UPDATE, bound to the signing device.
+pub(super) const HEARTBEAT_SQL: &str = "UPDATE ss_computers \
+     SET app_version = $3, builds_folder = $4, builds_folder_bytes = $5, \
+         last_heartbeat_at = now() \
+     WHERE id = $1 AND device_pubkey = $2 \
+     RETURNING id";
+
+/// Clear this computer's open offline alert, if any: one probe of `ss_alerts_one_open`.
+pub(super) const CLEAR_ONE_ALERT_SQL: &str = "UPDATE ss_alerts SET cleared_at = now() \
+     WHERE kind = $1 AND target = $2 AND cleared_at IS NULL";
+
+async fn clear_offline_alert(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query(CLEAR_ONE_ALERT_SQL)
+        .bind(OFFLINE_ALERT)
+        .bind(id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 async fn heartbeat(
     State(pool): State<PgPool>,
     me: CurrentAdmin,
@@ -292,20 +328,14 @@ async fn heartbeat(
     let mut tx = pool.begin().await?;
     // Only the computer that belongs to the signing device: another device's id, an unknown id
     // and a device with no computer all answer the same 404.
-    let found: Option<Uuid> = sqlx::query_scalar(
-        "UPDATE ss_computers \
-         SET app_version = $3, builds_folder = $4, builds_folder_bytes = $5, \
-             last_heartbeat_at = now() \
-         WHERE id = $1 AND device_pubkey = $2 \
-         RETURNING id",
-    )
-    .bind(id)
-    .bind(&me.device_pubkey)
-    .bind(&version)
-    .bind(&folder)
-    .bind(body.builds_folder_bytes)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let found: Option<Uuid> = sqlx::query_scalar(HEARTBEAT_SQL)
+        .bind(id)
+        .bind(&me.device_pubkey)
+        .bind(&version)
+        .bind(&folder)
+        .bind(body.builds_folder_bytes)
+        .fetch_optional(&mut *tx)
+        .await?;
     if found.is_none() {
         return Err(ApiError::not_found());
     }
@@ -329,14 +359,7 @@ async fn heartbeat(
         .await?;
     }
     // The computer is back: its offline alert (if one is open) is cleared.
-    sqlx::query(
-        "UPDATE ss_alerts SET cleared_at = now() \
-         WHERE kind = $1 AND target = $2 AND cleared_at IS NULL",
-    )
-    .bind(OFFLINE_ALERT)
-    .bind(id.to_string())
-    .execute(&mut *tx)
-    .await?;
+    clear_offline_alert(&mut tx, id).await?;
     let seconds = int_setting(&mut tx, HEARTBEAT_KEY).await?;
     tx.commit().await?;
     Ok(Json(json!({ "heartbeatSeconds": seconds })))
@@ -363,43 +386,76 @@ struct ComputerRow {
     ai_test_ok: Option<bool>,
     ai_checked_at: Option<DateTime<Utc>>,
     ai_detail: Option<String>,
+    /// How many computers exist, whatever the cut (the same on every row).
+    total: i64,
+    /// Whether any agent has a home computer, whatever the cut (the same on every row).
+    have_home: bool,
 }
 
-/// Every computer with its online flag, AI status and home agents, in ONE statement.
-async fn fetch_computers(pool: &PgPool) -> Result<Vec<ComputerRow>, sqlx::Error> {
+/// What the list statement returned.
+struct Listing {
+    rows: Vec<ComputerRow>,
+    /// More computers exist than `rows` holds.
+    truncated: bool,
+    agents_have_home: bool,
+}
+
+/// The list statement: the first [`LIST_LIMIT`] computers by age, plus this device's own computer
+/// when it is older than the cut, with the online flag, AI status and home agents, and the two
+/// facts that must not depend on the cut (`total`, `have_home`). `$1` default heartbeat seconds,
+/// `$2` agent order, `$3` limit, `$4` this device's key.
+pub(super) const LIST_SQL: &str = "WITH hb AS ( \
+         SELECT COALESCE( \
+             (SELECT (value #>> '{}')::bigint FROM ss_settings \
+              WHERE key = 'computers.heartbeat_seconds' ORDER BY version DESC LIMIT 1), \
+             $1::bigint) AS seconds \
+     ), page AS ( \
+         SELECT id FROM ss_computers ORDER BY created_at, id LIMIT $3 \
+     ), mine AS ( \
+         SELECT id FROM ss_computers WHERE device_pubkey = $4 \
+     ), meta AS ( \
+         SELECT (SELECT count(*) FROM ss_computers) AS total, \
+                EXISTS (SELECT 1 FROM ss_agents WHERE home_computer_id IS NOT NULL) AS have_home \
+     ), homes AS ( \
+         SELECT home_computer_id AS computer_id, \
+                array_agg(slug ORDER BY array_position($2::text[], slug)) AS agents \
+         FROM ss_agents WHERE home_computer_id IS NOT NULL GROUP BY home_computer_id \
+     ) \
+     SELECT c.id, c.device_pubkey, c.name, c.platform, c.app_version, c.builds_folder, \
+            c.builds_folder_bytes, c.last_heartbeat_at, c.created_at, \
+            (c.last_heartbeat_at > now() - (hb.seconds * 3) * interval '1 second') AS online, \
+            COALESCE(h.agents, ARRAY[]::text[]) AS agents, \
+            s.runner AS ai_runner, s.signed_in AS ai_signed_in, s.test_ok AS ai_test_ok, \
+            s.checked_at AS ai_checked_at, s.detail AS ai_detail, \
+            meta.total, meta.have_home \
+     FROM ss_computers c \
+     CROSS JOIN hb CROSS JOIN meta \
+     LEFT JOIN homes h ON h.computer_id = c.id \
+     LEFT JOIN ss_computer_ai_status s ON s.computer_id = c.id \
+     WHERE c.id IN (SELECT id FROM page UNION SELECT id FROM mine) \
+     ORDER BY c.created_at, c.id";
+
+/// Every computer the list shows, in ONE statement.
+async fn fetch_computers(pool: &PgPool, this_device: &str) -> Result<Listing, sqlx::Error> {
     let default_seconds = registry::def(HEARTBEAT_KEY)
         .and_then(|d| d.default.as_i64())
         .unwrap_or(30);
     let order: Vec<String> = AGENT_ORDER.iter().map(|s| (*s).to_owned()).collect();
-    sqlx::query_as(
-        "WITH hb AS ( \
-             SELECT COALESCE( \
-                 (SELECT (value #>> '{}')::bigint FROM ss_settings \
-                  WHERE key = 'computers.heartbeat_seconds' ORDER BY version DESC LIMIT 1), \
-                 $1::bigint) AS seconds \
-         ), homes AS ( \
-             SELECT home_computer_id AS computer_id, \
-                    array_agg(slug ORDER BY array_position($2::text[], slug)) AS agents \
-             FROM ss_agents WHERE home_computer_id IS NOT NULL GROUP BY home_computer_id \
-         ) \
-         SELECT c.id, c.device_pubkey, c.name, c.platform, c.app_version, c.builds_folder, \
-                c.builds_folder_bytes, c.last_heartbeat_at, c.created_at, \
-                (c.last_heartbeat_at > now() - (hb.seconds * 3) * interval '1 second') AS online, \
-                COALESCE(h.agents, ARRAY[]::text[]) AS agents, \
-                s.runner AS ai_runner, s.signed_in AS ai_signed_in, s.test_ok AS ai_test_ok, \
-                s.checked_at AS ai_checked_at, s.detail AS ai_detail \
-         FROM ss_computers c \
-         CROSS JOIN hb \
-         LEFT JOIN homes h ON h.computer_id = c.id \
-         LEFT JOIN ss_computer_ai_status s ON s.computer_id = c.id \
-         ORDER BY c.created_at, c.id \
-         LIMIT $3",
-    )
-    .bind(default_seconds)
-    .bind(order)
-    .bind(LIST_LIMIT)
-    .fetch_all(pool)
-    .await
+    let rows: Vec<ComputerRow> = sqlx::query_as(LIST_SQL)
+        .bind(default_seconds)
+        .bind(order)
+        .bind(LIST_LIMIT)
+        .bind(this_device)
+        .fetch_all(pool)
+        .await?;
+    let total = rows.first().map_or(0, |r| r.total);
+    let agents_have_home = rows.first().is_some_and(|r| r.have_home);
+    let shown = i64::try_from(rows.len()).unwrap_or(i64::MAX);
+    Ok(Listing {
+        truncated: total > shown,
+        agents_have_home,
+        rows,
+    })
 }
 
 fn computer_view(row: &ComputerRow, this_device: &str) -> Value {
@@ -442,15 +498,16 @@ async fn list_computers(
     me: CurrentAdmin,
 ) -> Result<Json<Value>, ApiError> {
     require(&me, Permission::SeeHomePipelineNeeds)?;
-    let rows = fetch_computers(&pool).await?;
-    let have_home = rows.iter().any(|r| !r.agents.is_empty());
-    let computers: Vec<Value> = rows
+    let listing = fetch_computers(&pool, &me.device_pubkey).await?;
+    let computers: Vec<Value> = listing
+        .rows
         .iter()
         .map(|r| computer_view(r, &me.device_pubkey))
         .collect();
     Ok(Json(json!({
         "computers": computers,
-        "agentsHaveHome": have_home,
+        "agentsHaveHome": listing.agents_have_home,
+        "truncated": listing.truncated,
     })))
 }
 
@@ -514,8 +571,8 @@ pub fn router(pool: PgPool) -> Router {
 
 /// The computers list as the route builds it, for tests that count statements.
 #[cfg(test)]
-pub(super) async fn fetch_for_test(pool: &PgPool) -> Result<usize, sqlx::Error> {
-    Ok(fetch_computers(pool).await?.len())
+pub(super) async fn fetch_for_test(pool: &PgPool, this_device: &str) -> Result<usize, sqlx::Error> {
+    Ok(fetch_computers(pool, this_device).await?.rows.len())
 }
 
 // ---- the offline check ----------------------------------------------------------------------
@@ -534,6 +591,30 @@ pub enum OfflineCheck {
     },
 }
 
+/// Raise an alert for every silent home computer. `$1` the alert kind, `$2` the minutes.
+pub(super) const RAISE_SQL: &str = "INSERT INTO ss_alerts (kind, target, detail) \
+     SELECT $1, c.id::text, \
+            jsonb_build_object('name', c.name, 'lastHeartbeatAt', c.last_heartbeat_at) \
+     FROM ss_computers c \
+     WHERE c.last_heartbeat_at < now() - $2 * interval '1 minute' \
+       AND EXISTS (SELECT 1 FROM ss_agents a WHERE a.home_computer_id = c.id) \
+     ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING";
+
+/// Clear the open alerts whose computer is no longer silent and home. The alerts come from the
+/// open-alert index (`ss_alerts_one_open`, so cleared history is never read), and the computer is
+/// found by primary key: the alert's target is turned into a uuid (a `CASE` that keeps anything
+/// that is not shaped like one away from the cast), never the computer's id into text. `$1` the
+/// alert kind, `$2` the minutes.
+pub(super) const CLEAR_SQL: &str = "UPDATE ss_alerts al SET cleared_at = now() \
+     WHERE al.kind = $1 AND al.cleared_at IS NULL \
+       AND NOT EXISTS ( \
+           SELECT 1 FROM ss_computers c \
+           WHERE c.id = (CASE WHEN al.target ~ \
+                   '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+                 THEN al.target::uuid END) \
+             AND c.last_heartbeat_at < now() - $2 * interval '1 minute' \
+             AND EXISTS (SELECT 1 FROM ss_agents a WHERE a.home_computer_id = c.id))";
+
 /// Raise `computer_offline` for every home computer silent for `computers.offline_alert_minutes`
 /// and clear the alerts whose computer is back (or is no longer a home). One transaction, under
 /// a transaction-scoped advisory lock: when two relay machines tick together, one of them
@@ -551,36 +632,20 @@ pub async fn run_offline_check(pool: &PgPool) -> Result<OfflineCheck, sqlx::Erro
     let minutes = int_setting(&mut tx, OFFLINE_KEY).await?;
 
     // Silent home computers: one pass over the computers, each probing the 7 agent rows.
-    let raised = sqlx::query(
-        "INSERT INTO ss_alerts (kind, target, detail) \
-         SELECT $1, c.id::text, \
-                jsonb_build_object('name', c.name, 'lastHeartbeatAt', c.last_heartbeat_at) \
-         FROM ss_computers c \
-         WHERE c.last_heartbeat_at < now() - $2 * interval '1 minute' \
-           AND EXISTS (SELECT 1 FROM ss_agents a WHERE a.home_computer_id = c.id) \
-         ON CONFLICT (kind, target) WHERE cleared_at IS NULL DO NOTHING",
-    )
-    .bind(OFFLINE_ALERT)
-    .bind(minutes)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    let raised = sqlx::query(RAISE_SQL)
+        .bind(OFFLINE_ALERT)
+        .bind(minutes)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
 
     // Open alerts whose computer is no longer silent and home.
-    let cleared = sqlx::query(
-        "UPDATE ss_alerts al SET cleared_at = now() \
-         WHERE al.kind = $1 AND al.cleared_at IS NULL \
-           AND NOT EXISTS ( \
-               SELECT 1 FROM ss_computers c \
-               WHERE c.id::text = al.target \
-                 AND c.last_heartbeat_at < now() - $2 * interval '1 minute' \
-                 AND EXISTS (SELECT 1 FROM ss_agents a WHERE a.home_computer_id = c.id))",
-    )
-    .bind(OFFLINE_ALERT)
-    .bind(minutes)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    let cleared = sqlx::query(CLEAR_SQL)
+        .bind(OFFLINE_ALERT)
+        .bind(minutes)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
     tx.commit().await?;
     Ok(OfflineCheck::Ran {
         raised: usize::try_from(raised).unwrap_or(usize::MAX),
@@ -589,24 +654,21 @@ pub async fn run_offline_check(pool: &PgPool) -> Result<OfflineCheck, sqlx::Erro
 }
 
 /// How often each relay machine tries the offline check.
-const OFFLINE_CHECK_EVERY: Duration = Duration::from_secs(60);
+pub const OFFLINE_CHECK_EVERY: Duration = Duration::from_secs(60);
 
-/// Run [`run_offline_check`] every minute for the life of the relay. Task 15's 15-minute checks
-/// can call [`run_offline_check`] from their own loop instead; the advisory lock keeps the two
-/// from doing the work twice.
-pub async fn run_offline_loop(pool: PgPool) {
-    let mut ticker = tokio::time::interval(OFFLINE_CHECK_EVERY);
-    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        ticker.tick().await;
-        match run_offline_check(&pool).await {
-            Ok(OfflineCheck::Ran { raised, .. }) if raised > 0 => {
-                tracing::warn!(raised, "a home computer went offline");
-            }
-            Ok(_) => {}
-            Err(error) => {
-                tracing::error!(error = %error, "the offline check failed; it runs again next minute");
-            }
+/// One tick of the offline loop: run [`run_offline_check`] and log what it did. `main.rs` runs
+/// this under `run_periodic_until_cancelled` with the relay's shutdown token, so the loop stops
+/// with the relay. A failed tick is logged and the next one runs a minute later. Task 15's
+/// connection checks can call [`run_offline_check`] from their own scheduler; the advisory lock
+/// keeps the two from doing the work twice.
+pub async fn offline_tick(pool: &PgPool) {
+    match run_offline_check(pool).await {
+        Ok(OfflineCheck::Ran { raised, .. }) if raised > 0 => {
+            tracing::warn!(raised, "a home computer went offline");
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::error!(error = %error, "the offline check failed; it runs again next minute");
         }
     }
 }
@@ -657,13 +719,29 @@ mod tests {
         assert!(!ok("codex", "ok", "yesterday"));
     }
 
+    /// The Computer board's agent order, read from the board's own fixture. The desktop pins its
+    /// copy to the same file (`computer.test.mjs`), so the two cannot drift apart.
     #[test]
-    fn the_agent_order_is_the_board_order() {
-        assert_eq!(AGENT_ORDER.len(), 7);
-        let seed: Vec<&str> = super::super::admins::AGENT_SEED
+    fn the_agent_order_is_the_computer_boards_order() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../ui-refs/fixtures/admin/Computer.json"
+        ))
+        .expect("the Computer board fixture is JSON");
+        let board: Vec<&str> = fixture["agents"]
+            .as_array()
+            .expect("the board lists agents")
             .iter()
-            .map(|(s, _)| *s)
+            .map(|a| a["agent"].as_str().expect("an agent slug"))
             .collect();
-        assert_eq!(seed, AGENT_ORDER);
+        assert_eq!(board, AGENT_ORDER);
+        // Every agent the roster seeds is in the order, once.
+        let mut seeded: Vec<&str> = super::super::admins::AGENT_SEED
+            .iter()
+            .map(|(slug, _)| *slug)
+            .collect();
+        seeded.sort_unstable();
+        let mut ordered = AGENT_ORDER.to_vec();
+        ordered.sort_unstable();
+        assert_eq!(seeded, ordered);
     }
 }

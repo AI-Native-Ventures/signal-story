@@ -52,6 +52,8 @@ CREATE TABLE ss_computer_ai_status (
                      ('ok', 'not_installed', 'not_signed_in', 'test_failed', 'timeout'))
 );
 
+-- Ruling R121: the one definition of ss_alerts. Migrations 1006 (P1-T14) and 1007 (P1-T15) carry this
+-- block byte for byte (both may run first on a database), and schema/schema.sql carries it once.
 CREATE TABLE IF NOT EXISTS ss_alerts (
     id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     kind        TEXT        NOT NULL CHECK (char_length(kind) BETWEEN 1 AND 64),
@@ -61,18 +63,22 @@ CREATE TABLE IF NOT EXISTS ss_alerts (
     cleared_at  TIMESTAMPTZ
 );
 
--- One open alert per (kind, target). Also the lookup the heartbeat uses to clear it.
 CREATE UNIQUE INDEX IF NOT EXISTS ss_alerts_one_open
     ON ss_alerts (kind, target)
     WHERE cleared_at IS NULL;
+
+REVOKE DELETE ON TABLE ss_alerts FROM ss_app;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_alerts', 'Signal Story is a single community; raised and cleared alerts')
+ON CONFLICT (table_name) DO NOTHING;
 
 ALTER TABLE ss_agents
     ADD CONSTRAINT ss_agents_home_computer_fk
     FOREIGN KEY (home_computer_id) REFERENCES ss_computers(id);
 
-REVOKE DELETE ON TABLE ss_computers, ss_alerts FROM ss_app;
+REVOKE DELETE ON TABLE ss_computers FROM ss_app;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_computers',          'Signal Story is a single community; the computers that run the agents'),
-    ('ss_computer_ai_status', 'Signal Story is a single community; each computer''s AI runner check'),
-    ('ss_alerts',             'Signal Story is a single community; raised and cleared alerts');
+    ('ss_computer_ai_status', 'Signal Story is a single community; each computer''s AI runner check');

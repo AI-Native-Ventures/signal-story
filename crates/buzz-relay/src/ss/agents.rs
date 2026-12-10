@@ -46,6 +46,15 @@ fn agents_have_a_home() -> ApiError {
     }
 }
 
+/// There are no agent rows to home: the first admin was never set up.
+fn agents_not_set_up() -> ApiError {
+    ApiError {
+        status: StatusCode::CONFLICT,
+        code: "agents_not_set_up",
+        message: "The agents are not set up yet, so there is nothing to give a home.",
+    }
+}
+
 #[derive(Debug, FromRow)]
 struct AgentRow {
     slug: String,
@@ -126,7 +135,7 @@ async fn set_home(
             .await?;
     if homes.is_empty() {
         // No agents exist yet (the first admin was never set up): there is nothing to home.
-        return Err(ApiError::internal());
+        return Err(agents_not_set_up());
     }
     if homes.iter().any(Option::is_some) {
         return Err(agents_have_a_home());

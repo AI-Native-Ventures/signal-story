@@ -3167,4 +3167,90 @@ mod postgres_tests {
             .await
             .expect("deletion catalog validates after migration 0044");
     }
+
+    /// Ruling R121: `ss_alerts` is defined by one block that migration 1006 (computers) and 1007
+    /// (connections) both carry, and either may run first on a database. This is the 1007-first
+    /// order: the block is already applied when 1006 arrives, and 1006 must still succeed (no
+    /// duplicate `_operator_global_tables` row) and leave the canonical shape (both length
+    /// checks, the open-alert index, no DELETE for `ss_app`).
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn ss_alerts_block_applied_before_1006_leaves_the_canonical_shape() {
+        const CANONICAL: &str = include_str!("../../tests/ss_alerts_canonical.sql");
+        let migration_1006 = include_str!("../../../../migrations/1006_ss_computers_agents.sql");
+        assert!(
+            migration_1006.contains(CANONICAL.trim_end()),
+            "migration 1006 must carry the canonical ss_alerts block byte for byte"
+        );
+
+        let pool = connect_test_pool().await;
+        reset_public_schema(&pool).await;
+        sqlx::raw_sql(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') \
+             THEN CREATE ROLE ss_app NOLOGIN; END IF; END $$",
+        )
+        .execute(&pool)
+        .await
+        .expect("ss_app role");
+        MIGRATOR
+            .run_to(1005, &pool)
+            .await
+            .expect("apply migrations through 1005");
+
+        // 1007 ran first: only its ss_alerts block is on the database.
+        sqlx::raw_sql(CANONICAL)
+            .execute(&pool)
+            .await
+            .expect("apply the 1007 ss_alerts block first");
+
+        let latest = MIGRATOR
+            .iter()
+            .last()
+            .map(|migration| migration.version)
+            .expect("embedded migrations are present");
+        run_migrations_through(&pool, latest)
+            .await
+            .expect("1006 must apply after the ss_alerts block");
+
+        let columns: Vec<String> = sqlx::query_scalar(
+            "SELECT column_name FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = 'ss_alerts' ORDER BY ordinal_position",
+        )
+        .fetch_all(&pool)
+        .await
+        .expect("columns");
+        assert_eq!(
+            columns,
+            ["id", "kind", "target", "detail", "created_at", "cleared_at"]
+        );
+        let checks: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_constraint \
+             WHERE conrelid = 'public.ss_alerts'::regclass AND contype = 'c'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("checks");
+        assert_eq!(checks, 2, "kind and target length checks");
+        let indexes: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_indexes WHERE tablename = 'ss_alerts' \
+             AND indexname = 'ss_alerts_one_open' AND indexdef LIKE '%WHERE (cleared_at IS NULL)'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("indexes");
+        assert_eq!(indexes, 1);
+        let can_delete: bool =
+            sqlx::query_scalar("SELECT has_table_privilege('ss_app', 'ss_alerts', 'DELETE')")
+                .fetch_one(&pool)
+                .await
+                .expect("privilege");
+        assert!(!can_delete, "ss_app must not DELETE alerts");
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM _operator_global_tables WHERE table_name = 'ss_alerts'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("registry");
+        assert_eq!(rows, 1);
+    }
 }

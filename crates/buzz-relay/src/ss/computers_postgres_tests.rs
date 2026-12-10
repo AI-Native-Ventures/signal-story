@@ -360,6 +360,34 @@ impl App {
         .expect("age the heartbeat");
     }
 
+    /// Insert `n` computers (each with its own device) older than any computer linked through
+    /// the routes, oldest first. Returns their ids in that order.
+    async fn seed_computers(&self, n: i32) -> Vec<Uuid> {
+        sqlx::query(
+            "INSERT INTO ss_admin_devices (pubkey, admin_id, name, platform) \
+             SELECT 'f' || lpad(to_hex(g), 63, '0'), $1, 'Seed ' || g, 'macos' \
+             FROM generate_series(1, $2) g",
+        )
+        .bind(self.ada)
+        .bind(n)
+        .execute(&self.db.owner)
+        .await
+        .expect("seed devices");
+        sqlx::query_scalar(
+            "INSERT INTO ss_computers (device_pubkey, name, platform, app_version, linked_by, created_at) \
+             SELECT 'f' || lpad(to_hex(g), 63, '0'), 'Seed ' || g, 'macos', '0.1.0', $1, \
+                    now() - ($2 - g + 1) * interval '1 minute' \
+             FROM generate_series(1, $2) g \
+             ORDER BY g \
+             RETURNING id",
+        )
+        .bind(self.ada)
+        .bind(n)
+        .fetch_all(&self.db.owner)
+        .await
+        .expect("seed computers")
+    }
+
     async fn run_scheduler_tick(&self) -> OfflineCheck {
         run_offline_check(&self.db.app)
             .await
@@ -408,11 +436,11 @@ async fn first_computer_becomes_home_second_stands_by() {
         office_view["agents"],
         json!([
             "scout",
-            "messenger",
             "designer",
+            "publisher",
+            "messenger",
             "support",
             "success",
-            "publisher",
             "bookkeeper"
         ]),
         "agents are in board order"
@@ -561,7 +589,7 @@ async fn computers_list_is_one_query() {
     let counter = StatementCounter::default();
     let subscriber = tracing_subscriber::registry().with(counter.clone());
     let guard = tracing::subscriber::set_default(subscriber);
-    let rows = super::computers::fetch_for_test(&t.db.app)
+    let rows = super::computers::fetch_for_test(&t.db.app, &t.dev_mac.pubkey())
         .await
         .expect("list");
     drop(guard);
@@ -576,8 +604,8 @@ async fn computers_list_is_one_query() {
     let counter = StatementCounter::default();
     let subscriber = tracing_subscriber::registry().with(counter.clone());
     let guard = tracing::subscriber::set_default(subscriber);
-    let _ = super::computers::fetch_for_test(&t.db.app).await;
-    let _ = super::computers::fetch_for_test(&t.db.app).await;
+    let _ = super::computers::fetch_for_test(&t.db.app, &t.dev_mac.pubkey()).await;
+    let _ = super::computers::fetch_for_test(&t.db.app, &t.dev_mac.pubkey()).await;
     drop(guard);
     assert_eq!(counter.0.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
@@ -1130,6 +1158,105 @@ async fn a_home_request_waits_for_a_home_in_flight_and_then_stands_by() {
     assert_eq!(homes, [office_id], "the first computer keeps the agents");
 }
 
+/// R123: the list is cut at 200, but "the agents have a home" and "this is your computer" are
+/// worked out over every computer, and the list says it was cut.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_long_list_is_cut_but_its_facts_are_not() {
+    let t = App::new().await;
+    let seeded = t.seed_computers(205).await;
+    // The caller's own computer is the newest, so it falls outside the first 200.
+    let mine = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    // The home is the 205th computer, also outside the first 200.
+    let far: Uuid = sqlx::query_scalar("SELECT id FROM ss_computers WHERE name = 'Seed 205'")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("the 205th computer");
+    assert!(seeded.contains(&far));
+    sqlx::query("UPDATE ss_agents SET home_computer_id = $1")
+        .bind(far)
+        .execute(&t.db.owner)
+        .await
+        .expect("home the agents");
+
+    let list = t.computers().await;
+    let shown = list["computers"].as_array().expect("computers");
+    assert_eq!(shown.len(), 201, "the oldest 200 plus this device's own");
+    assert_eq!(list["truncated"], true);
+    assert_eq!(
+        list["agentsHaveHome"], true,
+        "the home is not in the cut, but it exists"
+    );
+    let me = App::by_id(&list, &mine.id);
+    assert_eq!(me["thisComputer"], true);
+    assert_eq!(
+        shown.iter().filter(|c| c["thisComputer"] == true).count(),
+        1
+    );
+    assert!(
+        shown.iter().all(|c| c["id"] != far.to_string()),
+        "the 205th is cut"
+    );
+    let linked: Vec<&str> = shown
+        .iter()
+        .map(|c| c["linkedAt"].as_str().expect("linkedAt"))
+        .collect();
+    assert!(linked.windows(2).all(|w| w[0] <= w[1]), "oldest first");
+
+    // 200 or fewer computers: nothing is cut.
+    let small = App::new().await;
+    small
+        .register_computer(&small.dev_mac, "Office Mac mini")
+        .await;
+    let list = small.computers().await;
+    assert_eq!(list["truncated"], false);
+    assert_eq!(list["agentsHaveHome"], false);
+}
+
+/// Linking again is a sign of life: it clears an open offline alert in the same transaction.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn relinking_clears_an_open_offline_alert() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    assert_eq!(t.set_home(&office).await.status(), 200);
+    t.age_heartbeat(&office, 16 * 60).await;
+    t.run_scheduler_tick().await;
+    assert_eq!(
+        t.alerts("computer_offline").await,
+        [(office.id.clone(), false)]
+    );
+
+    let again = t
+        .post(
+            &t.dev_mac,
+            "/api/ss/computers",
+            json!({"name": "Office Mac mini", "platform": "macos", "appVersion": "0.1.0"}),
+        )
+        .await;
+    assert_eq!(again.status(), 200, "{}", again.text());
+    assert_eq!(
+        t.alerts("computer_offline").await,
+        [(office.id.clone(), true)],
+        "the relink cleared the alert without waiting for a check"
+    );
+}
+
+/// With no agent rows (the first admin was never set up) a home request says so.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn setting_a_home_with_no_agents_is_a_typed_conflict() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    sqlx::query("DELETE FROM ss_agents")
+        .execute(&t.db.owner)
+        .await
+        .expect("remove the agents");
+    let res = t.set_home(&office).await;
+    assert_eq!(res.status(), 409, "{}", res.text());
+    assert_eq!(res.error().as_deref(), Some("agents_not_set_up"));
+}
+
 #[tokio::test]
 #[ignore = "requires Postgres"]
 async fn the_agents_list_shows_their_home_and_order() {
@@ -1145,11 +1272,11 @@ async fn the_agents_list_shows_their_home_and_order() {
         slugs,
         [
             "scout",
-            "messenger",
             "designer",
+            "publisher",
+            "messenger",
             "support",
             "success",
-            "publisher",
             "bookkeeper"
         ]
     );
@@ -1158,6 +1285,7 @@ async fn the_agents_list_shows_their_home_and_order() {
         .iter()
         .all(|a| a["runner"] == "claude_code" && a["runsOn"] == "mac"));
     assert_eq!(agents[0]["dailyJobCap"], 100);
+    assert_eq!(agents[1]["dailyJobCap"], 10, "designer is second");
     assert_eq!(agents[0]["ownerName"], "Ada");
 
     let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
