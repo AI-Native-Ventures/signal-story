@@ -25,6 +25,7 @@ import { GuardedButton } from "./GuardedButton.tsx";
 import { ListPager } from "./ListPager.tsx";
 import {
   FAILED_STAGES,
+  type FailedStage,
   PAYMENT_FILTERS,
   type PaymentFilter,
   type PaymentFor,
@@ -223,6 +224,8 @@ function changeCaption(vm: RevenueVm): ReactNode {
   return t("p4.revenue.tiles.same", { month: comparedTo });
 }
 
+export type CycleCardId = "last_run" | "since" | "failed" | "next_run";
+
 export type RevenueScreenProps = {
   vm: RevenueVm;
   /** The cycle button was pressed: the parent shows its picker and updates `vm.period`. */
@@ -237,6 +240,13 @@ export type RevenueScreenProps = {
   /** "See all 3" on Failed payments, and "See payouts" on Going out. */
   onSeeFailed?: (event: MouseEvent<HTMLElement>) => void;
   onSeePayouts?: (event: MouseEvent<HTMLElement>) => void;
+  /** A cycle card (last run, since, failed, next run) was opened (plain left click; Cmd-click goes to the browser). */
+  onOpenCycle?: (id: CycleCardId, event: MouseEvent<HTMLElement>) => void;
+  /** A failed-stage tile (retrying, being called, paused, taken down) was opened (plain left click). */
+  onOpenFailedStage?: (
+    stage: FailedStage,
+    event: MouseEvent<HTMLElement>,
+  ) => void;
   /** The payments filters. */
   onFilter?: (filter: PaymentFilter) => void;
   onSearch?: (text: string) => void;
@@ -258,6 +268,8 @@ export function RevenueScreen({
   onGrain,
   onSeeFailed,
   onSeePayouts,
+  onOpenCycle,
+  onOpenFailedStage,
   onFilter,
   onSearch,
   onChoosePlan,
@@ -327,12 +339,15 @@ export function RevenueScreen({
   );
 
   const cycleCard = (
-    id: "last_run" | "since" | "failed" | "next_run",
+    id: CycleCardId,
     label: string,
     cents: number,
     suffix: string,
   ) => (
-    <div key={id} style={CARD_SLOT}>
+    // The tile is a link (it has an href and takes the keyboard like any link: Enter clicks it, and the click reaches this
+    // slot). The library's link tile takes no click handler of its own, so the slot listens and hands a plain left click up.
+    // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the link inside is the keyboard target; its click bubbles here
+    <div key={id} style={CARD_SLOT} onClick={navigateClick(id, onOpenCycle)}>
       <StatTile
         tone="outlined"
         label={label}
@@ -563,7 +578,12 @@ export function RevenueScreen({
           >
             <div style={CARDS}>
               {FAILED_STAGES.map((stage) => (
-                <div key={stage} style={CARD_SLOT}>
+                // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the link inside is the keyboard target; its click bubbles here
+                <div
+                  key={stage}
+                  style={CARD_SLOT}
+                  onClick={navigateClick(stage, onOpenFailedStage)}
+                >
                   <StatTile
                     tone="outlined"
                     label={t(`p4.revenue.failed.stage.${stage}`)}

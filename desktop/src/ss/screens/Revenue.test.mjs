@@ -503,3 +503,57 @@ test("See all and See payouts report a plain click", async () => {
   t.fireEvent.click(t.screen.getByRole("link", { name: "See payouts" }));
   assert.deepEqual(calls, ["failed", "payouts"]);
 });
+
+test("the four cycle cards and the four failed-stage tiles report a plain click with their id and leave a modified click to the browser", async () => {
+  const calls = [];
+  const t = await show({
+    vm: fromFixture(),
+    onOpenCycle: (id) => calls.push(["cycle", id]),
+    onOpenFailedStage: (stage) => calls.push(["stage", stage]),
+  });
+  const at = (href) => t.container.querySelector(`a[href="${href}"]`);
+  for (const id of ["last_run", "since", "failed", "next_run"]) {
+    const link = at(`#revenue/${id}`);
+    assert.ok(link, id);
+    t.fireEvent.click(link);
+    t.fireEvent.click(link, { metaKey: true });
+  }
+  for (const stage of ["retrying", "being_called", "paused", "taken_down"]) {
+    const link = at(`#revenue/failed/${stage}`);
+    assert.ok(link, stage);
+    t.fireEvent.click(link);
+    t.fireEvent.click(link, { ctrlKey: true });
+  }
+  assert.deepEqual(calls, [
+    ["cycle", "last_run"],
+    ["cycle", "since"],
+    ["cycle", "failed"],
+    ["cycle", "next_run"],
+    ["stage", "retrying"],
+    ["stage", "being_called"],
+    ["stage", "paused"],
+    ["stage", "taken_down"],
+  ]);
+});
+
+test("the tiles take the keyboard: they are focusable links, and the click a browser makes for Enter (detail 0) is reported", async () => {
+  const calls = [];
+  const t = await show({
+    vm: fromFixture(),
+    onOpenCycle: (id) => calls.push(["cycle", id]),
+    onOpenFailedStage: (stage) => calls.push(["stage", stage]),
+  });
+  const next = t.container.querySelector('a[href="#revenue/next_run"]');
+  const paused = t.container.querySelector('a[href="#revenue/failed/paused"]');
+  for (const link of [next, paused]) {
+    link.focus();
+    assert.equal(t.container.ownerDocument.activeElement, link);
+    assert.equal(link.tabIndex, 0);
+    t.fireEvent.keyDown(link, { key: "Enter" });
+    t.fireEvent.click(link, { detail: 0 });
+  }
+  assert.deepEqual(calls, [
+    ["cycle", "next_run"],
+    ["stage", "paused"],
+  ]);
+});
