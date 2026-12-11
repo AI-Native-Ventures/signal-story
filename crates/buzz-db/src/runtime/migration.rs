@@ -614,6 +614,14 @@ mod postgres_tests {
             "ss_agent_instructions",
             "ss_agent_permissions",
             "ss_agent_limits",
+            "ss_websites",
+            "ss_website_versions",
+            "ss_previews",
+            "ss_preview_tokens",
+            "ss_preview_events",
+            "ss_preview_change_asks",
+            "ss_website_outbox",
+            "ss_counters",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
