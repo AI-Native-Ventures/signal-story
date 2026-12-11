@@ -1,8 +1,11 @@
 name: deploy-canary
 
 # Deploys the Signal Story relay to the CANARY Fly app, and nothing else. There is no live-environment deploy anywhere in
-# this repository while that is locked. Runs on a macOS runner (Mac and Windows only): flyctl builds
-# the image on Fly's remote builder, so the runner needs no Docker. The Dockerfile has a cargo-chef stage, so
+# this repository while that is locked. Runs on a Windows runner (Mac and Windows only): flyctl builds
+# the image on Fly's remote builder, so the runner needs no Docker. Windows, not macOS, because hosted macOS jobs share
+# a five-job limit with CI and waited 80 minutes (median) to start on 10 Dec 2026, while Windows jobs started at once;
+# merge to healthy has a 15 minute budget. .gitattributes keeps LF line endings on Windows checkouts, so the scripts
+# copied into the image are unchanged. Every step runs in bash (Git Bash on the Windows image). The Dockerfile has a cargo-chef stage, so
 # dependency layers are cached by the remote builder between deploys.
 #
 # Secret needed (set on the GitHub environment "canary", which is limited to the develop branch): FLY_API_TOKEN, a Fly
@@ -46,10 +49,13 @@ jobs:
   deploy:
     # A manual run from any other branch is skipped here, and refused again by the guard step below.
     if: github.ref == 'refs/heads/develop'
-    runs-on: macos-latest
+    runs-on: windows-latest
     # The poll step ends the run at 15 minutes with a clear message; this is only the backstop.
     timeout-minutes: 17
     environment: canary
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Start the 15 minute clock
         run: echo "DEPLOY_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
