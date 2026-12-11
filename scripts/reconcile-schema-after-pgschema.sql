@@ -1185,3 +1185,30 @@ BEGIN
         END IF;
     END IF;
 END $$;
+
+-- Connections (migration 1009): the WhatsApp health check reads "a webhook event for this number in
+-- the last 24 hours" through a partial index on the webhook states. pgschema creates the index from
+-- schema.sql, but a database where the index is missing, invalid or not partial would make that read
+-- scan the whole message log, so say so loudly instead of running slow.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'whatsapp_messages_connection_recent_event'))
+          AND i.indisvalid
+          AND i.indpred IS NOT NULL
+    ) THEN
+        DROP INDEX IF EXISTS whatsapp_messages_connection_recent_event;
+        CREATE INDEX whatsapp_messages_connection_recent_event
+            ON whatsapp_messages (community_id, connection_id, updated_at)
+            WHERE state IN ('received', 'delivered', 'read');
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'whatsapp_messages_connection_recent_event'))
+          AND i.indisvalid
+          AND i.indpred IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'whatsapp_messages_connection_recent_event must be a valid partial index after pgschema apply';
+    END IF;
+END $$;

@@ -371,3 +371,51 @@ test("thisComputer is null on a 404 and passes other failures through", async ()
   });
   await assert.rejects(down.thisComputer(), (error) => error.status === 503);
 });
+
+test("linking WhatsApp posts only the connection id (no key) and keeps the relay's refusal code", async () => {
+  const id = "5195e000-0000-4000-8000-0000000000aa";
+  const { calls, fetcher } = recorder(() =>
+    jsonResponse(200, { status: "checking" }),
+  );
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher });
+  await api.linkWhatsapp(id);
+  assert.equal(calls[0].url, `${BASE}/api/ss/connections/whatsapp_business`);
+  assert.equal(calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    config: { connection_id: id },
+  });
+  assert.equal(tag(eventOf(calls[0].init), "method"), "POST");
+
+  const refused = recorder(() =>
+    jsonResponse(422, {
+      error: "connection_not_found",
+      message: "Colony does not know that number.",
+    }),
+  );
+  const refusing = createSsApi({
+    baseUrl: BASE,
+    sign,
+    fetcher: refused.fetcher,
+  });
+  await assert.rejects(
+    () => refusing.linkWhatsapp(id),
+    (error) =>
+      error instanceof SsApiError &&
+      error.code === "connection_not_found" &&
+      error.status === 422,
+  );
+});
+
+test("the connections list is a signed GET and must carry rows", async () => {
+  const ok = recorder(() => jsonResponse(200, { rows: [{ kind: "github" }] }));
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher: ok.fetcher });
+  assert.deepEqual(await api.connections(), { rows: [{ kind: "github" }] });
+  assert.equal(ok.calls[0].url, `${BASE}/api/ss/connections`);
+  assert.equal(ok.calls[0].init.method, "GET");
+  const bad = recorder(() => jsonResponse(200, { nothing: true }));
+  const broken = createSsApi({ baseUrl: BASE, sign, fetcher: bad.fetcher });
+  await assert.rejects(
+    () => broken.connections(),
+    (error) => error instanceof SsApiError && error.code === "invalid_response",
+  );
+});

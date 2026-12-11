@@ -1078,6 +1078,11 @@ CREATE INDEX whatsapp_messages_connection_new_chat_day
 CREATE INDEX whatsapp_messages_media_due
     ON whatsapp_messages (community_id, media_retry_at)
     WHERE media_state = 'pending';
+-- Signal Story connections (migration 1009): the "verified webhook event in the last 24 hours"
+-- read of the WhatsApp health check is one probe per number.
+CREATE INDEX whatsapp_messages_connection_recent_event
+    ON whatsapp_messages (community_id, connection_id, updated_at)
+    WHERE state IN ('received', 'delivered', 'read');
 
 -- An unknown Graph outcome must never be retried implicitly. The original message stays
 -- `unconfirmed`; this record is the owner-only recovery trail, including any new replacement.

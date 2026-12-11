@@ -1,0 +1,23 @@
+{
+  "needsCount": 5,
+  "status": "connected",
+  "zone": "signalstory.co.za",
+  "hosted": { "total": 45, "live": 42, "previews": 3 },
+  "addressCount": 39,
+  "waitingForOwner": 2,
+  "certificatesExpiring": 0,
+  "addresses": {
+    "from": 1,
+    "to": 5,
+    "total": 39,
+    "hasPrevious": false,
+    "hasNext": true,
+    "rows": [
+      { "id": "a1", "address": "kasicoals.co.za", "state": "live", "padlock": "on", "action": "open" },
+      { "id": "a2", "address": "nomsabeauty.co.za", "state": "pointing", "hoursLeft": 1, "padlock": "being_issued", "action": "open" },
+      { "id": "a3", "address": "khayalocks.co.za", "state": "owner_must_change", "padlock": "waiting", "action": "help" },
+      { "id": "a4", "address": "royalfuneral.co.za", "state": "waiting_for_login", "padlock": "waiting", "action": "nudge" },
+      { "id": "a5", "address": "signalstory.co.za", "state": "live", "padlock": "on", "action": "open" }
+    ]
+  }
+}

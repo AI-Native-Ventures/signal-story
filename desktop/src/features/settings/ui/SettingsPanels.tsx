@@ -25,7 +25,7 @@ import { AppearanceSettingsPanel } from "./AppearanceSettingsPanel";
 import { AgentDefaultsSettingsCard } from "./AgentDefaultsSettingsCard";
 import { AccessibilitySettingsPanel } from "./AccessibilitySettingsPanel";
 import { BusinessProfileSettingsPanel } from "./BusinessProfileSettingsPanel";
-import { WhatsAppSettingsPanel } from "@/features/whatsapp-outreach/WhatsAppSettingsPanel";
+import { SettingsWhatsAppSection } from "@/ss/connections/SettingsWhatsApp";
 import {
   AppPreferencesSettingsPanel,
   FeedbackSettingsPanel,
@@ -329,7 +329,7 @@ export function renderSettingsSection(
         />
       );
     case "whatsapp":
-      return <WhatsAppSettingsPanel />;
+      return <SettingsWhatsAppSection />;
     case "app":
       return <AppPreferencesSettingsPanel />;
     case "mobile":

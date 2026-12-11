@@ -295,6 +295,28 @@ export function createSsApi(options: SsApiOptions) {
       });
     },
 
+    /** `GET /api/ss/connections`: the rows the connection pages read (status, mode, the last check's code and detail). */
+    connections(): Promise<{ rows: Array<Record<string, unknown>> }> {
+      return request("GET", "/api/ss/connections", undefined, (body) => {
+        if (!Array.isArray(body.rows)) throw new SsApiError("invalid_response");
+        return body as { rows: Array<Record<string, unknown>> };
+      });
+    },
+
+    /**
+     * Link WhatsApp Business to one of Colony's numbers: `POST /api/ss/connections/whatsapp_business` with
+     * `config.connection_id`. There is no key in this call. The relay refuses an id it does not know (422
+     * `connection_not_found`) and a missing one (400 `connection_required`); both keep their code on the error.
+     */
+    linkWhatsapp(connectionId: string): Promise<void> {
+      return request(
+        "POST",
+        "/api/ss/connections/whatsapp_business",
+        { config: { connection_id: connectionId } },
+        () => undefined,
+      );
+    },
+
     /**
      * The computer row for this device, or `null` when this device has none yet (the first-run case). The computers
      * route arrives with its own task; until the relay has it, a 404 means no row.

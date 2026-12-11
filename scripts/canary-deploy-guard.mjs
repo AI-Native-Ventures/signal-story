@@ -47,6 +47,9 @@ export function checkCanaryTarget({ ref, app, config, toml }) {
     const v = tomlValue(text, key);
     if (v !== "true" && v !== "1") problems.push(`Fly config must set ${key} to "true" (got ${JSON.stringify(v ?? null)})`);
   }
+  // The canary only talks to the PayFast sandbox, and builds its links from its own origin.
+  if (tomlValue(text, "COLONY_PAYMENTS_SANDBOX") !== "true") problems.push('Fly config must set COLONY_PAYMENTS_SANDBOX = "true" (the canary never uses a live merchant)');
+  if (tomlValue(text, "SS_PUBLIC_ORIGIN") !== "https://api.canary.signalstory.co.za") problems.push('Fly config must set SS_PUBLIC_ORIGIN = "https://api.canary.signalstory.co.za"');
   // The app role cannot change the schema, so the running relay never migrates. Migrations are the release
   // command, run as the owner role.
   if (/^\s*BUZZ_AUTO_MIGRATE\s*=/m.test(text)) problems.push("Fly config must not set BUZZ_AUTO_MIGRATE (the app role cannot migrate)");
