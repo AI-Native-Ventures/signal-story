@@ -1025,7 +1025,8 @@ async fn rules_settings_read_and_a_forty_key_batch_at_hundreds_of_times_the_size
         .await;
         eprintln!("---- rules read, {n} keys\n{plan}\n");
         assert!(!plan.contains("Seq Scan on ss_settings"), "{plan}");
-        assert!(execution_ms(&plan) < 50.0, "{plan}");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+        assert!(execution_ms(&plan) < time_bar, "{plan} (bar {time_bar} ms)");
     }
 
     // The routes over the same data.
@@ -1042,7 +1043,11 @@ async fn rules_settings_read_and_a_forty_key_batch_at_hundreds_of_times_the_size
     assert_eq!(status, 200);
     assert_eq!(body["settings"].as_array().unwrap().len(), 40);
     eprintln!("---- GET /api/ss/rules/settings, 40 keys: {read:?}");
-    assert!(read < std::time::Duration::from_millis(500), "{read:?}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(500.0);
+    assert!(
+        read.as_secs_f64() * 1000.0 < time_bar,
+        "{read:?} (bar {time_bar} ms)"
+    );
 
     let mut batch = Vec::new();
     for (key, value) in &changes {
@@ -1055,6 +1060,10 @@ async fn rules_settings_read_and_a_forty_key_batch_at_hundreds_of_times_the_size
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["changes"].as_array().unwrap().len(), 40);
     eprintln!("---- POST /api/ss/rules/settings/batch, 40 keys: {save:?}");
-    assert!(save < std::time::Duration::from_secs(1), "{save:?}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
+    assert!(
+        save.as_secs_f64() * 1000.0 < time_bar,
+        "{save:?} (bar {time_bar} ms)"
+    );
     assert_eq!(rig.changed_lines().await, 40);
 }

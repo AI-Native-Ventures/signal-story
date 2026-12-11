@@ -630,7 +630,11 @@ async fn lang_gloss_read_is_a_key_probe_at_ten_times_the_size() {
     assert!(!plan.contains("Seq Scan on ss_messages"), "{plan}");
     assert!(!plan.contains("Seq Scan on ss_message_gloss"), "{plan}");
     let ms = execution_ms(&plan);
-    assert!(ms < 50.0, "the gloss read took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        ms < time_bar,
+        "the gloss read took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
 
     // The French summary reads Colony's synced templates, a table of tens of rows.
     for n in 0..300 {
@@ -654,7 +658,11 @@ async fn lang_gloss_read_is_a_key_probe_at_ten_times_the_size() {
     .await;
     eprintln!("---- french summary (300 english templates)\n{plan}\n");
     let ms = execution_ms(&plan);
-    assert!(ms < 50.0, "the summary took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        ms < time_bar,
+        "the summary took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
 }
 
 /// Cost shape at the migration's own ten times figure: a gloss read of 50 messages is 50 primary key
@@ -719,7 +727,8 @@ async fn lang_gloss_read_of_50_ids_over_3_000_000_messages() {
     eprintln!("---- gloss read, 50 ids, 3,000,000 messages\n{plan}\n");
     assert!(!plan.contains("Seq Scan on ss_messages"), "{plan}");
     assert!(!plan.contains("Seq Scan on ss_message_gloss"), "{plan}");
-    assert!(execution_ms(&plan) < 50.0, "{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(execution_ms(&plan) < time_bar, "{plan} (bar {time_bar} ms)");
 
     let started = std::time::Instant::now();
     let res = t
@@ -736,5 +745,9 @@ async fn lang_gloss_read_of_50_ids_over_3_000_000_messages() {
     assert_eq!(res.status(), 200, "{}", res.text());
     assert_eq!(res.json().as_array().unwrap().len(), 50);
     eprintln!("---- GET gloss, 50 ids: {took:?}");
-    assert!(took < std::time::Duration::from_millis(500), "{took:?}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(500.0);
+    assert!(
+        took.as_secs_f64() * 1000.0 < time_bar,
+        "{took:?} (bar {time_bar} ms)"
+    );
 }

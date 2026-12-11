@@ -1022,7 +1022,8 @@ mod postgres_tests {
             joined.contains("whatsapp_messages_connection_recent_event"),
             "the partial index is not used:\n{joined}"
         );
-        assert!(best < 50_000, "{best} us\n{joined}");
+        let bar_us = (crate::ss::perf_bar::time_bar_ms(50.0) * 1000.0) as u128;
+        assert!(best < bar_us, "{best} us (bar {bar_us} us)\n{joined}");
 
         // The wall clock a caller sees, over the real pool.
         let started = Instant::now();

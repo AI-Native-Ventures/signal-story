@@ -39,7 +39,11 @@ async fn explain(tx: &mut sqlx::PgConnection, name: &str, statement: &str) -> f6
     eprintln!("---- {name}\n{plan}\n");
     assert!(!plan.contains("Seq Scan"), "{name} scans a table:\n{plan}");
     let ms = execution_ms(&plan);
-    assert!(ms < 250.0, "{name} took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(250.0);
+    assert!(
+        ms < time_bar,
+        "{name} took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
     ms
 }
 
@@ -332,7 +336,11 @@ async fn computer_queries_stay_fast_at_ten_times_the_size() {
         ],
     )
     .await;
-    assert!(ms < 250.0, "list took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(250.0);
+    assert!(
+        ms < time_bar,
+        "list took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
     times.push(("list (200 of 2,000 computers)", ms));
 
     let (plan, ms) = explain_bound(
@@ -352,7 +360,11 @@ async fn computer_queries_stay_fast_at_ten_times_the_size() {
         plan.contains("Index Scan using ss_computers_") && !plan.contains("Seq Scan"),
         "the heartbeat write is an index lookup (primary key or the device key):\n{plan}"
     );
-    assert!(ms < 50.0, "heartbeat write took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        ms < time_bar,
+        "heartbeat write took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
     times.push(("heartbeat write", ms));
 
     let (plan, ms) = explain_bound(
@@ -370,7 +382,11 @@ async fn computer_queries_stay_fast_at_ten_times_the_size() {
         "the alert clear uses the open-alert index:\n{plan}"
     );
     assert!(!plan.contains("Seq Scan"), "the alert clear scans:\n{plan}");
-    assert!(ms < 50.0, "heartbeat alert clear took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        ms < time_bar,
+        "heartbeat alert clear took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
     times.push(("heartbeat alert clear", ms));
 
     let (plan, ms) = explain_bound(
@@ -380,7 +396,11 @@ async fn computer_queries_stay_fast_at_ten_times_the_size() {
         &[Bind::Text(OFFLINE_ALERT.to_owned()), Bind::Int(15)],
     )
     .await;
-    assert!(ms < 250.0, "offline raise took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(250.0);
+    assert!(
+        ms < time_bar,
+        "offline raise took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
     times.push(("offline check raise", ms));
 
     let (plan, ms) = explain_bound(
@@ -398,7 +418,11 @@ async fn computer_queries_stay_fast_at_ten_times_the_size() {
         !plan.contains("Seq Scan on ss_alerts"),
         "the clear scans every alert:\n{plan}"
     );
-    assert!(ms < 250.0, "offline clear took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(250.0);
+    assert!(
+        ms < time_bar,
+        "offline clear took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
     times.push(("offline check clear", ms));
     tx.rollback().await.expect("rollback");
 

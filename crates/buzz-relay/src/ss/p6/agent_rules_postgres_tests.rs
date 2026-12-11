@@ -1015,7 +1015,11 @@ async fn agent_rules_screen_is_a_key_probe_at_ten_thousand_times_the_size() {
         .find_map(|l| l.trim().strip_prefix("Execution Time: "))
         .and_then(|r| r.trim_end_matches(" ms").parse::<f64>().ok())
         .expect("an execution time");
-    assert!(ms < 50.0, "the rules screen took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        ms < time_bar,
+        "the rules screen took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
 
     // The real route over the same data stays fast too.
     let started = std::time::Instant::now();
@@ -1023,7 +1027,12 @@ async fn agent_rules_screen_is_a_key_probe_at_ten_thousand_times_the_size() {
     assert_eq!(r.status(), 200);
     assert_eq!(r.json()["version"], 20000);
     eprintln!("---- GET rules route: {:?}", started.elapsed());
-    assert!(started.elapsed() < std::time::Duration::from_millis(500));
+    let time_bar = crate::ss::perf_bar::time_bar_ms(500.0);
+    assert!(
+        started.elapsed().as_secs_f64() * 1000.0 < time_bar,
+        "the rules route took {:?} (bar {time_bar} ms)",
+        started.elapsed()
+    );
 }
 
 /// A setting that no role may change: stands for "the route's permission and the setting's

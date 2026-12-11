@@ -225,7 +225,11 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
         },
     )
     .await;
-    assert!(fold_only < 50.0, "the fold took {fold_only} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        fold_only < time_bar,
+        "the fold took {fold_only} ms (bar {time_bar} ms)"
+    );
 
     // The whole Autonomy page, through the router and the sign-in layer. The brief's budget is
     // 100 ms for the whole handler, with every row inside the window.
@@ -235,9 +239,10 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
         assert_eq!(res.status(), 200);
     })
     .await;
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
     assert!(
-        page < 100.0 && slowest < 100.0,
-        "the page took {page} ms (slowest {slowest}), over the 100 ms budget"
+        page < time_bar && slowest < time_bar,
+        "the page took {page} ms (slowest {slowest}), over the {time_bar} ms budget"
     );
 
     // record(): an approval, and an edit that withdraws trust.
@@ -279,7 +284,11 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
             .unwrap();
     })
     .await;
-    assert!(approved < 1000.0 && edited < 1000.0 && decided < 1000.0);
+    let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
+    assert!(
+        approved < time_bar && edited < time_bar && decided < time_bar,
+        "approved {approved} ms, edited {edited} ms, decided {decided} ms (bar {time_bar} ms)"
+    );
 
     // Stand-in tables at ten times a year: 7,300 runs, 50,000 closed hand-overs, 5,000 open.
     let admin = t.owner_admin.id;
@@ -368,7 +377,15 @@ async fn trust_and_stand_in_at_ten_times_the_size() {
         assert_eq!(res.json()["handedOver"]["open"], json!(1000));
     })
     .await;
-    assert!(claim < 1000.0 && open_ids < 1000.0 && status < 1000.0);
-    assert!(close < 2000.0 && hand < 2000.0);
+    let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
+    assert!(
+        claim < time_bar && open_ids < time_bar && status < time_bar,
+        "claim {claim} ms, open ids {open_ids} ms, status {status} ms (bar {time_bar} ms)"
+    );
+    let time_bar = crate::ss::perf_bar::time_bar_ms(2000.0);
+    assert!(
+        close < time_bar && hand < time_bar,
+        "close {close} ms, hand {hand} ms (bar {time_bar} ms)"
+    );
     let _ = StdDuration::from_secs(0);
 }

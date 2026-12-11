@@ -1564,9 +1564,25 @@ mod postgres_tests {
             started.elapsed().as_secs_f64() * 1000.0
         );
 
-        assert!(state_ms < 250.0, "state read took {state_ms} ms");
-        assert!(presence_ms < 50.0, "presence upsert took {presence_ms} ms");
-        assert!(reply_ms < 50.0, "heartbeat reply took {reply_ms} ms");
-        assert!(tick_ms < 1000.0, "the tick took {tick_ms} ms");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(250.0);
+        assert!(
+            state_ms < time_bar,
+            "state read took {state_ms} ms (bar {time_bar} ms)"
+        );
+        let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+        assert!(
+            presence_ms < time_bar,
+            "presence upsert took {presence_ms} ms (bar {time_bar} ms)"
+        );
+        let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+        assert!(
+            reply_ms < time_bar,
+            "heartbeat reply took {reply_ms} ms (bar {time_bar} ms)"
+        );
+        let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
+        assert!(
+            tick_ms < time_bar,
+            "the tick took {tick_ms} ms (bar {time_bar} ms)"
+        );
     }
 }

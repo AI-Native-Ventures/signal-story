@@ -1942,7 +1942,8 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         !plan.contains("Seq Scan"),
         "the claim never scans the table:\n{plan}"
     );
-    assert!(ms < 20.0, "claim took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(20.0);
+    assert!(ms < time_bar, "claim took {ms} ms (bar {time_bar} ms)");
     times.push(("claim", ms));
 
     let (plan, ms) = explain_bound(
@@ -1962,7 +1963,8 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         "the cap count uses the started index:\n{plan}"
     );
     assert!(!plan.contains("Seq Scan"), "{plan}");
-    assert!(ms < 20.0, "cap count took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(20.0);
+    assert!(ms < time_bar, "cap count took {ms} ms (bar {time_bar} ms)");
     times.push(("cap count, cap reached (limit 100)", ms));
 
     // The slow shape of the count: the cap is never reached, so every job created in the lookback
@@ -1982,7 +1984,11 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
     .await;
     assert!(plan.contains("ss_agent_jobs_started_idx"), "{plan}");
     assert!(!plan.contains("Seq Scan"), "{plan}");
-    assert!(ms < 100.0, "the worst cap count took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(
+        ms < time_bar,
+        "the worst cap count took {ms} ms (bar {time_bar} ms)"
+    );
     times.push((
         "cap count, worst case (cap never reached, 3 days at 100x density)",
         ms,
@@ -2004,7 +2010,8 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         "the list uses the history index:\n{plan}"
     );
     assert!(!plan.contains("Seq Scan"), "{plan}");
-    assert!(ms < 100.0, "list took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(ms < time_bar, "list took {ms} ms (bar {time_bar} ms)");
     times.push(("list first page", ms));
 
     let (_, ms) = explain_bound(
@@ -2020,7 +2027,11 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         ],
     )
     .await;
-    assert!(ms < 100.0, "a deep list page took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(
+        ms < time_bar,
+        "a deep list page took {ms} ms (bar {time_bar} ms)"
+    );
     times.push(("list deep page", ms));
 
     let (_, ms) = explain_bound(
@@ -2034,7 +2045,11 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         ],
     )
     .await;
-    assert!(ms < 100.0, "the rare status took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(
+        ms < time_bar,
+        "the rare status took {ms} ms (bar {time_bar} ms)"
+    );
     times.push(("list rare status", ms));
 
     let (plan, ms) = explain_bound(
@@ -2051,7 +2066,11 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
     )
     .await;
     assert!(plan.contains("ss_agent_jobs_open_idx"), "{plan}");
-    assert!(ms < 100.0, "a later page of failed took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(
+        ms < time_bar,
+        "a later page of failed took {ms} ms (bar {time_bar} ms)"
+    );
     times.push(("list later page, rare status", ms));
 
     // The worst case of the list: a status almost nothing has. `failed` and `cancelled` have no
@@ -2077,7 +2096,11 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
             "{status} reads only the unfinished jobs:\n{plan}"
         );
         assert!(!plan.contains("Seq Scan"), "{status}:\n{plan}");
-        assert!(ms < 100.0, "the list at status {status} took {ms} ms");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+        assert!(
+            ms < time_bar,
+            "the list at status {status} took {ms} ms (bar {time_bar} ms)"
+        );
         times.push(("list rare status, worst case", ms));
     }
 
@@ -2092,7 +2115,8 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         plan.contains("ss_agent_jobs_lease_idx"),
         "the sweep uses the lease index:\n{plan}"
     );
-    assert!(ms < 100.0, "the sweep took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(ms < time_bar, "the sweep took {ms} ms (bar {time_bar} ms)");
     times.push(("lease sweep (every running job expired)", ms));
 
     let (_, ms) = explain_bound(
@@ -2102,7 +2126,8 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
         &[Bind::TextList(homed.clone())],
     )
     .await;
-    assert!(ms < 20.0, "waiting took {ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(20.0);
+    assert!(ms < time_bar, "waiting took {ms} ms (bar {time_bar} ms)");
     times.push(("waiting", ms));
     tx.rollback().await.expect("rollback");
     drop(conn);
@@ -2135,9 +2160,10 @@ async fn job_queue_stays_fast_at_one_million_jobs() {
     let list_ms = started.elapsed().as_secs_f64() * 1000.0;
     assert_eq!(status, 200);
     assert_eq!(body["jobs"].as_array().expect("jobs").len(), 50);
+    let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
     assert!(
-        claim_ms < 1000.0 && list_ms < 1000.0 && capped_ms < 1000.0,
-        "claim {claim_ms} ms, at cap {capped_ms} ms, list {list_ms} ms"
+        claim_ms < time_bar && list_ms < time_bar && capped_ms < time_bar,
+        "claim {claim_ms} ms, at cap {capped_ms} ms, list {list_ms} ms (bar {time_bar} ms)"
     );
 
     eprintln!("==== execution times at 1,000,000 jobs");

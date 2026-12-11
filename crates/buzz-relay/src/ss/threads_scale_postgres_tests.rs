@@ -50,9 +50,10 @@ async fn explain(
         }
     }
     let ms = execution_ms(&plan);
+    let limit_ms = crate::ss::perf_bar::time_bar_ms(limit_ms);
     assert!(
         ms < limit_ms,
-        "{name} took {ms} ms (limit {limit_ms}):\n{plan}"
+        "{name} took {ms} ms (effective bar {limit_ms} ms):\n{plan}"
     );
     ms
 }
@@ -385,25 +386,39 @@ async fn threads_explain_at_scale() {
          rare Quiet in the small campaign {rare_quiet_campaign_ms:.2} ms"
     );
     for ms in &list_ms {
-        assert!(*ms < 100.0, "a list page took {ms} ms");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+        assert!(
+            *ms < time_bar,
+            "a list page took {ms} ms (bar {time_bar} ms)"
+        );
     }
     for (what, ms) in &campaign_ms {
         // The counts are one pass (the 100 ms target); a campaign page is a keyset page.
-        assert!(*ms < 100.0, "{what} took {ms} ms");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+        assert!(*ms < time_bar, "{what} took {ms} ms (bar {time_bar} ms)");
     }
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
     assert!(
-        rare_quiet_ms < 100.0,
-        "the rare Quiet tab took {rare_quiet_ms} ms"
+        rare_quiet_ms < time_bar,
+        "the rare Quiet tab took {rare_quiet_ms} ms (bar {time_bar} ms)"
     );
     assert!(
-        rare_quiet_campaign_ms < 100.0,
-        "the rare Quiet tab in a small campaign took {rare_quiet_campaign_ms} ms"
+        rare_quiet_campaign_ms < time_bar,
+        "the rare Quiet tab in a small campaign took {rare_quiet_campaign_ms} ms (bar {time_bar} ms)"
     );
-    assert!(page_ms < 30.0, "the thread page took {page_ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(30.0);
+    assert!(
+        page_ms < time_bar,
+        "the thread page took {page_ms} ms (bar {time_bar} ms)"
+    );
     // The thread counts: the report's own target of 100 ms.
-    assert!(counts_ms < 100.0, "the counts took {counts_ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
     assert!(
-        counts_plan_ms < 100.0,
-        "the counts plan took {counts_plan_ms} ms"
+        counts_ms < time_bar,
+        "the counts took {counts_ms} ms (bar {time_bar} ms)"
+    );
+    assert!(
+        counts_plan_ms < time_bar,
+        "the counts plan took {counts_plan_ms} ms (bar {time_bar} ms)"
     );
 }

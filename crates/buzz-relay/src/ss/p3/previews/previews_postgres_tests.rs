@@ -1468,9 +1468,10 @@ mod postgres_tests {
             assert!(!plan.contains("Seq Scan"), "{name} scans a table:\n{plan}");
             worst_user_ms = worst_user_ms.max(ms);
         }
+        let time_bar = crate::ss::perf_bar::time_bar_ms(1_000.0);
         assert!(
-            worst_user_ms < 1_000.0,
-            "a user call took {worst_user_ms} ms"
+            worst_user_ms < time_bar,
+            "a user call took {worst_user_ms} ms (bar {time_bar} ms)"
         );
 
         // The outbox claim on 100,000 rows, 1% of them due: the real statements.
@@ -1493,7 +1494,11 @@ mod postgres_tests {
             !plan.contains("Seq Scan"),
             "the claim scans a table:\n{plan}"
         );
-        assert!(claim_ms < 20.0, "the outbox claim took {claim_ms} ms");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(20.0);
+        assert!(
+            claim_ms < time_bar,
+            "the outbox claim took {claim_ms} ms (bar {time_bar} ms)"
+        );
         let (scoped_ms, plan) = explain(
             &t,
             "outbox claim of one website",
@@ -1514,9 +1519,10 @@ mod postgres_tests {
             !plan.contains("Seq Scan"),
             "the scoped claim scans a table:\n{plan}"
         );
+        let time_bar = crate::ss::perf_bar::time_bar_ms(1_000.0);
         assert!(
-            scoped_ms < 1_000.0,
-            "the scoped outbox claim took {scoped_ms} ms"
+            scoped_ms < time_bar,
+            "the scoped outbox claim took {scoped_ms} ms (bar {time_bar} ms)"
         );
         let (fail_ms, plan) = {
             // The row the fail statement acts on: claim one for real, in a transaction that is
@@ -1548,7 +1554,11 @@ mod postgres_tests {
             (total, plan)
         };
         assert!(!plan.contains("Seq Scan"), "fail scans a table:\n{plan}");
-        assert!(fail_ms < 1_000.0, "the outbox fail took {fail_ms} ms");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(1_000.0);
+        assert!(
+            fail_ms < time_bar,
+            "the outbox fail took {fail_ms} ms (bar {time_bar} ms)"
+        );
 
         // And the real function, timed from the outside, on the app role. Only a smoke bound:
         // the speed gate is the in-database time above.
@@ -1561,9 +1571,10 @@ mod postgres_tests {
             claimed.len()
         );
         assert_eq!(claimed.len(), 10);
+        let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
         assert!(
-            wall < std::time::Duration::from_secs(1),
-            "outbox::claim took {wall:?}"
+            wall.as_secs_f64() * 1000.0 < time_bar,
+            "outbox::claim took {wall:?} (bar {time_bar} ms)"
         );
     }
 }

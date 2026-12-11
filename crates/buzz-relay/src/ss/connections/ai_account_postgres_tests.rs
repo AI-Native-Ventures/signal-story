@@ -469,7 +469,11 @@ async fn the_ai_account_statements_stay_fast_at_ten_times_the_size() {
         let plan: String = last.join("\n");
         eprintln!("---- {name}\n{plan}\n");
         let ms = execution_ms(&plan);
-        assert!(ms < 50.0, "{name} took {ms} ms:\n{plan}");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+        assert!(
+            ms < time_bar,
+            "{name} took {ms} ms (bar {time_bar} ms):\n{plan}"
+        );
         if name == "reports" {
             assert!(
                 !plan.contains("Seq Scan on ss_computers")

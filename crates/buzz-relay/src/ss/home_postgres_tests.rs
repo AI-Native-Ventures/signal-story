@@ -321,5 +321,9 @@ async fn home_query_is_a_primary_key_lookup_at_ten_times_the_size() {
         "the lookup scans the table:\n{plan}"
     );
     let ms = execution_ms(&plan);
-    assert!(ms < 50.0, "the lookup took {ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        ms < time_bar,
+        "the lookup took {ms} ms (bar {time_bar} ms):\n{plan}"
+    );
 }

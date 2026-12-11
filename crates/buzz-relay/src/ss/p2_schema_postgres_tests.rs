@@ -1546,9 +1546,10 @@ async fn explain_plan(
         assert!(plan.contains(index), "{name} does not use {index}:\n{plan}");
         assert!(!plan.contains("Seq Scan"), "{name} scans a table:\n{plan}");
     }
+    let budget_ms = crate::ss::perf_bar::time_bar_ms(budget_ms);
     assert!(
         ms < budget_ms,
-        "{name} took {ms} ms (budget {budget_ms} ms):\n{plan}"
+        "{name} took {ms} ms (effective bar {budget_ms} ms):\n{plan}"
     );
     (ms, plan)
 }
@@ -1708,7 +1709,11 @@ async fn p2_schema_explain_at_ten_times_launch() {
     sqlx::raw_sql("BEGIN").execute(&mut *conn).await.unwrap();
     let add_ms = explain_insert_stop(conn).await;
     sqlx::raw_sql("ROLLBACK").execute(&mut *conn).await.unwrap();
-    assert!(add_ms < 100.0, "adding to the stop list took {add_ms} ms");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(
+        add_ms < time_bar,
+        "adding to the stop list took {add_ms} ms (bar {time_bar} ms)"
+    );
 
     // The job queue: claim, lease sweep, enqueue probe, history, a business's jobs.
     explain(conn, "job claim, next queued job for an agent", "SELECT id FROM ss_agent_jobs WHERE agent_slug = 'scout' AND status = 'queued' AND run_after <= now() ORDER BY run_after LIMIT 1 FOR UPDATE SKIP LOCKED", "ss_agent_jobs_queued_idx", 20.0).await;

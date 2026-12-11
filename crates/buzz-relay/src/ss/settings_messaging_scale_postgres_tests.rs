@@ -202,7 +202,11 @@ async fn sending_routes_at_scale() {
             "the count touched {buffers} buffers (ceiling {SMALL_SCALE_BUFFER_CEILING}):\n{plan}"
         );
     }
-    assert!(plan_ms < 100.0, "the count took {plan_ms} ms:\n{plan}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+    assert!(
+        plan_ms < time_bar,
+        "the count took {plan_ms} ms (bar {time_bar} ms):\n{plan}"
+    );
 
     // Every route, end to end (the router, the permission check, Colony's reads, the writes).
     let url = format!("/api/ss/sending/numbers/{}", ids[0]);
@@ -241,9 +245,10 @@ async fn sending_routes_at_scale() {
         ("GET messages settings", get_messages),
         ("PUT stop words", put_words),
     ] {
+        let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
         assert!(
-            took < Duration::from_millis(1000),
-            "{what} took {took:?}, over the one second rule"
+            took.as_secs_f64() * 1000.0 < time_bar,
+            "{what} took {took:?}, over the one second rule (bar {time_bar} ms)"
         );
     }
 }

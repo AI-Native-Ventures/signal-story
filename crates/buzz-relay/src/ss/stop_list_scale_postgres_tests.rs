@@ -79,9 +79,10 @@ async fn explain_with(
         }
     }
     let ms = execution_ms(&plan);
+    let limit_ms = crate::ss::perf_bar::time_bar_ms(limit_ms);
     assert!(
         ms < limit_ms,
-        "{name} took {ms} ms (limit {limit_ms}):\n{plan}"
+        "{name} took {ms} ms (effective bar {limit_ms} ms):\n{plan}"
     );
     ms
 }
@@ -319,9 +320,10 @@ async fn stop_list_explain_at_scale() {
         total / 20,
         slowest
     );
+    let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
     assert!(
-        slowest < std::time::Duration::from_millis(100),
-        "an add took {slowest:?}"
+        slowest.as_secs_f64() * 1000.0 < time_bar,
+        "an add took {slowest:?} (bar {time_bar} ms)"
     );
 
     // The export, streamed: bounded chunks, every active entry, under the bulk budget.
@@ -360,9 +362,10 @@ async fn stop_list_explain_at_scale() {
         chunks,
         1 + (active + EXPORT_CHUNK_ROWS - 1) / EXPORT_CHUNK_ROWS
     );
+    let time_bar = crate::ss::perf_bar::time_bar_ms(if full { 2_000.0 } else { 1_000.0 });
     assert!(
-        export_took < std::time::Duration::from_millis(if full { 2_000 } else { 1_000 }),
-        "the export took {export_took:?}"
+        export_took.as_secs_f64() * 1000.0 < time_bar,
+        "the export took {export_took:?} (bar {time_bar} ms)"
     );
 
     eprintln!(
@@ -387,5 +390,9 @@ async fn stop_list_explain_at_scale() {
         found.len()
     );
     assert_eq!(found.len(), 30);
-    assert!(called < std::time::Duration::from_millis(50));
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
+    assert!(
+        called.as_secs_f64() * 1000.0 < time_bar,
+        "contains_any took {called:?} (bar {time_bar} ms)"
+    );
 }

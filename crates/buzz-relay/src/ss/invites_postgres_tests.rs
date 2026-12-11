@@ -1252,7 +1252,8 @@ async fn every_invite_query_is_an_index_lookup_at_ten_times_the_size() {
         eprintln!("---- {name}\n{plan}\n");
         assert!(!plan.contains("Seq Scan"), "{name} scans a table:\n{plan}");
         let ms = execution_ms(&plan);
-        assert!(ms < 100.0, "{name} took {ms} ms:\n{plan}");
+        let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
+        assert!(ms < time_bar, "{name} took {ms} ms (bar {time_bar} ms):\n{plan}");
         times.push((name, ms));
     }
     tx.rollback().await.expect("rollback");
