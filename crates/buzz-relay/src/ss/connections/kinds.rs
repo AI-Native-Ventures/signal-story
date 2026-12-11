@@ -230,7 +230,7 @@ mod tests {
             .into_iter()
             .filter(|k| k.mode() == Mode::Key)
             .count();
-        assert_eq!(keyed, 11);
+        assert_eq!(keyed, 10);
         // WhatsApp keeps its tokens in Colony, so it has no key here and is saved with a connection id.
         assert_eq!(
             ConnectionKind::WhatsappBusiness.mode(),

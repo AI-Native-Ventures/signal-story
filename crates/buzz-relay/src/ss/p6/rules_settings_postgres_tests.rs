@@ -618,9 +618,16 @@ async fn rules_settings_each_key_asks_what_the_one_registry_says() {
         "outreach.send_end",
     ] {
         if let Some(def) = registry_of_settings::def(key) {
+            // A key the sending routes write (`settings_messaging::serves`) is closed here too
+            // (ruling R162: one writer per key).
+            let expected = if crate::ss::settings_messaging::serves(key) {
+                None
+            } else {
+                Some(Permission::ChangeAgentInstructions)
+            };
             assert_eq!(
                 crate::ss::settings::batch_permission_for(def),
-                Some(Permission::ChangeAgentInstructions),
+                expected,
                 "{key}"
             );
         }

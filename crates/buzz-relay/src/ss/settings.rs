@@ -641,7 +641,9 @@ mod tests {
     }
 
     /// The `outreach` area asks for ChangeAgentInstructions (the brief's value), so an outreach key
-    /// is not closed to everyone once Phase 2 registers it.
+    /// is not closed to everyone once Phase 2 registers it. A key a dedicated route writes (the
+    /// sending window, `settings_messaging::serves`) is closed on the single-key route and in the
+    /// batch (ruling R162: one writer per key), so only the others answer.
     #[test]
     fn the_outreach_area_asks_for_change_agent_instructions() {
         use super::{batch_permission_for, permission_for, Permission};
@@ -656,11 +658,12 @@ mod tests {
                 kind: SettingKind::Bool,
                 default: serde_json::json!(false),
             };
-            assert_eq!(
-                permission_for(&def),
-                Some(Permission::ChangeAgentInstructions),
-                "{key}"
-            );
+            let expected = if crate::ss::settings_messaging::serves(key) {
+                None
+            } else {
+                Some(Permission::ChangeAgentInstructions)
+            };
+            assert_eq!(permission_for(&def), expected, "{key}");
             assert_eq!(batch_permission_for(&def), permission_for(&def), "{key}");
         }
     }
