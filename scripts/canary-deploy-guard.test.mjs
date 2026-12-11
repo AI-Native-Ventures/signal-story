@@ -109,6 +109,16 @@ test("the workflow never mentions production or main", () => {
   assert.doesNotMatch(workflow, /refs\/heads\/main|branches: \[[^\]]*main/);
 });
 
+test("flyctl is one pinned release whose checksum is checked before use", () => {
+  assert.ok(!/^\s*-?\s*uses:\s*superfly\/flyctl-actions/m.test(workflow), "the setup-flyctl action failed on the Windows runner");
+  assert.match(workflow, /FLYCTL_VERSION: "\d+\.\d+\.\d+"/);
+  assert.match(workflow, /FLYCTL_SHA256: "[0-9a-f]{64}"/);
+  const install = workflow.indexOf("Get-FileHash");
+  const unpack = workflow.indexOf("Expand-Archive");
+  const deploy = workflow.indexOf("flyctl deploy");
+  assert.ok(install > 0 && unpack > install && deploy > unpack, "hash check, then unpack, then deploy");
+});
+
 test("the deploy runs on Windows, in bash, so it does not wait behind the macOS CI queue", () => {
   const job = workflow.slice(workflow.indexOf("\n  deploy:"));
   assert.match(job, /^\s+runs-on:\s*windows-latest\s*$/m);
