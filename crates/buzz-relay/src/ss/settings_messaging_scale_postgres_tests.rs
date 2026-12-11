@@ -13,9 +13,44 @@ use uuid::Uuid;
 
 use super::settings_messaging_postgres_tests::{connection, Harness};
 
+/// True at the phase's ten-times size (`SS_SCALE=full`).
+fn full_size() -> bool {
+    std::env::var("SS_SCALE").as_deref() == Ok("full")
+}
+
+/// Shared buffers the count may touch at the default small scale (30,000 messages, 3 numbers);
+/// not applied at live size, where the count legitimately reads a thousand pages.
+/// Measured: 16 buffers with the per-number index on this Mac, 8 with the other day index on CI.
+/// The ceiling is 64, four times the larger figure: it passes whichever equivalent index the
+/// planner picks, and fails a plan that reads the table (30,000 rows are about 300 pages).
+const SMALL_SCALE_BUFFER_CEILING: u64 = 64;
+
+/// True when the plan reads `whatsapp_messages` through an index: an Index Scan or Index Only Scan
+/// on it, or a Bitmap Heap Scan on it fed by a Bitmap Index Scan.
+fn reads_table_by_index(plan: &str) -> bool {
+    plan.lines().any(|line| {
+        (line.contains("Index Scan using ") || line.contains("Index Only Scan using "))
+            && line.contains(" on whatsapp_messages")
+    }) || (plan.contains("Bitmap Heap Scan on whatsapp_messages")
+        && plan.contains("Bitmap Index Scan on "))
+}
+
+/// Shared buffers (hit plus read) of the whole plan: the first `Buffers:` line is the top node's.
+fn plan_buffers(plan: &str) -> u64 {
+    let line = plan
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Buffers: shared "))
+        .unwrap_or_else(|| panic!("no Buffers line in plan:\n{plan}"));
+    line.split(' ')
+        .filter_map(|part| part.split_once('='))
+        .filter(|(kind, _)| matches!(*kind, "hit" | "read"))
+        .filter_map(|(_, n)| n.parse::<u64>().ok())
+        .sum()
+}
+
 /// (messages, numbers, templates).
 fn sizes() -> (i64, u32, i64) {
-    if std::env::var("SS_SCALE").as_deref() == Ok("full") {
+    if full_size() {
         (3_000_000, 20, 500)
     } else {
         (30_000, 3, 50)
@@ -137,14 +172,36 @@ async fn sending_routes_at_scale() {
         .find_map(|l| l.trim().strip_prefix("Execution Time: "))
         .and_then(|r| r.trim_end_matches(" ms").parse::<f64>().ok())
         .expect("a plan time");
-    assert!(
-        plan.contains("whatsapp_messages_connection_new_chat_day"),
-        "the count must use the per-number day index:\n{plan}"
-    );
+    // Ruling R192: Colony has two day indexes that answer this count equally well
+    // (whatsapp_messages_new_chat_day and whatsapp_messages_connection_new_chat_day), and on a few
+    // thousand rows the planner's pick between them flips with table statistics. So at the default
+    // small scale the check is the access kind (an index scan of the table, never a Seq Scan) and
+    // a buffer ceiling. At the live-size seed (SS_SCALE=full) the plan must name one of the two
+    // indexes; even there the pick moves with how many rows fall on today.
     assert!(
         !plan.contains("Seq Scan on whatsapp_messages"),
         "the count scans the table:\n{plan}"
     );
+    assert!(
+        reads_table_by_index(&plan),
+        "the count must read whatsapp_messages through an index:\n{plan}"
+    );
+    if full_size() {
+        // Live size: still one of Colony's two day indexes, never the table. Which of the two
+        // depends on how many rows fall on today (1,230 early in the Johannesburg day, 5,157
+        // later), so both names are accepted; the time bar below is the real limit.
+        assert!(
+            plan.contains("whatsapp_messages_connection_new_chat_day")
+                || plan.contains("whatsapp_messages_new_chat_day"),
+            "at live size the count must use a Colony day index:\n{plan}"
+        );
+    } else {
+        let buffers = plan_buffers(&plan);
+        assert!(
+            buffers <= SMALL_SCALE_BUFFER_CEILING,
+            "the count touched {buffers} buffers (ceiling {SMALL_SCALE_BUFFER_CEILING}):\n{plan}"
+        );
+    }
     assert!(plan_ms < 100.0, "the count took {plan_ms} ms:\n{plan}");
 
     // Every route, end to end (the router, the permission check, Colony's reads, the writes).
