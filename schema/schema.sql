@@ -4008,6 +4008,10 @@ CREATE INDEX ss_agent_jobs_business_idx
 CREATE INDEX ss_agent_jobs_campaign_idx
     ON ss_agent_jobs (campaign_id, created_at DESC) WHERE campaign_id IS NOT NULL;
 CREATE INDEX ss_agent_jobs_history_idx ON ss_agent_jobs (agent_slug, created_at DESC, id DESC);
+CREATE INDEX ss_agent_jobs_started_idx
+    ON ss_agent_jobs (agent_slug, started_at DESC) WHERE started_at IS NOT NULL;
+CREATE INDEX ss_agent_jobs_open_idx
+    ON ss_agent_jobs (agent_slug, created_at DESC, id DESC) WHERE status <> 'done';
 
 ALTER TABLE ss_campaign_runs
     ADD CONSTRAINT ss_campaign_runs_job_fk FOREIGN KEY (job_id) REFERENCES ss_agent_jobs (id);

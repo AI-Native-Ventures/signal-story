@@ -25,6 +25,12 @@ pub mod email;
 pub mod entrepreneurs;
 /// Inviting an admin by email and accepting the invite.
 pub mod invites;
+/// The claim token a Mac holds for one claimed job, and the extractor that checks it.
+pub mod job_token;
+/// The Mac job queue: queue, claim, run, finish, requeue.
+pub mod jobs;
+/// Who may queue a job (`ENQUEUE_ALLOWED`) and the scan that keeps it true.
+pub mod jobs_allowlist;
 /// The logo proxy: `GET /api/ss/logo?domain=`, the only way a screen gets a logo.
 pub mod logo;
 /// Phase 2 settings read from the environment (the Outscraper and Logo.dev base addresses).
@@ -46,6 +52,8 @@ pub mod settings;
 pub mod socket_guard;
 /// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
 pub mod test_endpoints;
+/// Test mode (agents work, nothing leaves) and the test clock (dev and canary only).
+pub mod testmode;
 
 #[cfg(test)]
 mod activity_postgres_tests;
@@ -59,6 +67,8 @@ mod computers_postgres_tests;
 mod explain_postgres_tests;
 #[cfg(test)]
 mod invites_postgres_tests;
+#[cfg(test)]
+mod jobs_postgres_tests;
 #[cfg(test)]
 mod logo_tests;
 #[cfg(test)]
@@ -75,3 +85,5 @@ pub(crate) mod perf_bar;
 mod settings_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod testmode_postgres_tests;

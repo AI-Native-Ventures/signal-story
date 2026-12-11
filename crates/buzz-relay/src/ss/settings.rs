@@ -86,16 +86,25 @@ fn check(def: &SettingDef, value: &Value) -> Result<(), SettingError> {
     })
 }
 
+/// The value in force and its version, read on a connection the caller holds. A key with no stored
+/// row reports its default as version 1. The one body of [`get_versioned`] and [`get_conn`].
+async fn read_in_force(
+    conn: &mut sqlx::PgConnection,
+    key: &str,
+) -> Result<(i32, Value), SettingError> {
+    let def = find(key)?;
+    Ok(buzz_db::ss_settings::latest(conn, key)
+        .await?
+        .unwrap_or_else(|| (1, def.default.clone())))
+}
+
 /// The value in force and its version. A key with no stored row reports its default as version 1.
 pub async fn get_versioned<'c, A>(db: A, key: &str) -> Result<(i32, Value), SettingError>
 where
     A: Acquire<'c, Database = Postgres>,
 {
-    let def = find(key)?;
     let mut conn = db.acquire().await?;
-    Ok(buzz_db::ss_settings::latest(&mut conn, key)
-        .await?
-        .unwrap_or_else(|| (1, def.default.clone())))
+    read_in_force(&mut conn, key).await
 }
 
 /// The value in force for `key`.
@@ -104,6 +113,40 @@ where
     A: Acquire<'c, Database = Postgres>,
 {
     Ok(get_versioned(db, key).await?.1)
+}
+
+/// [`get`] on a connection or transaction the caller holds. A concrete signature: a route handler
+/// that called the generic [`get`] with `&mut *tx` would not satisfy axum's `Handler` bound (its
+/// future is not provably `Send` for every lifetime), and this one does.
+pub async fn get_conn(conn: &mut sqlx::PgConnection, key: &str) -> Result<Value, SettingError> {
+    Ok(read_in_force(conn, key).await?.1)
+}
+
+/// What a change did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Changed {
+    /// The version now in force (the same one when nothing changed).
+    pub version: i32,
+    /// The value that was in force when the change took the key's lock: the real "from".
+    pub from: Value,
+    /// `false` when the key already held the new value and nothing was written.
+    pub applied: bool,
+}
+
+/// Change a setting on a connection or transaction the caller holds (the change joins it and the
+/// caller commits), writing nothing when the key already holds `value`. The value it replaced is
+/// read after the key's lock is taken, so two callers at once cannot log a stale "from". Concrete
+/// for the same reason as [`get_conn`].
+pub async fn change_conn(
+    conn: &mut sqlx::PgConnection,
+    key: &str,
+    value: Value,
+    actor: Actor,
+) -> Result<Changed, SettingError> {
+    let mut tx = sqlx::Connection::begin(conn).await?;
+    let changed = set_checked_tx(&mut tx, key, value, actor, None, true).await?;
+    tx.commit().await?;
+    Ok(changed)
 }
 
 /// Change a setting and log it. Returns the new version.
@@ -138,12 +181,27 @@ pub async fn set_checked<'c, A>(
 where
     A: Acquire<'c, Database = Postgres>,
 {
+    let mut tx = db.begin().await?;
+    let changed = set_checked_tx(&mut tx, key, value, actor, expected_version, false).await?;
+    tx.commit().await?;
+    Ok(changed.version)
+}
+
+/// The body of [`set_checked`], on a transaction the caller commits. `skip_same` makes a change to
+/// the value already in force a no-op (nothing is written, `applied` is false).
+async fn set_checked_tx(
+    tx: &mut sqlx::PgConnection,
+    key: &str,
+    value: Value,
+    actor: Actor,
+    expected_version: Option<i32>,
+    skip_same: bool,
+) -> Result<Changed, SettingError> {
     let def = find(key)?;
     check(def, &value)?;
 
-    let mut tx = db.begin().await?;
-    buzz_db::ss_settings::lock_key(&mut tx, key).await?;
-    let stored = buzz_db::ss_settings::latest(&mut tx, key).await?;
+    buzz_db::ss_settings::lock_key(tx, key).await?;
+    let stored = buzz_db::ss_settings::latest(tx, key).await?;
     if let Some(expected) = expected_version {
         let (current_version, current_value) =
             stored.clone().unwrap_or_else(|| (1, def.default.clone()));
@@ -156,19 +214,29 @@ where
             });
         }
     }
+    if skip_same {
+        let (version, current) = stored.clone().unwrap_or_else(|| (1, def.default.clone()));
+        if current == value {
+            return Ok(Changed {
+                version,
+                from: current,
+                applied: false,
+            });
+        }
+    }
     let (from_version, from) = match stored {
         Some(current) => current,
         None => {
             // A key added in code after the seeding migration: store its default as version 1
             // so history is complete and the activity line has a real "from".
-            buzz_db::ss_settings::append(&mut tx, key, 1, &def.default, None).await?;
+            buzz_db::ss_settings::append(tx, key, 1, &def.default, None).await?;
             (1, def.default.clone())
         }
     };
     let version = from_version + 1;
-    buzz_db::ss_settings::append(&mut tx, key, version, &value, actor.admin_id()).await?;
+    buzz_db::ss_settings::append(tx, key, version, &value, actor.admin_id()).await?;
     activity::record(
-        &mut tx,
+        tx,
         Entry {
             actor,
             action: "setting.changed",
@@ -177,8 +245,11 @@ where
         },
     )
     .await?;
-    tx.commit().await?;
-    Ok(version)
+    Ok(Changed {
+        version,
+        from,
+        applied: true,
+    })
 }
 
 // ---- HTTP ---------------------------------------------------------------------------------
@@ -202,9 +273,12 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
         "plans" | "billing" | "addons" | "refunds" | "business" => {
             Some(Permission::ChangePricesCommission)
         }
-        "designer" | "support" | "computers" | "notices" | "portal" | "preview" => {
+        "designer" | "support" | "computers" | "notices" | "portal" | "preview" | "jobs" => {
             Some(Permission::ChangeAgentInstructions)
         }
+        // Test mode and the test clock have their own routes (`testmode`), where the permission is
+        // asked for by the route and the clock is Everything only: this route is closed to them.
+        "testmode" | "test" => None,
         "payfast" | "websites" | "connections" => Some(Permission::ConnectAccountsInviteAdmins),
         // Phase 6 keys: their own areas and permissions (budgets, failures, trust, browser, stand-in).
         _ => buzz_core::ss::p6::settings::p6_permission(def.key),
@@ -379,9 +453,10 @@ mod tests {
             asks("connections.failures_before_attention"),
             Some(Permission::ConnectAccountsInviteAdmins)
         );
-        // Every key in the registry (Phase 1, 3 and 6) has a permission, except the Phase 5
+        // Every key in the registry (Phase 1, 2, 3 and 6) has a permission, except the Phase 5
         // keys, which have none here on purpose: those keys are saved only through the batch
-        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them.
+        // route (`entrepreneurs::settings_batch`), so this single-key route is closed to them, and
+        // the test mode and test clock keys, saved only through `ss::testmode`'s routes.
         // The test goes by key, not area: `support` holds keys of both Phase 3 and Phase 5.
         // A Phase 6 key gets exactly the permission Phase 6 gives it, whatever area arm it could
         // also match: a future key in `support.` or `notices.` must not take Phase 3's arm.
@@ -396,10 +471,17 @@ mod tests {
         }
         assert!(asks("support.answer_within_hours").is_some());
         assert_eq!(asks("support.pay_cents"), None);
+        assert_eq!(
+            asks("jobs.lease_minutes"),
+            Some(Permission::ChangeAgentInstructions)
+        );
+        assert_eq!(asks("testmode.global"), None);
+        assert_eq!(asks("test.clock_offset_seconds"), None);
         for def in registry::defs() {
             if buzz_core::ss::settings_p5::defs()
                 .iter()
                 .any(|own| own.key == def.key)
+                || matches!(def.area(), "testmode" | "test")
             {
                 assert_eq!(permission_for(def), None, "{}", def.key);
             } else {
