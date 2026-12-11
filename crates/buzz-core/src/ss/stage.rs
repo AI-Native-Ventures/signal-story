@@ -182,6 +182,10 @@ pub fn move_on_percent(entered: &[Entry], next: Stage) -> u8 {
     ((num * 100 + den / 2) / den) as u8
 }
 
+/// The hours a card may wait in a waiting column before it counts as stuck, until the setting
+/// `outreach.ignored_hours` says otherwise. The one place this default is written.
+pub const DEFAULT_IGNORED_HOURS: u32 = 72;
+
 /// Whether a card has waited in `stage` for more than `hours` since `entered_at`.
 ///
 /// Only the stages that wait on the owner can be stuck: Offer sent, Preview sent and Opened, not

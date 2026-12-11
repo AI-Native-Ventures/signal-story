@@ -791,7 +791,8 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),
     ('ss_thread_participants', 'Signal Story single community: who may see a thread besides the admins'),
     ('ss_messages',            'Signal Story single community: messages in a conversation'),
-    ('ss_test_clock',          'Signal Story single community: per-business test clock offsets (dev and canary only)')
+    ('ss_test_clock',          'Signal Story single community: per-business test clock offsets (dev and canary only)'),
+    ('ss_stage_rollup',        'Signal Story single community: per day and campaign counts of stage events, for the pipeline board')
 ON CONFLICT (table_name) DO NOTHING;
 
 -- The restricted relay role, when it exists (a pgschema database that never ran the role
@@ -803,6 +804,14 @@ BEGIN
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stage_events, ss_job_steps FROM ss_app;
         GRANT SELECT, INSERT ON TABLE ss_stage_events, ss_job_steps TO ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_stop_list FROM ss_app;
+        -- The rollup is derived data: ss_app reads it, the SECURITY DEFINER trigger writes it.
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ss_stage_rollup FROM ss_app;
+        GRANT SELECT ON TABLE ss_stage_rollup TO ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_stage_rollup_add() FROM PUBLIC, ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_stage_rollup_rebuild() FROM PUBLIC, ss_app;
+        -- The lead flags (migration 1110) are written by SECURITY DEFINER functions too.
+        REVOKE EXECUTE ON FUNCTION ss_messages_set_wa_flags() FROM PUBLIC, ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_businesses_rebuild_wa_flags() FROM PUBLIC, ss_app;
     END IF;
 END $$;
 
@@ -870,7 +879,7 @@ DO $$
 DECLARE
     fn text;
 BEGIN
-    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through'] LOOP
+    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through', 'ss_stage_rollup_add', 'ss_stage_rollup_rebuild', 'ss_messages_set_wa_flags', 'ss_businesses_rebuild_wa_flags'] LOOP
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc
             WHERE proname = fn
@@ -921,6 +930,51 @@ BEGIN
           AND prosrc LIKE '%whatsapp_contacts%' AND prosrc LIKE '%whatsapp_messages%'
     ) THEN
         RAISE EXCEPTION 'ss_stop_list write-through must mirror the Colony opt-out state after pgschema apply';
+    END IF;
+END $$;
+
+-- The rollup and the lead flags are written only by SECURITY DEFINER trigger and rebuild functions
+-- (ruling R166): each is owned by the owner of the table it keeps, pins search_path with pg_temp
+-- last, and ss_app (when the role exists) cannot run it by hand. ss_app reads the rollup and
+-- cannot write it.
+DO $$
+DECLARE
+    fn text;
+    kept regclass;
+    table_owner oid;
+    rollup regclass := to_regclass(format('%I.%I', current_schema(), 'ss_stage_rollup'));
+BEGIN
+    IF rollup IS NULL THEN
+        RAISE EXCEPTION 'ss_stage_rollup is missing after pgschema apply';
+    END IF;
+    FOREACH fn IN ARRAY ARRAY['ss_stage_rollup_add', 'ss_stage_rollup_rebuild',
+                              'ss_messages_set_wa_flags', 'ss_businesses_rebuild_wa_flags'] LOOP
+        kept := CASE WHEN fn LIKE 'ss_stage_rollup%' THEN rollup
+                     ELSE to_regclass(format('%I.%I', current_schema(), 'ss_businesses')) END;
+        SELECT relowner INTO table_owner FROM pg_class WHERE oid = kept;
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc
+            WHERE proname = fn
+              AND pronamespace = to_regnamespace(current_schema())
+              AND prosecdef
+              AND proowner = table_owner
+              AND 'search_path=pg_catalog, public, pg_temp' = ANY (proconfig)
+        ) THEN
+            RAISE EXCEPTION '% must be SECURITY DEFINER, owned by the owner of the table it keeps, with search_path = pg_catalog, public, pg_temp after pgschema apply', fn;
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app')
+           AND has_function_privilege('ss_app', format('%I.%I()', current_schema(), fn), 'EXECUTE') THEN
+            RAISE EXCEPTION '% must not be executable by ss_app after pgschema apply', fn;
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        IF NOT has_table_privilege('ss_app', rollup, 'SELECT')
+           OR has_table_privilege('ss_app', rollup, 'INSERT')
+           OR has_table_privilege('ss_app', rollup, 'UPDATE')
+           OR has_table_privilege('ss_app', rollup, 'DELETE')
+           OR has_table_privilege('ss_app', rollup, 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_stage_rollup must give ss_app select only after pgschema apply';
+        END IF;
     END IF;
 END $$;
 

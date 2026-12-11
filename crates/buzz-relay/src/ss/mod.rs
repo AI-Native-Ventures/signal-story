@@ -33,6 +33,8 @@ pub mod job_token;
 pub mod jobs;
 /// Who may queue a job (`ENQUEUE_ALLOWED`) and the scan that keeps it true.
 pub mod jobs_allowlist;
+/// Leads: the list, one lead and adding one by hand.
+pub mod leads;
 /// The logo proxy: `GET /api/ss/logo?domain=`, the only way a screen gets a logo.
 pub mod logo;
 /// Phase 2 settings read from the environment (the Outscraper and Logo.dev base addresses).
@@ -43,6 +45,8 @@ pub mod p3;
 pub mod p6;
 /// The signed-in admin and the permission check every admin route runs.
 pub mod permission;
+/// The Pipeline board: its data and every move of a card.
+pub mod pipeline;
 /// Ruling R91: the relay roster of the Signal Story community is written only by Signal Story
 /// code. The refusal every inherited Colony roster writer returns, and the startup check.
 pub mod roster;
@@ -74,6 +78,8 @@ mod invites_postgres_tests;
 #[cfg(test)]
 mod jobs_postgres_tests;
 #[cfg(test)]
+mod leads_postgres_tests;
+#[cfg(test)]
 mod logo_tests;
 #[cfg(test)]
 mod p2_checks_tests;
@@ -85,6 +91,8 @@ mod p2_seed;
 mod p4_schema_postgres_tests;
 #[cfg(test)]
 pub(crate) mod perf_bar;
+#[cfg(test)]
+mod pipeline_postgres_tests;
 #[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]

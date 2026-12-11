@@ -572,6 +572,7 @@ mod postgres_tests {
             "ss_thread_participants",
             "ss_messages",
             "ss_test_clock",
+            "ss_stage_rollup",
             "ss_entrepreneurs",
             "ss_applications",
             "ss_agreement_versions",
