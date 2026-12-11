@@ -175,6 +175,29 @@ where
     set_checked(db, key, value, actor, None).await
 }
 
+/// Take the key locks of every key in `keys`, in one fixed order (sorted by key, each once), inside
+/// the caller's transaction. The locks last until that transaction ends, and [`set_checked`] takes
+/// the same lock again for its key without waiting when the session already holds it.
+///
+/// This is the only way code outside this file takes a setting key lock: `ss_settings` has one
+/// writer path (this file), which validates, locks, versions and logs, and the source guard
+/// `only_set_checked_appends_to_ss_settings` keeps `buzz_db::ss_settings::lock_key` out of every
+/// other file. A caller that has to read two settings and then write them under one decision (a
+/// sending window, whose start must stay before its end) locks them all here first, so two such
+/// callers queue in the same order and cannot deadlock or read each other's half.
+pub(crate) async fn lock_keys(
+    conn: &mut sqlx::PgConnection,
+    keys: &[&str],
+) -> Result<(), sqlx::Error> {
+    let mut keys: Vec<&str> = keys.to_vec();
+    keys.sort_unstable();
+    keys.dedup();
+    for key in keys {
+        buzz_db::ss_settings::lock_key(conn, key).await?;
+    }
+    Ok(())
+}
+
 /// [`set_in_tx`] with an optional compare-and-set: when `expected_version` is given and is not the
 /// version in force once this change holds the key's lock, nothing is stored and the result is
 /// [`SettingError::Stale`] with the version and value now in force. Two admins who both loaded
@@ -276,7 +299,8 @@ async fn set_checked_tx(
 /// By area: prices, the billing cycle, add-ons, refunds and the invoice details are
 /// `ChangePricesCommission`; the agents' rules, what the computers do (every `computers.*` key,
 /// Phase 1's and Phase 3's alike: one Computer board never needs two permissions), notices,
-/// owner sign-in and previews are `ChangeAgentInstructions`; accounts the relay connects to
+/// owner sign-in, previews and outreach (the sending hours, how long a message may go
+/// unanswered) are `ChangeAgentInstructions`; accounts the relay connects to
 /// (PayFast, website hosting, connections) are `ConnectAccountsInviteAdmins`.
 ///
 /// A Phase 5 key has no single-key permission, even where it shares an area with another phase
@@ -290,9 +314,8 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
         "plans" | "billing" | "addons" | "refunds" | "business" => {
             Some(Permission::ChangePricesCommission)
         }
-        "designer" | "support" | "computers" | "notices" | "portal" | "preview" | "jobs" => {
-            Some(Permission::ChangeAgentInstructions)
-        }
+        "designer" | "support" | "computers" | "notices" | "portal" | "preview" | "jobs"
+        | "outreach" => Some(Permission::ChangeAgentInstructions),
         // Test mode and the test clock have their own routes (`testmode`), where the permission is
         // asked for by the route and the clock is Everything only: this route is closed to them.
         "testmode" | "test" => None,
@@ -300,6 +323,26 @@ pub(crate) fn permission_for(def: &SettingDef) -> Option<Permission> {
         // Phase 6 keys: their own areas and permissions (budgets, failures, trust, browser, stand-in).
         _ => buzz_core::ss::p6::settings::p6_permission(def.key),
     }
+}
+
+/// The permission a key asks for when it is saved in a batch that mixes keys of several phases:
+/// the one answer for such a batch.
+///
+/// This is [`permission_for`], else, for a Phase 5 key (which has no single-key permission, because
+/// Phase 5 saves its keys only through its own batch route), that route's permission,
+/// `entrepreneurs::settings_batch::PERMISSION`. `None` still means closed to everyone, the owner
+/// included.
+///
+/// Callers: the Rules and timers batch (`p6::rules_settings`, wired in its `RulesState::production`),
+/// which takes keys of any phase and asks this for each key. The Phase 5 batch route
+/// (`entrepreneurs::settings_batch`) does not call it: it takes only Phase 5 keys and requires its
+/// own single `PERMISSION` for the whole request. A route that needs a per-key rule asks this
+/// function instead of keeping a key-to-permission table of its own.
+pub(crate) fn batch_permission_for(def: &SettingDef) -> Option<Permission> {
+    permission_for(def).or_else(|| {
+        super::entrepreneurs::settings::def(def.key)
+            .map(|_| super::entrepreneurs::settings_batch::PERMISSION)
+    })
 }
 
 fn error(status: StatusCode, code: &str, message: &str, extra: Value) -> Response {
@@ -528,6 +571,67 @@ mod tests {
             } else {
                 assert!(permission_for(def).is_some(), "{}", def.key);
             }
+        }
+    }
+
+    /// One registry for the batch routes: `batch_permission_for` is `permission_for`, and for a
+    /// Phase 5 key (no single-key permission) the Phase 5 batch route's permission. A key with no
+    /// answer in either is `None`, closed to everyone.
+    #[test]
+    fn batch_permission_is_the_registry_answer_with_phase_5_batch_permission() {
+        use super::{batch_permission_for, permission_for, Permission};
+        use buzz_core::ss::settings as registry;
+        let def = |key: &str| registry::def(key).expect("a known key");
+        // A Phase 5 key: no single-key answer, the batch route's permission for a batch.
+        assert_eq!(permission_for(def("calls.max_tries")), None);
+        assert_eq!(
+            batch_permission_for(def("calls.max_tries")),
+            Some(Permission::ChangePricesCommission)
+        );
+        assert_eq!(
+            batch_permission_for(def("calls.max_tries")),
+            Some(crate::ss::entrepreneurs::settings_batch::PERMISSION)
+        );
+        // Every other key: exactly `permission_for`.
+        for d in registry::defs() {
+            if crate::ss::entrepreneurs::settings::def(d.key).is_none() {
+                assert_eq!(batch_permission_for(d), permission_for(d), "{}", d.key);
+            } else {
+                assert!(batch_permission_for(d).is_some(), "{}", d.key);
+            }
+        }
+        // A key nobody gave an answer to is closed, in both.
+        let nameless = buzz_core::ss::settings::SettingDef {
+            key: "nowhere.nothing",
+            kind: buzz_core::ss::settings::SettingKind::Bool,
+            default: serde_json::json!(false),
+        };
+        assert_eq!(permission_for(&nameless), None);
+        assert_eq!(batch_permission_for(&nameless), None);
+    }
+
+    /// The `outreach` area asks for ChangeAgentInstructions (the brief's value), so an outreach key
+    /// is not closed to everyone once Phase 2 registers it.
+    #[test]
+    fn the_outreach_area_asks_for_change_agent_instructions() {
+        use super::{batch_permission_for, permission_for, Permission};
+        use buzz_core::ss::settings::{SettingDef, SettingKind};
+        for key in [
+            "outreach.ignored_hours",
+            "outreach.send_start",
+            "outreach.send_end",
+        ] {
+            let def = SettingDef {
+                key,
+                kind: SettingKind::Bool,
+                default: serde_json::json!(false),
+            };
+            assert_eq!(
+                permission_for(&def),
+                Some(Permission::ChangeAgentInstructions),
+                "{key}"
+            );
+            assert_eq!(batch_permission_for(&def), permission_for(&def), "{key}");
         }
     }
 

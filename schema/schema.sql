@@ -5341,3 +5341,51 @@ CREATE UNIQUE INDEX ss_browser_site_trust_client_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_browser_sites',      'Signal Story single community: the sites an agent may use in the browser'),
     ('ss_browser_site_trust', 'Signal Story single community: what trust covers on a site');
+
+-- Migration 1510: ss language.
+CREATE TABLE ss_message_gloss (
+    message_id  UUID        PRIMARY KEY REFERENCES ss_messages (id),
+    lang        TEXT        NOT NULL CHECK (lang IN ('en', 'fr')),
+    english     TEXT        CHECK (english IS NULL OR char_length(english) BETWEEN 1 AND 20000),
+    job_id      UUID        REFERENCES ss_agent_jobs (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_message_gloss', 'Signal Story single community: the English reading of a French message');
+
+-- Migration 1511: ss agent rules.
+CREATE TABLE ss_agent_instructions (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    version     INTEGER     NOT NULL CHECK (version >= 1),
+    items       JSONB       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(items) = 'array'),
+    note        TEXT        NOT NULL DEFAULT '' CHECK (char_length(note) <= 200),
+    changed_by  UUID,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (agent_slug, version)
+);
+
+CREATE TABLE ss_agent_permissions (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    action_key  TEXT        NOT NULL CHECK (action_key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    level       TEXT        NOT NULL CHECK (level IN ('alone', 'ask_first', 'never')),
+    PRIMARY KEY (agent_slug, action_key)
+);
+
+CREATE TABLE ss_agent_limits (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    key         TEXT        NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    value       JSONB       NOT NULL,
+    PRIMARY KEY (agent_slug, key)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_instructions', 'Signal Story single community: append-only versions of an agent''s instructions'),
+    ('ss_agent_permissions',  'Signal Story single community: what each agent may do alone, ask first or never'),
+    ('ss_agent_limits',       'Signal Story single community: the numbers each agent works within');
