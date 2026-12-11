@@ -605,6 +605,11 @@ mod postgres_tests {
             "ss_trust",
             "ss_trust_hourly",
             "ss_trust_ledger",
+            "ss_agent_schedules",
+            "ss_agent_usage_client_daily",
+            "ss_agent_usage_daily",
+            "ss_browser_site_trust",
+            "ss_browser_sites",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());

@@ -423,7 +423,34 @@ pub struct TestApp {
     pub mailer: FakeMailer,
     /// What the connections routes and scheduler share (pool, test key, the registered checks).
     pub connections: Arc<super::connections::ConnectionsState>,
+    /// The clock the Phase 6 routes read. Real time until a test sets it.
+    pub clock: Arc<ManualClock>,
     router: Router,
+}
+
+/// A clock a test can move: real time until [`ManualClock::set`], then frozen at that instant.
+#[derive(Debug, Default)]
+pub struct ManualClock {
+    fixed: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
+}
+
+impl ManualClock {
+    /// Freeze the clock at `at`.
+    pub fn set(&self, at: chrono::DateTime<chrono::Utc>) {
+        if let Ok(mut fixed) = self.fixed.lock() {
+            *fixed = Some(at);
+        }
+    }
+}
+
+impl buzz_core::ss::clock::Clock for ManualClock {
+    fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.fixed
+            .lock()
+            .ok()
+            .and_then(|fixed| *fixed)
+            .unwrap_or_else(chrono::Utc::now)
+    }
 }
 
 /// The secrets key every `TestApp` seals connection keys with.
@@ -445,7 +472,7 @@ impl TestApp {
         checks: super::connections::Checks,
         kek: Option<[u8; 32]>,
     ) -> Self {
-        Self::with_all(checks, kek, super::p6::Wiring::system()).await
+        Self::with_all(checks, kek, None).await
     }
 
     /// [`TestApp::new`] with the Phase 6 routes wired to `wiring` (a moved clock, the approvals that
@@ -454,7 +481,7 @@ impl TestApp {
         Self::with_all(
             super::connections::Checks::new(),
             Some(TEST_SECRETS_KEK),
-            wiring,
+            Some(wiring),
         )
         .await
     }
@@ -462,7 +489,7 @@ impl TestApp {
     async fn with_all(
         checks: super::connections::Checks,
         kek: Option<[u8; 32]>,
-        wiring: super::p6::Wiring,
+        wiring: Option<super::p6::Wiring>,
     ) -> Self {
         let db = TestDb::new().await;
         let connections = super::connections::ConnectionsState::new(
@@ -470,6 +497,10 @@ impl TestApp {
             kek.map(|k| Arc::new(zeroize::Zeroizing::new(k))),
             Arc::new(checks),
         );
+        // Without a wiring of its own the Phase 6 routes read `clock`, which a test moves with
+        // `TestApp::clock`; a test that brings its own wiring brings its own clock.
+        let clock = Arc::new(ManualClock::default());
+        let wiring = wiring.unwrap_or_else(|| super::p6::Wiring::with_clock(clock.clone()));
         let router = Router::new()
             .merge(super::admins::router(db.app.clone()))
             .merge(super::settings::router(db.app.clone()))
@@ -483,6 +514,7 @@ impl TestApp {
             owner_admin,
             mailer: FakeMailer::default(),
             connections,
+            clock,
             router,
         }
     }

@@ -385,6 +385,14 @@ async fn get_setting(
     }
 }
 
+/// The route a key must change through, when it is not the generic one. The `browser.*` pace and
+/// hours keys depend on each other (shortest gap at most longest gap, start before end), so they
+/// change only through the browser rules route.
+fn dedicated_route(key: &str) -> Option<&'static str> {
+    key.starts_with("browser.")
+        .then_some("/api/ss/browser/rules")
+}
+
 #[derive(Deserialize)]
 struct PutBody {
     value: Value,
@@ -409,6 +417,16 @@ async fn put_setting(
     };
     if !permission_for(def).is_some_and(|p| session.allows(p)) {
         return ApiError::not_allowed().into_response();
+    }
+    // A key with a dedicated route changes only there, where the rules that span several keys are
+    // checked under one lock (the generic route validates one key alone).
+    if let Some(route) = dedicated_route(&key) {
+        return error(
+            StatusCode::CONFLICT,
+            "use_dedicated_route",
+            "This setting changes on its own page, where it is checked with the others.",
+            json!({"route": route}),
+        );
     }
     let Ok(PutBody {
         value,
