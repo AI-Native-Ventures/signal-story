@@ -2,6 +2,7 @@
 // condition "ss-admin" (desktop/vite.ss-harness.config.ts), so no ss-client file (the owner's screens) is in a desktop
 // bundle. This builds the real harness (in memory, nothing written) and reads which modules went in.
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { build, resolveConfig } from "vite";
@@ -24,7 +25,7 @@ test("the desktop harness bundle loads files.admin.ts and no client string file"
   const modules = chunks.flatMap((c) => Object.keys(c.modules));
   const lists = modules
     .filter((m) =>
-      /packages\/i18n\/src\/files\.(?:vite|client|admin|node)\.ts$/.test(m),
+      /packages\/i18n\/src\/files\.(?:vite|client|entrepreneur|admin|node)\.ts$/.test(m),
     )
     .map((m) => path.basename(m));
   assert.deepEqual(
@@ -49,6 +50,27 @@ test("the desktop harness bundle loads files.admin.ts and no client string file"
     !chunks.some((c) => c.code.includes("locales/ss-client/")),
     "no ss-client path in the desktop bundle code",
   );
+  assert.equal(
+    modules.filter((m) => m.includes("locales/ss-entrepreneur/")).length,
+    0,
+    "no ss-entrepreneur file in the desktop bundle",
+  );
+  assert.ok(
+    !chunks.some((c) => c.code.includes("locales/ss-entrepreneur/")),
+    "no ss-entrepreneur path in the desktop bundle code",
+  );
+  // And none of the entrepreneur portal's own words: every long value of every ss-entrepreneur file, in any chunk.
+  const folder = path.resolve(import.meta.dirname, "../../../../packages/i18n/locales/ss-entrepreneur");
+  const values = [];
+  const walk = (node) => {
+    if (typeof node === "string") values.push(node);
+    else if (node !== null && typeof node === "object") for (const v of Object.values(node)) walk(v);
+  };
+  for (const file of readdirSync(folder).filter((f) => f.endsWith(".json")))
+    walk(JSON.parse(readFileSync(path.join(folder, file), "utf8")));
+  assert.ok(values.length > 3, `the entrepreneur string files are read (${values.length} values)`);
+  for (const value of values.filter((v) => v.length >= 20))
+    assert.ok(!chunks.some((c) => c.code.includes(value)), `entrepreneur copy in the desktop bundle: ${value}`);
 });
 
 test("the Colony desktop app config also names the ss-admin surface", async () => {
@@ -65,4 +87,5 @@ test("the Colony desktop app config also names the ss-admin surface", async () =
     `conditions: ${config.resolve.conditions}`,
   );
   assert.ok(!config.resolve.conditions.includes("ss-client"));
+  assert.ok(!config.resolve.conditions.includes("ss-entrepreneur"));
 });

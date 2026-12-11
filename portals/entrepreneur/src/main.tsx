@@ -4,27 +4,23 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { setSignedOutHandler } from "./app/api.ts";
-import { createAppRouter } from "./app/router.tsx";
+import { createPortalApp } from "./app/app.tsx";
 import { routeFactories } from "./app/routes.ts";
-import { SessionProvider, handleSignedOut, sessionStore } from "./app/session.tsx";
+import { SessionProvider } from "./app/session.tsx";
 import "./library-css.ts";
 
-const router = createAppRouter({ store: sessionStore, routes: routeFactories });
-
-// A 401 on any call ends the session on this phone and goes to sign in.
-setSignedOutHandler(() => handleSignedOut(sessionStore, (to) => router.navigate({ to })));
+const app = createPortalApp({ routes: routeFactories });
 
 declare module "@tanstack/react-router" {
   interface Register {
-    router: typeof router;
+    router: typeof app.router;
   }
 }
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
-    <SessionProvider store={sessionStore}>
-      <RouterProvider router={router} />
+    <SessionProvider store={app.store}>
+      <RouterProvider router={app.router} />
     </SessionProvider>
   </StrictMode>,
 );

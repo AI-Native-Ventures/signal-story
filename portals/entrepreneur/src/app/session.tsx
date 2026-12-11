@@ -42,7 +42,10 @@ export type SessionStore = {
 
 export function createSessionStore(load: () => Promise<Session>): SessionStore {
   let state: SessionState = { status: "unknown" };
-  let inFlight: Promise<SessionState> | null = null;
+  let inFlight: Promise<SessionState> | undefined;
+  // Bumped by clear(): an answer that was asked for before a clear() is stale and is dropped (Review-Proven Rule 2). Without
+  // it a /me that was in flight when a 401 or a sign out cleared the session would sign the person back in.
+  let generation = 0;
   const listeners = new Set<() => void>();
   const set = (next: SessionState) => {
     state = next;
@@ -51,18 +54,26 @@ export function createSessionStore(load: () => Promise<Session>): SessionStore {
 
   const refresh = (): Promise<SessionState> => {
     // One request at a time: a second caller shares the first one's answer.
-    inFlight ??= (async () => {
+    if (inFlight !== undefined) return inFlight;
+    const asked = generation;
+    let mine: Promise<SessionState> | undefined;
+    mine = (async () => {
       try {
-        set({ status: "signedIn", session: await load() });
+        const session = await load();
+        if (asked === generation) set({ status: "signedIn", session });
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) set({ status: "signedOut" });
-        else throw error;
+        // A failure of a stale request says nothing about the person now.
+        if (asked === generation) {
+          if (error instanceof ApiError && error.status === 401) set({ status: "signedOut" });
+          else throw error;
+        }
       } finally {
-        inFlight = null;
+        if (inFlight === mine) inFlight = undefined;
       }
       return state;
     })();
-    return inFlight;
+    inFlight = mine;
+    return mine;
   };
 
   return {
@@ -73,25 +84,35 @@ export function createSessionStore(load: () => Promise<Session>): SessionStore {
     },
     ensure: () => (state.status === "unknown" ? refresh() : Promise.resolve(state)),
     refresh,
-    clear: () => set({ status: "signedOut" }),
+    clear() {
+      generation += 1;
+      inFlight = undefined;
+      set({ status: "signedOut" });
+    },
   };
 }
 
-/** The app's session: asks GET /me and treats its 401 as an answer (the router sends a signed out person on). */
-export const sessionStore: SessionStore = createSessionStore(() => teamApi.get<Session>("/me", { handle401: false }));
+/**
+ * The app's session store: asks GET /me and treats its 401 as an answer (`handle401: false`), because the router guard decides
+ * where a signed out person goes; the signed-out handler is for a 401 on any other call. createPortalApp (app.tsx) is the one
+ * place that builds it, for main.tsx and for the tests.
+ */
+export function createTeamSessionStore(): SessionStore {
+  return createSessionStore(() => teamApi.get<Session>("/me", { handle401: false }));
+}
 
 /**
- * What a 401 on any call does: forget the person, then go to sign in. `navigate` is the router's. Set once at start:
- * `setSignedOutHandler(() => handleSignedOut(sessionStore, (to) => router.navigate({ to })))`.
+ * What a 401 on any call does: forget the person, then go to sign in. `navigate` is the router's. createPortalApp installs it
+ * with setSignedOutHandler.
  */
 export function handleSignedOut(store: SessionStore, navigate: (to: string) => unknown): void {
   store.clear();
   void navigate("/sign-in");
 }
 
-const SessionContext = createContext<SessionStore>(sessionStore);
+const SessionContext = createContext<SessionStore | null>(null);
 
-/** Give the screens below a store (the app's own is the default; a test passes a fake). */
+/** Give the screens below the app's store. */
 export function SessionProvider({ store, children }: { store: SessionStore; children?: ReactNode }) {
   return createElement(SessionContext.Provider, { value: store }, children);
 }
@@ -99,5 +120,6 @@ export function SessionProvider({ store, children }: { store: SessionStore; chil
 /** The current session state, redrawn when it changes. */
 export function useSession(): SessionState {
   const store = useContext(SessionContext);
+  if (store === null) throw new Error("useSession needs a SessionProvider above it");
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }

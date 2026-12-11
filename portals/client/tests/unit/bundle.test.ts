@@ -102,7 +102,7 @@ function keyNames(file: string): string[] {
 
 test("the client bundle loads files.client.ts and no admin or all-folders string list", { timeout: 180_000 }, async () => {
   const { modules, all } = await buildPortal();
-  const lists = modules.filter((m) => /packages\/i18n\/src\/files\.(?:vite|client|admin|node)\.ts$/.test(m));
+  const lists = modules.filter((m) => /packages\/i18n\/src\/files\.(?:vite|client|entrepreneur|admin|node)\.ts$/.test(m));
   assert.deepEqual(
     lists.map((m) => path.basename(m)).sort(),
     ["files.client.ts"],
@@ -111,6 +111,8 @@ test("the client bundle loads files.client.ts and no admin or all-folders string
   assert.ok(modules.some((m) => m.endsWith("locales/ss-client/terms.en.json")), "the client Terms strings are in the bundle");
   assert.equal(modules.filter((m) => m.includes("locales/ss-admin/")).length, 0, "no ss-admin file in the client bundle");
   assert.ok(!all.includes("locales/ss-admin/"), "no ss-admin path in the client bundle");
+  assert.equal(modules.filter((m) => m.includes("locales/ss-entrepreneur/")).length, 0, "no ss-entrepreneur file in the client bundle");
+  assert.ok(!all.includes("locales/ss-entrepreneur/"), "no ss-entrepreneur path in the client bundle");
 });
 
 test("no admin string is in the client bundle: every ss-admin value, in any output", { timeout: 180_000 }, async () => {
@@ -143,6 +145,22 @@ test("no admin string is in the client bundle: every ss-admin value, in any outp
   const library = leaves(path.join(locales, "ss-admin", "library.en.json"));
   assert.ok(library.length > 30 && library.every((v) => admin.includes(v)), "ss-admin/library.en.json is part of the checked values");
   assert.ok(library.some((v) => v.length >= LONG), "the library file holds long values, matched as substrings");
+});
+
+test("no entrepreneur portal string is in the client bundle: every ss-entrepreneur value, in any output", { timeout: 180_000 }, async () => {
+  const { all, libraryCode } = await buildPortal();
+  const entrepreneur = jsonIn("ss-entrepreneur").flatMap(leaves);
+  assert.ok(entrepreneur.length > 3, `the entrepreneur string files are read (${entrepreneur.length} values)`);
+  // The same rule as the admin check above: a value the client may also hold (en.json, an ss-client file) is no leak.
+  const allowed = new Set([
+    ...leaves(path.join(locales, "en.json")),
+    ...jsonIn("ss-client").flatMap(leaves),
+    ...jsonIn("ss-client").flatMap(keyNames),
+  ]);
+  const leaked = [...new Set(entrepreneur)].filter(
+    (v) => !allowed.has(v) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(libraryCode, v)),
+  );
+  assert.deepEqual(leaked, [], `entrepreneur copy found in the client bundle: ${leaked.slice(0, 5).join(" | ")}`);
 });
 
 test("the matcher: long values match as substrings, short ones as whole literals, escapes are undone", () => {

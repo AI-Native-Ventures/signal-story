@@ -1,0 +1,10 @@
+{
+  // `pnpm typecheck`: the app config plus the pixel specs and the Playwright config. Kept apart because Playwright reads
+  // tsconfig.json too, and the path below (tools/pixel, shared by every portal and the desktop, imports @playwright/test,
+  // which only the apps install) would make it load @playwright/test as a path instead of as a package.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@playwright/test": ["./node_modules/@playwright/test"] }
+  },
+  "include": ["src", "harness", "tests", "vite.config.ts", "playwright.screens.config.ts"]
+}

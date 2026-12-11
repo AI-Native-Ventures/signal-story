@@ -67,3 +67,37 @@ test("the page language is the person's (en or fr), English for anything else", 
   applyLanguage("fr", doc);
   assert.equal(doc.documentElement.lang, "fr");
 });
+
+test("an answer that was asked for before a clear() is dropped: a stale /me cannot sign the person back in", async () => {
+  let answer: (session: Session) => void = () => {};
+  const store = createSessionStore(
+    () =>
+      new Promise<Session>((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const asked = store.refresh();
+  store.clear(); // a 401 on another call, or a sign out, while /me is still on its way
+  answer(ME);
+  assert.deepEqual(await asked, { status: "signedOut" });
+  assert.equal(store.get().status, "signedOut");
+});
+
+test("a failure of a stale /me is dropped too, and a refresh after the clear asks again", async () => {
+  const replies: Array<{ resolve: (s: Session) => void; reject: (e: unknown) => void }> = [];
+  const store = createSessionStore(
+    () =>
+      new Promise<Session>((resolve, reject) => {
+        replies.push({ resolve, reject });
+      }),
+  );
+  const first = store.refresh();
+  store.clear();
+  const second = store.refresh();
+  assert.equal(replies.length, 2, "the stale request is not shared with the new one");
+  replies[0]?.reject(new ApiError(500, "http_500"));
+  assert.deepEqual(await first, { status: "signedOut" }, "a stale failure does not throw");
+  replies[1]?.resolve(ME);
+  assert.deepEqual(await second, { status: "signedIn", session: ME });
+  assert.equal(store.get().status, "signedIn", "only the request made after the clear counts");
+});

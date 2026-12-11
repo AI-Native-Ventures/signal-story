@@ -1,9 +1,8 @@
 // teamApi: base path /api/ss/team over portal-core's portalApi, the 401 rule and the 403 rule. A fake fetch, no network.
+// That a 401 clears the session and goes to /sign-in is proved through createPortalApp in app.test.tsx.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { ApiError, TEAM_BASE, setSignedOutHandler, teamApi } from "./api.ts";
-import { createSessionStore, handleSignedOut } from "./session.tsx";
-import type { Session } from "./session.tsx";
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];
@@ -29,8 +28,6 @@ afterEach(() => restore());
 
 const json = (status: number, body: unknown) => () =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-
-const ME: Session = { id: "e1", name: "Nandi P.", status: "active", nextStep: "active", language: "en" };
 
 test("every call goes under /api/ss/team with the session cookie", async () => {
   assert.equal(TEAM_BASE, "/api/ss/team");
@@ -60,18 +57,6 @@ test("a 401 runs the signed-out handler and still throws the ApiError", async ()
     return true;
   });
   assert.equal(signedOutCount, 1);
-});
-
-test("a 401 clears the session and goes to /sign-in", async () => {
-  const store = createSessionStore(async () => ME);
-  await store.ensure();
-  assert.equal(store.get().status, "signedIn");
-  const went: string[] = [];
-  setSignedOutHandler(() => handleSignedOut(store, (to) => went.push(to)));
-  reply = json(401, { error: "not_signed_in" });
-  await assert.rejects(teamApi.get("/calls"), ApiError);
-  assert.equal(store.get().status, "signedOut");
-  assert.deepEqual(went, ["/sign-in"]);
 });
 
 test("a 403 not_allowed throws an ApiError and does not navigate or sign out", async () => {

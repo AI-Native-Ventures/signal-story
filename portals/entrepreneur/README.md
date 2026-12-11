@@ -14,9 +14,11 @@ hook. Until then the app is the guarded frame (`src/app/router.tsx`) and every s
 | `src/app/api.ts` | `teamApi.get/post/put/patch(path)`: `packages/portal-core`'s `portalApi` under `/api/ss/team`. A failure is an `ApiError { status, code }` (`code` is the server's `error` word). A 401 (not from `/auth/*`) runs the signed-out handler; a 403 only throws |
 | `src/app/session.tsx` | `useSession()` over `GET /api/ss/team/me`: `{ status: "unknown" \| "signedIn" \| "signedOut", session }` with `id, name, status, nextStep, language` (and `needsSignature, notifyWhatsapp, tipsSeen`). `handleSignedOut` clears it and goes to `/sign-in` |
 | `src/app/guards.ts` | `allowedFor(nextStep)` and `redirectFor(nextStep \| null, path)`: which pages a step may open, and where the rest go. The page lists are data at the top of the file: a screen task adds its prefix to the step that may open it |
+| `src/app/app.tsx` | `createPortalApp({ routes, history? })`: the one place the app is put together (session store, router, signed-out handler, page language). `main.tsx` and the tests both call it |
 | `src/app/router.tsx` | One guard on the root route: ask the session, redirect to the page of the step. Takes the screens' routes as factories |
+| `src/app/pages.tsx` | The load error (with a retry) and the not found page, drawn with library components; strings `entrepreneur.common.*` |
 | `src/app/routes.ts` | Finds every `src/screens/*.route.ts` by glob (its default export is `(root) => createRoute(...)`) |
-| `src/app/i18n.ts` | `<html lang>` from the person's language |
+| `src/app/i18n.ts` | `<html lang>` from the person's language; `createPortalApp` applies it whenever the session is known |
 
 ## Add a screen
 

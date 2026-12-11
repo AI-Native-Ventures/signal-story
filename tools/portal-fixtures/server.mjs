@@ -54,13 +54,15 @@ export function answerOf(value) {
   return { status: 200, body: value };
 }
 
+/**
+ * Read the whole request body and drop it; true when it was within the limit. It reads to the end even past the limit
+ * instead of stopping early: stopping destroys the request's socket, and the 413 answer could then be lost on a body that
+ * has not fully arrived (the caller sees a reset, not a 413). This is a local test tool on 127.0.0.1, so reading on is safe.
+ */
 async function drain(request) {
   let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) return false;
-  }
-  return true;
+  for await (const chunk of request) size += chunk.length;
+  return size <= MAX_BODY_BYTES;
 }
 
 /**

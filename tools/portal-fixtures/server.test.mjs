@@ -106,10 +106,27 @@ test("a $status value answers that status with its $body (401 wrong_code, 429 re
   });
 });
 
-test("a body bigger than 16 KB is refused with 413", async () => {
+test("a body bigger than 16 KB is refused with 413, also a large one that arrives in many chunks", async () => {
   await withServer(async (url) => {
-    const response = await fetch(`${url}/api/ss/team/auth/verify`, { method: "POST", body: "x".repeat(20 * 1024) });
-    assert.equal(response.status, 413);
+    const small = await fetch(`${url}/api/ss/team/auth/verify`, { method: "POST", body: "x".repeat(20 * 1024) });
+    assert.equal(small.status, 413);
+    // 6 MB streamed in 64 KB chunks, three times: the 413 must always arrive whole, never a reset socket.
+    const chunk = new Uint8Array(64 * 1024).fill(120);
+    for (let round = 0; round < 3; round += 1) {
+      let sent = 0;
+      const body = new ReadableStream({
+        pull(controller) {
+          if (sent >= 96) controller.close();
+          else {
+            sent += 1;
+            controller.enqueue(chunk);
+          }
+        },
+      });
+      const big = await fetch(`${url}/api/ss/team/auth/verify`, { method: "POST", body, duplex: "half" });
+      assert.equal(big.status, 413, `round ${round}`);
+      assert.equal((await big.json()).error, "too_large");
+    }
   });
 });
 

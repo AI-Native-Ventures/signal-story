@@ -1,6 +1,7 @@
-// The guarded app frame, end to end in jsdom: the real router (memory history), the real session store over a fake fetch, and
-// stand-in routes. Proves the guard sends a person to the page of their nextStep, a signed out person to sign in, and that a
-// 401 on a call ends the session and lands on /sign-in.
+// The guarded app frame, end to end in jsdom: createPortalApp (the same factory main.tsx calls: the real session store, the
+// real router with its guard, the signed-out handler and the page language) over a memory history, a fake fetch and stand-in
+// routes. Proves the guard sends a person to the page of their nextStep, a signed out person to sign in, a 401 on a call ends
+// the session and lands on /sign-in, a failed /me shows a retry, and an unknown page shows the not found page.
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { JSDOM } from "jsdom";
@@ -54,16 +55,23 @@ const ME = (nextStep: Session["nextStep"]): Session => ({
 
 /** Fake fetch: GET /api/ss/team/me answers `me` (or 401 when null), anything else answers `other`. */
 function fakeServer(me: Session | null, other: { status: number; body: unknown } = { status: 200, body: {} }) {
-  const seen: string[] = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input);
-    seen.push(url);
+  return fakeFetch((url) => {
     if (url === "/api/ss/team/me")
       return me === null
         ? new Response(JSON.stringify({ error: "not_signed_in" }), { status: 401 })
         : new Response(JSON.stringify(me), { status: 200 });
     return new Response(JSON.stringify(other.body), { status: other.status });
+  });
+}
+
+/** A fake fetch that asks `answer(url, n)` (n counts the calls so far) and lists every url it saw. */
+function fakeFetch(answer: (url: string, n: number) => Response) {
+  const seen: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    seen.push(url);
+    return answer(url, seen.length);
   }) as typeof fetch;
   restore.push(() => {
     globalThis.fetch = original;
@@ -73,18 +81,21 @@ function fakeServer(me: Session | null, other: { status: number; body: unknown }
 
 async function mount(me: Session | null, path: string, other?: { status: number; body: unknown }) {
   const seen = fakeServer(me, other);
+  return start(path, seen);
+}
+
+/** The production factory over a memory history; the fetch must already be faked. */
+async function start(path: string, seen: string[] = []) {
   const { createElement } = await import("react");
   const { act, render } = await import("@testing-library/react");
   const { RouterProvider, createMemoryHistory, createRoute } = await import("@tanstack/react-router");
-  const { createAppRouter } = await import("./router.tsx");
-  const { SessionProvider, createSessionStore, handleSignedOut } = await import("./session.tsx");
+  const { createPortalApp } = await import("./app.tsx");
+  const { SessionProvider } = await import("./session.tsx");
   const { setSignedOutHandler, teamApi } = await import("./api.ts");
 
-  const store = createSessionStore(() => teamApi.get<Session>("/me", { handle401: false }));
   const page = (p: string, text: string): RouteFactory => (root) =>
     createRoute({ getParentRoute: () => root, path: p, component: () => createElement("p", null, text) });
-  const router = createAppRouter({
-    store,
+  const { router, store } = createPortalApp({
     routes: [
       page("/join", "apply page"),
       page("/join/sent", "sent page"),
@@ -95,8 +106,9 @@ async function mount(me: Session | null, path: string, other?: { status: number;
     ],
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  const previous = setSignedOutHandler(() => handleSignedOut(store, (to) => router.navigate({ to })));
-  restore.push(() => setSignedOutHandler(previous));
+  restore.push(() => {
+    setSignedOutHandler(() => {});
+  });
   const view = render(createElement(SessionProvider, { store }, createElement(RouterProvider, { router })));
   // The guard asks /me, then the page opens: wait until the router has settled.
   await act(async () => {
@@ -140,6 +152,14 @@ test("a signed out person: / goes to apply, a private page goes to sign in, sign
   assert.equal(calls.store.get().status, "signedOut");
 });
 
+test("a signed out person who opens the apply page stays on it: the 401 of GET /me is an answer, not a sign out", async () => {
+  const { router, view, store, seen } = await mount(null, "/join");
+  assert.equal(router.state.location.pathname, "/join");
+  assert.ok(view.getByText("apply page"));
+  assert.equal(store.get().status, "signedOut");
+  assert.ok(seen.includes("/api/ss/team/me"), "GET /me was asked");
+});
+
 test("a 401 on a later call ends the session and lands on /sign-in", async () => {
   const { router, store, teamApi, act } = await mount(ME("active"), "/calls", {
     status: 401,
@@ -166,4 +186,45 @@ test("a 403 not_allowed on a call keeps the person where they are", async () => 
   });
   assert.equal(router.state.location.pathname, "/calls");
   assert.equal(store.get().status, "signedIn");
+});
+
+test("the person's language goes on the page as soon as the session says which", async () => {
+  const lang = () => dom.window.document.documentElement.lang;
+  dom.window.document.documentElement.lang = "";
+  await mount({ ...ME("active"), language: "fr" }, "/calls");
+  assert.equal(lang(), "fr");
+  dom.window.document.documentElement.lang = "";
+  await mount({ ...ME("active"), language: "xx" }, "/calls");
+  assert.equal(lang(), "en", "an unknown language is English");
+});
+
+test("a failed /me shows the load error with a retry, and the retry opens the page", async () => {
+  let failing = true;
+  const seen = fakeFetch(() =>
+    failing
+      ? new Response(JSON.stringify({ error: "internal" }), { status: 500 })
+      : new Response(JSON.stringify(ME("active")), { status: 200 }),
+  );
+  const { t } = await import("@signal-story/i18n");
+  const { fireEvent, waitFor } = await import("@testing-library/react");
+  const { view, router, store } = await start("/calls", seen);
+  assert.ok(view.getByText(t("entrepreneur.common.error.title")), "the error state is drawn, not a raw router error");
+  assert.equal(store.get().status, "unknown", "a server error is not 'signed out'");
+  assert.equal(view.queryByText("calls page"), null);
+  const askedBefore = seen.length;
+  failing = false;
+  fireEvent.click(view.getByRole("button", { name: t("entrepreneur.common.error.retry") }));
+  await waitFor(() => assert.ok(view.getByText("calls page")));
+  assert.equal(router.state.location.pathname, "/calls");
+  assert.ok(seen.length > askedBefore, "the retry asked /me again");
+});
+
+test("a page nobody drew shows the not found page, and its button goes to the person's page", async () => {
+  const { t } = await import("@signal-story/i18n");
+  const { fireEvent, waitFor } = await import("@testing-library/react");
+  const { view, router } = await mount(ME("active"), "/calls/nothing-here");
+  assert.ok(view.getByText(t("entrepreneur.common.notFound.title")), "not a blank page");
+  fireEvent.click(view.getByRole("button", { name: t("entrepreneur.common.notFound.home") }));
+  await waitFor(() => assert.equal(router.state.location.pathname, "/calls"));
+  await waitFor(() => assert.ok(view.getByText("calls page")));
 });

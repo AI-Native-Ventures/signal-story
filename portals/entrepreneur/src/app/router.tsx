@@ -4,6 +4,7 @@
 import { Outlet, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import type { AnyRoute, RouterHistory } from "@tanstack/react-router";
 import { redirectFor } from "./guards.ts";
+import { LoadError, NotFound } from "./pages.tsx";
 import type { SessionStore } from "./session.tsx";
 
 /** A screen's route, built under the root: `(root) => createRoute({ getParentRoute: () => root, path, component })`. */
@@ -45,8 +46,10 @@ export function createAppRouter({ store, routes, history }: AppRouterOptions) {
       const to = redirectFor(state.status === "signedIn" ? state.session.nextStep : null, location.pathname);
       if (to !== null && to !== location.pathname) throw redirect({ to, replace: true });
     },
+    // GET /me failed for a reason that is not "signed out" (a flaky network, a server error): say so and offer a retry.
+    errorComponent: LoadError,
     // A path nobody drew: the guard has already sent a person off pages that are not theirs; this is a typo inside theirs.
-    notFoundComponent: () => null,
+    notFoundComponent: NotFound,
   });
   // "/" has no page of its own: the guard above always redirects it (apply page, sign in, or the person's step).
   const index = createRoute({ getParentRoute: () => root, path: "/", component: () => null });

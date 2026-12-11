@@ -36,7 +36,7 @@ export function unescapeJs(text: string): string {
   });
 }
 
-async function buildPortal(): Promise<Built> {
+async function buildPortalOnce(): Promise<Built> {
   const result = await build({
     configFile: path.resolve(import.meta.dirname, "../../vite.config.ts"),
     logLevel: "silent",
@@ -66,6 +66,13 @@ async function buildPortal(): Promise<Built> {
     ),
   };
 }
+
+// One production build for every assertion below (a build is seconds of CI time): the tests only read the output.
+let built: Promise<Built> | undefined;
+const buildPortal = (): Promise<Built> => {
+  built ??= buildPortalOnce();
+  return built;
+};
 
 /** Every string leaf of a JSON file. */
 function leaves(file: string): string[] {
