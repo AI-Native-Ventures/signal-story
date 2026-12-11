@@ -1010,6 +1010,27 @@ BEGIN
         ALTER TABLE ss_stop_list ADD CONSTRAINT ss_stop_list_removal_needs_time
             CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL));
     END IF;
+    -- Migration 1130: an active stop list entry holds one canonical number (R160). The CHECK has
+    -- an OR between branches, so pgschema parses it away.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_stop_list_wa_id_check'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_stop_list'))
+    ) THEN
+        ALTER TABLE ss_stop_list ADD CONSTRAINT ss_stop_list_wa_id_check CHECK (
+            removed_at IS NOT NULL
+            OR wa_id ~ '^27[1-9][0-9]{8}$'
+            OR (wa_id ~ '^[1-9][0-9]{9,14}$' AND wa_id !~ '^27')
+        );
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_stop_list_wa_id_check'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_stop_list'))
+          AND pg_get_constraintdef(oid) LIKE '%27[1-9][0-9]{8}%'
+    ) THEN
+        RAISE EXCEPTION 'ss_stop_list_wa_id_check must be the canonical number CHECK after pgschema apply';
+    END IF;
     IF NOT EXISTS (
         SELECT 1 FROM pg_indexes
         WHERE schemaname = current_schema()

@@ -3846,7 +3846,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
 -- migration 1102
 CREATE TABLE ss_stop_list (
     id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    wa_id            TEXT        NOT NULL CHECK (wa_id ~ '^[0-9]{6,15}$'),
+    wa_id            TEXT        NOT NULL,
     business_id      UUID        REFERENCES ss_businesses (id),
     said             TEXT        NOT NULL DEFAULT '' CHECK (char_length(said) <= 1000),
     reason_kind      TEXT        NOT NULL
@@ -3864,7 +3864,13 @@ CREATE TABLE ss_stop_list (
     remove_reason    TEXT        CHECK (remove_reason IS NULL OR char_length(remove_reason) <= 500),
     -- Who removed an entry and why only mean something on a removed entry.
     CONSTRAINT ss_stop_list_removal_needs_time
-        CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL))
+        CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL)),
+    -- migration 1130: one canonical spelling (a full international number, digits only).
+    CONSTRAINT ss_stop_list_wa_id_check CHECK (
+        removed_at IS NOT NULL
+        OR wa_id ~ '^27[1-9][0-9]{8}$'
+        OR (wa_id ~ '^[1-9][0-9]{9,14}$' AND wa_id !~ '^27')
+    )
 );
 
 CREATE UNIQUE INDEX ss_stop_list_active_wa_id_idx ON ss_stop_list (wa_id) WHERE removed_at IS NULL;
@@ -3956,6 +3962,26 @@ BEGIN
 END
 $$;
 
+-- migration 1131
+CREATE FUNCTION ss_stop_list_flag_threads() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    UPDATE ss_threads t
+       SET flagged_by_stop = EXISTS (
+           SELECT 1 FROM ss_stop_list s
+            WHERE s.removed_at IS NULL
+              AND (s.business_id = t.business_id
+                   OR s.wa_id = (SELECT b.wa_id FROM ss_businesses b WHERE b.id = t.business_id)))
+     WHERE t.business_id IN (
+               SELECT NEW.business_id WHERE NEW.business_id IS NOT NULL
+               UNION
+               SELECT b.id FROM ss_businesses b WHERE b.wa_id = NEW.wa_id);
+    RETURN NULL;
+END
+$$;
+
 CREATE TRIGGER ss_stop_list_guard_removed_at
     BEFORE INSERT OR UPDATE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_removed_at();
@@ -3965,6 +3991,9 @@ CREATE TRIGGER ss_stop_list_guard_update
 CREATE TRIGGER ss_stop_list_write_through
     AFTER INSERT OR UPDATE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_stop_list_write_through();
+CREATE TRIGGER ss_stop_list_flag_threads
+    AFTER INSERT OR UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_flag_threads();
 CREATE TRIGGER ss_stop_list_never_deleted_rows
     BEFORE DELETE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('the stop list is never deleted from: set removed_at');
@@ -4097,6 +4126,9 @@ CREATE TABLE ss_daily_list_items (
 
 CREATE INDEX ss_daily_list_items_queued_idx ON ss_daily_list_items (list_id, position) WHERE state = 'queued';
 CREATE INDEX ss_daily_list_items_business_idx ON ss_daily_list_items (business_id);
+-- migration 1132
+CREATE INDEX ss_daily_list_items_held_idx
+    ON ss_daily_list_items (list_id) WHERE state = 'held_by_stop';
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_daily_lists',      'Signal Story single community: the day''s list of offers'),
@@ -4112,6 +4144,8 @@ CREATE TABLE ss_threads (
     needs_you             BOOLEAN     NOT NULL DEFAULT false,
     flagged_by_stop       BOOLEAN     NOT NULL DEFAULT false,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_heard_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    with_entrepreneur     BOOLEAN     NOT NULL DEFAULT false,
     -- One thread per business.
     CONSTRAINT ss_threads_business_unique UNIQUE (business_id)
 );
@@ -4194,6 +4228,19 @@ BEGIN
     RETURN changed;
 END
 $$;
+
+-- migration 1140
+CREATE INDEX ss_threads_with_entrepreneur_idx
+    ON ss_threads (last_message_at DESC, id DESC) WHERE with_entrepreneur AND NOT needs_you;
+CREATE INDEX ss_threads_open_idx
+    ON ss_threads (last_message_at DESC, id DESC, last_heard_at)
+    WHERE NOT needs_you AND NOT with_entrepreneur;
+CREATE UNIQUE INDEX ss_messages_whatsapp_message_idx
+    ON ss_messages (whatsapp_message_id) WHERE whatsapp_message_id IS NOT NULL;
+CREATE UNIQUE INDEX ss_messages_nostr_event_idx
+    ON ss_messages (nostr_event_id) WHERE nostr_event_id IS NOT NULL;
+CREATE INDEX ss_thread_participants_active_idx
+    ON ss_thread_participants (participant_kind, participant_id) WHERE removed_at IS NULL;
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),

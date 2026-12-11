@@ -37,6 +37,11 @@ pub mod jobs_allowlist;
 pub mod leads;
 /// The logo proxy: `GET /api/ss/logo?domain=`, the only way a screen gets a logo.
 pub mod logo;
+/// The messages index: every message the sender sends and the inbound adapter receives, once.
+pub mod messages_index;
+/// The contract name of [`messages_index`]: the sender and the inbound adapter call
+/// `messages::index_in_tx` (tasks T27 and T28).
+pub use messages_index as messages;
 /// Phase 2 settings read from the environment (the Outscraper and Logo.dev base addresses).
 pub mod p2_config;
 /// Phase 3, preview to payment: the registry of its routes and background workers.
@@ -54,12 +59,20 @@ pub mod roster;
 pub mod session;
 /// Typed, versioned settings: read, change (with an activity line) and the HTTP routes.
 pub mod settings;
+/// The Sending numbers and Messages settings screens: window, gap, numbers, stop words.
+pub mod settings_messaging;
 /// Rechecks an open socket's device row so a signed-out device loses its socket within 30 seconds.
 pub mod socket_guard;
+/// The stop list: the numbers we never message, one list for every path (ruling R8).
+pub mod stop_list;
+/// The one canonical spelling of a stop list number (ruling R160).
+pub mod stop_number;
 /// Test-only endpoints (`SS_TEST_ENDPOINTS=1`, only with `SS_ENV=dev`): the mail the relay would have sent.
 pub mod test_endpoints;
 /// Test mode (agents work, nothing leaves) and the test clock (dev and canary only).
 pub mod testmode;
+/// Threads and the Messages API: one conversation per business, who may see it, and the four tabs.
+pub mod threads;
 
 #[cfg(test)]
 mod activity_postgres_tests;
@@ -94,8 +107,26 @@ pub(crate) mod perf_bar;
 #[cfg(test)]
 mod pipeline_postgres_tests;
 #[cfg(test)]
+mod settings_messaging_colony_postgres_tests;
+#[cfg(test)]
+mod settings_messaging_postgres_tests;
+#[cfg(test)]
+mod settings_messaging_scale_postgres_tests;
+#[cfg(test)]
 mod settings_postgres_tests;
+#[cfg(test)]
+mod stop_list_number_postgres_tests;
+#[cfg(test)]
+mod stop_list_postgres_tests;
+#[cfg(test)]
+mod stop_list_scale_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]
 mod testmode_postgres_tests;
+#[cfg(test)]
+mod threads_participants_postgres_tests;
+#[cfg(test)]
+mod threads_postgres_tests;
+#[cfg(test)]
+mod threads_scale_postgres_tests;

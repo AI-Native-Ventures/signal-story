@@ -41,7 +41,7 @@ pub const VIEW_ACTIVITY: Permission = Permission::ConnectAccountsInviteAdmins;
 
 /// Every action a Phase 1 line may carry. [`record`] refuses any other name, so a typo in a
 /// caller cannot create a line nobody can filter for. A later phase adds its actions here.
-pub const ACTIONS: [&str; 28] = [
+pub const ACTIONS: [&str; 31] = [
     "admin.link_requested",
     "admin.signed_in",
     "admin.signed_out",
@@ -71,6 +71,9 @@ pub const ACTIONS: [&str; 28] = [
     "agent.instructions_changed",
     "lead.added",
     "pipeline.card_moved",
+    "stop_list.added",
+    "stop_list.exported",
+    "stop_list.removed",
 ];
 
 /// Who did it.
@@ -596,7 +599,7 @@ mod tests {
         let mut names = ACTIONS.to_vec();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 28);
+        assert_eq!(names.len(), 31);
         // The column is VARCHAR(64).
         assert!(ACTIONS.iter().all(|a| a.len() <= 64));
     }

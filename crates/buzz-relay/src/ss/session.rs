@@ -191,6 +191,18 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                     auth.pool.clone(),
                     Arc::new(buzz_core::ss::clock::SystemClock),
                 ))
+                .merge(super::settings_messaging::router(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
+                .merge(super::stop_list::router(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
+                .merge(super::threads::router(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
                 .merge(super::p6::routes(
                     auth.pool.clone(),
                     &super::p6::Wiring::from_invites_clock(Arc::clone(&auth.clock)),
