@@ -623,6 +623,8 @@ mod postgres_tests {
             "ss_preview_change_asks",
             "ss_website_outbox",
             "ss_counters",
+            "ss_agent_placements",
+            "ss_computer_presence",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());

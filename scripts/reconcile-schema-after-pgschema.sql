@@ -1582,3 +1582,35 @@ BEGIN
         RAISE EXCEPTION 'the four Phase 6 language and agent rules tables must be operator-global after pgschema apply';
     END IF;
 END $$;
+
+-- Laptop takeover (migration 1206): pgschema does not run seed DML and does not carry REVOKEs.
+-- State the end state the migration leaves, and assert it (idempotent).
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_placements',  'Signal Story is a single community; which computer runs the seven agents, with its generation'),
+    ('ss_computer_presence', 'Signal Story is a single community; how long each computer has been online without a gap')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ss_agent_placements, ss_computer_presence TO ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_agent_placements FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_computer_presence FROM ss_app;
+        IF NOT has_table_privilege('ss_app', 'public.ss_agent_placements', 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.ss_agent_placements', 'INSERT')
+           OR has_table_privilege('ss_app', 'public.ss_agent_placements', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_placements', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_placements', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_agent_placements must be read and insert only for ss_app after pgschema apply';
+        END IF;
+        IF NOT has_table_privilege('ss_app', 'public.ss_computer_presence', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_computer_presence', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_computer_presence', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_computer_presence must give ss_app select, insert and update only after pgschema apply';
+        END IF;
+    END IF;
+    IF (SELECT count(*) FROM _operator_global_tables
+        WHERE table_name IN ('ss_agent_placements', 'ss_computer_presence')) <> 2 THEN
+        RAISE EXCEPTION 'the takeover tables must be in the operator-global list after pgschema apply';
+    END IF;
+END $$;

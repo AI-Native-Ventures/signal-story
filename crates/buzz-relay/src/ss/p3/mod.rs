@@ -33,6 +33,8 @@ pub mod portal;
 pub mod ports;
 /// Previews: the states, the links, the store and `start`.
 pub mod previews;
+/// Laptop takeover: placements, the generation fence and the takeover tick.
+pub mod takeover;
 /// Test-only routes (`SS_TEST_ENDPOINTS=1`) and, in tests, seeders for the Phase 3 tables.
 pub mod test_support;
 /// Websites: the publishing outbox (later tasks add the slug, commit and publish workers).
@@ -102,7 +104,7 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
 
 /// Every Phase 3 background job. Each task adds one line.
 pub fn workers() -> Vec<Worker> {
-    vec![notices::worker()]
+    vec![notices::worker(), takeover::scheduler::worker()]
 }
 
 #[cfg(test)]
