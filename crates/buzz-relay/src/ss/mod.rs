@@ -62,6 +62,8 @@ mod p2_seed;
 #[cfg(test)]
 mod p4_schema_postgres_tests;
 #[cfg(test)]
+pub(crate) mod perf_bar;
+#[cfg(test)]
 mod settings_postgres_tests;
 #[cfg(test)]
 pub(crate) mod test_support;

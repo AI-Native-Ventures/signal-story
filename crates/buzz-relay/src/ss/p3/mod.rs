@@ -22,6 +22,8 @@ use sqlx::PgPool;
 use super::session::SsAuth;
 use crate::state::AppState;
 
+/// The notices ledger, scheduler and open tracking.
+pub mod notices;
 /// The owner portal: its host, static app and live events.
 pub mod portal;
 
@@ -75,12 +77,16 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
             Some(state.config.redis_url.clone()),
         )));
     }
+    // Notice links: the app page at /n/{token} and the open mark. Portal host only.
+    if let Some(open) = notices::open_routes(&state.config.ss, state.db.ss_writer_pool().clone()) {
+        routes = routes.merge(open);
+    }
     routes
 }
 
 /// Every Phase 3 background job. Each task adds one line.
 pub fn workers() -> Vec<Worker> {
-    Vec::new()
+    vec![notices::worker()]
 }
 
 #[cfg(test)]

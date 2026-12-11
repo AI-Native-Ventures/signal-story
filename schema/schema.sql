@@ -4983,3 +4983,76 @@ CREATE INDEX ss_client_notes_person_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_entrepreneur_alerts', 'Signal Story single community: what the portal tells an entrepreneur'),
     ('ss_client_notes',        'Signal Story single community: an entrepreneur''s notes on a client');
+
+-- Signal Story Phase 3 (migration 1205): the notices ledger. The REVOKE of DELETE and TRUNCATE
+-- from ss_app is in scripts/reconcile-schema-after-pgschema.sql.
+CREATE TABLE ss_notices (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    person_key       TEXT        NOT NULL CHECK (person_key ~ '^[0-9]{6,15}$'),
+    business_id      UUID,
+    kind             TEXT        NOT NULL CHECK (char_length(kind) BETWEEN 1 AND 64),
+    vars             JSONB       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(vars) = 'array'),
+    supersede_key    TEXT        NOT NULL CHECK (char_length(supersede_key) BETWEEN 1 AND 200),
+    state            TEXT        NOT NULL DEFAULT 'pending'
+                     CHECK (state IN ('pending', 'deferred', 'sending', 'sent', 'skipped', 'failed')),
+    send_after       TIMESTAMPTZ NOT NULL,
+    attempts         INTEGER     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    claimed_at       TIMESTAMPTZ,
+    sent_at          TIMESTAMPTZ,
+    opened_at        TIMESTAMPTZ,
+    skip_reason      TEXT        CHECK (char_length(skip_reason) BETWEEN 1 AND 64),
+    defer_reason     TEXT        CHECK (char_length(defer_reason) BETWEEN 1 AND 64),
+    last_error       TEXT        CHECK (char_length(last_error) <= 500),
+    link_token_hash  BYTEA       CHECK (octet_length(link_token_hash) = 32),
+    provider_ref     TEXT        CHECK (char_length(provider_ref) <= 200),
+    indexed_at       TIMESTAMPTZ,
+    -- Times the Messages thread could not be told about this sent notice; at 10 it is left alone.
+    -- Each miss waits twice as long as the last (next_index_at), so the ten tries span 8 hours.
+    index_attempts   INTEGER     NOT NULL DEFAULT 0 CHECK (index_attempts >= 0),
+    next_index_at    TIMESTAMPTZ,
+    -- Times the facts source had no answer for this notice (or none at all); at 20 it fails
+    -- visibly as facts_unavailable. The claim takes the fewest misses first.
+    facts_misses     INTEGER     NOT NULL DEFAULT 0 CHECK (facts_misses >= 0),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A skipped or failed notice says why, and nothing else carries a skip reason.
+    CONSTRAINT ss_notices_skip_has_reason
+        CHECK ((state IN ('skipped', 'failed')) = (skip_reason IS NOT NULL)),
+    -- A notice has a sent time exactly when it was sent.
+    CONSTRAINT ss_notices_sent_is_dated CHECK ((state = 'sent') = (sent_at IS NOT NULL))
+);
+
+-- One notice per person, kind and subject: enqueueing again finds this row.
+CREATE UNIQUE INDEX ss_notices_subject_idx ON ss_notices (person_key, kind, supersede_key);
+-- What the scheduler claims: not sent yet, soonest first. The facts source has never missed these.
+CREATE INDEX ss_notices_due_idx ON ss_notices (send_after, id)
+    WHERE state IN ('pending', 'deferred') AND facts_misses = 0;
+-- The notices the facts source missed at least once, fewest misses first, then soonest. A small set
+-- (the rows of an outage and the odd poison notice), claimed after the others; the claim reads it
+-- in index order, so a large backlog is never sorted.
+CREATE INDEX ss_notices_missed_idx ON ss_notices (facts_misses, send_after, id)
+    WHERE state IN ('pending', 'deferred') AND facts_misses > 0;
+-- A tick's history: what each person was sent in the last two days.
+CREATE INDEX ss_notices_person_sent_idx ON ss_notices (person_key, sent_at DESC) WHERE state = 'sent';
+-- The open link.
+CREATE UNIQUE INDEX ss_notices_token_idx ON ss_notices (link_token_hash) WHERE link_token_hash IS NOT NULL;
+-- Rows a crashed tick left claimed.
+CREATE INDEX ss_notices_sending_idx ON ss_notices (claimed_at) WHERE state = 'sending';
+-- Sent notices the Messages thread has not been told about yet.
+CREATE INDEX ss_notices_unindexed_idx ON ss_notices (index_attempts, sent_at, id)
+    WHERE state = 'sent' AND indexed_at IS NULL AND index_attempts < 10;
+-- One business's notice lines, newest first, keyset.
+CREATE INDEX ss_notices_business_idx
+    ON ss_notices (business_id, created_at DESC, id DESC) WHERE business_id IS NOT NULL;
+
+-- How many scheduler ticks in a row the facts source failed as a whole (see migration 1205). The
+-- REVOKE of DELETE and TRUNCATE from ss_app is in scripts/reconcile-schema-after-pgschema.sql.
+CREATE TABLE ss_notice_facts_health (
+    id            BOOLEAN     PRIMARY KEY DEFAULT true CHECK (id),
+    failed_ticks  INTEGER     NOT NULL DEFAULT 0 CHECK (failed_ticks >= 0),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened'),
+    ('ss_notice_facts_health', 'Signal Story single community: how many scheduler ticks in a row the facts source failed');

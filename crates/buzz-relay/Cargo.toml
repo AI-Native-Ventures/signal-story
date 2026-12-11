@@ -18,6 +18,7 @@ path = "src/main.rs"
 [dependencies]
 buzz-core = { workspace = true }
 buzz-db = { workspace = true }
+ss-notices = { path = "../ss-notices" }
 ss-p6-rules = { path = "../ss-p6-rules" }
 buzz-datastore-tracing = { workspace = true }
 buzz-deletion = { workspace = true }

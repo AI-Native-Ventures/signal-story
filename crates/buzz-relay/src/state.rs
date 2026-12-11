@@ -1574,6 +1574,20 @@ pub(crate) mod tests {
         build_test_state(config, pool).await
     }
 
+    /// [`test_state_with_database_pool`] with the configuration edited first, so a test can turn a
+    /// configured feature on (for example the portal host) and mount the real routes.
+    pub(crate) async fn test_state_with_database_pool_and_config(
+        pool: sqlx::PgPool,
+        edit: impl FnOnce(&mut crate::config::Config),
+    ) -> Arc<AppState> {
+        let mut config = crate::config::Config::from_env().expect("default config loads");
+        config.require_relay_membership = false;
+        config.redis_url = "redis://127.0.0.1:1".to_string();
+        config.read_database_url = None;
+        edit(&mut config);
+        build_test_state(config, pool).await
+    }
+
     async fn build_test_state(config: crate::config::Config, pool: sqlx::PgPool) -> Arc<AppState> {
         build_test_state_with(config, pool, |_| {}).await
     }

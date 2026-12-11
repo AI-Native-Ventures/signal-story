@@ -105,6 +105,18 @@ pub enum Decision {
     Skip(SkipReason),
 }
 
+/// Why a notice was deferred. Returned with the answer by [`decide_with_why`], so a caller that
+/// stores the reason never re-derives it from the same inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeferWhy {
+    /// The daily cap is reached and this critical notice waits for the next morning.
+    DailyCap,
+    /// An earlier notice is unopened and younger than the gap.
+    WaitingForEarlier,
+    /// The time it may go falls inside quiet hours.
+    QuietHours,
+}
+
 /// Decide whether a notice may go now, later, or never.
 ///
 /// Order of the checks:
@@ -123,15 +135,21 @@ pub enum Decision {
 /// 4. Otherwise the notice waits while an earlier unopened notice is younger
 ///    than `second_after_minutes`, and never goes inside quiet hours.
 pub fn decide(rules: &NoticeRules, ctx: &Ctx) -> Decision {
+    decide_with_why(rules, ctx).0
+}
+
+/// [`decide`], and for a deferral the reason that made it wait. The reason is `Some` exactly when
+/// the decision is [`Decision::DeferUntil`].
+pub fn decide_with_why(rules: &NoticeRules, ctx: &Ctx) -> (Decision, Option<DeferWhy>) {
     if ctx.kind == NoticeKind::SignInCode {
         // Exemptions: stop list, quiet hours, daily cap, consent (see above).
         if ctx.test_mode {
-            return Decision::Skip(SkipReason::TestMode);
+            return (Decision::Skip(SkipReason::TestMode), None);
         }
         if !ctx.template_approved {
-            return Decision::Skip(SkipReason::TemplateNotApproved);
+            return (Decision::Skip(SkipReason::TemplateNotApproved), None);
         }
-        return Decision::SendNow;
+        return (Decision::SendNow, None);
     }
 
     // Codes never count toward the cap or the gap for real notices.
@@ -142,28 +160,31 @@ pub fn decide(rules: &NoticeRules, ctx: &Ctx) -> Decision {
     };
 
     if ctx.on_stop_list {
-        return Decision::Skip(SkipReason::StopList);
+        return (Decision::Skip(SkipReason::StopList), None);
     }
     if !ctx.consent {
-        return Decision::Skip(SkipReason::NoConsent);
+        return (Decision::Skip(SkipReason::NoConsent), None);
     }
     if ctx.test_mode {
-        return Decision::Skip(SkipReason::TestMode);
+        return (Decision::Skip(SkipReason::TestMode), None);
     }
     if !ctx.template_approved {
-        return Decision::Skip(SkipReason::TemplateNotApproved);
+        return (Decision::Skip(SkipReason::TemplateNotApproved), None);
     }
     if ctx.already_seen {
-        return Decision::Skip(SkipReason::AlreadySeen);
+        return (Decision::Skip(SkipReason::AlreadySeen), None);
     }
 
     let today = local_date(ctx.now);
     let sent_today = earlier().filter(|s| local_date(s.at) == today).count();
     if u32::try_from(sent_today).map_or(true, |n| n >= rules.max_per_day) {
         return if ctx.kind.is_critical() {
-            Decision::DeferUntil(tomorrow_at(ctx.now, rules.quiet_to))
+            (
+                Decision::DeferUntil(tomorrow_at(ctx.now, rules.quiet_to)),
+                Some(DeferWhy::DailyCap),
+            )
         } else {
-            Decision::Skip(SkipReason::DailyCap)
+            (Decision::Skip(SkipReason::DailyCap), None)
         };
     }
 
@@ -178,13 +199,15 @@ pub fn decide(rules: &NoticeRules, ctx: &Ctx) -> Decision {
         }
     }
 
+    let mut why = DeferWhy::WaitingForEarlier;
     if in_quiet_hours(earliest, rules.quiet_from, rules.quiet_to) {
         earliest = next_quiet_end(earliest, rules.quiet_to);
+        why = DeferWhy::QuietHours;
     }
 
     if earliest <= ctx.now {
-        Decision::SendNow
+        (Decision::SendNow, None)
     } else {
-        Decision::DeferUntil(earliest)
+        (Decision::DeferUntil(earliest), Some(why))
     }
 }

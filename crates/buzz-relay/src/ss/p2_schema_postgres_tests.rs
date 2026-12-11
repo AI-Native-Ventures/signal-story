@@ -1455,10 +1455,13 @@ async fn p2_schema_seed_leads_500k_in_under_60_seconds() {
     let stats = t.seed_leads(500_000).await;
     eprintln!("seed_leads(500000): {:?}", stats.elapsed);
     assert_eq!(stats.rows, 500_000);
+    let bar_ms = crate::ss::perf_bar::time_bar_ms(60_000.0);
+    eprintln!("seed_leads(500000): effective bar {:.0} s", bar_ms / 1000.0);
     assert!(
-        stats.elapsed.as_secs() < 60,
-        "seeding 500,000 leads took {:?}",
-        stats.elapsed
+        stats.elapsed.as_secs_f64() * 1000.0 < bar_ms,
+        "seeding 500,000 leads took {:?}, bar {:.0} s",
+        stats.elapsed,
+        bar_ms / 1000.0
     );
     assert_eq!(
         count(&t.owner, "SELECT count(*) FROM ss_businesses").await,

@@ -15,7 +15,7 @@ pub mod hours;
 pub mod phone;
 pub mod templates;
 
-pub use decide::{decide, Ctx, Decision, NoticeRules, Sent, SkipReason};
+pub use decide::{decide, decide_with_why, Ctx, Decision, DeferWhy, NoticeRules, Sent, SkipReason};
 pub use phone::{normalise_za_cell, PhoneError};
 pub use templates::{template_for, TemplateDef, TEMPLATES};
 
