@@ -514,6 +514,49 @@
         "withoutPerson": "Finished without a person"
       }
     },
+    "agentsControl": {
+      "atCap": {
+        "agent": "The agent",
+        "continue": "Keeps going",
+        "pause": "Pauses and tells me",
+        "percent": "%",
+        "title": "At a cap",
+        "warn": "Warn me at"
+      },
+      "errors": {
+        "numbersOnly": "Use numbers only"
+      },
+      "fails": {
+        "needsPerson": "Put it in Needs a person",
+        "retry": "Try again",
+        "skip": "Skip it",
+        "then": "Then",
+        "times": "times",
+        "title": "When an agent fails",
+        "whatsapp": "Tell me on WhatsApp"
+      },
+      "table": {
+        "agent": "Agent",
+        "canDo": "Can do",
+        "capLabel": "{name}: jobs a day",
+        "doneToday": "Done today",
+        "label": "Agent budgets and schedules",
+        "on": "On",
+        "runsOn": "Runs on",
+        "switch": "{name} on or off",
+        "unit": "jobs a day",
+        "works": "Works"
+      },
+      "tiles": {
+        "capped": "Stopped at a cap this month",
+        "jobsMonth": "Jobs this month",
+        "jobsToday": "Jobs today",
+        "ofAllowed": "Of {allowed} allowed",
+        "perClient": "Jobs for each client",
+        "perDay": "{count} a day"
+      },
+      "title": "Agents"
+    },
     "agentsOverview": {
       "chip": {
         "done": "Done",
