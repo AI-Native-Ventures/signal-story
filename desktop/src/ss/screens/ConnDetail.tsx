@@ -123,6 +123,8 @@ export function problemText(code: string | undefined): string {
     "not_configured",
     "live_merchant_on_canary",
     "signature_rejected",
+    "no_home_computer",
+    "database_error",
   ];
   return code !== undefined && known.includes(code)
     ? t(`connDetail.problem.${code}`)

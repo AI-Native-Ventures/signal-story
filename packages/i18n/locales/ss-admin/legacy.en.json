@@ -3319,6 +3319,8 @@
       "not_configured": "This account is not set up on the server yet. Ask support.",
       "live_merchant_on_canary": "A live payment account is set on a test server. Ask support.",
       "signature_rejected": "PayFast turned the request away. Check the account details.",
+      "no_home_computer": "No computer has the agents yet. Choose a home computer for them.",
+      "database_error": "The check could not read its records. It will be tried again.",
       "other": "The last check did not pass."
     },
     "note": {
