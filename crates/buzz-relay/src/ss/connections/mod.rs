@@ -31,6 +31,7 @@
 //! the due-scan reads the `ss_connections_check_due` partial index, an outcome is one row lock and
 //! one update.
 
+pub mod ai_account;
 pub mod cloudflare;
 pub mod email;
 pub mod github;
@@ -42,6 +43,8 @@ pub mod probe;
 pub mod scheduler;
 pub mod whatsapp;
 
+#[cfg(test)]
+mod ai_account_postgres_tests;
 #[cfg(test)]
 mod connect_postgres_tests;
 #[cfg(test)]
@@ -191,14 +194,27 @@ impl ConnectionsState {
             Arc::new(production_checks(state)),
         )
     }
+
+    /// A state with only the checks that read nothing but the database (the AI account reads what
+    /// the Mac reported), for tests that have a pool but no `AppState`.
+    #[cfg(test)]
+    pub fn with_database_checks(pool: PgPool, kek: Option<Arc<Zeroizing<[u8; 32]>>>) -> Arc<Self> {
+        let checks = database_checks(&pool);
+        Self::new(pool, kek, Arc::new(checks))
+    }
 }
 
-/// The checks the deployed relay runs: one for each account that has an adapter (Cloudflare, e-mail,
-/// GitHub, Logo.dev, Outscraper, PayFast, WhatsApp). An account with no check here is saved but never
-/// checked (the framework reports `no_check_yet` for it).
+/// The checks that read nothing but the database: the AI account reads what the Mac reported.
+fn database_checks(pool: &PgPool) -> Checks {
+    Checks::new().with(Arc::new(ai_account::AiAccountCheck::new(pool.clone())))
+}
+
+/// The checks the deployed relay runs: one for each account that has an adapter (the AI account,
+/// Cloudflare, e-mail, GitHub, Logo.dev, Outscraper, PayFast, WhatsApp). An account with no check
+/// here is saved but never checked (the framework reports `no_check_yet` for it).
 pub fn production_checks(state: &crate::state::AppState) -> Checks {
     let pool = state.db.ss_writer_pool().clone();
-    Checks::new()
+    database_checks(&pool)
         .with(cloudflare::CloudflareCheck::from_env())
         .with(email::EmailSendingCheck::from_pool(
             pool.clone(),
@@ -831,6 +847,15 @@ fn db_error(e: impl std::fmt::Display) -> ApiError {
     ApiError::internal()
 }
 
+/// The AI account is measured on the Mac (see [`ai_account`]): there is nothing to paste.
+fn ai_account_has_no_key() -> ApiError {
+    ApiError {
+        status: StatusCode::CONFLICT,
+        code: "checked_on_the_mac",
+        message: "The AI account is checked on the Mac. Sign in to Claude Code or Codex there.",
+    }
+}
+
 fn save_error(e: SaveError) -> ApiError {
     match e {
         SaveError::Key(KeyError::NoKek) => ApiError {
@@ -930,6 +955,9 @@ async fn save_route(
     // Who you are, then what you may touch, only then what you sent.
     require(&me, PERMISSION)?;
     let kind = parse_kind(&kind)?;
+    if kind == ConnectionKind::AiAccount {
+        return Err(ai_account_has_no_key());
+    }
     // The parse error is not shown or logged: serde's messages can quote the value.
     let body: SaveBody = serde_json::from_slice(&body).map_err(|_| {
         ApiError::bad_request(

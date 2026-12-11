@@ -51,6 +51,8 @@ pub enum Mode {
     /// No key here: Colony holds the account's tokens and `config.connection_id` names its connection
     /// (WhatsApp Business). The badge reads "Connected" like a keyed account.
     LinkedToColony,
+    /// Measured on the Mac, with no key (the AI account: the agents' home computer reports it).
+    OnTheMac,
 }
 
 impl Mode {
@@ -61,6 +63,7 @@ impl Mode {
             Mode::SharedWithColony => "shared_with_colony",
             Mode::ByBrowser => "by_browser",
             Mode::LinkedToColony => "linked_to_colony",
+            Mode::OnTheMac => "on_the_mac",
         }
     }
 }
@@ -143,6 +146,7 @@ impl ConnectionKind {
         match self {
             ConnectionKind::Payfast => Mode::SharedWithColony,
             ConnectionKind::WhatsappBusiness => Mode::LinkedToColony,
+            ConnectionKind::AiAccount => Mode::OnTheMac,
             ConnectionKind::FacebookInstagram | ConnectionKind::GoogleBusinessProfile => {
                 Mode::ByBrowser
             }
@@ -233,6 +237,8 @@ mod tests {
             Mode::LinkedToColony
         );
         assert_eq!(Mode::LinkedToColony.as_str(), "linked_to_colony");
+        assert_eq!(ConnectionKind::AiAccount.mode(), Mode::OnTheMac);
+        assert_eq!(Mode::OnTheMac.as_str(), "on_the_mac");
     }
 
     #[test]

@@ -347,7 +347,9 @@ async fn heartbeat(
              ON CONFLICT (computer_id) DO UPDATE \
                 SET runner = EXCLUDED.runner, signed_in = EXCLUDED.signed_in, \
                     test_ok = EXCLUDED.test_ok, checked_at = EXCLUDED.checked_at, \
-                    detail = EXCLUDED.detail",
+                    detail = EXCLUDED.detail \
+                WHERE ss_computer_ai_status.checked_at < EXCLUDED.checked_at \
+                   OR ss_computer_ai_status.checked_at > now() + make_interval(secs => $7)",
         )
         .bind(id)
         .bind(ai.runner)
@@ -355,8 +357,16 @@ async fn heartbeat(
         .bind(ai.test_ok)
         .bind(ai.checked_at)
         .bind(ai.detail)
+        // A stored report dated further ahead than the judge tolerates (a Mac clock set ahead) is
+        // replaced by whatever arrives next, so it cannot block the correct reports after it.
+        .bind(super::connections::ai_account::CLOCK_AHEAD_SECONDS)
         .execute(&mut *tx)
         .await?;
+        // Only a newer result replaces the stored one (the WHERE above), so a delayed or replayed
+        // older heartbeat cannot put an old passing report over a newer failing one. The exception
+        // is a stored result dated ahead of the clock beyond the tolerance, which anything replaces.
+        // The first report from a home computer starts the AI account's checks.
+        super::connections::ai_account::wake(&mut tx).await?;
     }
     // The computer is back: its offline alert (if one is open) is cleared.
     clear_offline_alert(&mut tx, id).await?;
