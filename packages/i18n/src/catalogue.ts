@@ -1,13 +1,14 @@
 // Builds the string catalogue t() reads: the shared locales/en.json (the library's own strings, both surfaces) plus one file per screen.
 //
-//   locales/ss-client/<file>.en.json  ->  keys under  client.<file>
-//   locales/ss-admin/<file>.en.json   ->  keys under  admin.<file>
+//   locales/ss-client/<file>.en.json        ->  keys under  client.<file>
+//   locales/ss-entrepreneur/<file>.en.json  ->  keys under  entrepreneur.<file>
+//   locales/ss-admin/<file>.en.json         ->  keys under  admin.<file>
 //
 // A screen task adds ONE new file and never edits a shared JSON, so two screens never conflict. The rules are strict,
 // because they hold for every screen from here on, and the failure is at load time (the app or the harness does not
 // start, the test fails), never a blank label on a screen:
 //   - the file name is lower case letters, digits and hyphens, then `.en.json` (English only until Phase 6);
-//   - the folder is ss-client or ss-admin;
+//   - the folder is ss-client, ss-entrepreneur or ss-admin;
 //   - two files with the same prefix (also when they differ only by letter case, or when en.json already owns the
 //     prefix) fail with `duplicate locale file: <prefix>`;
 //   - the file is a JSON object whose leaves are all strings;
@@ -19,8 +20,16 @@ export type LocaleFile = {
   json: unknown;
 };
 
-const FOLDERS: Readonly<Record<string, string>> = { "ss-client": "client", "ss-admin": "admin" };
-const FOLDERS_BY_PREFIX: Readonly<Record<string, string>> = { client: "ss-client", admin: "ss-admin" };
+const FOLDERS: Readonly<Record<string, string>> = {
+  "ss-client": "client",
+  "ss-entrepreneur": "entrepreneur",
+  "ss-admin": "admin",
+};
+const FOLDERS_BY_PREFIX: Readonly<Record<string, string>> = {
+  client: "ss-client",
+  entrepreneur: "ss-entrepreneur",
+  admin: "ss-admin",
+};
 /**
  * Two files in ss-admin do not get a prefix; their keys go to the catalogue root, names unchanged. Only the ss-admin
  * condition loads them, so the client portal bundle never holds them.
@@ -89,7 +98,7 @@ export function buildCatalogue(base: unknown, files: readonly LocaleFile[]): Rec
     const match = FILE_NAME.exec(name);
     if (slash < 0 || !match) {
       throw new Error(
-        `bad locale file name: ${file.path} (use ss-client/<name>.en.json or ss-admin/<name>.en.json, lower case letters, digits and hyphens)`,
+        `bad locale file name: ${file.path} (use ss-client/<name>.en.json, ss-entrepreneur/<name>.en.json or ss-admin/<name>.en.json, lower case letters, digits and hyphens)`,
       );
     }
     const prefix = Object.hasOwn(FOLDERS, folder) ? FOLDERS[folder] : undefined;

@@ -2,7 +2,7 @@
 
 Every UI string goes through `t("key")`. English only until Phase 6.
 
-In short: client portal strings are in `locales/ss-client/<screen>.en.json` (`client.<screen>.*`), admin screen strings in `locales/ss-admin/<screen>.en.json` (`admin.<screen>.*`) or, for the older desktop screens, `ss-admin/legacy.en.json`, admin-only library strings in `ss-admin/library.en.json`, and only keys a client-facing library component reads in `locales/en.json`; `client.*` is reserved for the client portal.
+In short: client portal strings are in `locales/ss-client/<screen>.en.json` (`client.<screen>.*`), entrepreneur portal strings in `locales/ss-entrepreneur/<screen>.en.json` (`entrepreneur.<screen>.*`), admin screen strings in `locales/ss-admin/<screen>.en.json` (`admin.<screen>.*`) or, for the older desktop screens, `ss-admin/legacy.en.json`, admin-only library strings in `ss-admin/library.en.json`, and only keys a client-facing library component reads in `locales/en.json`; `client.*` is reserved for the client portal and `entrepreneur.*` for the entrepreneur portal.
 
 ## Where strings live
 
@@ -12,6 +12,7 @@ In short: client portal strings are in `locales/ss-client/<screen>.en.json` (`cl
 | `locales/ss-admin/library.en.json` | the keys of library components only the admin portal draws (`shells.adminNav`, `shells.settingsLayout`, `lists.breadcrumb`, `lists.channels`, `lists.message`, `frames.browser`, `status.agents`, `status.audio`, and the connection and computer badges `status.connected`, `notConnected`, `checking`, `online`, `offline`, `standingBy`), same key names, merged key by key into the shared groups. Loaded only by the desktop (and the gallery) |
 | `locales/ss-admin/legacy.en.json` | the keys of the first desktop screens (`discovery.*`, `addLead.*`, `signIn.*`, ...), names unchanged, at the top level. Loaded only by the desktop. A screen that moves to its own file takes its keys out of this one |
 | `locales/ss-client/<file>.en.json` | `client.<file>.*` (the client portal) |
+| `locales/ss-entrepreneur/<file>.en.json` | `entrepreneur.<file>.*` (the entrepreneur portal) |
 | `locales/ss-admin/<file>.en.json` | `admin.<file>.*` (the admin app). Example: `ss-admin/client.en.json` is `admin.client.*`, the admin Client screen (a top-level `client` key is reserved for the client portal, so that screen cannot keep it in `legacy.en.json`) |
 
 **A screen task adds one new file and never edits a shared JSON**, so two screens never conflict.
@@ -20,7 +21,7 @@ Example: `locales/ss-client/terms.en.json` holds `{ "title": "..." }`, read as `
 ## The rules (strict, and the same for every screen)
 
 - The file name is lower case letters, digits and hyphens, then `.en.json` (`settings-plans.en.json`).
-  The folder is `ss-client` or `ss-admin`. Anything else fails with `bad locale file name` or `unknown locale folder`.
+  The folder is `ss-client`, `ss-entrepreneur` or `ss-admin`. Anything else fails with `bad locale file name` or `unknown locale folder`.
 - Two files with the same prefix fail with `duplicate locale file: client.terms`. This also catches names that differ
   only by letter case, and a prefix that `en.json` already owns.
 - A file is a JSON object. Every leaf is a string (groups may nest). No arrays: use a key per line.
@@ -32,7 +33,7 @@ Example: `locales/ss-client/terms.en.json` holds `{ "title": "..." }`, read as `
 
 A screen reads only the keys of its **own** file (`Terms.tsx` reads `client.terms.*`, `AddLead.tsx` reads
 `admin.add-lead.*`: the file name in kebab case) and its surface's shared file (`client.common.*` from
-`ss-client/common.en.json`, `admin.common.*`). The source scan (`tools/pixel/ss-screen-rules.mjs`, run by each app's
+`ss-client/common.en.json`, `entrepreneur.common.*`, `admin.common.*`). The source scan (`tools/pixel/ss-screen-rules.mjs`, run by each app's
 screen tests) fails on any other key in a screen: another screen's file, the other surface (`admin.*` in a client
 screen), or the old global `en.json`. A client screen's key must be a literal (or a template such as
 ``t(`client.terms.points.${id}`)`` whose literal start names the file). The first desktop screens still read un-prefixed
@@ -51,6 +52,7 @@ files, picked by condition:
 | --- | --- | --- |
 | Node (tests, scripts) | `src/files.node.ts` | every `ss-*` folder, read from disk |
 | Vite with condition `ss-client` (`portals/client/vite.config.ts`) | `src/files.client.ts` | `ss-client` only |
+| Vite with condition `ss-entrepreneur` (`portals/entrepreneur/vite.config.ts`) | `src/files.entrepreneur.ts` | `ss-entrepreneur` only |
 | Vite with condition `ss-admin` (`desktop/vite.config.ts`, `desktop/vite.ss-harness.config.ts`) | `src/files.admin.ts` | `ss-admin` only (including `legacy.en.json`) |
 | Vite, no surface (the component gallery) | `src/files.vite.ts` | every `ss-*` folder |
 

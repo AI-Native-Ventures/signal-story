@@ -1,8 +1,8 @@
 // Every UI string goes through t(key). English only for now; French arrives later as another file
 // in ../locales with the same keys.
 //
-// The catalogue is locales/en.json (the library's own strings) plus one file per screen: locales/ss-client/<file>.en.json under client.<file> and
-// locales/ss-admin/<file>.en.json under admin.<file>. A screen task adds one new file and never edits a shared JSON.
+// The catalogue is locales/en.json (the library's own strings) plus one file per screen: locales/ss-client/<file>.en.json under client.<file>,
+// locales/ss-entrepreneur/<file>.en.json under entrepreneur.<file> and locales/ss-admin/<file>.en.json under admin.<file>. A screen task adds one new file and never edits a shared JSON.
 // catalogue.ts holds the rules (strict: a duplicate prefix or a bad file fails at load time). `#locale-files` is the
 // list of those files: read from disk in Node (files.node.ts), globbed by Vite in a browser (files.vite.ts).
 import { localeFiles } from "#locale-files";

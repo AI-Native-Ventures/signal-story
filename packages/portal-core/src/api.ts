@@ -1,6 +1,6 @@
 // The portals' one way to talk to the relay: same-origin JSON over fetch.
 //
-//   portalApi.get(path) / .post(path, body?) / .put(path, body?)
+//   portalApi.get(path) / .post(path, body?) / .put(path, body?) / .patch(path, body?)
 //
 // - Every call is a same-origin fetch with credentials "same-origin" (the session cookie), and the path is used as given.
 // - After setPreviewToken(t), every call also sends the header X-Preview-Token (the owner's preview link, before sign-in).
@@ -40,7 +40,7 @@ async function errorCode(response: Response): Promise<string> {
   return `http_${response.status}`;
 }
 
-async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
+async function call<T>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
   if (previewToken !== null) headers.set("X-Preview-Token", previewToken);
   if (body !== undefined) headers.set("Content-Type", "application/json");
@@ -70,4 +70,5 @@ export const portalApi = {
   get: <T = unknown>(path: string) => call<T>("GET", path),
   post: <T = unknown>(path: string, body?: unknown) => call<T>("POST", path, body),
   put: <T = unknown>(path: string, body?: unknown) => call<T>("PUT", path, body),
+  patch: <T = unknown>(path: string, body?: unknown) => call<T>("PATCH", path, body),
 };

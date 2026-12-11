@@ -161,7 +161,7 @@ export function ownFileName(file) {
  * @param {{
  *   allowImport?: (specifier: string) => boolean,
  *   dir?: string,
- *   keys?: { surface: "client" | "admin", legacyKeys?: boolean },
+ *   keys?: { surface: "client" | "entrepreneur" | "admin", legacyKeys?: boolean },
  * }} [options]
  *   dir: the absolute folder of the file, so an import of a hook in desktop/src/ss/shared can be resolved and allowed
  *   (and one that only looks like it is refused).
@@ -274,7 +274,7 @@ export function scanScreenSource(file, source, options = {}) {
     const { surface, legacyKeys = false } = options.keys;
     const own = `${surface}.${ownFileName(file)}.`;
     const common = `${surface}.common.`;
-    const other = surface === "client" ? "admin." : "client.";
+    const others = ["client.", "entrepreneur.", "admin."].filter((p) => p !== `${surface}.`);
     // t must come into the file as plain `t` and be called by that name: an alias would hide the call from this scan.
     const importSpans = [];
     for (const m of text.matchAll(/\b(import|export)\s+(type\s+)?([^"';]*?)\s*from\s*["']@signal-story\/i18n["']/g)) {
@@ -320,9 +320,10 @@ export function scanScreenSource(file, source, options = {}) {
       const end = quote === "`" ? rest.search(/`|\$\{/) : rest.indexOf(quote);
       const key = end < 0 ? rest : rest.slice(0, end);
       if (key.startsWith(own) || key.startsWith(common)) continue;
-      const legacy = !/^(?:client|admin)\./.test(key);
+      const legacy = !/^(?:client|entrepreneur|admin)\./.test(key);
       if (legacyKeys && legacy) continue;
-      const why = key.startsWith(other)
+      const other = others.find((p) => key.startsWith(p));
+      const why = other
         ? `${other}* is the other surface's strings`
         : legacy
           ? "the global en.json is not for screens"

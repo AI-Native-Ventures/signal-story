@@ -1,0 +1,35 @@
+{
+  "name": "@signal-story/entrepreneur-portal",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ../../tools/node-tsx/register.mjs --test \"tests/unit/*.test.ts\" \"src/**/*.test.ts\" \"src/**/*.test.tsx\"",
+    "test:screens": "playwright test --config playwright.screens.config.ts"
+  },
+  "dependencies": {
+    "@signal-story/i18n": "workspace:*",
+    "@signal-story/portal-core": "workspace:*",
+    "@signal-story/ui": "workspace:*",
+    "@tanstack/react-router": "^1.168.10",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@signal-story/tools": "workspace:*",
+    "@testing-library/react": "^16.3.2",
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^25.6.0",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^27.4.0",
+    "typescript": "~6.0.0",
+    "vite": "^8.0.0"
+  }
+}
