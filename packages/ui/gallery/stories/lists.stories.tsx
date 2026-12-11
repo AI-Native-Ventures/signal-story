@@ -13,6 +13,7 @@ import { SettingRow, WithUnit } from "../../src/lists/SettingRow.tsx";
 import { PageTitle } from "../../src/lists/PageTitle.tsx";
 import { SectionTitle } from "../../src/lists/SectionTitle.tsx";
 import { Table } from "../../src/lists/Table.tsx";
+import { TickList } from "../../src/lists/TickList.tsx";
 import { Badge } from "../../src/status/Badge.tsx";
 import { IconTile } from "../../src/status/IconTile.tsx";
 import { ProgressBar } from "../../src/status/ProgressBar.tsx";
@@ -725,6 +726,56 @@ const titles: Story[] = [
   },
 ];
 
+// Tick lists: client/Terms (nine lines), client/Plans (two lists of three) and client/Buy: one shape on every board.
+const tick = (...lines: string[]) => lines.map((text, i) => ({ id: String(i), text }));
+const tickLists: Story[] = [
+  plain({
+    id: "lists-tick-list-terms",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("client", "Terms", "ul"),
+    render: () => (
+      <TickList
+        items={tick(
+          "You pay R500 a month, on the 25th. There is no setup fee.",
+          "We message you in the app. WhatsApp only tells you there is something new.",
+          "Your first payment only covers the days left until the 25th.",
+          "Your website goes live after your first payment.",
+          "You can cancel any time. There is no contract period.",
+          "If you cancel, your website comes down. Or you can buy it for R5,000.",
+          "Your website address always belongs to you.",
+          "You get 3 posts a week, ready for you to post.",
+          "We only use your details to run your website and posts.",
+        )}
+      />
+    ),
+  }),
+  plain({
+    id: "lists-tick-list-plans",
+    surface: "phone",
+    // The list sits inside the selected plan card (peach, 326 wide inside its border and padding).
+    width: 326,
+    background: "#FFF1E7",
+    ref: ref("client", "Plans", "ul"),
+    render: () => <TickList items={tick("Your new website, kept online", "3 posts a week, ready to post", "Small changes any time")} />,
+  }),
+  plain({
+    id: "lists-tick-list-buy",
+    surface: "phone",
+    width: PHONE_BODY,
+    ref: ref("client", "Buy", "ul"),
+    render: () => (
+      <TickList
+        items={tick(
+          "We move the website address into your name.",
+          "We move the website to your own free Cloudflare account.",
+          "We send you the files and logins.",
+        )}
+      />
+    ),
+  }),
+];
+
 // ---- Settings rows (P2-T11): admin/SettingsNumbers and admin/SettingsMsgs ----
 // The Settings column is the main column less the 220 side list and 28 gap; a card inside it loses its padding and border.
 const SETTINGS_COLUMN = ADMIN_MAIN - 220 - 28;
@@ -785,6 +836,7 @@ export const stories: Story[] = [
   ...listRows,
   ...bubbles,
   ...titles,
+  ...tickLists,
   ...coverageStories,
   ...liveStories,
 ];

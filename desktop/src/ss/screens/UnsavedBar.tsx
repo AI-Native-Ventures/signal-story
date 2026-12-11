@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 // The unsaved-changes bar of the Settings screens. The library's dark Notice is the same bar, but it names itself
 // "Notice:" in visually hidden text, which the copy check reads (known library gap, R37), so it is built here from the
 // same tokens. Swap it for Notice when the harness fix lands.
-// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// Scanned by tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 const BAR: CSSProperties = {
   display: "flex",

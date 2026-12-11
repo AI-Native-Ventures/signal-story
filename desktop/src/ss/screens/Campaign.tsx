@@ -31,7 +31,7 @@ import type {
 
 // admin/Campaign: one campaign of Lead discovery. Everything is a library component; the page-specific arrangements
 // below (the header row, the figures card, the fit cell) are built from tokens and literal layout sizes. Scanned by
-// scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type CampaignScreenProps = {
   vm: CampaignVm;

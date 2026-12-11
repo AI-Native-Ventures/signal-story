@@ -10,8 +10,13 @@
   "devDependencies": {
     "@fontsource/dm-sans": "5.3.1",
     "@fontsource/poppins": "5.3.1",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
     "pixelmatch": "^7.1.0",
     "playwright": "1.58.2",
-    "pngjs": "^7.0.0"
+    "pngjs": "^7.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "~6.0.0"
   }
 }

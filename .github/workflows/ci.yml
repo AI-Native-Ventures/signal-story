@@ -54,6 +54,7 @@ jobs:
       agents: ${{ steps.filter.outputs.agents }}
       deploy: ${{ steps.filter.outputs.deploy }}
       screens: ${{ steps.filter.outputs.screens }}
+      portals: ${{ steps.filter.outputs.portals }}
       desktop: ${{ steps.filter.outputs.desktop }}
       # Rust: the path filter says "something Rust may have changed", the plan (scripts/ci-plan.mjs, Colony's
       # affected-crates planner) says which crates. `rust` is the plan's answer and is empty when the filter is false.
@@ -118,6 +119,25 @@ jobs:
               - 'desktop/playwright.screens.config.ts'
               - 'desktop/scripts/*ss-*'
               - 'tools/pixel/**'
+            # The portals (portals/client now, the entrepreneur portal in Phase 5) and everything a client screen is
+            # drawn from: the library, the strings, the boards and fixtures, the pixel check and its tools, and the
+            # install (lockfile, workspace, root package) and this file. Same list as `screens`, plus the portal's own
+            # code and the tools and install files the `ui` filter keeps, so a change that can turn client/Terms red
+            # runs this job in the same pull request.
+            portals:
+              - 'portals/**'
+              - 'packages/portal-core/**'
+              - 'ui-refs/**'
+              - 'packages/ui/**'
+              - 'packages/i18n/**'
+              - 'tools/pixel/**'
+              - 'tools/refs/**'
+              - 'tools/node-tsx/**'
+              - 'tools/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - '.github/workflows/ci.yml'
             rust:
               - 'crates/**'
               - 'examples/**'
@@ -450,6 +470,57 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The portals (portals/client): typecheck, unit and DOM tests, and the phone screens against their boards (pixels at
+  # 0.1% plus exact copy, 390 x 844, Chromium, fixture data, no server). Runs when the `portals` filter above matches
+  # (the portals, portal-core, the library, strings, boards, pixel tools or the install files change). The install is
+  # filtered to the portal, the shared packages it needs and tools (pixel check), not the Colony desktop. macOS Intel
+  # like `screens` (R92): Playwright Chromium and the pixel check run where the boards were rendered.
+  # Five minutes (the brief): the checks themselves take about 10 seconds locally (measured 9 Dec), the rest is install and the browser.
+  portals:
+    needs: changes
+    if: needs.changes.outputs.portals == 'true'
+    runs-on: macos-15-intel
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter @signal-story/client-portal... --filter @signal-story/portal-core...
+      - name: Read Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('./portals/client/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-portals-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm -C portals/client exec playwright install chromium --only-shell
+      - name: Portal core tests and typecheck
+        run: |
+          pnpm -C packages/portal-core test
+          pnpm -C packages/portal-core typecheck
+      - name: Client portal typecheck and tests
+        run: |
+          pnpm -C portals/client typecheck
+          pnpm -C portals/client test
+      - name: Client portal screens
+        run: pnpm -C portals/client test:screens
+      - name: Upload screen diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portals-test-results
+          path: portals/client/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # ---- Rust ----------------------------------------------------------------------------------------------------
   # Every Rust job runs only on the crates the plan named (the changed crates and their dependents), or with
   # --workspace when the plan is every crate. The pinned compiler comes from rust-toolchain.toml and the build
@@ -602,7 +673,7 @@ jobs:
     name: ci
     if: always()
     # A matrix job's result is "failure" when any shard failed, so requiring ui-visual requires every shard.
-    needs: [changes, ui, ui-visual, tools, deploy-guard, agents, screens, rust-lint, rust-test, postgres-test, desktop]
+    needs: [changes, ui, ui-visual, tools, deploy-guard, agents, screens, portals, rust-lint, rust-test, postgres-test, desktop]
     runs-on: windows-latest
     timeout-minutes: 15
     # `actions: read` lets the gate list the run's jobs. A matrix job's `needs` result is one value for all of its

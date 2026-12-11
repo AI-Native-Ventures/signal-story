@@ -94,6 +94,16 @@ test("Rust paths changed but no Rust plan fails", () => {
   assert.match(problems.join("\n"), /no Rust plan/);
 });
 
+test("the portals lane: planned and green passes, planned but skipped or failed fails, unplanned skip is fine", () => {
+  assert.deepEqual(gateProblems(needs({ outputs: { portals: "true" }, results: { portals: "success" } })), []);
+  assert.deepEqual(gateProblems(needs({ outputs: { portals: "true" } })), ["portals was planned but skipped"]);
+  assert.deepEqual(gateProblems(needs({ outputs: { portals: "true" }, results: { portals: "failure" } })), [
+    "portals failure",
+  ]);
+  assert.deepEqual(gateProblems(needs({ outputs: { desktop: "true" }, results: { desktop: "success" } })), []);
+  assert.ok(NEEDED_JOBS.includes("portals"));
+});
+
 test("a needed job missing from the context fails", () => {
   const context = needs();
   delete context.screens;

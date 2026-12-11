@@ -11,8 +11,23 @@
     "./plural": "./src/plural.ts",
     "./locales/*": "./locales/*"
   },
+  "imports": {
+    "#locale-files": {
+      "types": "./src/locale-files.d.ts",
+      "ss-client": "./src/files.client.ts",
+      "ss-admin": "./src/files.admin.ts",
+      "browser": "./src/files.vite.ts",
+      "default": "./src/files.node.ts"
+    }
+  },
   "scripts": {
-    "test": "node --test \"test/*.test.mjs\" \"src/*.test.ts\"",
-    "check:fr": "node scripts/check-locales.mjs"
+    "test": "node --test \"test/*.test.mjs\" \"test/*.test.ts\" \"src/*.test.ts\"",
+    "check:fr": "node scripts/check-locales.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "typescript": "~6.0.0",
+    "vite": "^8.0.0"
   }
 }

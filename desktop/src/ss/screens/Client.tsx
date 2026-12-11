@@ -156,13 +156,17 @@ export function ClientScreen({
 }: ClientScreenProps) {
   const { tiles, website, contact, plan } = vm;
   const websiteFacts: Fact[] = [
-    { id: "liveAt", label: t("client.website.liveAt"), value: website.liveAt },
+    {
+      id: "liveAt",
+      label: t("admin.client.website.liveAt"),
+      value: website.liveAt,
+    },
     ...(website.ownAddress === null
       ? []
       : [
           {
             id: "ownAddress",
-            label: t("client.website.ownAddress"),
+            label: t("admin.client.website.ownAddress"),
             value: website.ownAddress,
           },
         ]),
@@ -171,30 +175,34 @@ export function ClientScreen({
       : [
           {
             id: "lastChange",
-            label: t("client.website.lastChange"),
+            label: t("admin.client.website.lastChange"),
             value: website.lastChange,
           },
         ]),
   ];
   const contactFacts: Fact[] = [
-    { id: "owner", label: t("client.contact.owner"), value: contact.owner },
+    {
+      id: "owner",
+      label: t("admin.client.contact.owner"),
+      value: contact.owner,
+    },
     {
       id: "whatsapp",
-      label: t("client.contact.whatsapp"),
+      label: t("admin.client.contact.whatsapp"),
       value: contact.whatsapp,
     },
     {
       id: "broughtIn",
-      label: t("client.contact.broughtIn"),
+      label: t("admin.client.contact.broughtIn"),
       value: broughtInLabel(contact.broughtIn),
     },
     {
       id: "joinedOn",
-      label: t("client.contact.joinedOn"),
+      label: t("admin.client.contact.joinedOn"),
       value:
         contact.joinedCents === null
           ? ""
-          : t("client.contact.perMonth", {
+          : t("admin.client.contact.perMonth", {
               amount: formatRand(contact.joinedCents),
             }),
     },
@@ -203,11 +211,11 @@ export function ClientScreen({
       : [
           {
             id: "earns",
-            label: t("client.contact.earns"),
+            label: t("admin.client.contact.earns"),
             value:
               contact.earns.cents === null
                 ? ""
-                : t("client.contact.earnsValue", {
+                : t("admin.client.contact.earnsValue", {
                     amount: formatRand(contact.earns.cents),
                     percent: contact.earns.percent,
                   }),
@@ -215,7 +223,7 @@ export function ClientScreen({
         ]),
     {
       id: "lookedAfterBy",
-      label: t("client.contact.lookedAfterBy"),
+      label: t("admin.client.contact.lookedAfterBy"),
       value: contact.lookedAfterBy,
     },
   ];
@@ -227,12 +235,12 @@ export function ClientScreen({
     })),
     {
       id: "nextPayment",
-      label: t("client.plan.nextPayment"),
+      label: t("admin.client.plan.nextPayment"),
       value: plan.nextPayment,
     },
     {
       id: "payingWith",
-      label: t("client.plan.payingWith"),
+      label: t("admin.client.plan.payingWith"),
       value: plan.payingWith,
     },
   ];
@@ -251,7 +259,7 @@ export function ClientScreen({
             onBack();
           }}
         >
-          {t("client.back")}
+          {t("admin.client.back")}
         </TextLink>
       </div>
       <div style={HEAD}>
@@ -261,7 +269,7 @@ export function ClientScreen({
             <PaymentBadge payment={vm.payment} />
           </div>
           <span style={SUMMARY}>
-            {t("client.summary", {
+            {t("admin.client.summary", {
               trade: vm.trade,
               area: vm.area,
               since: vm.since,
@@ -274,39 +282,42 @@ export function ClientScreen({
             variant="secondary"
             onClick={() => onMessage?.()}
           >
-            {t("client.message")}
+            {t("admin.client.message")}
           </Button>
           <Button size="admin-40" onClick={() => onOpenPortal?.()}>
-            {t("client.openPortal")}
+            {t("admin.client.openPortal")}
           </Button>
         </div>
       </div>
       <TileRow>
         <StatTile
-          label={t("client.tiles.pays")}
+          label={t("admin.client.tiles.pays")}
           value={formatRand(tiles.paysCents)}
         />
         <StatTile
-          label={t("client.tiles.paidSoFar")}
+          label={t("admin.client.tiles.paidSoFar")}
           value={formatRand(tiles.paidSoFarCents)}
         />
-        <StatTile label={t("client.tiles.posts")} value={tiles.postsMade} />
         <StatTile
-          label={t("client.tiles.requests")}
+          label={t("admin.client.tiles.posts")}
+          value={tiles.postsMade}
+        />
+        <StatTile
+          label={t("admin.client.tiles.requests")}
           value={tiles.openRequests}
         />
       </TileRow>
       <div style={COLUMNS}>
         <div style={MAIN_COLUMN}>
           <Card
-            title={t("client.website.title")}
+            title={t("admin.client.website.title")}
             action={
               <Button
                 size="admin-34"
                 variant="secondary"
                 onClick={() => onOpenWebsite?.()}
               >
-                {t("client.website.open")}
+                {t("admin.client.website.open")}
               </Button>
             }
           >
@@ -314,19 +325,27 @@ export function ClientScreen({
           </Card>
           {vm.posts === null ? null : (
             <Card
-              title={t("client.posts.title")}
-              action={<Badge tone="info">{t("client.posts.weCreate")}</Badge>}
+              title={t("admin.client.posts.title")}
+              action={
+                <Badge tone="info">{t("admin.client.posts.weCreate")}</Badge>
+              }
             >
               <Table
-                label={t("client.posts.table")}
+                label={t("admin.client.posts.table")}
                 columns={[
                   {
                     key: "post",
-                    header: t("client.posts.columns.post"),
+                    header: t("admin.client.posts.columns.post"),
                     rowHeader: true,
                   },
-                  { key: "goesOut", header: t("client.posts.columns.goesOut") },
-                  { key: "status", header: t("client.posts.columns.status") },
+                  {
+                    key: "goesOut",
+                    header: t("admin.client.posts.columns.goesOut"),
+                  },
+                  {
+                    key: "status",
+                    header: t("admin.client.posts.columns.status"),
+                  },
                 ]}
                 rows={vm.posts.map((post) => ({
                   id: post.id,
@@ -340,7 +359,7 @@ export function ClientScreen({
                     goesOut: post.goesOut,
                     status: (
                       <Badge tone={POST_TONE[post.status]} inline>
-                        {t(`client.posts.status.${post.status}`)}
+                        {t(`admin.client.posts.status.${post.status}`)}
                       </Badge>
                     ),
                   },
@@ -348,17 +367,23 @@ export function ClientScreen({
               />
             </Card>
           )}
-          <Card title={t("client.requests.title")}>
+          <Card title={t("admin.client.requests.title")}>
             <Table
-              label={t("client.requests.table")}
+              label={t("admin.client.requests.table")}
               columns={[
-                { key: "asked", header: t("client.requests.columns.asked") },
+                {
+                  key: "asked",
+                  header: t("admin.client.requests.columns.asked"),
+                },
                 {
                   key: "request",
-                  header: t("client.requests.columns.request"),
+                  header: t("admin.client.requests.columns.request"),
                   rowHeader: true,
                 },
-                { key: "status", header: t("client.requests.columns.status") },
+                {
+                  key: "status",
+                  header: t("admin.client.requests.columns.status"),
+                },
               ]}
               rows={vm.requests.map((request) => ({
                 id: request.id,
@@ -367,7 +392,7 @@ export function ClientScreen({
                   request: request.request,
                   status: (
                     <Badge tone={REQUEST_TONE[request.state]} inline>
-                      {t(`client.requests.state.${request.state}`)}
+                      {t(`admin.client.requests.state.${request.state}`)}
                     </Badge>
                   ),
                 },
@@ -376,13 +401,13 @@ export function ClientScreen({
           </Card>
         </div>
         <div style={SIDE_COLUMN}>
-          <Card title={t("client.contact.title")}>
+          <Card title={t("admin.client.contact.title")}>
             <FactRows rows={contactFacts} />
           </Card>
-          <Card title={t("client.plan.title")}>
+          <Card title={t("admin.client.plan.title")}>
             <FactRows rows={planFacts} />
           </Card>
-          <Card title={t("client.history.title")}>
+          <Card title={t("admin.client.history.title")}>
             <ul style={HISTORY_LIST}>
               {vm.history.map((entry, index) => (
                 <li

@@ -24,7 +24,7 @@ import { count, heatLevel, percentOneDecimal, rand } from "./pipelineFormat.ts";
 
 // admin/Pipeline: the board of where every business stands, then what the numbers say. Everything but the kanban
 // (PipelineBoard.tsx) is library components; the arrangements below (rows of cards that wrap, the wrapper that gives a
-// tile its flex basis) are layout only, from tokens and the board's literal sizes. Scanned by scripts/ss-screen-rules.mjs.
+// tile its flex basis) are layout only, from tokens and the board's literal sizes. Scanned by tools/pixel/ss-screen-rules.mjs.
 
 const HEAD: CSSProperties = {
   display: "flex",
