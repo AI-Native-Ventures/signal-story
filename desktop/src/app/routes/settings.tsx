@@ -1,4 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+
+import { Holding } from "@/ss/screens/Holding";
 
 import {
   type SettingsSection,
@@ -26,10 +28,18 @@ export const Route = createFileRoute("/settings")({
   component: SettingsRouteComponent,
 });
 
-// Settings renders at the AppShell level (it replaces the sidebar, top
-// chrome, and router outlet wholesale), keyed off this route's presence —
-// see AppShell. The outlet is unmounted while settings is open, so this
-// component never actually renders.
+// Settings is built in P1-T13. Until then the Settings address draws the holding page (the nav's Settings item is live on
+// every build, so it must not open an empty page). Its pages (`/settings/computer`) are siblings, as every other nested
+// address in routes.ts is, so this route has no outlet.
 function SettingsRouteComponent() {
-  return null;
+  const router = useRouter();
+  return (
+    <Holding
+      section="settings"
+      onHome={(event) => {
+        event.preventDefault();
+        router.history.push("/");
+      }}
+    />
+  );
 }

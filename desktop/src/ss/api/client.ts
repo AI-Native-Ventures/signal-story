@@ -6,6 +6,8 @@
  * Errors are `SsApiError` with the relay's own `{ error, message }` code, never a raw response body.
  */
 
+import type { HomeVm } from "../shared/home.ts";
+
 const NIP98_KIND = 27235;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -315,6 +317,25 @@ export function createSsApi(options: SsApiOptions) {
         { config: { connection_id: connectionId } },
         () => undefined,
       );
+    },
+
+    /**
+     * The Home page's figures, already worded for display by the relay (`GET /api/ss/home`). `forbidden` for a role without
+     * the Home view. The shape is the screen's view model, so nothing is combined here.
+     */
+    home(): Promise<HomeVm> {
+      return request("GET", "/api/ss/home", undefined, (body) => {
+        if (
+          typeof body.firstName !== "string" ||
+          typeof body.needsCount !== "number" ||
+          record(body.clients) === null ||
+          record(body.pipeline) === null ||
+          record(body.funnel) === null
+        ) {
+          throw new SsApiError("invalid_response");
+        }
+        return body as unknown as HomeVm;
+      });
     },
 
     /**

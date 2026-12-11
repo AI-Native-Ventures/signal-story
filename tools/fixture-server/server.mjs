@@ -12,7 +12,8 @@
 // * Which side of sign-in the app sees follows the board: the sign-in boards (admin/SignIn, SignInSent, SignInExpired)
 //   are signed out, every other board is signed in as the fixture admin.
 //
-// Routes: GET /api/ss/me, GET /api/ss/computers/this (404 on the first-run boards, like a device with no row), GET /api/ss/fixture (the board's data), POST /api/ss/auth/link,
+// Routes: GET /api/ss/me, GET /api/ss/computers/this (404 on the first-run boards, like a device with no row),
+// GET /api/ss/home (the admin/Main board only: Home's data), GET /api/ss/fixture (the board's data), POST /api/ss/auth/link,
 // POST /api/ss/auth/exchange. Anything else under /api/ss is 404 `not_in_fixture`, so a screen that asks for more
 // than its board shows fails loudly rather than silently getting nothing.
 
@@ -170,6 +171,18 @@ export async function startFixtureServer({ board, env = process.env }) {
           return;
         }
         send(response, 200, FIXTURE_ADMIN);
+        return;
+      }
+      if (
+        method === "GET" &&
+        url.pathname === "/api/ss/home" &&
+        board === "admin/Main"
+      ) {
+        if (!signed || signedOut) {
+          fail(response, 401, "not_signed_in", "Sign in to continue.");
+          return;
+        }
+        send(response, 200, fixture);
         return;
       }
       if (method === "GET" && url.pathname === "/api/ss/computers/this") {

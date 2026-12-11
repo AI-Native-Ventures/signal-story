@@ -413,6 +413,14 @@ export function createSignInFlow(deps: SignInFlowDeps) {
       await check();
     },
 
+    /**
+     * Ask the relay who this computer is, from the start: signed out goes to Sign in, a computer row goes to the app. The
+     * first run calls it once it has made the computer row (or the relay says this device was signed out meanwhile).
+     */
+    async recheck(): Promise<void> {
+      await check();
+    },
+
     /** "Try again" on the unreachable page: asks again now, and starts a fresh run of automatic tries. */
     async tryAgain(): Promise<void> {
       if (state.stage !== "unreachable" || resuming) return;
