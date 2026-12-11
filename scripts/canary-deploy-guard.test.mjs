@@ -212,6 +212,11 @@ test("migrations are a release command run as the owner role, never at relay sta
   assert.ok(checkCanaryTarget({ ...good, toml: appRole }).some((p) => p.includes("release_command")));
 });
 
+// These three run the image's Linux entrypoint (a /bin/sh script) as a process. The deploy job runs on a Windows
+// runner, which cannot exec a shell script directly; the ci workflow runs this whole file on macOS before every merge,
+// so the entrypoint stays covered. On Windows they are skipped, never weakened.
+const ENTRYPOINT_SKIP = process.platform === "win32" && "runs the Linux image entrypoint; covered by ci on macOS";
+
 // Run the real release command text with a stub in place of buzz-admin: it must hand the OWNER url to the
 // migrate process as DATABASE_URL, and must not run at all without it.
 function runRelease(env) {
@@ -231,13 +236,13 @@ function runRelease(env) {
   });
 }
 
-test("the release command migrates with the owner url as DATABASE_URL, for that process only", () => {
+test("the release command migrates with the owner url as DATABASE_URL, for that process only", { skip: ENTRYPOINT_SKIP }, () => {
   const r = runRelease({ DATABASE_URL: "postgres://app-role", SS_MIGRATION_DATABASE_URL: "postgres://owner-role" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), "ARGS=migrate DATABASE_URL=postgres://owner-role");
 });
 
-test("the release command refuses to run without the owner url (it never falls back to the app role)", () => {
+test("the release command refuses to run without the owner url (it never falls back to the app role)", { skip: ENTRYPOINT_SKIP }, () => {
   for (const env of [{ DATABASE_URL: "postgres://app-role" }, { DATABASE_URL: "postgres://app-role", SS_MIGRATION_DATABASE_URL: "" }]) {
     const r = runRelease(env);
     assert.notEqual(r.status, 0);
@@ -246,7 +251,7 @@ test("the release command refuses to run without the owner url (it never falls b
   }
 });
 
-test("the entrypoint refuses an empty release command", () => {
+test("the entrypoint refuses an empty release command", { skip: ENTRYPOINT_SKIP }, () => {
   const r = spawnSync(path.join(repoRoot, "scripts/fly-entrypoint.sh"), [], {
     env: { PATH: process.env.PATH, RELEASE_COMMAND: "1" },
     encoding: "utf8",
@@ -256,6 +261,10 @@ test("the entrypoint refuses an empty release command", () => {
 
 test("CI and the deploy workflow both run these tests", () => {
   const ci = read(".github/workflows/ci.yml");
+  // The entrypoint tests are skipped on Windows, so the ci job that runs this file must be a macOS job.
+  const ciJob = ci.slice(0, ci.indexOf("node --test scripts/canary-deploy-guard.test.mjs"));
+  const lastRunner = [...ciJob.matchAll(/^\s+runs-on:\s*(\S+)/gm)].at(-1)?.[1];
+  assert.equal(lastRunner, "macos-latest", "the ci job that runs the guard tests must run on macOS");
   assert.match(ci, /node --test .*scripts\/canary-deploy-guard\.test\.mjs/);
   assert.match(ci, /'scripts\/canary-deploy-guard\*'/);
   const tests = workflow.indexOf("node --test scripts/canary-deploy-guard.test.mjs");
