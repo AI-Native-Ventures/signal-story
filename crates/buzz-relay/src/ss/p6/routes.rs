@@ -3,18 +3,19 @@
 use axum::Router;
 use sqlx::PgPool;
 
+use super::wiring::Wiring;
 use super::{browser, budgets, channels, failures, inbox, lang, standin, testmode, trust};
 
 /// All Phase 6 admin routes. The caller layers the admin sign-in over the result, so every
 /// route a later task adds here is guarded the same way as the Phase 1 routes.
-pub fn routes(pool: PgPool) -> Router {
+pub fn routes(pool: PgPool, wiring: &Wiring) -> Router {
     Router::new()
         .merge(channels::routes(pool.clone()))
         .merge(inbox::routes(pool.clone()))
-        .merge(trust::routes(pool.clone()))
+        .merge(trust::routes(pool.clone(), wiring))
         .merge(budgets::routes(pool.clone()))
         .merge(failures::routes(pool.clone()))
-        .merge(standin::routes(pool.clone()))
+        .merge(standin::routes(pool.clone(), wiring))
         .merge(browser::routes(pool.clone()))
         .merge(testmode::routes(pool.clone()))
         .merge(lang::routes(pool))

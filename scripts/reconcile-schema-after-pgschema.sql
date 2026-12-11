@@ -1212,3 +1212,99 @@ BEGIN
         RAISE EXCEPTION 'whatsapp_messages_connection_recent_event must be a valid partial index after pgschema apply';
     END IF;
 END $$;
+
+-- Signal Story Phase 6 trust and stand-in (migrations 1502 and 1505): pgschema does not run seed
+-- DML, grants or REVOKEs, so state them here (idempotent), then assert the end state.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_types',    'Signal Story single community: the 13 kinds of ask and which can be trusted'),
+    ('ss_trust',             'Signal Story single community: how much each trustable kind of ask comes to an admin'),
+    ('ss_trust_ledger',      'Signal Story single community: append-only record of how each approval went'),
+    ('ss_approval_seen',     'Signal Story single community: when an admin first opened an approval'),
+    ('ss_trust_hourly',      'Signal Story single community: the trust ledger folded by kind and hour'),
+    ('ss_approval_stand_in', 'Signal Story single community: approvals handed to the named stand-in'),
+    ('ss_stand_in_runs',     'Signal Story single community: one row each time a stand-in rule acted or held')
+ON CONFLICT (table_name) DO NOTHING;
+
+INSERT INTO ss_approval_types (key, label, always_admin, position, agent_slug) VALUES
+    ('daily_list_send',           'Sending the daily list of offers',                         false,  1, 'messenger'),
+    ('preview_send',              'Sending a preview to an owner',                            false,  2, 'designer'),
+    ('posts_schedule',            'Scheduling a week of posts',                               false,  3, 'publisher'),
+    ('review_reply',              'Answering a Google review',                                false,  4, 'success'),
+    ('small_change',              'Small changes a client asked for',                         false,  5, 'designer'),
+    ('address_buy',               'Buying a website address',                                 false,  6, 'designer'),
+    ('refund_small',              'Refunds under R500',                                       false,  7, 'bookkeeper'),
+    ('entrepreneur_accept',       'Accepting an entrepreneur with a strong voice note',       false,  8, 'support'),
+    ('payout_run',                'The monthly payout run',                                   true,   9, 'bookkeeper'),
+    ('refund_large',              'Refunds over R500',                                        true,  10, 'bookkeeper'),
+    ('price_commission_change',   'Prices, commission and billing rules',                     true,  11, NULL),
+    ('remove_person',             'Removing an entrepreneur or a client',                     true,  12, NULL),
+    ('agent_instructions_budget', 'An agent''s instructions and budget',                      true,  13, NULL)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO ss_trust (approval_type, mode) VALUES
+    ('daily_list_send',     'ask'),
+    ('preview_send',        'spot_check'),
+    ('posts_schedule',      'ask'),
+    ('review_reply',        'ask'),
+    ('small_change',        'ask'),
+    ('address_buy',         'trusted'),
+    ('refund_small',        'ask'),
+    ('entrepreneur_accept', 'ask')
+ON CONFLICT (approval_type) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen,
+            ss_approval_stand_in, ss_stand_in_runs
+        TO ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_ledger FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_approval_types, ss_trust FROM ss_app;
+        REVOKE UPDATE ON TABLE ss_approval_types FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_approval_seen FROM ss_app;
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_hourly FROM ss_app;
+        GRANT SELECT ON TABLE ss_trust_hourly TO ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_trust_hourly_add(), ss_trust_hourly_rebuild() FROM PUBLIC;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_approval_stand_in FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stand_in_runs FROM ss_app;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM ss_approval_types) < 13
+       OR (SELECT count(*) FROM ss_approval_types WHERE always_admin) <> 5
+       OR (SELECT count(*) FROM ss_trust) < 8 THEN
+        RAISE EXCEPTION 'the 13 approval types (5 always admin) and 8 trust rows must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_trigger
+        WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_trust_ledger'))
+          AND tgname IN ('ss_trust_ledger_append_only_rows', 'ss_trust_ledger_append_only_truncate')) <> 2 THEN
+        RAISE EXCEPTION 'the trust ledger must refuse UPDATE, DELETE and TRUNCATE after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_trigger
+        WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_trust_ledger'))
+          AND tgname = 'ss_trust_ledger_hourly') <> 1 THEN
+        RAISE EXCEPTION 'the trust ledger must keep ss_trust_hourly up to date after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_proc p
+        WHERE p.oid IN (to_regprocedure('ss_trust_hourly_add()'), to_regprocedure('ss_trust_hourly_rebuild()'))
+          AND p.prosecdef
+          AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c = 'search_path=pg_catalog, public, pg_temp')) <> 2 THEN
+        RAISE EXCEPTION 'the ss_trust_hourly functions must be SECURITY DEFINER with a pinned search_path after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        IF NOT has_table_privilege('ss_app', 'ss_trust_hourly', 'SELECT')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'INSERT')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'UPDATE')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must have SELECT only on ss_trust_hourly after pgschema apply';
+        END IF;
+        IF has_function_privilege('ss_app', 'ss_trust_hourly_add()', 'EXECUTE')
+           OR has_function_privilege('ss_app', 'ss_trust_hourly_rebuild()', 'EXECUTE') THEN
+            RAISE EXCEPTION 'ss_app must not execute the ss_trust_hourly functions after pgschema apply';
+        END IF;
+    END IF;
+END $$;

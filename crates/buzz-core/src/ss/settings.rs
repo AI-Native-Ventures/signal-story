@@ -144,6 +144,7 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
     all.extend(super::p3_settings::defs().iter().cloned());
     all.extend(super::p6::settings::p6_defs());
     all.extend(super::p2_runtime::defs());
+    all.extend(super::p6::settings::people_defs());
     all
 });
 
@@ -348,7 +349,10 @@ mod tests {
             .chain(super::super::settings_p5::defs().into_iter().map(|d| d.key))
             .chain(super::super::p3_settings::defs().iter().map(|d| d.key))
             .collect();
-        for own in super::super::p6::settings::p6_defs() {
+        for own in super::super::p6::settings::p6_defs()
+            .into_iter()
+            .chain(super::super::p6::settings::people_defs())
+        {
             assert!(
                 !others.contains(&own.key),
                 "{} is registered by Phase 6 and another phase",
@@ -362,6 +366,7 @@ mod tests {
                 + super::super::p3_settings::defs().len()
                 + super::super::p6::settings::p6_defs().len()
                 + super::super::p2_runtime::defs().len()
+                + super::super::p6::settings::people_defs().len()
         );
     }
 

@@ -186,7 +186,10 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::logo::router(Arc::new(
                     super::logo::LogoState::from_connections(&auth.connections),
                 )))
-                .merge(super::p6::routes(auth.pool.clone()))
+                .merge(super::p6::routes(
+                    auth.pool.clone(),
+                    &super::p6::Wiring::from_invites_clock(Arc::clone(&auth.clock)),
+                ))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),
                     sign_in_layer,

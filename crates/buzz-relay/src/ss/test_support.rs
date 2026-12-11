@@ -445,6 +445,25 @@ impl TestApp {
         checks: super::connections::Checks,
         kek: Option<[u8; 32]>,
     ) -> Self {
+        Self::with_all(checks, kek, super::p6::Wiring::system()).await
+    }
+
+    /// [`TestApp::new`] with the Phase 6 routes wired to `wiring` (a moved clock, the approvals that
+    /// exist, a stand-in port).
+    pub async fn with_wiring(wiring: super::p6::Wiring) -> Self {
+        Self::with_all(
+            super::connections::Checks::new(),
+            Some(TEST_SECRETS_KEK),
+            wiring,
+        )
+        .await
+    }
+
+    async fn with_all(
+        checks: super::connections::Checks,
+        kek: Option<[u8; 32]>,
+        wiring: super::p6::Wiring,
+    ) -> Self {
         let db = TestDb::new().await;
         let connections = super::connections::ConnectionsState::new(
             db.app.clone(),
@@ -456,7 +475,7 @@ impl TestApp {
             .merge(super::settings::router(db.app.clone()))
             .merge(super::activity::router(db.app.clone()))
             .merge(super::connections::router(Arc::clone(&connections)))
-            .merge(super::p6::routes(db.app.clone()))
+            .merge(super::p6::routes(db.app.clone(), &wiring))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {
