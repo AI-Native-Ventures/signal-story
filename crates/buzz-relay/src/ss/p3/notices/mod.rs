@@ -39,17 +39,23 @@ use uuid::Uuid;
 use super::Worker;
 use buzz_core::ss::settings as registry;
 
+/// Sending a one-time sign-in code on WhatsApp.
+pub mod code_sender;
 /// Writing a notice, idempotently.
 pub mod enqueue;
 /// The notice link: the app page and the open mark.
 pub mod open;
 /// The scheduler that sends what is due.
 pub mod scheduler;
+/// The WhatsApp sender the scheduler hands notices to.
+pub mod whatsapp_sender;
 
 pub use enqueue::{enqueue, EnqueueError, NewNotice};
 
 #[cfg(test)]
 mod notices_postgres_tests;
+#[cfg(test)]
+mod sender_tests;
 
 /// The id of a notice.
 pub type NoticeId = Uuid;

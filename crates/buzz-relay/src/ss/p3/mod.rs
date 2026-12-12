@@ -81,6 +81,11 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
     if let Some(open) = notices::open_routes(&state.config.ss, state.db.ss_writer_pool().clone()) {
         routes = routes.merge(open);
     }
+    // The WhatsApp sender: installs the sign-in code sender, and in the dev relay
+    // (`SS_TEST_ENDPOINTS=1`) adds `GET /api/ss/test/last-whatsapp`.
+    if let Some(test) = notices::whatsapp_sender::register(state) {
+        routes = routes.merge(test);
+    }
     routes
 }
 
