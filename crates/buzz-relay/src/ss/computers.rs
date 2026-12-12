@@ -340,12 +340,15 @@ async fn heartbeat(
         return Err(ApiError::not_found());
     }
     if let Some(ai) = ai {
-        // The test time comes from the computer's own clock: a time ahead of the server's is
-        // stored as now (`LEAST($5, now())`), so a wrong clock cannot keep a test fresh for ever.
+        // The test time is the computer's own clock, stored as stated. Readers that must not
+        // let a wrong clock extend freshness refuse or clamp it themselves (the AI account
+        // judge calls a far-future report `clock_off`; takeover placement reads
+        // `LEAST(checked_at, now)`), and storing the stated time is what lets the next
+        // correct report replace a future-dated one (the WHERE below).
         sqlx::query(
             "INSERT INTO ss_computer_ai_status \
                  (computer_id, runner, signed_in, test_ok, checked_at, detail) \
-             VALUES ($1, $2, $3, $4, LEAST($5, now()), $6) \
+             VALUES ($1, $2, $3, $4, $5, $6) \
              ON CONFLICT (computer_id) DO UPDATE \
                 SET runner = EXCLUDED.runner, signed_in = EXCLUDED.signed_in, \
                     test_ok = EXCLUDED.test_ok, checked_at = EXCLUDED.checked_at, \

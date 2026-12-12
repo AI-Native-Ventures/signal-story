@@ -1229,10 +1229,10 @@ mod postgres_tests {
     }
 
     /// The computer's own clock cannot keep an AI test fresh for ever: a test time ahead of the
-    /// server's is stored as now.
+    /// server's is stored as stated, and the placement read clamps it to now.
     #[tokio::test]
     #[ignore = "requires Postgres"]
-    async fn a_future_dated_ai_test_is_stored_as_now() {
+    async fn a_future_dated_ai_test_is_stored_as_stated_and_clamped_on_read() {
         let t = Env::new().await;
         let future = (Utc::now() + Duration::days(30)).to_rfc3339();
         let body = json!({
@@ -1262,12 +1262,12 @@ mod postgres_tests {
         .await
         .expect("read the AI status");
         assert!(
-            !stored_in_the_future,
-            "a future-dated test must be stored as now"
+            stored_in_the_future,
+            "a future-dated test is stored as the computer stated it; readers clamp it"
         );
 
-        // A row that is already in the future (stored before this fix) is clamped when read: it
-        // counts as run at the tick's time, not later.
+        // A future-dated row is clamped when read: it counts as run at the tick's time, not
+        // later.
         sqlx::query("UPDATE ss_computer_ai_status SET checked_at = $2 WHERE computer_id = $1")
             .bind(t.laptop)
             .bind(t0() + Duration::days(30))
