@@ -69,13 +69,23 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
     let mut routes = Router::new();
     // Owner portal live events, only when the portal host is on. The portal guard (router.rs)
     // answers `/api/ss/portal/*` on the portal host only: every other host gets a 404 and the
-    // portal host adds its security headers. The identity source is the closed default until the
-    // sessions task registers its own here (one line).
-    if state.config.ss.portal_host.is_some() {
-        routes = routes.merge(portal::sse::router(portal::sse::SseState::new(
-            Arc::new(portal::sse::NoIdentity),
-            Some(state.config.redis_url.clone()),
-        )));
+    // portal host adds its security headers. The identity source is the owner's session cookie or
+    // a preview token; the sign-in routes (`/api/ss/portal/auth/*`) sit beside it, and the shared
+    // portal state is added to every route below as an extension, which the `PortalSession` and
+    // `PreviewAccess` extractors read.
+    let portal = state
+        .config
+        .ss
+        .portal_host
+        .is_some()
+        .then(|| portal::state_for(state));
+    if let Some(portal) = &portal {
+        routes = routes
+            .merge(portal::sse::router(portal::sse::SseState::new(
+                portal::identity(portal),
+                Some(state.config.redis_url.clone()),
+            )))
+            .merge(portal::routes(Arc::clone(portal)));
     }
     // Notice links: the app page at /n/{token} and the open mark. Portal host only.
     if let Some(open) = notices::open_routes(&state.config.ss, state.db.ss_writer_pool().clone()) {
@@ -86,7 +96,10 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
     if let Some(test) = notices::whatsapp_sender::register(state) {
         routes = routes.merge(test);
     }
-    routes
+    match portal {
+        Some(portal) => routes.layer(axum::Extension(portal)),
+        None => routes,
+    }
 }
 
 /// Every Phase 3 background job. Each task adds one line.

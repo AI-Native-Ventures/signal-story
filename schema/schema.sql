@@ -5056,3 +5056,50 @@ CREATE TABLE ss_notice_facts_health (
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened'),
     ('ss_notice_facts_health', 'Signal Story single community: how many scheduler ticks in a row the facts source failed');
+
+-- Signal Story Phase 3 (migration 1201): client accounts, portal sessions and custodial keys. The
+-- REVOKEs from ss_app are in scripts/reconcile-schema-after-pgschema.sql.
+CREATE TABLE ss_client_accounts (
+    id                   UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id          UUID        NOT NULL,
+    wa_id                TEXT        NOT NULL CHECK (wa_id ~ '^[0-9]{6,15}$'),
+    status               TEXT        NOT NULL DEFAULT 'preview_only'
+                         CHECK (status IN ('preview_only', 'active')),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    activated_at         TIMESTAMPTZ,
+    signed_in_at         TIMESTAMPTZ,
+    previews_revoked_at  TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX ss_client_accounts_business_idx ON ss_client_accounts (business_id);
+CREATE UNIQUE INDEX ss_client_accounts_wa_id_idx ON ss_client_accounts (wa_id);
+
+CREATE TABLE ss_portal_sessions (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id    UUID        NOT NULL REFERENCES ss_client_accounts (id),
+    token_hash    BYTEA       NOT NULL CHECK (octet_length(token_hash) = 32),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    idle_seconds  INTEGER     NOT NULL CHECK (idle_seconds > 0),
+    expires_at    TIMESTAMPTZ NOT NULL,
+    revoked_at    TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX ss_portal_sessions_token_idx ON ss_portal_sessions (token_hash);
+-- Sign an account out everywhere, and find an account's live sessions.
+CREATE INDEX ss_portal_sessions_account_idx ON ss_portal_sessions (account_id) WHERE revoked_at IS NULL;
+
+CREATE TABLE ss_portal_keys (
+    account_id   UUID        PRIMARY KEY REFERENCES ss_client_accounts (id),
+    public_key   TEXT        NOT NULL CHECK (public_key ~ '^[0-9a-f]{64}$'),
+    sealed_nsec  BYTEA       NOT NULL CHECK (octet_length(sealed_nsec) > 12),
+    kek_id       TEXT        NOT NULL CHECK (char_length(kek_id) BETWEEN 1 AND 64),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX ss_portal_keys_public_key_idx ON ss_portal_keys (public_key);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_client_accounts', 'Signal Story single community: the owner portal accounts, one per business with a preview'),
+    ('ss_portal_sessions', 'Signal Story single community: signed-in portal browsers, stored as a hash of the cookie'),
+    ('ss_portal_keys', 'Signal Story single community: each account''s sealed custodial Nostr key');
