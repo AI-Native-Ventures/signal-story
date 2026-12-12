@@ -10,6 +10,8 @@ use uuid::Uuid;
 use super::test_support::{TestApp, TestClient, TestDb, TestResponse};
 
 /// Numbers for seeded rows: every seeding call takes a fresh block, so two never collide.
+/// The 271 prefix keeps every seeded number canonical for `ss_stop_list` (migration 1130:
+/// the digit after 27 is not zero), so a seeded lead's number can be copied there.
 static NEXT_NUMBER: AtomicI64 = AtomicI64::new(1);
 
 /// Insert `n` businesses straight into the table (as owner) in one statement.
@@ -19,7 +21,7 @@ async fn seed(db: &TestDb, stage: &str, n: i64, entrepreneur: bool, accepted: bo
         "INSERT INTO ss_businesses \
              (name, wa_id, dedupe_key, source, stage, accepted_at, entrepreneur_id, location, \
               last_activity_at) \
-         SELECT 'Seed ' || ($1 + g), '27' || lpad(($1 + g)::text, 9, '0'), \
+         SELECT 'Seed ' || ($1 + g), '271' || lpad(($1 + g)::text, 8, '0'), \
                 'seed-t19-' || ($1 + g), 'scout', $2, \
                 CASE WHEN $4 THEN now() END, \
                 CASE WHEN $3 THEN gen_random_uuid() END, 'Soweto', \
