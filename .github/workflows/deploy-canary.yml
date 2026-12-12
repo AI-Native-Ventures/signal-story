@@ -74,7 +74,24 @@ jobs:
       - name: Refuse anything that is not the canary app on develop
         run: node scripts/canary-deploy-guard-cli.mjs
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      # superfly/flyctl-actions/setup-flyctl failed on the Windows runner without an error (run 48696926489), so
+      # flyctl is installed here instead: one pinned release, its SHA-256 checked before it is unpacked.
+      - name: Install flyctl (pinned, checksum checked)
+        shell: pwsh
+        env:
+          FLYCTL_VERSION: "0.4.122"
+          FLYCTL_SHA256: "e96e1568f6f22f6f5248538918dae7a542d319fc36ba6d8e362e16ca5714549b"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "flyctl.zip"
+          $dir = Join-Path $env:RUNNER_TEMP "flyctl"
+          $url = "https://github.com/superfly/flyctl/releases/download/v$($env:FLYCTL_VERSION)/flyctl_$($env:FLYCTL_VERSION)_Windows_x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $env:FLYCTL_SHA256) { throw "flyctl checksum mismatch: $actual" }
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          & (Join-Path $dir "flyctl.exe") version
 
       - name: Deploy to the canary app (remote builder)
         timeout-minutes: 12

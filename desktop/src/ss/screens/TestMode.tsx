@@ -58,11 +58,21 @@ export function TestModeBanner({ on }: { on: boolean }) {
   );
 }
 
-export function TestModeScreen({
+export type TestModeBlockProps = TestModeScreenProps & {
+  /** Fill the column it sits in. Without it the block is the crop's fixed 371 wide. */
+  fill?: boolean;
+};
+
+/**
+ * The Test mode block with its confirmation dialog. `TestModeScreen` draws it under the banner; the Agents budgets screen
+ * draws it in its third column and passes `fill`, so the one block is never rebuilt.
+ */
+export function TestModeBlock({
   vm,
   onChange,
   onAgentChange,
-}: TestModeScreenProps) {
+  fill = false,
+}: TestModeBlockProps) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const agents = vm.agents ?? [];
   const askedAgent =
@@ -85,9 +95,8 @@ export function TestModeScreen({
   };
 
   return (
-    <div style={ROOT}>
-      <TestModeBanner on={vm.global} />
-      <div id="test-mode" data-crop="testMode" style={BLOCK}>
+    <>
+      <div id="test-mode" data-crop="testMode" style={fill ? undefined : BLOCK}>
         <Card title={t("testMode.block.title")}>
           <div style={ROWS}>
             <HairlineRow surface="admin" wrap>
@@ -156,6 +165,23 @@ export function TestModeScreen({
             : t("testMode.confirm.body")}
         </p>
       </Modal>
+    </>
+  );
+}
+
+export function TestModeScreen({
+  vm,
+  onChange,
+  onAgentChange,
+}: TestModeScreenProps) {
+  return (
+    <div style={ROOT}>
+      <TestModeBanner on={vm.global} />
+      <TestModeBlock
+        vm={vm}
+        onChange={onChange}
+        onAgentChange={onAgentChange}
+      />
     </div>
   );
 }

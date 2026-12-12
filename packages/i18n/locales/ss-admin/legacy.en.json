@@ -430,6 +430,49 @@
         "withoutPerson": "Finished without a person"
       }
     },
+    "agentsControl": {
+      "atCap": {
+        "agent": "The agent",
+        "continue": "Keeps going",
+        "pause": "Pauses and tells me",
+        "percent": "%",
+        "title": "At a cap",
+        "warn": "Warn me at"
+      },
+      "errors": {
+        "numbersOnly": "Use numbers only"
+      },
+      "fails": {
+        "needsPerson": "Put it in Needs a person",
+        "retry": "Try again",
+        "skip": "Skip it",
+        "then": "Then",
+        "times": "times",
+        "title": "When an agent fails",
+        "whatsapp": "Tell me on WhatsApp"
+      },
+      "table": {
+        "agent": "Agent",
+        "canDo": "Can do",
+        "capLabel": "{name}: jobs a day",
+        "doneToday": "Done today",
+        "label": "Agent budgets and schedules",
+        "on": "On",
+        "runsOn": "Runs on",
+        "switch": "{name} on or off",
+        "unit": "jobs a day",
+        "works": "Works"
+      },
+      "tiles": {
+        "capped": "Stopped at a cap this month",
+        "jobsMonth": "Jobs this month",
+        "jobsToday": "Jobs today",
+        "ofAllowed": "Of {allowed} allowed",
+        "perClient": "Jobs for each client",
+        "perDay": "{count} a day"
+      },
+      "title": "Agents"
+    },
     "agentsOverview": {
       "chip": {
         "done": "Done",
@@ -821,6 +864,8 @@
     "rules": {
       "errors": {
         "endCeiling": "End cannot be after {ceiling}.",
+        "noNumber": "Connect a WhatsApp number first.",
+        "notAvailable": "This cannot be saved yet.",
         "numbers": "Use numbers only",
         "range": "Use a whole number from {min} to {max}."
       },
@@ -836,6 +881,8 @@
         "realEmailsNote": "Checked before a code is sent",
         "wrongTries": "Wrong tries before a new code is needed"
       },
+      "loadError": "Rules and timers could not be loaded.",
+      "loading": "Loading rules and timers",
       "paymentFails": {
         "callLabel": "Days until someone calls",
         "callText": "An entrepreneur or a person calls",
@@ -3319,8 +3366,6 @@
       "not_configured": "This account is not set up on the server yet. Ask support.",
       "live_merchant_on_canary": "A live payment account is set on a test server. Ask support.",
       "signature_rejected": "PayFast turned the request away. Check the account details.",
-      "no_home_computer": "No computer has the agents yet. Choose a home computer for them.",
-      "database_error": "The check could not read its records. It will be tried again.",
       "other": "The last check did not pass."
     },
     "note": {
