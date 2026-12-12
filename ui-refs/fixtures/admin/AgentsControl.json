@@ -1,0 +1,85 @@
+{
+  "needsCount": 5,
+  "testMode": {
+    "on": false,
+    "perAgent": []
+  },
+  "totals": {
+    "jobsToday": 269,
+    "allowed": 490,
+    "jobsMonth": 5640,
+    "cappedThisMonth": 0,
+    "perClientPerDay": 6
+  },
+  "agents": [
+    {
+      "slug": "scout",
+      "runsOn": "This computer",
+      "runsHere": true,
+      "works": "Weekdays, 06:00 to 08:00",
+      "dailyCap": 100,
+      "doneToday": 60,
+      "on": true
+    },
+    {
+      "slug": "messenger",
+      "runsOn": "Office Mac mini",
+      "runsHere": false,
+      "works": "Every day, 08:00 to 18:00",
+      "dailyCap": 90,
+      "doneToday": 44,
+      "on": true
+    },
+    {
+      "slug": "designer",
+      "runsOn": "This computer",
+      "runsHere": true,
+      "works": "When an owner says Build it",
+      "dailyCap": 10,
+      "doneToday": 5,
+      "on": true
+    },
+    {
+      "slug": "support",
+      "runsOn": "Office Mac mini",
+      "runsHere": false,
+      "works": "Day and night",
+      "dailyCap": 60,
+      "doneToday": 23,
+      "on": true
+    },
+    {
+      "slug": "success",
+      "runsOn": "Office Mac mini",
+      "runsHere": false,
+      "works": "Day and night",
+      "dailyCap": 20,
+      "doneToday": 8,
+      "on": true
+    },
+    {
+      "slug": "publisher",
+      "runsOn": "This computer",
+      "runsHere": true,
+      "works": "Sundays, 18:00",
+      "dailyCap": 200,
+      "doneToday": 126,
+      "on": true
+    },
+    {
+      "slug": "bookkeeper",
+      "runsOn": "Office Mac mini",
+      "runsHere": false,
+      "works": "Day and night",
+      "dailyCap": 10,
+      "doneToday": 3,
+      "on": true
+    }
+  ],
+  "atCap": "pause",
+  "warnPercent": 80,
+  "retries": 2,
+  "then": "needs_person",
+  "alertWhatsApp": true,
+  "dirty": false
+}
