@@ -797,8 +797,9 @@ async fn rules_settings_read_lists_value_version_kind_and_range() {
 }
 
 /// Guard: the plan's own scenario through the standard registry: 48 hours for
-/// `outreach.ignored_hours` with a bad `calls.max_tries` saves nothing, and 07:00 is refused as a
-/// sending hour. It needs the Phase 2 keys, so it does its work only once they are registered (on
+/// `outreach.ignored_hours` with a bad `calls.max_tries` saves nothing, and the batch is
+/// closed to `outreach.send_start` (R162: the sending routes write it). It needs the Phase 2
+/// keys, so it does its work only once they are registered (on
 /// a build without them it returns at once). It cannot run its real branch before then: a key
 /// the batch saves must be in the one settings registry (`buzz_core::ss::settings`), and no test
 /// can add a key there. What it would prove is carried meanwhile by `registry.rs` (the standard
@@ -826,11 +827,11 @@ async fn rules_settings_the_standard_registry_with_the_phase_2_keys() {
     let (status, body) = rig
         .batch(json!([{"key": "outreach.send_start", "value": "07:00", "expectedVersion": 1}]))
         .await;
-    assert_eq!(status, 422, "{body}");
+    assert_eq!(status, 403, "{body}");
     let (status, body) = rig
         .batch(json!([{"key": "outreach.send_start", "value": "09:00", "expectedVersion": 1}]))
         .await;
-    assert_eq!(status, 200, "{body}");
+    assert_eq!(status, 403, "{body}");
 }
 
 /// Wait until `n` backends are waiting for an advisory lock. A poll on a condition, not a guess at
