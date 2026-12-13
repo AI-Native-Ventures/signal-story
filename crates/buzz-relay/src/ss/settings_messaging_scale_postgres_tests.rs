@@ -197,9 +197,21 @@ async fn sending_routes_at_scale() {
         );
     } else {
         let buffers = plan_buffers(&plan);
+        // The seed spreads messages over time, so how many fall on today's Johannesburg day moves
+        // with the hour the test runs (74 rows at 11:40 on CI). An index scan reads about one heap
+        // page per matching row, so the ceiling is the base plus two buffers for each row counted.
+        // A plan that reads the table (about 300 pages) still fails: the Seq Scan check above
+        // catches it at any hour, and the ceiling stays far under 300 until about 120 rows.
+        let counted: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT coalesce(sum(sent), 0)::bigint FROM ({statement}) c"
+        )))
+        .fetch_one(&t.app.db.app)
+        .await
+        .expect("rows counted today");
+        let ceiling = SMALL_SCALE_BUFFER_CEILING + 2 * counted.max(0) as u64;
         assert!(
-            buffers <= SMALL_SCALE_BUFFER_CEILING,
-            "the count touched {buffers} buffers (ceiling {SMALL_SCALE_BUFFER_CEILING}):\n{plan}"
+            buffers <= ceiling,
+            "the count touched {buffers} buffers (ceiling {ceiling} for {counted} rows today):\n{plan}"
         );
     }
     let time_bar = crate::ss::perf_bar::time_bar_ms(100.0);
