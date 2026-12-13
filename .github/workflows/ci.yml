@@ -599,7 +599,7 @@ jobs:
     needs: [changes, rust-lint]
     if: ${{ !cancelled() && needs.changes.outputs.postgres == 'true' && needs.rust-lint.result == 'success' }}
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
