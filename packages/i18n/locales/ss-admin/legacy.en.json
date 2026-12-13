@@ -3358,6 +3358,8 @@
       "base_url_invalid": "The address this account is checked at is not allowed. Ask support.",
       "check_failed": "The check could not finish. It will be tried again.",
       "check_crashed": "The check stopped unexpectedly. It will be tried again.",
+      "database_error": "The check could not read its records. It will be tried again.",
+      "no_home_computer": "No home computer is set up yet. Add one first.",
       "no_balance": "The account has no credit left. Top it up.",
       "account_not_active": "The account is not active. Check it with Outscraper.",
       "sender_missing": "No sending address is set, so the test email could not go out.",
