@@ -56,7 +56,7 @@ use crate::ss::activity::{self, Actor, Entry, Target};
 pub const FRESH_MINUTES: i64 = 60;
 
 /// How far ahead of the database clock a report may be dated before it is refused, in seconds.
-pub const CLOCK_AHEAD_SECONDS: f64 = 300.0;
+pub(crate) const CLOCK_AHEAD_SECONDS: f64 = 300.0;
 
 /// The home computers' reports: one row per distinct home computer. The age is on the database
 /// clock. Primary key probes only, after a read of the 7 agent rows.

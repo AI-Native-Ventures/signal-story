@@ -20,6 +20,8 @@ use uuid::Uuid;
 
 use buzz_core::ss::settings as registry;
 
+use crate::ss::connections::ai_account::CLOCK_AHEAD_SECONDS;
+
 use super::decide::{AgentFacts, ComputerFacts, Move, State};
 
 /// The alert a takeover that cannot happen raises.
@@ -93,9 +95,12 @@ pub const LOCK_SQL: &str = "SELECT pg_try_advisory_xact_lock(hashtext('ss_takeov
 /// The one read of a tick: the whole state as one JSON document, read after [`LOCK_SQL`].
 ///
 /// `$1` now, `$2` the setting keys, `$3` the default heartbeat seconds, `$4` the seconds an AI test
-/// stays fresh. The candidate list is cut at eight computers (most recently tested first),
-/// whatever the table holds. A computer's AI test time is clamped to `$1`: a test dated in the
-/// future (a wrong clock on the computer) counts as run now, never as newer than now.
+/// stays fresh, `$5` the clock-ahead tolerance in seconds (`CLOCK_AHEAD_SECONDS`, the same one
+/// the AI account judge uses). The candidate list is cut at eight computers (most recently
+/// tested first), whatever the table holds. A candidate whose AI test is dated more than `$5`
+/// ahead of `$1` is refused, so a wrong clock cannot keep it fresh until the stated date
+/// passes. Within that tolerance a future-dated test time is clamped to `$1`: it counts as
+/// run now, never as newer than now.
 pub const STATE_SQL: &str = "WITH cur AS ( \
          SELECT a.slug AS agent, a.status AS status, a.home_computer_id AS home, \
                 COALESCE(p.computer_id, a.home_computer_id) AS computer, \
@@ -115,7 +120,8 @@ pub const STATE_SQL: &str = "WITH cur AS ( \
          SELECT c.id FROM ss_computers c \
          JOIN ss_computer_ai_status ai ON ai.computer_id = c.id \
          CROSS JOIN hb \
-         WHERE ai.test_ok AND LEAST(ai.checked_at, $1) > $1 - $4::bigint * interval '1 second' \
+         WHERE ai.test_ok AND ai.checked_at <= $1 + $5::bigint * interval '1 second' \
+           AND LEAST(ai.checked_at, $1) > $1 - $4::bigint * interval '1 second' \
            AND c.last_heartbeat_at > $1 - (hb.seconds * 3) * interval '1 second' \
          ORDER BY LEAST(ai.checked_at, $1) DESC, c.id LIMIT 8 \
      ), rel AS ( \
@@ -205,6 +211,7 @@ pub async fn lock_and_read(
         .bind(keys)
         .bind(default_heartbeat)
         .bind(ai_fresh.num_seconds())
+        .bind(CLOCK_AHEAD_SECONDS as i64)
         .fetch_one(&mut *conn)
         .await?;
     let doc: StateDoc =

@@ -382,7 +382,8 @@ fn no_blocked_alert_while_the_home_computer_is_coming_back() {
     );
 }
 
-/// A passing test dated in the future counts as run now, never as newer than a test run now.
+/// A passing test dated in the future, within the clock-ahead tolerance, counts as run now,
+/// never as newer than a test run now.
 #[test]
 fn a_future_dated_ai_test_is_treated_as_now() {
     let state = State {
@@ -390,12 +391,14 @@ fn a_future_dated_ai_test_is_treated_as_now() {
         agents: agents_on(OFFICE, 1, Duration::days(3)),
         computers: vec![
             computer(OFFICE, Duration::minutes(11), Duration::hours(9), None),
-            // The spare claims a test 3 days ahead; the laptop really tested just now.
+            // The spare claims a test 299 seconds ahead (within tolerance: `ai_age` is
+            // subtracted from t0, so a negative age is a future time); the laptop really
+            // tested just now.
             computer(
                 SPARE,
                 Duration::seconds(10),
                 Duration::hours(1),
-                Some(Duration::days(-3)),
+                Some(Duration::seconds(-299)),
             ),
             computer(
                 LAPTOP,
@@ -407,6 +410,48 @@ fn a_future_dated_ai_test_is_treated_as_now() {
     };
     // Both count as "now": the tie goes to the lower id (the laptop), not to the wrong clock.
     assert_eq!(mv(decide_takeover(&state, t0(), &rules())).to, id(LAPTOP));
+}
+
+/// A report dated beyond the 300 second clock-ahead tolerance is not a takeover target at
+/// all: without this, `LEAST(checked_at, now)` would keep it "just tested" at every tick
+/// until the stated date passes. One second inside the tolerance still counts (as now).
+#[test]
+fn a_report_dated_more_than_300_seconds_ahead_is_not_a_takeover_target() {
+    let with_ai_age = |ai_age: Duration| State {
+        home: Some(id(OFFICE)),
+        agents: agents_on(OFFICE, 1, Duration::days(3)),
+        computers: vec![
+            computer(OFFICE, Duration::minutes(11), Duration::hours(9), None),
+            // `ai_age` is subtracted from t0, so a negative age is a future test time.
+            computer(
+                LAPTOP,
+                Duration::seconds(10),
+                Duration::hours(1),
+                Some(ai_age),
+            ),
+        ],
+    };
+    let blocked = Some(Change::Blocked { placed: id(OFFICE) });
+    // Thirty days ahead (a computer with a wrong clock): refused.
+    assert_eq!(
+        decide_takeover(&with_ai_age(Duration::days(-30)), t0(), &rules()),
+        blocked
+    );
+    // One second beyond the tolerance: refused.
+    assert_eq!(
+        decide_takeover(&with_ai_age(Duration::seconds(-301)), t0(), &rules()),
+        blocked
+    );
+    // One second inside the tolerance: still a takeover target.
+    assert_eq!(
+        mv(decide_takeover(
+            &with_ai_age(Duration::seconds(-299)),
+            t0(),
+            &rules()
+        ))
+        .to,
+        id(LAPTOP)
+    );
 }
 
 mod postgres_tests {
@@ -1229,7 +1274,8 @@ mod postgres_tests {
     }
 
     /// The computer's own clock cannot keep an AI test fresh for ever: a test time ahead of the
-    /// server's is stored as stated, and the placement read clamps it to now.
+    /// server's is stored as stated, and placement clamps it to now within the clock-ahead
+    /// tolerance (beyond that tolerance it is refused: the next test).
     #[tokio::test]
     #[ignore = "requires Postgres"]
     async fn a_future_dated_ai_test_is_stored_as_stated_and_clamped_on_read() {
@@ -1266,11 +1312,11 @@ mod postgres_tests {
             "a future-dated test is stored as the computer stated it; readers clamp it"
         );
 
-        // A future-dated row is clamped when read: it counts as run at the tick's time, not
-        // later.
+        // A future-dated row within the tolerance is clamped when read: it counts as run
+        // at the tick's time, not later.
         sqlx::query("UPDATE ss_computer_ai_status SET checked_at = $2 WHERE computer_id = $1")
             .bind(t.laptop)
-            .bind(t0() + Duration::days(30))
+            .bind(t0() + Duration::seconds(299))
             .execute(t.owner())
             .await
             .expect("future-date the row");
@@ -1280,6 +1326,7 @@ mod postgres_tests {
                 .bind(vec!["computers.takeover_minutes".to_owned()])
                 .bind(30_i64)
                 .bind(3600_i64)
+                .bind(crate::ss::connections::ai_account::CLOCK_AHEAD_SECONDS as i64)
                 .fetch_one(t.owner())
                 .await
                 .expect("read the state");
@@ -1292,6 +1339,86 @@ mod postgres_tests {
                 .map(|text| text.parse().expect("a time"))
         };
         assert_eq!(at, Some(t0()), "the read clamps the test time to now");
+    }
+
+    /// A report dated 30 days ahead is not a takeover candidate, even at a tick one second
+    /// past the freshness window: without the placement refusal, `LEAST(checked_at, tick)`
+    /// would equal the tick at every tick and keep the computer "just tested" until the
+    /// stated date passes. The state read is asserted directly (not only the tick outcome)
+    /// so removing the SQL condition fails this test even though the pure rules also refuse.
+    #[tokio::test]
+    #[ignore = "requires Postgres"]
+    async fn a_report_dated_30_days_ahead_is_not_a_takeover_candidate() {
+        let t = Env::new().await;
+        // One second past the 60 minute freshness window.
+        let tick_at = t0() + Duration::seconds(3601);
+        // The office (home and placed) last beat 11 minutes before the tick: silent.
+        sqlx::query("UPDATE ss_computers SET last_heartbeat_at = $2 WHERE id = $1")
+            .bind(t.office)
+            .bind(tick_at - Duration::minutes(11))
+            .execute(t.owner())
+            .await
+            .expect("silence the office");
+        // The laptop beat 5 seconds before the tick and has been online for an hour.
+        sqlx::query("UPDATE ss_computers SET last_heartbeat_at = $2 WHERE id = $1")
+            .bind(t.laptop)
+            .bind(tick_at - Duration::seconds(5))
+            .execute(t.owner())
+            .await
+            .expect("beat the laptop");
+        sqlx::query(
+            "INSERT INTO ss_computer_presence (computer_id, seen_at, online_since) \
+             VALUES ($1, $2, $3) \
+             ON CONFLICT (computer_id) DO UPDATE \
+                SET seen_at = EXCLUDED.seen_at, online_since = EXCLUDED.online_since",
+        )
+        .bind(t.laptop)
+        .bind(tick_at)
+        .bind(tick_at - Duration::hours(1))
+        .execute(t.owner())
+        .await
+        .expect("set the laptop presence");
+        // The laptop's passing report is dated 30 days ahead of t0 (a wrong clock).
+        sqlx::query(
+            "UPDATE ss_computer_ai_status SET checked_at = $2, test_ok = true, \
+                detail = 'ok' WHERE computer_id = $1",
+        )
+        .bind(t.laptop)
+        .bind(t0() + Duration::days(30))
+        .execute(t.owner())
+        .await
+        .expect("future-date the laptop report");
+
+        // Placement must not list the laptop as a candidate at this tick.
+        let in_state: bool = {
+            let doc: sqlx::types::Json<Value> = sqlx::query_scalar(placement::STATE_SQL)
+                .bind(tick_at)
+                .bind(vec!["computers.takeover_minutes".to_owned()])
+                .bind(30_i64)
+                .bind(3600_i64)
+                .bind(crate::ss::connections::ai_account::CLOCK_AHEAD_SECONDS as i64)
+                .fetch_one(t.owner())
+                .await
+                .expect("read the state");
+            doc.0["computers"]
+                .as_array()
+                .expect("computers")
+                .iter()
+                .any(|c| c["id"] == json!(t.laptop))
+        };
+        assert!(
+            !in_state,
+            "a report dated 30 days ahead must not make the laptop a takeover candidate"
+        );
+
+        // And the tick moves nothing: nobody is ready, so it raises the blocked alert.
+        assert_eq!(
+            tick(t.pool(), &FixedClock(tick_at))
+                .await
+                .expect("the tick runs"),
+            Outcome::Blocked { raised: true }
+        );
+        assert!(t.rows().await.is_empty(), "nothing moves");
     }
 
     /// The laptop that holds the agents goes silent while the office is back online but not yet
@@ -1515,6 +1642,7 @@ mod postgres_tests {
         .bind(keys)
         .bind(30_i64)
         .bind(3600_i64)
+        .bind(crate::ss::connections::ai_account::CLOCK_AHEAD_SECONDS as i64)
         .fetch_all(t.owner())
         .await
         .expect("explain the state read");

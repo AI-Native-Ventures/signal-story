@@ -25,6 +25,8 @@
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
+use crate::ss::connections::ai_account::CLOCK_AHEAD_SECONDS;
+
 /// How long a computer stays "ready" after an AI test passed (not a setting: the brief fixes it).
 pub const AI_FRESH_MINUTES: i64 = 60;
 
@@ -169,10 +171,17 @@ fn computer(state: &State, id: Uuid) -> Option<&ComputerFacts> {
     state.computers.iter().find(|c| c.id == id)
 }
 
-/// When the computer's last passed AI test ran, never later than `now`: a test dated in the
-/// future (a wrong clock on the computer) counts as run now.
+/// When the computer's last passed AI test ran, never later than `now`. A test dated in the
+/// future (a wrong clock on the computer) counts as run now only within the tolerance the AI
+/// account judge allows (`CLOCK_AHEAD_SECONDS`): a report dated more than that ahead of `now`
+/// is refused (`None`), so a wrong clock cannot keep a broken AI fresh for a day.
 fn ai_time(c: &ComputerFacts, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    c.ai_ok_at.map(|at| at.min(now))
+    let at = c.ai_ok_at?;
+    let ahead = Duration::milliseconds((CLOCK_AHEAD_SECONDS * 1000.0) as i64);
+    if at > now + ahead {
+        return None;
+    }
+    Some(at.min(now))
 }
 
 fn online(c: &ComputerFacts, now: DateTime<Utc>, rules: &Rules) -> bool {

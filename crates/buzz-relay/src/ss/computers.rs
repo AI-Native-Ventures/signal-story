@@ -341,10 +341,12 @@ async fn heartbeat(
     }
     if let Some(ai) = ai {
         // The test time is the computer's own clock, stored as stated. Readers that must not
-        // let a wrong clock extend freshness refuse or clamp it themselves (the AI account
-        // judge calls a far-future report `clock_off`; takeover placement reads
-        // `LEAST(checked_at, now)`), and storing the stated time is what lets the next
-        // correct report replace a future-dated one (the WHERE below).
+        // let a wrong clock extend freshness refuse a report dated beyond the tolerance
+        // themselves: both the AI account judge (`clock_off`) and takeover placement refuse
+        // a report dated more than `CLOCK_AHEAD_SECONDS` ahead (placement's candidate list
+        // and its pure rules exclude it; within the tolerance placement clamps it with
+        // `LEAST(checked_at, now)`). Storing the stated time is what lets the next correct
+        // report replace a future-dated one (the WHERE below).
         sqlx::query(
             "INSERT INTO ss_computer_ai_status \
                  (computer_id, runner, signed_in, test_ok, checked_at, detail) \
