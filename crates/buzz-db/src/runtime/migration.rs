@@ -625,6 +625,9 @@ mod postgres_tests {
             "ss_counters",
             "ss_agent_placements",
             "ss_computer_presence",
+            "ss_client_accounts",
+            "ss_portal_keys",
+            "ss_portal_sessions",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
