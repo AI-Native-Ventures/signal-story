@@ -1185,3 +1185,32 @@ BEGIN
         END IF;
     END IF;
 END $$;
+
+-- Signal Story Phase 3 (migration 1201): client accounts, portal sessions and custodial keys.
+-- pgschema runs no seed DML and no REVOKE, so state both here (idempotent) and assert the result.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_client_accounts', 'Signal Story single community: the owner portal accounts, one per business with a preview'),
+    ('ss_portal_sessions', 'Signal Story single community: signed-in portal browsers, stored as a hash of the cookie'),
+    ('ss_portal_keys', 'Signal Story single community: each account''s sealed custodial Nostr key')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM _operator_global_tables
+         WHERE table_name IN ('ss_client_accounts', 'ss_portal_sessions', 'ss_portal_keys')) <> 3 THEN
+        RAISE EXCEPTION 'the three client account tables must be registered in _operator_global_tables after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        REVOKE DELETE, TRUNCATE ON TABLE ss_client_accounts FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_portal_keys FROM ss_app;
+        IF has_table_privilege('ss_app', 'ss_client_accounts', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_client_accounts', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must not delete from or truncate ss_client_accounts after pgschema apply';
+        END IF;
+        IF has_table_privilege('ss_app', 'ss_portal_keys', 'UPDATE')
+           OR has_table_privilege('ss_app', 'ss_portal_keys', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_portal_keys', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must not change, delete from or truncate ss_portal_keys after pgschema apply';
+        END IF;
+    END IF;
+END $$;

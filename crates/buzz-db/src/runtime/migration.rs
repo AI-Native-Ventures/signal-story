@@ -596,6 +596,9 @@ mod postgres_tests {
             "ss_client_notes",
             "ss_notice_facts_health",
             "ss_notices",
+            "ss_client_accounts",
+            "ss_portal_keys",
+            "ss_portal_sessions",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());
