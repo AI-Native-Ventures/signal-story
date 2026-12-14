@@ -150,6 +150,7 @@ static DEFS: LazyLock<Vec<SettingDef>> = LazyLock::new(|| {
     all.extend(super::settings_p5::defs());
     all.extend(super::settings_p2::defs().iter().cloned());
     all.extend(super::p3_settings::defs().iter().cloned());
+    all.extend(super::p4_settings::defs().iter().cloned());
     all.extend(super::p6::settings::p6_defs());
     all.extend(super::p2_runtime::defs());
     all.extend(super::p6::settings::people_defs());
@@ -372,6 +373,7 @@ mod tests {
             phase_one.len()
                 + super::super::settings_p5::defs().len()
                 + super::super::p3_settings::defs().len()
+                + super::super::p4_settings::defs().len()
                 + super::super::settings_p2::defs().len()
                 + super::super::p6::settings::p6_defs().len()
                 + super::super::p2_runtime::defs().len()
