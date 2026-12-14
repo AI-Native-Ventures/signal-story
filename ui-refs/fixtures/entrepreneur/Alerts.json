@@ -1,0 +1,58 @@
+{
+  "backHref": "/calls",
+  "helpHref": "/guide",
+  "alertsHref": "/alerts",
+  "accountHref": "/me",
+  "initials": "TM",
+  "now": "2026-12-01T15:00:00.000Z",
+  "rows": [
+    {
+      "id": "a5",
+      "kind": "client_paid",
+      "title": "Corner Bakery paid",
+      "detail": "You now earn R50 a month",
+      "at": "2026-12-01T14:50:00.000Z",
+      "unread": true,
+      "href": "/clients/corner-bakery"
+    },
+    {
+      "id": "a4",
+      "kind": "question",
+      "title": "Nomsa Beauty asked a question",
+      "detail": "A page for her second branch",
+      "at": "2026-12-01T12:00:00.000Z",
+      "unread": true,
+      "href": "/chat/nomsa-beauty"
+    },
+    {
+      "id": "a3",
+      "kind": "call_back",
+      "title": "Call back due at 14:00",
+      "detail": "Bheki Auto Electric",
+      "at": "2026-12-01T09:00:00.000Z",
+      "unread": false,
+      "href": "/calls/backs"
+    },
+    {
+      "id": "a2",
+      "kind": "new_calls",
+      "title": "2 new calls on your list",
+      "detail": "Jozi Tiles, Zama Hair Studio",
+      "at": "2026-12-01T08:00:00.000Z",
+      "unread": false,
+      "href": "/calls"
+    },
+    {
+      "id": "a1",
+      "kind": "payout",
+      "title": "November paid: R800",
+      "detail": "To Capitec, ending 4410",
+      "at": "2026-11-30T17:00:00.000Z",
+      "unread": false,
+      "href": "/earnings/statements"
+    }
+  ],
+  "notifyWhatsapp": true,
+  "saving": false,
+  "problem": null
+}

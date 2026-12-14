@@ -1,0 +1,12 @@
+{
+  "title": "Enter your code",
+  "sentTo": "We sent it on WhatsApp to {cell}.",
+  "continue": "Continue",
+  "again": "Send it again",
+  "againIn": "Send it again in {seconds} s",
+  "problem": {
+    "wrong_code": "That code is not right. Try again.",
+    "too_many": "Too many tries. Send it again for a new code.",
+    "network": "That did not work. Check your connection and try again."
+  }
+}

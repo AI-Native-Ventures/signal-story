@@ -1,0 +1,10 @@
+{
+  "title": "Sign in",
+  "lede": "We send a code to your WhatsApp every time.",
+  "cell": "WhatsApp number",
+  "send": "Send my code",
+  "problem": {
+    "too_many": "Too many codes for now. Try again later.",
+    "network": "That did not send. Check your connection and try again."
+  }
+}

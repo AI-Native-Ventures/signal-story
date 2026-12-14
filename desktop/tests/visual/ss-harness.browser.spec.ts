@@ -113,6 +113,43 @@ test.describe("copy check ignores visually hidden text", () => {
     expect(text).not.toContain("SRWORD");
     expect(text).not.toContain("OFFSCREEN");
   });
+
+  test("a field's words read where the field sits: the value wins over the placeholder, and nothing is left behind", async ({
+    page,
+  }) => {
+    await page.setContent(
+      `<div id="root">Before <input value="Middle" placeholder="Ignored"> After <input placeholder="Last"></div>`,
+    );
+    const root = page.locator("#root");
+    const text = await root.evaluate(visibleCopy, true);
+    expect(text.replace(/\s+/g, " ")).toContain("Before Middle After Last");
+    expect(text).not.toContain("Ignored");
+    // The inserted words are only for the read: the page itself is unchanged.
+    expect(await root.evaluate((el) => el.textContent ?? "")).not.toContain(
+      "Middle",
+    );
+  });
+
+  test("a throw while inserting a field removes the nodes already inserted", async ({
+    page,
+  }) => {
+    await page.setContent(
+      `<div id="root"><span id="p1"><input value="ONE"></span><span id="p2"><input value="TWO"></span></div>`,
+    );
+    await page.locator("#p2").evaluate((el) => {
+      Object.defineProperty(el, "insertBefore", {
+        value: () => {
+          throw new Error("insert failed");
+        },
+      });
+    });
+    await expect(
+      page.locator("#root").evaluate(visibleCopy, true),
+    ).rejects.toThrow("insert failed");
+    expect(
+      await page.locator("#root").evaluate((el) => el.textContent ?? ""),
+    ).not.toContain("ONE");
+  });
 });
 
 test.describe("the page is as high as the board", () => {

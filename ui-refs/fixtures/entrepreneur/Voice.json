@@ -1,0 +1,10 @@
+{
+  "backHref": "/join/code",
+  "who": "a hair salon owner",
+  "price": "R500",
+  "state": "idle",
+  "seconds": 0,
+  "maxSeconds": 30,
+  "sending": false,
+  "problem": null
+}

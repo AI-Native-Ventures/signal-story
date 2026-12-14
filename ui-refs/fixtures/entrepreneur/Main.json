@@ -1,0 +1,7 @@
+{
+  "stepPercent": "10%",
+  "maxPercent": "30%",
+  "supportPay": "R200",
+  "applyHref": "/join/about",
+  "signInHref": "/sign-in"
+}

@@ -1,0 +1,32 @@
+{
+  "title": "Alerts",
+  "unread": "New",
+  "age": {
+    "now": "Now",
+    "minutes": "{n} min",
+    "hourOne": "1 hour",
+    "hours": "{n} hours",
+    "today": "Today",
+    "date": "{day} {month}"
+  },
+  "month": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mar",
+    "4": "Apr",
+    "5": "May",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Aug",
+    "9": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec"
+  },
+  "whatsappOn": "Also send these on WhatsApp: on",
+  "whatsappOff": "Also send these on WhatsApp: off",
+  "empty": "Nothing yet. New alerts show up here.",
+  "problem": {
+    "save": "That did not save. Try again."
+  }
+}

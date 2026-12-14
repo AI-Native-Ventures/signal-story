@@ -1,0 +1,27 @@
+{
+  "title": "About you",
+  "name": "Name",
+  "cell": "WhatsApp number",
+  "area": "Where you live",
+  "speaks": "I speak",
+  "hours": "Hours a week",
+  "language": {
+    "en": "English",
+    "zu": "Zulu",
+    "st": "Sotho",
+    "ts": "Tsonga",
+    "xh": "Xhosa",
+    "other": "Other"
+  },
+  "hour": {
+    "under_10": "Under 10",
+    "10_to_20": "10 to 20",
+    "over_20": "Over 20"
+  },
+  "next": "Next",
+  "problem": {
+    "closed": "We only take people we invite right now.",
+    "too_soon": "You cannot apply again yet.",
+    "network": "That did not send. Check your connection and try again."
+  }
+}

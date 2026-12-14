@@ -128,25 +128,33 @@ export function visibleCopy(el: Element, ignoreHidden = false) {
       }
     }
   }
+  // Insertion sits inside the same try as the removal below, so a throw halfway through inserting a field's words
+  // still takes the nodes already inserted back out.
+  const inserted: Text[] = [];
   try {
     // visibility takes the words out of innerText and moves nothing: the boxes keep their place.
     for (const { node } of hidden)
       node.style.setProperty("visibility", "hidden", "important");
     for (const { node } of shown)
       node.style.setProperty("visibility", "visible", "important");
-    const fields = [...el.querySelectorAll("input, textarea")]
-      .filter(
-        (f) =>
-          !hiddenRoots.some((root) => root.contains(f)) ||
-          shownRoots.some((root) => root.contains(f)),
+    // A field's words go where the field is, so a board that draws a code box as a letter in a span (the OTP digits)
+    // reads in the same order as a screen that draws it as an input.
+    for (const f of el.querySelectorAll("input, textarea")) {
+      if (
+        hiddenRoots.some((root) => root.contains(f)) &&
+        !shownRoots.some((root) => root.contains(f))
       )
-      .map(
-        (f) =>
-          (f as HTMLInputElement).value || (f as HTMLInputElement).placeholder,
-      )
-      .filter(Boolean);
-    return [(el as HTMLElement).innerText, ...fields].join(" ");
+        continue;
+      const words =
+        (f as HTMLInputElement).value || (f as HTMLInputElement).placeholder;
+      if (!words || !f.parentNode) continue;
+      const node = document.createTextNode(` ${words} `);
+      f.parentNode.insertBefore(node, f);
+      inserted.push(node);
+    }
+    return (el as HTMLElement).innerText;
   } finally {
+    for (const node of inserted) node.remove();
     for (const { node, value, priority } of [...shown, ...hidden]) {
       if (value) node.style.setProperty("visibility", value, priority);
       else node.style.removeProperty("visibility");
