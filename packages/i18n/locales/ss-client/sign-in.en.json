@@ -1,0 +1,10 @@
+{
+  "title": "Welcome back.",
+  "intro": "Sign in to see your website, posts and payments.",
+  "label": "Your WhatsApp number",
+  "send": "Send my code",
+  "note": "We send a code to your WhatsApp. No password needed.",
+  "problem": {
+    "phone": "Check this number. It looks unfinished."
+  }
+}

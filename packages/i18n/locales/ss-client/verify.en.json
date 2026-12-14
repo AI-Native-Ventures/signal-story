@@ -1,0 +1,17 @@
+{
+  "title": "Confirm it is you",
+  "intro": "We sent two codes. Enter both and we start building.",
+  "whatsapp": {
+    "title": "Code from WhatsApp",
+    "sentTo": "Sent to {phone}"
+  },
+  "email": {
+    "title": "Code from your email",
+    "sentTo": "Sent to {email}"
+  },
+  "confirmed": "Confirmed",
+  "again": "Send it again",
+  "lasts": "Codes last 10 minutes.",
+  "build": "Build my free preview",
+  "change": "Change my number or email"
+}

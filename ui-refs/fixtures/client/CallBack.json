@@ -1,0 +1,10 @@
+{
+  "businessName": "Kasi Coals",
+  "backHref": "/preview",
+  "messages": [
+    { "id": "m1", "from": "agent", "text": "Hi Thabo. Ask me anything about your website, your posts or the plans." },
+    { "id": "m2", "from": "me", "text": "Can I change the photos on the website?" },
+    { "id": "m3", "from": "agent", "text": "Yes. Any photo can change, before or after you go live. Send your own photos here and we swap them in." }
+  ],
+  "quick": ["pay", "cancel", "person"]
+}

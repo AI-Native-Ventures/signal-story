@@ -1,0 +1,11 @@
+{
+  "title": "Enter your code",
+  "intro": "We sent 6 digits to {phone} on WhatsApp.",
+  "continue": "Continue",
+  "resend": "Send a new code",
+  "resendWait": "Send a new code in {seconds}s",
+  "problem": {
+    "wrong": "That code is not right. Check it and try again.",
+    "burned": "Too many wrong codes. Send a new code to try again."
+  }
+}

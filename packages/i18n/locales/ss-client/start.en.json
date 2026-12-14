@@ -1,0 +1,18 @@
+{
+  "title": "Get your free preview",
+  "intro": "A new website and a week of posts. Nothing to pay.",
+  "fields": {
+    "businessName": "Business name",
+    "kind": "What kind of business?",
+    "area": "Area",
+    "phone": "Your WhatsApp number",
+    "email": "Your email",
+    "link": "Facebook page or Google link, if you have one"
+  },
+  "linkPlaceholder": "Paste a link, or leave empty",
+  "problem": {
+    "phone": "Check this number. It looks unfinished.",
+    "email": "Check this email address. It looks unfinished."
+  },
+  "send": "Send my two codes"
+}

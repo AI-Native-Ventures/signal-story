@@ -50,6 +50,8 @@ export const paths = {
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
   "log-out": '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',
   play: '<path d="M8 5v14l11-7z"/>',
+  // The envelope on the client Verify email card (drawn on that board, missing from the inventory list).
+  mail: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6.5L20.5 7"/>',
 } as const;
 
 export type IconName = keyof typeof paths;

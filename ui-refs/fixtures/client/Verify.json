@@ -1,0 +1,8 @@
+{
+  "backHref": "/start",
+  "changeHref": "/start",
+  "phone": "082 555 0142",
+  "email": "thabo@example.com",
+  "whatsapp": { "code": "482913", "confirmed": true },
+  "emailCode": { "code": "73", "confirmed": false }
+}

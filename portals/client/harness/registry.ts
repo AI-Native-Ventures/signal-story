@@ -8,7 +8,19 @@ import type { ScreenLoader } from "../../../tools/pixel/ss-harness.tsx";
 
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 export const SCREENS: Record<string, ScreenLoader> = {
+  "client/Building": () => import("../src/screens/Building.tsx").then((m) => m.BuildingScreen),
+  "client/CallBack": () => import("../src/screens/CallBack.tsx").then((m) => m.CallBackScreen),
+  "client/CallDone": () => import("../src/screens/CallDone.tsx").then((m) => m.CallDoneScreen),
+  "client/ChatPerson": () => import("../src/screens/ChatPerson.tsx").then((m) => m.ChatPersonScreen),
+  "client/Code": () => import("../src/screens/Code.tsx").then((m) => m.CodeScreen),
+  "client/Invoice": () => import("../src/screens/Invoice.tsx").then((m) => m.InvoiceScreen),
+  "client/Payments": () => import("../src/screens/Payments.tsx").then((m) => m.PaymentsScreen),
+  "client/SignIn": () => import("../src/screens/SignIn.tsx").then((m) => m.SignInScreen),
+  "client/Start": () => import("../src/screens/Start.tsx").then((m) => m.StartScreen),
+  "client/StartUsed": () => import("../src/screens/StartUsed.tsx").then((m) => m.StartUsedScreen),
   "client/Terms": () => import("../src/screens/Terms.tsx").then((m) => m.TermsScreen),
+  "client/Verify": () => import("../src/screens/Verify.tsx").then((m) => m.VerifyScreen),
+  "client/VerifyWrong": () => import("../src/screens/VerifyWrong.tsx").then((m) => m.VerifyWrongScreen),
 };
 
 /**

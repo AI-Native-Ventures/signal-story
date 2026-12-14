@@ -1,0 +1,19 @@
+{
+  "title": "Talk to us",
+  "messagesLabel": "Messages",
+  "assistant": {
+    "name": "Signal Story assistant",
+    "caption": "Answers right away, day and night"
+  },
+  "input": {
+    "label": "Your message",
+    "placeholder": "Type your question"
+  },
+  "send": "Send",
+  "quick": {
+    "photos": "Can I change the photos on the website?",
+    "pay": "How do I pay?",
+    "cancel": "Can I cancel?",
+    "person": "I need a person"
+  }
+}

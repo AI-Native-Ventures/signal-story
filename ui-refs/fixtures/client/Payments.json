@@ -1,0 +1,25 @@
+{
+  "businessName": "Kasi Coals",
+  "backHref": "/plan",
+  "nextPayment": { "date": "25 December", "amount": "R500" },
+  "rows": [
+    {
+      "id": "inv-3",
+      "date": "25 November 2026",
+      "amount": "R500",
+      "href": "/invoices/inv-3"
+    },
+    {
+      "id": "inv-2",
+      "date": "25 October 2026",
+      "amount": "R500",
+      "href": "/invoices/inv-2"
+    },
+    {
+      "id": "inv-1",
+      "date": "8 October 2026",
+      "amount": "R300",
+      "href": "/invoices/inv-1"
+    }
+  ]
+}

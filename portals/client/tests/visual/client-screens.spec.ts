@@ -15,7 +15,28 @@ import { REF_SELECTORS, SCREENS } from "../../harness/registry.ts";
  * here with a one-line reason. Do not copy an entry as a precedent.
  * Example: "client/Map": { maxRatio: 0.003, reason: "map tiles anti-alias differently on each GPU" },
  */
-const PINNED: Record<string, { maxRatio: number; reason: string }> = {};
+const PINNED: Record<string, { maxRatio: number; reason: string }> = {
+  "client/CallBack": {
+    maxRatio: 0.002,
+    reason:
+      'board draws the link chip "I need a person" 47 high (an <a> with content-box sizing), every other chip 44; the library draws all chips 44',
+  },
+  "client/CallDone": {
+    maxRatio: 0.0025,
+    reason:
+      'board draws the link chip "Back to my website" 47 high (an <a> with content-box sizing), the button chip 44; the library draws both 44',
+  },
+  "client/ChatPerson": {
+    maxRatio: 0.002,
+    reason:
+      'board draws the link chip "Ok, let me start" 47 high (an <a> with content-box sizing), the button chip 44; the library draws both 44',
+  },
+  "client/Invoice": {
+    maxRatio: 0.0025,
+    reason:
+      "board draws the Save as PDF icon 18 with 6 before the words, the library button draws it 20 with 8",
+  },
+};
 const registered = Object.keys(SCREENS);
 
 const HARNESS_ORIGIN = `http://127.0.0.1:${process.env.SS_CLIENT_PORT ?? "5643"}/`;
