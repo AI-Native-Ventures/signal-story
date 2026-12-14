@@ -178,8 +178,35 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::devices::router(Arc::clone(&auth)))
                 .merge(super::computers::router(auth.pool.clone()))
                 .merge(super::agents::router(auth.pool.clone()))
+                .merge(super::home::router(
+                    auth.pool.clone(),
+                    Arc::clone(&auth.clock),
+                ))
                 .merge(super::invites::admin_router(Arc::clone(&auth)))
-                .merge(super::p6::routes(auth.pool.clone()))
+                .merge(super::logo::router(Arc::new(
+                    super::logo::LogoState::from_connections(&auth.connections),
+                )))
+                .merge(super::leads::routes(auth.pool.clone()))
+                .merge(super::pipeline::routes(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
+                .merge(super::settings_messaging::router(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
+                .merge(super::stop_list::router(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
+                .merge(super::threads::router(
+                    auth.pool.clone(),
+                    Arc::new(buzz_core::ss::clock::SystemClock),
+                ))
+                .merge(super::p6::routes(
+                    auth.pool.clone(),
+                    &super::p6::Wiring::from_invites_clock(Arc::clone(&auth.clock)),
+                ))
                 .layer(axum::middleware::from_fn_with_state(
                     Arc::clone(&auth),
                     sign_in_layer,

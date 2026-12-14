@@ -43,6 +43,9 @@ import { Route as teamDotpauseDotmemberPubkeyRouteImport } from "./routes/team.p
 import { Route as teamDoteditDotmemberPubkeyRouteImport } from "./routes/team.edit.$memberPubkey";
 import { Route as teamDotdetailDotmemberPubkeyRouteImport } from "./routes/team.detail.$memberPubkey";
 import { Route as teamDotarchiveDotmemberPubkeyRouteImport } from "./routes/team.archive.$memberPubkey";
+import { Route as settingsDotconnectionsDotwhatsappRouteImport } from "./routes/settings.connections.whatsapp";
+import { Route as settingsDotconnectionsDotgithubRouteImport } from "./routes/settings.connections.github";
+import { Route as settingsDotconnectionsDotcloudflareRouteImport } from "./routes/settings.connections.cloudflare";
 import { Route as salesDotleadDotformFieldRouteImport } from "./routes/sales.lead.form-field";
 import { Route as salesDotleadDotprospectIdRouteImport } from "./routes/sales.lead.$prospectId";
 import { Route as moneyDotrevenueDotinvoiceIdRouteImport } from "./routes/money.revenue.$invoiceId";
@@ -50,6 +53,7 @@ import { Route as moneyDotinvoiceDotinvoiceIdRouteImport } from "./routes/money.
 import { Route as companyDotfunctionDotfunctionRouteImport } from "./routes/company.function.$function";
 import { Route as clientsDotrecordDotpartyIdRouteImport } from "./routes/clients.record.$partyId";
 import { Route as asksDotchannelIdDotaskIdRouteImport } from "./routes/asks.$channelId.$askId";
+import { Route as settingsDotconnectionsDotwhatsappDotaddRouteImport } from "./routes/settings.connections.whatsapp.add";
 
 const todayRoute = todayRouteImport.update({
   id: "/today",
@@ -246,6 +250,24 @@ const teamDotarchiveDotmemberPubkeyRoute =
     path: "/team/archive/$memberPubkey",
     getParentRoute: () => rootRouteImport,
   } as any);
+const settingsDotconnectionsDotwhatsappRoute =
+  settingsDotconnectionsDotwhatsappRouteImport.update({
+    id: "/settings/connections/whatsapp",
+    path: "/settings/connections/whatsapp",
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const settingsDotconnectionsDotgithubRoute =
+  settingsDotconnectionsDotgithubRouteImport.update({
+    id: "/settings/connections/github",
+    path: "/settings/connections/github",
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const settingsDotconnectionsDotcloudflareRoute =
+  settingsDotconnectionsDotcloudflareRouteImport.update({
+    id: "/settings/connections/cloudflare",
+    path: "/settings/connections/cloudflare",
+    getParentRoute: () => rootRouteImport,
+  } as any);
 const salesDotleadDotformFieldRoute =
   salesDotleadDotformFieldRouteImport.update({
     id: "/sales/lead/form-field",
@@ -286,6 +308,12 @@ const asksDotchannelIdDotaskIdRoute =
   asksDotchannelIdDotaskIdRouteImport.update({
     id: "/asks/$channelId/$askId",
     path: "/asks/$channelId/$askId",
+    getParentRoute: () => rootRouteImport,
+  } as any);
+const settingsDotconnectionsDotwhatsappDotaddRoute =
+  settingsDotconnectionsDotwhatsappDotaddRouteImport.update({
+    id: "/settings/connections/whatsapp/add",
+    path: "/settings/connections/whatsapp/add",
     getParentRoute: () => rootRouteImport,
   } as any);
 
@@ -330,11 +358,15 @@ export interface FileRoutesByFullPath {
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
   "/sales/lead/form-field": typeof salesDotleadDotformFieldRoute;
+  "/settings/connections/cloudflare": typeof settingsDotconnectionsDotcloudflareRoute;
+  "/settings/connections/github": typeof settingsDotconnectionsDotgithubRoute;
+  "/settings/connections/whatsapp": typeof settingsDotconnectionsDotwhatsappRoute;
   "/team/archive/$memberPubkey": typeof teamDotarchiveDotmemberPubkeyRoute;
   "/team/detail/$memberPubkey": typeof teamDotdetailDotmemberPubkeyRoute;
   "/team/edit/$memberPubkey": typeof teamDoteditDotmemberPubkeyRoute;
   "/team/pause/$memberPubkey": typeof teamDotpauseDotmemberPubkeyRoute;
   "/whatsapp/batches/$batchId": typeof whatsappDotbatchesDotbatchIdRoute;
+  "/settings/connections/whatsapp/add": typeof settingsDotconnectionsDotwhatsappDotaddRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof indexRoute;
@@ -377,11 +409,15 @@ export interface FileRoutesByTo {
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
   "/sales/lead/form-field": typeof salesDotleadDotformFieldRoute;
+  "/settings/connections/cloudflare": typeof settingsDotconnectionsDotcloudflareRoute;
+  "/settings/connections/github": typeof settingsDotconnectionsDotgithubRoute;
+  "/settings/connections/whatsapp": typeof settingsDotconnectionsDotwhatsappRoute;
   "/team/archive/$memberPubkey": typeof teamDotarchiveDotmemberPubkeyRoute;
   "/team/detail/$memberPubkey": typeof teamDotdetailDotmemberPubkeyRoute;
   "/team/edit/$memberPubkey": typeof teamDoteditDotmemberPubkeyRoute;
   "/team/pause/$memberPubkey": typeof teamDotpauseDotmemberPubkeyRoute;
   "/whatsapp/batches/$batchId": typeof whatsappDotbatchesDotbatchIdRoute;
+  "/settings/connections/whatsapp/add": typeof settingsDotconnectionsDotwhatsappDotaddRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -425,11 +461,15 @@ export interface FileRoutesById {
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
   "/sales/lead/form-field": typeof salesDotleadDotformFieldRoute;
+  "/settings/connections/cloudflare": typeof settingsDotconnectionsDotcloudflareRoute;
+  "/settings/connections/github": typeof settingsDotconnectionsDotgithubRoute;
+  "/settings/connections/whatsapp": typeof settingsDotconnectionsDotwhatsappRoute;
   "/team/archive/$memberPubkey": typeof teamDotarchiveDotmemberPubkeyRoute;
   "/team/detail/$memberPubkey": typeof teamDotdetailDotmemberPubkeyRoute;
   "/team/edit/$memberPubkey": typeof teamDoteditDotmemberPubkeyRoute;
   "/team/pause/$memberPubkey": typeof teamDotpauseDotmemberPubkeyRoute;
   "/whatsapp/batches/$batchId": typeof whatsappDotbatchesDotbatchIdRoute;
+  "/settings/connections/whatsapp/add": typeof settingsDotconnectionsDotwhatsappDotaddRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -474,11 +514,15 @@ export interface FileRouteTypes {
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
     | "/sales/lead/form-field"
+    | "/settings/connections/cloudflare"
+    | "/settings/connections/github"
+    | "/settings/connections/whatsapp"
     | "/team/archive/$memberPubkey"
     | "/team/detail/$memberPubkey"
     | "/team/edit/$memberPubkey"
     | "/team/pause/$memberPubkey"
-    | "/whatsapp/batches/$batchId";
+    | "/whatsapp/batches/$batchId"
+    | "/settings/connections/whatsapp/add";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -521,11 +565,15 @@ export interface FileRouteTypes {
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
     | "/sales/lead/form-field"
+    | "/settings/connections/cloudflare"
+    | "/settings/connections/github"
+    | "/settings/connections/whatsapp"
     | "/team/archive/$memberPubkey"
     | "/team/detail/$memberPubkey"
     | "/team/edit/$memberPubkey"
     | "/team/pause/$memberPubkey"
-    | "/whatsapp/batches/$batchId";
+    | "/whatsapp/batches/$batchId"
+    | "/settings/connections/whatsapp/add";
   id:
     | "__root__"
     | "/"
@@ -568,11 +616,15 @@ export interface FileRouteTypes {
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
     | "/sales/lead/form-field"
+    | "/settings/connections/cloudflare"
+    | "/settings/connections/github"
+    | "/settings/connections/whatsapp"
     | "/team/archive/$memberPubkey"
     | "/team/detail/$memberPubkey"
     | "/team/edit/$memberPubkey"
     | "/team/pause/$memberPubkey"
-    | "/whatsapp/batches/$batchId";
+    | "/whatsapp/batches/$batchId"
+    | "/settings/connections/whatsapp/add";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -616,11 +668,15 @@ export interface RootRouteChildren {
   moneyDotrevenueDotinvoiceIdRoute: typeof moneyDotrevenueDotinvoiceIdRoute;
   salesDotleadDotprospectIdRoute: typeof salesDotleadDotprospectIdRoute;
   salesDotleadDotformFieldRoute: typeof salesDotleadDotformFieldRoute;
+  settingsDotconnectionsDotcloudflareRoute: typeof settingsDotconnectionsDotcloudflareRoute;
+  settingsDotconnectionsDotgithubRoute: typeof settingsDotconnectionsDotgithubRoute;
+  settingsDotconnectionsDotwhatsappRoute: typeof settingsDotconnectionsDotwhatsappRoute;
   teamDotarchiveDotmemberPubkeyRoute: typeof teamDotarchiveDotmemberPubkeyRoute;
   teamDotdetailDotmemberPubkeyRoute: typeof teamDotdetailDotmemberPubkeyRoute;
   teamDoteditDotmemberPubkeyRoute: typeof teamDoteditDotmemberPubkeyRoute;
   teamDotpauseDotmemberPubkeyRoute: typeof teamDotpauseDotmemberPubkeyRoute;
   whatsappDotbatchesDotbatchIdRoute: typeof whatsappDotbatchesDotbatchIdRoute;
+  settingsDotconnectionsDotwhatsappDotaddRoute: typeof settingsDotconnectionsDotwhatsappDotaddRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -891,6 +947,27 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof teamDotarchiveDotmemberPubkeyRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/settings/connections/whatsapp": {
+      id: "/settings/connections/whatsapp";
+      path: "/settings/connections/whatsapp";
+      fullPath: "/settings/connections/whatsapp";
+      preLoaderRoute: typeof settingsDotconnectionsDotwhatsappRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/connections/github": {
+      id: "/settings/connections/github";
+      path: "/settings/connections/github";
+      fullPath: "/settings/connections/github";
+      preLoaderRoute: typeof settingsDotconnectionsDotgithubRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/connections/cloudflare": {
+      id: "/settings/connections/cloudflare";
+      path: "/settings/connections/cloudflare";
+      fullPath: "/settings/connections/cloudflare";
+      preLoaderRoute: typeof settingsDotconnectionsDotcloudflareRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/sales/lead/form-field": {
       id: "/sales/lead/form-field";
       path: "/sales/lead/form-field";
@@ -940,6 +1017,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof asksDotchannelIdDotaskIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/settings/connections/whatsapp/add": {
+      id: "/settings/connections/whatsapp/add";
+      path: "/settings/connections/whatsapp/add";
+      fullPath: "/settings/connections/whatsapp/add";
+      preLoaderRoute: typeof settingsDotconnectionsDotwhatsappDotaddRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
@@ -984,11 +1068,18 @@ const rootRouteChildren: RootRouteChildren = {
   moneyDotrevenueDotinvoiceIdRoute: moneyDotrevenueDotinvoiceIdRoute,
   salesDotleadDotprospectIdRoute: salesDotleadDotprospectIdRoute,
   salesDotleadDotformFieldRoute: salesDotleadDotformFieldRoute,
+  settingsDotconnectionsDotcloudflareRoute:
+    settingsDotconnectionsDotcloudflareRoute,
+  settingsDotconnectionsDotgithubRoute: settingsDotconnectionsDotgithubRoute,
+  settingsDotconnectionsDotwhatsappRoute:
+    settingsDotconnectionsDotwhatsappRoute,
   teamDotarchiveDotmemberPubkeyRoute: teamDotarchiveDotmemberPubkeyRoute,
   teamDotdetailDotmemberPubkeyRoute: teamDotdetailDotmemberPubkeyRoute,
   teamDoteditDotmemberPubkeyRoute: teamDoteditDotmemberPubkeyRoute,
   teamDotpauseDotmemberPubkeyRoute: teamDotpauseDotmemberPubkeyRoute,
   whatsappDotbatchesDotbatchIdRoute: whatsappDotbatchesDotbatchIdRoute,
+  settingsDotconnectionsDotwhatsappDotaddRoute:
+    settingsDotconnectionsDotwhatsappDotaddRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -25,7 +25,7 @@ const tsxFiles = [
   ...surfaces.map((n) => ["src", "surfaces", `${n}.tsx`]),
 ];
 const tokensCss = read("src", "tokens", "tokens.css");
-const en = JSON.parse(readFileSync(path.join(root, "..", "i18n", "locales", "en.json"), "utf8"));
+import { en } from "./library-strings.mjs";
 const strip = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("C2 CSS has no raw hex colours, colour functions or px font sizes", () => {

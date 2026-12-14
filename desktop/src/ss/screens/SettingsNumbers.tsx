@@ -22,7 +22,7 @@ import { useSettingsDraft } from "./useSettingsDraft.ts";
 // admin/SettingsNumbers: the sending numbers, then when and how fast messages go. Library components throughout; the
 // frame is the library's SettingsLayout. The "You approve each day's list" switch is on and stays on (owner ruling,
 // until Phase 6).
-// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// Scanned by tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type SettingsNumbersScreenProps = {
   vm: SettingsNumbersVm;

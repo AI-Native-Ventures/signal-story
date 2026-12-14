@@ -340,6 +340,13 @@ async fn heartbeat(
         return Err(ApiError::not_found());
     }
     if let Some(ai) = ai {
+        // The test time is the computer's own clock, stored as stated. Readers that must not
+        // let a wrong clock extend freshness refuse a report dated beyond the tolerance
+        // themselves: both the AI account judge (`clock_off`) and takeover placement refuse
+        // a report dated more than `CLOCK_AHEAD_SECONDS` ahead (placement's candidate list
+        // and its pure rules exclude it; within the tolerance placement clamps it with
+        // `LEAST(checked_at, now)`). Storing the stated time is what lets the next correct
+        // report replace a future-dated one (the WHERE below).
         sqlx::query(
             "INSERT INTO ss_computer_ai_status \
                  (computer_id, runner, signed_in, test_ok, checked_at, detail) \
@@ -347,7 +354,9 @@ async fn heartbeat(
              ON CONFLICT (computer_id) DO UPDATE \
                 SET runner = EXCLUDED.runner, signed_in = EXCLUDED.signed_in, \
                     test_ok = EXCLUDED.test_ok, checked_at = EXCLUDED.checked_at, \
-                    detail = EXCLUDED.detail",
+                    detail = EXCLUDED.detail \
+                WHERE ss_computer_ai_status.checked_at < EXCLUDED.checked_at \
+                   OR ss_computer_ai_status.checked_at > now() + make_interval(secs => $7)",
         )
         .bind(id)
         .bind(ai.runner)
@@ -355,14 +364,26 @@ async fn heartbeat(
         .bind(ai.test_ok)
         .bind(ai.checked_at)
         .bind(ai.detail)
+        // A stored report dated further ahead than the judge tolerates (a Mac clock set ahead) is
+        // replaced by whatever arrives next, so it cannot block the correct reports after it.
+        .bind(super::connections::ai_account::CLOCK_AHEAD_SECONDS)
         .execute(&mut *tx)
         .await?;
+        // Only a newer result replaces the stored one (the WHERE above), so a delayed or replayed
+        // older heartbeat cannot put an old passing report over a newer failing one. The exception
+        // is a stored result dated ahead of the clock beyond the tolerance, which anything replaces.
+        // The first report from a home computer starts the AI account's checks.
+        super::connections::ai_account::wake(&mut tx).await?;
     }
     // The computer is back: its offline alert (if one is open) is cleared.
     clear_offline_alert(&mut tx, id).await?;
     let seconds = int_setting(&mut tx, HEARTBEAT_KEY).await?;
+    // Laptop takeover (P3-T32): note that this computer is online and hand it its own placements.
+    let placements = super::p3::takeover::api::on_heartbeat(&mut tx, id, seconds).await?;
     tx.commit().await?;
-    Ok(Json(json!({ "heartbeatSeconds": seconds })))
+    Ok(Json(
+        json!({ "heartbeatSeconds": seconds, "placements": placements }),
+    ))
 }
 
 // ---- list -----------------------------------------------------------------------------------

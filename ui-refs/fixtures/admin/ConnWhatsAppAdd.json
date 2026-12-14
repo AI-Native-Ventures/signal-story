@@ -1,0 +1,16 @@
+{
+  "needsCount": 5,
+  "steps": [
+    { "id": "facebook", "label": "Sign in with Facebook", "state": "done" },
+    { "id": "business", "label": "Pick the business", "state": "done" },
+    { "id": "verify", "label": "Verify the number", "state": "current" },
+    { "id": "test", "label": "Test message", "state": "todo" }
+  ],
+  "number": "",
+  "name": "Signal Story",
+  "method": "sms",
+  "checks": [
+    { "id": "notUsed", "label": "This number is not used in the WhatsApp app on a phone" },
+    { "id": "canReceive", "label": "It can receive an SMS or a call right now" }
+  ]
+}

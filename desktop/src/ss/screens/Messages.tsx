@@ -38,7 +38,7 @@ import type {
 // admin/Messages: the chats list, the open thread with its composer, and two cards of facts. Everything is a library
 // component except three arrangements only this board draws: the conversation row's inner lines, the "notice sent"
 // line between messages, and the hidden label of the composer. They are built from tokens and literal layout sizes.
-// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// Scanned by tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type MessagesScreenProps = {
   vm: MessagesVm;

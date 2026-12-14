@@ -223,3 +223,51 @@ test("the view model is built from the relay's answer: its counts, board order, 
     assert.equal(key in vm.rows[0], false);
   assert.equal("needsCount" in connectionsVmFromApi(api), false);
 });
+
+test("a passing check's note is shown under Connected (a sending-only email key), and only a known note", () => {
+  const api = {
+    connected: 1,
+    needYou: 0,
+    total: 15,
+    rows: full.rows.map((row) => ({ ...row })),
+  };
+  const emailRow = full.rows.find((row) => /mail/i.test(row.kind));
+  assert.ok(emailRow, "the board has an email row");
+  const withRow = (change) =>
+    connectionsVmFromApi({
+      ...api,
+      rows: api.rows.map((row) =>
+        row.kind === emailRow.kind ? { ...row, ...change } : row,
+      ),
+    });
+  const cellOf = () => rowOf("Email sending").querySelectorAll("td")[3];
+  show(withRow({ status: "healthy", detail: { note: "key_send_only" } }));
+  assert.match(
+    cellOf().textContent,
+    /Connected.*Works for sending\. Domain checks need a full access key\./s,
+  );
+  rtl.cleanup();
+  show(withRow({ status: "healthy", detail: { note: "something_new" } }));
+  assert.equal(cellOf().textContent.trim(), "Connected");
+  rtl.cleanup();
+  show(withRow({ status: "not_connected", detail: { note: "key_send_only" } }));
+  assert.doesNotMatch(cellOf().textContent, /Works for sending/);
+});
+
+test("WhatsApp Business is linked to Colony: it reads Connected like a keyed account", () => {
+  const vm = connectionsVmFromApi({
+    connected: 1,
+    needYou: 0,
+    total: 15,
+    rows: full.rows.map((row) =>
+      row.kind === "whatsapp_business"
+        ? { ...row, mode: "linked_to_colony", status: "healthy" }
+        : row,
+    ),
+  });
+  show(vm);
+  assert.equal(
+    rowOf("WhatsApp Business").querySelectorAll("td")[3].textContent.trim(),
+    "Connected",
+  );
+});

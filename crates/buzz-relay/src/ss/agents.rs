@@ -155,6 +155,8 @@ async fn set_home(
         },
     )
     .await?;
+    // A home that already has an AI report starts the AI account's checks.
+    super::connections::ai_account::wake(&mut tx).await?;
     tx.commit().await?;
     Ok(Json(json!({
         "homeComputerId": body.computer_id,

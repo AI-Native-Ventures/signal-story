@@ -67,9 +67,10 @@ pub use store::{
     community, company_work_watchdog, credits_gateway, deletion, discovery_usage, dm, event, feed,
     git_repo, moderation, money_rails, partition, payments, product_feedback, push, reaction,
     relay_admin_actions, relay_invite, relay_members, relay_operators, reminder, replaceable,
-    ss_admin_invites, ss_admins, ss_entrepreneurs, ss_p6, ss_settings, storage_accounting, thread,
-    usage, user, whatsapp, whatsapp_design, whatsapp_queue, workflow,
+    ss_admin_invites, ss_admins, ss_agent_jobs, ss_entrepreneurs, ss_p6, ss_previews, ss_settings,
+    storage_accounting, thread, usage, user, whatsapp, whatsapp_design, whatsapp_queue, workflow,
 };
+pub use store::{ss_businesses, ss_stage_events, ss_stage_rollup};
 
 pub use allowlist::AllowlistEntry;
 pub use api_token::{ApiTokenRecord, TokenSummary};

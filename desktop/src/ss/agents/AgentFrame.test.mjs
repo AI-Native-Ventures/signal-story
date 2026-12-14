@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
-import { scanScreenSource } from "../../../scripts/ss-screen-rules.mjs";
+import { scanScreenSource } from "../../../../tools/pixel/ss-screen-rules.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {

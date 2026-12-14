@@ -21,7 +21,7 @@ const tsxFiles = [
   path.join(root, "src", "status", "Count.tsx"),
 ];
 const tokensCss = read(path.join(root, "src", "tokens", "tokens.css"));
-const en = JSON.parse(read(path.join(root, "..", "i18n", "locales", "en.json")));
+import { en } from "./library-strings.mjs";
 
 const sourceFiles = [
   ...readdirSync(shellsDir).map((f) => path.join(shellsDir, f)),

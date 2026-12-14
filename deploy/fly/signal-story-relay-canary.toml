@@ -4,10 +4,11 @@
 #
 # Secrets are NOT in this file. They are set on the Fly app by name (never printed): DATABASE_URL
 # (role ss_app), SS_MIGRATION_DATABASE_URL (role ss_owner), REDIS_URL, SS_SECRETS_KEK,
-# COLONY_ACCOUNT_KEK (only while still read), BUZZ_S3_ACCESS_KEY, BUZZ_S3_SECRET_KEY,
-# SS_BOOTSTRAP_RESEND_KEY, SS_MAIL_FROM, and BUZZ_RELAY_PRIVATE_KEY (the relay's own 32-byte hex key: the
-# relay refuses to start without it, and it must stay the same across deploys). See deploy/sql/README.md
-# for the two database roles.
+# COLONY_ACCOUNT_KEK (required while SS_PUBLIC_ORIGIN below is set: sign-in refuses to start without it),
+# BUZZ_S3_ACCESS_KEY, BUZZ_S3_SECRET_KEY, SS_BOOTSTRAP_RESEND_KEY, SS_MAIL_FROM (the sender address of
+# the sign-in and test emails), and BUZZ_RELAY_PRIVATE_KEY (the relay's own 32-byte hex key: the relay
+# refuses to start without it, and it must stay the same across deploys). See deploy/sql/README.md for the
+# two database roles.
 app = "signal-story-relay-canary"
 # Region: ams (owner, 10 Dec 2026: not jnb, whose machines cost more). The canary Postgres app
 # (signal-story-pg-canary) and Redis app (signal-story-redis-canary) run in ams too. Change all three
@@ -40,6 +41,12 @@ SS_ENV = "canary"
 BUZZ_REQUIRE_AUTH_TOKEN = "true"
 BUZZ_REQUIRE_RELAY_MEMBERSHIP = "true"
 SS_PUBLIC_BASE_URL = "https://api.canary.signalstory.co.za"
+# The address the apps, e-mailed links and the WhatsApp webhook address are built from. It is also the
+# origin every signed admin request must be signed for.
+SS_PUBLIC_ORIGIN = "https://api.canary.signalstory.co.za"
+# The canary only ever talks to the PayFast sandbox. This is pinned here, not left to the default, and a
+# test fails if it is removed or changed; the relay also refuses to start on canary with it off.
+COLONY_PAYMENTS_SANDBOX = "true"
 BUZZ_BIND_ADDR = "0.0.0.0:3000"
 BUZZ_HEALTH_PORT = "8080"
 BUZZ_METRICS_PORT = "9102"

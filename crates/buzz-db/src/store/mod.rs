@@ -73,12 +73,22 @@ pub mod replaceable;
 pub mod ss_admin_invites;
 /// Signal Story admins, their devices and the seven agents.
 pub mod ss_admins;
+/// Signal Story's Mac job queue: the `ss_agent_jobs` and `ss_job_steps` tables.
+pub mod ss_agent_jobs;
+/// Signal Story businesses: prospects and leads, the Leads list, counts and adding one.
+pub mod ss_businesses;
 /// Signal Story Phase 5: the entrepreneur tables (migrations 1400 to 1406).
 pub mod ss_entrepreneurs;
 /// Signal Story Phase 6 (running lean) data access: one file per later server task.
 pub mod ss_p6;
+/// Signal Story Phase 3: websites, previews, preview links and the website outbox (migration 1200).
+pub mod ss_previews;
 /// Signal Story typed settings: the versioned `ss_settings` table.
 pub mod ss_settings;
+/// Signal Story pipeline: stage history, card moves and the board's reads.
+pub mod ss_stage_events;
+/// The pipeline board funnel: the per-day, per-week and all-time rollup of stage events.
+pub mod ss_stage_rollup;
 /// Durable completed snapshots from the isolated media-storage worker.
 pub mod storage_accounting;
 /// Thread metadata persistence.

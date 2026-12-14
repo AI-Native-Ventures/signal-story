@@ -26,7 +26,7 @@ import type { LeadTimelineEntry, LeadVm } from "./Lead.vm.ts";
 
 // admin/Lead: one lead. Built from the library (shell, nav, cards, badges, buttons, hairline rows, text area, modal) and
 // tokens. What stays here is arrangement only: the two columns, the "label and value" rows (the admin boards repeat them
-// in every card, there is no library row for them yet), and the timeline rows. Scanned by scripts/ss-screen-rules.mjs.
+// in every card, there is no library row for them yet), and the timeline rows. Scanned by tools/pixel/ss-screen-rules.mjs.
 
 const MONTHS = [
   "jan",

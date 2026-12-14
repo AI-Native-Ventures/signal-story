@@ -380,6 +380,16 @@ impl TestClient {
         self.send(Method::PATCH, uri, Some(body.to_string())).await
     }
 
+    /// DELETE with no body.
+    pub async fn delete(&self, uri: &str) -> TestResponse {
+        self.send(Method::DELETE, uri, None).await
+    }
+
+    /// DELETE with a JSON body.
+    pub async fn delete_with(&self, uri: &str, body: Value) -> TestResponse {
+        self.send(Method::DELETE, uri, Some(body.to_string())).await
+    }
+
     /// PATCH with raw text (to send bodies that are not valid JSON objects).
     pub async fn patch_raw(&self, uri: &str, body: &str) -> TestResponse {
         self.send(Method::PATCH, uri, Some(body.to_owned())).await
@@ -423,7 +433,34 @@ pub struct TestApp {
     pub mailer: FakeMailer,
     /// What the connections routes and scheduler share (pool, test key, the registered checks).
     pub connections: Arc<super::connections::ConnectionsState>,
+    /// The clock the Phase 6 routes read. Real time until a test sets it.
+    pub clock: Arc<ManualClock>,
     router: Router,
+}
+
+/// A clock a test can move: real time until [`ManualClock::set`], then frozen at that instant.
+#[derive(Debug, Default)]
+pub struct ManualClock {
+    fixed: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
+}
+
+impl ManualClock {
+    /// Freeze the clock at `at`.
+    pub fn set(&self, at: chrono::DateTime<chrono::Utc>) {
+        if let Ok(mut fixed) = self.fixed.lock() {
+            *fixed = Some(at);
+        }
+    }
+}
+
+impl buzz_core::ss::clock::Clock for ManualClock {
+    fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.fixed
+            .lock()
+            .ok()
+            .and_then(|fixed| *fixed)
+            .unwrap_or_else(chrono::Utc::now)
+    }
 }
 
 /// The secrets key every `TestApp` seals connection keys with.
@@ -445,18 +482,46 @@ impl TestApp {
         checks: super::connections::Checks,
         kek: Option<[u8; 32]>,
     ) -> Self {
+        Self::with_all(checks, kek, None).await
+    }
+
+    /// [`TestApp::new`] with the Phase 6 routes wired to `wiring` (a moved clock, the approvals that
+    /// exist, a stand-in port).
+    pub async fn with_wiring(wiring: super::p6::Wiring) -> Self {
+        Self::with_all(
+            super::connections::Checks::new(),
+            Some(TEST_SECRETS_KEK),
+            Some(wiring),
+        )
+        .await
+    }
+
+    async fn with_all(
+        checks: super::connections::Checks,
+        kek: Option<[u8; 32]>,
+        wiring: Option<super::p6::Wiring>,
+    ) -> Self {
         let db = TestDb::new().await;
         let connections = super::connections::ConnectionsState::new(
             db.app.clone(),
             kek.map(|k| Arc::new(zeroize::Zeroizing::new(k))),
             Arc::new(checks),
         );
+        // Without a wiring of its own the Phase 6 routes read `clock`, which a test moves with
+        // `TestApp::clock`; a test that brings its own wiring brings its own clock.
+        let clock = Arc::new(ManualClock::default());
+        let wiring = wiring.unwrap_or_else(|| super::p6::Wiring::with_clock(clock.clone()));
         let router = Router::new()
             .merge(super::admins::router(db.app.clone()))
             .merge(super::settings::router(db.app.clone()))
             .merge(super::activity::router(db.app.clone()))
             .merge(super::connections::router(Arc::clone(&connections)))
-            .merge(super::p6::routes(db.app.clone()))
+            .merge(super::p6::routes(db.app.clone(), &wiring))
+            .merge(super::leads::routes(db.app.clone()))
+            .merge(super::pipeline::routes(
+                db.app.clone(),
+                Arc::new(buzz_core::ss::clock::SystemClock),
+            ))
             .layer(middleware::from_fn_with_state(db.app.clone(), test_sign_in));
         let owner_admin = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;
         Self {
@@ -464,6 +529,7 @@ impl TestApp {
             owner_admin,
             mailer: FakeMailer::default(),
             connections,
+            clock,
             router,
         }
     }
@@ -503,6 +569,43 @@ impl TestApp {
         TestClient {
             router: self.router.clone(),
             device: Some(admin.device.clone()),
+        }
+    }
+
+    /// A client for `routes` (the routes of the module under test, built by the test with its own
+    /// state) behind the same test sign-in, signed in as `admin`.
+    pub fn client_for(&self, routes: Router, admin: &TestAdmin) -> TestClient {
+        TestClient {
+            router: routes.layer(middleware::from_fn_with_state(
+                self.db.app.clone(),
+                test_sign_in,
+            )),
+            device: Some(admin.device.clone()),
+        }
+    }
+
+    /// A client that signs every request with `admin`'s device key and also reaches the routes of
+    /// `extra` (a Phase 2 router a test builds itself), behind the same sign-in stand-in.
+    pub fn as_admin_with(&self, admin: &TestAdmin, extra: Router) -> TestClient {
+        let extra = extra.layer(middleware::from_fn_with_state(
+            self.db.app.clone(),
+            test_sign_in,
+        ));
+        TestClient {
+            router: self.router.clone().merge(extra),
+            device: Some(admin.device.clone()),
+        }
+    }
+
+    /// A client with no sign-in that reaches the routes of `extra` (see [`Self::as_admin_with`]).
+    pub fn anonymous_with(&self, extra: Router) -> TestClient {
+        let extra = extra.layer(middleware::from_fn_with_state(
+            self.db.app.clone(),
+            test_sign_in,
+        ));
+        TestClient {
+            router: self.router.clone().merge(extra),
+            device: None,
         }
     }
 
@@ -577,6 +680,36 @@ async fn embedded_migrations_differ_from_disk(pool: &PgPool) -> Option<String> {
                  crates/buzz-db/src/runtime/migration.rs (or run `cargo clean -p buzz-db`) and run again",
                 file.display()
             ));
+        }
+    }
+    // A file on disk that the compiled-in set lacks (added after buzz-db was last built): the
+    // template would silently miss it. Compiler caches that key on source text alone (sccache)
+    // keep serving the old migration set until the source of `migration.rs` changes.
+    let applied_versions: std::collections::HashSet<i64> =
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await
+            .expect("read the migration versions")
+            .into_iter()
+            .collect();
+    for entry in std::fs::read_dir(&dir).expect("read the migrations directory") {
+        let name = entry
+            .expect("migration entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        let version = name
+            .split('_')
+            .next()
+            .and_then(|digits| digits.parse::<i64>().ok());
+        if let Some(version) = version.filter(|_| name.ends_with(".sql")) {
+            if !applied_versions.contains(&version) {
+                return Some(format!(
+                    "migration {name} is on disk but was not compiled into buzz-db: change \
+                     crates/buzz-db/src/runtime/migration.rs (a compiler cache keyed on source text \
+                     ignores a mere touch) and run again"
+                ));
+            }
         }
     }
     None

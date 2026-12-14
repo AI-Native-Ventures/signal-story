@@ -7,11 +7,11 @@ board in the browser, on fixture data, before any server exists.
 
 1. `src/ss/screens/X.vm.ts`: `export type XVm = { ... }` (plain data).
 2. `src/ss/screens/X.tsx`: `export function XScreen({ vm }: { vm: XVm })`. Library components first, then tokens
-   (`var(--ss-...)`). `pnpm -C desktop test` (`scripts/ss-screen-rules.mjs`) refuses: `className`, Tailwind, imports
+   (`var(--ss-...)`). `pnpm -C desktop test` (`tools/pixel/ss-screen-rules.mjs`) refuses: `className`, Tailwind, imports
    other than react, `@signal-story/ui`, `@signal-story/i18n` and local files, literal colours (hex, rgb, hsl, named),
    and literal font-size, weight, line-height, letter-spacing, radius, shadow (use the `--ss-type-*`, `--ss-radius-*`
    tokens). Allowed: plain `div`/`main`/`section`/`form` and literal layout sizes (width, gap, padding, margin, top,
-   left) where the board has no token. Strings through `t("key")` (keys in `packages/i18n/locales/en.json`, sorted).
+   left) where the board has no token. Strings through `t("key")` (keys in `packages/i18n/locales/ss-admin/legacy.en.json` for the first screens, sorted; a new screen adds its own file, see `packages/i18n/README.md`).
 3. `ui-refs/fixtures/<surface>/<Board>.json`: the VM itself (a JSON object), from the board's sample data.
 4. One line in `src/ss/harness/screens.ts`, keeping the list sorted:
    `"admin/Home": () => import("../screens/Home.tsx").then((m) => m.HomeScreen),`
@@ -35,6 +35,9 @@ board in the browser, on fixture data, before any server exists.
   screen passes the scan). CI runs `test:screens` on PRs that touch screens, `ui-refs`, `packages/ui` or i18n.
 
 ## Notes
+
+- The pixel and copy check itself is shared with the phone portals: `tools/pixel/ss-check-screen.ts` (with `ss-screen-checks.ts`, `ss-copy.mjs`,
+  `ss-limits.mjs` and the source scan `ss-screen-rules.mjs`). Change it there, never copy it into a harness.
 
 - A board whose screen is not its first `body > div`: add `"admin/X": { selector: "..." }` to `REF_SELECTORS`.
 - A screen that draws only PART of a board (a crop, such as the Test mode panel's banner and block from

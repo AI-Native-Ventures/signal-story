@@ -1581,3 +1581,204 @@ fn the_desktop_only_calls_computers_routes_the_relay_serves() {
         );
     }
 }
+
+// ---- the AI account (P1-T18) -----------------------------------------------------------------
+
+impl App {
+    /// A heartbeat that carries an AI result that passed.
+    async fn heartbeat_with_ai(&self, computer: &Computer) -> Reply {
+        let mut body = Self::heartbeat_body();
+        body["ai"] = json!({
+            "runner": "claude_code", "signedIn": true, "testOk": true,
+            "checkedAt": "2026-12-10T08:00:00Z", "detail": "ok",
+        });
+        self.post(
+            &computer.device,
+            &format!("/api/ss/computers/{}/heartbeat", computer.id),
+            body,
+        )
+        .await
+    }
+
+    async fn ai_account_status(&self) -> String {
+        sqlx::query_scalar("SELECT status FROM ss_connections WHERE kind = 'ai_account'")
+            .fetch_one(&self.db.owner)
+            .await
+            .expect("read the AI account")
+    }
+
+    async fn ai_account_started_lines(&self) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log \
+             WHERE action = 'connection.connected' AND target_id = 'ai_account'",
+        )
+        .fetch_one(&self.db.owner)
+        .await
+        .expect("count lines")
+    }
+}
+
+/// Guard: the heartbeat route calls `ai_account::wake`, and only a report from the agents' home
+/// computer starts the AI account's checks.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn only_the_home_computers_ai_report_starts_the_ai_account() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let laptop = t
+        .register_computer(&t.dev_laptop, "Ada's MacBook Pro")
+        .await;
+    assert_eq!(t.ai_account_status().await, "not_connected");
+    assert_eq!(t.set_home(&office).await.status(), 200);
+
+    // A laptop's report, and a home heartbeat with no report, start nothing.
+    assert_eq!(t.heartbeat_with_ai(&laptop).await.status(), 200);
+    assert_eq!(t.heartbeat(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "not_connected");
+
+    // The home computer's report does, once.
+    assert_eq!(t.heartbeat_with_ai(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "checking");
+    let due: bool = sqlx::query_scalar(
+        "SELECT last_checked_at IS NULL FROM ss_connections WHERE kind = 'ai_account'",
+    )
+    .fetch_one(&t.db.owner)
+    .await
+    .expect("read");
+    assert!(due, "the scheduler's next tick checks it");
+    assert_eq!(t.heartbeat_with_ai(&office).await.status(), 200);
+    assert_eq!(t.ai_account_started_lines().await, 1);
+}
+
+/// Guard: the AI status upsert only takes a newer result. A delayed or replayed older heartbeat
+/// (a passing report) cannot replace a newer failing one, and the same time is not rewritten.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn an_older_ai_report_cannot_replace_a_newer_one() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let send = |checked_at: &'static str, test_ok: bool, detail: &'static str| {
+        let office = office.clone();
+        let t = &t;
+        async move {
+            let mut body = App::heartbeat_body();
+            body["ai"] = json!({
+                "runner": "claude_code", "signedIn": test_ok, "testOk": test_ok,
+                "checkedAt": checked_at, "detail": detail,
+            });
+            let res = t
+                .post(
+                    &office.device,
+                    &format!("/api/ss/computers/{}/heartbeat", office.id),
+                    body,
+                )
+                .await;
+            assert_eq!(res.status(), 200, "{}", res.text());
+        }
+    };
+    let stored = || async {
+        sqlx::query_as::<_, (bool, String, String)>(
+            "SELECT test_ok, detail, checked_at::text FROM ss_computer_ai_status",
+        )
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("read the status")
+    };
+
+    send("2026-12-10T08:00:00Z", true, "ok").await;
+    // A newer failing report replaces it.
+    send("2026-12-10T08:30:00Z", false, "timeout").await;
+    assert_eq!(stored().await.1, "timeout");
+    // The older passing one arrives late: it changes nothing.
+    send("2026-12-10T08:00:00Z", true, "ok").await;
+    let (test_ok, detail, _) = stored().await;
+    assert!(!test_ok, "the newer failing report was kept");
+    assert_eq!(detail, "timeout");
+    // The same time again changes nothing either (a heartbeat repeats the last result).
+    send("2026-12-10T08:30:00Z", true, "ok").await;
+    assert_eq!(stored().await.1, "timeout");
+    // A newer one still replaces it.
+    send("2026-12-10T09:00:00Z", true, "ok").await;
+    assert_eq!(stored().await.1, "ok");
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM ss_computer_ai_status")
+        .fetch_one(&t.db.owner)
+        .await
+        .expect("count");
+    assert_eq!(rows, 1);
+}
+
+/// Guard: a report dated far ahead of the clock (a Mac whose clock was set ahead) is stored, but the
+/// next correct report replaces it instead of being refused as older. A report only a little
+/// ahead (inside the tolerance) is an ordinary newest report, and an older one still cannot
+/// replace it.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn a_future_dated_ai_report_does_not_block_the_correct_ones() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    let at = |minutes: i64| (chrono::Utc::now() + chrono::Duration::minutes(minutes)).to_rfc3339();
+    let send = |checked_at: String, detail: &'static str| {
+        let office = office.clone();
+        let t = &t;
+        async move {
+            let mut body = App::heartbeat_body();
+            body["ai"] = json!({
+                "runner": "claude_code", "signedIn": detail == "ok", "testOk": detail == "ok",
+                "checkedAt": checked_at, "detail": detail,
+            });
+            let res = t
+                .post(
+                    &office.device,
+                    &format!("/api/ss/computers/{}/heartbeat", office.id),
+                    body,
+                )
+                .await;
+            assert_eq!(res.status(), 200, "{}", res.text());
+        }
+    };
+    let stored = || async {
+        sqlx::query_scalar::<_, String>("SELECT detail FROM ss_computer_ai_status")
+            .fetch_one(&t.db.owner)
+            .await
+            .expect("read the status")
+    };
+
+    // One day ahead: stored (the judge calls it clock_off), and a correct report replaces it.
+    send(at(24 * 60), "timeout").await;
+    assert_eq!(stored().await, "timeout");
+    send(at(-1), "ok").await;
+    assert_eq!(
+        stored().await,
+        "ok",
+        "the correct report replaced the future one"
+    );
+
+    // Inside the tolerance (4 minutes ahead) it is a normal newest report: an older one loses.
+    send(at(4), "not_installed").await;
+    assert_eq!(stored().await, "not_installed");
+    send(at(-10), "ok").await;
+    assert_eq!(
+        stored().await,
+        "not_installed",
+        "an older, not future, report cannot replace a newer one"
+    );
+    // Just past the tolerance (6 minutes ahead) it is replaceable.
+    send(at(6), "test_failed").await;
+    assert_eq!(stored().await, "test_failed");
+    send(at(-1), "ok").await;
+    assert_eq!(stored().await, "ok");
+}
+
+/// Guard: setting the home calls `ai_account::wake` too, for a computer that reported before it
+/// was given the agents.
+#[tokio::test]
+#[ignore = "requires Postgres"]
+async fn giving_a_reporting_computer_the_agents_starts_the_ai_account() {
+    let t = App::new().await;
+    let office = t.register_computer(&t.dev_mac, "Office Mac mini").await;
+    assert_eq!(t.heartbeat_with_ai(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "not_connected");
+    assert_eq!(t.set_home(&office).await.status(), 200);
+    assert_eq!(t.ai_account_status().await, "checking");
+    assert_eq!(t.ai_account_started_lines().await, 1);
+}

@@ -27,7 +27,7 @@ import { useSettingsDraft } from "./useSettingsDraft.ts";
 
 // admin/SettingsMsgs: the WhatsApp templates, languages, notices and the words that stop all messages. Library
 // components throughout; the frame is the library's SettingsLayout.
-// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// Scanned by tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 
 export type SettingsMessagesScreenProps = {
   vm: SettingsMessagesVm;

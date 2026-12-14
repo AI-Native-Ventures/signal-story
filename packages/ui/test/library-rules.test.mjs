@@ -27,7 +27,7 @@ const read = (f) => readFileSync(f, "utf8");
 const componentCss = all.filter((f) => f.endsWith(".css") && !f.includes(`${path.sep}tokens${path.sep}`));
 const componentCode = all.filter((f) => /\.tsx?$/.test(f) && !f.includes(`${path.sep}tokens${path.sep}`));
 const tokensCss = read(path.join(src, "tokens", "tokens.css"));
-const en = JSON.parse(read(path.join(root, "..", "i18n", "locales", "en.json")));
+import { en } from "./library-strings.mjs";
 
 test("the checks reach every component CSS file", () => {
   assert.ok(componentCss.length >= 80, `only ${componentCss.length} CSS files found`);

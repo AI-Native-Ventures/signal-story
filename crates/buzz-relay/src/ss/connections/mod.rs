@@ -31,11 +31,26 @@
 //! the due-scan reads the `ss_connections_check_due` partial index, an outcome is one row lock and
 //! one update.
 
+pub mod ai_account;
+pub mod cloudflare;
+pub mod email;
+pub mod github;
 pub mod kinds;
+pub mod logo_dev;
+pub mod outscraper;
+pub mod payfast;
+pub mod probe;
 pub mod scheduler;
+pub mod whatsapp;
 
 #[cfg(test)]
+mod ai_account_postgres_tests;
+#[cfg(test)]
+mod connect_postgres_tests;
+#[cfg(test)]
 mod connections_postgres_tests;
+#[cfg(test)]
+mod whatsapp_link_postgres_tests;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -176,15 +191,40 @@ impl ConnectionsState {
         Self::new(
             state.db.ss_writer_pool().clone(),
             state.config.ss.secrets_kek.clone(),
-            Arc::new(production_checks()),
+            Arc::new(production_checks(state)),
         )
+    }
+
+    /// A state with only the checks that read nothing but the database (the AI account reads what
+    /// the Mac reported), for tests that have a pool but no `AppState`.
+    #[cfg(test)]
+    pub fn with_database_checks(pool: PgPool, kek: Option<Arc<Zeroizing<[u8; 32]>>>) -> Arc<Self> {
+        let checks = database_checks(&pool);
+        Self::new(pool, kek, Arc::new(checks))
     }
 }
 
-/// The checks the deployed relay runs. The adapters (e-mail, PayFast, GitHub, Cloudflare,
-/// WhatsApp) add theirs here as they land; until then no account is checked.
-pub fn production_checks() -> Checks {
-    Checks::new()
+/// The checks that read nothing but the database: the AI account reads what the Mac reported.
+fn database_checks(pool: &PgPool) -> Checks {
+    Checks::new().with(Arc::new(ai_account::AiAccountCheck::new(pool.clone())))
+}
+
+/// The checks the deployed relay runs: one for each account that has an adapter (the AI account,
+/// Cloudflare, e-mail, GitHub, Logo.dev, Outscraper, PayFast, WhatsApp). An account with no check
+/// here is saved but never checked (the framework reports `no_check_yet` for it).
+pub fn production_checks(state: &crate::state::AppState) -> Checks {
+    let pool = state.db.ss_writer_pool().clone();
+    database_checks(&pool)
+        .with(cloudflare::CloudflareCheck::from_env())
+        .with(email::EmailSendingCheck::from_pool(
+            pool.clone(),
+            state.config.ss.mail_from.clone(),
+        ))
+        .with(github::GithubCheck::from_pool(pool))
+        .with(logo_dev::LogoDevCheck::from_env())
+        .with(outscraper::OutscraperCheck::from_env())
+        .with(payfast::PayfastCheck::from_state(state))
+        .with(whatsapp::WhatsappCheck::from_state(state))
 }
 
 // ---- keys -------------------------------------------------------------------------------------
@@ -513,11 +553,14 @@ async fn execute(state: &ConnectionsState, claimed: &Claimed) -> Option<CheckRes
         _ => None,
     };
     let config = claimed.config.clone();
-    let mut task = tokio::spawn(async move {
+    // The check runs under the claim's `settings_version`: a connect proof it starts or settles is
+    // fenced by it (see `probe::CLAIMED_VERSION`).
+    let version = claimed.version;
+    let mut task = tokio::spawn(probe::CLAIMED_VERSION.scope(version, async move {
         checker
             .check(secret.as_ref().map(|s| s.as_str()), &config)
             .await
-    });
+    }));
     let result = match tokio::time::timeout(state.check_timeout, &mut task).await {
         Ok(Ok(result)) => result,
         Ok(Err(_)) => failed("check_crashed"),
@@ -804,6 +847,15 @@ fn db_error(e: impl std::fmt::Display) -> ApiError {
     ApiError::internal()
 }
 
+/// The AI account is measured on the Mac (see [`ai_account`]): there is nothing to paste.
+fn ai_account_has_no_key() -> ApiError {
+    ApiError {
+        status: StatusCode::CONFLICT,
+        code: "checked_on_the_mac",
+        message: "The AI account is checked on the Mac. Sign in to Claude Code or Codex there.",
+    }
+}
+
 fn save_error(e: SaveError) -> ApiError {
     match e {
         SaveError::Key(KeyError::NoKek) => ApiError {
@@ -843,6 +895,57 @@ struct SaveBody {
     config: Option<Value>,
 }
 
+/// WhatsApp Business has no key here (Colony holds the tokens): it is connected by saving
+/// `config.connection_id`, the id of one of Colony's WhatsApp connections in this company. Refuse a
+/// key, a config without an id, and an id Colony does not know, so the row can never point at nothing.
+async fn check_whatsapp_link(
+    pool: &PgPool,
+    has_secret: bool,
+    config: Option<&Value>,
+) -> Result<(), ApiError> {
+    if has_secret {
+        return Err(ApiError::bad_request(
+            "secret_not_used",
+            "This account has no key here. WhatsApp keeps its keys with Meta and Colony.",
+        ));
+    }
+    let id = match config {
+        Some(config) => config
+            .get("connection_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        None => sqlx::query_scalar::<_, Option<String>>(
+            "SELECT config ->> 'connection_id' FROM ss_connections WHERE kind = $1",
+        )
+        .bind(ConnectionKind::WhatsappBusiness.as_str())
+        .fetch_one(pool)
+        .await
+        .map_err(db_error)?,
+    };
+    let Some(id) = id.and_then(|text| Uuid::parse_str(&text).ok()) else {
+        return Err(ApiError::bad_request(
+            "connection_required",
+            "Pick one of the WhatsApp numbers to connect.",
+        ));
+    };
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM whatsapp_connections WHERE community_id = $1 AND id = $2)",
+    )
+    .bind(SS_COMMUNITY_ID)
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .map_err(db_error)?;
+    if !known {
+        return Err(ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: "connection_not_found",
+            message: "That WhatsApp number is not connected yet.",
+        });
+    }
+    Ok(())
+}
+
 async fn save_route(
     State(state): State<Arc<ConnectionsState>>,
     me: CurrentAdmin,
@@ -852,6 +955,9 @@ async fn save_route(
     // Who you are, then what you may touch, only then what you sent.
     require(&me, PERMISSION)?;
     let kind = parse_kind(&kind)?;
+    if kind == ConnectionKind::AiAccount {
+        return Err(ai_account_has_no_key());
+    }
     // The parse error is not shown or logged: serde's messages can quote the value.
     let body: SaveBody = serde_json::from_slice(&body).map_err(|_| {
         ApiError::bad_request(
@@ -893,6 +999,9 @@ async fn save_route(
                 "The settings must be a small JSON object.",
             ));
         }
+    }
+    if kind == ConnectionKind::WhatsappBusiness {
+        check_whatsapp_link(&state.pool, secret.is_some(), config.as_ref()).await?;
     }
     let secret = secret.map(Zeroizing::new);
     let claimed = save(

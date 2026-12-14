@@ -1,5 +1,5 @@
 import { t } from "@signal-story/i18n";
-import { type MouseEvent, useId } from "react";
+import { createContext, type MouseEvent, type ReactNode, useContext, useId } from "react";
 import { navigateClick } from "../buttons/link.ts";
 import type { IconName } from "../icons/Icon.tsx";
 import { Count } from "../status/Count.tsx";
@@ -84,11 +84,30 @@ export type AdminNavProps = {
   onNavigate?: (id: AdminNavId, event: MouseEvent<HTMLElement>) => void;
 };
 
+/** What the app around a screen decides for the nav the screen draws: where the links go and which are off. */
+export type AdminNavRouting = Pick<AdminNavProps, "counts" | "disabled" | "href" | "onNavigate">;
+
+const RoutingContext = createContext<AdminNavRouting>({});
+
+/**
+ * Gives every `AdminNav` below it the app's routing: the screens draw the whole board, nav included, and know nothing
+ * about the router, so the app shell supplies the links once here. A prop on an `AdminNav` still wins over this.
+ */
+export function AdminNavRoutingProvider({ value, children }: { value: AdminNavRouting; children: ReactNode }) {
+  return <RoutingContext.Provider value={value}>{children}</RoutingContext.Provider>;
+}
+
 /**
  * The left rail of the admin portal: brand, then 15 links in 4 groups. A `nav` landmark named "Admin"; the current page
  * is marked with `aria-current="page"`. Each group is a list, and the three headed groups are named by their heading.
  */
-export function AdminNav({ active, counts, disabled = [], href = (id) => `#${id}`, onNavigate }: AdminNavProps) {
+export function AdminNav(props: AdminNavProps) {
+  const routing = useContext(RoutingContext);
+  const active = props.active;
+  const counts = props.counts ?? routing.counts;
+  const disabled = props.disabled ?? routing.disabled ?? [];
+  const href = props.href ?? routing.href ?? ((id: AdminNavId) => `#${id}`);
+  const onNavigate = props.onNavigate ?? routing.onNavigate;
   const prefix = useId();
   const countOf = (id: AdminNavId) => {
     const value = counts?.[id];

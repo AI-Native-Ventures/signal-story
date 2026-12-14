@@ -500,6 +500,40 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_mrr_snapshots',        'Signal Story single community: append-only daily revenue snapshots')
 ON CONFLICT (table_name) DO NOTHING;
 
+-- Signal Story Phase 3 registry rows (migration 1200): pgschema does not run seed DML.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_websites',            'Signal Story single community: the website of each business'),
+    ('ss_website_versions',    'Signal Story single community: the versions of a website the Designer built'),
+    ('ss_previews',            'Signal Story single community: the preview an owner is shown before paying'),
+    ('ss_preview_tokens',      'Signal Story single community: preview links, only the hash is kept'),
+    ('ss_preview_events',      'Signal Story single community: append-only history of a preview'),
+    ('ss_preview_change_asks', 'Signal Story single community: what an owner asked to change in a preview'),
+    ('ss_website_outbox',      'Signal Story single community: publishing work waiting to run or retry'),
+    ('ss_counters',            'Signal Story single community: named counters')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Signal Story Phase 3 (migration 1200): pgschema parses away the boolean-equality CHECK on
+-- ss_previews, so converge it here and assert it.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_previews_held_reason_matches_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_previews'))
+    ) THEN
+        ALTER TABLE ss_previews ADD CONSTRAINT ss_previews_held_reason_matches_state
+            CHECK ((state = 'held_back') = (held_reason IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_previews_held_reason_matches_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_previews'))
+          AND contype = 'c'
+    ) THEN
+        RAISE EXCEPTION 'ss_previews must have its held reason check after pgschema apply';
+    END IF;
+END $$;
+
 -- The restricted relay role `ss_app` (migrations 1002, 1003 and 1300 to 1309). pgschema does not
 -- carry roles, grants, REVOKEs or default privileges, so a pgschema-built database would have no
 -- rights for the relay at all. This is the end state the migrations leave, stated once and safe
@@ -540,7 +574,8 @@ DECLARE
         'ss_subscription_events',
         'ss_mrr_snapshots',
         'ss_stage_events',
-        'ss_job_steps'
+        'ss_job_steps',
+        'ss_preview_events'
         -- end append-only list
     ];
     named text;
@@ -567,6 +602,11 @@ REVOKE DELETE, TRUNCATE ON TABLE
     ss_buyouts
 FROM ss_app;
 REVOKE TRUNCATE ON TABLE ss_client_roles FROM ss_app;
+
+-- Phase 3 (1200): the app role reads, inserts and changes these rows, and cannot delete them.
+-- ss_preview_events is append-only (listed above).
+REVOKE DELETE ON TABLE ss_websites, ss_website_versions, ss_previews, ss_preview_tokens,
+                       ss_preview_change_asks, ss_website_outbox, ss_counters FROM ss_app;
 
 -- Admins (1004): the app role reads, inserts and changes these rows, and cannot delete them.
 REVOKE DELETE ON TABLE ss_admins, ss_admin_devices, ss_agents FROM ss_app;
@@ -616,6 +656,22 @@ BEGIN
             RAISE EXCEPTION '% must be append-only for ss_app after pgschema apply', tbl;
         END IF;
     END LOOP;
+    FOREACH tbl IN ARRAY ARRAY['ss_websites', 'ss_website_versions', 'ss_previews',
+                               'ss_preview_tokens', 'ss_preview_change_asks', 'ss_website_outbox',
+                               'ss_counters'] LOOP
+        IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
+           OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
+            RAISE EXCEPTION '% must give ss_app update but not delete or truncate after pgschema apply', tbl;
+        END IF;
+    END LOOP;
+    IF NOT has_table_privilege('ss_app', 'public.ss_preview_events', 'SELECT')
+       OR NOT has_table_privilege('ss_app', 'public.ss_preview_events', 'INSERT')
+       OR has_table_privilege('ss_app', 'public.ss_preview_events', 'UPDATE')
+       OR has_table_privilege('ss_app', 'public.ss_preview_events', 'DELETE')
+       OR has_table_privilege('ss_app', 'public.ss_preview_events', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'ss_preview_events must be append-only for ss_app after pgschema apply';
+    END IF;
     IF has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'UPDATE')
        OR NOT has_sequence_privilege('ss_app', 'public.ss_subscription_events_id_seq', 'USAGE') THEN
         RAISE EXCEPTION 'ss_subscription_events_id_seq must give ss_app usage but not update after pgschema apply';
@@ -735,7 +791,8 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),
     ('ss_thread_participants', 'Signal Story single community: who may see a thread besides the admins'),
     ('ss_messages',            'Signal Story single community: messages in a conversation'),
-    ('ss_test_clock',          'Signal Story single community: per-business test clock offsets (dev and canary only)')
+    ('ss_test_clock',          'Signal Story single community: per-business test clock offsets (dev and canary only)'),
+    ('ss_stage_rollup',        'Signal Story single community: per day and campaign counts of stage events, for the pipeline board')
 ON CONFLICT (table_name) DO NOTHING;
 
 -- The restricted relay role, when it exists (a pgschema database that never ran the role
@@ -747,6 +804,14 @@ BEGIN
         REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stage_events, ss_job_steps FROM ss_app;
         GRANT SELECT, INSERT ON TABLE ss_stage_events, ss_job_steps TO ss_app;
         REVOKE DELETE, TRUNCATE ON TABLE ss_stop_list FROM ss_app;
+        -- The rollup is derived data: ss_app reads it, the SECURITY DEFINER trigger writes it.
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ss_stage_rollup FROM ss_app;
+        GRANT SELECT ON TABLE ss_stage_rollup TO ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_stage_rollup_add() FROM PUBLIC, ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_stage_rollup_rebuild() FROM PUBLIC, ss_app;
+        -- The lead flags (migration 1110) are written by SECURITY DEFINER functions too.
+        REVOKE EXECUTE ON FUNCTION ss_messages_set_wa_flags() FROM PUBLIC, ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_businesses_rebuild_wa_flags() FROM PUBLIC, ss_app;
     END IF;
 END $$;
 
@@ -814,7 +879,7 @@ DO $$
 DECLARE
     fn text;
 BEGIN
-    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through'] LOOP
+    FOREACH fn IN ARRAY ARRAY['ss_refuse_history_change', 'ss_stop_list_guard_update', 'ss_stop_list_guard_removed_at', 'ss_stop_list_write_through', 'ss_stage_rollup_add', 'ss_stage_rollup_rebuild', 'ss_messages_set_wa_flags', 'ss_businesses_rebuild_wa_flags'] LOOP
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc
             WHERE proname = fn
@@ -868,6 +933,51 @@ BEGIN
     END IF;
 END $$;
 
+-- The rollup and the lead flags are written only by SECURITY DEFINER trigger and rebuild functions
+-- (ruling R166): each is owned by the owner of the table it keeps, pins search_path with pg_temp
+-- last, and ss_app (when the role exists) cannot run it by hand. ss_app reads the rollup and
+-- cannot write it.
+DO $$
+DECLARE
+    fn text;
+    kept regclass;
+    table_owner oid;
+    rollup regclass := to_regclass(format('%I.%I', current_schema(), 'ss_stage_rollup'));
+BEGIN
+    IF rollup IS NULL THEN
+        RAISE EXCEPTION 'ss_stage_rollup is missing after pgschema apply';
+    END IF;
+    FOREACH fn IN ARRAY ARRAY['ss_stage_rollup_add', 'ss_stage_rollup_rebuild',
+                              'ss_messages_set_wa_flags', 'ss_businesses_rebuild_wa_flags'] LOOP
+        kept := CASE WHEN fn LIKE 'ss_stage_rollup%' THEN rollup
+                     ELSE to_regclass(format('%I.%I', current_schema(), 'ss_businesses')) END;
+        SELECT relowner INTO table_owner FROM pg_class WHERE oid = kept;
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_proc
+            WHERE proname = fn
+              AND pronamespace = to_regnamespace(current_schema())
+              AND prosecdef
+              AND proowner = table_owner
+              AND 'search_path=pg_catalog, public, pg_temp' = ANY (proconfig)
+        ) THEN
+            RAISE EXCEPTION '% must be SECURITY DEFINER, owned by the owner of the table it keeps, with search_path = pg_catalog, public, pg_temp after pgschema apply', fn;
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app')
+           AND has_function_privilege('ss_app', format('%I.%I()', current_schema(), fn), 'EXECUTE') THEN
+            RAISE EXCEPTION '% must not be executable by ss_app after pgschema apply', fn;
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        IF NOT has_table_privilege('ss_app', rollup, 'SELECT')
+           OR has_table_privilege('ss_app', rollup, 'INSERT')
+           OR has_table_privilege('ss_app', rollup, 'UPDATE')
+           OR has_table_privilege('ss_app', rollup, 'DELETE')
+           OR has_table_privilege('ss_app', rollup, 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_stage_rollup must give ss_app select only after pgschema apply';
+        END IF;
+    END IF;
+END $$;
+
 -- pgschema parses away two things from the Phase 2 desired state, so converge both here: the
 -- NULLS LAST of the next-to-offer index (an unscored prospect must come after the best fit, not
 -- before it) and two CHECKs that have an OR between branches.
@@ -899,6 +1009,27 @@ BEGIN
     ) THEN
         ALTER TABLE ss_stop_list ADD CONSTRAINT ss_stop_list_removal_needs_time
             CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL));
+    END IF;
+    -- Migration 1130: an active stop list entry holds one canonical number (R160). The CHECK has
+    -- an OR between branches, so pgschema parses it away.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_stop_list_wa_id_check'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_stop_list'))
+    ) THEN
+        ALTER TABLE ss_stop_list ADD CONSTRAINT ss_stop_list_wa_id_check CHECK (
+            removed_at IS NOT NULL
+            OR wa_id ~ '^27[1-9][0-9]{8}$'
+            OR (wa_id ~ '^[1-9][0-9]{9,14}$' AND wa_id !~ '^27')
+        );
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_stop_list_wa_id_check'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_stop_list'))
+          AND pg_get_constraintdef(oid) LIKE '%27[1-9][0-9]{8}%'
+    ) THEN
+        RAISE EXCEPTION 'ss_stop_list_wa_id_check must be the canonical number CHECK after pgschema apply';
     END IF;
     IF NOT EXISTS (
         SELECT 1 FROM pg_indexes
@@ -1186,6 +1317,208 @@ BEGIN
     END IF;
 END $$;
 
+-- Connections (migration 1009): the WhatsApp health check reads "a webhook event for this number in
+-- the last 24 hours" through a partial index on the webhook states. pgschema creates the index from
+-- schema.sql, but a database where the index is missing, invalid or not partial would make that read
+-- scan the whole message log, so say so loudly instead of running slow.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'whatsapp_messages_connection_recent_event'))
+          AND i.indisvalid
+          AND i.indpred IS NOT NULL
+    ) THEN
+        DROP INDEX IF EXISTS whatsapp_messages_connection_recent_event;
+        CREATE INDEX whatsapp_messages_connection_recent_event
+            ON whatsapp_messages (community_id, connection_id, updated_at)
+            WHERE state IN ('received', 'delivered', 'read');
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indexrelid = to_regclass(format('%I.%I', current_schema(), 'whatsapp_messages_connection_recent_event'))
+          AND i.indisvalid
+          AND i.indpred IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'whatsapp_messages_connection_recent_event must be a valid partial index after pgschema apply';
+    END IF;
+END $$;
+
+-- Signal Story Phase 6 trust and stand-in (migrations 1502 and 1505): pgschema does not run seed
+-- DML, grants or REVOKEs, so state them here (idempotent), then assert the end state.
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_types',    'Signal Story single community: the 13 kinds of ask and which can be trusted'),
+    ('ss_trust',             'Signal Story single community: how much each trustable kind of ask comes to an admin'),
+    ('ss_trust_ledger',      'Signal Story single community: append-only record of how each approval went'),
+    ('ss_approval_seen',     'Signal Story single community: when an admin first opened an approval'),
+    ('ss_trust_hourly',      'Signal Story single community: the trust ledger folded by kind and hour'),
+    ('ss_approval_stand_in', 'Signal Story single community: approvals handed to the named stand-in'),
+    ('ss_stand_in_runs',     'Signal Story single community: one row each time a stand-in rule acted or held')
+ON CONFLICT (table_name) DO NOTHING;
+
+INSERT INTO ss_approval_types (key, label, always_admin, position, agent_slug) VALUES
+    ('daily_list_send',           'Sending the daily list of offers',                         false,  1, 'messenger'),
+    ('preview_send',              'Sending a preview to an owner',                            false,  2, 'designer'),
+    ('posts_schedule',            'Scheduling a week of posts',                               false,  3, 'publisher'),
+    ('review_reply',              'Answering a Google review',                                false,  4, 'success'),
+    ('small_change',              'Small changes a client asked for',                         false,  5, 'designer'),
+    ('address_buy',               'Buying a website address',                                 false,  6, 'designer'),
+    ('refund_small',              'Refunds under R500',                                       false,  7, 'bookkeeper'),
+    ('entrepreneur_accept',       'Accepting an entrepreneur with a strong voice note',       false,  8, 'support'),
+    ('payout_run',                'The monthly payout run',                                   true,   9, 'bookkeeper'),
+    ('refund_large',              'Refunds over R500',                                        true,  10, 'bookkeeper'),
+    ('price_commission_change',   'Prices, commission and billing rules',                     true,  11, NULL),
+    ('remove_person',             'Removing an entrepreneur or a client',                     true,  12, NULL),
+    ('agent_instructions_budget', 'An agent''s instructions and budget',                      true,  13, NULL)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO ss_trust (approval_type, mode) VALUES
+    ('daily_list_send',     'ask'),
+    ('preview_send',        'spot_check'),
+    ('posts_schedule',      'ask'),
+    ('review_reply',        'ask'),
+    ('small_change',        'ask'),
+    ('address_buy',         'trusted'),
+    ('refund_small',        'ask'),
+    ('entrepreneur_accept', 'ask')
+ON CONFLICT (approval_type) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+            ss_approval_types, ss_trust, ss_trust_ledger, ss_approval_seen,
+            ss_approval_stand_in, ss_stand_in_runs
+        TO ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_ledger FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_approval_types, ss_trust FROM ss_app;
+        REVOKE UPDATE ON TABLE ss_approval_types FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_approval_seen FROM ss_app;
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE ss_trust_hourly FROM ss_app;
+        GRANT SELECT ON TABLE ss_trust_hourly TO ss_app;
+        REVOKE EXECUTE ON FUNCTION ss_trust_hourly_add(), ss_trust_hourly_rebuild() FROM PUBLIC;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_approval_stand_in FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_stand_in_runs FROM ss_app;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM ss_approval_types) < 13
+       OR (SELECT count(*) FROM ss_approval_types WHERE always_admin) <> 5
+       OR (SELECT count(*) FROM ss_trust) < 8 THEN
+        RAISE EXCEPTION 'the 13 approval types (5 always admin) and 8 trust rows must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_trigger
+        WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_trust_ledger'))
+          AND tgname IN ('ss_trust_ledger_append_only_rows', 'ss_trust_ledger_append_only_truncate')) <> 2 THEN
+        RAISE EXCEPTION 'the trust ledger must refuse UPDATE, DELETE and TRUNCATE after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_trigger
+        WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'ss_trust_ledger'))
+          AND tgname = 'ss_trust_ledger_hourly') <> 1 THEN
+        RAISE EXCEPTION 'the trust ledger must keep ss_trust_hourly up to date after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM pg_proc p
+        WHERE p.oid IN (to_regprocedure('ss_trust_hourly_add()'), to_regprocedure('ss_trust_hourly_rebuild()'))
+          AND p.prosecdef
+          AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c = 'search_path=pg_catalog, public, pg_temp')) <> 2 THEN
+        RAISE EXCEPTION 'the ss_trust_hourly functions must be SECURITY DEFINER with a pinned search_path after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        IF NOT has_table_privilege('ss_app', 'ss_trust_hourly', 'SELECT')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'INSERT')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'UPDATE')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'DELETE')
+           OR has_table_privilege('ss_app', 'ss_trust_hourly', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_app must have SELECT only on ss_trust_hourly after pgschema apply';
+        END IF;
+        IF has_function_privilege('ss_app', 'ss_trust_hourly_add()', 'EXECUTE')
+           OR has_function_privilege('ss_app', 'ss_trust_hourly_rebuild()', 'EXECUTE') THEN
+            RAISE EXCEPTION 'ss_app must not execute the ss_trust_hourly functions after pgschema apply';
+        END IF;
+    END IF;
+END $$;
+
+-- Phase 6 budgets and browser sites (migrations 1503 and 1506): pgschema parses away the OR-style
+-- CHECKs below, does not run the seed rows and does not carry REVOKEs. Converge them here, then assert
+-- that they exist. The parity test in buzz-db compares them with the migration-built database.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_agent_schedules_shape'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_agent_schedules'))
+    ) THEN
+        ALTER TABLE ss_agent_schedules ADD CONSTRAINT ss_agent_schedules_shape CHECK (
+            (kind IN ('weekdays', 'every_day') AND weekday IS NULL
+                AND from_minute IS NOT NULL AND to_minute IS NOT NULL)
+            OR (kind = 'weekly' AND weekday IS NOT NULL AND from_minute IS NOT NULL)
+            OR (kind IN ('day_and_night', 'on_trigger') AND weekday IS NULL
+                AND from_minute IS NULL AND to_minute IS NULL)
+        );
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_sites_no_sign_in_is_read_only'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_sites'))
+    ) THEN
+        ALTER TABLE ss_browser_sites ADD CONSTRAINT ss_browser_sites_no_sign_in_is_read_only
+            CHECK (needs_sign_in OR agents_may = 'read_only');
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_sites_only_a_buying_site_buys'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_sites'))
+    ) THEN
+        ALTER TABLE ss_browser_sites ADD CONSTRAINT ss_browser_sites_only_a_buying_site_buys
+            CHECK (agents_may <> 'buy_from_balance' OR may_buy);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_sites_no_sign_in_no_sign_in_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_sites'))
+    ) THEN
+        ALTER TABLE ss_browser_sites ADD CONSTRAINT ss_browser_sites_no_sign_in_no_sign_in_state
+            CHECK (needs_sign_in OR (signed_in_as IS NULL AND sign_in IS NULL));
+    END IF;
+END $$;
+
+INSERT INTO ss_agent_schedules (agent, kind, weekday, from_minute, to_minute, label) VALUES
+    ('scout',      'weekdays',      NULL, 360,  480,  'Weekdays, 06:00 to 08:00'),
+    ('messenger',  'every_day',     NULL, 480,  1080, 'Every day, 08:00 to 18:00'),
+    ('designer',   'on_trigger',    NULL, NULL, NULL, 'When an owner says Build it'),
+    ('support',    'day_and_night', NULL, NULL, NULL, 'Day and night'),
+    ('success',    'day_and_night', NULL, NULL, NULL, 'Day and night'),
+    ('publisher',  'weekly',        0,    1080, NULL, 'Sundays, 18:00'),
+    ('bookkeeper', 'day_and_night', NULL, NULL, NULL, 'Day and night')
+ON CONFLICT (agent) DO NOTHING;
+
+INSERT INTO ss_browser_sites
+    (id, label, address, needs_sign_in, signed_in_as, sign_in, used_by, agents_may, may_buy, hourly_limit, position)
+VALUES
+    ('meta',            'Meta Business Suite',                      'business.facebook.com', true,  'Signal Story', 'good',
+        '{publisher}',          'prepare_you_approve', false, 20,   0),
+    ('google-business', 'Google Business Profile',                  'business.google.com', true,  'Signal Story', 'good',
+        '{success}',            'prepare_you_approve', false, 10,   1),
+    ('registrar',       'Address registrar',                        'domains.co.za', true,  'Signal Story', 'good',
+        '{designer}',           'buy_from_balance',    true,  5,    2),
+    ('lead-pages',      'A lead''s website and public Facebook page', NULL, false, NULL, NULL,
+        '{scout,designer}',     'read_only',           false, 60,   3),
+    ('maps',            'Google Maps',                              'maps.google.com', false, NULL, NULL,
+        '{scout}',              'read_only',           false, 60,   4),
+    ('own-sites',       'Our own previews and live websites',       NULL, false, NULL, NULL,
+        '{designer}',           'read_only',           false, NULL, 5)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_schedules',          'Signal Story single community: the seven agent work windows and On switches'),
+    ('ss_agent_usage_daily',        'Signal Story single community: jobs each agent ran per Johannesburg day'),
+    ('ss_agent_usage_client_daily', 'Signal Story single community: jobs run for each client per Johannesburg day'),
+    ('ss_browser_sites',            'Signal Story single community: the sites an agent may use in the browser'),
+    ('ss_browser_site_trust',       'Signal Story single community: what trust covers on a site')
+ON CONFLICT (table_name) DO NOTHING;
+
 -- Signal Story Phase 3 (migration 1201): client accounts, portal sessions and custodial keys.
 -- pgschema runs no seed DML and no REVOKE, so state both here (idempotent) and assert the result.
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
@@ -1196,6 +1529,119 @@ ON CONFLICT (table_name) DO NOTHING;
 
 DO $$
 BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        REVOKE DELETE, TRUNCATE ON TABLE ss_agent_schedules, ss_agent_usage_daily,
+            ss_browser_sites, ss_browser_site_trust FROM ss_app;
+        REVOKE TRUNCATE ON TABLE ss_agent_usage_client_daily FROM ss_app;
+    END IF;
+    IF (SELECT count(*) FROM pg_constraint
+        WHERE conname IN ('ss_agent_schedules_shape', 'ss_browser_sites_no_sign_in_is_read_only',
+                          'ss_browser_sites_only_a_buying_site_buys',
+                          'ss_browser_sites_no_sign_in_no_sign_in_state')) <> 4 THEN
+        RAISE EXCEPTION 'the Signal Story Phase 6 budget and browser site CHECKs must exist after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM ss_agent_schedules) <> 7 THEN
+        RAISE EXCEPTION 'ss_agent_schedules must hold the seven agent windows after pgschema apply';
+    END IF;
+    IF (SELECT count(*) FROM ss_browser_sites WHERE id IN
+            ('meta', 'google-business', 'registrar', 'lead-pages', 'maps', 'own-sites')) <> 6 THEN
+        RAISE EXCEPTION 'ss_browser_sites must hold the six seeded sites after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') AND (
+           has_table_privilege('ss_app', 'public.ss_agent_schedules', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_agent_usage_daily', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_browser_sites', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_browser_site_trust', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_agent_usage_client_daily', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_agent_schedules', 'UPDATE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_browser_sites', 'UPDATE')
+    ) THEN
+        RAISE EXCEPTION 'Phase 6 budget and browser site tables must keep their ss_app rights after pgschema apply';
+    END IF;
+END $$;
+
+-- Signal Story Phase 6, language and agent rules (migrations 1510 and 1511): pgschema does not run
+-- seed DML and does not carry grants or REVOKEs. This block states the end state the migrations
+-- leave, and is safe to run again. ss_agent_instructions is append only for the relay role (and
+-- is in APPEND_ONLY_LATER in crates/buzz-relay/src/ss/settings_postgres_tests.rs).
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_message_gloss',      'Signal Story single community: the English reading of a French message'),
+    ('ss_agent_instructions', 'Signal Story single community: append-only versions of an agent''s instructions'),
+    ('ss_agent_permissions',  'Signal Story single community: what each agent may do alone, ask first or never'),
+    ('ss_agent_limits',       'Signal Story single community: the numbers each agent works within')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+            ss_message_gloss, ss_agent_instructions, ss_agent_permissions, ss_agent_limits
+        TO ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_message_gloss FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_agent_instructions FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_agent_permissions, ss_agent_limits FROM ss_app;
+    END IF;
+END $$;
+
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        FOREACH tbl IN ARRAY ARRAY['ss_message_gloss', 'ss_agent_permissions', 'ss_agent_limits'] LOOP
+            IF NOT has_table_privilege('ss_app', 'public.' || tbl, 'SELECT')
+               OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'INSERT')
+               OR NOT has_table_privilege('ss_app', 'public.' || tbl, 'UPDATE')
+               OR has_table_privilege('ss_app', 'public.' || tbl, 'DELETE')
+               OR has_table_privilege('ss_app', 'public.' || tbl, 'TRUNCATE') THEN
+                RAISE EXCEPTION '% must give ss_app select, insert and update only after pgschema apply', tbl;
+            END IF;
+        END LOOP;
+        IF NOT has_table_privilege('ss_app', 'public.ss_agent_instructions', 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.ss_agent_instructions', 'INSERT')
+           OR has_table_privilege('ss_app', 'public.ss_agent_instructions', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_instructions', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_instructions', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_agent_instructions must be append-only for ss_app after pgschema apply';
+        END IF;
+    END IF;
+    IF (SELECT count(*) FROM _operator_global_tables
+         WHERE table_name IN ('ss_message_gloss', 'ss_agent_instructions', 'ss_agent_permissions',
+                              'ss_agent_limits')) <> 4 THEN
+        RAISE EXCEPTION 'the four Phase 6 language and agent rules tables must be operator-global after pgschema apply';
+    END IF;
+END $$;
+
+-- Laptop takeover (migration 1206): pgschema does not run seed DML and does not carry REVOKEs.
+-- State the end state the migration leaves, and assert it (idempotent).
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_placements',  'Signal Story is a single community; which computer runs the seven agents, with its generation'),
+    ('ss_computer_presence', 'Signal Story is a single community; how long each computer has been online without a gap')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ss_agent_placements, ss_computer_presence TO ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_agent_placements FROM ss_app;
+        REVOKE DELETE, TRUNCATE ON TABLE ss_computer_presence FROM ss_app;
+        IF NOT has_table_privilege('ss_app', 'public.ss_agent_placements', 'SELECT')
+           OR NOT has_table_privilege('ss_app', 'public.ss_agent_placements', 'INSERT')
+           OR has_table_privilege('ss_app', 'public.ss_agent_placements', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_placements', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_agent_placements', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_agent_placements must be read and insert only for ss_app after pgschema apply';
+        END IF;
+        IF NOT has_table_privilege('ss_app', 'public.ss_computer_presence', 'UPDATE')
+           OR has_table_privilege('ss_app', 'public.ss_computer_presence', 'DELETE')
+           OR has_table_privilege('ss_app', 'public.ss_computer_presence', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'ss_computer_presence must give ss_app select, insert and update only after pgschema apply';
+        END IF;
+    END IF;
+    IF (SELECT count(*) FROM _operator_global_tables
+        WHERE table_name IN ('ss_agent_placements', 'ss_computer_presence')) <> 2 THEN
+        RAISE EXCEPTION 'the takeover tables must be in the operator-global list after pgschema apply';
+    END IF;
     IF (SELECT count(*) FROM _operator_global_tables
          WHERE table_name IN ('ss_client_accounts', 'ss_portal_sessions', 'ss_portal_keys')) <> 3 THEN
         RAISE EXCEPTION 'the three client account tables must be registered in _operator_global_tables after pgschema apply';

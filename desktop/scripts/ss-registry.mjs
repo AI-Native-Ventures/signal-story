@@ -7,7 +7,11 @@
 //   Phase 6 (p6/*.screens.ts):  "admin/X": () => import("../../../src/ss/<folder>/<Name>.tsx").then((m) => m.<Name>Screen),
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { lineOf, scanScreenSource, stripComments } from "./ss-screen-rules.mjs";
+import {
+  lineOf,
+  scanScreenSource,
+  stripComments,
+} from "../../tools/pixel/ss-screen-rules.mjs";
 
 export const SCREENS_SCREENS_DIR = "desktop/src/ss/screens";
 export const SCREENS_BASE_SOURCE_FILE = "desktop/src/ss/harness/screens.ts";

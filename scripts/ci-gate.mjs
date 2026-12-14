@@ -17,6 +17,7 @@ const LANES = {
   "deploy-guard": (o) => o.deploy === "true",
   agents: (o) => o.agents === "true",
   screens: (o) => o.screens === "true",
+  portals: (o) => o.portals === "true",
   "rust-lint": (o) => o.rust === "true",
   "rust-test": (o) => o.rust === "true",
   "postgres-test": (o) => o.postgres === "true",

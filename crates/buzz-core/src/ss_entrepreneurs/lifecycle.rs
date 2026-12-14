@@ -263,6 +263,56 @@ pub fn trial_done(recorded: u32, needed: u32) -> bool {
     recorded >= needed
 }
 
+/// Where the portal sends a signed-in entrepreneur first (`nextStep` in `GET /api/ss/team/me`
+/// and in the sign-in answer). The portal's route guard allows only the screens of this step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NextStep {
+    /// Applied and waiting for a decision ("We have your application").
+    Sent,
+    /// On the waiting list.
+    Waiting,
+    /// Turned down ("Not this time").
+    Declined,
+    /// Approved and has not signed the current agreement.
+    Agreement,
+    /// Approved and signed: lessons, quiz and the practice call.
+    Training,
+    /// In the working portal: trial, active, on a break or paused.
+    Active,
+}
+
+impl NextStep {
+    /// The text the API sends and the portal's `allowedFor` reads.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NextStep::Sent => "sent",
+            NextStep::Waiting => "waiting",
+            NextStep::Declined => "declined",
+            NextStep::Agreement => "agreement",
+            NextStep::Training => "training",
+            NextStep::Active => "active",
+        }
+    }
+}
+
+/// The step a person with this status is on. `needs_signature` is true when the newest agreement
+/// version is not the one they signed (or they signed none). It moves only an `Approved` person
+/// (their joining waits on the signature); a working person who has not signed a new version is
+/// told by the `needsSignature` flag, not shut out of their calls.
+///
+/// `None` for `Left`: a person who left has no portal, so the caller answers 401.
+pub fn next_step(status: Status, needs_signature: bool) -> Option<NextStep> {
+    Some(match status {
+        Status::Applied => NextStep::Sent,
+        Status::Waiting => NextStep::Waiting,
+        Status::Declined => NextStep::Declined,
+        Status::Approved if needs_signature => NextStep::Agreement,
+        Status::Approved => NextStep::Training,
+        Status::Trial | Status::Active | Status::OnBreak | Status::Paused => NextStep::Active,
+        Status::Left => return None,
+    })
+}
+
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod tests;

@@ -778,6 +778,14 @@ pub struct AppState {
     /// first-write-wins and set during auth before an agent's first event,
     /// so a short TTL only bounds staleness for the rare backfill race.
     pub author_type_cache: Arc<moka::sync::Cache<(CommunityId, Vec<u8>), bool>>,
+    /// Where Signal Story's calendar rules read "now". The real clock everywhere except dev and
+    /// canary with `SS_TEST_CLOCK` on, where it is the same object as [`Self::test_clock`] and
+    /// runs ahead by the stored offsets. Never call `Utc::now()` in a calendar rule.
+    pub clock: Arc<dyn buzz_core::ss::clock::Clock>,
+    /// The store-backed test clock behind [`Self::clock`]: `Some` only when the startup guard
+    /// issued a `TestClockAllowed` (`SS_ENV` dev or canary and `SS_TEST_CLOCK` on). The test clock
+    /// routes exist only when this is `Some`.
+    pub test_clock: Option<Arc<crate::ss::testmode::StoreClock>>,
 }
 
 impl AppState {
@@ -878,6 +886,13 @@ impl AppState {
         ));
         let admission_rate_limiter = Arc::new(RedisRateLimiter::new(redis_pool.clone()));
         let audit_enabled = audit_arc.is_some();
+        let test_clock = config
+            .ss_test_clock
+            .map(|allowed| Arc::new(crate::ss::testmode::StoreClock::new(allowed)));
+        let clock: Arc<dyn buzz_core::ss::clock::Clock> = match &test_clock {
+            Some(test) => Arc::clone(test) as Arc<dyn buzz_core::ss::clock::Clock>,
+            None => Arc::new(buzz_core::ss::clock::SystemClock),
+        };
         let state = Self {
             config: Arc::new(config),
             db,
@@ -967,6 +982,8 @@ impl AppState {
                     .time_to_live(std::time::Duration::from_secs(300))
                     .build(),
             ),
+            clock,
+            test_clock,
         };
         (
             state,

@@ -1365,7 +1365,11 @@ async fn list_and_due_scan_are_fast_and_the_scan_uses_the_index() {
         "SELECT status, count(*) AS n FROM ss_connections GROUP BY status",
     )
     .await;
-    assert!(list_ms < 5.0 && count_ms < 5.0, "{list_ms} {count_ms}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(5.0);
+    assert!(
+        list_ms < time_bar && count_ms < time_bar,
+        "{list_ms} {count_ms} (bar {time_bar} ms)"
+    );
 
     sqlx::query("BEGIN").execute(&mut *conn).await.unwrap();
     let (_, claim_ms) = explain(
@@ -1380,7 +1384,8 @@ async fn list_and_due_scan_are_fast_and_the_scan_uses_the_index() {
     )
     .await;
     sqlx::query("ROLLBACK").execute(&mut *conn).await.unwrap();
-    assert!(claim_ms < 10.0, "{claim_ms}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(10.0);
+    assert!(claim_ms < time_bar, "{claim_ms} (bar {time_bar} ms)");
 
     sqlx::raw_sql(
         "CREATE TABLE conn_big (kind text, status text, last_checked_at timestamptz); \
@@ -1411,7 +1416,8 @@ async fn list_and_due_scan_are_fast_and_the_scan_uses_the_index() {
         !plan.contains("Seq Scan") && !plan.contains("Sort"),
         "{plan}"
     );
-    assert!(big_ms < 10.0, "{big_ms}");
+    let time_bar = crate::ss::perf_bar::time_bar_ms(10.0);
+    assert!(big_ms < time_bar, "{big_ms} (bar {time_bar} ms)");
 }
 
 #[tokio::test]

@@ -20,6 +20,7 @@ buzz-core = { workspace = true }
 buzz-db = { workspace = true }
 ss-notices = { path = "../ss-notices" }
 ss-p6-rules = { path = "../ss-p6-rules" }
+ss-billing = { path = "../ss-billing" }
 buzz-datastore-tracing = { workspace = true }
 buzz-deletion = { workspace = true }
 buzz-auth = { workspace = true }

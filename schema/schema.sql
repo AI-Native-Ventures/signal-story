@@ -1078,6 +1078,11 @@ CREATE INDEX whatsapp_messages_connection_new_chat_day
 CREATE INDEX whatsapp_messages_media_due
     ON whatsapp_messages (community_id, media_retry_at)
     WHERE media_state = 'pending';
+-- Signal Story connections (migration 1009): the "verified webhook event in the last 24 hours"
+-- read of the WhatsApp health check is one probe per number.
+CREATE INDEX whatsapp_messages_connection_recent_event
+    ON whatsapp_messages (community_id, connection_id, updated_at)
+    WHERE state IN ('received', 'delivered', 'read');
 
 -- An unknown Graph outcome must never be retried implicitly. The original message stays
 -- `unconfirmed`; this record is the owner-only recovery trail, including any new replacement.
@@ -3746,6 +3751,8 @@ CREATE TABLE ss_businesses (
     entrepreneur_id     UUID,
     language            TEXT        NOT NULL DEFAULT 'en' CHECK (char_length(language) BETWEEN 2 AND 12),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    wa_has_inbound      BOOLEAN     NOT NULL DEFAULT false,
+    wa_has_outbound     BOOLEAN     NOT NULL DEFAULT false,
     -- Someone who accepted a prospect did it at some time. (The system can accept with no admin.)
     CONSTRAINT ss_businesses_accepted_by_needs_time CHECK (accepted_by IS NULL OR accepted_at IS NOT NULL)
 );
@@ -3764,6 +3771,24 @@ CREATE INDEX ss_businesses_next_to_offer_idx
     WHERE stage = 'not_contacted' AND accepted_at IS NOT NULL;
 CREATE INDEX ss_businesses_accepted_stage_idx ON ss_businesses (stage) WHERE accepted_at IS NOT NULL;
 CREATE INDEX ss_businesses_campaign_idx ON ss_businesses (campaign_id) WHERE campaign_id IS NOT NULL;
+CREATE INDEX ss_businesses_accepted_counts_idx
+    ON ss_businesses (stage)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NULL;
+CREATE INDEX ss_businesses_accepted_counts_entrepreneur_idx
+    ON ss_businesses (stage)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NOT NULL;
+CREATE INDEX ss_businesses_location_activity_idx
+    ON ss_businesses (lower(location), last_activity_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL;
+CREATE INDEX ss_businesses_replied_idx
+    ON ss_businesses (stage, entrepreneur_id, wa_id)
+    WHERE accepted_at IS NOT NULL AND wa_has_inbound;
+CREATE INDEX ss_businesses_sent_idx
+    ON ss_businesses (stage, entrepreneur_id, wa_id, id)
+    WHERE accepted_at IS NOT NULL AND wa_has_outbound AND NOT wa_has_inbound;
+CREATE INDEX ss_businesses_entrepreneur_activity_idx
+    ON ss_businesses (last_activity_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL AND entrepreneur_id IS NOT NULL;
 
 CREATE TABLE ss_prospect_scores (
     business_id      UUID        NOT NULL REFERENCES ss_businesses (id),
@@ -3821,7 +3846,7 @@ INSERT INTO _operator_global_tables (table_name, reason) VALUES
 -- migration 1102
 CREATE TABLE ss_stop_list (
     id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    wa_id            TEXT        NOT NULL CHECK (wa_id ~ '^[0-9]{6,15}$'),
+    wa_id            TEXT        NOT NULL,
     business_id      UUID        REFERENCES ss_businesses (id),
     said             TEXT        NOT NULL DEFAULT '' CHECK (char_length(said) <= 1000),
     reason_kind      TEXT        NOT NULL
@@ -3839,7 +3864,13 @@ CREATE TABLE ss_stop_list (
     remove_reason    TEXT        CHECK (remove_reason IS NULL OR char_length(remove_reason) <= 500),
     -- Who removed an entry and why only mean something on a removed entry.
     CONSTRAINT ss_stop_list_removal_needs_time
-        CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL))
+        CHECK (removed_at IS NOT NULL OR (removed_by IS NULL AND remove_reason IS NULL)),
+    -- migration 1130: one canonical spelling (a full international number, digits only).
+    CONSTRAINT ss_stop_list_wa_id_check CHECK (
+        removed_at IS NOT NULL
+        OR wa_id ~ '^27[1-9][0-9]{8}$'
+        OR (wa_id ~ '^[1-9][0-9]{9,14}$' AND wa_id !~ '^27')
+    )
 );
 
 CREATE UNIQUE INDEX ss_stop_list_active_wa_id_idx ON ss_stop_list (wa_id) WHERE removed_at IS NULL;
@@ -3931,6 +3962,26 @@ BEGIN
 END
 $$;
 
+-- migration 1131
+CREATE FUNCTION ss_stop_list_flag_threads() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    UPDATE ss_threads t
+       SET flagged_by_stop = EXISTS (
+           SELECT 1 FROM ss_stop_list s
+            WHERE s.removed_at IS NULL
+              AND (s.business_id = t.business_id
+                   OR s.wa_id = (SELECT b.wa_id FROM ss_businesses b WHERE b.id = t.business_id)))
+     WHERE t.business_id IN (
+               SELECT NEW.business_id WHERE NEW.business_id IS NOT NULL
+               UNION
+               SELECT b.id FROM ss_businesses b WHERE b.wa_id = NEW.wa_id);
+    RETURN NULL;
+END
+$$;
+
 CREATE TRIGGER ss_stop_list_guard_removed_at
     BEFORE INSERT OR UPDATE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_stop_list_guard_removed_at();
@@ -3940,6 +3991,9 @@ CREATE TRIGGER ss_stop_list_guard_update
 CREATE TRIGGER ss_stop_list_write_through
     AFTER INSERT OR UPDATE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_stop_list_write_through();
+CREATE TRIGGER ss_stop_list_flag_threads
+    AFTER INSERT OR UPDATE ON ss_stop_list
+    FOR EACH ROW EXECUTE FUNCTION ss_stop_list_flag_threads();
 CREATE TRIGGER ss_stop_list_never_deleted_rows
     BEFORE DELETE ON ss_stop_list
     FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('the stop list is never deleted from: set removed_at');
@@ -4003,6 +4057,10 @@ CREATE INDEX ss_agent_jobs_business_idx
 CREATE INDEX ss_agent_jobs_campaign_idx
     ON ss_agent_jobs (campaign_id, created_at DESC) WHERE campaign_id IS NOT NULL;
 CREATE INDEX ss_agent_jobs_history_idx ON ss_agent_jobs (agent_slug, created_at DESC, id DESC);
+CREATE INDEX ss_agent_jobs_started_idx
+    ON ss_agent_jobs (agent_slug, started_at DESC) WHERE started_at IS NOT NULL;
+CREATE INDEX ss_agent_jobs_open_idx
+    ON ss_agent_jobs (agent_slug, created_at DESC, id DESC) WHERE status <> 'done';
 
 ALTER TABLE ss_campaign_runs
     ADD CONSTRAINT ss_campaign_runs_job_fk FOREIGN KEY (job_id) REFERENCES ss_agent_jobs (id);
@@ -4068,6 +4126,9 @@ CREATE TABLE ss_daily_list_items (
 
 CREATE INDEX ss_daily_list_items_queued_idx ON ss_daily_list_items (list_id, position) WHERE state = 'queued';
 CREATE INDEX ss_daily_list_items_business_idx ON ss_daily_list_items (business_id);
+-- migration 1132
+CREATE INDEX ss_daily_list_items_held_idx
+    ON ss_daily_list_items (list_id) WHERE state = 'held_by_stop';
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_daily_lists',      'Signal Story single community: the day''s list of offers'),
@@ -4083,6 +4144,8 @@ CREATE TABLE ss_threads (
     needs_you             BOOLEAN     NOT NULL DEFAULT false,
     flagged_by_stop       BOOLEAN     NOT NULL DEFAULT false,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_heard_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    with_entrepreneur     BOOLEAN     NOT NULL DEFAULT false,
     -- One thread per business.
     CONSTRAINT ss_threads_business_unique UNIQUE (business_id)
 );
@@ -4121,6 +4184,64 @@ CREATE TABLE ss_messages (
 
 CREATE INDEX ss_messages_thread_idx ON ss_messages (thread_id, created_at DESC, id DESC);
 
+CREATE FUNCTION ss_messages_set_wa_flags() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    IF NEW.direction = 'in' THEN
+        UPDATE ss_businesses SET wa_has_inbound = true WHERE id = NEW.business_id AND NOT wa_has_inbound;
+    ELSE
+        UPDATE ss_businesses SET wa_has_outbound = true WHERE id = NEW.business_id AND NOT wa_has_outbound;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_messages_wa_flags
+    AFTER INSERT ON ss_messages
+    FOR EACH ROW EXECUTE FUNCTION ss_messages_set_wa_flags();
+
+-- Recompute both flags of every business from its messages. Returns the businesses changed.
+CREATE FUNCTION ss_businesses_rebuild_wa_flags() RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    changed bigint;
+BEGIN
+    UPDATE ss_businesses b
+       SET wa_has_inbound = x.has_in, wa_has_outbound = x.has_out
+      FROM (SELECT b2.id,
+                   coalesce(m.has_in, false) AS has_in,
+                   coalesce(m.has_out, false) AS has_out
+            FROM ss_businesses b2
+            LEFT JOIN (SELECT business_id,
+                              bool_or(direction = 'in') AS has_in,
+                              bool_or(direction = 'out') AS has_out
+                       FROM ss_messages GROUP BY business_id) m ON m.business_id = b2.id) x
+     WHERE x.id = b.id
+       AND (b.wa_has_inbound, b.wa_has_outbound) IS DISTINCT FROM (x.has_in, x.has_out);
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    RETURN changed;
+END
+$$;
+
+-- migration 1140
+CREATE INDEX ss_threads_with_entrepreneur_idx
+    ON ss_threads (last_message_at DESC, id DESC) WHERE with_entrepreneur AND NOT needs_you;
+CREATE INDEX ss_threads_open_idx
+    ON ss_threads (last_message_at DESC, id DESC, last_heard_at)
+    WHERE NOT needs_you AND NOT with_entrepreneur;
+CREATE UNIQUE INDEX ss_messages_whatsapp_message_idx
+    ON ss_messages (whatsapp_message_id) WHERE whatsapp_message_id IS NOT NULL;
+CREATE UNIQUE INDEX ss_messages_nostr_event_idx
+    ON ss_messages (nostr_event_id) WHERE nostr_event_id IS NOT NULL;
+CREATE INDEX ss_thread_participants_active_idx
+    ON ss_thread_participants (participant_kind, participant_id) WHERE removed_at IS NULL;
+
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_threads',             'Signal Story single community: one conversation per business'),
     ('ss_thread_participants', 'Signal Story single community: who may see a thread besides the admins'),
@@ -4136,6 +4257,183 @@ CREATE TABLE ss_test_clock (
 
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_test_clock', 'Signal Story single community: per-business test clock offsets (dev and canary only)');
+
+-- migration 1115
+-- The board's stages in order: the one definition in SQL. A test compares it with
+-- buzz_core::ss::stage::Stage (the Rust order is the source).
+CREATE FUNCTION ss_board_stages() RETURNS TEXT[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+    SELECT ARRAY['not_contacted', 'offer_sent', 'said_build_it', 'preview_sent',
+                 'opened_not_paying', 'paying']::text[]
+$$;
+
+-- 1 to 6 for a board stage, 0 for anything else (Lost, NULL). No search_path pin: it names no
+-- table, and a pinned function cannot be inlined.
+CREATE FUNCTION ss_stage_rank(stage TEXT) RETURNS INTEGER
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+    SELECT coalesce(array_position(ss_board_stages(), stage), 0)
+$$;
+
+CREATE TABLE ss_stage_rollup (
+    grain         CHAR(1) NOT NULL CHECK (grain IN ('d', 'w', 't')),
+    bucket        DATE    NOT NULL,
+    campaign_key  UUID    NOT NULL,
+    stage         TEXT    NOT NULL CHECK (stage IN ('not_contacted', 'offer_sent', 'said_build_it',
+                                                    'preview_sent', 'opened_not_paying', 'paying')),
+    entered       BIGINT  NOT NULL DEFAULT 0 CHECK (entered >= 0),
+    moved_on      BIGINT  NOT NULL DEFAULT 0 CHECK (moved_on >= 0),
+    CONSTRAINT ss_stage_rollup_total_bucket CHECK (grain <> 't' OR bucket = DATE '1970-01-01'),
+    PRIMARY KEY (grain, bucket, campaign_key, stage)
+);
+
+CREATE INDEX ss_stage_rollup_campaign_idx ON ss_stage_rollup (campaign_key, grain, bucket);
+
+-- Book the entries of one INSERT statement (any number of events) into the day, week and total
+-- rows, set-based. A statement-level trigger sees all its rows at once (the transition table),
+-- so 5,000 events cost one pass, not 5,000 trigger calls.
+--
+-- For each event that is the FIRST entry of its business into a board stage (no event of that
+-- business and stage with a lower id):
+--   entered:  one for its day.
+--   case (a): the business already has an event into the NEXT stage with a lower id: moved_on
+--             one for the same day (the move-on happened before this entry).
+--   case (b): the business has an earlier first entry into the PREVIOUS stage (lower id):
+--             moved_on one on that entry's day (this entry is the move-on).
+-- A pair of first entries is booked exactly once, by whichever of the two has the higher id, so
+-- the order the events arrive in does not matter.
+CREATE FUNCTION ss_stage_rollup_add() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    -- One writer at a time into the rollup rows until its transaction ends, so two
+    -- transactions that write events in opposite stage orders cannot deadlock on the same rows.
+    -- Card moves already serialize on the activity chain, so this adds nothing to them. The lock
+    -- order of a move is: the card's row, then this lock (when the stage event is inserted),
+    -- then whatever the hooks lock, then the activity chain (see move_with in the relay).
+    -- A transaction that holds the activity chain lock or another card's row and then writes a
+    -- stage event takes the locks in the other order and can deadlock with a move.
+    PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
+    WITH n AS (
+        SELECT e.id, e.business_id, e.to_stage AS stage, e.at, ss_stage_rank(e.to_stage) AS rank
+        FROM new_events e
+        WHERE ss_stage_rank(e.to_stage) > 0
+    ),
+    f AS (
+        SELECT n.id, n.business_id, n.stage, n.rank, n.at,
+               coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign
+        FROM n
+        JOIN ss_businesses b ON b.id = n.business_id AND b.accepted_at IS NOT NULL
+        WHERE NOT EXISTS (SELECT 1 FROM ss_stage_events x
+                          WHERE x.business_id = n.business_id AND x.to_stage = n.stage AND x.id < n.id)
+    ),
+    lines AS (
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date AS day, f.campaign, f.stage,
+               1 AS entered, 0 AS moved
+        FROM f
+        UNION ALL
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date, f.campaign, f.stage, 0, 1
+        FROM f
+        WHERE f.rank < cardinality(ss_board_stages())
+          AND EXISTS (SELECT 1 FROM ss_stage_events x
+                      WHERE x.business_id = f.business_id
+                        AND x.to_stage = (ss_board_stages())[f.rank + 1] AND x.id < f.id)
+        UNION ALL
+        SELECT (p.at AT TIME ZONE 'Africa/Johannesburg')::date, f.campaign,
+               (ss_board_stages())[f.rank - 1], 0, 1
+        FROM f
+        CROSS JOIN LATERAL (SELECT x.at FROM ss_stage_events x
+                            WHERE x.business_id = f.business_id
+                              AND x.to_stage = (ss_board_stages())[f.rank - 1] AND x.id < f.id
+                            ORDER BY x.id LIMIT 1) p
+        WHERE f.rank > 1
+    ),
+    per_day AS (
+        SELECT day, campaign, stage, sum(entered) AS entered, sum(moved) AS moved
+        FROM lines GROUP BY day, campaign, stage
+    ),
+    grains AS (
+        SELECT 'd'::char(1) AS grain, day AS bucket, campaign, stage, entered, moved FROM per_day
+        UNION ALL
+        SELECT 'w', date_trunc('week', day::timestamp)::date, campaign, stage, sum(entered), sum(moved)
+        FROM per_day GROUP BY date_trunc('week', day::timestamp)::date, campaign, stage
+        UNION ALL
+        SELECT 't', DATE '1970-01-01', campaign, stage, sum(entered), sum(moved)
+        FROM per_day GROUP BY campaign, stage
+    )
+    INSERT INTO ss_stage_rollup AS r (grain, bucket, campaign_key, stage, entered, moved_on)
+    SELECT grain, bucket, campaign, stage, entered, moved FROM grains
+    ORDER BY grain, bucket, campaign, stage
+    ON CONFLICT (grain, bucket, campaign_key, stage)
+    DO UPDATE SET entered = r.entered + EXCLUDED.entered, moved_on = r.moved_on + EXCLUDED.moved_on;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_stage_events_rollup
+    AFTER INSERT ON ss_stage_events
+    REFERENCING NEW TABLE AS new_events
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_stage_rollup_add();
+
+-- Recompute every row from the stage events. Returns the number of rows written.
+CREATE FUNCTION ss_stage_rollup_rebuild() RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    written bigint;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('ss_stage_rollup'));
+    DELETE FROM ss_stage_rollup;
+    WITH first_entry AS (
+        SELECT DISTINCT ON (e.business_id, e.to_stage)
+               e.business_id, e.to_stage AS stage, e.at
+        FROM ss_stage_events e
+        WHERE ss_stage_rank(e.to_stage) > 0
+        ORDER BY e.business_id, e.to_stage, e.id
+    ),
+    cohort AS (
+        SELECT (f.at AT TIME ZONE 'Africa/Johannesburg')::date AS day,
+               coalesce(b.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) AS campaign_key,
+               f.stage,
+               (nx.business_id IS NOT NULL) AS moved
+        FROM first_entry f
+        JOIN ss_businesses b ON b.id = f.business_id AND b.accepted_at IS NOT NULL
+        LEFT JOIN first_entry nx ON nx.business_id = f.business_id
+                                AND ss_stage_rank(nx.stage) = ss_stage_rank(f.stage) + 1
+    ),
+    per_day AS (
+        SELECT day, campaign_key, stage, count(*) AS entered, count(*) FILTER (WHERE moved) AS moved_on
+        FROM cohort GROUP BY day, campaign_key, stage
+    )
+    INSERT INTO ss_stage_rollup (grain, bucket, campaign_key, stage, entered, moved_on)
+    SELECT 'd', day, campaign_key, stage, entered, moved_on FROM per_day
+    UNION ALL
+    SELECT 'w', date_trunc('week', day::timestamp)::date, campaign_key, stage, sum(entered), sum(moved_on)
+    FROM per_day GROUP BY date_trunc('week', day::timestamp)::date, campaign_key, stage
+    UNION ALL
+    SELECT 't', DATE '1970-01-01', campaign_key, stage, sum(entered), sum(moved_on)
+    FROM per_day GROUP BY campaign_key, stage;
+    GET DIAGNOSTICS written = ROW_COUNT;
+    RETURN written;
+END
+$$;
+
+CREATE INDEX ss_businesses_accepted_stage_changed_idx
+    ON ss_businesses (stage, stage_changed_at DESC, id DESC)
+    WHERE accepted_at IS NOT NULL;
+
+-- The board filtered to one entrepreneur's businesses, and the Leads tab of businesses that have
+-- one: about 3 in 100 rows have an entrepreneur, so this stays small.
+CREATE INDEX ss_businesses_entrepreneur_idx
+    ON ss_businesses (entrepreneur_id, id) WHERE entrepreneur_id IS NOT NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_stage_rollup', 'Signal Story single community: per day and campaign counts of stage events, for the pipeline board');
 
 -- Signal Story: the 15 outside accounts and the alerts raised for them (migration 1007).
 CREATE TABLE ss_connections (
@@ -5056,6 +5354,497 @@ CREATE TABLE ss_notice_facts_health (
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_notices', 'Signal Story single community: every WhatsApp notice, its state, why it was held back or skipped, and when it was opened'),
     ('ss_notice_facts_health', 'Signal Story single community: how many scheduler ticks in a row the facts source failed');
+
+-- Migration 1502: ss trust.
+CREATE TABLE ss_approval_types (
+    key           TEXT    PRIMARY KEY CHECK (key ~ '^[a-z_]{3,40}$'),
+    label         TEXT    NOT NULL CHECK (char_length(label) BETWEEN 1 AND 120),
+    always_admin  BOOLEAN NOT NULL,
+    position      INTEGER NOT NULL UNIQUE CHECK (position >= 1),
+    agent_slug    TEXT    CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support', 'success',
+                                                'publisher', 'bookkeeper')),
+    UNIQUE (key, always_admin)
+);
+
+CREATE TABLE ss_trust (
+    approval_type  TEXT        PRIMARY KEY,
+    always_admin   BOOLEAN     NOT NULL DEFAULT false CHECK (always_admin = false),
+    mode           TEXT        NOT NULL CHECK (mode IN ('ask', 'spot_check', 'trusted')),
+    since          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    changed_by     UUID        REFERENCES ss_admins (id),
+    FOREIGN KEY (approval_type, always_admin) REFERENCES ss_approval_types (key, always_admin)
+);
+
+CREATE TABLE ss_trust_ledger (
+    id             BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    approval_type  TEXT        NOT NULL REFERENCES ss_approval_types (key),
+    approval_id    UUID,
+    outcome        TEXT        NOT NULL CHECK (outcome IN ('approved_unchanged', 'approved_edited', 'rejected',
+                                                           'undone', 'complaint', 'auto_approved',
+                                                           'spot_checked')),
+    actor_kind     TEXT        NOT NULL CHECK (actor_kind IN ('person', 'agent', 'system')),
+    actor_id       TEXT,
+    seen_at        TIMESTAMPTZ,
+    decided_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    reverses_id    BIGINT      REFERENCES ss_trust_ledger (id)
+);
+
+CREATE INDEX ss_trust_ledger_type_time_idx
+    ON ss_trust_ledger (approval_type, decided_at DESC);
+
+CREATE UNIQUE INDEX ss_trust_ledger_resolved_once_idx
+    ON ss_trust_ledger (approval_id)
+    WHERE approval_id IS NOT NULL AND reverses_id IS NULL
+      AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected', 'auto_approved');
+
+CREATE INDEX ss_trust_ledger_reverses_idx
+    ON ss_trust_ledger (reverses_id) WHERE reverses_id IS NOT NULL;
+
+CREATE TRIGGER ss_trust_ledger_append_only_rows
+    BEFORE UPDATE OR DELETE ON ss_trust_ledger
+    FOR EACH ROW EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
+CREATE TRIGGER ss_trust_ledger_append_only_truncate
+    BEFORE TRUNCATE ON ss_trust_ledger
+    FOR EACH STATEMENT EXECUTE FUNCTION ss_refuse_history_change('trust ledger is append-only');
+
+-- ss_trust_hourly: the ledger folded by kind and UTC hour, kept by an AFTER INSERT trigger on the
+-- ledger so it is updated in the same transaction as every ledger row and can never miss one. The
+-- Autonomy page sums these buckets for the window (kinds x 720 hours) and reads only the partial
+-- hours at the edges from the ledger. It is derived data: ss_trust_hourly_rebuild() recomputes it
+-- from the ledger and gives the same rows the trigger built.
+-- The summary must never drift from the ledger, so only the trigger function and the rebuild
+-- write it: both are SECURITY DEFINER (they run as the table owner) with a pinned search_path,
+-- and the app role has SELECT only on the table (and no EXECUTE on either function).
+CREATE TABLE ss_trust_hourly (
+    approval_type  TEXT        NOT NULL,
+    bucket         TIMESTAMPTZ NOT NULL,
+    approvals      BIGINT      NOT NULL DEFAULT 0,
+    auto_approved  BIGINT      NOT NULL DEFAULT 0,
+    changed        BIGINT      NOT NULL DEFAULT 0,
+    undone         BIGINT      NOT NULL DEFAULT 0,
+    complaints     BIGINT      NOT NULL DEFAULT 0,
+    seconds        NUMERIC     NOT NULL DEFAULT 0,
+    PRIMARY KEY (approval_type, bucket)
+);
+
+CREATE FUNCTION ss_trust_hourly_add() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+    INSERT INTO ss_trust_hourly AS h
+        (approval_type, bucket, approvals, auto_approved, changed, undone, complaints, seconds)
+    VALUES (
+        NEW.approval_type,
+        date_trunc('hour', NEW.decided_at, 'UTC'),
+        (NEW.reverses_id IS NULL
+            AND NEW.outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved'))::int,
+        (NEW.reverses_id IS NULL AND NEW.outcome = 'auto_approved')::int,
+        (NEW.outcome = 'approved_edited')::int,
+        (NEW.outcome = 'undone')::int,
+        (NEW.outcome = 'complaint')::int,
+        CASE WHEN NEW.seen_at IS NOT NULL AND NEW.reverses_id IS NULL
+                  AND NEW.outcome IN ('approved_unchanged', 'approved_edited', 'rejected')
+             THEN least(600, greatest(5, extract(epoch FROM NEW.decided_at - NEW.seen_at)))
+             ELSE 0 END
+    )
+    ON CONFLICT (approval_type, bucket) DO UPDATE SET
+        approvals     = h.approvals + EXCLUDED.approvals,
+        auto_approved = h.auto_approved + EXCLUDED.auto_approved,
+        changed       = h.changed + EXCLUDED.changed,
+        undone        = h.undone + EXCLUDED.undone,
+        complaints    = h.complaints + EXCLUDED.complaints,
+        seconds       = h.seconds + EXCLUDED.seconds;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER ss_trust_ledger_hourly
+    AFTER INSERT ON ss_trust_ledger
+    FOR EACH ROW EXECUTE FUNCTION ss_trust_hourly_add();
+
+-- Recompute every bucket from the ledger and return how many buckets there are. An operator repair,
+-- run as the table owner: it is idempotent, and safe to run at any time and any number of times: the table lock makes an insert that is in flight finish first and
+-- makes later ones wait until the new buckets are committed.
+CREATE FUNCTION ss_trust_hourly_rebuild() RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+    buckets bigint;
+BEGIN
+    LOCK TABLE ss_trust_hourly IN SHARE ROW EXCLUSIVE MODE;
+    DELETE FROM ss_trust_hourly;
+    INSERT INTO ss_trust_hourly
+        (approval_type, bucket, approvals, auto_approved, changed, undone, complaints, seconds)
+    SELECT approval_type,
+           date_trunc('hour', decided_at, 'UTC'),
+           count(*) FILTER (WHERE reverses_id IS NULL
+               AND outcome IN ('approved_unchanged', 'approved_edited', 'auto_approved')),
+           count(*) FILTER (WHERE reverses_id IS NULL AND outcome = 'auto_approved'),
+           count(*) FILTER (WHERE outcome = 'approved_edited'),
+           count(*) FILTER (WHERE outcome = 'undone'),
+           count(*) FILTER (WHERE outcome = 'complaint'),
+           coalesce(sum(least(600, greatest(5, extract(epoch FROM decided_at - seen_at))))
+               FILTER (WHERE seen_at IS NOT NULL AND reverses_id IS NULL
+                   AND outcome IN ('approved_unchanged', 'approved_edited', 'rejected')), 0)
+      FROM ss_trust_ledger
+     GROUP BY approval_type, date_trunc('hour', decided_at, 'UTC');
+    GET DIAGNOSTICS buckets = ROW_COUNT;
+    RETURN buckets;
+END
+$$;
+
+CREATE TABLE ss_approval_seen (
+    approval_id  UUID        PRIMARY KEY,
+    seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    seen_by      UUID        REFERENCES ss_admins (id)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_types',  'Signal Story single community: the 13 kinds of ask and which can be trusted'),
+    ('ss_trust',           'Signal Story single community: how much each trustable kind of ask comes to an admin'),
+    ('ss_trust_ledger',    'Signal Story single community: append-only record of how each approval went'),
+    ('ss_approval_seen',   'Signal Story single community: when an admin first opened an approval'),
+    ('ss_trust_hourly',    'Signal Story single community: the trust ledger folded by kind and hour');
+
+-- Migration 1505: ss standin.
+CREATE TABLE ss_approval_stand_in (
+    approval_id        UUID        PRIMARY KEY,
+    stand_in_admin_id  UUID        NOT NULL REFERENCES ss_admins (id),
+    handed_at          TIMESTAMPTZ NOT NULL,
+    auto_resolved_at   TIMESTAMPTZ,
+    closed_at          TIMESTAMPTZ
+);
+
+CREATE INDEX ss_approval_stand_in_open_idx
+    ON ss_approval_stand_in (handed_at DESC) WHERE closed_at IS NULL;
+
+CREATE TABLE ss_stand_in_runs (
+    id        BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kind      TEXT        NOT NULL CHECK (kind IN ('daily_list', 'posts')),
+    due_on    DATE        NOT NULL,
+    outcome   TEXT        NOT NULL CHECK (outcome IN ('auto_approved', 'held_changed', 'held_setting',
+                                                      'held_no_stand_in', 'person_approved')),
+    at        TIMESTAMPTZ NOT NULL,
+    UNIQUE (kind, due_on)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_approval_stand_in', 'Signal Story single community: approvals handed to the named stand-in'),
+    ('ss_stand_in_runs',     'Signal Story single community: one row each time a stand-in rule acted or held');
+
+-- Migration 1503: ss budgets.
+CREATE TABLE ss_agent_schedules (
+    agent        TEXT        PRIMARY KEY CHECK (agent IN
+                     ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    kind         TEXT        NOT NULL CHECK (kind IN
+                     ('weekdays', 'every_day', 'day_and_night', 'on_trigger', 'weekly')),
+    weekday      SMALLINT    CHECK (weekday BETWEEN 0 AND 6),
+    from_minute  SMALLINT    CHECK (from_minute BETWEEN 0 AND 1439),
+    to_minute    SMALLINT    CHECK (to_minute BETWEEN 1 AND 1440),
+    label        TEXT        NOT NULL CHECK (char_length(label) BETWEEN 1 AND 100),
+    is_on        BOOLEAN     NOT NULL DEFAULT true,
+    CONSTRAINT ss_agent_schedules_shape CHECK (
+        (kind IN ('weekdays', 'every_day') AND weekday IS NULL
+            AND from_minute IS NOT NULL AND to_minute IS NOT NULL)
+        OR (kind = 'weekly' AND weekday IS NOT NULL AND from_minute IS NOT NULL)
+        OR (kind IN ('day_and_night', 'on_trigger') AND weekday IS NULL
+            AND from_minute IS NULL AND to_minute IS NULL)
+    )
+);
+
+CREATE TABLE ss_agent_usage_daily (
+    day          DATE        NOT NULL,
+    agent        TEXT        NOT NULL CHECK (agent IN
+                     ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    jobs         INTEGER     NOT NULL DEFAULT 0 CHECK (jobs >= 0),
+    warned_at    TIMESTAMPTZ,
+    capped_at    TIMESTAMPTZ,
+    over_cap_at  TIMESTAMPTZ,
+    PRIMARY KEY (day, agent)
+);
+
+CREATE TABLE ss_agent_usage_client_daily (
+    day          DATE        NOT NULL,
+    business_id  UUID        NOT NULL,
+    jobs         INTEGER     NOT NULL DEFAULT 0 CHECK (jobs >= 0),
+    PRIMARY KEY (day, business_id)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_schedules',          'Signal Story single community: the seven agent work windows and On switches'),
+    ('ss_agent_usage_daily',        'Signal Story single community: jobs each agent ran per Johannesburg day'),
+    ('ss_agent_usage_client_daily', 'Signal Story single community: jobs run for each client per Johannesburg day');
+
+-- Migration 1506: ss browser sites.
+CREATE TABLE ss_browser_sites (
+    id                TEXT        PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(id) <= 60),
+    label             TEXT        NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 100),
+    address           TEXT        CHECK (address IS NULL OR
+                          (char_length(address) >= 1 AND char_length(address) <= 253 AND address = lower(btrim(address)))),
+    needs_sign_in     BOOLEAN     NOT NULL,
+    signed_in_as      TEXT        CHECK (signed_in_as IS NULL OR char_length(signed_in_as) BETWEEN 1 AND 100),
+    sign_in           TEXT        CHECK (sign_in IN ('good', 'needs_attention', 'not_signed_in')),
+    health_at         TIMESTAMPTZ,
+    used_by           TEXT[]      NOT NULL DEFAULT '{}',
+    agents_may        TEXT        NOT NULL CHECK (agents_may IN
+                          ('read_only', 'prepare_you_approve', 'buy_from_balance')),
+    may_buy           BOOLEAN     NOT NULL DEFAULT false,
+    hourly_limit      INTEGER     CHECK (hourly_limit IS NULL OR hourly_limit BETWEEN 1 AND 10000),
+    position          INTEGER     NOT NULL CHECK (position >= 0),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT ss_browser_sites_no_sign_in_is_read_only CHECK (needs_sign_in OR agents_may = 'read_only'),
+    CONSTRAINT ss_browser_sites_only_a_buying_site_buys CHECK (agents_may <> 'buy_from_balance' OR may_buy),
+    CONSTRAINT ss_browser_sites_no_sign_in_no_sign_in_state CHECK (needs_sign_in OR (signed_in_as IS NULL AND sign_in IS NULL))
+);
+
+CREATE UNIQUE INDEX ss_browser_sites_position_idx ON ss_browser_sites (position, id);
+
+-- One row per host: two rows for one host could carry different hourly limits and the broker
+-- could not tell which governs. Hosts are stored lower case (the CHECK above).
+CREATE UNIQUE INDEX ss_browser_sites_address_idx ON ss_browser_sites (address) WHERE address IS NOT NULL;
+
+CREATE TABLE ss_browser_site_trust (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id          TEXT        NOT NULL REFERENCES ss_browser_sites (id),
+    business_id      UUID,
+    scope            TEXT        NOT NULL DEFAULT 'scheduling' CHECK (scope IN ('scheduling', 'anything')),
+    clean_approvals  INTEGER     NOT NULL DEFAULT 0 CHECK (clean_approvals >= 0),
+    trusted_at       TIMESTAMPTZ,
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One row for the whole site, and at most one for each client on it.
+CREATE UNIQUE INDEX ss_browser_site_trust_site_idx
+    ON ss_browser_site_trust (site_id)
+    WHERE business_id IS NULL;
+
+CREATE UNIQUE INDEX ss_browser_site_trust_client_idx
+    ON ss_browser_site_trust (site_id, business_id)
+    WHERE business_id IS NOT NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_browser_sites',      'Signal Story single community: the sites an agent may use in the browser'),
+    ('ss_browser_site_trust', 'Signal Story single community: what trust covers on a site');
+
+-- Migration 1510: ss language.
+CREATE TABLE ss_message_gloss (
+    message_id  UUID        PRIMARY KEY REFERENCES ss_messages (id),
+    lang        TEXT        NOT NULL CHECK (lang IN ('en', 'fr')),
+    english     TEXT        CHECK (english IS NULL OR char_length(english) BETWEEN 1 AND 20000),
+    job_id      UUID        REFERENCES ss_agent_jobs (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_message_gloss', 'Signal Story single community: the English reading of a French message');
+
+-- Migration 1511: ss agent rules.
+CREATE TABLE ss_agent_instructions (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    version     INTEGER     NOT NULL CHECK (version >= 1),
+    items       JSONB       NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(items) = 'array'),
+    note        TEXT        NOT NULL DEFAULT '' CHECK (char_length(note) <= 200),
+    changed_by  UUID,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (agent_slug, version)
+);
+
+CREATE TABLE ss_agent_permissions (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    action_key  TEXT        NOT NULL CHECK (action_key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    level       TEXT        NOT NULL CHECK (level IN ('alone', 'ask_first', 'never')),
+    PRIMARY KEY (agent_slug, action_key)
+);
+
+CREATE TABLE ss_agent_limits (
+    agent_slug  TEXT        NOT NULL
+                CHECK (agent_slug IN ('scout', 'messenger', 'designer', 'support',
+                                      'success', 'publisher', 'bookkeeper')),
+    key         TEXT        NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    value       JSONB       NOT NULL,
+    PRIMARY KEY (agent_slug, key)
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_instructions', 'Signal Story single community: append-only versions of an agent''s instructions'),
+    ('ss_agent_permissions',  'Signal Story single community: what each agent may do alone, ask first or never'),
+    ('ss_agent_limits',       'Signal Story single community: the numbers each agent works within');
+-- migration 1200
+CREATE TABLE ss_websites (
+    id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id         UUID        NOT NULL,
+    slug                TEXT        CHECK (slug IS NULL OR char_length(slug) BETWEEN 1 AND 63),
+    state               TEXT        NOT NULL DEFAULT 'draft'
+                        CHECK (state IN ('draft', 'publishing', 'live', 'taken_down')),
+    repo_name           TEXT        CHECK (repo_name IS NULL OR char_length(repo_name) BETWEEN 1 AND 100),
+    current_version_id  UUID,
+    domain_choice       TEXT        CHECK (domain_choice IS NULL OR char_length(domain_choice) BETWEEN 1 AND 40),
+    domain_address      TEXT        CHECK (domain_address IS NULL OR char_length(domain_address) BETWEEN 1 AND 253),
+    live_host           TEXT        CHECK (live_host IS NULL OR char_length(live_host) BETWEEN 1 AND 253),
+    live_at             TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One website per business.
+CREATE UNIQUE INDEX ss_websites_business_idx ON ss_websites (business_id);
+
+CREATE TABLE ss_website_versions (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    website_id    UUID        NOT NULL REFERENCES ss_websites (id),
+    n             INTEGER     NOT NULL CHECK (n >= 1),
+    zip_sha256    BYTEA       NOT NULL CHECK (octet_length(zip_sha256) = 32),
+    files_count   INTEGER     NOT NULL DEFAULT 0 CHECK (files_count >= 0),
+    bytes         BIGINT      NOT NULL DEFAULT 0 CHECK (bytes >= 0),
+    manifest      JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    findings      JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    tries         INTEGER     NOT NULL DEFAULT 0 CHECK (tries >= 0),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Versions of one website are numbered 1, 2, 3, ... and the same zip is the same version.
+    CONSTRAINT ss_website_versions_n_unique UNIQUE (website_id, n),
+    CONSTRAINT ss_website_versions_zip_unique UNIQUE (website_id, zip_sha256),
+    -- The target of the outbox's composite foreign key: a version of THIS website.
+    CONSTRAINT ss_website_versions_website_id_id_unique UNIQUE (website_id, id)
+);
+
+CREATE TABLE ss_previews (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id      UUID        NOT NULL,
+    website_id       UUID        NOT NULL REFERENCES ss_websites (id),
+    state            TEXT        NOT NULL DEFAULT 'building'
+                     CHECK (state IN ('building', 'held_back', 'ready', 'ready_test', 'sent',
+                                      'opened', 'changes_asked', 'paid', 'closed')),
+    held_reason      TEXT        CHECK (held_reason IS NULL
+                                        OR held_reason IN ('lint_failed', 'self_check', 'spot_check')),
+    first_opened_at  TIMESTAMPTZ,
+    open_count       INTEGER     NOT NULL DEFAULT 0 CHECK (open_count >= 0),
+    sent_at          TIMESTAMPTZ,
+    work_event_id    TEXT        CHECK (work_event_id IS NULL OR char_length(work_event_id) BETWEEN 1 AND 128),
+    tries            INTEGER     NOT NULL DEFAULT 0 CHECK (tries >= 0),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- ss_previews_held_reason_matches_state (a held back preview always says why, every other
+    -- state has no reason) is added by scripts/reconcile-schema-after-pgschema.sql: pgschema
+    -- drops that CHECK.
+);
+
+-- One active (not closed) preview per business: a second start is the same preview.
+CREATE UNIQUE INDEX ss_previews_one_active_idx ON ss_previews (business_id) WHERE state <> 'closed';
+-- A business's previews, newest first.
+CREATE INDEX ss_previews_business_idx ON ss_previews (business_id, created_at DESC);
+-- The Previews board: one state, most recently changed first, keyset.
+CREATE INDEX ss_previews_state_idx ON ss_previews (state, updated_at DESC, id DESC);
+-- The foreign key from the website.
+CREATE INDEX ss_previews_website_idx ON ss_previews (website_id);
+
+CREATE TABLE ss_preview_tokens (
+    token_hash      BYTEA       PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+    preview_id      UUID        NOT NULL REFERENCES ss_previews (id),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at      TIMESTAMPTZ,
+    revoked_reason  TEXT        CHECK (revoked_reason IS NULL OR char_length(revoked_reason) BETWEEN 1 AND 60)
+);
+
+-- The foreign key, "all links ever made for a preview" and revoking the live ones: a preview has a
+-- handful of tokens, so one range of this index with a revoked_at filter is enough.
+CREATE INDEX ss_preview_tokens_preview_idx ON ss_preview_tokens (preview_id);
+
+CREATE TABLE ss_preview_events (
+    id          BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    preview_id  UUID        NOT NULL REFERENCES ss_previews (id),
+    kind        TEXT        NOT NULL CHECK (char_length(kind) BETWEEN 1 AND 40),
+    at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_preview_events_preview_idx ON ss_preview_events (preview_id, at, id);
+
+CREATE TABLE ss_preview_change_asks (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    preview_id       UUID        NOT NULL REFERENCES ss_previews (id),
+    what             TEXT        NOT NULL CHECK (char_length(what) BETWEEN 1 AND 40),
+    text             TEXT        NOT NULL DEFAULT '' CHECK (char_length(text) <= 4000),
+    photo_media_ids  TEXT[]      NOT NULL DEFAULT '{}'::text[] CHECK (cardinality(photo_media_ids) <= 20),
+    state            TEXT        NOT NULL DEFAULT 'asked'
+                     CHECK (state IN ('asked', 'building', 'done', 'cancelled')),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ss_preview_change_asks_preview_idx ON ss_preview_change_asks (preview_id, created_at DESC);
+
+CREATE TABLE ss_website_outbox (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    website_id       UUID        NOT NULL REFERENCES ss_websites (id),
+    kind             TEXT        NOT NULL
+                     CHECK (kind IN ('commit_version', 'publish_live', 'live_check', 'payment_paid')),
+    version_id       UUID        NOT NULL,
+    state            TEXT        NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'running', 'done')),
+    attempts         INTEGER     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The claim a running row is held under: set afresh by every claim, cleared when the row
+    -- is finished, failed or its lease is lost. complete and fail must present it, so a worker
+    -- whose lease ran out cannot finish or fail a row another worker now holds.
+    claim_id         UUID,
+    last_error_code  TEXT        CHECK (last_error_code IS NULL OR char_length(last_error_code) BETWEEN 1 AND 100),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The same work for the same version is queued once.
+    CONSTRAINT ss_website_outbox_once UNIQUE (website_id, kind, version_id),
+    -- The version belongs to the website the work is for.
+    CONSTRAINT ss_website_outbox_version_of_website_fkey
+        FOREIGN KEY (website_id, version_id) REFERENCES ss_website_versions (website_id, id)
+);
+
+-- The claim: due work, oldest first. Done rows are not in the index.
+CREATE INDEX ss_website_outbox_due_idx ON ss_website_outbox (next_at) WHERE state IN ('queued', 'running');
+-- The foreign key from the version.
+CREATE INDEX ss_website_outbox_version_idx ON ss_website_outbox (website_id, version_id);
+
+CREATE TABLE ss_counters (
+    key         TEXT        PRIMARY KEY CHECK (char_length(key) BETWEEN 1 AND 100),
+    n           BIGINT      NOT NULL DEFAULT 0 CHECK (n >= 0),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_websites',            'Signal Story single community: the website of each business'),
+    ('ss_website_versions',    'Signal Story single community: the versions of a website the Designer built'),
+    ('ss_previews',            'Signal Story single community: the preview an owner is shown before paying'),
+    ('ss_preview_tokens',      'Signal Story single community: preview links, only the hash is kept'),
+    ('ss_preview_events',      'Signal Story single community: append-only history of a preview'),
+    ('ss_preview_change_asks', 'Signal Story single community: what an owner asked to change in a preview'),
+    ('ss_website_outbox',      'Signal Story single community: publishing work waiting to run or retry'),
+    ('ss_counters',            'Signal Story single community: named counters');
+
+-- Migration 1206: ss agent placements (Phase 3, laptop takeover). The app role's REVOKEs and the
+-- operator-global seed rows are in scripts/reconcile-schema-after-pgschema.sql.
+CREATE TABLE ss_agent_placements (
+    agent        TEXT        NOT NULL REFERENCES ss_agents(slug),
+    generation   BIGINT      NOT NULL CHECK (generation >= 2),
+    computer_id  UUID        NOT NULL REFERENCES ss_computers(id),
+    lease_until  TIMESTAMPTZ NOT NULL,
+    reason       TEXT        NOT NULL CHECK (reason IN ('takeover', 'giveback')),
+    changed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (agent, generation)
+);
+
+CREATE TABLE ss_computer_presence (
+    computer_id   UUID        PRIMARY KEY REFERENCES ss_computers(id),
+    seen_at       TIMESTAMPTZ NOT NULL,
+    online_since  TIMESTAMPTZ NOT NULL
+);
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_placements',  'Signal Story is a single community; which computer runs the seven agents, with its generation'),
+    ('ss_computer_presence', 'Signal Story is a single community; how long each computer has been online without a gap');
 
 -- Signal Story Phase 3 (migration 1201): client accounts, portal sessions and custodial keys. The
 -- REVOKEs from ss_app are in scripts/reconcile-schema-after-pgschema.sql.

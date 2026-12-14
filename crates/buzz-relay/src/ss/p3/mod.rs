@@ -22,10 +22,23 @@ use sqlx::PgPool;
 use super::session::SsAuth;
 use crate::state::AppState;
 
+/// In-memory fakes of the ports, for tests and the canary harness.
+#[cfg(any(test, feature = "test-fakes"))]
+pub mod fakes;
 /// The notices ledger, scheduler and open tracking.
 pub mod notices;
 /// The owner portal: its host, static app and live events.
 pub mod portal;
+/// The ports Phase 3 reaches the other phases through.
+pub mod ports;
+/// Previews: the states, the links, the store and `start`.
+pub mod previews;
+/// Laptop takeover: placements, the generation fence and the takeover tick.
+pub mod takeover;
+/// Test-only routes (`SS_TEST_ENDPOINTS=1`) and, in tests, seeders for the Phase 3 tables.
+pub mod test_support;
+/// Websites: the publishing outbox (later tasks add the slug, commit and publish workers).
+pub mod websites;
 
 /// Why a worker tick failed. Plain text: the scheduler logs it and tries again next tick.
 pub type WorkerError = String;
@@ -91,6 +104,11 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
     if let Some(open) = notices::open_routes(&state.config.ss, state.db.ss_writer_pool().clone()) {
         routes = routes.merge(open);
     }
+    // Test-only: make a business to preview and pay for. Only with `SS_TEST_ENDPOINTS=1`, which
+    // the config allows only with `SS_ENV=dev`.
+    if state.config.ss.test_endpoints {
+        routes = routes.merge(test_support::router(state.db.ss_writer_pool().clone()));
+    }
     // The WhatsApp sender: installs the sign-in code sender, and in the dev relay
     // (`SS_TEST_ENDPOINTS=1`) adds `GET /api/ss/test/last-whatsapp`.
     if let Some(test) = notices::whatsapp_sender::register(state) {
@@ -104,7 +122,7 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
 
 /// Every Phase 3 background job. Each task adds one line.
 pub fn workers() -> Vec<Worker> {
-    vec![notices::worker()]
+    vec![notices::worker(), takeover::scheduler::worker()]
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig, loadEnv } from "vite";
+import { defaultClientConditions, defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
@@ -55,6 +55,8 @@ export default defineConfig(async ({ mode }) => {
       ),
     },
     resolve: {
+      // @signal-story/i18n loads only the ss-admin string files here (packages/i18n/package.json `imports`).
+      conditions: ["ss-admin", ...defaultClientConditions],
       alias: {
         "@": "/src",
         "@features-manifest": path.resolve(

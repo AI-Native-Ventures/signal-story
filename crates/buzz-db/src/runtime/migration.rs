@@ -12,6 +12,8 @@ use sqlx::{Connection, PgConnection, PgPool};
 use crate::deletion::SCHEMA_DESTRUCTION_LOCK_KEY;
 use crate::Result;
 
+// Last migration added (to force a re-embed): 1009. Change this line when adding a migration, because a compiler cache
+// keyed on source text (sccache) cannot see the SQL files that `migrate!` reads.
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
 /// Connect a small pool as the table owner role, for migrations and partition upkeep.
@@ -570,6 +572,7 @@ mod postgres_tests {
             "ss_thread_participants",
             "ss_messages",
             "ss_test_clock",
+            "ss_stage_rollup",
             "ss_entrepreneurs",
             "ss_applications",
             "ss_agreement_versions",
@@ -596,6 +599,32 @@ mod postgres_tests {
             "ss_client_notes",
             "ss_notice_facts_health",
             "ss_notices",
+            "ss_approval_seen",
+            "ss_approval_stand_in",
+            "ss_approval_types",
+            "ss_stand_in_runs",
+            "ss_trust",
+            "ss_trust_hourly",
+            "ss_trust_ledger",
+            "ss_agent_schedules",
+            "ss_agent_usage_client_daily",
+            "ss_agent_usage_daily",
+            "ss_browser_site_trust",
+            "ss_browser_sites",
+            "ss_message_gloss",
+            "ss_agent_instructions",
+            "ss_agent_permissions",
+            "ss_agent_limits",
+            "ss_websites",
+            "ss_website_versions",
+            "ss_previews",
+            "ss_preview_tokens",
+            "ss_preview_events",
+            "ss_preview_change_asks",
+            "ss_website_outbox",
+            "ss_counters",
+            "ss_agent_placements",
+            "ss_computer_presence",
             "ss_client_accounts",
             "ss_portal_keys",
             "ss_portal_sessions",

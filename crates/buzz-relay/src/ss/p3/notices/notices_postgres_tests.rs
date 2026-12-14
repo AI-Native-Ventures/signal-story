@@ -653,9 +653,10 @@ async fn batch_query_count() {
     );
     // Wall clock over the whole tick with fakes: a loose smoke bound only. The database work is
     // held to 50 ms by `database_work_of_a_500_due_tick_is_under_50_ms`.
+    let time_bar = crate::ss::perf_bar::time_bar_ms(1000.0);
     assert!(
-        elapsed < Duration::from_secs(1),
-        "a tick over 500 due notices took {elapsed:?}"
+        elapsed.as_secs_f64() * 1000.0 < time_bar,
+        "a tick over 500 due notices took {elapsed:?} (bar {time_bar} ms)"
     );
 
     // The next minute nothing is due: one statement on the ledger, and fast over 50,500 rows.
@@ -671,9 +672,10 @@ async fn batch_query_count() {
         idle_statements, 1,
         "an idle tick is the claim and nothing else"
     );
+    let time_bar = crate::ss::perf_bar::time_bar_ms(50.0);
     assert!(
-        idle_elapsed < Duration::from_millis(50),
-        "an idle tick over 50,500 rows took {idle_elapsed:?}"
+        idle_elapsed.as_secs_f64() * 1000.0 < time_bar,
+        "an idle tick over 50,500 rows took {idle_elapsed:?} (bar {time_bar} ms)"
     );
 }
 
@@ -1930,7 +1932,12 @@ async fn a_silent_index_ends_the_reindex_after_one_chunk() {
         .await
         .expect("the tick must not hang")
         .expect("tick");
-    assert!(started.elapsed() < Duration::from_millis(1200));
+    let time_bar = crate::ss::perf_bar::time_bar_ms(1200.0);
+    assert!(
+        started.elapsed().as_secs_f64() * 1000.0 < time_bar,
+        "the tick took {:?} (bar {time_bar} ms)",
+        started.elapsed()
+    );
     assert_eq!(
         env.index.asked.lock().unwrap().len(),
         8,

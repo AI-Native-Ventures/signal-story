@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { ComputerSettings } from "@/ss/computer/ComputerSettings";
 import { useComputerServices } from "@/ss/computer/ComputerServices";
+import { ServicesWaiting } from "@/ss/shell/ServicesWaiting";
 
 export const Route = createFileRoute("/settings/computer")({
   component: SettingsComputerRoute,
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/settings/computer")({
 function SettingsComputerRoute() {
   const services = useComputerServices();
   const navigate = useNavigate();
-  if (!services) return null;
+  if (!services) return <ServicesWaiting />;
   return (
     <ComputerSettings
       api={services.api}

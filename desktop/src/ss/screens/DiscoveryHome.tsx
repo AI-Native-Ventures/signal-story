@@ -26,7 +26,7 @@ import type {
 
 // admin/Leads: the Lead discovery home. Everything here is a library component except four arrangements the boards draw
 // once and no component covers (the page rows, the resume strip, the industry grid and the dark selection bar), which
-// are built from tokens and literal layout sizes. Scanned by scripts/ss-screen-rules.mjs.
+// are built from tokens and literal layout sizes. Scanned by tools/pixel/ss-screen-rules.mjs.
 
 export type DiscoveryHomeScreenProps = {
   vm: DiscoveryHomeVm;

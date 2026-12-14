@@ -10,7 +10,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { boardOf } from "./ss-board.mjs";
+import { boardOf } from "../../tools/pixel/ss-board.mjs";
 import { parseRegistry, readRegistry } from "./ss-registry.mjs";
 
 export { parseRegistry };
@@ -38,12 +38,9 @@ const EVERYTHING = [
   "desktop/vite.ss-harness.config.ts",
   "desktop/playwright.screens.config.ts",
   "desktop/tests/visual/ss-screens.browser.spec.ts",
-  "desktop/scripts/ss-copy.mjs",
-  "desktop/scripts/ss-limits.mjs",
-  "desktop/scripts/ss-screen-rules.mjs",
+  // ss-board, ss-copy, ss-limits and ss-screen-rules moved to tools/pixel/ (listed above as a folder); the registry stayed.
   "desktop/scripts/ss-registry.mjs",
   "desktop/tests/visual/ss-harness.browser.spec.ts",
-  "desktop/tests/visual/ss-screen-checks.ts",
   "desktop/tests/visual/fixtures/ss-harness/",
   "desktop/scripts/test-ss-screens.mjs",
   // The merge itself: a change here can affect every Phase 6 entry.

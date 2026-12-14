@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { boardOf } from "../../../scripts/ss-board.mjs";
+import { boardOf } from "../../../../tools/pixel/ss-board.mjs";
 import {
   SCREENS_BASE_SOURCE_FILE,
   checkRegisteredScreens,
@@ -15,7 +15,7 @@ import {
   parseRegistry,
   readRegistry,
 } from "../../../scripts/ss-registry.mjs";
-import { scanScreenSource } from "../../../scripts/ss-screen-rules.mjs";
+import { scanScreenSource } from "../../../../tools/pixel/ss-screen-rules.mjs";
 import { SCREENS_P6 } from "../../../tests/visual/screens.p6.ts";
 import { REF_SELECTORS, SCREENS, SCREENS_BASE } from "./screens.ts";
 
@@ -152,7 +152,7 @@ test("every registered screen, wherever it lives, keeps the screen rules: librar
   assert.deepEqual(checkRegisteredScreens(entries, repoRoot), []);
 });
 
-test("every file in screens/ uses only the library and tokens (scripts/ss-screen-rules.mjs), and no em-dash", () => {
+test("every file in screens/ uses only the library and tokens (tools/pixel/ss-screen-rules.mjs), and no em-dash", () => {
   const files = readdirSync(screensDir).filter(
     (f) => f.endsWith(".tsx") || f.endsWith(".ts"),
   );
@@ -162,6 +162,7 @@ test("every file in screens/ uses only the library and tokens (scripts/ss-screen
     if (source.includes(String.fromCodePoint(0x2014)))
       problems.push(`${file}: no em-dash`);
     for (const v of scanScreenSource(file, source, {
+      keys: { surface: "admin", legacyKeys: true },
       dir: screensDir,
     })) {
       problems.push(`${file}:${v.line} ${v.rule}: ${v.message}`);

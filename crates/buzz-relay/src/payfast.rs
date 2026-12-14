@@ -507,20 +507,12 @@ impl PayFast {
         if self.credentials.passphrase.is_empty() {
             return Err(ProviderError::Configuration);
         }
-        let timestamp = Utc::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-        let mut signature_fields = vec![
-            ("merchant-id", self.credentials.merchant_id.as_str()),
-            ("timestamp", timestamp.as_str()),
-            ("version", "v1"),
-        ];
-        if let Some(Value::Object(fields)) = body {
-            for (key, value) in fields {
-                if let Some(value) = value.as_str() {
-                    signature_fields.push((key.as_str(), value));
-                }
-            }
-        }
-        let signature = api_signature(&signature_fields, &self.credentials.passphrase);
+        let (timestamp, signature) = signed_call_headers(
+            &self.credentials.merchant_id,
+            &self.credentials.passphrase,
+            Utc::now(),
+            body,
+        );
         let testing = if self.credentials.sandbox {
             "?testing=true"
         } else {
@@ -763,6 +755,43 @@ fn valid_provider_payment_id(payment_id: &str) -> bool {
         && payment_id.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// The `timestamp` and `signature` headers for one PayFast API call: `merchant-id`, `timestamp` and
+/// `version`, plus every string field of the JSON body (when there is one), plus the passphrase.
+/// The one place the call signature is built: [`PayFast::api_request`] and the Signal Story
+/// connection check ([`signed_api_headers`]) both come through here.
+fn signed_call_headers(
+    merchant_id: &str,
+    passphrase: &str,
+    now: chrono::DateTime<Utc>,
+    body: Option<&Value>,
+) -> (String, String) {
+    let timestamp = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
+    let mut fields = vec![
+        ("merchant-id", merchant_id),
+        ("timestamp", timestamp.as_str()),
+        ("version", "v1"),
+    ];
+    if let Some(Value::Object(object)) = body {
+        for (key, value) in object {
+            if let Some(value) = value.as_str() {
+                fields.push((key.as_str(), value));
+            }
+        }
+    }
+    let signature = api_signature(&fields, passphrase);
+    (timestamp.clone(), signature)
+}
+
+/// The headers PayFast's API wants on a call with no body (such as `GET /ping`). Used by the Signal
+/// Story connection check.
+pub(crate) fn signed_api_headers(
+    merchant_id: &str,
+    passphrase: &str,
+    now: chrono::DateTime<Utc>,
+) -> (String, String) {
+    signed_call_headers(merchant_id, passphrase, now, None)
+}
+
 fn api_signature(fields: &[(&str, &str)], passphrase: &str) -> String {
     let mut pairs = fields
         .iter()
@@ -809,6 +838,38 @@ mod tests {
     const TEST_MERCHANT_ID: &str = "test-merchant-id";
     const TEST_MERCHANT_KEY: &str = "test-merchant-key";
     const TEST_PASSPHRASE: &str = "test-passphrase";
+
+    /// Guard: the Signal Story check and Colony's own calls sign through one helper. The no-body
+    /// headers are exactly the helper's output with no body, the timestamp has the shape PayFast
+    /// wants, and a body field changes the signature (so the helper really does sign the body).
+    #[test]
+    fn the_connection_check_and_api_calls_share_one_signing_helper() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-10T12:32:05+00:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let (timestamp, signature) = signed_api_headers(TEST_MERCHANT_ID, TEST_PASSPHRASE, now);
+        assert_eq!(timestamp, "2026-12-10T12:32:05+00:00");
+        assert_eq!(
+            (timestamp.clone(), signature.clone()),
+            signed_call_headers(TEST_MERCHANT_ID, TEST_PASSPHRASE, now, None)
+        );
+        let expected = api_signature(
+            &[
+                ("merchant-id", TEST_MERCHANT_ID),
+                ("timestamp", timestamp.as_str()),
+                ("version", "v1"),
+            ],
+            TEST_PASSPHRASE,
+        );
+        assert_eq!(signature, expected);
+        let body = serde_json::json!({"amount": "1000", "ignored": 7});
+        let (_, with_body) =
+            signed_call_headers(TEST_MERCHANT_ID, TEST_PASSPHRASE, now, Some(&body));
+        assert_ne!(
+            with_body, signature,
+            "a body field is part of the signature"
+        );
+    }
 
     fn credentials() -> PayFastCredentials {
         PayFastCredentials {

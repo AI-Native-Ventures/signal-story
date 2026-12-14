@@ -116,6 +116,26 @@ test("a sign-in board is signed out, any other board is signed in as the fixture
   });
 });
 
+test("home answers the admin/Main fixture to a signed request, and is not in any other board's fixture", async () => {
+  const target = "/api/ss/home";
+  await withServer("admin/Main", async (url) => {
+    const response = await fetch(`${url}${target}`, {
+      headers: { authorization: header("GET", target) },
+    });
+    assert.equal(response.status, 200);
+    const home = await response.json();
+    assert.equal(home.firstName, "Ada");
+    assert.equal(home.clients.paying, 42);
+    assert.equal((await fetch(`${url}${target}`)).status, 401);
+  });
+  await withServer("admin/Leads", async (url) => {
+    const response = await fetch(`${url}${target}`, {
+      headers: { authorization: header("GET", target) },
+    });
+    assert.equal(response.status, 404);
+  });
+});
+
 test("this computer has a computer row on a signed-in board, and no session on a sign-in board", async () => {
   const target = "/api/ss/computers/this";
   await withServer("admin/Leads", async (url) => {

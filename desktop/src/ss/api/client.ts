@@ -6,6 +6,8 @@
  * Errors are `SsApiError` with the relay's own `{ error, message }` code, never a raw response body.
  */
 
+import type { HomeVm } from "../shared/home.ts";
+
 const NIP98_KIND = 27235;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -292,6 +294,47 @@ export function createSsApi(options: SsApiOptions) {
           throw new SsApiError("invalid_response");
         }
         return body as unknown as SsMe;
+      });
+    },
+
+    /** `GET /api/ss/connections`: the rows the connection pages read (status, mode, the last check's code and detail). */
+    connections(): Promise<{ rows: Array<Record<string, unknown>> }> {
+      return request("GET", "/api/ss/connections", undefined, (body) => {
+        if (!Array.isArray(body.rows)) throw new SsApiError("invalid_response");
+        return body as { rows: Array<Record<string, unknown>> };
+      });
+    },
+
+    /**
+     * Link WhatsApp Business to one of Colony's numbers: `POST /api/ss/connections/whatsapp_business` with
+     * `config.connection_id`. There is no key in this call. The relay refuses an id it does not know (422
+     * `connection_not_found`) and a missing one (400 `connection_required`); both keep their code on the error.
+     */
+    linkWhatsapp(connectionId: string): Promise<void> {
+      return request(
+        "POST",
+        "/api/ss/connections/whatsapp_business",
+        { config: { connection_id: connectionId } },
+        () => undefined,
+      );
+    },
+
+    /**
+     * The Home page's figures, already worded for display by the relay (`GET /api/ss/home`). `forbidden` for a role without
+     * the Home view. The shape is the screen's view model, so nothing is combined here.
+     */
+    home(): Promise<HomeVm> {
+      return request("GET", "/api/ss/home", undefined, (body) => {
+        if (
+          typeof body.firstName !== "string" ||
+          typeof body.needsCount !== "number" ||
+          record(body.clients) === null ||
+          record(body.pipeline) === null ||
+          record(body.funnel) === null
+        ) {
+          throw new SsApiError("invalid_response");
+        }
+        return body as unknown as HomeVm;
       });
     },
 

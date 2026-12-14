@@ -57,6 +57,20 @@ test("documentation and website changes run nothing", () => {
   assert.equal(isDocsOnly("crates/buzz-core/prompts/system.md"), false, "embedded markdown is code");
 });
 
+test("a portal change (portals/, packages/portal-core) plans no Rust and no desktop job: the portals lane has its own filter", () => {
+  const result = plan(
+    "portals/client/src/screens/Terms.tsx",
+    "packages/portal-core/src/index.ts",
+    "packages/i18n/locales/ss-client/terms.en.json",
+  );
+  assert.equal(result.docs_only, false);
+  assert.deepEqual(result.rust_packages, []);
+  assert.deepEqual(result.pg_packages, []);
+  assert.equal(result.desktop_js, false);
+  assert.equal(result.tauri, false);
+  assert.equal(result.e2e.mode, "none");
+});
+
 test("a relay-only change tests the relay and its database, nothing in the desktop", () => {
   const result = plan("crates/buzz-relay/src/main.rs");
   assert.deepEqual(result.rust_packages, ["buzz-relay"]);

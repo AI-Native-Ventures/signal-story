@@ -1,0 +1,27 @@
+{
+  "needsCount": 5,
+  "status": "connected",
+  "numbersCount": 2,
+  "newChatsPerDay": "[META LIMIT]",
+  "quality": "high",
+  "lastMessageIn": "2 min ago",
+  "setup": [
+    { "id": "business", "label": "Meta business account verified", "detail": "Signal Story", "done": true },
+    { "id": "account", "label": "WhatsApp Business account", "done": true },
+    { "id": "displayName", "label": "Display name approved", "detail": "Signal Story", "done": true },
+    { "id": "numbers", "label": "Numbers verified", "detail": "2 numbers", "done": true },
+    { "id": "messages", "label": "Messages reach us", "detail": "Replies, button taps, delivery and read ticks", "done": true },
+    { "id": "templates", "label": "Templates", "detail": "6 approved, 1 in review", "done": true },
+    { "id": "card", "label": "Card on file with Meta for message fees", "done": true }
+  ],
+  "numbers": [
+    { "id": "n1", "name": "Number 1", "brand": "Signal Story", "quality": "high", "cap": 30, "sentToday": 30 },
+    { "id": "n2", "name": "Number 2", "brand": "Horizon Labs", "quality": "high", "cap": 30, "sentToday": 0 }
+  ],
+  "whoCanSend": [
+    { "id": "offers", "label": "First offers", "value": "Messenger, after you approve the list" },
+    { "id": "notices", "label": "Notices", "value": "Support, Success, Bookkeeper" },
+    { "id": "codes", "label": "Sign in codes", "value": "The server only" },
+    { "id": "freeText", "label": "Free text to a business", "value": "Nobody. Chat stays in the app." }
+  ]
+}

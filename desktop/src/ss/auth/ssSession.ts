@@ -37,7 +37,7 @@ export function signalStorySignInEnabled(): boolean {
  * Where the relay is: `SS_API_BASE` when one was set for this run (the fixture server, a local relay), otherwise the
  * relay this build is made for.
  */
-async function apiBase(): Promise<string> {
+export async function ssApiBase(): Promise<string> {
   const config = await window.colonySignalStory?.config();
   if (config?.apiBase) return config.apiBase;
   return invokeTauri<string>("get_relay_http_url");
@@ -58,7 +58,7 @@ function platform(): "macos" | "windows" {
 }
 
 /** The app's one API client and one sign-in flow: every screen reads the same state. */
-export const ssApi = createSsApi({ baseUrl: apiBase, sign: signRelayEvent });
+export const ssApi = createSsApi({ baseUrl: ssApiBase, sign: signRelayEvent });
 
 let flow: SignInFlow | null = null;
 

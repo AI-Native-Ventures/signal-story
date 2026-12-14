@@ -15,7 +15,7 @@ import { useSyncedState } from "./useSyncedState.ts";
 // admin/SignIn, SignInSent and SignInExpired: a centred card on the page colour. The page layout and the "while waiting"
 // box (no library component matches: Panel outlined is 14 16 with radius 12, Card section 20 with radius 16, the board
 // draws 16 with radius 14) are built from tokens and literal layout sizes; everything else is a library component.
-// Scanned by scripts/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
+// Scanned by tools/pixel/ss-screen-rules.mjs: no literal colour, type size, weight, radius or shadow in this folder.
 const PAGE: CSSProperties = {
   position: "relative",
   flex: 1,
