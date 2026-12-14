@@ -271,6 +271,7 @@ impl Env {
             NoticeKind::NewMessage => vec!["Lerato".into(), "Kasi Coals".into()],
             NoticeKind::Receipt => vec!["Thabo".into(), "Kasi Coals".into()],
             NoticeKind::WebsiteLive => vec!["Kasi Coals".into()],
+            NoticeKind::EntrepreneurMessage => vec!["Thabo".into(), "Kasi Coals".into()],
             NoticeKind::SignInCode => panic!("a code is never a notice"),
         }
     }

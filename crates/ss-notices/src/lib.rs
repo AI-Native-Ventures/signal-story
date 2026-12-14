@@ -32,6 +32,9 @@ pub enum NoticeKind {
     WebsiteLive,
     /// A one-time sign in code. Requested by the person, never a notice.
     SignInCode,
+    /// A business wrote to an entrepreneur: "You have a new message from {name} at Signal Story
+    /// about {business}." (Phase 5).
+    EntrepreneurMessage,
 }
 
 impl NoticeKind {
@@ -42,6 +45,7 @@ impl NoticeKind {
         NoticeKind::Receipt,
         NoticeKind::WebsiteLive,
         NoticeKind::SignInCode,
+        NoticeKind::EntrepreneurMessage,
     ];
 
     /// A critical notice is not dropped when the daily cap is reached: it
@@ -49,7 +53,9 @@ impl NoticeKind {
     pub fn is_critical(self) -> bool {
         match self {
             NoticeKind::PreviewReady | NoticeKind::Receipt | NoticeKind::WebsiteLive => true,
-            NoticeKind::NewMessage | NoticeKind::SignInCode => false,
+            NoticeKind::NewMessage | NoticeKind::SignInCode | NoticeKind::EntrepreneurMessage => {
+                false
+            }
         }
     }
 }
