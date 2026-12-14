@@ -1,0 +1,15 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "admins": [
+    { "id": "a1", "initials": "AM", "name": "Ada M.", "role": "everything", "lastIn": "Now" },
+    { "id": "a2", "initials": "NM", "name": "[SECOND ADMIN]", "role": "run_the_day", "lastIn": "Yesterday" },
+    { "id": "a3", "initials": "AC", "name": "[ACCOUNTANT]", "role": "see_money", "lastIn": "1 December" }
+  ],
+  "standIn": { "id": "a2", "name": "Naledi M." },
+  "dailyListTime": "08:00",
+  "dailyListSend": true,
+  "postsWhen": "Sunday 20:00",
+  "postsSchedule": true,
+  "signingIn": { "link": true, "askAgainDays": "7", "newDevice": true, "fixed": true }
+}

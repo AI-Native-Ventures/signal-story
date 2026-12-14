@@ -84,11 +84,16 @@ test("every_section_draws: each of the 15 addresses draws a page through the rea
   }
 });
 
-test("settings_routes: /settings draws the holding page and /settings/computer draws its page (the waiting pane without services)", async () => {
+test("settings_routes: /settings opens My profile and /settings/computer draws its page (the waiting pane without services)", async () => {
   const index = await renderAt("/settings", false);
   assert.equal(heading(index.view), "Settings");
+  // /settings opens My profile (T13): the Settings list is on screen with My profile current.
+  const current = index.view.container.querySelector(
+    "nav[aria-label='Settings'] [aria-current='page']",
+  );
+  assert.equal(current?.textContent, "My profile");
   assert.ok(
-    index.view.container.textContent.includes("Coming in a later phase"),
+    !index.view.container.textContent.includes("Coming in a later phase"),
   );
   index.view.unmount();
 

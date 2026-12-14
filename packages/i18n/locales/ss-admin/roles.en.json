@@ -1,0 +1,30 @@
+{
+  "title": "People and access",
+  "card": "What each role can do",
+  "back": "Back to people",
+  "tableLabel": "What each role can do",
+  "permission": "What they can do",
+  "role": {
+    "everything": "Everything",
+    "run_the_day": "Run the day, not money",
+    "see_money": "See money only"
+  },
+  "permissions": {
+    "see_home_pipeline_needs": "See Home, Pipeline and Needs a person",
+    "approve_daily_list": "Approve the daily list of offers",
+    "check_previews_answer_chats": "Check previews and answer chats",
+    "approve_entrepreneurs": "Approve entrepreneurs and review trial calls",
+    "see_revenue": "See Revenue, payouts and invoices",
+    "approve_payouts_refunds": "Approve payouts and refunds",
+    "change_prices_commission": "Change prices, commission and billing",
+    "change_agent_instructions": "Change agent instructions and budgets",
+    "connect_accounts_invite_admins": "Connect accounts and invite admins"
+  },
+  "allowed": "Yes",
+  "notAllowed": "No",
+  "errors": {
+    "loadFailed": "The roles could not be loaded.",
+    "retry": "Try again",
+    "loading": "Loading"
+  }
+}

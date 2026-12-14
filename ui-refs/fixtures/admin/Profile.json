@@ -1,0 +1,15 @@
+{
+  "unsaved": true,
+  "needsCount": 5,
+  "initials": "AM",
+  "name": "Ada M.",
+  "email": "[YOUR EMAIL]",
+  "cell": "[YOUR NUMBER]",
+  "notices": { "needsPerson": true, "agentStops": true, "paymentRun": false },
+  "dailySummaryAt": "17:00",
+  "devices": [
+    { "id": "d1", "name": "MacBook Pro, the desktop app", "city": "Johannesburg", "lastUsed": "Now", "current": true },
+    { "id": "d2", "name": "iPhone, in a browser", "city": "Johannesburg", "lastUsed": "Yesterday", "current": false },
+    { "id": "d3", "name": "Windows PC, in a browser", "city": "Pretoria", "lastUsed": "2 December", "current": false }
+  ]
+}

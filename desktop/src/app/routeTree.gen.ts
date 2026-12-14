@@ -25,7 +25,12 @@ import { Route as indexRouteImport } from "./routes/index";
 import { Route as workDotworkIdRouteImport } from "./routes/work.$workId";
 import { Route as todayDotreviewsEmptyRouteImport } from "./routes/today.reviews-empty";
 import { Route as todayDotneedsYouRouteImport } from "./routes/today.needs-you";
+import { Route as settingsDotrolesRouteImport } from "./routes/settings.roles";
+import { Route as settingsDotprofileRouteImport } from "./routes/settings.profile";
+import { Route as settingsDotpeopleRouteImport } from "./routes/settings.people";
 import { Route as settingsDotcomputerRouteImport } from "./routes/settings.computer";
+import { Route as settingsDotactivityRouteImport } from "./routes/settings.activity";
+import { Route as settingsDotsectionRouteImport } from "./routes/settings.$section";
 import { Route as navigationDotstartRouteImport } from "./routes/navigation.start";
 import { Route as navigationDothistoryRouteImport } from "./routes/navigation.history";
 import { Route as moneyDotrevenueRouteImport } from "./routes/money.revenue";
@@ -155,9 +160,34 @@ const todayDotneedsYouRoute = todayDotneedsYouRouteImport.update({
   path: "/today/needs-you",
   getParentRoute: () => rootRouteImport,
 } as any);
+const settingsDotrolesRoute = settingsDotrolesRouteImport.update({
+  id: "/settings/roles",
+  path: "/settings/roles",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const settingsDotprofileRoute = settingsDotprofileRouteImport.update({
+  id: "/settings/profile",
+  path: "/settings/profile",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const settingsDotpeopleRoute = settingsDotpeopleRouteImport.update({
+  id: "/settings/people",
+  path: "/settings/people",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const settingsDotcomputerRoute = settingsDotcomputerRouteImport.update({
   id: "/settings/computer",
   path: "/settings/computer",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const settingsDotactivityRoute = settingsDotactivityRouteImport.update({
+  id: "/settings/activity",
+  path: "/settings/activity",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const settingsDotsectionRoute = settingsDotsectionRouteImport.update({
+  id: "/settings/$section",
+  path: "/settings/$section",
   getParentRoute: () => rootRouteImport,
 } as any);
 const navigationDotstartRoute = navigationDotstartRouteImport.update({
@@ -347,7 +377,12 @@ export interface FileRoutesByFullPath {
   "/money/revenue": typeof moneyDotrevenueRoute;
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
+  "/settings/$section": typeof settingsDotsectionRoute;
+  "/settings/activity": typeof settingsDotactivityRoute;
   "/settings/computer": typeof settingsDotcomputerRoute;
+  "/settings/people": typeof settingsDotpeopleRoute;
+  "/settings/profile": typeof settingsDotprofileRoute;
+  "/settings/roles": typeof settingsDotrolesRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -398,7 +433,12 @@ export interface FileRoutesByTo {
   "/money/revenue": typeof moneyDotrevenueRoute;
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
+  "/settings/$section": typeof settingsDotsectionRoute;
+  "/settings/activity": typeof settingsDotactivityRoute;
   "/settings/computer": typeof settingsDotcomputerRoute;
+  "/settings/people": typeof settingsDotpeopleRoute;
+  "/settings/profile": typeof settingsDotprofileRoute;
+  "/settings/roles": typeof settingsDotrolesRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -450,7 +490,12 @@ export interface FileRoutesById {
   "/money/revenue": typeof moneyDotrevenueRoute;
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
+  "/settings/$section": typeof settingsDotsectionRoute;
+  "/settings/activity": typeof settingsDotactivityRoute;
   "/settings/computer": typeof settingsDotcomputerRoute;
+  "/settings/people": typeof settingsDotpeopleRoute;
+  "/settings/profile": typeof settingsDotprofileRoute;
+  "/settings/roles": typeof settingsDotrolesRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -503,7 +548,12 @@ export interface FileRouteTypes {
     | "/money/revenue"
     | "/navigation/history"
     | "/navigation/start"
+    | "/settings/$section"
+    | "/settings/activity"
     | "/settings/computer"
+    | "/settings/people"
+    | "/settings/profile"
+    | "/settings/roles"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -554,7 +604,12 @@ export interface FileRouteTypes {
     | "/money/revenue"
     | "/navigation/history"
     | "/navigation/start"
+    | "/settings/$section"
+    | "/settings/activity"
     | "/settings/computer"
+    | "/settings/people"
+    | "/settings/profile"
+    | "/settings/roles"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -605,7 +660,12 @@ export interface FileRouteTypes {
     | "/money/revenue"
     | "/navigation/history"
     | "/navigation/start"
+    | "/settings/$section"
+    | "/settings/activity"
     | "/settings/computer"
+    | "/settings/people"
+    | "/settings/profile"
+    | "/settings/roles"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -657,7 +717,12 @@ export interface RootRouteChildren {
   moneyDotrevenueRoute: typeof moneyDotrevenueRoute;
   navigationDothistoryRoute: typeof navigationDothistoryRoute;
   navigationDotstartRoute: typeof navigationDotstartRoute;
+  settingsDotsectionRoute: typeof settingsDotsectionRoute;
+  settingsDotactivityRoute: typeof settingsDotactivityRoute;
   settingsDotcomputerRoute: typeof settingsDotcomputerRoute;
+  settingsDotpeopleRoute: typeof settingsDotpeopleRoute;
+  settingsDotprofileRoute: typeof settingsDotprofileRoute;
+  settingsDotrolesRoute: typeof settingsDotrolesRoute;
   todayDotneedsYouRoute: typeof todayDotneedsYouRoute;
   todayDotreviewsEmptyRoute: typeof todayDotreviewsEmptyRoute;
   workDotworkIdRoute: typeof workDotworkIdRoute;
@@ -821,11 +886,46 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof todayDotneedsYouRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/settings/roles": {
+      id: "/settings/roles";
+      path: "/settings/roles";
+      fullPath: "/settings/roles";
+      preLoaderRoute: typeof settingsDotrolesRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/profile": {
+      id: "/settings/profile";
+      path: "/settings/profile";
+      fullPath: "/settings/profile";
+      preLoaderRoute: typeof settingsDotprofileRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/people": {
+      id: "/settings/people";
+      path: "/settings/people";
+      fullPath: "/settings/people";
+      preLoaderRoute: typeof settingsDotpeopleRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/settings/computer": {
       id: "/settings/computer";
       path: "/settings/computer";
       fullPath: "/settings/computer";
       preLoaderRoute: typeof settingsDotcomputerRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/activity": {
+      id: "/settings/activity";
+      path: "/settings/activity";
+      fullPath: "/settings/activity";
+      preLoaderRoute: typeof settingsDotactivityRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/$section": {
+      id: "/settings/$section";
+      path: "/settings/$section";
+      fullPath: "/settings/$section";
+      preLoaderRoute: typeof settingsDotsectionRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/navigation/start": {
@@ -1057,7 +1157,12 @@ const rootRouteChildren: RootRouteChildren = {
   moneyDotrevenueRoute: moneyDotrevenueRoute,
   navigationDothistoryRoute: navigationDothistoryRoute,
   navigationDotstartRoute: navigationDotstartRoute,
+  settingsDotsectionRoute: settingsDotsectionRoute,
+  settingsDotactivityRoute: settingsDotactivityRoute,
   settingsDotcomputerRoute: settingsDotcomputerRoute,
+  settingsDotpeopleRoute: settingsDotpeopleRoute,
+  settingsDotprofileRoute: settingsDotprofileRoute,
+  settingsDotrolesRoute: settingsDotrolesRoute,
   todayDotneedsYouRoute: todayDotneedsYouRoute,
   todayDotreviewsEmptyRoute: todayDotreviewsEmptyRoute,
   workDotworkIdRoute: workDotworkIdRoute,

@@ -1,0 +1,102 @@
+{
+  "title": "Activity log",
+  "tableLabel": "Activity log",
+  "filters": {
+    "label": "Filters",
+    "who": "Who",
+    "what": "What",
+    "when": "When"
+  },
+  "who": {
+    "everyone": "Everyone",
+    "you": "You",
+    "system": "Signal Story"
+  },
+  "what": {
+    "all": "Everything"
+  },
+  "range": {
+    "7": "Last 7 days",
+    "30": "Last 30 days",
+    "90": "Last 90 days",
+    "all": "All time"
+  },
+  "columns": {
+    "when": "When",
+    "who": "Who",
+    "did": "Did",
+    "on": "On"
+  },
+  "pager": {
+    "previous": "Previous",
+    "next": "Next",
+    "showing": "{from} to {to}",
+    "showingOf": "{from} to {to} of {total}"
+  },
+  "empty": "Nothing has been done in this time.",
+  "errors": {
+    "loadFailed": "The activity log could not be loaded.",
+    "retry": "Try again",
+    "loading": "Loading",
+    "notAllowed": "Only an admin with the Everything role can see the activity log."
+  },
+  "when": {
+    "today": "Today {time}",
+    "yesterday": "Yesterday {time}",
+    "date": "{date} {time}"
+  },
+  "did": {
+    "admin_link_requested": "Asked for a sign-in link",
+    "admin_signed_in": "Signed in",
+    "admin_signed_out": "Signed out a device",
+    "admin_signed_out_everywhere": "Signed out everywhere",
+    "admin_invited": "Invited a person",
+    "admin_invite_accepted": "Accepted an invite",
+    "admin_role_changed": "Changed a role",
+    "admin_removed": "Removed a person",
+    "admin_profile_changed": "Changed a profile",
+    "computer_linked": "Linked a computer",
+    "computer_renamed": "Renamed a computer",
+    "agents_home_set": "Set where an agent runs",
+    "agents_took_over": "Took over for an agent",
+    "agents_gave_back": "Gave an agent back",
+    "connection_connected": "Connected an account",
+    "connection_healthy": "An account is working",
+    "connection_needs_attention": "An account needs attention",
+    "setting_changed": "Changed a setting",
+    "entrepreneur_sign_in_unlocked": "Unlocked an entrepreneur's sign-in",
+    "standin_auto_approved": "Approved for the stand-in",
+    "standin_failing": "The stand-in could not approve",
+    "standin_handed_off": "Handed an approval to the stand-in",
+    "trust_mode_changed": "Changed a trust mode",
+    "trust_withdrawn": "Withdrew trust",
+    "template_fell_back_to_english": "Used the English message",
+    "agent_instructions_changed": "Changed an instruction",
+    "lead_added": "Added a lead",
+    "pipeline_card_moved": "Moved a card",
+    "stop_list_added": "Added to the stop list",
+    "stop_list_exported": "Exported the stop list",
+    "stop_list_removed": "Removed from the stop list",
+    "other": "Made a change"
+  },
+  "on": {
+    "roleChange": "{name}, {from} to {to}",
+    "someone": "A person",
+    "account": "An account",
+    "setting": "A setting",
+    "computer": "A computer",
+    "invite": "An invite",
+    "business": "A business",
+    "entrepreneur": "An entrepreneur",
+    "approval": "An approval",
+    "agent": "An agent",
+    "standin": "The stand-in",
+    "something": "Something",
+    "settings": {
+      "peopleStandInAdminId": "The stand-in for approvals",
+      "peopleStandInAfterMinutes": "How long an approval waits",
+      "standInDailyListSend": "The daily list when nobody approves",
+      "standInPostsSchedule": "The week's posts when nobody approves"
+    }
+  }
+}

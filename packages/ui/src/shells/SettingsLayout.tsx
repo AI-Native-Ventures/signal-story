@@ -1,5 +1,10 @@
 import { t } from "@signal-story/i18n";
-import type { MouseEvent, ReactNode } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  createContext,
+  useContext,
+} from "react";
 import { PageTitle } from "../lists/PageTitle.tsx";
 import { SectionTitle } from "../lists/SectionTitle.tsx";
 import { AdminNav, type AdminNavId } from "./AdminNav.tsx";
@@ -42,6 +47,34 @@ const SECTIONS: readonly SettingsSectionId[] = [
   "profile",
 ];
 
+/** What the app around a Settings page decides for the list of sections: where each link goes and which are switched off. */
+export type SettingsNavRouting = {
+  /** Sections that look switched off (they cannot be followed). */
+  disabled?: readonly SettingsSectionId[];
+  /** Where a section goes. Default `#settings-<id>`. */
+  href?: (id: SettingsSectionId) => string;
+  /** Called for a plain left click on a section link; call `preventDefault()` to navigate without a page load. */
+  onNavigate?: (id: SettingsSectionId, event: MouseEvent<HTMLElement>) => void;
+};
+
+const RoutingContext = createContext<SettingsNavRouting>({});
+
+/**
+ * Gives every `SettingsLayout` below it the app's routing for the list of sections, as `AdminNavRoutingProvider` does for
+ * the admin nav: the screens draw the whole board and know nothing about the router. A prop on a layout still wins.
+ */
+export function SettingsNavRoutingProvider({
+  value,
+  children,
+}: {
+  value: SettingsNavRouting;
+  children: ReactNode;
+}) {
+  return (
+    <RoutingContext.Provider value={value}>{children}</RoutingContext.Provider>
+  );
+}
+
 export type SettingsLayoutProps = {
   /** The section on screen. */
   active: SettingsSectionId;
@@ -69,6 +102,10 @@ export function SettingsLayout({
   onNavigate,
   children,
 }: SettingsLayoutProps) {
+  const routing = useContext(RoutingContext);
+  const disabled = routing.disabled ?? [];
+  const hrefOf = routing.href ?? ((id: SettingsSectionId) => `#settings-${id}`);
+  const go = onNavigate ?? routing.onNavigate;
   return (
     <AdminShell nav={<AdminNav active="settings" counts={counts} />}>
       <PageTitle surface="admin">{t("shells.settingsLayout.title")}</PageTitle>
@@ -79,11 +116,10 @@ export function SettingsLayout({
           items={SECTIONS.map((id) => ({
             id,
             label: t(`shells.settingsLayout.items.${id}`),
-            href: `#settings-${id}`,
+            href: hrefOf(id),
+            disabled: disabled.includes(id),
           }))}
-          onNavigate={(id, event) =>
-            onNavigate?.(id as SettingsSectionId, event)
-          }
+          onNavigate={(id, event) => go?.(id as SettingsSectionId, event)}
         />
         <div className="ss-settings-layout__column">
           <SectionTitle>{heading}</SectionTitle>

@@ -4,6 +4,7 @@ import {
   type ComputerServices,
   ComputerServicesProvider,
 } from "../computer/ComputerServices.tsx";
+import { SettingsNavProvider } from "../settings/SettingsLayout.tsx";
 import { disabledSections, pathFor } from "./routing.ts";
 
 /**
@@ -62,7 +63,9 @@ export function SsShell({
   return (
     <Providers services={services}>
       <AdminNavRoutingProvider value={routing}>
-        {children}
+        <SettingsNavProvider canary={canary} onNavigate={onNavigate}>
+          {children}
+        </SettingsNavProvider>
       </AdminNavRoutingProvider>
     </Providers>
   );

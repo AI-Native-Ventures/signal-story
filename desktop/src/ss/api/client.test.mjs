@@ -419,3 +419,154 @@ test("the connections list is a signed GET and must carry rows", async () => {
     (error) => error instanceof SsApiError && error.code === "invalid_response",
   );
 });
+
+// ---------- P1-T13: People, Roles, My profile and the Activity log ----------
+
+test("the settings calls use the relay's paths, methods and bodies", async () => {
+  const { calls, fetcher } = recorder((url) => {
+    if (url.endsWith("/admins")) return jsonResponse(200, { admins: [] });
+    if (url.includes("/devices") && !url.includes("sign-out"))
+      return jsonResponse(200, { devices: [] });
+    if (url.endsWith("/me"))
+      return jsonResponse(200, { id: "1", role: "everything", notify: {} });
+    if (url.includes("/roles"))
+      return jsonResponse(200, { permissions: [], roles: [] });
+    return jsonResponse(200, { ok: true });
+  });
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher });
+  await api.admins();
+  await api.changeAdminRole("a/b", "see_money");
+  await api.roles();
+  await api.updateMe({ name: "Ada", notify: { a: true } });
+  await api.devices();
+  await api.signOutDevice("k1");
+  await api.signOutEverywhere();
+  await api.putSetting("people.stand_in_admin_id", "x");
+  await api.inviteAdmin({
+    name: "Z",
+    email: "z@example.test",
+    role: "run_the_day",
+    days: 7,
+  });
+  const seen = calls.map((c) => [
+    c.init.method,
+    c.url.slice(BASE.length),
+    c.init.body,
+  ]);
+  assert.deepEqual(seen, [
+    ["GET", "/api/ss/admins", undefined],
+    ["PATCH", "/api/ss/admins/a%2Fb", JSON.stringify({ role: "see_money" })],
+    ["GET", "/api/ss/roles", undefined],
+    [
+      "PATCH",
+      "/api/ss/me",
+      JSON.stringify({ name: "Ada", notify: { a: true } }),
+    ],
+    ["GET", "/api/ss/devices", undefined],
+    ["POST", "/api/ss/devices/k1/sign-out", undefined],
+    ["POST", "/api/ss/devices/sign-out-everywhere", undefined],
+    [
+      "PUT",
+      "/api/ss/settings/people.stand_in_admin_id",
+      JSON.stringify({ value: "x" }),
+    ],
+    [
+      "POST",
+      "/api/ss/admins/invites",
+      JSON.stringify({
+        email: "z@example.test",
+        role: "run_the_day",
+        name: "Z",
+        days: 7,
+      }),
+    ],
+  ]);
+});
+
+test("the activity call sends only the filters that are set, and keeps the next marker", async () => {
+  const { calls, fetcher } = recorder(() =>
+    jsonResponse(200, { rows: [], next: "123.9" }),
+  );
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher });
+  const page = await api.activity({
+    who: "person:p1",
+    what: "admin.role_changed",
+    cursor: "99.1",
+  });
+  assert.equal(page.next, "123.9");
+  const url = new URL(calls[0].url);
+  assert.equal(url.pathname, "/api/ss/activity");
+  assert.equal(url.searchParams.get("who"), "person:p1");
+  assert.equal(url.searchParams.get("what"), "admin.role_changed");
+  assert.equal(url.searchParams.get("cursor"), "99.1");
+  assert.equal(url.searchParams.has("from"), false);
+  await api.activity({});
+  assert.equal(calls[1].url, `${BASE}/api/ss/activity`);
+});
+
+test("a settings refusal keeps its code over its sentence, and its message", async () => {
+  // The settings routes answer `{ error: "sentence", code: "machine_code", message: "detail" }`:
+  // the code field wins over the sentence, and the detail stays the error's message.
+  const refused = recorder(() =>
+    jsonResponse(422, {
+      error: "That person can no longer stand in.",
+      code: "stand_in_cannot_approve",
+      message: "Naledi K. cannot stand in.",
+    }),
+  );
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher: refused.fetcher });
+  await assert.rejects(
+    () => api.putSetting("people.stand_in_admin_id", "x"),
+    (e) =>
+      e instanceof SsApiError &&
+      e.code === "stand_in_cannot_approve" &&
+      e.message === "Naledi K. cannot stand in." &&
+      e.status === 422,
+  );
+
+  // Without a code field, the error field is the code, as on the other routes.
+  const sentenceOnly = recorder(() =>
+    jsonResponse(403, { error: "Your role does not allow this." }),
+  );
+  const other = createSsApi({
+    baseUrl: BASE,
+    sign,
+    fetcher: sentenceOnly.fetcher,
+  });
+  await assert.rejects(
+    () => other.putSetting("people.stand_in_admin_id", "x"),
+    (e) => e instanceof SsApiError && e.status === 403,
+  );
+});
+
+test("the stand-in answer keeps how long an approval waits", async () => {
+  const api = createSsApi({
+    baseUrl: BASE,
+    sign,
+    fetcher: async () =>
+      jsonResponse(200, {
+        standIn: null,
+        afterMinutes: 90,
+        dailyList: { deadlineMinute: 480, send: true },
+        posts: { deadlineDay: 0, deadlineMinute: 1200, schedule: true },
+        moneyWaits: true,
+      }),
+  });
+  const standin = await api.standin();
+  assert.equal(standin.afterMinutes, 90);
+  assert.equal(standin.moneyWaits, true);
+});
+
+test("a failure keeps the relay's error code whichever field it comes in", async () => {
+  const withError = recorder(() =>
+    jsonResponse(409, { error: "last_everything_admin", message: "x" }),
+  );
+  const a = createSsApi({ baseUrl: BASE, sign, fetcher: withError.fetcher });
+  await assert.rejects(
+    () => a.changeAdminRole("1", "see_money"),
+    (e) =>
+      e instanceof SsApiError &&
+      e.code === "last_everything_admin" &&
+      e.status === 409,
+  );
+});

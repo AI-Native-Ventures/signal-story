@@ -7,13 +7,17 @@ export type SettingsFieldErrors = Record<string, string>;
  */
 export class SettingsSaveError extends Error {
   readonly fieldErrors: SettingsFieldErrors;
+  /** The HTTP status when the refusal carried one, so a 403 still reads as one after conversion. */
+  readonly status?: number;
   constructor(
     fieldErrors: SettingsFieldErrors,
     message = "Settings not saved",
+    status?: number,
   ) {
     super(message);
     this.name = "SettingsSaveError";
     this.fieldErrors = fieldErrors;
+    this.status = status;
   }
 }
 
