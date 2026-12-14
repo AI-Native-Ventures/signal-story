@@ -1,0 +1,21 @@
+{
+  "name": "ss_signin_code_fr",
+  "language": "fr",
+  "category": "AUTHENTICATION",
+  "components": [
+    {
+      "type": "BODY",
+      "add_security_recommendation": false
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "OTP",
+          "otp_type": "COPY_CODE",
+          "text": "Copier le code"
+        }
+      ]
+    }
+  ]
+}

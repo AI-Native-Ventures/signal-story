@@ -1,0 +1,32 @@
+{
+  "age": {
+    "days": "{count} days ago",
+    "today": "today",
+    "yesterday": "yesterday"
+  },
+  "cameToUs": "Came to us",
+  "filters": {
+    "campaign": "All campaigns",
+    "owner": "Everyone",
+    "range": "Last 30 days"
+  },
+  "note": {
+    "moved": "Moved {when}",
+    "stuck": "Stuck, moved {when}"
+  },
+  "refused": {
+    "forbidden": "Your role cannot move cards.",
+    "paying_is_owned_by_billing": "A paying client leaves Paying through billing.",
+    "paying_needs_payment": "A card moves to Paying when the payment arrives.",
+    "same_stage": "The card is already there.",
+    "stage_changed": "Someone moved this card first. It shows where it is now."
+  },
+  "state": {
+    "failed": "The pipeline could not be loaded.",
+    "forbidden": "Your role cannot see the pipeline.",
+    "loading": "Loading the pipeline",
+    "notFound": "There is no such page.",
+    "retry": "Try again"
+  },
+  "title": "Pipeline"
+}

@@ -11,6 +11,18 @@ export const PIPELINE_STAGES = [
 
 export type PipelineStage = (typeof PIPELINE_STAGES)[number];
 
+/**
+ * What `onMove` rejects with when the relay refused the move for a reason a person can read ("A card moves to Paying when
+ * the payment arrives."). The board puts the card back and says that reason after its own line. Any other rejection puts
+ * the card back with the board's line alone.
+ */
+export class MoveRefused extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "MoveRefused";
+  }
+}
+
 /** One business on the board. `note` is the short line at the foot of the card ("Read 08:02", "Quiet 7 days"). */
 export type PipelineCardVm = {
   id: string;
@@ -56,11 +68,12 @@ export type PipelineCampaignVm = {
   offersSent: number | null;
   /** Percent, one decimal. Empty when not counted. */
   buildItPercent: number | null;
-  previews: number;
-  paying: number;
-  offerToPayingPercent: number;
+  /** The four figures below come with the payment phase: `null` until then, drawn empty. */
+  previews: number | null;
+  paying: number | null;
+  offerToPayingPercent: number | null;
   /** Rand, whole. */
-  costPerClient: number;
+  costPerClient: number | null;
 };
 
 export type PipelineCohortVm = {

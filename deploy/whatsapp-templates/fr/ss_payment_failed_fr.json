@@ -1,0 +1,25 @@
+{
+  "name": "ss_payment_failed_fr",
+  "language": "fr",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Bonjour {{1}}. Nous n'avons pas pu prélever votre paiement pour {{2}}. Merci de vérifier vos informations de paiement.",
+      "example": {
+        "body_text": [["Thabo", "Kasi Coals"]]
+      }
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Changer mon paiement",
+          "url": "https://my.signalstory.co.za/n/{{1}}",
+          "example": ["https://my.signalstory.co.za/n/k3Xp9Qe2"]
+        }
+      ]
+    }
+  ]
+}

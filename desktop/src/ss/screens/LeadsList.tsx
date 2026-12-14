@@ -44,6 +44,10 @@ export type LeadsListScreenProps = {
   onPage?: (direction: "next" | "previous") => void;
   /** A row's button, or its business link (which reviews the lead), was pressed. */
   onRow?: (id: string, action: LeadRowAction) => void;
+  /** "Add lead" was pressed. */
+  onAddLead?: () => void;
+  /** "Find prospects" was pressed. */
+  onFindProspects?: () => void;
 };
 
 const STAGES: readonly LeadStageId[] = [
@@ -196,13 +200,16 @@ function rowOf(
         row.planMonth === null
           ? t("leadsList.planMonthNone")
           : t("leadsList.planMonth", { amount: number.format(row.planMonth) }),
-      whatsapp: (
-        <span style={BADGE}>
-          <Badge tone={WHATSAPP_TONE[row.whatsapp]}>
-            {t(`leadsList.whatsapp.${row.whatsapp}`)}
-          </Badge>
-        </span>
-      ),
+      whatsapp:
+        row.whatsapp === null ? (
+          t("leadsList.nextStepNone")
+        ) : (
+          <span style={BADGE}>
+            <Badge tone={WHATSAPP_TONE[row.whatsapp]}>
+              {t(`leadsList.whatsapp.${row.whatsapp}`)}
+            </Badge>
+          </span>
+        ),
       nextStep: row.nextStep ?? t("leadsList.nextStepNone"),
       action: (
         <Button
@@ -226,6 +233,8 @@ export function LeadsListScreen({
   onOpenFilter,
   onPage,
   onRow,
+  onAddLead,
+  onFindProspects,
 }: LeadsListScreenProps) {
   // What is typed shows at once; when the VM's search text changes (a refetch, a reset) it replaces what was typed.
   const [search, setSearch] = useState(vm.search);
@@ -252,10 +261,27 @@ export function LeadsListScreen({
           <div
             style={{ ...ROW, alignItems: "stretch", gap: "var(--ss-space-10)" }}
           >
-            <Button size="admin-34" variant="secondary" href="#add-lead">
+            <Button
+              size="admin-34"
+              variant="secondary"
+              href="#add-lead"
+              onClick={(event) => {
+                if (!isPlainLeftClick(event)) return;
+                event.preventDefault();
+                onAddLead?.();
+              }}
+            >
               {t("leadsList.addLead")}
             </Button>
-            <Button size="admin-40" href="#find-prospects">
+            <Button
+              size="admin-40"
+              href="#find-prospects"
+              onClick={(event) => {
+                if (!isPlainLeftClick(event)) return;
+                event.preventDefault();
+                onFindProspects?.();
+              }}
+            >
               {t("leadsList.findProspects")}
             </Button>
           </div>

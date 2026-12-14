@@ -430,10 +430,14 @@ export function PipelineScreen({
                   row.buildItPercent === null
                     ? ""
                     : percentOneDecimal(row.buildItPercent),
-                previews: count(row.previews),
-                paying: count(row.paying),
-                offerToPaying: percentOneDecimal(row.offerToPayingPercent),
-                costPerClient: rand(row.costPerClient),
+                previews: row.previews === null ? "" : count(row.previews),
+                paying: row.paying === null ? "" : count(row.paying),
+                offerToPaying:
+                  row.offerToPayingPercent === null
+                    ? ""
+                    : percentOneDecimal(row.offerToPayingPercent),
+                costPerClient:
+                  row.costPerClient === null ? "" : rand(row.costPerClient),
               },
             }))}
           />

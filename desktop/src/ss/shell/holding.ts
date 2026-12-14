@@ -20,9 +20,8 @@ export type HeldSection = {
 export const HELD_SECTIONS: Readonly<Partial<Record<AdminNavId, HeldSection>>> =
   {
     channels: {},
-    pipeline: {},
     needs: {},
-    leads: {},
+    leads: { link: "/discovery/leads" },
     outreach: {},
     previews: {},
     clients: {},

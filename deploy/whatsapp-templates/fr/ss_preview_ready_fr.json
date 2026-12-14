@@ -1,0 +1,25 @@
+{
+  "name": "ss_preview_ready_fr",
+  "language": "fr",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Bonjour {{1}}. Votre nouveau site web pour {{2}} est prêt, avec votre première semaine de publications. Venez le voir. Rien à payer pour l'instant.",
+      "example": {
+        "body_text": [["Thabo", "Kasi Coals"]]
+      }
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Voir mon site",
+          "url": "https://my.signalstory.co.za/n/{{1}}",
+          "example": ["https://my.signalstory.co.za/n/k3Xp9Qe2"]
+        }
+      ]
+    }
+  ]
+}

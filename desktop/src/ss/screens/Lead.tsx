@@ -210,14 +210,34 @@ function LostConfirm({
   reasons: string[];
   open: boolean;
   onClose: () => void;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason: string) => void | Promise<void>;
 }) {
   const [picked, setReason] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   // The pick only counts while that reason is still on offer: a changed list never confirms a reason nobody can see.
   const reason = picked !== null && reasons.includes(picked) ? picked : null;
   const close = () => {
     setReason(null);
+    setFailed(null);
     onClose();
+  };
+  // The confirm stays open until the answer: a refusal keeps the pick and shows its reason, so pressing again retries.
+  const confirm = async () => {
+    if (reason === null || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    setFailed(null);
+    try {
+      await onConfirm(reason);
+      close();
+    } catch (error) {
+      setFailed(error instanceof Error ? error.message : String(error));
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
   };
   return (
     <Modal
@@ -233,11 +253,8 @@ function LostConfirm({
           <Button
             size="admin-40"
             disabled={reason === null}
-            onClick={() => {
-              if (reason === null) return;
-              onConfirm(reason);
-              close();
-            }}
+            loading={sending}
+            onClick={() => void confirm()}
           >
             {t("lead.lost.confirm")}
           </Button>
@@ -245,6 +262,11 @@ function LostConfirm({
       }
     >
       <p style={BODY}>{t("lead.lost.body")}</p>
+      {failed !== null ? (
+        <p role="alert" style={BODY}>
+          {failed}
+        </p>
+      ) : null}
       <fieldset
         aria-label={t("lead.lost.reasons")}
         style={{
@@ -261,7 +283,10 @@ function LostConfirm({
             key={r}
             surface="admin"
             selected={reason === r}
-            onChange={() => setReason(r)}
+            onChange={() => {
+              setReason(r);
+              setFailed(null);
+            }}
           >
             {r}
           </ChoicePill>
@@ -273,8 +298,8 @@ function LostConfirm({
 
 export type LeadScreenProps = {
   vm: LeadVm;
-  /** The confirm's pick, once, when the admin confirms. */
-  onMarkLost?: (reason: string) => void;
+  /** The confirm's pick, once, when the admin confirms. A returned promise that rejects keeps the confirm open with the error's message shown; it closes only on success. */
+  onMarkLost?: (reason: string) => void | Promise<void>;
   onOpenChat?: () => void;
   onMakeClient?: () => void;
   /**

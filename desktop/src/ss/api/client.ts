@@ -7,6 +7,15 @@
  */
 
 import type { HomeVm } from "../shared/home.ts";
+import type {
+  AddLeadBody,
+  LeadDetailJson,
+  LeadsPageJson,
+  LeadTab,
+  MoveJson,
+  PipelineBoardJson,
+  PipelineStageName,
+} from "./pipelineTypes.ts";
 
 const NIP98_KIND = 27235;
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -42,6 +51,8 @@ export class SsApiError extends Error {
   readonly code: SsApiErrorCode;
   readonly status: number;
   readonly retryAfterSeconds?: number;
+  /** The fields the relay sent beside `error` and `message` (`existingId`, `currentStage`), when it sent any. */
+  readonly details?: Readonly<Record<string, unknown>>;
 
   constructor(
     code: SsApiErrorCode,
@@ -49,6 +60,7 @@ export class SsApiError extends Error {
       status?: number;
       message?: string;
       retryAfterSeconds?: number;
+      details?: Record<string, unknown>;
     } = {},
   ) {
     super(options.message ?? code);
@@ -56,6 +68,7 @@ export class SsApiError extends Error {
     this.code = code;
     this.status = options.status ?? 0;
     this.retryAfterSeconds = options.retryAfterSeconds;
+    this.details = options.details;
   }
 }
 
@@ -173,6 +186,21 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
+/** `?a=1&b=2` from the keys that have a value; empty when none does. */
+function queryString(
+  query: Record<string, string | number | undefined>,
+): string {
+  const pairs = Object.entries(query).filter(
+    (entry): entry is [string, string | number] =>
+      entry[1] !== undefined && entry[1] !== "",
+  );
+  if (pairs.length === 0) return "";
+  const text = new URLSearchParams(
+    pairs.map(([key, value]) => [key, String(value)]),
+  ).toString();
+  return `?${text}`;
+}
+
 export function createSsApi(options: SsApiOptions) {
   const fetcher = options.fetcher ?? ((...args) => fetch(...args));
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -247,6 +275,12 @@ export function createSsApi(options: SsApiOptions) {
     if (!response.ok) {
       const failure = record(parsed);
       const retry = Number(failure?.retryAfterSeconds);
+      const {
+        error: _code,
+        message: _text,
+        retryAfterSeconds: _retry,
+        ...rest
+      } = failure ?? {};
       throw new SsApiError(
         typeof failure?.error === "string" ? failure.error : "unavailable",
         {
@@ -255,6 +289,7 @@ export function createSsApi(options: SsApiOptions) {
             typeof failure?.message === "string" ? failure.message : undefined,
           retryAfterSeconds:
             Number.isFinite(retry) && retry > 0 ? retry : undefined,
+          details: Object.keys(rest).length > 0 ? rest : undefined,
         },
       );
     }
@@ -336,6 +371,125 @@ export function createSsApi(options: SsApiOptions) {
         }
         return body as unknown as HomeVm;
       });
+    },
+
+    /**
+     * `GET /api/ss/leads`: one page of leads, newest activity first. `counts` comes with the first page only (a request with a
+     * `cursor` answers `counts: null`). `forbidden` for a role without the Pipeline view.
+     */
+    leads(query: {
+      stage?: LeadTab;
+      whatsapp?: string;
+      campaign?: string;
+      location?: string;
+      cursor?: string;
+      limit?: number;
+    }): Promise<LeadsPageJson> {
+      return request(
+        "GET",
+        `/api/ss/leads${queryString(query)}`,
+        undefined,
+        (body) => {
+          // Every row must be readable by the list's view model (it trims the name and keys by id); a malformed
+          // row refuses the page whole here instead of throwing inside rendering.
+          if (
+            !Array.isArray(body.rows) ||
+            body.rows.some(
+              (row) =>
+                row === null ||
+                typeof row !== "object" ||
+                typeof row.id !== "string" ||
+                typeof row.name !== "string",
+            )
+          )
+            throw new SsApiError("invalid_response");
+          return body as unknown as LeadsPageJson;
+        },
+      );
+    },
+
+    /** `GET /api/ss/leads/{id}`: one lead and its stage history. A 404 is `not_found`. */
+    lead(id: string): Promise<LeadDetailJson> {
+      return request(
+        "GET",
+        `/api/ss/leads/${encodeURIComponent(id)}`,
+        undefined,
+        (body) => {
+          if (typeof body.id !== "string")
+            throw new SsApiError("invalid_response");
+          return body as unknown as LeadDetailJson;
+        },
+      );
+    },
+
+    /**
+     * `POST /api/ss/leads`: add a lead by hand. A 409 `lead_exists` keeps the existing record's id in
+     * `error.details.existingId`; a 422 names the field's rule in its code (`invalid_number`, `name_required`, ...).
+     */
+    addLead(input: AddLeadBody): Promise<LeadDetailJson> {
+      return request("POST", "/api/ss/leads", input, (body) => {
+        if (typeof body.id !== "string")
+          throw new SsApiError("invalid_response");
+        return body as unknown as LeadDetailJson;
+      });
+    },
+
+    /** `POST /api/ss/leads/{id}/lost`: mark a lead lost with a reason. */
+    markLost(id: string, reason: string): Promise<MoveJson> {
+      return request(
+        "POST",
+        `/api/ss/leads/${encodeURIComponent(id)}/lost`,
+        { reason },
+        (body) => body as unknown as MoveJson,
+      );
+    },
+
+    /** `GET /api/ss/pipeline`: the seven columns, where they stop, what is stuck and the By campaign figures. */
+    pipeline(
+      query: { period?: string; campaign?: string; entrepreneur?: string } = {},
+    ): Promise<PipelineBoardJson> {
+      return request(
+        "GET",
+        `/api/ss/pipeline${queryString(query)}`,
+        undefined,
+        (body) => {
+          // Every column must carry its stage and cards, and the lists the view model walks must be lists; a
+          // malformed board refuses whole here instead of throwing inside rendering.
+          if (
+            !Array.isArray(body.columns) ||
+            body.columns.some(
+              (column) =>
+                column === null ||
+                typeof column !== "object" ||
+                typeof column.stage !== "string" ||
+                !Array.isArray(column.cards),
+            ) ||
+            !Array.isArray(body.whereTheyStop) ||
+            !Array.isArray(body.stuck) ||
+            !Array.isArray(body.byCampaign)
+          )
+            throw new SsApiError("invalid_response");
+          return body as unknown as PipelineBoardJson;
+        },
+      );
+    },
+
+    /**
+     * `POST /api/ss/pipeline/move`: move a card by hand. `expectedFrom` is the stage the admin saw it in: a card someone
+     * else moved first answers 409 `stage_changed` with `error.details.currentStage`; a move the rules refuse
+     * (`paying_needs_payment`, `paying_is_owned_by_billing`, `same_stage`) is a 409 too.
+     */
+    moveCard(input: {
+      businessId: string;
+      to: PipelineStageName;
+      expectedFrom: PipelineStageName;
+    }): Promise<MoveJson> {
+      return request(
+        "POST",
+        "/api/ss/pipeline/move",
+        input,
+        (body) => body as unknown as MoveJson,
+      );
     },
 
     /**

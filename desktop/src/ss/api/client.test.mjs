@@ -406,6 +406,49 @@ test("linking WhatsApp posts only the connection id (no key) and keeps the relay
   );
 });
 
+test("a leads page whose rows the page cannot read is invalid_response, not a crash in rendering", async () => {
+  const isInvalid = (error) =>
+    error instanceof SsApiError && error.code === "invalid_response";
+  // A well-formed page passes.
+  const ok = recorder(() =>
+    jsonResponse(200, { rows: [{ id: "lead-1", name: "Sunrise Upholstery" }] }),
+  );
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher: ok.fetcher });
+  assert.equal((await api.leads({})).rows.length, 1);
+  // A row with no name (the view model trims it), no id, or not an object at all is refused whole.
+  for (const rows of [[{ id: "lead-1" }], [{ name: "Sunrise" }], [null], ["lead-1"]]) {
+    const fake = recorder(() => jsonResponse(200, { rows }));
+    const broken = createSsApi({ baseUrl: BASE, sign, fetcher: fake.fetcher });
+    await assert.rejects(() => broken.leads({}), isInvalid, JSON.stringify(rows));
+  }
+});
+
+test("a pipeline board whose columns the page cannot read is invalid_response, not a crash in rendering", async () => {
+  const isInvalid = (error) =>
+    error instanceof SsApiError && error.code === "invalid_response";
+  const board = {
+    columns: [{ stage: "offer_sent", cards: [] }],
+    whereTheyStop: [],
+    stuck: [],
+    byCampaign: [],
+  };
+  const ok = recorder(() => jsonResponse(200, board));
+  const api = createSsApi({ baseUrl: BASE, sign, fetcher: ok.fetcher });
+  assert.equal((await api.pipeline()).columns.length, 1);
+  // A column with no stage or no cards array, or a missing list the view model walks, is refused whole.
+  for (const bad of [
+    { ...board, columns: [{ cards: [] }] },
+    { ...board, columns: [{ stage: "offer_sent" }] },
+    { ...board, columns: [null] },
+    { columns: board.columns },
+    { ...board, stuck: null },
+  ]) {
+    const fake = recorder(() => jsonResponse(200, bad));
+    const broken = createSsApi({ baseUrl: BASE, sign, fetcher: fake.fetcher });
+    await assert.rejects(() => broken.pipeline(), isInvalid, JSON.stringify(bad));
+  }
+});
+
 test("the connections list is a signed GET and must carry rows", async () => {
   const ok = recorder(() => jsonResponse(200, { rows: [{ kind: "github" }] }));
   const api = createSsApi({ baseUrl: BASE, sign, fetcher: ok.fetcher });

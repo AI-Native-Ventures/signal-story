@@ -12,6 +12,7 @@ import {
 } from "react";
 import { count } from "./pipelineFormat.ts";
 import {
+  MoveRefused,
   PIPELINE_STAGES,
   type PipelineCardVm,
   type PipelineColumnVm,
@@ -207,6 +208,7 @@ export function PipelineBoard({
   const [refused, setRefused] = useState<{
     name: string;
     stage: PipelineStage;
+    reason?: string;
   } | null>(null);
   const [over, setOver] = useState<PipelineStage | null>(null);
   const [lift, setLift] = useState<{
@@ -225,6 +227,8 @@ export function PipelineBoard({
         issued: number;
         acceptedSeq: number;
         failed: boolean;
+        /** Why the relay refused, when it said so in words (`MoveRefused`). */
+        reason?: string;
         focused: boolean;
         confirmed: { stage: PipelineStage; index?: number };
       }
@@ -295,8 +299,9 @@ export function PipelineBoard({
     let accepted = true;
     try {
       await onMove?.(id, to);
-    } catch {
+    } catch (error) {
       accepted = false;
+      if (error instanceof MoveRefused) mine.reason = error.message;
     }
     // A new view model came in while this was pending: it is the truth, this answer is old.
     if (inFlight.current.get(id) !== mine) return;
@@ -318,7 +323,11 @@ export function PipelineBoard({
     );
     if (mine.focused) refocus.current = id;
     if (mine.failed)
-      setRefused({ name: now.card.name, stage: mine.confirmed.stage });
+      setRefused({
+        name: now.card.name,
+        stage: mine.confirmed.stage,
+        reason: mine.reason,
+      });
   }
 
   function endDrag() {
@@ -402,6 +411,7 @@ export function PipelineBoard({
             name: refused.name,
             stage: stageName(refused.stage),
           })}
+          {refused.reason ? ` ${refused.reason}` : ""}
         </Notice>
       ) : null}
       <div ref={root} style={{ position: "relative" }}>

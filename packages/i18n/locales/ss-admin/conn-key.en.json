@@ -1,0 +1,40 @@
+{
+  "key": {
+    "connect": "Connect",
+    "empty": "Type the key first.",
+    "failed": "The key was not saved. Try again.",
+    "field": "Key",
+    "help": "Type or paste the key here. It is sealed on the server and never shown again.",
+    "replace": "Replace key",
+    "title": "Key"
+  },
+  "limits": {
+    "capHelp": "Whole rand. 0 means no cap. Leave it alone to keep what is saved.",
+    "capInvalid": "Use a whole number of rand, 0 or more.",
+    "dailyCap": "Daily spend cap",
+    "none": "No limit",
+    "title": "Limits"
+  },
+  "open": {
+    "logo_dev": "Open on Logo.dev",
+    "outscraper": "Open on Outscraper"
+  },
+  "tiles": {
+    "last4": "Last 4",
+    "last4None": "No key yet",
+    "lastCheck": "Last check",
+    "lastCheckNever": "Not checked yet"
+  },
+  "title": {
+    "logo_dev": "Logo.dev",
+    "outscraper": "Outscraper"
+  },
+  "usedBy": {
+    "scout": "Scout",
+    "title": "Used by"
+  },
+  "usedFor": {
+    "logo_dev": "Business logos in lists",
+    "outscraper": "Searching Google Maps"
+  }
+}

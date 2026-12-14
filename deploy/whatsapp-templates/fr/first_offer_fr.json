@@ -1,0 +1,14 @@
+{
+  "name": "first_offer_fr",
+  "language": "fr",
+  "category": "MARKETING",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Bonjour {{1}}. Nous créons des sites web pour des entreprises comme {{2}}, et nous en avons préparé un pour vous. Répondez Build it et nous vous le montrons. Rien à payer pour l'instant. Pour ne plus recevoir de messages, répondez Stop.",
+      "example": {
+        "body_text": [["Thabo", "Kasi Coals"]]
+      }
+    }
+  ]
+}
