@@ -22,6 +22,8 @@ use sqlx::PgPool;
 use super::session::SsAuth;
 use crate::state::AppState;
 
+/// The previews and money work channels in Colony.
+pub mod channels;
 /// In-memory fakes of the ports, for tests and the canary harness.
 #[cfg(any(test, feature = "test-fakes"))]
 pub mod fakes;
@@ -104,6 +106,11 @@ pub fn routes(state: &Arc<AppState>, _auth: Arc<SsAuth>) -> Router {
     if let Some(open) = notices::open_routes(&state.config.ss, state.db.ss_writer_pool().clone()) {
         routes = routes.merge(open);
     }
+    // The Designer's tool endpoints (job input and bundle upload), authenticated by the job
+    // claim token, over the production ports built from this state.
+    routes = routes.merge(previews::upload_api::router(
+        previews::upload_api::UploadState::from_state(state),
+    ));
     // Test-only: make a business to preview and pay for. Only with `SS_TEST_ENDPOINTS=1`, which
     // the config allows only with `SS_ENV=dev`.
     if state.config.ss.test_endpoints {
@@ -125,5 +132,7 @@ pub fn workers() -> Vec<Worker> {
     vec![notices::worker(), takeover::scheduler::worker()]
 }
 
+#[cfg(test)]
+mod channels_tests;
 #[cfg(test)]
 mod settings_tests;

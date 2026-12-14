@@ -21,6 +21,7 @@ buzz-db = { workspace = true }
 ss-notices = { path = "../ss-notices" }
 ss-p6-rules = { path = "../ss-p6-rules" }
 ss-billing = { path = "../ss-billing" }
+ss-sitecheck = { path = "../ss-sitecheck" }
 buzz-datastore-tracing = { workspace = true }
 buzz-deletion = { workspace = true }
 buzz-auth = { workspace = true }
@@ -86,6 +87,8 @@ metrics-exporter-prometheus = { workspace = true }
 metrics-util    = { workspace = true }
 pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 async-compression = { version = "0.4.42", features = ["tokio", "gzip"] }
+# Reads the Designer's website bundle (P3-T15): deflate only, no encryption, no extra codecs.
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
 [features]
 dev = ["buzz-auth/dev"]

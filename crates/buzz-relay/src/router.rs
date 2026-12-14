@@ -312,6 +312,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 
     // The owner portal host answers only its own allow list; every other host is untouched.
     let merged = crate::ss::p3::portal::host::guard(merged, &state.config.ss);
+    // The preview site host serves built sites under their links, on an origin of its own.
+    let merged = crate::ss::p3::previews::origin::guard(
+        merged,
+        crate::ss::p3::previews::origin::PreviewOrigin::from_state(&state),
+    );
 
     merged
         .layer(middleware::from_fn(track_metrics))
