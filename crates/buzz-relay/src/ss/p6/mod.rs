@@ -53,15 +53,15 @@ mod browser_sites_postgres_tests;
 #[cfg(test)]
 mod budgets_postgres_tests;
 #[cfg(test)]
+mod channels_postgres_tests;
+#[cfg(test)]
+mod inbox_projector_postgres_tests;
+#[cfg(test)]
 mod lang_postgres_tests;
 #[cfg(test)]
 mod perf_postgres_tests;
 #[cfg(test)]
 mod rules_settings_postgres_tests;
-#[cfg(test)]
-mod channels_postgres_tests;
-#[cfg(test)]
-mod inbox_projector_postgres_tests;
 #[cfg(test)]
 mod scaffold_tests;
 #[cfg(test)]
