@@ -1,0 +1,20 @@
+{
+  "needsCount": 5,
+  "filters": {
+    "who": { "value": "", "options": [{ "id": "", "label": "Everyone" }] },
+    "what": { "value": "", "options": [{ "id": "", "label": "Everything" }] },
+    "when": { "value": "7", "options": [{ "id": "7", "label": "Last 7 days" }] }
+  },
+  "rows": [
+    { "id": "1", "when": "Today 09:41", "who": "Thabo M.", "did": "Sent the link to start", "on": "Corner Bakery" },
+    { "id": "2", "when": "Today 09:02", "who": "Publisher", "did": "Posted for a client", "on": "Sbu's Car Wash" },
+    { "id": "3", "when": "Today 08:00", "who": "You", "did": "Approved the list of 30", "on": "Outreach" },
+    { "id": "4", "when": "Yesterday 16:20", "who": "You", "did": "Changed a price", "on": "Google care, R250 to R300" },
+    { "id": "5", "when": "Yesterday 11:05", "who": "Bookkeeper", "did": "Refunded R300", "on": "Dube Spares" },
+    { "id": "6", "when": "Yesterday 09:30", "who": "You", "did": "Approved an application", "on": "Ayanda K." },
+    { "id": "7", "when": "5 Dec 14:12", "who": "You", "did": "Changed an instruction", "on": "Designer" }
+  ],
+  "range": { "from": 1, "to": 7, "total": 412 },
+  "hasPrevious": true,
+  "hasNext": true
+}

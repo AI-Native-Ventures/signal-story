@@ -1,0 +1,100 @@
+{
+  "title": "People and access",
+  "admins": {
+    "title": "Admins",
+    "tableLabel": "Admins",
+    "person": "Person",
+    "can": "Can",
+    "lastIn": "Last in",
+    "actions": "Actions",
+    "roles": "What each role can do",
+    "invite": "Invite a person",
+    "change": "Change",
+    "cancel": "Cancel",
+    "neverIn": "Not yet",
+    "changeRoleLabel": "Role of {name}"
+  },
+  "role": {
+    "everything": "Everything",
+    "runTheDay": "Run the day, not money",
+    "seeMoney": "See money only"
+  },
+  "standIn": {
+    "title": "When nobody approves in time",
+    "label": "Stand-in for approvals",
+    "nobody": "Nobody",
+    "dailyList": "Daily list not approved by {time}",
+    "sendIt": "Send it if nothing changed",
+    "holdIt": "Hold it",
+    "posts": "Posts not approved by {when}",
+    "scheduleThem": "Schedule them",
+    "holdThem": "Hold them",
+    "money": "Money always waits for",
+    "you": "You",
+    "cannotApprove": "That person can no longer stand in."
+  },
+  "signingIn": {
+    "title": "Signing in",
+    "link": "Sign in with a link sent by email",
+    "askAgain": "Ask again after",
+    "askAgainAria": "Days before asking again",
+    "days": "days",
+    "newDevice": "Tell me when a new device signs in"
+  },
+  "errors": {
+    "lastEverything": "There must always be one admin with the Everything role.",
+    "notAllowed": "Your role does not allow this.",
+    "roleFailed": "That change was not saved. Try again.",
+    "loadFailed": "The people could not be loaded.",
+    "retry": "Try again",
+    "loading": "Loading",
+    "askAgain": "Use a whole number of days from {min} to {max}.",
+    "inviteFailed": "The invite was not sent. Try again.",
+    "tooSoon": "Wait a little before sending another invite to that address.",
+    "notAllowedPeople": "Only an admin with the Everything role can see the people list."
+  },
+  "days": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  },
+  "lastIn": {
+    "now": "Now",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "date": "{date}"
+  },
+  "postsWhen": "{day} {time}",
+  "months": {
+    "1": "January",
+    "2": "February",
+    "3": "March",
+    "4": "April",
+    "5": "May",
+    "6": "June",
+    "7": "July",
+    "8": "August",
+    "9": "September",
+    "10": "October",
+    "11": "November",
+    "12": "December"
+  },
+  "monthsShort": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mar",
+    "4": "Apr",
+    "5": "May",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Aug",
+    "9": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec"
+  }
+}

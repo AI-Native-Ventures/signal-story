@@ -7,6 +7,18 @@
  */
 
 import type { HomeVm } from "../shared/home.ts";
+import type {
+  ActivityPageData,
+  ActivityQuery,
+  AdminRowData,
+  DeviceRowData,
+  InviteInput,
+  MeData,
+  MePatch,
+  RolesResponse,
+  SettingsRole,
+  StandInData,
+} from "../settings/types.ts";
 
 const NIP98_KIND = 27235;
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -60,19 +72,6 @@ export class SsApiError extends Error {
 }
 
 export type SsAdminRole = "everything" | "run_the_day" | "see_money";
-
-/** `GET /api/ss/me`. */
-export type SsMe = {
-  id: string;
-  email: string;
-  name: string;
-  cell: string | null;
-  photoMediaId: string | null;
-  role: SsAdminRole;
-  status: "active" | "removed";
-  notify: Record<string, unknown>;
-  permissions: string[];
-};
 
 export type ExchangeInput = {
   token: string;
@@ -207,7 +206,7 @@ export function createSsApi(options: SsApiOptions) {
   }
 
   async function request<T>(
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PATCH" | "PUT",
     path: string,
     payload: unknown,
     parse: (body: Record<string, unknown>) => T,
@@ -247,16 +246,17 @@ export function createSsApi(options: SsApiOptions) {
     if (!response.ok) {
       const failure = record(parsed);
       const retry = Number(failure?.retryAfterSeconds);
-      throw new SsApiError(
-        typeof failure?.error === "string" ? failure.error : "unavailable",
-        {
-          status: response.status,
-          message:
-            typeof failure?.message === "string" ? failure.message : undefined,
-          retryAfterSeconds:
-            Number.isFinite(retry) && retry > 0 ? retry : undefined,
-        },
-      );
+      // The settings and activity routes name the failure in `code` (their `error` is a sentence); every other route
+      // names it in `error`.
+      const named =
+        typeof failure?.code === "string" ? failure.code : failure?.error;
+      throw new SsApiError(typeof named === "string" ? named : "unavailable", {
+        status: response.status,
+        message:
+          typeof failure?.message === "string" ? failure.message : undefined,
+        retryAfterSeconds:
+          Number.isFinite(retry) && retry > 0 ? retry : undefined,
+      });
     }
     const ok = record(parsed);
     if (!ok)
@@ -287,13 +287,13 @@ export function createSsApi(options: SsApiOptions) {
       });
     },
 
-    /** The admin this computer is signed in as. `not_signed_in` or `device_signed_out` when it is not. */
-    me(): Promise<SsMe> {
+    /** The admin this computer is signed in as (`MeData`, the one shape for it). `not_signed_in` or `device_signed_out` when it is not. */
+    me(): Promise<MeData> {
       return request("GET", "/api/ss/me", undefined, (body) => {
         if (typeof body.id !== "string" || typeof body.role !== "string") {
           throw new SsApiError("invalid_response");
         }
-        return body as unknown as SsMe;
+        return body as unknown as MeData;
       });
     },
 
@@ -336,6 +336,129 @@ export function createSsApi(options: SsApiOptions) {
         }
         return body as unknown as HomeVm;
       });
+    },
+
+    /** `GET /api/ss/admins`: every active admin with when they were last in (Everything only). */
+    admins(): Promise<{ admins: AdminRowData[] }> {
+      return request("GET", "/api/ss/admins", undefined, (body) => {
+        if (!Array.isArray(body.admins))
+          throw new SsApiError("invalid_response");
+        return body as { admins: AdminRowData[] };
+      });
+    },
+
+    /** `PATCH /api/ss/admins/{id}`: change one admin's role (Everything only). 409 `last_everything_admin` when it would leave none. */
+    changeAdminRole(adminId: string, role: SettingsRole): Promise<void> {
+      return request(
+        "PATCH",
+        `/api/ss/admins/${encodeURIComponent(adminId)}`,
+        { role },
+        () => undefined,
+      );
+    },
+
+    /** `GET /api/ss/roles`: the role by permission matrix, read from `Role::allows` on the relay. */
+    roles(): Promise<RolesResponse> {
+      return request("GET", "/api/ss/roles", undefined, (body) => {
+        if (!Array.isArray(body.permissions) || !Array.isArray(body.roles))
+          throw new SsApiError("invalid_response");
+        return body as unknown as RolesResponse;
+      });
+    },
+
+    /** `PATCH /api/ss/me`: the signed-in admin's own name, cell number and notices. Nothing else can be sent. */
+    updateMe(patch: MePatch): Promise<MeData> {
+      return request("PATCH", "/api/ss/me", patch, (body) => {
+        if (typeof body.id !== "string" || typeof body.role !== "string")
+          throw new SsApiError("invalid_response");
+        return body as unknown as MeData;
+      });
+    },
+
+    /** `GET /api/ss/devices`: this admin's devices that are still signed in. */
+    devices(): Promise<{ devices: DeviceRowData[] }> {
+      return request("GET", "/api/ss/devices", undefined, (body) => {
+        if (!Array.isArray(body.devices))
+          throw new SsApiError("invalid_response");
+        return body as { devices: DeviceRowData[] };
+      });
+    },
+
+    /** `POST /api/ss/devices/{pubkey}/sign-out`: sign out one of this admin's own devices. */
+    signOutDevice(pubkey: string): Promise<void> {
+      return request(
+        "POST",
+        `/api/ss/devices/${encodeURIComponent(pubkey)}/sign-out`,
+        undefined,
+        () => undefined,
+      );
+    },
+
+    /** `POST /api/ss/devices/sign-out-everywhere`: sign out every device of this admin, this one included. */
+    signOutEverywhere(): Promise<void> {
+      return request(
+        "POST",
+        "/api/ss/devices/sign-out-everywhere",
+        undefined,
+        () => undefined,
+      );
+    },
+
+    /** `GET /api/ss/activity`: one keyset page of the activity log, newest first. */
+    activity(query: ActivityQuery): Promise<ActivityPageData> {
+      const params = new URLSearchParams();
+      for (const key of ["who", "what", "from", "to", "cursor"] as const) {
+        const value = query[key];
+        if (value) params.set(key, value);
+      }
+      const text = params.toString();
+      return request(
+        "GET",
+        `/api/ss/activity${text ? `?${text}` : ""}`,
+        undefined,
+        (body) => {
+          if (!Array.isArray(body.rows))
+            throw new SsApiError("invalid_response");
+          return {
+            rows: body.rows,
+            next: typeof body.next === "string" ? body.next : null,
+          } as ActivityPageData;
+        },
+      );
+    },
+
+    /** `GET /api/ss/standin`: who the stand-in is and the four rules as they are set (Everything only). */
+    standin(): Promise<StandInData> {
+      return request("GET", "/api/ss/standin", undefined, (body) => {
+        if (typeof body.afterMinutes !== "number")
+          throw new SsApiError("invalid_response");
+        return body as unknown as StandInData;
+      });
+    },
+
+    /** `PUT /api/ss/settings/{key}`: change one setting. The relay checks the person's role and the value. */
+    putSetting(key: string, value: unknown): Promise<void> {
+      return request(
+        "PUT",
+        `/api/ss/settings/${encodeURIComponent(key)}`,
+        { value },
+        () => undefined,
+      );
+    },
+
+    /** `POST /api/ss/admins/invites`: mail an invite (Everything only). 409 `already_admin`, 429 `too_soon`. */
+    inviteAdmin(input: InviteInput): Promise<void> {
+      return request(
+        "POST",
+        "/api/ss/admins/invites",
+        {
+          email: input.email,
+          role: input.role,
+          name: input.name,
+          days: input.days,
+        },
+        () => undefined,
+      );
     },
 
     /**

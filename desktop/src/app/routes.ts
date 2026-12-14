@@ -15,6 +15,7 @@ export const routes = rootRoute("root.tsx", [
   route("/navigation/history", "navigation.history.tsx"),
   route("/navigation/start", "navigation.start.tsx"),
   route("/settings", "settings.tsx"),
+  route("/settings/activity", "settings.activity.tsx"),
   route("/settings/computer", "settings.computer.tsx"),
   route(
     "/settings/connections/cloudflare",
@@ -26,6 +27,10 @@ export const routes = rootRoute("root.tsx", [
     "/settings/connections/whatsapp/add",
     "settings.connections.whatsapp.add.tsx",
   ),
+  route("/settings/people", "settings.people.tsx"),
+  route("/settings/profile", "settings.profile.tsx"),
+  route("/settings/roles", "settings.roles.tsx"),
+  route("/settings/$section", "settings.$section.tsx"),
   route("/clients", "clients.tsx"),
   route("/clients/record/$partyId", "clients.record.$partyId.tsx"),
   route("/clients/$clientId", "clients.$clientId.tsx"),

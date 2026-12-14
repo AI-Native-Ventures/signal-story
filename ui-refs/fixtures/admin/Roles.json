@@ -1,0 +1,41 @@
+{
+  "needsCount": 5,
+  "roles": [
+    { "id": "everything", "label": "Everything" },
+    { "id": "run_the_day", "label": "Run the day, not money" },
+    { "id": "see_money", "label": "See money only" }
+  ],
+  "permissions": [
+    { "id": "see_home_pipeline_needs", "label": "See Home, Pipeline and Needs a person" },
+    { "id": "approve_daily_list", "label": "Approve the daily list of offers" },
+    { "id": "check_previews_answer_chats", "label": "Check previews and answer chats" },
+    { "id": "approve_entrepreneurs", "label": "Approve entrepreneurs and review trial calls" },
+    { "id": "see_revenue", "label": "See Revenue, payouts and invoices" },
+    { "id": "approve_payouts_refunds", "label": "Approve payouts and refunds" },
+    { "id": "change_prices_commission", "label": "Change prices, commission and billing" },
+    { "id": "change_agent_instructions", "label": "Change agent instructions and budgets" },
+    { "id": "connect_accounts_invite_admins", "label": "Connect accounts and invite admins" }
+  ],
+  "allows": {
+    "everything": {
+      "see_home_pipeline_needs": true,
+      "approve_daily_list": true,
+      "check_previews_answer_chats": true,
+      "approve_entrepreneurs": true,
+      "see_revenue": true,
+      "approve_payouts_refunds": true,
+      "change_prices_commission": true,
+      "change_agent_instructions": true,
+      "connect_accounts_invite_admins": true
+    },
+    "run_the_day": {
+      "see_home_pipeline_needs": true,
+      "approve_daily_list": true,
+      "check_previews_answer_chats": true,
+      "approve_entrepreneurs": true
+    },
+    "see_money": {
+      "see_revenue": true
+    }
+  }
+}

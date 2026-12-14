@@ -154,4 +154,4 @@ export { Thumb, ThumbPlaceholder, type ThumbPlaceholderProps, type ThumbProps, t
 export { SpritePhoto, type SpriteCell, type SpritePhotoProps, type SpriteSheet } from "./surfaces/SpritePhoto.tsx";
 // Settings pages (P2-T11)
 export { SettingRow, WithUnit, type SettingRowProps, type WithUnitProps } from "./lists/SettingRow.tsx";
-export { SettingsLayout, type SettingsLayoutProps, type SettingsSectionId } from "./shells/SettingsLayout.tsx";
+export { SettingsLayout, SettingsNavRoutingProvider, type SettingsLayoutProps, type SettingsNavRouting, type SettingsSectionId } from "./shells/SettingsLayout.tsx";
