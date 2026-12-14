@@ -628,6 +628,14 @@ mod postgres_tests {
             "ss_client_accounts",
             "ss_portal_keys",
             "ss_portal_sessions",
+            "ss_channels",
+            "ss_channel_agents",
+            "ss_channel_post_rules",
+            "ss_channel_admin_prefs",
+            "ss_inbox_threads",
+            "ss_inbox_open_asks",
+            "ss_inbox_follows",
+            "ss_inbox_checkpoint",
         ] {
             if normalized[insert_pos..].contains(&format!("'{value}'")) {
                 globals.insert(value.to_owned());

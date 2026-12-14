@@ -9,6 +9,10 @@ pub mod agent_rules;
 pub mod browser_sites;
 /// Daily job caps, schedule windows and the atomic admit counters (P6-T22).
 pub mod budgets;
+/// Channels: the registry, the agents in each, post rules and notify choices (Task 18).
+pub mod channels;
+/// The inbox read model: threads, follows and the projector checkpoint (Task 19).
+pub mod inbox;
 /// The English gloss of a message and the French template counts.
 pub mod language;
 /// Reading many settings at once, for the Rules and timers screen.
