@@ -94,6 +94,7 @@ const BADGE = {
   connected: "connected",
   checking: "checking",
   needs_attention: "needs-attention",
+  not_connected: "not-connected",
 } as const;
 
 /** The failure codes the relay's checks use, in the words an admin reads. Anything else is shown as the generic line. */
@@ -105,6 +106,7 @@ export function problemText(code: string | undefined): string {
     "domain_not_verified",
     "send_failed",
     "cannot_create_repos",
+    "database_error",
     "org_not_found",
     "zone_not_found",
     "unreachable",
@@ -116,6 +118,7 @@ export function problemText(code: string | undefined): string {
     "check_failed",
     "check_crashed",
     "no_balance",
+    "no_home_computer",
     "account_not_active",
     "sender_missing",
     "secret_unreadable",

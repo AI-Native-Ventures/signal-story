@@ -87,23 +87,25 @@ test("sections: every address belongs to the section it names, and nothing else 
   assert.equal(sectionOf("/discovery"), "leads");
 });
 
-test("holding_registry: every section but Home and Settings is held, and each held section is a real section", () => {
+test("holding_registry: every section but Home, Settings and the wired Pipeline is held, and each held section is a real section", () => {
   const held = Object.keys(HELD_SECTIONS).sort();
   assert.deepEqual(
     held,
-    SECTIONS.filter((s) => s !== "home" && s !== "settings").sort(),
+    SECTIONS.filter(
+      (s) => s !== "home" && s !== "settings" && s !== "pipeline",
+    ).sort(),
   );
   for (const section of held) assert.ok(SECTIONS.includes(section), section);
 });
 
-test("canary_holding: a canary build routes /pipeline to the holding page", () => {
-  assert.deepEqual(chooseRoute("/pipeline", true), {
+test("canary_holding: a canary build routes /outreach to the holding page", () => {
+  assert.deepEqual(chooseRoute("/outreach", true), {
     kind: "holding",
-    section: "pipeline",
+    section: "outreach",
   });
-  assert.deepEqual(chooseRoute("/pipeline/lead-1", true), {
+  assert.deepEqual(chooseRoute("/outreach/lead-1", true), {
     kind: "holding",
-    section: "pipeline",
+    section: "outreach",
   });
   assert.deepEqual(chooseRoute("/discovery", true), {
     kind: "holding",
@@ -113,13 +115,32 @@ test("canary_holding: a canary build routes /pipeline to the holding page", () =
 });
 
 test("release_redirect: any other build sends a held section's address Home and switches its nav item off", () => {
-  assert.deepEqual(chooseRoute("/pipeline", false), {
+  assert.deepEqual(chooseRoute("/outreach", false), {
     kind: "redirect",
     to: "/",
   });
   const off = disabledSections(false);
-  assert.ok(off.includes("pipeline") && off.includes("needs"));
+  assert.ok(off.includes("outreach") && off.includes("needs"));
   assert.ok(!off.includes("home") && !off.includes("settings"));
+});
+
+test("wired_sections: the Pipeline board is built, and the Leads pages are built under their own address while /discovery stays held", () => {
+  for (const canary of [true, false]) {
+    assert.deepEqual(chooseRoute("/pipeline", canary), { kind: "page" });
+    assert.deepEqual(chooseRoute("/discovery/leads", canary), { kind: "page" });
+    assert.deepEqual(chooseRoute("/discovery/leads/add", canary), {
+      kind: "page",
+    });
+    assert.deepEqual(chooseRoute("/discovery/leads/lead-1", canary), {
+      kind: "page",
+    });
+  }
+  assert.deepEqual(chooseRoute("/discovery", false), {
+    kind: "redirect",
+    to: "/",
+  });
+  assert.equal(pathFor("leads"), "/discovery/leads");
+  assert.ok(!disabledSections(false).includes("pipeline"));
 });
 
 test("built_sections: Home, Settings and addresses outside the 15 are never held", () => {
@@ -185,11 +206,11 @@ test("shell_canary: on a canary build the held items are links to their holding 
     ),
   );
   const link = [...view.container.querySelectorAll("a")].find(
-    (a) => a.textContent.trim() === "Pipeline",
+    (a) => a.textContent.trim() === "Outreach",
   );
-  assert.equal(link.getAttribute("href"), `#${pathFor("pipeline")}`);
+  assert.equal(link.getAttribute("href"), `#${pathFor("outreach")}`);
   t.fireEvent.click(link);
-  assert.deepEqual(opened, ["/pipeline"]);
+  assert.deepEqual(opened, ["/outreach"]);
 });
 
 test("shell_services: the pages below the shell read the computer services it was given, and none without", async () => {

@@ -26,7 +26,8 @@ export type LeadRowVm = {
   stage: Exclude<LeadStageId, "all">;
   /** The monthly plan in rand, or null while none is set. */
   planMonth: number | null;
-  whatsapp: LeadWhatsappStatus;
+  /** Where the lead is on WhatsApp, or none while nothing has been sent and it is in no list. */
+  whatsapp: LeadWhatsappStatus | null;
   /** What happens next, or null when nothing does. */
   nextStep: string | null;
   /**

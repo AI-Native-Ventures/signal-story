@@ -18,4 +18,6 @@ export type AddLeadVm = {
   /** The red count on "Needs a person" in the nav. */
   needsAPerson?: number;
   duplicate?: { id: string };
+  /** Why the add was refused (a field the server turned away, or the server was not reached), in words. */
+  error?: string;
 };

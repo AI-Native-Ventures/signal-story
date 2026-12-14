@@ -1,0 +1,95 @@
+{
+  "add": {
+    "contact_name_required": "Give the name of the person to ask for.",
+    "failed": "The lead was not added. Try again.",
+    "forbidden": "Your role cannot add leads.",
+    "industry_required": "Pick an industry.",
+    "invalid_email": "That does not look like an email address.",
+    "invalid_number": "That does not look like a WhatsApp number.",
+    "invalid_website": "That does not look like a website address.",
+    "location_required": "Give the place.",
+    "name_required": "Give the business name."
+  },
+  "fit": {
+    "onWhatsapp": "On WhatsApp",
+    "possible": "Possible fit",
+    "previewNone": "No preview yet",
+    "rating": "{rating} from {count} reviews",
+    "ratingNone": "No rating yet",
+    "reviews": "{count} Google reviews",
+    "strong": "Strong fit",
+    "websiteNone": "No website"
+  },
+  "fitSignal": {
+    "has_whatsapp_link": "Has a WhatsApp button",
+    "incumbent_builder": "Built by another provider",
+    "no_https": "Not secure (no padlock)",
+    "no_online_booking": "No online booking found",
+    "no_whatsapp_link": "No WhatsApp button found",
+    "no_website": "No website",
+    "not_mobile_friendly": "Hard to use on a phone",
+    "public_email": "Public contact email",
+    "running_ads": "Paying for ads",
+    "site_builder": "Built with a site builder",
+    "site_down": "Website not loading",
+    "social_links": "Social pages found",
+    "stale_site": "Looks out of date"
+  },
+  "found": {
+    "entrepreneur_link": "An entrepreneur",
+    "manual": "Added by hand",
+    "scout": "Google Maps",
+    "website": "Their own website"
+  },
+  "lostReasons": {
+    "alreadyHasSite": "Already has a website",
+    "noLongerTrading": "No longer trading",
+    "notInterested": "Not interested",
+    "other": "Other",
+    "tooExpensive": "Too expensive",
+    "wrongNumber": "Wrong number"
+  },
+  "markLostFailed": "That lead could not be marked as lost. Try again.",
+  "next": {
+    "offer_sent": "Wait for a reply",
+    "said_build_it": "Preview is being built"
+  },
+  "none": "None",
+  "noteUnavailable": "Notes cannot be saved yet.",
+  "plan": "Not set",
+  "stage": {
+    "lost": "Lost",
+    "not_contacted": "Not contacted",
+    "offer_sent": "Offer sent",
+    "opened_not_paying": "Opened, not paying",
+    "paying": "Paying",
+    "preview_sent": "Preview sent",
+    "said_build_it": "Said Build it"
+  },
+  "state": {
+    "failed": "Leads could not be loaded.",
+    "forbidden": "Your role cannot see leads.",
+    "loading": "Loading leads",
+    "notFound": "There is no such lead.",
+    "retry": "Try again"
+  },
+  "timeline": {
+    "lost": "Marked as lost.",
+    "lostWithReason": "Marked as lost: {reason}",
+    "not_contacted": "Found by Scout.",
+    "not_contacted_manual": "Added by hand.",
+    "offer_sent": "First offer sent.",
+    "opened_not_paying": "Opened the preview.",
+    "paying": "Started paying.",
+    "preview_sent": "Preview ready. Link sent on WhatsApp.",
+    "said_build_it": "Tapped Build it."
+  },
+  "title": "Leads",
+  "whatsapp": {
+    "inBatch": "In batch",
+    "none": "Not sent",
+    "optedOut": "Opted out",
+    "replied": "Replied",
+    "sent": "Sent"
+  }
+}

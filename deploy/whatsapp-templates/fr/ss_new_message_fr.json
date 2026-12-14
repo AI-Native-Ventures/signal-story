@@ -1,0 +1,25 @@
+{
+  "name": "ss_new_message_fr",
+  "language": "fr",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "{{1}} de Signal Story a répondu à votre question sur {{2}}.",
+      "example": {
+        "body_text": [["Lerato", "Kasi Coals"]]
+      }
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Ouvrir mes messages",
+          "url": "https://my.signalstory.co.za/n/{{1}}",
+          "example": ["https://my.signalstory.co.za/n/k3Xp9Qe2"]
+        }
+      ]
+    }
+  ]
+}

@@ -32,6 +32,7 @@ import { Route as moneyDotrevenueRouteImport } from "./routes/money.revenue";
 import { Route as moneyDotinvoicesRouteImport } from "./routes/money.invoices";
 import { Route as messagesDotnewRouteImport } from "./routes/messages.new";
 import { Route as listsDotlistIdRouteImport } from "./routes/lists.$listId";
+import { Route as discoveryDotleadsRouteImport } from "./routes/discovery.leads";
 import { Route as discoveryDotcampaignsRouteImport } from "./routes/discovery.campaigns";
 import { Route as companyDotweeklyReviewRouteImport } from "./routes/company.weekly-review";
 import { Route as companyDotaccessRouteImport } from "./routes/company.access";
@@ -50,6 +51,8 @@ import { Route as salesDotleadDotformFieldRouteImport } from "./routes/sales.lea
 import { Route as salesDotleadDotprospectIdRouteImport } from "./routes/sales.lead.$prospectId";
 import { Route as moneyDotrevenueDotinvoiceIdRouteImport } from "./routes/money.revenue.$invoiceId";
 import { Route as moneyDotinvoiceDotinvoiceIdRouteImport } from "./routes/money.invoice.$invoiceId";
+import { Route as discoveryDotleadsDotaddRouteImport } from "./routes/discovery.leads.add";
+import { Route as discoveryDotleadsDotidRouteImport } from "./routes/discovery.leads.$id";
 import { Route as companyDotfunctionDotfunctionRouteImport } from "./routes/company.function.$function";
 import { Route as clientsDotrecordDotpartyIdRouteImport } from "./routes/clients.record.$partyId";
 import { Route as asksDotchannelIdDotaskIdRouteImport } from "./routes/asks.$channelId.$askId";
@@ -190,6 +193,11 @@ const listsDotlistIdRoute = listsDotlistIdRouteImport.update({
   path: "/lists/$listId",
   getParentRoute: () => rootRouteImport,
 } as any);
+const discoveryDotleadsRoute = discoveryDotleadsRouteImport.update({
+  id: "/discovery/leads",
+  path: "/discovery/leads",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const discoveryDotcampaignsRoute = discoveryDotcampaignsRouteImport.update({
   id: "/discovery/campaigns",
   path: "/discovery/campaigns",
@@ -292,6 +300,16 @@ const moneyDotinvoiceDotinvoiceIdRoute =
     path: "/money/invoice/$invoiceId",
     getParentRoute: () => rootRouteImport,
   } as any);
+const discoveryDotleadsDotaddRoute = discoveryDotleadsDotaddRouteImport.update({
+  id: "/discovery/leads/add",
+  path: "/discovery/leads/add",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const discoveryDotleadsDotidRoute = discoveryDotleadsDotidRouteImport.update({
+  id: "/discovery/leads/$id",
+  path: "/discovery/leads/$id",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const companyDotfunctionDotfunctionRoute =
   companyDotfunctionDotfunctionRouteImport.update({
     id: "/company/function/$function",
@@ -341,6 +359,7 @@ export interface FileRoutesByFullPath {
   "/company/access": typeof companyDotaccessRoute;
   "/company/weekly-review": typeof companyDotweeklyReviewRoute;
   "/discovery/campaigns": typeof discoveryDotcampaignsRoute;
+  "/discovery/leads": typeof discoveryDotleadsRoute;
   "/lists/$listId": typeof listsDotlistIdRoute;
   "/messages/new": typeof messagesDotnewRoute;
   "/money/invoices": typeof moneyDotinvoicesRoute;
@@ -354,6 +373,8 @@ export interface FileRoutesByFullPath {
   "/asks/$channelId/$askId": typeof asksDotchannelIdDotaskIdRoute;
   "/clients/record/$partyId": typeof clientsDotrecordDotpartyIdRoute;
   "/company/function/$function": typeof companyDotfunctionDotfunctionRoute;
+  "/discovery/leads/$id": typeof discoveryDotleadsDotidRoute;
+  "/discovery/leads/add": typeof discoveryDotleadsDotaddRoute;
   "/money/invoice/$invoiceId": typeof moneyDotinvoiceDotinvoiceIdRoute;
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
@@ -392,6 +413,7 @@ export interface FileRoutesByTo {
   "/company/access": typeof companyDotaccessRoute;
   "/company/weekly-review": typeof companyDotweeklyReviewRoute;
   "/discovery/campaigns": typeof discoveryDotcampaignsRoute;
+  "/discovery/leads": typeof discoveryDotleadsRoute;
   "/lists/$listId": typeof listsDotlistIdRoute;
   "/messages/new": typeof messagesDotnewRoute;
   "/money/invoices": typeof moneyDotinvoicesRoute;
@@ -405,6 +427,8 @@ export interface FileRoutesByTo {
   "/asks/$channelId/$askId": typeof asksDotchannelIdDotaskIdRoute;
   "/clients/record/$partyId": typeof clientsDotrecordDotpartyIdRoute;
   "/company/function/$function": typeof companyDotfunctionDotfunctionRoute;
+  "/discovery/leads/$id": typeof discoveryDotleadsDotidRoute;
+  "/discovery/leads/add": typeof discoveryDotleadsDotaddRoute;
   "/money/invoice/$invoiceId": typeof moneyDotinvoiceDotinvoiceIdRoute;
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
@@ -444,6 +468,7 @@ export interface FileRoutesById {
   "/company/access": typeof companyDotaccessRoute;
   "/company/weekly-review": typeof companyDotweeklyReviewRoute;
   "/discovery/campaigns": typeof discoveryDotcampaignsRoute;
+  "/discovery/leads": typeof discoveryDotleadsRoute;
   "/lists/$listId": typeof listsDotlistIdRoute;
   "/messages/new": typeof messagesDotnewRoute;
   "/money/invoices": typeof moneyDotinvoicesRoute;
@@ -457,6 +482,8 @@ export interface FileRoutesById {
   "/asks/$channelId/$askId": typeof asksDotchannelIdDotaskIdRoute;
   "/clients/record/$partyId": typeof clientsDotrecordDotpartyIdRoute;
   "/company/function/$function": typeof companyDotfunctionDotfunctionRoute;
+  "/discovery/leads/$id": typeof discoveryDotleadsDotidRoute;
+  "/discovery/leads/add": typeof discoveryDotleadsDotaddRoute;
   "/money/invoice/$invoiceId": typeof moneyDotinvoiceDotinvoiceIdRoute;
   "/money/revenue/$invoiceId": typeof moneyDotrevenueDotinvoiceIdRoute;
   "/sales/lead/$prospectId": typeof salesDotleadDotprospectIdRoute;
@@ -497,6 +524,7 @@ export interface FileRouteTypes {
     | "/company/access"
     | "/company/weekly-review"
     | "/discovery/campaigns"
+    | "/discovery/leads"
     | "/lists/$listId"
     | "/messages/new"
     | "/money/invoices"
@@ -510,6 +538,8 @@ export interface FileRouteTypes {
     | "/asks/$channelId/$askId"
     | "/clients/record/$partyId"
     | "/company/function/$function"
+    | "/discovery/leads/$id"
+    | "/discovery/leads/add"
     | "/money/invoice/$invoiceId"
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
@@ -548,6 +578,7 @@ export interface FileRouteTypes {
     | "/company/access"
     | "/company/weekly-review"
     | "/discovery/campaigns"
+    | "/discovery/leads"
     | "/lists/$listId"
     | "/messages/new"
     | "/money/invoices"
@@ -561,6 +592,8 @@ export interface FileRouteTypes {
     | "/asks/$channelId/$askId"
     | "/clients/record/$partyId"
     | "/company/function/$function"
+    | "/discovery/leads/$id"
+    | "/discovery/leads/add"
     | "/money/invoice/$invoiceId"
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
@@ -599,6 +632,7 @@ export interface FileRouteTypes {
     | "/company/access"
     | "/company/weekly-review"
     | "/discovery/campaigns"
+    | "/discovery/leads"
     | "/lists/$listId"
     | "/messages/new"
     | "/money/invoices"
@@ -612,6 +646,8 @@ export interface FileRouteTypes {
     | "/asks/$channelId/$askId"
     | "/clients/record/$partyId"
     | "/company/function/$function"
+    | "/discovery/leads/$id"
+    | "/discovery/leads/add"
     | "/money/invoice/$invoiceId"
     | "/money/revenue/$invoiceId"
     | "/sales/lead/$prospectId"
@@ -651,6 +687,7 @@ export interface RootRouteChildren {
   companyDotaccessRoute: typeof companyDotaccessRoute;
   companyDotweeklyReviewRoute: typeof companyDotweeklyReviewRoute;
   discoveryDotcampaignsRoute: typeof discoveryDotcampaignsRoute;
+  discoveryDotleadsRoute: typeof discoveryDotleadsRoute;
   listsDotlistIdRoute: typeof listsDotlistIdRoute;
   messagesDotnewRoute: typeof messagesDotnewRoute;
   moneyDotinvoicesRoute: typeof moneyDotinvoicesRoute;
@@ -664,6 +701,8 @@ export interface RootRouteChildren {
   asksDotchannelIdDotaskIdRoute: typeof asksDotchannelIdDotaskIdRoute;
   clientsDotrecordDotpartyIdRoute: typeof clientsDotrecordDotpartyIdRoute;
   companyDotfunctionDotfunctionRoute: typeof companyDotfunctionDotfunctionRoute;
+  discoveryDotleadsDotidRoute: typeof discoveryDotleadsDotidRoute;
+  discoveryDotleadsDotaddRoute: typeof discoveryDotleadsDotaddRoute;
   moneyDotinvoiceDotinvoiceIdRoute: typeof moneyDotinvoiceDotinvoiceIdRoute;
   moneyDotrevenueDotinvoiceIdRoute: typeof moneyDotrevenueDotinvoiceIdRoute;
   salesDotleadDotprospectIdRoute: typeof salesDotleadDotprospectIdRoute;
@@ -870,6 +909,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof listsDotlistIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/discovery/leads": {
+      id: "/discovery/leads";
+      path: "/discovery/leads";
+      fullPath: "/discovery/leads";
+      preLoaderRoute: typeof discoveryDotleadsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/discovery/campaigns": {
       id: "/discovery/campaigns";
       path: "/discovery/campaigns";
@@ -996,6 +1042,20 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof moneyDotinvoiceDotinvoiceIdRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/discovery/leads/add": {
+      id: "/discovery/leads/add";
+      path: "/discovery/leads/add";
+      fullPath: "/discovery/leads/add";
+      preLoaderRoute: typeof discoveryDotleadsDotaddRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/discovery/leads/$id": {
+      id: "/discovery/leads/$id";
+      path: "/discovery/leads/$id";
+      fullPath: "/discovery/leads/$id";
+      preLoaderRoute: typeof discoveryDotleadsDotidRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
     "/company/function/$function": {
       id: "/company/function/$function";
       path: "/company/function/$function";
@@ -1051,6 +1111,7 @@ const rootRouteChildren: RootRouteChildren = {
   companyDotaccessRoute: companyDotaccessRoute,
   companyDotweeklyReviewRoute: companyDotweeklyReviewRoute,
   discoveryDotcampaignsRoute: discoveryDotcampaignsRoute,
+  discoveryDotleadsRoute: discoveryDotleadsRoute,
   listsDotlistIdRoute: listsDotlistIdRoute,
   messagesDotnewRoute: messagesDotnewRoute,
   moneyDotinvoicesRoute: moneyDotinvoicesRoute,
@@ -1064,6 +1125,8 @@ const rootRouteChildren: RootRouteChildren = {
   asksDotchannelIdDotaskIdRoute: asksDotchannelIdDotaskIdRoute,
   clientsDotrecordDotpartyIdRoute: clientsDotrecordDotpartyIdRoute,
   companyDotfunctionDotfunctionRoute: companyDotfunctionDotfunctionRoute,
+  discoveryDotleadsDotidRoute: discoveryDotleadsDotidRoute,
+  discoveryDotleadsDotaddRoute: discoveryDotleadsDotaddRoute,
   moneyDotinvoiceDotinvoiceIdRoute: moneyDotinvoiceDotinvoiceIdRoute,
   moneyDotrevenueDotinvoiceIdRoute: moneyDotrevenueDotinvoiceIdRoute,
   salesDotleadDotprospectIdRoute: salesDotleadDotprospectIdRoute,

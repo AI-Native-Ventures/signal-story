@@ -114,9 +114,12 @@ test("timeline_order: a day is read in Johannesburg time, not UTC", async () => 
 
 test("mark_lost_confirms: opens a confirm with the vm's reasons and calls onMarkLost(reason) once", async () => {
   const calls = [];
-  const { getByRole, queryByRole, within, fireEvent } = await mount(fixture(), {
-    onMarkLost: (reason) => calls.push(reason),
-  });
+  const { getByRole, queryByRole, within, fireEvent, act } = await mount(
+    fixture(),
+    {
+      onMarkLost: (reason) => calls.push(reason),
+    },
+  );
   assert.equal(queryByRole("dialog"), null);
   fireEvent.click(getByRole("button", { name: "Mark as lost" }));
   const dialog = getByRole("dialog");
@@ -133,7 +136,28 @@ test("mark_lost_confirms: opens a confirm with the vm's reasons and calls onMark
   fireEvent.click(confirm);
   fireEvent.click(confirm);
   assert.deepEqual(calls, ["Too expensive"]);
+  // The confirm closes once the answer lands (a rejection would keep it open instead). Flushed with act: the
+  // close lands in a microtask after the click, which waitFor does not observe in this harness.
+  await act(async () => {});
   assert.equal(queryByRole("dialog"), null);
+});
+
+test("mark_lost_confirms: a rejected onMarkLost keeps the confirm open with the reason shown", async () => {
+  const { getByRole, within, fireEvent, waitFor } = await mount(fixture(), {
+    onMarkLost: async () => {
+      throw new Error("Your role cannot mark leads as lost.");
+    },
+  });
+  fireEvent.click(getByRole("button", { name: "Mark as lost" }));
+  const dialog = getByRole("dialog");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Too expensive" }),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Mark as lost" }));
+  await waitFor(() =>
+    assert.ok(within(dialog).getByRole("alert")),
+  );
+  assert.ok(dialog.textContent.includes("Your role cannot mark leads as lost."));
 });
 
 test("mark_lost_confirms: Cancel closes without calling", async () => {

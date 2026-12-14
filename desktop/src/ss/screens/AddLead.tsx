@@ -161,6 +161,11 @@ export function AddLeadScreen({
             />
           ))}
         </div>
+        {vm.error ? (
+          <div role="alert" style={NOTICE}>
+            <span>{vm.error}</span>
+          </div>
+        ) : null}
         {duplicate ? (
           <div role="status" style={NOTICE}>
             <span>{t("addLead.duplicate.notice")}</span>

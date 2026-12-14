@@ -1,5 +1,12 @@
-/** How the account is doing, as the connection pages show it. The relay's `healthy` is "connected" here; `not_connected` has no page. */
-export type ConnDetailStatus = "connected" | "checking" | "needs_attention";
+/**
+ * How the account is doing, as the connection pages show it. The relay's `healthy` is "connected" here. Only a key-only
+ * connect sheet (ConnKey) is ever drawn `not_connected`: the other pages have nothing to show before the account is linked.
+ */
+export type ConnDetailStatus =
+  | "connected"
+  | "checking"
+  | "needs_attention"
+  | "not_connected";
 
 /** One figure in the row under the title. The words are already in the page's language. */
 export type ConnTile = {

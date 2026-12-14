@@ -1,0 +1,25 @@
+{
+  "name": "ss_posts_ready_fr",
+  "language": "fr",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Bonjour {{1}}. Vos publications pour {{2}} sont prêtes. Venez les voir.",
+      "example": {
+        "body_text": [["Thabo", "Kasi Coals"]]
+      }
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Voir mes publications",
+          "url": "https://my.signalstory.co.za/n/{{1}}",
+          "example": ["https://my.signalstory.co.za/n/k3Xp9Qe2"]
+        }
+      ]
+    }
+  ]
+}

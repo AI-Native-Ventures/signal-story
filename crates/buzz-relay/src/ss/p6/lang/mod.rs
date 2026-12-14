@@ -101,6 +101,9 @@ pub fn routes(pool: PgPool) -> Router {
 }
 
 #[cfg(test)]
+mod templates_fr_tests;
+
+#[cfg(test)]
 mod tests {
     use super::source::FakeLanguageSource;
     use super::*;
