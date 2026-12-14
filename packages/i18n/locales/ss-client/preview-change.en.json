@@ -1,0 +1,22 @@
+{
+  "title": "Change something",
+  "intro": "Tell us what to fix. Still nothing to pay.",
+  "kindLabel": "What should change?",
+  "kinds": {
+    "website": "The website",
+    "posts": "The posts",
+    "details": "My business details"
+  },
+  "textLabel": "Tell us in your own words",
+  "textPlaceholder": "For example: use my own photos, change the prices",
+  "textTooLong": "Please keep it to {max} characters or fewer.",
+  "addPhotos": "Add photos",
+  "photos": {
+    "count": "{count} photos added",
+    "countOne": "{count} photo added",
+    "clear": "Remove photos",
+    "tooMany": "You can add up to {max} photos."
+  },
+  "note": "We update your preview and message you when it is ready.",
+  "send": "Send"
+}

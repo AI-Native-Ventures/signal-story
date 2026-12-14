@@ -1,0 +1,28 @@
+{
+  "title": "Start your plan",
+  "rows": {
+    "plan": "Plan",
+    "today": "Today, for {period}",
+    "then": "Then on the {day} of each month",
+    "number": "Your number"
+  },
+  "methodLabel": "How do you want to pay?",
+  "methods": {
+    "card": {
+      "title": "Bank card",
+      "detail": "Pay now with your card"
+    },
+    "debitOrder": {
+      "title": "Debit order",
+      "detail": "From your bank account each month"
+    }
+  },
+  "terms": {
+    "before": "I agree to the ",
+    "link": "terms and privacy notice",
+    "after": "."
+  },
+  "whatsapp": "Tell me on WhatsApp when there is something new.",
+  "pay": "Pay {amount}",
+  "secure": "Secure payment by PayFast. Cancel anytime."
+}

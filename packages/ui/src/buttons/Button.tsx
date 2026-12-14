@@ -26,7 +26,13 @@ export type ButtonSize =
  * primary: accent fill, ink text. secondary: white, ink border. quiet: white, hairline border.
  * ghost: text only, underlined. dangerText: ghost in the danger colour. onDark: white outline on the dark bar.
  */
-export type ButtonVariant = "primary" | "secondary" | "quiet" | "ghost" | "dangerText" | "onDark";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "quiet"
+  | "ghost"
+  | "dangerText"
+  | "onDark";
 
 /** The geometry key: a size, or `phone-56-pair` for phone-56 in the secondary variant (the pair secondary). */
 type Geometry = ButtonSize | "phone-56-pair";
@@ -34,9 +40,20 @@ const geometryOf = (size: ButtonSize, variant: ButtonVariant): Geometry =>
   size === "phone-56" && variant === "secondary" ? "phone-56-pair" : size;
 
 /** Geometries whose width follows the label, so the loading look pins them to the box they had. */
-const AUTO_WIDTH: ReadonlySet<Geometry> = new Set(["admin-40", "admin-36", "admin-34", "phone-44", "phone-56-pair"]);
+const AUTO_WIDTH: ReadonlySet<Geometry> = new Set([
+  "admin-40",
+  "admin-36",
+  "admin-34",
+  "phone-44",
+  "phone-56-pair",
+]);
 /** Geometries where the ring replaces the label (the label stays for screen readers). The others show the ring before it. */
-const RING_REPLACES_LABEL: ReadonlySet<Geometry> = new Set(["admin-36", "admin-34", "phone-44", "phone-56-pair"]);
+const RING_REPLACES_LABEL: ReadonlySet<Geometry> = new Set([
+  "admin-36",
+  "admin-34",
+  "phone-44",
+  "phone-56-pair",
+]);
 
 const ICON_PX: Record<Geometry, number> = {
   "admin-40": 16,
@@ -72,6 +89,11 @@ export type ButtonProps = {
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Renders a link (`<a>`) that looks like the button. Dropped while disabled, so the link cannot be followed. */
   href?: string;
+  /**
+   * With `href`: opens the link in a new tab and keeps the new page from reaching this one (`target="_blank"` and
+   * `rel="noopener noreferrer"`), for a page that is not ours, such as the owner's new website. Ignored without `href`.
+   */
+  newTab?: boolean;
   type?: "button" | "submit";
   /** Story only: draws hover, pressed or focus without the pointer or keyboard. */
   previewState?: PreviewState;
@@ -88,16 +110,22 @@ export function Button({
   fullWidth = false,
   onClick,
   href,
+  newTab = false,
   type = "button",
   previewState,
   children,
 }: ButtonProps) {
-  const { ref, pinned } = useLoadingBox<HTMLButtonElement & HTMLAnchorElement>(loading);
+  const { ref, pinned } = useLoadingBox<HTMLButtonElement & HTMLAnchorElement>(
+    loading,
+  );
   const soft = softDisabled && !disabled;
   const blocked = disabled || soft || loading;
   const geometry = geometryOf(size, variant);
   const hideLabel = loading && RING_REPLACES_LABEL.has(geometry);
-  const pin = pinned && AUTO_WIDTH.has(geometry) ? { width: pinned.width, height: pinned.height } : undefined;
+  const pin =
+    pinned && AUTO_WIDTH.has(geometry)
+      ? { width: pinned.width, height: pinned.height }
+      : undefined;
 
   const common = {
     ref,
@@ -119,14 +147,32 @@ export function Button({
 
   const content = (
     <>
-      {loading ? <Spinner /> : icon ? <Icon name={icon} size={ICON_PX[geometry]} /> : null}
-      <span className={hideLabel ? "ss-button__label ss-button__label--hidden" : "ss-button__label"}>{children}</span>
+      {loading ? (
+        <Spinner />
+      ) : icon ? (
+        <Icon name={icon} size={ICON_PX[geometry]} />
+      ) : null}
+      <span
+        className={
+          hideLabel
+            ? "ss-button__label ss-button__label--hidden"
+            : "ss-button__label"
+        }
+      >
+        {children}
+      </span>
     </>
   );
 
   if (href !== undefined) {
     return (
-      <a {...common} {...linkProps({ href, disabled, blocked, onClick })}>
+      <a
+        {...common}
+        {...linkProps({ href, disabled, blocked, onClick })}
+        {...(newTab && !disabled
+          ? { target: "_blank", rel: "noopener noreferrer" }
+          : {})}
+      >
         {content}
       </a>
     );

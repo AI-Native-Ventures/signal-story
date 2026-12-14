@@ -1,0 +1,27 @@
+{
+  "businessName": "Kasi Coals",
+  "backHref": "/pay/plans",
+  "termsHref": "/terms",
+  "planName": "Website and 3 posts a week",
+  "todayPeriod": "8 to 25 December",
+  "todayAmount": "R300",
+  "thenDay": "25th",
+  "thenAmount": "R500",
+  "phone": "082 555 0142",
+  "methods": ["card", "debit_order"],
+  "method": "card",
+  "termsAccepted": true,
+  "whatsapp": true,
+  "form": {
+    "action": "https://sandbox.payfast.example.test/eng/process",
+    "fields": [
+      { "name": "merchant_id", "value": "test-merchant-id" },
+      { "name": "merchant_key", "value": "test-merchant-key" },
+      { "name": "m_payment_id", "value": "SS-TEST-0001" },
+      { "name": "amount", "value": "300.00" },
+      { "name": "item_name", "value": "Website and 3 posts a week" },
+      { "name": "signature", "value": "00000000000000000000000000000000" }
+    ]
+  },
+  "paying": false
+}

@@ -1,0 +1,16 @@
+{
+  "title": "Your first week of posts",
+  "lede": "{count} posts made for {name}. Free with either plan.",
+  "ledeOne": "{count} post made for {name}. Free with either plan.",
+  "ledeNone": "Your posts for {name} are not ready yet. Free with either plan.",
+  "postAlt": "Post {n}: {title}",
+  "listLabel": "Your first week of posts",
+  "more": {
+    "title": "New posts every week",
+    "detail": "Ready for you to post. Or we post for you."
+  },
+  "empty": {
+    "title": "Your posts are on their way",
+    "detail": "We are making them now. We message you when they are ready."
+  }
+}

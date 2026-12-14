@@ -1,0 +1,34 @@
+{
+  "title": "Thank you. You're in.",
+  "lede": "We got your {amount}. Here is what happens next.",
+  "waiting": {
+    "title": "Thank you. One moment.",
+    "lede": "We are waiting for the bank to tell us your payment went through."
+  },
+  "steps": {
+    "received": {
+      "title": "Payment received",
+      "detail": "Your receipt is on WhatsApp."
+    },
+    "confirming": {
+      "title": "Confirming your payment",
+      "detail": "This usually takes a minute."
+    },
+    "live": {
+      "title": "Your website goes live",
+      "detail": "Today. We message you when it is up."
+    },
+    "address": {
+      "title": "Your website address",
+      "detail": "Tell us if you already have one."
+    },
+    "posts": {
+      "title": "Your first posts",
+      "detail": "Ready in your portal this week."
+    }
+  },
+  "list": "What happens next",
+  "note": "Next time you come back, we send a code to your WhatsApp to sign you in.",
+  "setup": "Set up my website address",
+  "later": "Do this later"
+}

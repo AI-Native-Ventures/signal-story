@@ -1,0 +1,12 @@
+{
+  "businessName": "Kasi Coals",
+  "backHref": "/preview",
+  "plans": [
+    { "id": "plan1", "price": "R500" },
+    { "id": "plan2", "price": "R1,500" }
+  ],
+  "postingPrice": "R500",
+  "plan": "plan1",
+  "withPosting": false,
+  "continuing": false
+}

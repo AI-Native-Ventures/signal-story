@@ -1,0 +1,26 @@
+{
+  "title": "Pick your plan",
+  "month": "a month",
+  "plan1": {
+    "title": "Website and 3 posts a week",
+    "features": {
+      "site": "Your new website, kept online",
+      "posts": "3 posts a week, ready to post",
+      "changes": "Small changes any time"
+    }
+  },
+  "plan2": {
+    "title": "Website, daily posts and a rebrand",
+    "features": {
+      "base": "Everything in the {price} plan",
+      "daily": "A post every day",
+      "brand": "New logo and brand look"
+    }
+  },
+  "posting": {
+    "title": "Too busy? We post for you",
+    "detail": "{price} a month more"
+  },
+  "continue": "Continue",
+  "fine": "No setup fee. Cancel anytime."
+}

@@ -8,6 +8,14 @@ import type { ScreenLoader } from "../../../tools/pixel/ss-harness.tsx";
 
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 export const SCREENS: Record<string, ScreenLoader> = {
+  "client/Domain": () => import("../src/screens/Domain.tsx").then((m) => m.DomainScreen),
+  "client/NotForMe": () => import("../src/screens/NotForMe.tsx").then((m) => m.NotForMeScreen),
+  "client/Paid": () => import("../src/screens/Paid.tsx").then((m) => m.PaidScreen),
+  "client/Pay": () => import("../src/screens/Pay.tsx").then((m) => m.PayScreen),
+  "client/Plans": () => import("../src/screens/Plans.tsx").then((m) => m.PlansScreen),
+  "client/Posts": () => import("../src/screens/Posts.tsx").then((m) => m.PostsScreen),
+  "client/Preview": () => import("../src/screens/Preview.tsx").then((m) => m.PreviewScreen),
+  "client/PreviewChange": () => import("../src/screens/PreviewChange.tsx").then((m) => m.PreviewChangeScreen),
   "client/Terms": () => import("../src/screens/Terms.tsx").then((m) => m.TermsScreen),
 };
 
@@ -15,4 +23,5 @@ export const SCREENS: Record<string, ScreenLoader> = {
  * Only for a board whose screen is not the first `body > div`: the board element the screen draws, as a selector
  * (and `nth` when several match). Most screens need no entry.
  */
-export const REF_SELECTORS: Record<string, { selector: string; nth?: number }> = {};
+export const REF_SELECTORS: Record<string, { selector: string; nth?: number }> =
+  {};
