@@ -1,0 +1,50 @@
+{
+  "business": "Kasi Coals",
+  "monthLabel": "December 2026",
+  "olderHref": "/posts/weeks/2026-11",
+  "newerHref": null,
+  "monthsHref": "/posts/months",
+  "backHref": "/posts",
+  "weeks": [
+    {
+      "id": "2026-12-08",
+      "number": 2,
+      "kind": "this",
+      "href": "/posts/week/2026-12-08",
+      "postCount": 3,
+      "thumbs": [
+        "/ui-refs/fixtures/images/sample-post-1.webp",
+        "/ui-refs/fixtures/images/sample-post-2.webp",
+        "/ui-refs/fixtures/images/sample-post-4.webp"
+      ]
+    },
+    {
+      "id": "2026-12-01",
+      "number": 1,
+      "kind": "past",
+      "href": "/posts/week/2026-12-01",
+      "postCount": 3,
+      "thumbs": [
+        "/ui-refs/fixtures/images/sample-post-3.webp",
+        "/ui-refs/fixtures/images/sample-post-5.webp",
+        "/ui-refs/fixtures/images/sample-post-6.webp"
+      ]
+    },
+    {
+      "id": "2026-12-15",
+      "number": 3,
+      "kind": "next",
+      "href": null,
+      "postCount": 0,
+      "thumbs": []
+    },
+    {
+      "id": "2026-12-22",
+      "number": 4,
+      "kind": "later",
+      "href": null,
+      "postCount": 0,
+      "thumbs": []
+    }
+  ]
+}

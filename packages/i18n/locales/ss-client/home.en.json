@@ -1,0 +1,42 @@
+{
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  },
+  "live": {
+    "title": "Your website is live",
+    "open": "Open my website"
+  },
+  "failed": {
+    "title": "Your payment didn't go through",
+    "retry": "Your website is still up. We try your card again in {days} days.",
+    "retryOne": "Your website is still up. We try your card again in {days} day.",
+    "retryNone": "Your website is still up. We try your card again soon.",
+    "fix": "Fix my payment"
+  },
+  "paused": {
+    "title": "Your website is paused",
+    "text": "Visitors can't see it right now. Pay and it is back on in minutes.",
+    "pay": "Pay {amount} and switch it on"
+  },
+  "rows": {
+    "posts": "This week's posts",
+    "newPosts": "{count} new posts are ready",
+    "newPostsOne": "{count} new post is ready",
+    "newPostsNone": "No new posts yet",
+    "details": "My business details",
+    "detailsCaption": "Hours, address, phone, prices",
+    "brand": "My brand",
+    "brandCaption": "Logo, colours and files",
+    "change": "Ask for a change",
+    "changeCaption": "Wording, photos, anything else",
+    "refer": "Tell a friend",
+    "referCaption": "Earn 30% of their first month",
+    "talk": "Talk to us",
+    "newMessages": "{count} new messages",
+    "newMessagesOne": "{count} new message",
+    "newMessagesNone": "No new messages"
+  }
+}

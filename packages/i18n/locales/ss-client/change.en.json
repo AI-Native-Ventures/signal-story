@@ -1,0 +1,20 @@
+{
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  },
+  "title": "Ask for a change",
+  "what": "What should change?",
+  "topics": {
+    "wording_prices": "Wording or prices",
+    "photos": "Photos",
+    "hours_contact": "Opening hours or contact details",
+    "other": "Something else"
+  },
+  "bodyLabel": "Tell us in your own words",
+  "bodyPlaceholder": "For example: the solo plate is now R105",
+  "send": "Send",
+  "sendFailed": "We could not send that. Try again."
+}

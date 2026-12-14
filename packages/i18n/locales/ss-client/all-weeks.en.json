@@ -1,0 +1,22 @@
+{
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  },
+  "title": "Your posts",
+  "sub": "Each month starts again at week 1.",
+  "stepper": {
+    "older": "Older month",
+    "newer": "Newer month",
+    "pick": "Pick a month"
+  },
+  "week": "Week {number}",
+  "thisWeek": "This week. {count} posts",
+  "thisWeekOne": "This week. {count} post",
+  "past": "{count} posts",
+  "pastOne": "{count} post",
+  "next": "Ready on Monday",
+  "later": "Ready the Monday after"
+}

@@ -1,0 +1,9 @@
+{
+  "state": "failed",
+  "business": "Kasi Coals",
+  "address": "kasicoals.co.za",
+  "dueCents": 50000,
+  "nextRetryInDays": 3,
+  "newPosts": 3,
+  "newMessages": 1
+}
