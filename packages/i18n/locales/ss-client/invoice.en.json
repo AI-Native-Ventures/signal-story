@@ -1,0 +1,14 @@
+{
+  "title": "Invoice",
+  "paid": "Paid",
+  "sender": "From",
+  "companyNumber": "Company number",
+  "recipient": "To",
+  "date": "Invoice date",
+  "period": "{from} to {to}",
+  "total": "Total",
+  "paidOn": "Paid on",
+  "paidWith": "Paid with",
+  "savePdf": "Save as PDF",
+  "sendWhatsApp": "Send to WhatsApp"
+}

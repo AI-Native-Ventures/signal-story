@@ -1,0 +1,20 @@
+{
+  "title": "Get your free preview",
+  "card": {
+    "title": "You already have a preview",
+    "textNamed": "This WhatsApp number was used for {name} on {date}. We only make one free preview for each number and email.",
+    "textDate": "This WhatsApp number was used on {date}. We only make one free preview for each number and email.",
+    "resend": "Send me my preview link again"
+  },
+  "fields": {
+    "businessName": "Business name",
+    "phone": "Your WhatsApp number",
+    "email": "Your email"
+  },
+  "problem": {
+    "phone": "Already used for a preview",
+    "email": "Check this email address. It looks unfinished."
+  },
+  "send": "Send my two codes",
+  "different": "It is a different business. Talk to us"
+}

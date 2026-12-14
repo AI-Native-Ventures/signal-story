@@ -1,0 +1,17 @@
+{
+  "title": "Invoices and receipts",
+  "intro": "One for every payment. Open, save or send any of them.",
+  "next": "Next payment",
+  "amount": "Amount",
+  "row": "{amount}. Invoice and receipt",
+  "paid": "Paid",
+  "empty": "No invoices yet. Your first one comes with your first payment.",
+  "loadMore": "Load more",
+  "changeDetails": "Change the business details on my invoices",
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  }
+}

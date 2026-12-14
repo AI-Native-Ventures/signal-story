@@ -1,0 +1,21 @@
+{
+  "businessName": "Kasi Coals",
+  "backHref": "/payments",
+  "number": "INV-0003",
+  "from": "Signal Story",
+  "companyNumber": "[COMPANY NUMBER]",
+  "to": "Kasi Coals",
+  "date": "25 November 2026",
+  "lines": [
+    {
+      "id": "plan",
+      "description": "Website and 3 posts a week",
+      "amount": "R500.00",
+      "period": { "from": "26 November", "to": "25 December" }
+    }
+  ],
+  "total": "R500.00",
+  "paidOn": "25 November 2026",
+  "paidWith": "Card ending 4821",
+  "pdfUrl": "/invoices/inv-3.pdf"
+}

@@ -1,0 +1,31 @@
+{
+  "title": "We're building your preview.",
+  "intro": "You can close this page. We message you when it is ready.",
+  "steps": {
+    "label": "What happens next",
+    "confirmed": {
+      "title": "Number and email confirmed",
+      "text": "{name}, {area}."
+    },
+    "designing": {
+      "title": "Designing your website and {posts} posts",
+      "titleOne": "Designing your website and 1 post",
+      "text": "Made for your business."
+    },
+    "arrives": {
+      "title": "Your link arrives on WhatsApp",
+      "text": "On {phone}. One tap, no password."
+    }
+  },
+  "free": "Nothing to pay until you have seen it and you are happy.",
+  "seeMessage": "See the message you will get",
+  "change": "Wrong number? Change it",
+  "mock": {
+    "sheetTitle": "The message you will get",
+    "name": "Signal Story",
+    "status": "Business account",
+    "alternative": "A WhatsApp message from Signal Story with a link to your free preview.",
+    "text": "Your free website preview is ready. Tap the link to see it.",
+    "action": "See my preview"
+  }
+}

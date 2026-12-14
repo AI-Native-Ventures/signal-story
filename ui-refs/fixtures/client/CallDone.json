@@ -1,0 +1,10 @@
+{
+  "businessName": "Kasi Coals",
+  "backHref": "/preview",
+  "messages": [
+    { "id": "m1", "from": "me", "text": "Can I pay R400 a month instead of R500?" },
+    { "id": "m2", "from": "agent", "text": "That is not something I can decide. I have passed it to a person at Signal Story." }
+  ],
+  "handedOff": { "firstName": "Lerato" },
+  "websiteHref": "/preview"
+}
