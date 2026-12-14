@@ -1,0 +1,25 @@
+{
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  },
+  "title": "Send us photos",
+  "sub": "New work, specials, your team. We use them in your posts.",
+  "take": "Take a photo",
+  "choose": "Choose photos",
+  "noteLabel": "Anything special this month?",
+  "notePlaceholder": "A special, an event, a new price",
+  "send": "Send",
+  "hint": "You can also send photos to us on WhatsApp, any time.",
+  "ready": "{count} photos ready to send",
+  "readyOne": "{count} photo ready to send",
+  "remove": "Remove them",
+  "problem": {
+    "too_many": "You can send up to {max} photos at once.",
+    "too_big": "Each photo must be at most {mb} MB.",
+    "not_a_photo": "We can only use JPEG, PNG or HEIC photos."
+  },
+  "sendFailed": "We could not send that. Try again."
+}

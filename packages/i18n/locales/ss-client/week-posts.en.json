@@ -1,0 +1,35 @@
+{
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  },
+  "title": "Your posts",
+  "sub": {
+    "thisWeek": "Save the picture, copy the text, then post.",
+    "olderWeek": "Older posts stay here. Save or copy them any time."
+  },
+  "stepper": {
+    "older": "Older week",
+    "newer": "Newer week",
+    "allMonths": "All months"
+  },
+  "days": {
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday",
+    "sunday": "Sunday"
+  },
+  "postOn": "Post on {day}",
+  "save": "Save",
+  "copy": "Copy text",
+  "teaser": "Too busy? We post for you for {price} a month",
+  "saved": "Picture saved",
+  "copied": "Text copied",
+  "saveFailed": "We could not save that picture. Try again.",
+  "copyFailed": "We could not copy the text. Try again."
+}

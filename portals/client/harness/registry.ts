@@ -8,7 +8,18 @@ import type { ScreenLoader } from "../../../tools/pixel/ss-harness.tsx";
 
 // biome-ignore format: one line per screen, so two workers adding a screen rarely touch the same line
 export const SCREENS: Record<string, ScreenLoader> = {
+  "client/AllWeeks": () => import("../src/screens/AllWeeks.tsx").then((m) => m.AllWeeksScreen),
+  "client/Approve": () => import("../src/screens/Approve.tsx").then((m) => m.ApproveScreen),
+  "client/Change": () => import("../src/screens/Change.tsx").then((m) => m.ChangeScreen),
+  "client/Home": () => import("../src/screens/Home.tsx").then((m) => m.HomeScreen),
+  "client/HomeFailed": () => import("../src/screens/Home.tsx").then((m) => m.HomeScreen),
+  "client/HomePaused": () => import("../src/screens/Home.tsx").then((m) => m.HomeScreen),
+  "client/LastWeek": () => import("../src/screens/WeekPosts.tsx").then((m) => m.WeekPostsScreen),
+  "client/Months": () => import("../src/screens/Months.tsx").then((m) => m.MonthsScreen),
+  "client/Photos": () => import("../src/screens/Photos.tsx").then((m) => m.PhotosScreen),
+  "client/PostSettings": () => import("../src/screens/PostSettings.tsx").then((m) => m.PostSettingsScreen),
   "client/Terms": () => import("../src/screens/Terms.tsx").then((m) => m.TermsScreen),
+  "client/WeekPosts": () => import("../src/screens/WeekPosts.tsx").then((m) => m.WeekPostsScreen),
 };
 
 /**

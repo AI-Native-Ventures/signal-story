@@ -1,0 +1,29 @@
+{
+  "tabs": {
+    "home": "Home",
+    "posts": "Posts",
+    "photos": "Photos",
+    "plan": "My plan"
+  },
+  "title": "Check your posts",
+  "sub": "We post these for you this week. Say nothing and they go out on the day.",
+  "stepper": {
+    "older": "Older week",
+    "newer": "Newer week",
+    "allMonths": "All months"
+  },
+  "days": {
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday",
+    "sunday": "Sunday"
+  },
+  "goesOut": "Goes out {day}, {time}",
+  "answered": "You said it looks good",
+  "ok": "Looks good",
+  "fix": "Fix this",
+  "footer": "Want to OK every post first? Change this"
+}

@@ -1,0 +1,37 @@
+{
+  "business": "Kasi Coals",
+  "label": "December, week 2",
+  "olderHref": "/posts/week/2026-12-01",
+  "newerHref": null,
+  "allMonthsHref": "/posts/weeks/2026-12",
+  "settingsHref": "/posts/settings",
+  "posts": [
+    {
+      "id": "p1",
+      "day": "monday",
+      "time": "10:00",
+      "text": "The coals are on. Pick your meat and we braai it.",
+      "imageUrl": "/ui-refs/fixtures/images/sample-post-1.webp",
+      "imageAlt": "The coals are on",
+      "answer": "ok"
+    },
+    {
+      "id": "p2",
+      "day": "wednesday",
+      "time": "12:00",
+      "text": "Friday plans, sorted. The sharing platter feeds two.",
+      "imageUrl": "/ui-refs/fixtures/images/sample-post-2.webp",
+      "imageAlt": "Sharing platter",
+      "answer": null
+    },
+    {
+      "id": "p3",
+      "day": "friday",
+      "time": "10:00",
+      "text": "Sunday at Kasi Coals: the DJ starts at 14:00.",
+      "imageUrl": "/ui-refs/fixtures/images/sample-post-4.webp",
+      "imageAlt": "DJ from 14:00",
+      "answer": null
+    }
+  ]
+}

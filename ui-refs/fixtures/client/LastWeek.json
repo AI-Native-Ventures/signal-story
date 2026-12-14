@@ -1,0 +1,32 @@
+{
+  "business": "Kasi Coals",
+  "label": "December, week 1",
+  "thisWeek": false,
+  "olderHref": null,
+  "newerHref": "/posts/week/2026-12-08",
+  "allMonthsHref": "/posts/weeks/2026-12",
+  "wePostCents": 50000,
+  "posts": [
+    {
+      "id": "p4",
+      "day": "monday",
+      "text": "Pick it, we braai it. All prices are per kg.",
+      "imageUrl": "/ui-refs/fixtures/images/sample-post-3.webp",
+      "imageAlt": "Butchery prices"
+    },
+    {
+      "id": "p5",
+      "day": "wednesday",
+      "text": "New here? It's simple. Choose, braai, eat.",
+      "imageUrl": "/ui-refs/fixtures/images/sample-post-5.webp",
+      "imageAlt": "Choose. Braai. Eat."
+    },
+    {
+      "id": "p6",
+      "day": "friday",
+      "text": "We light the fires early, so the coals are ready.",
+      "imageUrl": "/ui-refs/fixtures/images/sample-post-6.webp",
+      "imageAlt": "Coals ready by 10:30"
+    }
+  ]
+}

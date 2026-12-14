@@ -1,0 +1,14 @@
+{
+  "title": "How we post for you",
+  "sub": "Choose what happens when a post is ready.",
+  "onTheDay": {
+    "title": "Post on the day",
+    "detail": "Unless I tap Fix this first"
+  },
+  "waitForOk": {
+    "title": "Wait for my OK",
+    "detail": "Nothing goes out until I tap Looks good"
+  },
+  "note": "If you choose Wait for my OK and don't answer, the post waits. We remind you on WhatsApp.",
+  "save": "Save"
+}
