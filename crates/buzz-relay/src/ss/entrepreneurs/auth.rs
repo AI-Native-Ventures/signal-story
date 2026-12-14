@@ -436,8 +436,13 @@ impl TeamAuth {
         hex::encode(self.cell_hash(cell))
     }
 
+    /// The team site's own address (`https://<host>`), for the links the portal sends people to.
+    pub(crate) fn site_origin(&self) -> &str {
+        self.origins.first().map_or("", String::as_str)
+    }
+
     /// Whether `headers` carry the team site's `Origin`.
-    fn origin_ok(&self, headers: &HeaderMap) -> bool {
+    pub(crate) fn origin_ok(&self, headers: &HeaderMap) -> bool {
         headers
             .get(header::ORIGIN)
             .and_then(|v| v.to_str().ok())
@@ -507,7 +512,7 @@ impl TeamAuth {
     }
 
     /// Check `code` for `cell` and spend it when right.
-    async fn check_code(&self, cell: &str, code: &str) -> Result<Checked, ()> {
+    pub(crate) async fn check_code(&self, cell: &str, code: &str) -> Result<Checked, ()> {
         let mut conn = self.redis.get().await.map_err(|_| ())?;
         let outcome: i64 = redis::cmd("EVAL")
             .arg(CHECK_SCRIPT)
@@ -598,7 +603,7 @@ async fn raise_alert(
 
 /// Run `work` after the answer has gone (a spawned task), or before it in tests
 /// ([`Delivery::Inline`]), so the answer's timing is the same whatever the work.
-async fn after_answer(
+pub(crate) async fn after_answer(
     team: &TeamAuth,
     work: impl std::future::Future<Output = ()> + Send + 'static,
 ) {
@@ -611,7 +616,7 @@ async fn after_answer(
 }
 
 /// The honest refusal of a capped number (Ruling R158): the same for every well-formed number.
-fn capped_refusal() -> Response {
+pub(crate) fn capped_refusal() -> Response {
     error_response(StatusCode::TOO_MANY_REQUESTS, CAPPED_CODE, CAPPED_MESSAGE)
 }
 
@@ -628,7 +633,7 @@ async fn person_on_file(pool: &PgPool, cell: &str) -> Result<Option<Uuid>, sqlx:
 /// nothing, in Redis or in the database. Logged once per window (by a short keyed tag, never the
 /// number). If the alert cannot be written the once-per-window flag is dropped, so the next
 /// refusal tries again. Runs after the answer ([`after_answer`]).
-async fn note_capped(
+pub(crate) async fn note_capped(
     state: EntrepreneurState,
     team: Arc<TeamAuth>,
     cell: String,
@@ -877,7 +882,7 @@ fn is_mutation(method: &Method) -> bool {
 }
 
 /// The extractor of the shared [`TeamAuth`] (503 when the phase was mounted without one).
-struct Team(Arc<TeamAuth>);
+pub(crate) struct Team(pub(crate) Arc<TeamAuth>);
 
 impl<S: Send + Sync> FromRequestParts<S> for Team {
     type Rejection = TeamError;
@@ -1024,7 +1029,7 @@ async fn no_store(mut response: Response) -> Response {
     response
 }
 
-fn wrong_code() -> Response {
+pub(crate) fn wrong_code() -> Response {
     error_response(
         StatusCode::UNAUTHORIZED,
         "wrong_code",
@@ -1051,7 +1056,7 @@ struct CodeRequest {
     cell: String,
 }
 
-fn code_accepted() -> Response {
+pub(crate) fn code_accepted() -> Response {
     (
         StatusCode::ACCEPTED,
         Json(json!({"status": "code_requested", "retryAfterSeconds": RESEND_GAP_SECS})),
@@ -1081,43 +1086,68 @@ async fn request_code(
     let cell = normalized
         .clone()
         .unwrap_or_else(|| raw.trim().chars().take(64).collect());
+    if let Err(refusal) = code_limits(&team, ip, &cell).await {
+        return refusal;
+    }
+    deliver_code(&state, &team, &cell, normalized.as_deref()).await
+}
 
+/// The limits every code request passes before anything is made or sent: the address limit (looked
+/// at first, without counting), the 30 second gap, the codes an hour per number and the codes an
+/// hour per address. `Err` holds the answer to send. Shared by `/auth/code`, the apply route and the
+/// agreement code, so one number cannot be asked for more codes by changing the road it asks on.
+pub(crate) async fn code_limits(
+    team: &TeamAuth,
+    ip: std::net::IpAddr,
+    cell: &str,
+) -> Result<(), Response> {
     // 1. Look at the address limit first (without counting), so a flood of different numbers
     //    cannot fill Redis with gap keys.
     match team.peek(&team.ip_hour_key(ip), 3600).await {
-        Ok((count, left)) if count >= CODES_PER_IP_HOUR => return limited(left),
+        Ok((count, left)) if count >= CODES_PER_IP_HOUR => return Err(limited(left)),
         Ok(_) => {}
-        Err(()) => return unavailable(),
+        Err(()) => return Err(unavailable()),
     }
     // 2. One code per number per 30 seconds: SET NX on a short key. A refused request is not a
     //    code, so it does not count against the address.
-    match team.set_once(&team.gap_key(&cell), RESEND_GAP_SECS).await {
+    match team.set_once(&team.gap_key(cell), RESEND_GAP_SECS).await {
         Ok(true) => {}
         Ok(false) => {
-            return too_many(
+            return Err(too_many(
                 "too_soon",
                 "A code was just sent. Try again in 30 seconds.",
                 RESEND_GAP_SECS,
-            )
+            ))
         }
-        Err(()) => return unavailable(),
+        Err(()) => return Err(unavailable()),
     }
     // 3. Codes per number per hour.
-    match team.count(&team.cell_hour_key(&cell), 3600).await {
+    match team.count(&team.cell_hour_key(cell), 3600).await {
         Ok((count, _)) if count <= CODES_PER_NUMBER_HOUR => {}
-        Ok((_, left)) => return limited(left),
-        Err(()) => return unavailable(),
+        Ok((_, left)) => return Err(limited(left)),
+        Err(()) => return Err(unavailable()),
     }
     // 4. Now it is a code: count it against the address.
     match team.count(&team.ip_hour_key(ip), 3600).await {
         Ok((count, _)) if count <= CODES_PER_IP_HOUR => {}
-        Ok((_, left)) => return limited(left),
-        Err(()) => return unavailable(),
+        Ok((_, left)) => return Err(limited(left)),
+        Err(()) => return Err(unavailable()),
     }
+    Ok(())
+}
 
-    // Every well-formed number costs the same lookup and the same Redis work; only a person on
-    // file who has not left is then sent the code.
-    let probe = normalized.as_deref().unwrap_or("+0");
+/// Make a code for `cell` and send it to the person on file for it (never to a number nobody
+/// holds), after the limits ([`code_limits`]) have passed. `normalized` is `None` for a number that
+/// is not well formed: it still takes the same Redis work and gets the same `202`. Every
+/// well-formed number costs the same lookup and the same Redis work; only a person on file who has
+/// not left is sent the code.
+pub(crate) async fn deliver_code(
+    state: &EntrepreneurState,
+    team: &Arc<TeamAuth>,
+    cell: &str,
+    normalized: Option<&str>,
+) -> Response {
+    let probe = normalized.unwrap_or("+0");
     let person: Result<Option<(Uuid, String)>, sqlx::Error> = sqlx::query_as(
         "SELECT id, language FROM ss_entrepreneurs WHERE cell = $1 AND status <> 'left'",
     )
@@ -1131,6 +1161,7 @@ async fn request_code(
             return unavailable();
         }
     };
+    let cell = cell.to_owned();
     let code = match team.issue_code(&cell).await {
         Ok(Issued::Code { code }) => code,
         Ok(capped @ (Issued::CappedCodes | Issued::CappedWrongTries)) => {
@@ -1141,7 +1172,7 @@ async fn request_code(
             } else {
                 "wrong_tries"
             };
-            let (state, team, cell) = (state.clone(), Arc::clone(&team), cell.clone());
+            let (state, team, cell) = (state.clone(), Arc::clone(team), cell.clone());
             let note = {
                 let team = Arc::clone(&team);
                 async move { note_capped(state, team, cell, cap).await }
@@ -1158,7 +1189,7 @@ async fn request_code(
     };
     let notices = Arc::clone(&state.ports.notices);
     let delivery = {
-        let team = Arc::clone(&team);
+        let team = Arc::clone(team);
         let state = state.clone();
         let cell = cell.clone();
         async move {
@@ -1172,7 +1203,7 @@ async fn request_code(
             }
         }
     };
-    after_answer(&team, delivery).await;
+    after_answer(team, delivery).await;
     code_accepted()
 }
 
@@ -1184,7 +1215,7 @@ struct VerifyRequest {
     code: String,
 }
 
-async fn verify_code(
+pub(super) async fn verify_code(
     State(state): State<EntrepreneurState>,
     Team(team): Team,
     ClientIp(ip): ClientIp,
@@ -1574,10 +1605,20 @@ pub(crate) fn with_team(
 }
 
 /// Mount the whole phase for the team site: every route of the phase, with `team` in each
-/// request (the sign-in routes and [`CurrentEntrepreneur`] read it) and `Cache-Control: no-store`
-/// on every answer. The relay builds this once; tests build it over fakes.
-pub fn team_router(state: EntrepreneurState, team: Arc<TeamAuth>) -> Router {
-    with_team(super::routes(), team).with_state(state)
+/// request (the sign-in routes and [`CurrentEntrepreneur`] read it), the voice store over the
+/// relay's own media storage in each request (the voice routes read it; without it they answer
+/// 503, so a production mount cannot forget it) and `Cache-Control: no-store` on every answer.
+/// The relay builds this once with its `media_storage`; tests build it over a stub store.
+pub fn team_router(
+    state: EntrepreneurState,
+    team: Arc<TeamAuth>,
+    media: Arc<buzz_media::MediaStorage>,
+) -> Router {
+    with_team(super::routes(), team)
+        .layer(Extension(super::apply::VoiceStoreHandle(Arc::new(
+            super::apply::MediaVoiceStore(media),
+        ))))
+        .with_state(state)
 }
 
 /// How often the alert clearing runs.

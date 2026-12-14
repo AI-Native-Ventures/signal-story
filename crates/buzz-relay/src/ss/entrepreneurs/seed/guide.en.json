@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "topics": [
+    {
+      "slug": "calls",
+      "pos": 1,
+      "title": "Your calls for today",
+      "opens_from": "calls",
+      "draft": true,
+      "steps": [
+        { "title": "Open Calls", "text": "Each card is a business that needs a person now." },
+        { "title": "Read the brief first", "text": "It tells you why to call and what to say." },
+        { "title": "Call, then tell us what happened", "text": "Tap the result straight after you hang up." }
+      ]
+    },
+    {
+      "slug": "brief",
+      "pos": 2,
+      "title": "Reading a call brief",
+      "opens_from": "brief",
+      "draft": false,
+      "steps": [
+        { "title": "The tag at the top", "text": "Why this business needs a person now." },
+        { "title": "What to say", "text": "Three points written for this owner. Use your own words." },
+        { "title": "If she pays, you earn", "text": "Your share, every month she stays." }
+      ]
+    },
+    {
+      "slug": "after_call",
+      "pos": 3,
+      "title": "After the call",
+      "opens_from": "result",
+      "draft": false,
+      "steps": [
+        { "title": "Tap what happened", "text": "Do it straight after you hang up." },
+        { "title": "No answer counts as a try", "text": "After 3 tries the business leaves your list." },
+        { "title": "Call back later", "text": "Pick a day and time. It returns to your list then." },
+        { "title": "She will pay", "text": "Send the link from the app. You earn once she pays." }
+      ]
+    },
+    {
+      "slug": "bring_in",
+      "pos": 4,
+      "title": "Bringing in your own business",
+      "opens_from": "clients",
+      "draft": true,
+      "steps": [
+        { "title": "Share your link", "text": "Send it to an owner on WhatsApp. It is yours." },
+        { "title": "Or add a business yourself", "text": "Add the name and the owner's number." },
+        { "title": "You earn when she pays", "text": "Your share is paid every month she stays." }
+      ]
+    },
+    {
+      "slug": "looking_after",
+      "pos": 5,
+      "title": "Looking after a client",
+      "opens_from": "clients",
+      "draft": true,
+      "steps": [
+        { "title": "Open the client", "text": "You see her messages and your notes." },
+        { "title": "Answer within 4 hours", "text": "A quick answer keeps her happy." },
+        { "title": "Write a note", "text": "So the next person knows what you said." }
+      ]
+    },
+    {
+      "slug": "earnings",
+      "pos": 6,
+      "title": "Your earnings and payday",
+      "opens_from": "earn",
+      "draft": true,
+      "steps": [
+        { "title": "10% a month for each step you win", "text": "Bringing her in, the yes to a preview, and the payment." },
+        { "title": "R200 a month for each client you look after", "text": "While you look after her." },
+        { "title": "Paid on the last day of the month", "text": "Days on a break are not paid." }
+      ]
+    },
+    {
+      "slug": "never",
+      "pos": 7,
+      "title": "What you must never do",
+      "opens_from": "guide",
+      "draft": true,
+      "steps": [
+        { "title": "Never promise customers", "text": "Only say what the preview and the price say." },
+        { "title": "Never take money from a business", "text": "They pay in the app." },
+        { "title": "Never share a business's details", "text": "Keep them private." }
+      ]
+    }
+  ]
+}

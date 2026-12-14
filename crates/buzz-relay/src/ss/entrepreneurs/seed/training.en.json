@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "slug": "sell",
+      "pos": 1,
+      "kind": "lesson",
+      "minutes": 3,
+      "body": {
+        "title": "What we sell and what it costs",
+        "plans": [
+          { "price": "R500 a month", "text": "A website and 3 posts a week, ready for them to post." },
+          { "price": "R1,500 a month", "text": "A website, a post every day, and a new logo and look." }
+        ],
+        "points": [
+          "No setup fee",
+          "Cancel any time",
+          "First payment is only for the days left to the 25th",
+          "Extras from R300 a month, such as we post for you"
+        ],
+        "closing": "The owner sees the website before paying anything."
+      }
+    },
+    {
+      "slug": "earn",
+      "pos": 2,
+      "kind": "lesson",
+      "minutes": 2,
+      "body": {
+        "title": "How you earn",
+        "steps": [
+          { "title": "You bring the business in", "text": "10% a month. Use your own link." },
+          { "title": "You get the yes to a preview", "text": "10% a month." },
+          { "title": "You get the payment", "text": "10% a month." }
+        ],
+        "facts": [
+          { "label": "All three on R500", "value": "R150 a month" },
+          { "label": "Looking after a client", "value": "R200 a month" },
+          { "label": "Paid", "value": "Last day of the month" }
+        ],
+        "note": "You earn while the client pays and you are working. Days on a break are not paid. If you leave, it stops."
+      }
+    },
+    {
+      "slug": "call",
+      "pos": 3,
+      "kind": "lesson",
+      "minutes": 4,
+      "body": {
+        "title": "How a call goes",
+        "steps": [
+          { "title": "Say who you are", "say": "“Hi Ma Dlamini, it is Nandi from Signal Story.”" },
+          { "title": "Say why you are calling", "say": "“We made a free preview of a website for your bakery.”" },
+          { "title": "Send the link while you talk", "say": "“I am sending it on WhatsApp now. Can you open it?”" },
+          { "title": "Ask for the next step", "say": "“Shall I send you the link to start for R500?”" }
+        ],
+        "warning": "Never promise customers, and never take money yourself."
+      }
+    },
+    {
+      "slug": "quiz",
+      "pos": 4,
+      "kind": "quiz",
+      "minutes": null,
+      "body": {
+        "title": "Quiz",
+        "subtitle": "8 questions",
+        "questions": [
+          {
+            "prompt": "What does the owner see before she pays anything?",
+            "options": ["A preview of her website.", "Nothing. She pays first.", "A price list only."],
+            "answer": 0,
+            "draft": true
+          },
+          {
+            "prompt": "What do you earn each month for each client you look after?",
+            "options": ["R100", "R500", "R200"],
+            "answer": 2,
+            "draft": true
+          },
+          {
+            "prompt": "The owner says R500 is too much. What do you say?",
+            "options": [
+              "“I can give you a discount.”",
+              "“It is the website and 12 posts a month. Cancel any time.”",
+              "“You can pay me half now.”"
+            ],
+            "answer": 1,
+            "draft": false
+          },
+          {
+            "prompt": "When is the first payment?",
+            "options": ["After one month.", "Before the website goes live.", "On the last day of the month."],
+            "answer": 1,
+            "draft": false
+          },
+          {
+            "prompt": "Can you take cash from an owner?",
+            "options": ["Never. They pay in the app.", "Yes, if she asks.", "Only for the first month."],
+            "answer": 0,
+            "draft": false
+          },
+          {
+            "prompt": "What does she pay if she joins on the 8th?",
+            "options": ["The full month.", "Nothing until next month.", "Only the days left to the 25th."],
+            "answer": 2,
+            "draft": false
+          },
+          {
+            "prompt": "When are you paid?",
+            "options": ["Every Friday.", "On the last day of the month.", "The day the client pays."],
+            "answer": 1,
+            "draft": true
+          },
+          {
+            "prompt": "Which of these must you never do?",
+            "options": ["Promise a result you cannot keep.", "Send the link while you talk.", "Ask for the next step."],
+            "answer": 0,
+            "draft": true
+          }
+        ]
+      }
+    },
+    {
+      "slug": "practice",
+      "pos": 5,
+      "kind": "practice",
+      "minutes": null,
+      "body": {
+        "title": "Practice call",
+        "subtitle": "An agent plays the owner",
+        "scenario": { "ownerName": "Sis Thandi", "business": "salon owner", "title": "Sis Thandi, salon owner" },
+        "checks": [
+          { "id": "said_who", "title": "Said who you are" },
+          { "id": "said_why", "title": "Said why you are calling" },
+          { "id": "sent_link", "title": "Sent the link while talking" },
+          { "id": "asked_next_step", "title": "Asked for the next step" }
+        ],
+        "tip": "Try: “Shall I send you the link to start?”"
+      }
+    }
+  ]
+}

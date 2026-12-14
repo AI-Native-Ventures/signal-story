@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "Your agreement",
+  "lines": [
+    { "id": "earn_steps", "text": "You earn 10% a month for each step you win." },
+    { "id": "earn_support", "text": "You earn R200 a month for each client you look after." },
+    { "id": "pay_day", "text": "We pay you on the last day of the month." },
+    { "id": "while_working", "text": "You earn while the client keeps paying and you are working. Days on a break are not paid." },
+    { "id": "self_employed", "text": "You work for yourself, in your own hours, with your own phone and airtime." },
+    { "id": "no_money", "text": "You never take money from a business." },
+    { "id": "private", "text": "You keep business details private." }
+  ]
+}

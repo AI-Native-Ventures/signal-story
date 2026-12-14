@@ -196,13 +196,17 @@ pub enum ActivityError {
 
 /// The action lists that are chained after [`ACTIONS`]: each later phase's module lists its own
 /// actions beside its code and is named here.
-fn later_action_lists() -> [&'static [&'static str]; 4] {
+fn later_action_lists() -> [&'static [&'static str]; 7] {
     [
         &super::jobs::ACTIONS,
         &super::testmode::ACTIONS,
         // Phase 6 areas own their actions: one term each (a later area adds its own line).
         &super::p6::budgets::ACTIONS,
         &super::p6::browser::ACTIONS,
+        // Phase 5 (entrepreneurs): applications, the agreement and training, and the guide.
+        &super::entrepreneurs::apply::ACTIONS,
+        &super::entrepreneurs::joining::ACTIONS,
+        &super::entrepreneurs::content::ACTIONS,
     ]
 }
 
