@@ -1,0 +1,11 @@
+{
+  "title": "Earn by getting local businesses online",
+  "lede": "We build the website and the posts. You make the calls.",
+  "points": {
+    "steps": "{stepPercent} a month for each step you win, up to {maxPercent}",
+    "support": "{supportPay} a month for each client you look after",
+    "phone": "From your phone, in your own hours"
+  },
+  "apply": "Apply",
+  "signIn": "I already work with Signal Story"
+}

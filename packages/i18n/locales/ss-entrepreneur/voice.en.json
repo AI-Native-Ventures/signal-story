@@ -1,0 +1,23 @@
+{
+  "title": "Sell it to us in {seconds} seconds",
+  "lede": "This is how we choose. There is no CV.",
+  "calling": "You are calling {who}",
+  "pitch": "Tell her why she needs a website and 3 posts a week for {price} a month.",
+  "record": "Record",
+  "stop": "Stop",
+  "of": "of {max}",
+  "hint": {
+    "idle": "Tap to record. You can try again.",
+    "recording": "Recording. Tap to stop.",
+    "recorded": "Tap to record again."
+  },
+  "send": "Send my application",
+  "problem": {
+    "denied": "Allow the microphone to record",
+    "unsupported": "This phone cannot record here. Try another browser.",
+    "too_big": "That recording is too big. Try a shorter one.",
+    "too_long": "That recording is too long. Try a shorter one.",
+    "not_audio": "That was not a sound recording. Try again.",
+    "network": "That did not send. Check your connection and try again."
+  }
+}

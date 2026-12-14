@@ -1,0 +1,14 @@
+{
+  "title": "We have your application",
+  "lede": "You will hear from us on WhatsApp within {decideWithin}.",
+  "steps": {
+    "applied": "Applied",
+    "decide": "We listen and decide",
+    "decideWithin": "Within {decideWithin}",
+    "sign": "You sign the agreement",
+    "training": "Training",
+    "trainingMinutes": "{minutes} minutes on your phone",
+    "trial": "{calls} trial calls",
+    "list": "You get your full list of calls"
+  }
+}

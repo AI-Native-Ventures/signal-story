@@ -1,0 +1,9 @@
+{
+  "badge": "Waiting list",
+  "title": "You are good. We are full.",
+  "lede": "We only take on as many people as we have calls for. You are number {position} in line.",
+  "place": "Your place",
+  "message": "We will message you",
+  "via": "On WhatsApp",
+  "leave": "Take me off the list"
+}
