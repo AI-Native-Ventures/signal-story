@@ -1,0 +1,6 @@
+{
+  "position": "{n} of {total}",
+  "next": "Next",
+  "quote": "“{text}”",
+  "signatureRequired": "You need to sign the agreement first."
+}

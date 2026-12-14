@@ -1,0 +1,11 @@
+{
+  "title": "Training",
+  "progress": "{done} of {total}",
+  "listLabel": "Training steps",
+  "carryOn": "Carry on",
+  "minuteOne": "{count} minute",
+  "minuteOther": "{count} minutes",
+  "questionOne": "{count} question",
+  "questionOther": "{count} questions",
+  "practiceDetail": "An agent plays the owner"
+}

@@ -1,0 +1,8 @@
+{
+  "score": "{score} of {total}",
+  "oneMore": "One more to pass",
+  "moreToPass": "{count} more to pass",
+  "need": "You need {needed}. Here is what to look at.",
+  "tryAgain": "Try again",
+  "lessons": "Read the lessons again"
+}

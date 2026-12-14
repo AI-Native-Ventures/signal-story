@@ -1,0 +1,21 @@
+{
+  "slug": "call",
+  "title": "How a call goes",
+  "position": 3,
+  "total": 5,
+  "blocks": [
+    {
+      "kind": "number_list",
+      "items": [
+        { "title": "Say who you are", "quote": "Hi Ma Dlamini, it is Nandi from Signal Story." },
+        { "title": "Say why you are calling", "quote": "We made a free preview of a website for your bakery." },
+        { "title": "Send the link while you talk", "quote": "I am sending it on WhatsApp now. Can you open it?" },
+        { "title": "Ask for the next step", "quote": "Shall I send you the link to start for R500?" }
+      ]
+    },
+    { "kind": "callout", "text": "**Never** promise customers, and never take money yourself." }
+  ],
+  "backHref": "/training",
+  "nextHref": "/training/quiz",
+  "needsSignature": false
+}

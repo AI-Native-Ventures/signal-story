@@ -1,0 +1,6 @@
+{
+  "title": "Trial calls",
+  "progress": "{made} of {total}",
+  "progressLabel": "{title}: {progress}",
+  "note": "We check how these go. After 5 you get your full list."
+}

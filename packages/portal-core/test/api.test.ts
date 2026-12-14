@@ -55,6 +55,14 @@ test("every call is a same-origin fetch with credentials same-origin, and the pa
   );
 });
 
+test("patch sends the method PATCH with the body as JSON", async () => {
+  await portalApi.patch("/api/ss/team/me", { language: "zu" });
+  assert.equal(calls[0]?.init.method, "PATCH");
+  assert.equal(calls[0]?.init.body, '{"language":"zu"}');
+  assert.equal(header(calls[0], "Content-Type"), "application/json");
+  assert.equal(calls[0]?.init.credentials, "same-origin");
+});
+
 test("post and put send the body as JSON, get sends none", async () => {
   await portalApi.get("/a");
   await portalApi.post("/b", { n: 1, s: "x" });

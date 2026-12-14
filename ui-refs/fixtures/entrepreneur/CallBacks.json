@@ -1,0 +1,26 @@
+{
+  "chrome": {
+    "top": { "kind": "actions", "initials": "TM", "unread": 2 },
+    "counts": { "toCall": 6, "callBacks": 2, "done": 9 }
+  },
+  "rows": [
+    {
+      "id": "bheki-auto-electric",
+      "name": "Bheki Auto Electric",
+      "place": "Tembisa",
+      "when": "Today, 14:00",
+      "note": "He was with a customer. Asked for after lunch.",
+      "next": true,
+      "href": "/calls/bheki-auto-electric"
+    },
+    {
+      "id": "sis-lindi-salon",
+      "name": "Sis Lindi Salon",
+      "place": "Ivory Park",
+      "when": "Thursday, 09:00",
+      "note": "Wants to ask her sister first.",
+      "next": false,
+      "href": "/calls/sis-lindi-salon"
+    }
+  ]
+}

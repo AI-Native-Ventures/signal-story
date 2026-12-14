@@ -1,0 +1,18 @@
+{
+  "first": {
+    "title": "Start at the top",
+    "text": "The business that has waited longest for a person is first. Tap it to see what to say."
+  },
+  "reason": {
+    "title": "Read the label",
+    "text": "The label says why the business is on your list: it asked for a person, did not open the preview, or ignored the offer."
+  },
+  "callBacks": {
+    "title": "Call backs",
+    "text": "When an owner asks you to call later, the business moves to Call backs with the time."
+  },
+  "done": {
+    "title": "Done",
+    "text": "Businesses you finished with move to Done, with how each one ended."
+  }
+}

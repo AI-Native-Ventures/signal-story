@@ -1,0 +1,28 @@
+{
+  "passed": "Passed",
+  "notPassed": "Not yet",
+  "title": "Your practice call",
+  "summary": "{duration} with a {owner}.",
+  "durationSeconds": "{seconds} seconds",
+  "durationOneMinute": "1 minute",
+  "durationMinutes": "{minutes} minutes",
+  "durationOneMinuteSeconds": "1 minute {seconds}",
+  "durationMinutesSeconds": "{minutes} minutes {seconds}",
+  "checksLabel": "What you said",
+  "checks": {
+    "said_who": "Said who you are",
+    "said_why": "Said why you are calling",
+    "sent_link": "Sent the link while talking",
+    "asked_next_step": "Asked for the next step"
+  },
+  "try": {
+    "said_who": "Try: “Hi, it is Nandi from Signal Story.”",
+    "said_why": "Try: “We made a free preview of a website for your business.”",
+    "sent_link": "Try: “I am sending the link on WhatsApp now. Can you open it?”",
+    "asked_next_step": "Try: “Shall I send you the link to start?”"
+  },
+  "listen": "Listen to the call",
+  "start": "Start my 5 trial calls",
+  "again": "Do the practice call again",
+  "unsupported": "Use Chrome or Safari"
+}

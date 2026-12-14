@@ -1,0 +1,5 @@
+{
+  "title": "Your calls are paused",
+  "text": "You made no calls for {days} days, so we gave them to someone else. Your earnings are paused until you are back.",
+  "back": "I am back. Give me calls."
+}
