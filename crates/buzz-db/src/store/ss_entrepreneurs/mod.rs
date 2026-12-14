@@ -6,8 +6,6 @@
 //!
 //! Business ids in these tables are plain uuids with no foreign key until migration 1407.
 
-/// Absence and break queries (Task 34).
-pub mod absence;
 /// Admin read models for people, one person, trials, commission and support (Task 38).
 pub mod admin_views;
 /// Applications, invites, approval and the waiting list (Task 28).

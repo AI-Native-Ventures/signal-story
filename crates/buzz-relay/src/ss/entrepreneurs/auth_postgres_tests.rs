@@ -578,7 +578,7 @@ async fn team_auth_undelivered_code_stays_like_a_decoy_and_is_never_logged() {
             self.0.lock().expect("lock").push(code.to_owned());
             Err(PortError::Failed(format!("provider refused code {code}")))
         }
-        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &str) -> PortResult<()> {
+        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &[String]) -> PortResult<()> {
             Ok(())
         }
         async fn send_invite(&self, _: &str, _: &str, _: &str) -> PortResult<()> {
@@ -651,7 +651,7 @@ async fn team_auth_a_failed_send_leaves_a_known_number_like_a_stranger() {
             self.0.lock().expect("lock").push(code.to_owned());
             Err(PortError::Failed("provider down".to_owned()))
         }
-        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &str) -> PortResult<()> {
+        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &[String]) -> PortResult<()> {
             Ok(())
         }
         async fn send_invite(&self, _: &str, _: &str, _: &str) -> PortResult<()> {
@@ -1542,7 +1542,7 @@ async fn team_auth_background_delivery_answers_first_and_still_delivers() {
             self.sent.lock().expect("lock").push(code.to_owned());
             Ok(())
         }
-        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &str) -> PortResult<()> {
+        async fn notify_entrepreneur(&self, _: Uuid, _: &str, _: &[String]) -> PortResult<()> {
             Ok(())
         }
         async fn send_invite(&self, _: &str, _: &str, _: &str) -> PortResult<()> {

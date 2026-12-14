@@ -137,6 +137,16 @@ pub const TEMPLATES: &[TemplateDef] = &[
         variables: &["code"],
         button: Some(ButtonDef { kind: ButtonKind::CopyCode, text: "Copy code" }),
     },
+    TemplateDef {
+        name: "ss_team_new_message",
+        kind: NoticeKind::EntrepreneurMessage,
+        category: TemplateCategory::Utility,
+        language: "en",
+        header: HeaderKind::None,
+        body: "You have a new message from {{1}} at Signal Story about {{2}}.",
+        variables: &["sender_name", "business_name"],
+        button: Some(ButtonDef { kind: ButtonKind::UrlToken, text: "Open my messages" }),
+    },
 ];
 
 /// The template for a notice kind.
@@ -265,6 +275,11 @@ mod tests {
                 NoticeKind::SignInCode,
                 TemplateCategory::Authentication,
             ),
+            (
+                "ss_team_new_message",
+                NoticeKind::EntrepreneurMessage,
+                TemplateCategory::Utility,
+            ),
         ];
         assert_eq!(TEMPLATES.len(), want.len());
         for (name, kind, category) in want {
@@ -289,6 +304,20 @@ mod tests {
         let l = row("ss_website_live");
         assert_eq!(l.body, PLAN_LIVE_BODY);
         assert_eq!(l.button.map(|b| b.text), Some(PLAN_LIVE_BUTTON));
+    }
+
+    #[test]
+    fn the_entrepreneur_message_template_equals_the_whatsapp_board() {
+        // entrepreneur/Utility (the WhatsApp reference), with its sample names.
+        let m = row("ss_team_new_message");
+        assert_eq!(m.kind, NoticeKind::EntrepreneurMessage);
+        assert_eq!(
+            render_body(m, &["Thabo", "Corner Bakery"]).as_deref(),
+            Ok("You have a new message from Thabo at Signal Story about Corner Bakery.")
+        );
+        assert_eq!(m.button.map(|b| b.text), Some("Open my messages"));
+        assert_eq!(m.button.map(|b| b.kind), Some(ButtonKind::UrlToken));
+        assert_eq!(m.category, TemplateCategory::Utility);
     }
 
     #[test]

@@ -13,7 +13,7 @@
 //! The fakes are ordinary code, not test-only, so the end to end tests and the canary harness can
 //! build the whole phase over them with [`Ports::fakes`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
@@ -700,12 +700,13 @@ pub trait NoticesPort: Send + Sync {
     /// Send a sign-in code to a cell number. `language` is `en` or `fr`.
     async fn send_code(&self, cell: &str, code: &str, language: &str) -> PortResult<()>;
 
-    /// Send an entrepreneur a notice. `kind` names the template.
+    /// Send an entrepreneur a notice. `kind` names the template and `vars` are its variables in
+    /// order (the template's own variable list decides how many there are).
     async fn notify_entrepreneur(
         &self,
         entrepreneur_id: Uuid,
         kind: &str,
-        text: &str,
+        vars: &[String],
     ) -> PortResult<()>;
 
     /// Send an invite link to a cell number.
@@ -730,8 +731,8 @@ pub enum NoticesCall {
         entrepreneur_id: Uuid,
         /// The template.
         kind: String,
-        /// The text.
-        text: String,
+        /// The template variables, in order.
+        vars: Vec<String>,
     },
     /// `send_invite`.
     Invite {
@@ -765,12 +766,12 @@ impl NoticesPort for FakeNotices {
         &self,
         entrepreneur_id: Uuid,
         kind: &str,
-        text: &str,
+        vars: &[String],
     ) -> PortResult<()> {
         self.calls.record(NoticesCall::Notice {
             entrepreneur_id,
             kind: kind.to_owned(),
-            text: text.to_owned(),
+            vars: vars.to_vec(),
         })
     }
 
@@ -797,8 +798,20 @@ pub trait NeedsPort: Send + Sync {
         text: &str,
     ) -> PortResult<()>;
 
-    /// Clear the open item of this kind about `subject_id`, if there is one.
-    async fn clear(&self, conn: &mut PgConnection, kind: &str, subject_id: Uuid) -> PortResult<()>;
+    /// Clear the open item of this kind about `subject_id`, if there is one. Returns true when an
+    /// open item was actually closed, false when there was none to close.
+    async fn clear(
+        &self,
+        conn: &mut PgConnection,
+        kind: &str,
+        subject_id: Uuid,
+    ) -> PortResult<bool>;
+
+    /// The subject ids that still have an open item of `kind`, oldest first by subject id. The
+    /// needs sync reads this so a clear pass can select only terminal rows that still have an
+    /// open item: a row whose item was cleared leaves the result set, so one pass always makes
+    /// progress and a second pass is a no-op.
+    async fn open_items(&self, conn: &mut PgConnection, kind: &str) -> PortResult<Vec<Uuid>>;
 }
 
 /// A call a [`FakeNeeds`] received.
@@ -822,11 +835,15 @@ pub enum NeedsCall {
     },
 }
 
-/// Recording fake of [`NeedsPort`].
+/// Recording fake of [`NeedsPort`]. It also tracks which items are open: a raise opens one, a
+/// clear closes it and reports whether one was open, mirroring the one open item per kind and
+/// subject the real registry keeps.
 #[derive(Debug, Clone, Default)]
 pub struct FakeNeeds {
     /// The calls received.
     pub calls: Recorder<NeedsCall>,
+    /// The (kind, subject) pairs with an item still open.
+    open: Arc<Mutex<BTreeSet<(String, Uuid)>>>,
 }
 
 #[async_trait]
@@ -842,7 +859,12 @@ impl NeedsPort for FakeNeeds {
             kind: kind.to_owned(),
             subject_id,
             text: text.to_owned(),
-        })
+        })?;
+        self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((kind.to_owned(), subject_id));
+        Ok(())
     }
 
     async fn clear(
@@ -850,11 +872,25 @@ impl NeedsPort for FakeNeeds {
         _conn: &mut PgConnection,
         kind: &str,
         subject_id: Uuid,
-    ) -> PortResult<()> {
+    ) -> PortResult<bool> {
         self.calls.record(NeedsCall::Clear {
             kind: kind.to_owned(),
             subject_id,
-        })
+        })?;
+        Ok(self
+            .open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&(kind.to_owned(), subject_id)))
+    }
+
+    async fn open_items(&self, _conn: &mut PgConnection, kind: &str) -> PortResult<Vec<Uuid>> {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(open
+            .iter()
+            .filter(|(open_kind, _)| open_kind == kind)
+            .map(|(_, subject_id)| *subject_id)
+            .collect())
     }
 }
 
@@ -1198,7 +1234,7 @@ mod tests {
             .unwrap();
         notices.fail_next_calls();
         let refused = notices
-            .notify_entrepreneur(Uuid::nil(), "welcome", "Hello")
+            .notify_entrepreneur(Uuid::nil(), "welcome", &["Hello".to_owned()])
             .await;
         assert!(matches!(refused, Err(PortError::Failed(m)) if m == "down"));
         let calls = notices.calls.calls();
