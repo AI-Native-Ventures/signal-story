@@ -1,0 +1,29 @@
+{
+  "title": "Do you already have a website address?",
+  "lede": "Something like kasicoals.co.za",
+  "choicesLabel": "Your website address",
+  "choices": {
+    "hasLogin": {
+      "title": "Yes, and I can log in",
+      "detail": "We show you 3 short steps"
+    },
+    "noLogin": {
+      "title": "Yes, but I can't log in",
+      "detail": "We set up a new one for you"
+    },
+    "needOne": {
+      "title": "No, I need one",
+      "detail": "We set it up for you"
+    },
+    "notSure": {
+      "title": "I'm not sure",
+      "detail": "We check for you"
+    }
+  },
+  "address": {
+    "label": "Your current website address",
+    "placeholder": "kasicoals.co.za"
+  },
+  "note": "A new address costs {price} a year. You pay for it and it is always yours.",
+  "continue": "Continue"
+}

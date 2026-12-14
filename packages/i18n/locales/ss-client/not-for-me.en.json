@@ -1,0 +1,14 @@
+{
+  "title": "Not for you?",
+  "intro": "No problem. Tell us why, if you like.",
+  "reasons": {
+    "hasWebsite": "I already have a website",
+    "tooExpensive": "It costs too much",
+    "notNow": "Not now, maybe later",
+    "other": "Something else"
+  },
+  "reasonsLabel": "Why not?",
+  "note": "We stop messaging you. You can still open this link if you change your mind.",
+  "send": "Send and stop the messages",
+  "back": "Go back to my website"
+}

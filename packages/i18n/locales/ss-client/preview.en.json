@@ -1,0 +1,17 @@
+{
+  "tabs": {
+    "label": "Show",
+    "website": "My website",
+    "posts": "My {count} posts",
+    "postsOne": "My {count} post",
+    "postsNone": "My posts"
+  },
+  "title": "Your new website",
+  "intro": "Made for {name}. Nothing to pay yet.",
+  "pictureAlt": "The new {name} website on a phone",
+  "open": "Open my website",
+  "plans": "See the plans, from {price} a month",
+  "change": "Change something",
+  "talk": "Talk to us",
+  "notForMe": "Not for me"
+}
