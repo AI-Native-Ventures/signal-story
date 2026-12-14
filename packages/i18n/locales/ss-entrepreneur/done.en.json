@@ -1,0 +1,13 @@
+{
+  "line": "{day}. {detail}",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "earlier": "Earlier",
+  "outcomes": {
+    "paid": "Paid",
+    "waiting_to_pay": "Waiting to pay",
+    "wants_change": "Wants a change",
+    "no_answer": "No answer",
+    "not_interested": "Not interested"
+  }
+}

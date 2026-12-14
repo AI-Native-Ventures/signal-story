@@ -1,0 +1,79 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "text": "When is the first payment?",
+      "options": [
+        { "id": "a", "text": "Before the website goes live." },
+        { "id": "b", "text": "After 30 days." },
+        { "id": "c", "text": "At the end of the month." }
+      ]
+    },
+    {
+      "id": "q2",
+      "text": "Can you take cash from an owner?",
+      "options": [
+        { "id": "a", "text": "Never. They pay in the app." },
+        { "id": "b", "text": "Yes, if she asks." },
+        { "id": "c", "text": "Only for the first month." }
+      ]
+    },
+    {
+      "id": "q3",
+      "text": "The owner says R500 is too much. What do you say?",
+      "options": [
+        { "id": "a", "text": "“I can give you a discount.”" },
+        { "id": "b", "text": "“It is the website and 12 posts a month. Cancel any time.”" },
+        { "id": "c", "text": "“You can pay me half now.”" }
+      ]
+    },
+    {
+      "id": "q4",
+      "text": "What does she pay if she joins on the 8th?",
+      "options": [
+        { "id": "a", "text": "Only the days left to the 25th." },
+        { "id": "b", "text": "The full R500." },
+        { "id": "c", "text": "Nothing until next month." }
+      ]
+    },
+    {
+      "id": "q5",
+      "text": "Who pays for your airtime?",
+      "options": [
+        { "id": "a", "text": "You do." },
+        { "id": "b", "text": "Signal Story does." },
+        { "id": "c", "text": "The owner does." }
+      ]
+    },
+    {
+      "id": "q6",
+      "text": "When do we pay you?",
+      "options": [
+        { "id": "a", "text": "On the last day of the month." },
+        { "id": "b", "text": "Every week." },
+        { "id": "c", "text": "The day the client pays." }
+      ]
+    },
+    {
+      "id": "q7",
+      "text": "The owner says she is busy. What do you do?",
+      "options": [
+        { "id": "a", "text": "Ask when to call back." },
+        { "id": "b", "text": "Keep talking." },
+        { "id": "c", "text": "Hang up." }
+      ]
+    },
+    {
+      "id": "q8",
+      "text": "What do you send while you talk?",
+      "options": [
+        { "id": "a", "text": "The preview link on WhatsApp." },
+        { "id": "b", "text": "A bank account number." },
+        { "id": "c", "text": "A price list." }
+      ]
+    }
+  ],
+  "index": 2,
+  "picked": { "q1": "a", "q2": "a", "q3": "b" },
+  "backHref": "/training"
+}

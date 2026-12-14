@@ -1,0 +1,14 @@
+{
+  "chrome": {
+    "top": { "kind": "actions", "initials": "TM", "unread": 2 },
+    "counts": { "toCall": 6, "callBacks": 2, "done": 9 }
+  },
+  "rows": [
+    { "id": "corner-bakery", "name": "Corner Bakery", "line": "Today. Paid 10 minutes ago.", "outcome": "paid" },
+    { "id": "kwa-mzi-tyres", "name": "Kwa Mzi Tyres", "line": "Today. Link sent at 09:40.", "outcome": "waiting_to_pay" },
+    { "id": "jozi-glass", "name": "Jozi Glass", "line": "Yesterday. Her prices are old.", "outcome": "wants_change" },
+    { "id": "mfura-upholstery", "name": "Mfura Upholstery", "line": "Yesterday. Try 2 of 3.", "outcome": "no_answer" },
+    { "id": "sbu-spares", "name": "Sbu Spares", "line": "Monday. We stopped messaging him.", "outcome": "not_interested" },
+    { "id": "zodwa-catering", "name": "Zodwa Catering", "line": "Monday. Paid on Tuesday.", "outcome": "paid" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Nandi P.",
+  "passed": true,
+  "duration": "2 minutes 40",
+  "owner": "salon owner",
+  "checks": [
+    { "id": "said_who", "ticked": true },
+    { "id": "said_why", "ticked": true },
+    { "id": "sent_link", "ticked": true },
+    { "id": "asked_next_step", "ticked": false }
+  ],
+  "supported": true,
+  "trialHref": "/calls",
+  "againHref": "/training/practice",
+  "backHref": "/training"
+}

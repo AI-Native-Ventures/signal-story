@@ -1,0 +1,22 @@
+{
+  "ageMinutes": "{count} min",
+  "ageOneHour": "1 hour",
+  "ageHours": "{count} hours",
+  "ageOneDay": "1 day",
+  "ageDays": "{count} days",
+  "earnUpTo": "Up to R{amount} a month",
+  "earnIf": {
+    "they": "R{amount} a month if they pay",
+    "she": "R{amount} a month if she pays",
+    "he": "R{amount} a month if he pays"
+  },
+  "weekdays": {
+    "sunday": "Sunday",
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday"
+  }
+}

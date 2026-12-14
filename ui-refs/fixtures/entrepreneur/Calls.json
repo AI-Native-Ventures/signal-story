@@ -1,0 +1,44 @@
+{
+  "chrome": {
+    "top": { "kind": "actions", "initials": "TM", "unread": 2 },
+    "counts": { "toCall": 6, "callBacks": 2, "done": 9 }
+  },
+  "rows": [
+    {
+      "id": "jozi-tiles",
+      "name": "Jozi Tiles",
+      "age": "40 min",
+      "reason": "asked_for_person",
+      "place": "Tembisa",
+      "earn": "R50 a month if they pay",
+      "href": "/calls/jozi-tiles"
+    },
+    {
+      "id": "corner-bakery",
+      "name": "Corner Bakery",
+      "age": "3 hours",
+      "reason": "preview_not_opened",
+      "place": "Tembisa",
+      "earn": "R50 a month if she pays",
+      "href": "/calls/corner-bakery"
+    },
+    {
+      "id": "mfura-upholstery",
+      "name": "Mfura Upholstery",
+      "age": "1 day",
+      "reason": "offer_ignored",
+      "place": "Soweto",
+      "earn": "Up to R100 a month",
+      "href": "/calls/mfura-upholstery"
+    },
+    {
+      "id": "bheki-auto-electric",
+      "name": "Bheki Auto Electric",
+      "age": "1 day",
+      "reason": "offer_ignored",
+      "place": "Tembisa",
+      "earn": "Up to R100 a month",
+      "href": "/calls/bheki-auto-electric"
+    }
+  ]
+}

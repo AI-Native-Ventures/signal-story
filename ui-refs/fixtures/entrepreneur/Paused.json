@@ -1,0 +1,7 @@
+{
+  "chrome": {
+    "top": { "kind": "actions", "initials": "TM", "unread": 2 },
+    "counts": { "toCall": 0, "callBacks": 0, "done": 0 }
+  },
+  "inactiveDays": 14
+}

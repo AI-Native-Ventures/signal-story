@@ -1,0 +1,16 @@
+{
+  "title": "Your calls",
+  "waiting": "{count} waiting",
+  "tabsLabel": "Your calls",
+  "tabs": {
+    "toCall": "To call",
+    "callBacks": "Call backs",
+    "done": "Done"
+  },
+  "nav": {
+    "calls": "Calls",
+    "clients": "Clients",
+    "earnings": "Earnings",
+    "guide": "Guide"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "chrome": {
+    "top": { "kind": "name", "name": "Nandi P." },
+    "counts": { "toCall": 0, "callBacks": 0, "done": 0 }
+  },
+  "made": 3,
+  "total": 5,
+  "rows": [
+    {
+      "id": "mfura-upholstery",
+      "name": "Mfura Upholstery",
+      "age": "1 day",
+      "reason": "offer_ignored",
+      "place": "Soweto",
+      "earn": "Up to R100 a month",
+      "href": "/calls/mfura-upholstery"
+    },
+    {
+      "id": "zama-hair-studio",
+      "name": "Zama Hair Studio",
+      "age": "2 days",
+      "reason": "preview_not_opened",
+      "place": "Ivory Park",
+      "earn": "R50 a month if she pays",
+      "href": "/calls/zama-hair-studio"
+    }
+  ]
+}

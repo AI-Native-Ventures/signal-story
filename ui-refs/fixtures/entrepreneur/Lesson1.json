@@ -1,0 +1,23 @@
+{
+  "slug": "sell",
+  "title": "What we sell and what it costs",
+  "position": 1,
+  "total": 5,
+  "blocks": [
+    { "kind": "price_card", "price": "R500 a month", "text": "A website and 3 posts a week, ready for them to post." },
+    { "kind": "price_card", "price": "R1,500 a month", "text": "A website, a post every day, and a new logo and look." },
+    {
+      "kind": "check_list",
+      "items": [
+        "No setup fee",
+        "Cancel any time",
+        "First payment is only for the days left to the 25th",
+        "Extras from R300 a month, such as we post for you"
+      ]
+    },
+    { "kind": "callout", "text": "The owner sees the website **before** paying anything." }
+  ],
+  "backHref": "/training",
+  "nextHref": "/training/earn",
+  "needsSignature": false
+}

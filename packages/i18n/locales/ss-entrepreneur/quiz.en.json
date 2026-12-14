@@ -1,0 +1,5 @@
+{
+  "position": "{n} of {total}",
+  "question": "Question {n}",
+  "check": "Check"
+}

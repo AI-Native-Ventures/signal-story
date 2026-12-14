@@ -1,0 +1,12 @@
+{
+  "subtitle": "Practice. An agent is playing her.",
+  "timerLabel": "Call time",
+  "said": "She just said",
+  "quote": "“{text}”",
+  "mute": "Mute",
+  "unmute": "Unmute",
+  "hint": "Hint",
+  "noHint": "Say who you are and why you are calling.",
+  "end": "End",
+  "unsupported": "Use Chrome or Safari"
+}

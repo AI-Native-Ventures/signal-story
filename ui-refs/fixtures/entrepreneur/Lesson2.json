@@ -1,0 +1,28 @@
+{
+  "slug": "earn",
+  "title": "How you earn",
+  "position": 2,
+  "total": 5,
+  "blocks": [
+    {
+      "kind": "number_list",
+      "items": [
+        { "title": "You bring the business in", "text": "10% a month. Use your own link." },
+        { "title": "You get the yes to a preview", "text": "10% a month." },
+        { "title": "You get the payment", "text": "10% a month." }
+      ]
+    },
+    {
+      "kind": "earn_table",
+      "rows": [
+        { "label": "All three on R500", "value": "R150 a month", "strong": true },
+        { "label": "Looking after a client", "value": "R200 a month" },
+        { "label": "Paid", "value": "Last day of the month" }
+      ]
+    },
+    { "kind": "text", "text": "You earn while the client pays and you are working. Days on a break are not paid. If you leave, it stops." }
+  ],
+  "backHref": "/training",
+  "nextHref": "/training/call",
+  "needsSignature": false
+}

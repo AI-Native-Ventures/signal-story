@@ -1,0 +1,13 @@
+{
+  "name": "Nandi P.",
+  "steps": [
+    { "slug": "sell", "title": "What we sell and what it costs", "detail": "3 minutes", "state": "done", "href": "/training/sell" },
+    { "slug": "earn", "title": "How you earn", "detail": "2 minutes", "state": "done", "href": "/training/earn" },
+    { "slug": "call", "title": "How a call goes", "detail": "4 minutes", "state": "current", "href": "/training/call" },
+    { "slug": "quiz", "title": "Quiz", "detail": "8 questions", "state": "todo", "href": null },
+    { "slug": "practice", "title": "Practice call", "detail": "An agent plays the owner", "state": "todo", "href": null }
+  ],
+  "done": 2,
+  "total": 5,
+  "carryOnHref": "/training/call"
+}
