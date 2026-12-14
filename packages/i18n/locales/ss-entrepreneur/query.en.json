@@ -1,0 +1,12 @@
+{
+  "lede": "{name}. You earn {percent}% now.",
+  "send": "Send to Signal Story",
+  "step": {
+    "brought_in": "I brought the business in",
+    "got_payment": "I got the payment",
+    "got_yes": "I got the yes to a preview"
+  },
+  "title": "Ask about a commission",
+  "what": "What happened?",
+  "which": "Which step is missing?"
+}

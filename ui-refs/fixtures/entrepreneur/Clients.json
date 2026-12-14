@@ -1,0 +1,45 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "counts": { "earnFrom": 10, "lookAfter": 2 },
+  "rows": [
+    {
+      "kind": "client",
+      "id": "nomsa-beauty",
+      "name": "Nomsa Beauty",
+      "note": { "kind": "brought_in_care", "percent": 30 },
+      "amountCents": 80000,
+      "canOpen": true
+    },
+    {
+      "kind": "client",
+      "id": "mzansi-braai-spot",
+      "name": "Mzansi Braai Spot",
+      "note": { "kind": "yes_and_payment", "percent": 20 },
+      "amountCents": 10000,
+      "canOpen": true
+    },
+    {
+      "kind": "client",
+      "id": "tembisa-glass",
+      "name": "Tembisa Glass",
+      "note": { "kind": "payment", "percent": 10 },
+      "amountCents": 5000,
+      "canOpen": false
+    },
+    {
+      "kind": "client",
+      "id": "vuka-car-sound",
+      "name": "Vuka Car Sound",
+      "note": { "kind": "paused", "percent": 0 },
+      "amountCents": 0,
+      "canOpen": false
+    },
+    {
+      "kind": "more",
+      "id": "more",
+      "count": 6,
+      "note": { "kind": "payment", "percent": 10 },
+      "amountCents": 5000
+    }
+  ]
+}

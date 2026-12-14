@@ -1,0 +1,18 @@
+{
+  "away": "{choice} away",
+  "choice": {
+    "1month": "1 month",
+    "1week": "1 week",
+    "2weeks": "2 weeks",
+    "untilISay": "Until I say"
+  },
+  "forHowLong": "For how long?",
+  "lineCalls": "Your calls and the clients you look after go to someone else.",
+  "lineEarn": "You do not earn for the days you are away.",
+  "linePaid": "Whoever does work for your clients is paid for that day.",
+  "lineReturn": "Everything comes back to you on {day}.",
+  "openEndedNote": "Every day you are away is not paid",
+  "pause": "Pause my calls",
+  "pauseUntil": "Pause my calls until {day}",
+  "title": "Take a break"
+}

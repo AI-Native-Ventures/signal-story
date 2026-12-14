@@ -1,0 +1,17 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "id": "mzansi-braai-spot",
+  "name": "Mzansi Braai Spot",
+  "trade": "Braai spot",
+  "area": "Tembisa",
+  "clientSince": "2026-11-15",
+  "earn": { "cents": 10000, "percent": 20 },
+  "steps": [
+    { "step": "brought_in", "credit": { "kind": "signal_story" } },
+    { "step": "got_yes", "credit": { "kind": "call", "on": "2026-11-12" } },
+    { "step": "got_payment", "credit": { "kind": "call", "on": "2026-11-15" } }
+  ],
+  "paysCents": 50000,
+  "lastPayment": { "on": "2026-11-25", "state": "paid" },
+  "lookedAfterBy": null
+}

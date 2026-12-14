@@ -1,0 +1,37 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "query": "",
+  "topics": [
+    {
+      "id": "your-calls-for-today",
+      "icon": "phone",
+      "title": "Your calls for today"
+    },
+    {
+      "id": "reading-a-call-brief",
+      "icon": "file-text",
+      "title": "Reading a call brief"
+    },
+    { "id": "after-the-call", "icon": "check", "title": "After the call" },
+    {
+      "id": "bringing-in-your-own-business",
+      "icon": "link",
+      "title": "Bringing in your own business"
+    },
+    {
+      "id": "looking-after-a-client",
+      "icon": "users",
+      "title": "Looking after a client"
+    },
+    {
+      "id": "your-earnings-and-payday",
+      "icon": "card",
+      "title": "Your earnings and payday"
+    },
+    {
+      "id": "what-you-must-never-do",
+      "icon": "alert-triangle",
+      "title": "What you must never do"
+    }
+  ]
+}

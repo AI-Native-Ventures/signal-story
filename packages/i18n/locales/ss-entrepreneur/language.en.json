@@ -1,0 +1,10 @@
+{
+  "lede": "The app and our messages to you.",
+  "option": {
+    "en": "English",
+    "fr": "Français"
+  },
+  "note": "Each business owner picks their own language. You see it on the call brief.",
+  "save": "Save",
+  "title": "Language"
+}

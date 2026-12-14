@@ -154,6 +154,19 @@ test("the other surface is refused: admin.* in a client screen, client.* in an a
   assert.match(keyRules("AddLead.tsx", `t("client.terms.title")`, { surface: "admin" })[0], /other surface/);
 });
 
+test("an entrepreneur screen reads entrepreneur.<own file> and entrepreneur.common, and no other surface", () => {
+  const E = { surface: "entrepreneur" };
+  assert.deepEqual(
+    keyRules("ApplyForm.tsx", `t("entrepreneur.apply-form.title") + t("entrepreneur.common.back")`, E),
+    [],
+  );
+  assert.match(keyRules("ApplyForm.tsx", `t("entrepreneur.calls.title")`, E)[0], /another screen's strings/);
+  assert.match(keyRules("ApplyForm.tsx", `t("client.terms.title")`, E)[0], /other surface/);
+  assert.match(keyRules("ApplyForm.tsx", `t("admin.add-lead.title")`, E)[0], /other surface/);
+  assert.match(keyRules("Terms.tsx", `t("entrepreneur.apply-form.title")`, CLIENT)[0], /other surface/);
+  assert.match(keyRules("ApplyForm.tsx", `t("addLead.title")`, E)[0], /global en\.json/);
+});
+
 test("the old global en.json is refused in a screen", () => {
   assert.match(keyRules("Terms.tsx", `t("addLead.title")`, CLIENT)[0], /global en\.json/);
 });

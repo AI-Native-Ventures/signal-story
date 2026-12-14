@@ -1,0 +1,9 @@
+{
+  "frame": {
+    "initials": "TM",
+    "unreadAlerts": 2
+  },
+  "days": ["mon", "tue", "wed", "thu", "fri"],
+  "timesOfDay": ["morning"],
+  "hoursPerWeek": "10to20"
+}

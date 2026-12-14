@@ -1,0 +1,11 @@
+{
+  "choose": "Choose from my phone",
+  "errorTooBig": "That photo is too big. Choose one under 5 MB.",
+  "errorNotImage": "That is not a photo. Choose an image file.",
+  "lede": "Clients you look after see it next to your name.",
+  "ruleFace": "Your face, clear, no sunglasses",
+  "ruleNoLogos": "No logos or other people",
+  "save": "Save",
+  "take": "Take a photo",
+  "title": "My photo"
+}

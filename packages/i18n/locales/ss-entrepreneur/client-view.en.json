@@ -1,0 +1,24 @@
+{
+  "credit": {
+    "call": "Your call on {day}",
+    "chat": "Your message on {day}",
+    "none": "Not on your record",
+    "signalStory": "Signal Story found it"
+  },
+  "earn": "You earn",
+  "lastPayment": "Last payment",
+  "lastPaymentValue": "{day}, paid",
+  "lede": "{trade}, {area}. Client since {month}.",
+  "lookedAfter": "Looked after by",
+  "pays": "They pay",
+  "percent": "{percent}%",
+  "perMonth": "{amount} a month",
+  "query": "Something wrong? Ask about this",
+  "signalStory": "Signal Story",
+  "step": {
+    "brought_in": "Brought the business in",
+    "got_payment": "Got the payment",
+    "got_yes": "Got the yes to a preview"
+  },
+  "stepsLabel": "YOUR STEPS"
+}

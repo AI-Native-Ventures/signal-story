@@ -1,0 +1,25 @@
+{
+  "answer": "You get the answer here",
+  "answerNote": "If we agree, it is paid from this month",
+  "back": "Back to my clients",
+  "call": "Your call",
+  "callValue": "{day}, {minutes} minutes",
+  "check": "We check the calls and messages",
+  "holder": {
+    "brought_in": "Signal Story brought the business in",
+    "got_payment": "Signal Story got the payment",
+    "got_yes": "Signal Story got the yes",
+    "nobody": "Nobody yet"
+  },
+  "lede": "{name}: {step}.",
+  "record": "On record now",
+  "sent": "Sent",
+  "stepName": {
+    "brought_in": "bringing the business in",
+    "got_payment": "the payment",
+    "got_yes": "the yes to a preview"
+  },
+  "title": "We have your question",
+  "today": "Today",
+  "within": "Within {days} working days"
+}

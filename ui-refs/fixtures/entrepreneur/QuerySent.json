@@ -1,0 +1,8 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "businessName": "Jozi Glass",
+  "step": "got_yes",
+  "answerWithinDays": 2,
+  "onRecord": "signal_story",
+  "evidence": { "on": "2026-12-02", "minutes": 4 }
+}

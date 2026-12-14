@@ -1,0 +1,30 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "totalCents": 220000,
+  "sinceMonth": "2026-10-01",
+  "rows": [
+    {
+      "id": "2026-12",
+      "month": "2026-12-01",
+      "amountCents": 100000,
+      "state": "soFar",
+      "payDate": "2026-12-31"
+    },
+    {
+      "id": "2026-11",
+      "month": "2026-11-01",
+      "amountCents": 80000,
+      "state": "paid",
+      "bankName": "Capitec",
+      "accountLast4": "4410"
+    },
+    {
+      "id": "2026-10",
+      "month": "2026-10-01",
+      "amountCents": 40000,
+      "state": "paid",
+      "bankName": "Capitec",
+      "accountLast4": "4410"
+    }
+  ]
+}

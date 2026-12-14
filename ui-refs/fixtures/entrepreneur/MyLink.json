@@ -1,0 +1,25 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "percent": 30,
+  "link": "signalstory.co.za/t/thabo",
+  "businesses": [
+    {
+      "id": "nomsa-beauty",
+      "name": "Nomsa Beauty",
+      "stage": "paying",
+      "on": "2026-10-14"
+    },
+    {
+      "id": "kwa-mzi-tyres",
+      "name": "Kwa Mzi Tyres",
+      "stage": "preview",
+      "on": "2026-12-06"
+    },
+    {
+      "id": "sis-lindi-salon",
+      "name": "Sis Lindi Salon",
+      "stage": "offer",
+      "on": "2026-12-07"
+    }
+  ]
+}

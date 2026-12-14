@@ -1,0 +1,24 @@
+{
+  "agreement": "My agreement",
+  "agreementSigned": "Signed {day}",
+  "break": "Take a break",
+  "breakCaption": "Pause my calls and my earnings",
+  "hours": "My hours",
+  "hoursSummary": {
+    "10to20": "10 to 20 hours a week",
+    "after16": "After 16:00",
+    "afternoon": "Afternoons",
+    "morning": "Mornings",
+    "over20": "Over 20 hours a week",
+    "under10": "Under 10 hours a week"
+  },
+  "language": "Language",
+  "leave": "Leave Signal Story",
+  "number": "My number",
+  "photo": "My photo",
+  "photoCaption": "Clients you look after see it",
+  "signedIn": "{area}. With Signal Story since {month}.",
+  "title": "{name}",
+  "wherePay": "Where we pay you",
+  "wherePayCaption": "{bank}, account ending {last4}"
+}

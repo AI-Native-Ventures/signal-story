@@ -1,0 +1,17 @@
+{
+  "frame": {
+    "initials": "TM",
+    "unreadAlerts": 2
+  },
+  "language": "en",
+  "options": [
+    {
+      "code": "en",
+      "name": "English"
+    },
+    {
+      "code": "fr",
+      "name": "Français"
+    }
+  ]
+}

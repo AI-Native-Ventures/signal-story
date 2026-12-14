@@ -1,0 +1,31 @@
+{
+  "frame": {
+    "initials": "TM",
+    "unreadAlerts": 2
+  },
+  "choices": [
+    {
+      "code": "1week",
+      "days": 7
+    },
+    {
+      "code": "2weeks",
+      "days": 14
+    },
+    {
+      "code": "1month",
+      "days": 30
+    },
+    {
+      "code": "untilISay",
+      "days": null
+    }
+  ],
+  "selected": "2weeks",
+  "preview": {
+    "days": 14,
+    "lessCents": 46667,
+    "lessLabel": "About R470 less",
+    "returnOn": "2026-12-22"
+  }
+}
