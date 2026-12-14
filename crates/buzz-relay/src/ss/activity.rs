@@ -41,7 +41,7 @@ pub const VIEW_ACTIVITY: Permission = Permission::ConnectAccountsInviteAdmins;
 
 /// Every action a Phase 1 line may carry. [`record`] refuses any other name, so a typo in a
 /// caller cannot create a line nobody can filter for. A later phase adds its actions here.
-pub const ACTIONS: [&str; 31] = [
+pub const ACTIONS: &[&str] = &[
     "admin.link_requested",
     "admin.signed_in",
     "admin.signed_out",
@@ -74,6 +74,9 @@ pub const ACTIONS: [&str; 31] = [
     "stop_list.added",
     "stop_list.exported",
     "stop_list.removed",
+    "channel.created",
+    "channel.changed",
+    "channel.archived",
 ];
 
 /// Who did it.
@@ -595,11 +598,11 @@ mod tests {
     }
 
     #[test]
-    fn every_phase_one_action_is_listed_once() {
+    fn every_action_is_listed_once() {
         let mut names = ACTIONS.to_vec();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 31);
+        assert_eq!(names.len(), ACTIONS.len(), "an action is listed twice");
         // The column is VARCHAR(64).
         assert!(ACTIONS.iter().all(|a| a.len() <= 64));
     }

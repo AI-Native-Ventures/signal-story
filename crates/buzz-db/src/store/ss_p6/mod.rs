@@ -17,3 +17,7 @@ pub mod rules_settings;
 pub mod standin;
 /// Earned trust: approval types, modes and the append-only ledger (migration 1502).
 pub mod trust;
+/// Channels: the registry, the agents in each, post rules and notify choices (Task 18).
+pub mod channels;
+/// The inbox read model: threads, follows and the projector checkpoint (Task 19).
+pub mod inbox;
