@@ -276,6 +276,7 @@ impl AuthApp {
                 Arc::new(crate::ss::connections::Checks::new()),
             ),
             clock: Arc::new(super::invites::SystemClock),
+            relay_clock: Arc::new(buzz_core::ss::clock::SystemClock),
         });
         let router = routes(auth);
         let ada = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;

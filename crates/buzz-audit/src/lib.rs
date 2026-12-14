@@ -35,7 +35,7 @@ pub mod hash;
 pub mod service;
 
 pub use action::AuditAction;
-pub use activity::{append_activity, verify_chain, NewActivityEntry};
+pub use activity::{append_activity, append_activity_many, verify_chain, NewActivityEntry};
 pub use entry::{ActivityFields, AuditEntry, NewAuditEntry};
 pub use error::AuditError;
 pub use hash::{compute_hash, GENESIS_HASH};

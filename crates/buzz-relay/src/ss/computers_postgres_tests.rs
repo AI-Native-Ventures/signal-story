@@ -137,6 +137,7 @@ impl App {
                 Arc::new(crate::ss::connections::Checks::new()),
             ),
             clock: Arc::new(super::invites::SystemClock),
+            relay_clock: Arc::new(buzz_core::ss::clock::SystemClock),
         });
         let router = routes(auth);
         let mut conn = db.app.acquire().await.expect("acquire");

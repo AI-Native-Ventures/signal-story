@@ -23,3 +23,18 @@ pub fn outscraper_base() -> Option<String> {
 pub fn logo_dev_base() -> Option<String> {
     probe::base_from_env(LOGO_DEV_BASE_VAR, LOGO_DEV_DEFAULT_BASE)
 }
+
+/// `SS_DISCOVERY_MONTHLY_RESULTS`: the most results one month may buy through the Signal Story
+/// discovery proxy. Mirrors Colony's Discovery default when unset.
+pub const DISCOVERY_MONTHLY_CAP_VAR: &str = "SS_DISCOVERY_MONTHLY_RESULTS";
+/// The default monthly cap (the same 2,000 Colony's proxy uses).
+pub const DISCOVERY_MONTHLY_CAP_DEFAULT: i32 = 2000;
+
+/// The monthly discovery cap from the environment: the default when unset or unparsable.
+pub fn discovery_monthly_cap() -> i32 {
+    std::env::var(DISCOVERY_MONTHLY_CAP_VAR)
+        .ok()
+        .and_then(|v| v.trim().parse::<i32>().ok())
+        .filter(|cap| *cap > 0)
+        .unwrap_or(DISCOVERY_MONTHLY_CAP_DEFAULT)
+}

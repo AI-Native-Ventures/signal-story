@@ -764,6 +764,16 @@ async fn complete_route(
         return Err(job_token::TokenError::Finished.into());
     }
     store::mark_done(&mut tx, job.id, &body.result, st.clock.now()).await?;
+    // A finished find job hands over to the campaign rule: queue the next page while the
+    // campaign is finding, or complete it at its target or budget (P2-T22 wiring).
+    if matches!(
+        job.job_type.as_str(),
+        "scout_find_prospects" | "scout_read_pages"
+    ) {
+        if let Some(campaign_id) = job.campaign_id {
+            super::campaigns::continue_finding(&mut tx, campaign_id, st.clock.now()).await?;
+        }
+    }
     tx.commit().await?;
     Ok(Json(json!({ "status": "done" })))
 }
