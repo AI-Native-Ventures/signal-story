@@ -1,0 +1,55 @@
+{
+  "brief": {
+    "callId": "c-41",
+    "backHref": "/calls",
+    "initials": "TM",
+    "unread": 2,
+    "tag": "Preview not opened, 3 days",
+    "business": "Corner Bakery",
+    "businessType": "Bakery",
+    "area": "Tembisa",
+    "triesUsed": 1,
+    "triesOf": 3,
+    "ownerName": "Ma Dlamini",
+    "language": "en",
+    "saidYesAt": "2026-12-04T10:15:00+02:00",
+    "previewSentAt": "2026-12-05T09:00:00+02:00",
+    "bestTime": "After 14:00",
+    "say": [
+      "Her preview is ready and she has not seen it.",
+      "It shows her cakes, prices and her Tembisa address.",
+      "Ask her to open the link while you talk."
+    ],
+    "standardSay": [
+      "Say who you are and that you call from Signal Story.",
+      "Say her website preview is ready for her to see.",
+      "Ask her to open the link while you talk."
+    ],
+    "earnCents": 5000,
+    "phone": "082 555 0171",
+    "chatHref": "/chat/b-17",
+    "historyHref": "/calls/c-41/history",
+    "previewHref": "https://preview.example.test/corner-bakery"
+  },
+  "help": {
+    "title": "Reading a call brief",
+    "steps": [
+      {
+        "id": "tag",
+        "title": "The tag at the top",
+        "text": "Why this business needs a person now."
+      },
+      {
+        "id": "say",
+        "title": "What to say",
+        "text": "Three points written for this owner. Use your own words."
+      },
+      {
+        "id": "earn",
+        "title": "If she pays, you earn",
+        "text": "Your share, every month she stays."
+      }
+    ],
+    "guideHref": "/guide/call-brief"
+  }
+}

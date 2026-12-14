@@ -1,0 +1,39 @@
+{
+  "businessId": "b-24",
+  "backHref": "/clients",
+  "callHref": "/clients/b-24",
+  "ownerName": "Nomsa",
+  "business": "Nomsa Beauty",
+  "now": "2026-12-08T12:00:00+02:00",
+  "items": [
+    {
+      "kind": "message",
+      "id": "m-1",
+      "from": "them",
+      "body": "Hi Thabo. Can I get a page for my second branch?",
+      "at": "2026-12-08T08:05:00+02:00"
+    },
+    {
+      "kind": "message",
+      "id": "m-2",
+      "from": "me",
+      "body": "Morning Nomsa. Yes. Is it the one in Diepkloof?",
+      "at": "2026-12-08T11:02:00+02:00"
+    },
+    {
+      "kind": "notice",
+      "id": "n-1",
+      "text": "WhatsApp told her she has a message"
+    },
+    {
+      "kind": "message",
+      "id": "m-3",
+      "from": "them",
+      "body": "Yes. Same prices, different hours.",
+      "at": "2026-12-08T11:10:00+02:00"
+    }
+  ],
+  "draft": "",
+  "hasOlder": false,
+  "offerHref": "/clients/b-24/offer"
+}

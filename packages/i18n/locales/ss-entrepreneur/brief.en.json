@@ -1,0 +1,23 @@
+{
+  "subtitle": "{type}, {area}. Try {used} of {of}.",
+  "facts": {
+    "owner": "Owner",
+    "speaks": "Speaks",
+    "saidYes": "Said yes to a preview",
+    "previewSent": "Preview sent",
+    "bestTime": "Best time"
+  },
+  "languages": {
+    "en": "English",
+    "fr": "French"
+  },
+  "whatToSay": "What to say",
+  "earnLabel": "If she pays, you earn",
+  "earnAmount": "{amount} a month",
+  "more": "What happened so far, and what to say back",
+  "call": "Call",
+  "callNumber": "Call {phone}",
+  "callFailed": "We could not get her number. Check your signal and tap Call again.",
+  "message": "Message her",
+  "preview": "See her preview"
+}

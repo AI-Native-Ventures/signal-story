@@ -1,0 +1,35 @@
+{
+  "title": "Trial call {n} of {of}",
+  "subtitle": "{business}. {outcome}.",
+  "outcome": {
+    "will_pay": "She will pay",
+    "wants_change": "She wants a change first",
+    "call_back": "She asked for a call back",
+    "no_answer": "No answer",
+    "not_interested": "She is not interested"
+  },
+  "rows": {
+    "recorded": {
+      "done": "You recorded it straight away",
+      "todo": "You recorded it late",
+      "detail": "Record the call within 10 minutes"
+    },
+    "opened": {
+      "done": "She opened the link after your call",
+      "todo": "She has not opened the link",
+      "detail": "Ask her to open it while you talk"
+    },
+    "helpful": {
+      "done": "She said the call was helpful",
+      "todo": "She said the call was not helpful"
+    },
+    "paid": {
+      "done": "She has paid",
+      "todo": "She has not paid yet",
+      "detail": "You did not ask for the next step"
+    }
+  },
+  "noteLabel": "From Signal Story",
+  "next": "Go to call {n}",
+  "backToTrial": "Back to my trial"
+}

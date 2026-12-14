@@ -1,0 +1,14 @@
+{
+  "businessId": "b-17",
+  "backHref": "/calls/c-41/result",
+  "initials": "TM",
+  "unread": 2,
+  "ownerName": "Ma Dlamini",
+  "sentAt": "2026-12-08T09:40:00+02:00",
+  "message": {
+    "text": "Hi Ma Dlamini, it is Thabo. Here is the link to start your website and posts for R500 a month.",
+    "linkLabel": "Start my plan"
+  },
+  "earnCents": 5000,
+  "callsHref": "/calls"
+}

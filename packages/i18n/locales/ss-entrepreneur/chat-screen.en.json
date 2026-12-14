@@ -1,0 +1,20 @@
+{
+  "subtitleLead": "{business}. She sees this in her preview.",
+  "subtitleClient": "{business}. You look after her.",
+  "today": "Today",
+  "threadLabel": "Messages with {owner}",
+  "message": "Message",
+  "placeholder": "Write to {owner}",
+  "send": "Send",
+  "sendFailed": "We could not send your message. Check your signal and tap Send again.",
+  "quickFailed": "We could not do that. Check your signal and tap again.",
+  "older": "Show older messages",
+  "quickSendLink": "Send the link to start",
+  "quickAskPhotos": "Ask for photos",
+  "quickPass": "Pass to Signal Story",
+  "quickOfferMore": "Offer her more",
+  "passTitle": "Pass her to Signal Story?",
+  "passBody": "Signal Story will look after her from now on.",
+  "passCancel": "Cancel",
+  "passFailed": "We could not pass her to Signal Story. Check your signal and tap Pass to Signal Story again."
+}

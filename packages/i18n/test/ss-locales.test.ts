@@ -93,7 +93,7 @@ test("the Node file reader finds the real files and nothing else", () => {
   const files = readLocaleFiles();
   assert.ok(files.some((f) => f.path === "ss-client/terms.en.json"), "locales/ss-client/terms.en.json is read");
   assert.ok(
-    files.every((f) => /^ss-(client|admin)\/[a-z0-9-]+\.en\.json$/.test(f.path)),
+    files.every((f) => /^ss-(client|entrepreneur|admin)\/[a-z0-9-]+\.en\.json$/.test(f.path)),
     files.map((f) => f.path).join(", "),
   );
 });
@@ -176,4 +176,53 @@ test("the real library split: AdminNav and SettingsLayout keys resolve, from ss-
   assert.equal(t("shells.adminNav.label"), "Admin");
   assert.ok(t("shells.settingsLayout.title").length > 0);
   assert.ok(readLocaleFiles().some((f) => f.path === "ss-admin/library.en.json"));
+});
+
+test("ss-entrepreneur files load under entrepreneur.<file>: two files merge into one catalogue", () => {
+  const c = buildCatalogue(base, [
+    { path: "ss-entrepreneur/a.en.json", json: { title: "A", rows: { one: "One" } } },
+    { path: "ss-entrepreneur/b.en.json", json: { title: "B" } },
+  ]);
+  assert.deepEqual(c, {
+    signIn: { title: "Sign in" },
+    entrepreneur: { a: { title: "A", rows: { one: "One" } }, b: { title: "B" } },
+  });
+});
+
+test("two ss-entrepreneur files for one prefix fail naming both file names", () => {
+  assert.throws(
+    () =>
+      buildCatalogue(base, [
+        { path: "ss-entrepreneur/calls.en.json", json: { title: "A" } },
+        { path: "ss-entrepreneur/Calls.en.json", json: { title: "B" } },
+      ]),
+    /duplicate locale file: entrepreneur\.calls \(ss-entrepreneur\/calls\.en\.json and ss-entrepreneur\/Calls\.en\.json\)/,
+  );
+  assert.throws(
+    () =>
+      buildCatalogue({ entrepreneur: { calls: { title: "X" } } }, [
+        { path: "ss-entrepreneur/calls.en.json", json: { title: "Y" } },
+      ]),
+    /duplicate locale file: entrepreneur\.calls \(ss-entrepreneur\/calls\.en\.json and en\.json\)/,
+  );
+});
+
+test("the same file name under client, entrepreneur and admin is three prefixes, not a duplicate", () => {
+  const c = buildCatalogue(base, [
+    { path: "ss-client/alerts.en.json", json: { title: "C" } },
+    { path: "ss-entrepreneur/alerts.en.json", json: { title: "E" } },
+    { path: "ss-admin/alerts.en.json", json: { title: "A" } },
+  ]) as Record<string, { alerts: { title: string } }>;
+  assert.deepEqual([c.client?.alerts.title, c.entrepreneur?.alerts.title, c.admin?.alerts.title], ["C", "E", "A"]);
+});
+
+test("entrepreneur is a reserved prefix for the admin legacy and library files", () => {
+  assert.throws(
+    () => buildCatalogue({}, [{ path: "ss-admin/legacy.en.json", json: { entrepreneur: { a: "B" } } }]),
+    /entrepreneur is reserved for per-screen files/,
+  );
+  assert.throws(
+    () => buildCatalogue({}, [{ path: "ss-admin/library.en.json", json: { entrepreneur: { a: "B" } } }]),
+    /entrepreneur is reserved for per-screen files/,
+  );
 });

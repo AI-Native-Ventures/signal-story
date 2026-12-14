@@ -1,0 +1,20 @@
+{
+  "title": "How did it go?",
+  "choice": {
+    "will_pay": "She will pay",
+    "wants_change": "She wants a change first",
+    "call_back": "Call back later",
+    "no_answer": "No answer",
+    "not_interested": "Not interested"
+  },
+  "detail": {
+    "will_pay": "I sent the link to start",
+    "wants_change": "I will write what she wants",
+    "call_back": "Pick a day and time",
+    "no_answer": "Try {used} of {of}",
+    "not_interested": "We stop messaging her"
+  },
+  "noteLabel": "What does she want changed?",
+  "save": "Save",
+  "failed": "We could not save that. Check your signal and tap Save again."
+}
