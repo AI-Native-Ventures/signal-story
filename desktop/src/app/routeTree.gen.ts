@@ -25,6 +25,7 @@ import { Route as indexRouteImport } from "./routes/index";
 import { Route as workDotworkIdRouteImport } from "./routes/work.$workId";
 import { Route as todayDotreviewsEmptyRouteImport } from "./routes/today.reviews-empty";
 import { Route as todayDotneedsYouRouteImport } from "./routes/today.needs-you";
+import { Route as settingsDotrulesRouteImport } from "./routes/settings.rules";
 import { Route as settingsDotcomputerRouteImport } from "./routes/settings.computer";
 import { Route as navigationDotstartRouteImport } from "./routes/navigation.start";
 import { Route as navigationDothistoryRouteImport } from "./routes/navigation.history";
@@ -153,6 +154,11 @@ const todayDotreviewsEmptyRoute = todayDotreviewsEmptyRouteImport.update({
 const todayDotneedsYouRoute = todayDotneedsYouRouteImport.update({
   id: "/today/needs-you",
   path: "/today/needs-you",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const settingsDotrulesRoute = settingsDotrulesRouteImport.update({
+  id: "/settings/rules",
+  path: "/settings/rules",
   getParentRoute: () => rootRouteImport,
 } as any);
 const settingsDotcomputerRoute = settingsDotcomputerRouteImport.update({
@@ -348,6 +354,7 @@ export interface FileRoutesByFullPath {
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
   "/settings/computer": typeof settingsDotcomputerRoute;
+  "/settings/rules": typeof settingsDotrulesRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -399,6 +406,7 @@ export interface FileRoutesByTo {
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
   "/settings/computer": typeof settingsDotcomputerRoute;
+  "/settings/rules": typeof settingsDotrulesRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -451,6 +459,7 @@ export interface FileRoutesById {
   "/navigation/history": typeof navigationDothistoryRoute;
   "/navigation/start": typeof navigationDotstartRoute;
   "/settings/computer": typeof settingsDotcomputerRoute;
+  "/settings/rules": typeof settingsDotrulesRoute;
   "/today/needs-you": typeof todayDotneedsYouRoute;
   "/today/reviews-empty": typeof todayDotreviewsEmptyRoute;
   "/work/$workId": typeof workDotworkIdRoute;
@@ -504,6 +513,7 @@ export interface FileRouteTypes {
     | "/navigation/history"
     | "/navigation/start"
     | "/settings/computer"
+    | "/settings/rules"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -555,6 +565,7 @@ export interface FileRouteTypes {
     | "/navigation/history"
     | "/navigation/start"
     | "/settings/computer"
+    | "/settings/rules"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -606,6 +617,7 @@ export interface FileRouteTypes {
     | "/navigation/history"
     | "/navigation/start"
     | "/settings/computer"
+    | "/settings/rules"
     | "/today/needs-you"
     | "/today/reviews-empty"
     | "/work/$workId"
@@ -658,6 +670,7 @@ export interface RootRouteChildren {
   navigationDothistoryRoute: typeof navigationDothistoryRoute;
   navigationDotstartRoute: typeof navigationDotstartRoute;
   settingsDotcomputerRoute: typeof settingsDotcomputerRoute;
+  settingsDotrulesRoute: typeof settingsDotrulesRoute;
   todayDotneedsYouRoute: typeof todayDotneedsYouRoute;
   todayDotreviewsEmptyRoute: typeof todayDotreviewsEmptyRoute;
   workDotworkIdRoute: typeof workDotworkIdRoute;
@@ -819,6 +832,13 @@ declare module "@tanstack/react-router" {
       path: "/today/needs-you";
       fullPath: "/today/needs-you";
       preLoaderRoute: typeof todayDotneedsYouRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/rules": {
+      id: "/settings/rules";
+      path: "/settings/rules";
+      fullPath: "/settings/rules";
+      preLoaderRoute: typeof settingsDotrulesRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings/computer": {
@@ -1058,6 +1078,7 @@ const rootRouteChildren: RootRouteChildren = {
   navigationDothistoryRoute: navigationDothistoryRoute,
   navigationDotstartRoute: navigationDotstartRoute,
   settingsDotcomputerRoute: settingsDotcomputerRoute,
+  settingsDotrulesRoute: settingsDotrulesRoute,
   todayDotneedsYouRoute: todayDotneedsYouRoute,
   todayDotreviewsEmptyRoute: todayDotreviewsEmptyRoute,
   workDotworkIdRoute: workDotworkIdRoute,

@@ -863,9 +863,11 @@
     },
     "rules": {
       "errors": {
+        "capsDiffer": "Numbers have different limits. Saving sets them all to this value.",
         "endCeiling": "End cannot be after {ceiling}.",
         "noNumber": "Connect a WhatsApp number first.",
         "notAvailable": "This cannot be saved yet.",
+        "notLoaded": "Rules and timers are not loaded.",
         "numbers": "Use numbers only",
         "range": "Use a whole number from {min} to {max}."
       },

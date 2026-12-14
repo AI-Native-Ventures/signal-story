@@ -65,6 +65,12 @@ export function useSectionDraft<D extends Record<string, unknown>>(saved: D) {
     dirty,
     /** Server messages by field name, until the person edits that field. */
     server: current.server,
+    /**
+     * Whether the person has edited this field since the last save that settled it. A refused save settles nothing, so
+     * an edited field stays unsettled until a later save goes through.
+     */
+    unsettled: (field: string) =>
+      generation(current.edits, field) > generation(current.settled, field),
     /** Replaces the draft. `clears` are the fields this edit answers. */
     edit: (update: (draft: D) => D, clears: readonly string[] = []) =>
       setState((s) => {

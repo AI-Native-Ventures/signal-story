@@ -7,13 +7,20 @@ export type SettingsFieldErrors = Record<string, string>;
  */
 export class SettingsSaveError extends Error {
   readonly fieldErrors: SettingsFieldErrors;
+  /**
+   * Another failure from the same press that no field can show (a section the relay could not
+   * save at all), kept attached so a press with both kinds of failure surfaces both.
+   */
+  readonly cause?: unknown;
   constructor(
     fieldErrors: SettingsFieldErrors,
     message = "Settings not saved",
+    cause?: unknown,
   ) {
     super(message);
     this.name = "SettingsSaveError";
     this.fieldErrors = fieldErrors;
+    if (cause !== undefined) this.cause = cause;
   }
 }
 

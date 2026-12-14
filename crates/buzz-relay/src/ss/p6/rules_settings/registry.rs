@@ -151,7 +151,12 @@ impl RulesRegistry {
     /// * `calls.max_tries` (Phase 5), whose permission is its owner's batch route's.
     /// * `notices.quiet_from` and `notices.quiet_to` (Phase 2).
     ///
-    /// Phase 3 and Phase 4 add their own lines here.
+    /// * `preview.` (Phase 3, P3-T09): the five free preview limits of the screen's last section.
+    /// * `billing.retry_days`, `billing.call_day`, `billing.pause_day`, `billing.takedown_day`,
+    ///   `posts.post_on_day_default` and `posts.client_can_require_ok` (Phase 4, P4-T17): "When a
+    ///   payment fails" and "Posts we put up for clients". Named one by one, because `billing.`
+    ///   also holds the prices. A key no phase has registered yet is allowed here and is simply not
+    ///   listed or saved (the screen then leaves its section out).
     pub fn standard() -> Self {
         Self::empty()
             .allow("outreach.ignored_hours")
@@ -159,6 +164,13 @@ impl RulesRegistry {
             .allow("calls.max_tries")
             .allow("notices.quiet_from")
             .allow("notices.quiet_to")
+            .allow("preview.")
+            .allow("billing.retry_days")
+            .allow("billing.call_day")
+            .allow("billing.pause_day")
+            .allow("billing.takedown_day")
+            .allow("posts.post_on_day_default")
+            .allow("posts.client_can_require_ok")
     }
 }
 
@@ -222,6 +234,17 @@ mod tests {
             "calls.max_tries",
             "notices.quiet_from",
             "notices.quiet_to",
+            "preview.confirm_method",
+            "preview.per_contact",
+            "preview.code_minutes",
+            "preview.wrong_tries",
+            "preview.per_device_per_day",
+            "billing.retry_days",
+            "billing.call_day",
+            "billing.pause_day",
+            "billing.takedown_day",
+            "posts.post_on_day_default",
+            "posts.client_can_require_ok",
         ] {
             assert!(r.rule_for(key).is_some(), "{key}");
         }
@@ -231,6 +254,11 @@ mod tests {
             "computers.takeover_minutes",
             "trust.approvals_to_earn",
             "plans.plan1.price_cents",
+            // The prices sit in the same area as the payment steps and stay out.
+            "billing.cycle_day",
+            "billing.month_days",
+            "billing.round_to_cents",
+            "posts.anything_else",
         ] {
             assert!(r.rule_for(key).is_none(), "{key}");
         }

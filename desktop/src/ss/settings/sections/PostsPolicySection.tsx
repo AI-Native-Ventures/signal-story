@@ -35,6 +35,7 @@ export function postsPolicyWrites(
 }
 
 const LIST: CSSProperties = { display: "flex", flexDirection: "column" };
+const LABEL: CSSProperties = { display: "flex", flexDirection: "column" };
 
 export function usePostsPolicySection({
   vm,
@@ -64,7 +65,12 @@ export function usePostsPolicySection({
     render: () => (
       <div style={LIST}>
         <HairlineRow surface="admin">
-          <span id={`${ids}-day`}>{t("p6.rules.posts.onTheDay")}</span>
+          <span style={LABEL}>
+            <span id={`${ids}-day`}>{t("p6.rules.posts.onTheDay")}</span>
+            {d.server.postOnTheDay ? (
+              <span>{d.server.postOnTheDay}</span>
+            ) : null}
+          </span>
           <Switch
             surface="admin"
             labelledBy={`${ids}-day`}
@@ -75,7 +81,14 @@ export function usePostsPolicySection({
           />
         </HairlineRow>
         <HairlineRow surface="admin">
-          <span id={`${ids}-approve`}>{t("p6.rules.posts.approveFirst")}</span>
+          <span style={LABEL}>
+            <span id={`${ids}-approve`}>
+              {t("p6.rules.posts.approveFirst")}
+            </span>
+            {d.server.clientsCanApproveFirst ? (
+              <span>{d.server.clientsCanApproveFirst}</span>
+            ) : null}
+          </span>
           <Switch
             surface="admin"
             labelledBy={`${ids}-approve`}

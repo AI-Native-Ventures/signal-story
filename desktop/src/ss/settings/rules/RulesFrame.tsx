@@ -18,8 +18,10 @@ export type RulesFrameProps = {
   needsCount?: number;
   /**
    * Called once per Save press with the patch of every dirty section joined, or not at all when a field shows an error.
-   * Resolve when it is all written; reject and nothing is saved: every edit stays. With no `onSave` nothing can be saved,
-   * so a Save with edits is refused.
+   * Resolve when the writes are done; reject to refuse the press: every edit stays in its draft. The wired route writes
+   * section by section, so a rejected press may already have saved some sections; their drafts rebase onto the new saved
+   * values and only the refused sections stay unsaved. With no `onSave` nothing can be saved, so a Save with edits is
+   * refused.
    */
   onSave?: (patch: RulesPatch) => Promise<void> | void;
   /** Called after Undo has asked every section to undo. */
@@ -58,8 +60,8 @@ export function RulesFrame({
     setFailed(false);
     let refused = false;
     try {
-      // The dirty sections as they were when Save was clicked. Each is asked once, in board order, for its patch. A field
-      // with an error in any of them means nothing is sent: one press is one write or none.
+      // The dirty sections as they were when Save was clicked. Each is asked once, in board order, for its patch, and the
+      // patch is collected whole before anything is sent: a field with an error in any of them means nothing is sent.
       const todo = ordered.filter((s) => s.dirty());
       const patch: RulesPatch = {};
       for (const section of todo) {
