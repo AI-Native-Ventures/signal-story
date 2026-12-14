@@ -196,9 +196,11 @@ pub enum ActivityError {
 
 /// The action lists that are chained after [`ACTIONS`]: each later phase's module lists its own
 /// actions beside its code and is named here.
-fn later_action_lists() -> [&'static [&'static str]; 4] {
+fn later_action_lists() -> [&'static [&'static str]; 6] {
     [
         &super::jobs::ACTIONS,
+        &super::campaigns::ACTIONS,
+        &super::daily_lists::ACTIONS,
         &super::testmode::ACTIONS,
         // Phase 6 areas own their actions: one term each (a later area adds its own line).
         &super::p6::budgets::ACTIONS,
@@ -240,6 +242,36 @@ pub async fn record(conn: &mut PgConnection, entry: Entry<'_>) -> Result<i64, Ac
     )
     .await?;
     Ok(id)
+}
+
+/// Write many activity lines in one step (one chain lock, one head read, one insert; see
+/// `buzz_audit::append_activity_many`). Every action is validated first, so an unknown name
+/// writes nothing. Lines are chained in the order given; callers pass them in id order.
+pub async fn record_many(
+    conn: &mut PgConnection,
+    entries: Vec<Entry<'_>>,
+) -> Result<Vec<i64>, ActivityError> {
+    for entry in &entries {
+        if !is_known_action(entry.action) {
+            return Err(ActivityError::UnknownAction(entry.action.to_owned()));
+        }
+    }
+    let rows = entries
+        .into_iter()
+        .map(|entry| NewActivityEntry {
+            community_id: CommunityId::from_uuid(SS_COMMUNITY_ID),
+            action: entry.action.to_owned(),
+            fields: ActivityFields {
+                actor_kind: entry.actor.kind().to_owned(),
+                actor_id: entry.actor.id_text(),
+                owner_admin_id: entry.actor.owner(),
+                target_kind: entry.target.kind,
+                target_id: entry.target.id,
+            },
+            detail: entry.details,
+        })
+        .collect();
+    Ok(buzz_audit::append_activity_many(conn, rows).await?)
 }
 
 /// Who to look for. Parsed from `person:<admin id>`, `agent:<slug>` or `system`.

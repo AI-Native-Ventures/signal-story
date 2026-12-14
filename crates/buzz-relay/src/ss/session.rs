@@ -101,6 +101,10 @@ pub struct SsAuth {
     pub connections: Arc<super::connections::ConnectionsState>,
     /// Where "now" comes from for invites (a test moves it to make an invite expire).
     pub clock: Arc<dyn super::invites::Clock>,
+    /// The relay's calendar clock (the test clock on dev and canary): the same object the
+    /// scheduler steps read, so route dates and windows follow the test clock. Campaigns,
+    /// discovery and daily lists mount with this, never a fresh system clock.
+    pub relay_clock: Arc<dyn buzz_core::ss::clock::Clock>,
 }
 
 impl SsAuth {
@@ -155,6 +159,7 @@ impl SsAuth {
             delivery,
             connections: super::connections::ConnectionsState::from_app_state(state),
             clock: Arc::new(super::invites::SystemClock),
+            relay_clock: Arc::clone(&state.clock),
         })
     }
 
@@ -186,6 +191,23 @@ pub fn routes(auth: Arc<SsAuth>) -> axum::Router {
                 .merge(super::logo::router(Arc::new(
                     super::logo::LogoState::from_connections(&auth.connections),
                 )))
+                .merge(super::campaigns::router(
+                    auth.pool.clone(),
+                    Arc::clone(&auth.relay_clock),
+                ))
+                .merge(super::discovery::router(super::discovery::DiscoveryState {
+                    pool: auth.pool.clone(),
+                    clock: Arc::clone(&auth.relay_clock),
+                    connections: Arc::clone(&auth.connections),
+                    provider: None,
+                    monthly_cap: super::p2_config::discovery_monthly_cap(),
+                    search_base: None,
+                    poll_base: None,
+                }))
+                .merge(super::daily_lists::router(
+                    auth.pool.clone(),
+                    Arc::clone(&auth.relay_clock),
+                ))
                 .merge(super::leads::routes(auth.pool.clone()))
                 .merge(super::pipeline::routes(
                     auth.pool.clone(),

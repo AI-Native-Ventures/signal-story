@@ -249,6 +249,7 @@ impl InviteApp {
                 Arc::new(crate::ss::connections::Checks::new()),
             ),
             clock: Arc::new(clock.clone()),
+            relay_clock: Arc::new(buzz_core::ss::clock::SystemClock),
         });
         let router = routes(auth);
         let ada = Self::make_admin(&db, "ada@example.test", "Ada", Role::Everything).await;

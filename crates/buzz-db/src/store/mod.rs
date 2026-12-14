@@ -77,6 +77,12 @@ pub mod ss_admins;
 pub mod ss_agent_jobs;
 /// Signal Story businesses: prospects and leads, the Leads list, counts and adding one.
 pub mod ss_businesses;
+/// Signal Story discovery campaigns and what they found: the Campaigns screens' reads and accepts.
+pub mod ss_campaigns;
+/// Signal Story daily offer lists: candidates, items, approval and the sending numbers they use.
+pub mod ss_daily_lists;
+/// Signal Story discovery pages: claimed runs, stored prospects and the monthly usage counter.
+pub mod ss_discovery_runs;
 /// Signal Story Phase 5: the entrepreneur tables (migrations 1400 to 1406).
 pub mod ss_entrepreneurs;
 /// Signal Story Phase 6 (running lean) data access: one file per later server task.

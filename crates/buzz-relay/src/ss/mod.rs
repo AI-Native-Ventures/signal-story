@@ -13,12 +13,18 @@ pub mod agents;
 pub mod auth;
 /// Sign-in by e-mailed link: ask for a link, the link page, exchange the token for a device.
 pub mod auth_link;
+/// Discovery campaigns: start, watch, pause, resume, cancel, and accept what they found.
+pub mod campaigns;
 /// Computers: link this device, heartbeats, the list, rename and the offline alert.
 pub mod computers;
 /// The 15 outside accounts: sealed keys, health checks and the scheduler that runs them.
 pub mod connections;
+/// The daily offer list: prepare it, review it, approve it, and the step that makes tomorrow's.
+pub mod daily_lists;
 /// An admin's devices: list, sign one out, sign them all out.
 pub mod devices;
+/// Discovery search through the relay: buy a page, store prospects, score observations (P2-T22).
+pub mod discovery;
 /// Sending Signal Story mail (sign-in links) through Resend, behind a trait tests can fake.
 pub mod email;
 /// Phase 5: entrepreneurs, their portal, calls, commission and payouts.
@@ -35,6 +41,8 @@ pub mod jobs;
 pub mod jobs_allowlist;
 /// Leads: the list, one lead and adding one by hand.
 pub mod leads;
+/// The Messenger's tools for a daily list, and the rules for the names it cleans.
+pub mod list_candidates;
 /// The logo proxy: `GET /api/ss/logo?domain=`, the only way a screen gets a logo.
 pub mod logo;
 /// The messages index: every message the sender sends and the inbound adapter receives, once.
@@ -81,7 +89,13 @@ mod admins_postgres_tests;
 #[cfg(test)]
 mod auth_postgres_tests;
 #[cfg(test)]
+mod campaigns_postgres_tests;
+#[cfg(test)]
 mod computers_postgres_tests;
+#[cfg(test)]
+mod daily_lists_postgres_tests;
+#[cfg(test)]
+mod discovery_postgres_tests;
 #[cfg(test)]
 mod explain_postgres_tests;
 #[cfg(test)]

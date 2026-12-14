@@ -889,6 +889,33 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
         info!("Signal Story job lease sweep started");
     }
 
+    // Signal Story daily lists: from the list ready time (16:00 Johannesburg) make tomorrow's list
+    // for every sending number that is not paused, and mark a list nobody approved by the end of
+    // its send window as missed. Every relay machine ticks; one holds the advisory lock. Time comes
+    // from the relay's clock, so the test clock moves it. Nothing here sends anything.
+    if state.config.ss.env != buzz_relay::config::SsEnv::Unset {
+        let lists_pool = state.db.ss_writer_pool().clone();
+        let lists_clock = Arc::clone(&state.clock);
+        let cancel = state.community_revalidator_cancel.clone();
+        tokio::spawn(run_periodic_until_cancelled(
+            "ss.daily_lists",
+            buzz_relay::ss::daily_lists::TICK_EVERY,
+            cancel,
+            move || {
+                let pool = lists_pool.clone();
+                let clock = Arc::clone(&lists_clock);
+                async move {
+                    if let Err(error) =
+                        buzz_relay::ss::daily_lists::tick(&pool, clock.as_ref()).await
+                    {
+                        tracing::warn!(error = ?error, "Signal Story daily list step failed");
+                    }
+                }
+            },
+        ));
+        info!("Signal Story daily list step started");
+    }
+
     // Signal Story test clock (dev and canary with SS_TEST_CLOCK on only): load the stored offsets
     // now, then keep them current so another machine's change reaches this one.
     if let Some(test_clock) = state.test_clock.clone() {

@@ -74,6 +74,12 @@ impl Clock for FixedClock {
     }
 }
 
+impl buzz_core::ss::clock::Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
+
 struct Device(Keys);
 
 struct App {
@@ -105,6 +111,7 @@ impl App {
                 Arc::new(crate::ss::connections::Checks::new()),
             ),
             clock: Arc::new(FixedClock(now)),
+            relay_clock: Arc::new(FixedClock(now)),
         });
         Self {
             router: routes(auth),
