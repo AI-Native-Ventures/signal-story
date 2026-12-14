@@ -42,6 +42,8 @@ export class SsApiError extends Error {
   readonly code: SsApiErrorCode;
   readonly status: number;
   readonly retryAfterSeconds?: number;
+  /** The relay's whole error body, for the screens that read more than the code (a 409's moved key, a 422's list). */
+  readonly body?: Record<string, unknown>;
 
   constructor(
     code: SsApiErrorCode,
@@ -49,6 +51,7 @@ export class SsApiError extends Error {
       status?: number;
       message?: string;
       retryAfterSeconds?: number;
+      body?: Record<string, unknown>;
     } = {},
   ) {
     super(options.message ?? code);
@@ -56,8 +59,43 @@ export class SsApiError extends Error {
     this.code = code;
     this.status = options.status ?? 0;
     this.retryAfterSeconds = options.retryAfterSeconds;
+    this.body = options.body;
   }
 }
+
+/** One setting as `GET /api/ss/rules/settings` lists it: its value, its version and its kind and range. */
+export type RulesSettingRow = {
+  key: string;
+  value: unknown;
+  version: number;
+  default: unknown;
+  kind: string;
+  min?: number;
+  max?: number;
+  allowed?: string[];
+};
+
+/** One change in a batch save: the version is the one the value was read at. */
+export type RulesSettingChange = {
+  key: string;
+  value: unknown;
+  expectedVersion: number;
+};
+
+/** What a batch save answers: each key with the value now in force and its new version. */
+export type RulesSettingsSaved = {
+  changes: Array<{ key: string; value: unknown; version: number }>;
+};
+
+/** One sending number as `GET /api/ss/sending` lists it (only what Rules and timers reads). */
+export type SendingNumberRow = { id: string; newChatsPerDay: number };
+
+/** `GET /api/ss/sending`: the numbers and the send window (only what Rules and timers reads). */
+export type SendingView = {
+  numbers: SendingNumberRow[];
+  windowStart: string;
+  windowEnd: string;
+};
 
 export type SsAdminRole = "everything" | "run_the_day" | "see_money";
 
@@ -207,7 +245,7 @@ export function createSsApi(options: SsApiOptions) {
   }
 
   async function request<T>(
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PATCH" | "PUT",
     path: string,
     payload: unknown,
     parse: (body: Record<string, unknown>) => T,
@@ -255,6 +293,7 @@ export function createSsApi(options: SsApiOptions) {
             typeof failure?.message === "string" ? failure.message : undefined,
           retryAfterSeconds:
             Number.isFinite(retry) && retry > 0 ? retry : undefined,
+          body: failure ?? undefined,
         },
       );
     }
@@ -336,6 +375,65 @@ export function createSsApi(options: SsApiOptions) {
         }
         return body as unknown as HomeVm;
       });
+    },
+
+    /** `GET /api/ss/rules/settings`: every setting Rules and timers may change that the relay has registered. */
+    rulesSettings(): Promise<{ settings: RulesSettingRow[] }> {
+      return request("GET", "/api/ss/rules/settings", undefined, (body) => {
+        if (!Array.isArray(body.settings))
+          throw new SsApiError("invalid_response");
+        return body as unknown as { settings: RulesSettingRow[] };
+      });
+    },
+
+    /**
+     * `POST /api/ss/rules/settings/batch`: every change or none, in one transaction. A refusal keeps the relay's body on
+     * the error: a 422 lists `errors` (one per bad key), a 409 names the `key` that moved with its `version` and `value`.
+     */
+    saveRulesSettings(
+      changes: RulesSettingChange[],
+    ): Promise<RulesSettingsSaved> {
+      return request(
+        "POST",
+        "/api/ss/rules/settings/batch",
+        { changes },
+        (body) => {
+          if (!Array.isArray(body.changes))
+            throw new SsApiError("invalid_response");
+          return body as unknown as RulesSettingsSaved;
+        },
+      );
+    },
+
+    /** `GET /api/ss/sending`: the sending numbers and the send window. */
+    sending(): Promise<SendingView> {
+      return request("GET", "/api/ss/sending", undefined, (body) => {
+        if (
+          !Array.isArray(body.numbers) ||
+          typeof body.windowStart !== "string" ||
+          typeof body.windowEnd !== "string"
+        )
+          throw new SsApiError("invalid_response");
+        return body as unknown as SendingView;
+      });
+    },
+
+    /** `PUT /api/ss/sending`: the send window, checked for order under one lock. */
+    saveSendingWindow(window: {
+      windowStart?: string;
+      windowEnd?: string;
+    }): Promise<void> {
+      return request("PUT", "/api/ss/sending", window, () => undefined);
+    },
+
+    /** `PUT /api/ss/sending/numbers/{id}`: one number's new chats a day. */
+    saveSendingNumberCap(id: string, cap: number): Promise<void> {
+      return request(
+        "PUT",
+        `/api/ss/sending/numbers/${encodeURIComponent(id)}`,
+        { cap },
+        () => undefined,
+      );
     },
 
     /**

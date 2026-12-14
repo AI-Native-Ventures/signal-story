@@ -6,7 +6,12 @@ import { defineConfig } from "@playwright/test";
 // macOS Keychain, and the launcher reads the host binary to make sure of it).
 export default defineConfig({
   testDir: "./tests",
-  testMatch: ["visual/ss-screens.spec.ts", "e2e/ss-signin.spec.ts"],
+  testMatch: [
+    "visual/ss-screens.spec.ts",
+    "e2e/ss-signin.spec.ts",
+    // Skips itself unless it has its own database (see the spec).
+    "e2e/ss-settings-rules.spec.ts",
+  ],
   outputDir: "test-results/ss-app/artifacts",
   timeout: 120_000,
   expect: { timeout: 15_000 },

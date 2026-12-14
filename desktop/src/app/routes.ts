@@ -16,6 +16,7 @@ export const routes = rootRoute("root.tsx", [
   route("/navigation/start", "navigation.start.tsx"),
   route("/settings", "settings.tsx"),
   route("/settings/computer", "settings.computer.tsx"),
+  route("/settings/rules", "settings.rules.tsx"),
   route(
     "/settings/connections/cloudflare",
     "settings.connections.cloudflare.tsx",

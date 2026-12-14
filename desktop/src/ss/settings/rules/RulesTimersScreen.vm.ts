@@ -21,6 +21,12 @@ export type PostsValues = {
 
 export type SendingValues = {
   newChatsPerDay: number;
+  /**
+   * The sending numbers allow different numbers of new chats a day, so `newChatsPerDay` (the lowest cap) is not one
+   * saved value for every number. The wired route sets it only when the relay holds differing caps. Saving writes the
+   * shown value to every number.
+   */
+  capsDiffer?: boolean;
   from: string;
   to: string;
 };

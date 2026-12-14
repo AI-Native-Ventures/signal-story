@@ -58,16 +58,23 @@ export function useSendingSection({ vm }: RulesSectionContext): RulesSection {
     to: hours.to,
   };
 
+  // Differing caps are relay truth the one shown number cannot hold. Until a save makes every cap the shown value, an
+  // edited cap is still unsaved work even when the shown (lowest) cap happens to equal the typed value: the other
+  // numbers may still hold their own caps. `unsettled` is what tells the two apart from a page that merely opened on
+  // differing caps, which is clean and only noted.
+  const capOutstanding =
+    vm.sending.capsDiffer === true && d.unsettled("newChatsPerDay");
+
   return {
     key: "sending",
     title: t("p6.rules.sections.sending"),
     order: 4,
-    dirty: () => d.dirty,
+    dirty: () => d.dirty || capOutstanding,
     undo: d.undo,
     save: (): RulesPatch => {
       if (hasErrors(errors)) throw new SectionInvalid();
       const changes: Partial<SendingValues> = {};
-      if (draft.newChatsPerDay !== d.base.newChatsPerDay)
+      if (draft.newChatsPerDay !== d.base.newChatsPerDay || capOutstanding)
         changes.newChatsPerDay = Number(draft.newChatsPerDay.trim());
       if (draft.from !== d.base.from) changes.from = draft.from.trim();
       if (draft.to !== d.base.to) changes.to = draft.to.trim();
@@ -81,7 +88,13 @@ export function useSendingSection({ vm }: RulesSectionContext): RulesSection {
           <Quantity
             value={draft.newChatsPerDay}
             label={t("p6.rules.sending.newChats")}
-            error={errors.newChatsPerDay ?? d.server.newChatsPerDay}
+            error={
+              errors.newChatsPerDay ??
+              d.server.newChatsPerDay ??
+              (vm.sending.capsDiffer
+                ? t("p6.rules.errors.capsDiffer")
+                : undefined)
+            }
             onChange={(value) =>
               d.edit(
                 (x) => ({ ...x, newChatsPerDay: value }),

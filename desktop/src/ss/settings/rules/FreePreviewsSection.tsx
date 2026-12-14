@@ -85,20 +85,25 @@ export function useFreePreviewsSection({
         <SettingRow
           labelId={`${ids}-confirm`}
           label={t("p6.rules.freePreviews.confirm")}
+          note={d.server.confirm}
         >
           {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings a border, legend placement and min-width the board does not draw */}
           <div role="group" aria-labelledby={`${ids}-confirm`} style={PILLS}>
             <ChoicePill
               surface="admin"
               selected={draft.confirm === "both"}
-              onChange={() => d.edit((x) => ({ ...x, confirm: "both" }))}
+              onChange={() =>
+                d.edit((x) => ({ ...x, confirm: "both" }), ["confirm"])
+              }
             >
               {t("p6.rules.freePreviews.confirmBoth")}
             </ChoicePill>
             <ChoicePill
               surface="admin"
               selected={draft.confirm === "whatsapp"}
-              onChange={() => d.edit((x) => ({ ...x, confirm: "whatsapp" }))}
+              onChange={() =>
+                d.edit((x) => ({ ...x, confirm: "whatsapp" }), ["confirm"])
+              }
             >
               {t("p6.rules.freePreviews.confirmWhatsapp")}
             </ChoicePill>
@@ -120,14 +125,20 @@ export function useFreePreviewsSection({
         <SettingRow
           labelId={`${ids}-real`}
           label={t("p6.rules.freePreviews.realEmails")}
-          note={t("p6.rules.freePreviews.realEmailsNote")}
+          // A refusal from the relay replaces the note until the switch is touched again.
+          note={
+            d.server.realEmailsOnly ?? t("p6.rules.freePreviews.realEmailsNote")
+          }
         >
           <Switch
             surface="admin"
             labelledBy={`${ids}-real`}
             checked={draft.realEmailsOnly}
             onChange={(checked) =>
-              d.edit((x) => ({ ...x, realEmailsOnly: checked }))
+              d.edit(
+                (x) => ({ ...x, realEmailsOnly: checked }),
+                ["realEmailsOnly"],
+              )
             }
           />
         </SettingRow>
