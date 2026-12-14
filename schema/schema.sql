@@ -4045,7 +4045,8 @@ CREATE TABLE ss_agent_jobs (
     error_code               TEXT,
     business_id              UUID        REFERENCES ss_businesses (id),
     campaign_id              UUID        REFERENCES ss_campaigns (id),
-    created_at               TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
+    test_mode_at_claim       BOOLEAN     NOT NULL DEFAULT false
 );
 
 CREATE UNIQUE INDEX ss_agent_jobs_dedupe_key_idx ON ss_agent_jobs (dedupe_key);
@@ -5630,6 +5631,126 @@ CREATE UNIQUE INDEX ss_browser_site_trust_client_idx
 INSERT INTO _operator_global_tables (table_name, reason) VALUES
     ('ss_browser_sites',      'Signal Story single community: the sites an agent may use in the browser'),
     ('ss_browser_site_trust', 'Signal Story single community: what trust covers on a site');
+
+-- Migration 1504: ss agent problems.
+CREATE TABLE ss_agent_problems (
+    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_slug     TEXT        NOT NULL CHECK (agent_slug IN
+                       ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    reason         TEXT        NOT NULL CHECK (reason IN ('connection', 'browser_site')),
+    source         TEXT        NOT NULL CHECK (char_length(source) BETWEEN 1 AND 100),
+    since          TIMESTAMPTZ NOT NULL,
+    cleared_at     TIMESTAMPTZ,
+    snoozed_until  TIMESTAMPTZ,
+    waiting_count  INTEGER     NOT NULL DEFAULT 0 CHECK (waiting_count >= 0),
+    CONSTRAINT ss_agent_problems_clear_after_since CHECK (cleared_at IS NULL OR cleared_at >= since)
+);
+
+-- One open problem for each cause an agent has.
+CREATE UNIQUE INDEX ss_agent_problems_one_open
+    ON ss_agent_problems (agent_slug, reason, source)
+    WHERE cleared_at IS NULL;
+
+-- Migration 1507: ss browser runs.
+CREATE TABLE ss_browser_runs (
+    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_slug     TEXT        NOT NULL CHECK (agent_slug IN
+                       ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    job_id         UUID        REFERENCES ss_agent_jobs (id),
+    site_id        TEXT        NOT NULL REFERENCES ss_browser_sites (id),
+    business_id    UUID,
+    summary        TEXT        NOT NULL CHECK (char_length(btrim(summary)) BETWEEN 1 AND 200),
+    plan           JSONB       NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(plan) = 'object'),
+    state          TEXT        NOT NULL DEFAULT 'preparing' CHECK (state IN
+                       ('preparing', 'awaiting_approval', 'committing', 'done', 'stopped',
+                        'handed_over', 'suppressed')),
+    outcome        TEXT        CHECK (outcome IS NULL OR char_length(btrim(outcome)) BETWEEN 1 AND 100),
+    approval_id    UUID,
+    result_url     TEXT        CHECK (result_url IS NULL OR
+                       (char_length(result_url) <= 2000 AND result_url ~ '^https://[^[:space:]]+$')),
+    started_at     TIMESTAMPTZ NOT NULL,
+    ended_at       TIMESTAMPTZ,
+    took_seconds   INTEGER     CHECK (took_seconds IS NULL OR took_seconds >= 0),
+    approved_by    UUID        REFERENCES ss_admins (id),
+    paused_at      TIMESTAMPTZ,
+    paused_by      UUID        REFERENCES ss_admins (id),
+    taken_over_at  TIMESTAMPTZ,
+    taken_over_by  UUID        REFERENCES ss_admins (id),
+    CONSTRAINT ss_browser_runs_end_has_time CHECK (ended_at IS NULL OR ended_at >= started_at),
+    -- A run that is over is in one of the end states, and one still open is not.
+    CONSTRAINT ss_browser_runs_end_state CHECK (
+        (ended_at IS NULL AND state IN ('preparing', 'awaiting_approval', 'committing', 'handed_over'))
+        OR (ended_at IS NOT NULL AND state IN ('done', 'stopped', 'handed_over', 'suppressed'))
+    )
+);
+
+-- One open run on a site. This index is the whole "one job per site at a time" rule.
+CREATE UNIQUE INDEX ss_browser_runs_one_open_per_site
+    ON ss_browser_runs (site_id)
+    WHERE ended_at IS NULL;
+
+-- History: a day is one range, newest first, keyset paged on (started_at, id).
+CREATE INDEX ss_browser_runs_started_idx
+    ON ss_browser_runs (started_at DESC, id DESC);
+
+CREATE INDEX ss_browser_runs_job_idx
+    ON ss_browser_runs (job_id)
+    WHERE job_id IS NOT NULL;
+
+CREATE TABLE ss_browser_steps (
+    run_id            UUID        NOT NULL REFERENCES ss_browser_runs (id),
+    seq               INTEGER     NOT NULL CHECK (seq >= 1),
+    site_id           TEXT        NOT NULL REFERENCES ss_browser_sites (id),
+    at                TIMESTAMPTZ NOT NULL,
+    reported_at       TIMESTAMPTZ NOT NULL,
+    label             TEXT        NOT NULL CHECK (char_length(btrim(label)) BETWEEN 1 AND 200),
+    kind              TEXT        NOT NULL CHECK (kind IN
+                          ('read', 'fill', 'post', 'change', 'delete', 'buy', 'hand_over', 'other')),
+    handed_over       BOOLEAN     NOT NULL DEFAULT false,
+    proof_media_id    UUID,
+    proof_expires_at  TIMESTAMPTZ,
+    PRIMARY KEY (run_id, seq),
+    -- A step that handed the tab over keeps no picture, ever.
+    CONSTRAINT ss_browser_steps_hand_over_keeps_no_picture CHECK (
+        NOT handed_over OR (proof_media_id IS NULL AND proof_expires_at IS NULL)
+    ),
+    -- A picture comes with the time it expires.
+    CONSTRAINT ss_browser_steps_proof_has_expiry CHECK (proof_media_id IS NULL OR proof_expires_at IS NOT NULL)
+);
+
+-- The pace check: the actions on one site in the last hour, and the last one.
+CREATE INDEX ss_browser_steps_action_idx
+    ON ss_browser_steps (site_id, at DESC)
+    WHERE kind IN ('post', 'change', 'delete', 'buy');
+
+-- The purge: steps that still hold a picture, oldest expiry first.
+CREATE INDEX ss_browser_steps_proof_idx
+    ON ss_browser_steps (proof_expires_at, run_id, seq)
+    WHERE proof_media_id IS NOT NULL;
+
+-- Migration 1509: ss test effects.
+CREATE TABLE ss_test_effects (
+    id          BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    at          TIMESTAMPTZ NOT NULL,
+    agent_slug  TEXT        NOT NULL CHECK (agent_slug IN
+                    ('scout', 'messenger', 'designer', 'support', 'success', 'publisher', 'bookkeeper')),
+    job_id      UUID        REFERENCES ss_agent_jobs (id),
+    kind        TEXT        NOT NULL CHECK (kind IN
+                    ('whatsapp_offer', 'whatsapp_notice', 'email_send', 'preview_link_send',
+                     'payfast_charge', 'payfast_refund', 'website_live', 'domain_buy',
+                     'post_schedule', 'review_reply_post', 'payout_run', 'github_or_cloudflare_write')),
+    summary     TEXT        NOT NULL CHECK (char_length(btrim(summary)) BETWEEN 1 AND 200),
+    details     JSONB       NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object')
+);
+
+CREATE INDEX ss_test_effects_at_idx ON ss_test_effects (at DESC, id DESC);
+CREATE INDEX ss_test_effects_job_idx ON ss_test_effects (job_id, id) WHERE job_id IS NOT NULL;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_problems', 'Signal Story single community: an agent that stopped and why'),
+    ('ss_browser_runs',   'Signal Story single community: one row for each time an agent works in the browser'),
+    ('ss_browser_steps',  'Signal Story single community: the steps of a browser run'),
+    ('ss_test_effects',   'Signal Story single community: what test mode suppressed');
 
 -- Migration 1510: ss language.
 CREATE TABLE ss_message_gloss (

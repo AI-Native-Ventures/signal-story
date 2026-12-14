@@ -25,10 +25,20 @@ use crate::ss::activity::ActivityError;
 use crate::ss::permission::ApiError;
 use crate::ss::settings::SettingError;
 
+/// What the browser is doing now (P6-T26).
+pub mod now;
+/// How long a step's picture is kept.
+pub mod proof;
+/// The purge of expired pictures.
+pub mod purge;
 /// Browser rules endpoints (pace, proof, address) and the golden table.
 pub mod rules_api;
+/// Runs: start, finish, history, take over, pause.
+pub mod runs;
 /// Sites, per-site trust and the Mac's health report.
 pub mod sites;
+/// Steps and the pace the server enforces on them.
+pub mod steps;
 
 /// The activity actions this area writes (settings changes write `setting.changed`).
 pub const ACTIONS: [&str; 4] = [
@@ -36,6 +46,13 @@ pub const ACTIONS: [&str; 4] = [
     "browser.site_changed",
     "browser.site_health_changed",
     "browser.trust_scope_changed",
+];
+
+/// The activity actions the run routes write (P6-T26).
+pub const RUN_ACTIONS: [&str; 3] = [
+    "browser.run_paused",
+    "browser.run_resumed",
+    "browser.run_taken_over",
 ];
 
 /// The largest body a browser route reads.
@@ -158,5 +175,27 @@ pub fn routes(pool: PgPool) -> Router {
             get(rules_api::get_rules).put(rules_api::put_rules),
         )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .with_state(pool.clone())
+        .merge(run_routes(pool))
+}
+
+/// The run routes (P6-T26): the Mac's start, steps and finish, and the admin's reads, take-over and
+/// pause. Their own body limit: a start carries a typed plan.
+fn run_routes(pool: PgPool) -> Router {
+    Router::new()
+        .route("/api/ss/browser/now", get(now::get_now))
+        .route(
+            "/api/ss/browser/runs",
+            get(runs::get_runs).post(runs::post_run),
+        )
+        .route("/api/ss/browser/runs/{id}", get(runs::get_run))
+        .route("/api/ss/browser/runs/{id}/steps", post(steps::post_step))
+        .route("/api/ss/browser/runs/{id}/finish", post(runs::post_finish))
+        .route(
+            "/api/ss/browser/runs/{id}/take-over",
+            post(runs::post_take_over),
+        )
+        .route("/api/ss/browser/runs/{id}/pause", post(runs::post_pause))
+        .layer(DefaultBodyLimit::max(runs::MAX_BODY_BYTES))
         .with_state(pool)
 }
