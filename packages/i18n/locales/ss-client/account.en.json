@@ -1,0 +1,30 @@
+{
+  "title": "My account",
+  "who": {
+    "title": "Who can sign in",
+    "justYou": "Just you",
+    "one": "You and 1 other person",
+    "many": "You and {count} other people"
+  },
+  "notices": {
+    "title": "WhatsApp notices",
+    "on": "On for {list}",
+    "off": "All off",
+    "and": " and ",
+    "topics": {
+      "messages": "messages",
+      "posts": "posts",
+      "payments": "payments",
+      "changes": "changes"
+    }
+  },
+  "language": {
+    "title": "Language",
+    "en": "English",
+    "fr": "Français"
+  },
+  "terms": {
+    "title": "The terms",
+    "caption": "In plain words"
+  }
+}

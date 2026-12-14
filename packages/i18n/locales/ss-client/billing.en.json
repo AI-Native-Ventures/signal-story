@@ -1,0 +1,39 @@
+{
+  "title": "My plan",
+  "facts": {
+    "plan": "Plan",
+    "pay": "You pay",
+    "next": "Next payment",
+    "method": "Paying with"
+  },
+  "perMonth": "{amount} a month",
+  "cardEnding": "Card ending {last4}",
+  "addMore": {
+    "title": "Add more to my plan",
+    "caption": "Posting, Google, WhatsApp and more",
+    "action": "See"
+  },
+  "upgrade": {
+    "title": "Daily posts and a rebrand",
+    "caption": "Move to {amount} a month",
+    "action": "Upgrade"
+  },
+  "invoices": {
+    "title": "Invoices and receipts",
+    "paid": "{date}: {amount} paid",
+    "notPaid": "{date}: {amount} not paid",
+    "none": "No invoices yet",
+    "action": "See all"
+  },
+  "card": {
+    "title": "Card",
+    "caption": "Change how you pay",
+    "action": "Change"
+  },
+  "account": {
+    "title": "My account",
+    "caption": "Who signs in, notices",
+    "action": "Open"
+  },
+  "cancel": "Cancel my plan"
+}

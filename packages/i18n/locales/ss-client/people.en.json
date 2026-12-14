@@ -1,0 +1,16 @@
+{
+  "title": "Who can sign in",
+  "role": {
+    "owner": "Owner",
+    "helper": "Helper"
+  },
+  "helperCaption": "{phone}. Posts and photos only.",
+  "add": {
+    "title": "Add a person",
+    "caption": "They sign in with their own number"
+  },
+  "change": {
+    "title": "Change my number",
+    "caption": "We send a code to the new one"
+  }
+}

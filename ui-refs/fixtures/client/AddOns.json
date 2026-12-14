@@ -1,0 +1,10 @@
+{
+  "businessName": "Kasi Coals",
+  "addOns": [
+    { "id": "posting", "priceCents": 50000 },
+    { "id": "google", "priceCents": 30000 },
+    { "id": "whatsapp", "priceCents": 50000 },
+    { "id": "orders", "priceCents": 50000, "foodOnly": true },
+    { "id": "support", "priceCents": 50000 }
+  ]
+}

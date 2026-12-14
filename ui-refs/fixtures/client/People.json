@@ -1,0 +1,20 @@
+{
+  "businessName": "Kasi Coals",
+  "viewer": "owner",
+  "people": [
+    {
+      "id": "owner",
+      "name": "Thabo M.",
+      "initials": "TM",
+      "phone": "082 555 0142",
+      "role": "owner"
+    },
+    {
+      "id": "helper",
+      "name": "Zanele M.",
+      "initials": "ZM",
+      "phone": "071 555 0188",
+      "role": "helper"
+    }
+  ]
+}

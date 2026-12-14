@@ -1,0 +1,28 @@
+{
+  "title": "Add more",
+  "perMonth": "{amount} a month",
+  "add": "Add",
+  "foodOnly": "For food businesses",
+  "items": {
+    "posting": {
+      "name": "We post for you",
+      "caption": "We put every post up for you."
+    },
+    "google": {
+      "name": "Google care",
+      "caption": "Reviews asked for and answered."
+    },
+    "whatsapp": {
+      "name": "WhatsApp assistant",
+      "caption": "Answers customers day and night."
+    },
+    "orders": {
+      "name": "Menu and WhatsApp orders",
+      "caption": "Customers order on WhatsApp."
+    },
+    "support": {
+      "name": "A person for support",
+      "caption": "Your own person to call or message."
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "businessName": "Kasi Coals",
+  "phone": "082 555 0142",
+  "otherPeople": 1,
+  "notices": {
+    "messages": true,
+    "posts": true,
+    "payments": true,
+    "changes": false
+  },
+  "language": "en"
+}

@@ -1,0 +1,9 @@
+{
+  "title": "Pick your new logo",
+  "lede": "Three ideas made for {name}. Pick one, or ask for changes.",
+  "optionsLabel": "Logo ideas",
+  "option": "Option {letter}",
+  "optionPicked": "Option {letter}, your pick",
+  "use": "Use option {letter}",
+  "changes": "Ask for changes"
+}

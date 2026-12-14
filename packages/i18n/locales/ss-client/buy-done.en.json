@@ -1,0 +1,23 @@
+{
+  "title": "The website is yours",
+  "lede": "We got your {amount}. Your receipt is in Invoices.",
+  "stepsLabel": "What happens next",
+  "steps": {
+    "paid": {
+      "title": "Paid",
+      "caption": "Today"
+    },
+    "address": {
+      "title": "Website address moved to your name",
+      "caption": "Within 3 working days"
+    },
+    "cloudflare": {
+      "title": "Website in your own Cloudflare account",
+      "caption": "Files and logins sent here when it is done"
+    },
+    "monthly": {
+      "title": "Monthly payments stop"
+    }
+  },
+  "home": "Back to home"
+}

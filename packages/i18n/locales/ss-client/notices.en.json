@@ -1,0 +1,21 @@
+{
+  "title": "WhatsApp notices",
+  "lede": "We only tell you there is something new. You read it here.",
+  "switches": {
+    "messages": { "title": "New messages", "detail": "When we answer you" },
+    "posts": { "title": "Posts", "detail": "When this week's posts are ready" },
+    "payments": {
+      "title": "Payments",
+      "detail": "Receipts and failed payments"
+    },
+    "changes": {
+      "title": "Changes",
+      "detail": "When a change you asked for is done"
+    },
+    "quiet": {
+      "title": "Quiet at night",
+      "detail": "Nothing between {start} and {end}"
+    }
+  },
+  "codeNote": "Your sign in code always comes on WhatsApp."
+}
