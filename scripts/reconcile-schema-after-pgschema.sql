@@ -1560,6 +1560,87 @@ BEGIN
     END IF;
 END $$;
 
+-- Signal Story Phase 6, agent problems, browser runs and test mode (migrations 1504, 1507 and 1509):
+-- pgschema parses away the OR-style table CHECKs below, does not run the seed rows and does not carry
+-- REVOKEs. Converge them here, then assert that they exist.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_agent_problems_clear_after_since'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_agent_problems'))
+    ) THEN
+        ALTER TABLE ss_agent_problems ADD CONSTRAINT ss_agent_problems_clear_after_since
+            CHECK (cleared_at IS NULL OR cleared_at >= since);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_runs_end_has_time'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_runs'))
+    ) THEN
+        ALTER TABLE ss_browser_runs ADD CONSTRAINT ss_browser_runs_end_has_time
+            CHECK (ended_at IS NULL OR ended_at >= started_at);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_runs_end_state'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_runs'))
+    ) THEN
+        ALTER TABLE ss_browser_runs ADD CONSTRAINT ss_browser_runs_end_state CHECK (
+            (ended_at IS NULL AND state IN ('preparing', 'awaiting_approval', 'committing', 'handed_over'))
+            OR (ended_at IS NOT NULL AND state IN ('done', 'stopped', 'handed_over', 'suppressed'))
+        );
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_steps_hand_over_keeps_no_picture'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_steps'))
+    ) THEN
+        ALTER TABLE ss_browser_steps ADD CONSTRAINT ss_browser_steps_hand_over_keeps_no_picture
+            CHECK (NOT handed_over OR (proof_media_id IS NULL AND proof_expires_at IS NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ss_browser_steps_proof_has_expiry'
+          AND conrelid = to_regclass(format('%I.%I', current_schema(), 'ss_browser_steps'))
+    ) THEN
+        ALTER TABLE ss_browser_steps ADD CONSTRAINT ss_browser_steps_proof_has_expiry
+            CHECK (proof_media_id IS NULL OR proof_expires_at IS NOT NULL);
+    END IF;
+END $$;
+
+INSERT INTO _operator_global_tables (table_name, reason) VALUES
+    ('ss_agent_problems', 'Signal Story single community: an agent that stopped and why'),
+    ('ss_browser_runs',   'Signal Story single community: one row for each time an agent works in the browser'),
+    ('ss_browser_steps',  'Signal Story single community: the steps of a browser run'),
+    ('ss_test_effects',   'Signal Story single community: what test mode suppressed')
+ON CONFLICT (table_name) DO NOTHING;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') THEN
+        REVOKE DELETE, TRUNCATE ON TABLE ss_agent_problems, ss_browser_runs, ss_browser_steps FROM ss_app;
+        REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ss_test_effects FROM ss_app;
+    END IF;
+    IF (SELECT count(*) FROM pg_constraint
+        WHERE conname IN ('ss_agent_problems_clear_after_since', 'ss_browser_runs_end_has_time',
+                          'ss_browser_runs_end_state', 'ss_browser_steps_hand_over_keeps_no_picture',
+                          'ss_browser_steps_proof_has_expiry')) <> 5 THEN
+        RAISE EXCEPTION 'the Signal Story Phase 6 problem, browser run and step CHECKs must exist after pgschema apply';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ss_app') AND (
+           has_table_privilege('ss_app', 'public.ss_agent_problems', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_browser_runs', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_browser_steps', 'DELETE')
+        OR has_table_privilege('ss_app', 'public.ss_test_effects', 'UPDATE')
+        OR has_table_privilege('ss_app', 'public.ss_test_effects', 'DELETE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_browser_runs', 'UPDATE')
+        OR NOT has_table_privilege('ss_app', 'public.ss_test_effects', 'INSERT')
+    ) THEN
+        RAISE EXCEPTION 'Phase 6 problem, browser run and test effect tables must keep their ss_app rights after pgschema apply';
+    END IF;
+END $$;
+
 -- Signal Story Phase 6, language and agent rules (migrations 1510 and 1511): pgschema does not run
 -- seed DML and does not carry grants or REVOKEs. This block states the end state the migrations
 -- leave, and is safe to run again. ss_agent_instructions is append only for the relay role (and

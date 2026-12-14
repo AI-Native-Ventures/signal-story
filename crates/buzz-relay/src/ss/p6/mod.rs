@@ -49,9 +49,13 @@ pub type SharedClock = std::sync::Arc<dyn buzz_core::ss::clock::Clock>;
 #[cfg(test)]
 mod agent_rules_postgres_tests;
 #[cfg(test)]
+mod browser_runs_postgres_tests;
+#[cfg(test)]
 mod browser_sites_postgres_tests;
 #[cfg(test)]
 mod budgets_postgres_tests;
+#[cfg(test)]
+mod failures_postgres_tests;
 #[cfg(test)]
 mod lang_postgres_tests;
 #[cfg(test)]
@@ -64,6 +68,8 @@ mod scaffold_tests;
 mod settings_postgres_tests;
 #[cfg(test)]
 mod standin_postgres_tests;
+#[cfg(test)]
+mod testmode_postgres_tests;
 #[cfg(test)]
 mod trust_hourly_postgres_tests;
 #[cfg(test)]

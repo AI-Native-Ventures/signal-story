@@ -15,17 +15,20 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+/// The production statement of [`latest`] (binds: the key). Exposed so a speed proof can
+/// EXPLAIN this exact statement instead of a hand copied one.
+pub const LATEST_SQL: &str =
+    "SELECT version, value FROM ss_settings WHERE key = $1 ORDER BY version DESC LIMIT 1";
+
 /// The newest `(version, value)` of a setting, or `None` when the key has no row.
 pub async fn latest(
     conn: &mut PgConnection,
     key: &str,
 ) -> Result<Option<(i32, Value)>, sqlx::Error> {
-    let row: Option<(i32, Value)> = sqlx::query_as(
-        "SELECT version, value FROM ss_settings WHERE key = $1 ORDER BY version DESC LIMIT 1",
-    )
-    .bind(key)
-    .fetch_optional(&mut *conn)
-    .await?;
+    let row: Option<(i32, Value)> = sqlx::query_as(LATEST_SQL)
+        .bind(key)
+        .fetch_optional(&mut *conn)
+        .await?;
     Ok(row)
 }
 
