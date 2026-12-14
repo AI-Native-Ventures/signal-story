@@ -1,0 +1,21 @@
+{
+  "title": "Link sent to {owner}",
+  "subtitle": "In her Signal Story chat, {time}.",
+  "steps": {
+    "sent": {
+      "title": "Link sent",
+      "detail": "WhatsApp told her to open the app"
+    },
+    "pays": {
+      "title": "She pays",
+      "detail": "We remind her tomorrow if she has not"
+    },
+    "earn": {
+      "title": "You earn {amount} a month",
+      "detail": "From her first payment"
+    }
+  },
+  "back": "Back to my calls",
+  "resend": "Send the link again",
+  "resendFailed": "We could not send the link again. Check your signal and tap Send the link again."
+}

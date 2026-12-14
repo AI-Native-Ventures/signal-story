@@ -1,0 +1,13 @@
+{
+  "title": "When should you call back?",
+  "day": "Day",
+  "today": "Today",
+  "other": "Other",
+  "otherLabel": "Which day?",
+  "otherExample": "2026-12-14",
+  "otherWrong": "Write the day like 2026-12-14.",
+  "time": "Time",
+  "noteLabel": "Note for yourself",
+  "save": "Save. Remind me on WhatsApp.",
+  "failed": "We could not save that. Check your signal and tap Save again."
+}

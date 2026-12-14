@@ -1,0 +1,12 @@
+{
+  "error": {
+    "description": "Check your connection and try again.",
+    "retry": "Try again",
+    "title": "We could not load this"
+  },
+  "notFound": {
+    "description": "It may have moved. Your page is one tap away.",
+    "home": "Go to my page",
+    "title": "We could not find that page"
+  }
+}

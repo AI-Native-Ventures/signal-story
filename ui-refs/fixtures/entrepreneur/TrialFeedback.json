@@ -1,0 +1,16 @@
+{
+  "backHref": "/trial",
+  "name": "Nandi P.",
+  "n": 2,
+  "of": 5,
+  "business": "Lebo Nails",
+  "result": "wants_change",
+  "checks": {
+    "recordedWithin10Min": true,
+    "openedAfterCall": true,
+    "ownerSaidHelpful": true,
+    "paid": false
+  },
+  "note": "Two good calls. Before you hang up, ask: shall I send you the link to start?",
+  "nextHref": "/trial/3"
+}

@@ -1,0 +1,46 @@
+{
+  "businessId": "b-17",
+  "backHref": "/calls/c-41",
+  "callHref": "/calls/c-41",
+  "ownerName": "Ma Dlamini",
+  "business": "Corner Bakery",
+  "now": "2026-12-08T12:00:00+02:00",
+  "items": [
+    {
+      "kind": "message",
+      "id": "m-1",
+      "from": "me",
+      "body": "Hi Ma Dlamini, it is Thabo from Signal Story. Your website preview is ready. Have a look and tell me what you think.",
+      "at": "2026-12-08T09:12:00+02:00"
+    },
+    {
+      "kind": "notice",
+      "id": "n-1",
+      "text": "WhatsApp told her she has a message"
+    },
+    {
+      "kind": "message",
+      "id": "m-2",
+      "from": "them",
+      "body": "I saw it. The cake prices are old.",
+      "at": "2026-12-08T09:31:00+02:00"
+    },
+    {
+      "kind": "message",
+      "id": "m-3",
+      "from": "me",
+      "body": "No problem. Send me the new prices here and we change them today.",
+      "at": "2026-12-08T09:33:00+02:00"
+    },
+    {
+      "kind": "message",
+      "id": "m-4",
+      "from": "them",
+      "body": "Ok. And if I like it?",
+      "at": "2026-12-08T09:38:00+02:00"
+    }
+  ],
+  "draft": "",
+  "hasOlder": false,
+  "offerHref": null
+}
