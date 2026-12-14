@@ -1,0 +1,10 @@
+{
+  "businessName": "Kasi Coals",
+  "addOn": "support",
+  "todayCents": 30000,
+  "rangeLabel": "8 to 25 December",
+  "fromLabel": "25 December",
+  "extraMonthlyCents": 50000,
+  "newMonthlyCents": 100000,
+  "method": { "last4": "4821" }
+}

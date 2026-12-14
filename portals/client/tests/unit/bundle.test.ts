@@ -86,6 +86,24 @@ export function appearsIn(text: string, value: string): boolean {
   return value.length >= LONG ? text.includes(value) : literals(value).some((f) => text.includes(f));
 }
 
+/**
+ * The only (admin fragment, client sentence) pairs a client sentence may hold. Two admin fragments sit inside board
+ * client captions: "We put every post up" (ss-admin/legacy) inside "We put every post up for you." (AddOns board) and
+ * inside the add-confirm posting lede, and "Reviews asked for and answered" (ss-admin/legacy) inside "Reviews asked
+ * for and answered." (AddOns board). Nothing else is whitelisted: any other long admin value inside any client
+ * sentence still counts as a leak.
+ */
+export const CLIENT_COPY_PAIRS: readonly (readonly [string, string])[] = [
+  ["We put every post up", "We put every post up for you."],
+  ["We put every post up", "We put every post up on your page for you."],
+  ["Reviews asked for and answered", "Reviews asked for and answered."],
+];
+
+/** Is `value` the admin side of a whitelisted pair whose client sentence is among `clientSentences`? */
+export function insideWhitelistedPair(value: string, clientSentences: readonly string[]): boolean {
+  return CLIENT_COPY_PAIRS.some(([fragment, sentence]) => fragment === value && clientSentences.includes(sentence));
+}
+
 /** Every key name (not value) of a JSON file, at any depth. */
 function keyNames(file: string): string[] {
   const out: string[] = [];
@@ -129,8 +147,17 @@ test("no admin string is in the client bundle: every ss-admin value, in any outp
     ...jsonIn("ss-client").flatMap(leaves),
     ...jsonIn("ss-client").flatMap(keyNames),
   ]);
+  // Only the whitelisted pairs above may sit inside a client sentence: the admin fragments "We put every post up" and
+  // "Reviews asked for and answered" inside the board captions (and the add-confirm posting lede). Any other long admin
+  // value inside any client sentence leaks, so a future screen cannot hardcode an admin sentence into a longer line.
+  const clientSentences = jsonIn("ss-client").flatMap(leaves);
+  for (const [fragment, sentence] of CLIENT_COPY_PAIRS) {
+    assert.ok(admin.includes(fragment), `whitelisted admin fragment is a real admin value: ${fragment}`);
+    assert.ok(clientSentences.includes(sentence), `whitelisted client sentence is real client copy: ${sentence}`);
+  }
   const leaked = [...new Set(admin)].filter(
-    (v) => !allowed.has(v) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(libraryCode, v)),
+    (v) =>
+      !allowed.has(v) && !insideWhitelistedPair(v, clientSentences) && appearsIn(all, v) && (v.length >= LONG || !appearsIn(libraryCode, v)),
   );
   assert.deepEqual(leaked, [], `admin copy found in the client bundle: ${leaked.slice(0, 5).join(" | ")}`);
 
@@ -154,4 +181,21 @@ test("the matcher: long values match as substrings, short ones as whole literals
   assert.ok(appearsIn(`x="Plan"`, "Plan") && appearsIn(`x='Plan'`, "Plan") && appearsIn("x=`Plan`", "Plan"));
   assert.equal(unescapeJs(String.raw`café \xe9 \"q\" a\\b`), 'café é "q" a\\b');
   assert.ok(appearsIn(unescapeJs(String.raw`JSON.parse("{\"a\":\"Add lead\"}")`), "Add lead"), "a JSON.parse string holds the value in its escaped form");
+});
+
+// The only long admin values a client sentence may hold are the whitelisted pairs: an admin fragment inside the one
+// client sentence the boards draw it in. Any other long admin value inside any client sentence still leaks. Before this
+// whitelist any 20+ character admin value that was a substring of any client sentence was skipped, which let a future
+// screen hardcode an admin sentence verbatim without failing.
+test("the client-copy whitelist is the two admin fragments in their board sentences only", () => {
+  const posting = "We put every post up";
+  const onPage = "We put every post up on your page for you.";
+  const boardCaption = "We put every post up for you.";
+  const reviews = "Reviews asked for and answered";
+  assert.ok(insideWhitelistedPair(posting, [boardCaption]), "the posting fragment inside its board caption");
+  assert.ok(insideWhitelistedPair(posting, [onPage]), "the posting fragment inside the add-confirm lede");
+  assert.ok(insideWhitelistedPair(reviews, [`${reviews}.`]), "the reviews fragment inside its board caption");
+  assert.equal(insideWhitelistedPair(posting, ["We put every post up whenever you like."]), false, "the same fragment in a sentence no board draws is not whitelisted");
+  assert.equal(insideWhitelistedPair("Some other long admin sentence here", ["prefix Some other long admin sentence here suffix"]), false, "any other long admin value inside a client sentence is not whitelisted");
+  assert.equal(insideWhitelistedPair(posting, []), false, "no client sentence at all whitelists nothing");
 });

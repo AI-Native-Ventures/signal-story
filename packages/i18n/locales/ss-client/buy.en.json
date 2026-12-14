@@ -1,0 +1,16 @@
+{
+  "title": "Buy my website",
+  "lede": "Pay once and it is yours.",
+  "facts": {
+    "once": "Once off",
+    "monthly": "Monthly payments stop",
+    "posts": "Posts and changes stop"
+  },
+  "points": {
+    "address": "We move the website address into your name.",
+    "cloudflare": "We move the website to your own free Cloudflare account.",
+    "files": "We send you the files and logins."
+  },
+  "pay": "Pay {amount}",
+  "secure": "Secure payment by PayFast."
+}

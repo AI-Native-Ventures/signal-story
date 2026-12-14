@@ -1,0 +1,10 @@
+{
+  "businessName": "Kasi Coals",
+  "planName": "Website and 3 posts a week",
+  "amountCents": 50000,
+  "wasDueLabel": "25 November",
+  "card": { "last4": "4821" },
+  "pauseDay": 14,
+  "takedownDay": 30,
+  "method": "card_again"
+}

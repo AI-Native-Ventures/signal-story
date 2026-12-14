@@ -1,0 +1,25 @@
+{
+  "businessName": "Kasi Coals",
+  "link": "signalstory.co.za/r/kasicoals",
+  "friends": [
+    {
+      "id": "thandi",
+      "name": "Mama Thandi's Kitchen",
+      "status": "earned",
+      "earnedCents": 15000
+    },
+    {
+      "id": "sbu",
+      "name": "Sbu's Car Wash",
+      "status": "preview_ready",
+      "earnedCents": 0
+    },
+    {
+      "id": "zodwa",
+      "name": "Zodwa Hair Studio",
+      "status": "opened",
+      "earnedCents": 0
+    }
+  ],
+  "earnedCents": 15000
+}

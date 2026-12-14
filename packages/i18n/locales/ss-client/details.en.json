@@ -1,0 +1,17 @@
+{
+  "title": "My business details",
+  "lede": "Change these and we update your website and posts.",
+  "edit": "Edit",
+  "labels": {
+    "name": "Business name",
+    "hours": "Hours",
+    "address": "Address",
+    "phone": "Phone and WhatsApp",
+    "menu": "Menu and prices",
+    "about": "About us"
+  },
+  "items": {
+    "one": "{count} item",
+    "many": "{count} items"
+  }
+}

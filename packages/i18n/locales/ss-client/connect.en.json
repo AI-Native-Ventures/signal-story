@@ -1,0 +1,22 @@
+{
+  "title": "Let us post for you",
+  "lede": "Add Signal Story to your Facebook page. It takes about 2 minutes.",
+  "stepsLabel": "The steps",
+  "steps": {
+    "open": {
+      "title": "Open your Facebook page",
+      "caption": "On your phone or a computer."
+    },
+    "access": {
+      "title": "Give Signal Story access",
+      "caption": "We show you each tap."
+    },
+    "done": {
+      "title": "Tell us it is done",
+      "caption": "We start posting from your next post."
+    }
+  },
+  "note": "Never send us your password. If your Instagram is linked to your page, we post there too.",
+  "showMe": "Show me how",
+  "talk": "Stuck? Talk to us"
+}

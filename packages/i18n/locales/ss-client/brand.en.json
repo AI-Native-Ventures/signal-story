@@ -1,0 +1,11 @@
+{
+  "title": "My brand",
+  "save": "Save my logo",
+  "send": "Send to WhatsApp",
+  "colours": "My colours",
+  "upsell": {
+    "title": "Want a new logo and look?",
+    "text": "A full rebrand comes with the {plan} plan, along with a post every day.",
+    "action": "See the {plan} plan"
+  }
+}

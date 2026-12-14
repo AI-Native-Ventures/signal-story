@@ -1,0 +1,27 @@
+{
+  "title": "Fix my payment",
+  "facts": {
+    "plan": "Plan",
+    "due": "To pay now",
+    "wasDue": "Was due"
+  },
+  "howLabel": "How do you want to pay?",
+  "methods": {
+    "cardAgain": {
+      "title": "Try my card again",
+      "detail": "Card ending {last4}"
+    },
+    "newCard": {
+      "title": "Use a different card"
+    },
+    "debitOrder": {
+      "title": "Debit order",
+      "detail": "From your bank account each month"
+    }
+  },
+  "warning": "Not paid after {pauseDay} days: your website pauses. After {takedownDay} days it comes down.",
+  "pay": "Pay {amount}",
+  "askDebit": "Ask us to set it up",
+  "declined": "That payment did not go through. Try again, or pick another way to pay.",
+  "talk": "I need more time. Talk to us"
+}

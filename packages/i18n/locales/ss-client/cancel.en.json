@@ -1,0 +1,28 @@
+{
+  "title": "Before you go",
+  "lede": "If you cancel, your website comes down. You have 3 choices.",
+  "choicesLabel": "Your choices",
+  "choices": {
+    "keep": {
+      "title": "Keep my plan",
+      "detail": "Nothing changes"
+    },
+    "buy": {
+      "title": "Buy my website",
+      "detail": "Once off. It is yours to keep."
+    },
+    "cancel": {
+      "title": "Cancel and take it down",
+      "detail": "No more payments"
+    }
+  },
+  "note": "Your website address is always yours.",
+  "continue": "Continue",
+  "talk": "Talk to us first",
+  "confirm": {
+    "title": "Take your website down?",
+    "body": "Your website comes down on {date}. There are no more payments after that.",
+    "yes": "Yes, cancel and take it down",
+    "keep": "Keep my plan"
+  }
+}

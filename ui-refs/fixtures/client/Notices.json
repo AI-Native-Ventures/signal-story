@@ -1,0 +1,12 @@
+{
+  "businessName": "Kasi Coals",
+  "on": {
+    "messages": true,
+    "posts": true,
+    "payments": true,
+    "changes": false,
+    "quiet": true
+  },
+  "quietFrom": "18:00",
+  "quietTo": "08:00"
+}

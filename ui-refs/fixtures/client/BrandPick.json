@@ -1,0 +1,29 @@
+{
+  "businessName": "Kasi Coals",
+  "options": [
+    {
+      "id": "a",
+      "name": "KASI COALS",
+      "tagline": "SHISA NYAMA",
+      "background": "#1C1917",
+      "color": "#F5B84A"
+    },
+    {
+      "id": "b",
+      "name": "KASI COALS",
+      "tagline": "TEMBISA",
+      "background": "#C2410C",
+      "color": "#FFF7ED",
+      "lettering": "spaced"
+    },
+    {
+      "id": "c",
+      "name": "KASI COALS",
+      "tagline": "BUTCHERY AND BRAAI",
+      "background": "#FFF7ED",
+      "color": "#1C1917",
+      "lettering": "large"
+    }
+  ],
+  "pick": "a"
+}

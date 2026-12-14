@@ -1,0 +1,16 @@
+{
+  "title": "Tell a friend",
+  "lede": "They get a free preview. You earn 30% of their first month when they start paying.",
+  "linkLabel": "Your link",
+  "copy": "Copy",
+  "copied": "Copied",
+  "share": "Share on WhatsApp",
+  "friends": "Your friends",
+  "noFriends": "Nobody yet. Share your link to start.",
+  "status": {
+    "earned": "You earned {amount}",
+    "previewReady": "Preview ready",
+    "opened": "Opened your link"
+  },
+  "footer": "You have earned {amount} so far. It comes off your next payment. Anything extra carries over to the month after."
+}

@@ -1,0 +1,13 @@
+{
+  "businessName": "Kasi Coals",
+  "planName": "Website and 3 posts a week",
+  "monthlyCents": 50000,
+  "nextPaymentLabel": "25 December",
+  "card": { "last4": "4821" },
+  "upgradeMonthlyCents": 150000,
+  "lastInvoice": {
+    "dateLabel": "25 November",
+    "amountCents": 50000,
+    "paid": true
+  }
+}

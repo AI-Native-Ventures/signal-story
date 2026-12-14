@@ -1,0 +1,16 @@
+{
+  "businessName": "Kasi Coals",
+  "logo": {
+    "name": "KASI COALS",
+    "tagline": "SHISA NYAMA",
+    "background": "#1C1917",
+    "color": "#F5B84A"
+  },
+  "colours": [
+    { "name": "Charcoal", "color": "#1C1917" },
+    { "name": "Ember", "color": "#C2410C" },
+    { "name": "Flame", "color": "#F5B84A" },
+    { "name": "Cream", "color": "#FFF7ED" }
+  ],
+  "upgradeMonthlyCents": 150000
+}

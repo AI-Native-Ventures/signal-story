@@ -1,0 +1,43 @@
+{
+  "facts": {
+    "today": "Today, for {range}",
+    "since": "From {date}",
+    "newMonthly": "Your new monthly payment",
+    "method": "Paying with"
+  },
+  "moreMonth": "{amount} a month more",
+  "cardEnding": "Card ending {last4}",
+  "notNow": "Not now",
+  "items": {
+    "posting": {
+      "title": "Add we post for you",
+      "lede": "We put every post up on your page for you.",
+      "pay": "Add and pay {amount}"
+    },
+    "google": {
+      "title": "Add Google care",
+      "lede": "We ask for reviews and answer them.",
+      "pay": "Add and pay {amount}"
+    },
+    "whatsapp": {
+      "title": "Add a WhatsApp assistant",
+      "lede": "Answers your customers day and night.",
+      "pay": "Add and pay {amount}"
+    },
+    "orders": {
+      "title": "Add menu and WhatsApp orders",
+      "lede": "Customers order on WhatsApp.",
+      "pay": "Add and pay {amount}"
+    },
+    "support": {
+      "title": "Add a person for support",
+      "lede": "Your own person at Signal Story to message or call.",
+      "pay": "Add and pay {amount}"
+    },
+    "upgrade": {
+      "title": "Move to daily posts and a rebrand",
+      "lede": "A post every day and a full rebrand.",
+      "pay": "Upgrade and pay {amount}"
+    }
+  }
+}
