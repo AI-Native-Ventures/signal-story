@@ -608,7 +608,8 @@ mod tests {
         assert!(page.contains(&format!("href=\"signalstory://auth?invite={token}\"")));
         assert!(page.contains(">Open Signal Story</a>"));
         assert!(page.contains("Your invite is ready."));
-        assert!(!page.contains("__"));
+        // The token is random base64url and can hold "__" by chance, so look for placeholders outside it.
+        assert!(!page.replace(&token, "").contains("__"));
 
         for t in [
             None,

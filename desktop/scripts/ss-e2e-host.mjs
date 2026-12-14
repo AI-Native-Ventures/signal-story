@@ -38,8 +38,8 @@ export function e2eHostTargetDir(env = process.env) {
 export function e2eHostPath(env = process.env) {
   const name =
     process.platform === "win32"
-      ? "colony-native-host.exe"
-      : "colony-native-host";
+      ? "signal-story-host.exe"
+      : "signal-story-host";
   return path.join(e2eHostTargetDir(env), "debug", name);
 }
 
@@ -57,7 +57,7 @@ export function keyringProblem(binary) {
 
 const REBUILD =
   "Rebuild it without the system keyring with `pnpm -C desktop build:ss-e2e-host` " +
-  "(cargo build --no-default-features --features electron-host --bin colony-native-host, into its own target directory), " +
+  "(cargo build --no-default-features --features electron-host --bin signal-story-host, into its own target directory), " +
   "and leave COLONY_NATIVE_HOST unset to use that one.";
 
 /** Throws unless the file at `file` is a host without the key store. Reads the binary: a flag cannot be trusted. */
@@ -84,7 +84,7 @@ export function buildE2eHost(env = process.env) {
       "--features",
       "electron-host",
       "--bin",
-      "colony-native-host",
+      "signal-story-host",
     ],
     {
       cwd: path.join(desktopRoot, "src-tauri"),

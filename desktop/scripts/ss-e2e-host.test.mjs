@@ -38,7 +38,7 @@ test("a binary that never says it is keyring-free is refused too", () => {
 test("launching refuses a default-feature host by reading it, and says what to rebuild", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "ss-host-"));
   try {
-    const bad = path.join(dir, "colony-native-host");
+    const bad = path.join(dir, "signal-story-host");
     writeFileSync(
       bad,
       host(
@@ -75,7 +75,7 @@ test("a real default-feature host, when one is given, is refused", {
 test("the dedicated host lives in a target directory of its own", () => {
   assert.match(
     e2eHostPath({}).split(path.sep).join("/"),
-    /\/target\/ss-e2e-host\/debug\/colony-native-host/,
+    /\/target\/ss-e2e-host\/debug\/signal-story-host/,
   );
   assert.equal(
     e2eHostPath({ SS_E2E_HOST_TARGET_DIR: "/somewhere/else" }),
