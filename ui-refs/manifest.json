@@ -1269,7 +1269,7 @@
       "board": "CareList",
       "width": 390,
       "height": 844,
-      "htmlSha256": "bb960e051695ef65755421539d22c29064dbfb01d65d5e73e7c6358d95cc2e7c",
+      "htmlSha256": "7c3ca3d61772eb0fc4c16ec613b144bd7f411c43d10ed2b36e289efc4131ac1c",
       "referenceOnly": false
     },
     {
@@ -1301,7 +1301,7 @@
       "board": "ClientCare",
       "width": 390,
       "height": 844,
-      "htmlSha256": "7cdb5523d661b555726c5009fb79072e207edc9793d5245c2353471efe6a36ec",
+      "htmlSha256": "08f6bd0e9973803102be21750cb538dbcf35ec1e968f066fb49bcdf39d8604c2",
       "referenceOnly": false
     },
     {
