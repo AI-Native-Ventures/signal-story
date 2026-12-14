@@ -919,6 +919,23 @@ async fn run_relay_main(boot: BootTracker) -> anyhow::Result<()> {
     // only one machine does the work. Adding a worker is one line in `ss::p3::workers()`, with no
     // change here. Only on a Signal Story deployment, like the connection check scheduler.
     if state.config.ss.env != buzz_relay::config::SsEnv::Unset {
+        // Previews and money work channels (P3-T19): create both with exactly their members
+        // before workers and serving start. A failure is logged and retried at the next
+        // restart; it must not stop the relay serving.
+        match buzz_relay::ss::p3::channels::ensure_all_from_state(&state).await {
+            Ok(ensured) => {
+                info!(
+                    channels = ensured.len(),
+                    "Signal Story work channels ensured"
+                );
+            }
+            Err(error) => {
+                tracing::error!(
+                    %error,
+                    "the work channels could not be ensured at startup; they are retried at the next restart"
+                );
+            }
+        }
         for worker in buzz_relay::ss::p3::workers() {
             let pool = state.db.ss_writer_pool().clone();
             let cancel = state.community_revalidator_cancel.clone();

@@ -169,6 +169,14 @@ impl FakeBusiness {
         locked(&self.build_it).push(id);
     }
 
+    /// Give a business a public phone and an address (what the website must show).
+    pub fn set_public_details(&self, id: BusinessId, phone: Option<&str>, address: Option<&str>) {
+        if let Some(record) = locked(&self.businesses).get_mut(&id) {
+            record.facts.public_phone = phone.map(str::to_owned);
+            record.facts.location = address.map(str::to_owned);
+        }
+    }
+
     /// Whether the business has a notice consent.
     pub fn consent_of(&self, id: BusinessId) -> bool {
         locked(&self.businesses).get(&id).is_some_and(|b| b.consent)

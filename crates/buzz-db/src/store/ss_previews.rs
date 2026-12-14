@@ -215,8 +215,7 @@ pub async fn insert_version(
         "INSERT INTO ss_website_versions \
              (website_id, n, zip_sha256, files_count, bytes, manifest, findings, tries, created_at) \
          VALUES ($1, \
-                 COALESCE((SELECT n FROM ss_website_versions WHERE website_id = $1 \
-                           ORDER BY n DESC LIMIT 1), 0) + 1, \
+                 COALESCE(({NEXT_VERSION_N_SQL}), 0) + 1, \
                  $2, $3, $4, $5, $6, $7, $8) \
          RETURNING {VERSION_COLUMNS}"
     )))
@@ -235,9 +234,17 @@ pub async fn insert_version(
 
 // ---- previews -------------------------------------------------------------------------------
 
-/// The columns of `ss_previews`, in the order [`PreviewRow`] reads them.
-const PREVIEW_COLUMNS: &str = "id, business_id, website_id, state, held_reason, first_opened_at, \
+/// The columns of `ss_previews`, in the order [`PreviewRow`] reads them. Public so the cost
+/// test EXPLAINs the very statement the code runs, not a copy of it.
+pub const PREVIEW_COLUMNS: &str =
+    "id, business_id, website_id, state, held_reason, first_opened_at, \
      open_count, sent_at, work_event_id, tries, created_at, updated_at";
+
+/// The next-version-number probe (`$1` the website): one backwards step of the
+/// `(website_id, n)` unique index. Shared with the cost test for the same reason as
+/// [`PREVIEW_COLUMNS`].
+pub const NEXT_VERSION_N_SQL: &str =
+    "SELECT n FROM ss_website_versions WHERE website_id = $1 ORDER BY n DESC LIMIT 1";
 
 /// One preview (`ss_previews`).
 #[derive(Debug, Clone, FromRow)]

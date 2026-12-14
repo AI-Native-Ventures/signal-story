@@ -14,9 +14,15 @@ use sqlx::PgConnection;
 use super::ports::{BusinessId, P3Job, PortError, Ports, PreviewId};
 use crate::ss::activity::Actor;
 
+pub mod bundle;
+pub mod db_ports;
+pub mod job_input;
+pub mod origin;
 pub mod state;
 pub mod store;
 pub mod token;
+pub mod upload_api;
+pub mod versions;
 
 pub use state::{HeldReason, IllegalTransition, PreviewState};
 pub use store::Preview;
@@ -108,4 +114,8 @@ pub async fn start(
 }
 
 #[cfg(test)]
+mod origin_tests;
+#[cfg(test)]
 mod previews_postgres_tests;
+#[cfg(test)]
+mod upload_postgres_tests;
