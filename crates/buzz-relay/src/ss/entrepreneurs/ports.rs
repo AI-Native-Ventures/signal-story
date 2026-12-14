@@ -905,6 +905,18 @@ pub trait FactsSource: Send + Sync {
         month_start: NaiveDate,
         since: DateTime<Utc>,
     ) -> PortResult<Vec<RefundFact>>;
+
+    /// The billing facts of exactly these businesses for the month, in one call. One entry for
+    /// each business that has a billing item or a paid payment; a business with a plan but no
+    /// payment in the month IS returned (with `payments_in_month` empty), which is what lets a
+    /// client list show a client that has not paid yet. A business with nothing at all is left
+    /// out. The real implementation (Task 36) answers with one grouped query over the ids, never
+    /// one query per business.
+    async fn billing_for(
+        &self,
+        month_start: NaiveDate,
+        businesses: &[Uuid],
+    ) -> PortResult<Vec<BusinessBilling>>;
 }
 
 /// A call a [`FakeFacts`] received.
@@ -925,6 +937,13 @@ pub enum FactsCall {
         month_start: NaiveDate,
         /// The time.
         since: DateTime<Utc>,
+    },
+    /// `billing_for`.
+    BillingFor {
+        /// The month.
+        month_start: NaiveDate,
+        /// How many businesses were asked about.
+        businesses: usize,
     },
 }
 
@@ -989,6 +1008,26 @@ impl FactsSource for FakeFacts {
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter(|r| r.refunded_at >= since && r.payment_month == month_start)
+            .cloned()
+            .collect())
+    }
+
+    async fn billing_for(
+        &self,
+        month_start: NaiveDate,
+        businesses: &[Uuid],
+    ) -> PortResult<Vec<BusinessBilling>> {
+        self.calls.record(FactsCall::BillingFor {
+            month_start,
+            businesses: businesses.len(),
+        })?;
+        let wanted: HashSet<Uuid> = businesses.iter().copied().collect();
+        Ok(self
+            .billing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|b| wanted.contains(&b.business_id))
             .cloned()
             .collect())
     }
