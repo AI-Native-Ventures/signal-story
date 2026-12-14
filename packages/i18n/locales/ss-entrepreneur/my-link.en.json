@@ -1,0 +1,21 @@
+{
+  "add": "Add a business myself",
+  "broughtIn": "BROUGHT IN BY YOU",
+  "copied": "Copied",
+  "copy": "Copy",
+  "lede": "You earn {percent}% a month when they join through you.",
+  "since": "Paying since {month}",
+  "sent": {
+    "offer": "Offer sent {day}",
+    "preview": "Preview sent {day}"
+  },
+  "share": "Share on WhatsApp",
+  "shareMessage": "Get your own website and posts with Signal Story: {link}",
+  "stage": {
+    "offer": "Offer",
+    "paying": "Paying",
+    "preview": "Preview"
+  },
+  "title": "Bring in a business",
+  "yourLink": "YOUR LINK"
+}

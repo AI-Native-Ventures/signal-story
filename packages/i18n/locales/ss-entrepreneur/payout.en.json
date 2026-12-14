@@ -1,0 +1,15 @@
+{
+  "account": "Account number",
+  "accountPlaceholder": "Your account number",
+  "bank": "Bank",
+  "change": "Change",
+  "ending": "ending {last4}",
+  "idNumber": "ID number",
+  "idPlaceholder": "13 digits",
+  "lede": "We ask before your first payout.",
+  "name": "Name, as on your ID",
+  "onlyUsed": "Only used to pay you.",
+  "save": "Save",
+  "savedAccount": "Account",
+  "title": "Where we pay you"
+}

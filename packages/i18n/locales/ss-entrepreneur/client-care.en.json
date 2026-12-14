@@ -1,0 +1,22 @@
+{
+  "asked": "SHE ASKED, {hours} HOURS AGO",
+  "askedOne": "SHE ASKED, 1 HOUR AGO",
+  "call": "Call her",
+  "lastPayment": "Last payment",
+  "lastPaymentValue": "{day}, paid",
+  "lede": "{trade}, {area}. {owner}.",
+  "notes": "My notes",
+  "notesLast": "Last: {day}",
+  "offer": "Offer her more",
+  "offerCaption": "You earn on what she adds with you",
+  "perMonth": "{amount} a month",
+  "plan": "Plan",
+  "reply": "Reply",
+  "support": "A person for support",
+  "website": "Website",
+  "websiteState": {
+    "building": "Being built",
+    "down": "Down",
+    "live": "Live"
+  }
+}

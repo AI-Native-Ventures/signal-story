@@ -1,0 +1,26 @@
+{
+  "days": "Days",
+  "day": {
+    "fri": "Fri",
+    "mon": "Mon",
+    "sat": "Sat",
+    "thu": "Thu",
+    "tue": "Tue",
+    "wed": "Wed"
+  },
+  "hoursAWeek": "Hours a week",
+  "hoursPerWeek": {
+    "10to20": "10 to 20",
+    "over20": "Over 20",
+    "under10": "Under 10"
+  },
+  "lede": "We send calls when you are working.",
+  "save": "Save",
+  "timeOfDay": "Time of day",
+  "times": {
+    "after16": "After 16:00",
+    "afternoon": "Afternoon",
+    "morning": "Morning"
+  },
+  "title": "My hours"
+}

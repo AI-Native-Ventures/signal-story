@@ -1,0 +1,23 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "id": "after-the-call",
+  "title": "After the call",
+  "steps": [
+    {
+      "title": "Tap what happened",
+      "body": "Do it straight after you hang up."
+    },
+    {
+      "title": "No answer counts as a try",
+      "body": "After 3 tries the business leaves your list."
+    },
+    {
+      "title": "Call back later",
+      "body": "Pick a day and time. It returns to your list then."
+    },
+    {
+      "title": "She will pay",
+      "body": "Send the link from the app. You earn once she pays."
+    }
+  ]
+}

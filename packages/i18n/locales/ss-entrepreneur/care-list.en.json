@@ -1,0 +1,18 @@
+{
+  "ago": "{hours} hours",
+  "agoOne": "1 hour",
+  "answer": "Answer within",
+  "answerHours": "{hours} working hours",
+  "cover": "{perDay} for each day you do work for them. {days} days so far: {soFar}.",
+  "coverOne": "{perDay} for each day you do work for them. 1 day so far: {soFar}.",
+  "covering": "Covering for {name} until {day}",
+  "earnsFor": "You earn for {name}",
+  "noQuestions": "No questions",
+  "perMonth": "{amount} a month",
+  "room": "Room for",
+  "roomMore": "{count} more clients",
+  "roomOne": "1 more client",
+  "title": "My clients",
+  "waiting": "{count} questions waiting",
+  "waitingOne": "1 question waiting"
+}

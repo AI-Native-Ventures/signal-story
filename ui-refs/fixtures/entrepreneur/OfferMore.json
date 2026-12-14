@@ -1,0 +1,45 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "businessId": "nomsa-beauty",
+  "ownerFirstName": "Nomsa",
+  "paysCents": 200000,
+  "addons": [
+    {
+      "code": "posting",
+      "name": "We post for you",
+      "priceCents": 50000,
+      "earnMoreCents": 15000,
+      "firstPayment": {
+        "cents": 30000,
+        "from": "2026-12-08",
+        "to": "2026-12-25"
+      },
+      "then": { "cents": 50000, "from": "2026-12-25" }
+    },
+    {
+      "code": "google_care",
+      "name": "Google care",
+      "priceCents": 30000,
+      "earnMoreCents": 9000,
+      "firstPayment": {
+        "cents": 18000,
+        "from": "2026-12-08",
+        "to": "2026-12-25"
+      },
+      "then": { "cents": 30000, "from": "2026-12-25" }
+    },
+    {
+      "code": "whatsapp_assistant",
+      "name": "WhatsApp assistant",
+      "priceCents": 50000,
+      "earnMoreCents": 15000,
+      "firstPayment": {
+        "cents": 30000,
+        "from": "2026-12-08",
+        "to": "2026-12-25"
+      },
+      "then": { "cents": 50000, "from": "2026-12-25" }
+    }
+  ],
+  "selected": "posting"
+}

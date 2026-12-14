@@ -1,0 +1,17 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "id": "nomsa-beauty",
+  "name": "Nomsa Beauty",
+  "trade": "Beauty salon",
+  "area": "Soweto",
+  "ownerFirstName": "Nomsa",
+  "question": {
+    "text": "Can I get a page for my second branch?",
+    "hoursAgo": 3
+  },
+  "planCents": 150000,
+  "supportCents": 50000,
+  "lastPayment": { "on": "2026-11-25", "state": "paid" },
+  "website": "live",
+  "lastNoteOn": "2026-12-02"
+}

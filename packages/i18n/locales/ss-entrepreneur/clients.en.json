@@ -1,0 +1,18 @@
+{
+  "bringIn": "Bring in a business",
+  "empty": {
+    "action": "Go to my calls",
+    "description": "A business shows here once it pays after your call.",
+    "title": "No clients yet"
+  },
+  "more": "{count} more",
+  "note": {
+    "brought_in": "Brought her in, {percent}%",
+    "brought_in_care": "Brought her in, {percent}%. You look after her.",
+    "paused": "Paused, not paying",
+    "payment": "Got the payment, {percent}%",
+    "yes": "Got the yes, {percent}%",
+    "yes_and_payment": "Got the yes and the payment, {percent}%"
+  },
+  "title": "My clients"
+}

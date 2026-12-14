@@ -1,0 +1,9 @@
+{
+  "download": "Download the {month} statement",
+  "paid": "Paid",
+  "paidTo": "Paid to {bank}, ending {account}",
+  "paysOut": "Pays out {day}",
+  "soFar": "So far",
+  "title": "Statements",
+  "totalSince": "{amount} earned since {month}."
+}

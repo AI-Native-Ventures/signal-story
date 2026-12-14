@@ -1,0 +1,16 @@
+{
+  "commissionCaption": "{amount} a month from {clients} clients",
+  "commissionStops": "Your commission stops",
+  "confirmBody": "You will stop getting new clients. Your final payout is still paid.",
+  "confirmTitle": "Leave Signal Story?",
+  "finalCaption": "For {month} so far, on {day}",
+  "finalPayout": "You get a final payout",
+  "lede": "This is what happens on your last day.",
+  "leave": "Leave Signal Story",
+  "reason": "Why are you leaving?",
+  "reasonPlaceholder": "Optional",
+  "stay": "Stay",
+  "supportCaption": "{name} moves to someone else",
+  "supportStops": "Your support pay stops",
+  "title": "Leave Signal Story"
+}

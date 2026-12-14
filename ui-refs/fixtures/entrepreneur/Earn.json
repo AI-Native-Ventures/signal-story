@@ -1,0 +1,44 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "nameOnCard": "THABO MOKOENA",
+  "month": "2026-12-01",
+  "payDate": "2026-12-31",
+  "commissionCents": 80000,
+  "supportCents": 20000,
+  "totalCents": 100000,
+  "rows": [
+    {
+      "id": "nomsa-beauty-commission",
+      "initials": "NB",
+      "tone": "pink",
+      "name": "Nomsa Beauty",
+      "caption": { "kind": "percentOf", "percent": 30, "cents": 200000 },
+      "amountCents": 60000
+    },
+    {
+      "id": "nomsa-beauty-support",
+      "initials": "NB",
+      "tone": "pink",
+      "name": "Nomsa Beauty",
+      "caption": { "kind": "lookingAfter" },
+      "amountCents": 20000
+    },
+    {
+      "id": "mzansi-braai-spot-commission",
+      "initials": "MB",
+      "tone": "accent",
+      "name": "Mzansi Braai Spot",
+      "caption": { "kind": "percentOf", "percent": 20, "cents": 50000 },
+      "amountCents": 10000
+    },
+    {
+      "id": "more-clients",
+      "initials": "8",
+      "tone": "neutral",
+      "name": "8 more clients",
+      "caption": { "kind": "eachPercent", "percent": 10 },
+      "amountCents": 10000
+    }
+  ],
+  "stepPercent": 10
+}

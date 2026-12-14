@@ -5,6 +5,7 @@ packages:
   - "packages/i18n"
   - "packages/portal-core"
   - "portals/client"
+  - "portals/entrepreneur"
 allowBuilds:
   electron-winstaller: false
   esbuild: true

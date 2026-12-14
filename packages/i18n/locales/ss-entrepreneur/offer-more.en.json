@@ -1,0 +1,18 @@
+{
+  "addon": {
+    "google_care": "Google care",
+    "posting": "We post for you",
+    "whatsapp_assistant": "WhatsApp assistant"
+  },
+  "earn": "You earn {amount} a month more",
+  "group": "What to offer",
+  "lede": "She pays {amount} a month now.",
+  "perMonth": "{amount} a month",
+  "period": "{from} to {to}",
+  "periodSameMonth": "{from} to {to} {month}",
+  "send": "Send it to her in the chat",
+  "thenFrom": "From {day}",
+  "title": "Offer {name} more",
+  "today": "If she adds it today",
+  "todayValue": "{amount} for {period}"
+}

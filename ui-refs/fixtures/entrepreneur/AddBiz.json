@@ -1,0 +1,11 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "name": "Bheki Auto Electric",
+  "number": "071 555 0152",
+  "area": "Tembisa",
+  "lookup": {
+    "state": "exists",
+    "upToPercent": 20,
+    "checkedNumber": "071 555 0152"
+  }
+}

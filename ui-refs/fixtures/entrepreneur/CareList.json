@@ -1,0 +1,31 @@
+{
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "counts": { "earnFrom": 10, "lookAfter": 2 },
+  "rows": [
+    {
+      "id": "nomsa-beauty",
+      "name": "Nomsa Beauty",
+      "waiting": {
+        "text": "Can I get a page for my second branch?",
+        "hoursAgo": 3,
+        "count": 1
+      },
+      "cover": null
+    },
+    {
+      "id": "royal-funeral-services",
+      "name": "Royal Funeral Services",
+      "waiting": null,
+      "cover": {
+        "forName": "Lerato",
+        "until": "2026-12-22",
+        "perDayCents": 2667,
+        "daysSoFar": 2,
+        "soFarCents": 5334
+      }
+    }
+  ],
+  "earns": { "name": "Nomsa Beauty", "monthlyCents": 20000 },
+  "room": 4,
+  "answerWithinHours": 4
+}

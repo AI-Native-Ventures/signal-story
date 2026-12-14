@@ -1,0 +1,23 @@
+{
+  "byClient": "By client",
+  "caption": {
+    "eachPercent": "{percent}% each",
+    "lookingAfter": "Looking after her",
+    "percentOf": "{percent}% of {amount}"
+  },
+  "commission": "Commission",
+  "earnedIn": "Earned in {month}",
+  "earnMore": "Earn more",
+  "empty": {
+    "action": "Go to my calls",
+    "description": "{percent}% a month for each step you win.",
+    "title": "Your first client starts this"
+  },
+  "eyebrow": "ENTREPRENEUR",
+  "myBank": "My bank",
+  "nameLabel": "NAME",
+  "paysOutLabel": "PAYS OUT",
+  "statements": "Statements",
+  "supportPay": "Support pay",
+  "thisMonth": "THIS MONTH"
+}

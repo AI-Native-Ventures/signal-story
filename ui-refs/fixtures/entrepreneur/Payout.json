@@ -1,0 +1,9 @@
+{
+  "state": "form",
+  "frame": { "initials": "TM", "unreadAlerts": 2 },
+  "name": "Thabo Mokoena",
+  "idNumber": "",
+  "bank": "Capitec",
+  "accountNumber": "",
+  "banks": ["Capitec", "FNB", "Standard Bank", "Absa", "Nedbank"]
+}

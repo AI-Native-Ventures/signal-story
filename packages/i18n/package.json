@@ -15,6 +15,7 @@
     "#locale-files": {
       "types": "./src/locale-files.d.ts",
       "ss-client": "./src/files.client.ts",
+      "ss-entrepreneur": "./src/files.entrepreneur.ts",
       "ss-admin": "./src/files.admin.ts",
       "browser": "./src/files.vite.ts",
       "default": "./src/files.node.ts"

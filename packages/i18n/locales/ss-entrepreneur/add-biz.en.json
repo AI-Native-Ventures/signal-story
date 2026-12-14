@@ -1,0 +1,10 @@
+{
+  "add": "Add to my calls",
+  "area": "Area",
+  "exists": "We already have this business",
+  "existsNote": "You can still earn the steps you win from here: up to {percent}%.",
+  "name": "Business name",
+  "number": "Owner's WhatsApp number",
+  "stopped": "We cannot add this business",
+  "title": "Add a business"
+}

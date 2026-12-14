@@ -1,0 +1,20 @@
+{
+  "frame": {
+    "initials": "TM",
+    "unreadAlerts": 2
+  },
+  "name": "Thabo M.",
+  "area": "Tembisa",
+  "sinceMonth": "2026-10-01",
+  "agreementSignedOn": "2026-10-12",
+  "bank": {
+    "name": "Capitec",
+    "last4": "4410"
+  },
+  "hasPhoto": false,
+  "number": "082 555 0190",
+  "timesOfDay": ["morning"],
+  "hoursPerWeek": "10to20",
+  "languageCode": "en",
+  "languageName": "English"
+}
